@@ -16,6 +16,16 @@ enum SlashCommandRules {
     /// Whether an Esc dismissal still applies to `text`.
     static func dismissalStillApplies(to text: String) -> Bool { text.hasPrefix("/") }
 
+    /// The reverse of `serialize`, for restoring a prompt from history: `/name args` → (name, args). Nil
+    /// when the prompt doesn't start with a command name (a path like `/Users/…` has a second slash).
+    static func split(_ prompt: String) -> (name: String, args: String)? {
+        guard prompt.hasPrefix("/") else { return nil }
+        let rest = prompt.dropFirst()
+        let name = rest.prefix { !$0.isWhitespace }
+        guard !name.isEmpty, !name.contains("/") else { return nil }
+        return (String(name), rest.dropFirst(name.count).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     /// The message sent for a Chip: `/name args`.
     static func serialize(name: String, args: String) -> String {
         let a = args.trimmingCharacters(in: .whitespacesAndNewlines)

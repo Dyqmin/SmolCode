@@ -17,6 +17,9 @@ struct ComposerView: View {
     @State private var pickerDismissed = false
     @State private var picker: PickerModel?
     @Namespace private var glass
+    /// Prompt history (⌃R): its own Picker with a search field, above the composer.
+    @State private var history: PickerModel?
+    @State private var historyAll = false
 
     var body: some View {
         if let id = model.selectedSessionID, !(model.showsTerminal && model.terminal(for: id)?.isProcessRunning == true) {
@@ -41,7 +44,16 @@ struct ComposerView: View {
                             // The Picker floats above the field (its bottom 8 pt over the field's top), so opening
                             // it doesn't change the composer's height or move the transcript.
                             .overlay(alignment: .topLeading) {
-                                if pickerOpen, let picker {
+                                if let history {
+                                    HistoryPanel(model: history, allProjects: $historyAll,
+                                                 project: model.historyProject.map { URL(fileURLWithPath: $0).lastPathComponent }) {
+                                        self.history = nil
+                                    }
+                                    .frame(width: 540, height: 340)
+                                    .glassEffect(.regular, in: .rect(cornerRadius: theme.radius.large, style: .continuous))
+                                    .offset(y: -(340 + 8))
+                                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
+                                } else if pickerOpen, let picker {
                                     let h = min(CGFloat(picker.rows.count) * 44 + 16, 300)
                                     PickerListView(model: picker)
                                         .frame(width: 460, height: h)
@@ -59,6 +71,7 @@ struct ComposerView: View {
             .padding(.top, theme.spacing.xs)
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: pickerOpen)
             .onChange(of: text) { _, new in textChanged(new) }
+            .onChange(of: historyAll) { history?.refresh() }
             .onAppear { makePicker() }
         }
     }
@@ -130,14 +143,40 @@ struct ComposerView: View {
 
     /// Layered keys: with the Picker open, arrows move, Return/Tab accept, Esc closes it. Otherwise Return
     /// sends, Esc interrupts, and Backspace in an empty field turns the Chip back into text.
+    private func openHistory() {
+        let model = model
+        history = PickerModel(placeholder: "Search prompts", search: { [historyAll = $historyAll] q in
+            model.historyEntries(q, allProjects: historyAll.wrappedValue)
+        }, onChoose: { entry in
+            history = nil
+            model.jumpToHistory(entry)
+        }, onTab: { entry in
+            history = nil
+            restore(entry.keywords)
+        })
+    }
+
+    /// Puts a prompt back in the composer; a leading `/command` becomes its Chip again.
+    private func restore(_ prompt: String) {
+        if let (name, args) = SlashCommandRules.split(prompt), let entry = model.commands.entry(named: name) {
+            model.motion.animate { chip = entry }
+            text = args
+        } else {
+            chip = nil
+            text = prompt
+        }
+        pickerDismissed = true
+    }
+
     private func handleKey(_ key: ComposerKey) -> Bool {
+        if key == .history { openHistory(); return true }
         if pickerOpen, let picker {
             switch key {
             case .up: picker.move(-1); return true
             case .down: picker.move(1); return true
             case .enter, .tab: picker.chooseHighlighted(); return true
             case .escape: pickerDismissed = true; return true
-            case .backspaceOnEmpty: return false
+            case .backspaceOnEmpty, .history: return false
             }
         }
         switch key {
@@ -168,7 +207,7 @@ struct ComposerView: View {
     }
 }
 
-enum ComposerKey { case up, down, enter, tab, escape, backspaceOnEmpty }
+enum ComposerKey { case up, down, enter, tab, escape, backspaceOnEmpty, history }
 
 /// `NSTextView` in a scroll view, growing with its content.
 struct ComposerTextView: NSViewRepresentable {
@@ -256,6 +295,7 @@ final class SubmittingTextView: NSTextView {
         case 126 where mods.isEmpty: .up
         case 125 where mods.isEmpty: .down
         case 51 where string.isEmpty: .backspaceOnEmpty
+        case 15 where mods == .control: .history  // ⌃R
         default: nil
         }
         if let key, onKey?(key) == true { return }
@@ -269,5 +309,35 @@ final class SubmittingTextView: NSTextView {
         let attrs: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.placeholderTextColor, .font: font ?? .systemFont(ofSize: 13)]
         NSAttributedString(string: placeholder, attributes: attrs)
             .draw(at: NSPoint(x: textContainerInset.width + 5, y: textContainerInset.height))
+    }
+}
+
+/// Prompt history: a scope switch (this project or all) over the Picker. Tab inserts, Return jumps.
+struct HistoryPanel: View {
+    @Bindable var model: PickerModel
+    @Binding var allProjects: Bool
+    let project: String?
+    let close: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label("Prompt history", systemImage: "clock.arrow.circlepath").font(.callout.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Picker("Scope", selection: $allProjects) {
+                    Text(project ?? "This project").tag(false)
+                    Text("All projects").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .disabled(project == nil)
+            }
+            .padding(.horizontal, 14).padding(.top, 10)
+            PickerView(model: model, onClose: close)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text("Return opens the Session · Tab puts the prompt in the composer · Esc closes")
+                .font(.caption2).foregroundStyle(.tertiary).padding(.bottom, 8)
+        }
+        .onAppear { if project == nil { allProjects = true } }
     }
 }

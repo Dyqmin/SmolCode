@@ -106,15 +106,39 @@ extension SessionIndexStore {
     }
 
     /// Full-text search over user prompts across all Sessions (prefix match on every word).
-    public func searchPrompts(_ text: String, limit: Int = 50) throws -> [PromptHit] {
+    /// Prompts matching `text` (FTS5, every word as a prefix), best first. `cwdPrefix` limits them to one
+    /// project (its folder and anything under it).
+    public func searchPrompts(_ text: String, limit: Int = 50, cwdPrefix: String? = nil) throws -> [PromptHit] {
         guard let pattern = FTS5Pattern(matchingAllPrefixesIn: text) else { return [] }
         return try db.read { db in
             try PromptHit.fetchAll(db, sql: """
                 SELECT prompt.sessionId, prompt.uuid, prompt.timestamp, prompt.cwd, prompt.text
                 FROM prompt JOIN prompt_fts ON prompt_fts.rowid = prompt.rowid
-                WHERE prompt_fts MATCH ? ORDER BY rank LIMIT ?
-                """, arguments: [pattern, limit])
+                WHERE prompt_fts MATCH ? \(Self.cwdFilter(cwdPrefix)) ORDER BY rank LIMIT ?
+                """, arguments: StatementArguments([pattern] + Self.cwdArguments(cwdPrefix) + [limit]))
         }
+    }
+
+    /// The most recent prompts (prompt history with an empty query), newest first, repeats collapsed.
+    public func recentPrompts(limit: Int = 50, cwdPrefix: String? = nil) throws -> [PromptHit] {
+        try db.read { db in
+            try PromptHit.fetchAll(db, sql: """
+                SELECT sessionId, uuid, MAX(timestamp) AS timestamp, cwd, text FROM prompt
+                WHERE 1 \(Self.cwdFilter(cwdPrefix))
+                GROUP BY text ORDER BY timestamp DESC LIMIT ?
+                """, arguments: StatementArguments(Self.cwdArguments(cwdPrefix) + [limit]))
+        }
+    }
+
+    private static func cwdFilter(_ prefix: String?) -> String {
+        prefix == nil ? "" : "AND (prompt.cwd = ? OR prompt.cwd LIKE ? ESCAPE '\\')"
+    }
+
+    private static func cwdArguments(_ prefix: String?) -> [any DatabaseValueConvertible] {
+        guard let prefix else { return [] }
+        let escaped = prefix.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_")
+        return [prefix, escaped + "/%"]
     }
 
     public func unsupportedEntries(_ id: SessionID) throws -> [UnsupportedEntryRecord] {

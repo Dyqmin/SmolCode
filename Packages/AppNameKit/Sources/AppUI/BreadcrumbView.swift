@@ -113,7 +113,7 @@ private struct BreadcrumbPicker: View {
     @State private var picker: PickerModel?
 
     var body: some View {
-        Group { if let picker { PickerView(model: picker, onClose: close) } }
+        Group { if let picker { PickerView(model: picker, onClose: close).frame(width: 380, height: 320) } }
             .onAppear {
                 picker = PickerModel(placeholder: placeholder, source: source, recency: { [:] }, onChoose: choose)
             }

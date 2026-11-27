@@ -103,6 +103,26 @@ struct SessionIndexTests {
         #expect(ContextUsage.tokens(of: usage) == 3003)
     }
 
+    @Test func promptHistoryFiltersByProject() async throws {
+        let copy = try ProjectsCopy()
+        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        try await indexer.scan()
+        _ = try await indexer.consumeDirty()
+        let store = indexer.store
+        let all = try store.recentPrompts(limit: 500)
+        #expect(!all.isEmpty)
+        // Newest first, and a repeated prompt shows once.
+        #expect(zip(all, all.dropFirst()).allSatisfy { ($0.timestamp ?? .distantPast) >= ($1.timestamp ?? .distantPast) })
+        #expect(Set(all.map(\.text)).count == all.count)
+        // One project: its folder and subfolders only (repo-a/packages/web counts as repo-a).
+        let repoA = m.cwds["repoA"]!
+        let scoped = try store.recentPrompts(limit: 500, cwdPrefix: repoA)
+        #expect(!scoped.isEmpty && scoped.count < all.count)
+        #expect(scoped.allSatisfy { $0.cwd == repoA || $0.cwd!.hasPrefix(repoA + "/") })
+        #expect(try store.searchPrompts("payment", cwdPrefix: m.cwds["repoB"]!).isEmpty)
+        #expect(!(try store.searchPrompts("payment", cwdPrefix: repoA)).isEmpty)
+    }
+
     @Test func titlesLatestWinsAfterFullRead() async throws {
         let copy = try ProjectsCopy()
         let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)

@@ -83,6 +83,27 @@ public final class PickerModel {
     @ObservationIgnored private let source: @MainActor () -> [PickerEntry]
     @ObservationIgnored private let recency: @MainActor () -> [String: Date]
     @ObservationIgnored let onChoose: @MainActor (PickerEntry) -> Void
+    /// A data source that does its own matching (prompt history runs FTS5); replaces fuzzy ranking.
+    @ObservationIgnored private var search: (@MainActor (String) -> [PickerEntry])?
+    /// Tab on the highlighted row (prompt history: insert instead of jump).
+    @ObservationIgnored var onTab: (@MainActor (PickerEntry) -> Void)?
+
+    /// A Picker over a searching source: `search(query)` returns the rows, already ranked.
+    public convenience init(placeholder: String,
+                            search: @escaping @MainActor (String) -> [PickerEntry],
+                            onChoose: @escaping @MainActor (PickerEntry) -> Void,
+                            onTab: (@MainActor (PickerEntry) -> Void)? = nil) {
+        self.init(placeholder: placeholder, source: { [] }, onChoose: onChoose)
+        self.search = search
+        self.onTab = onTab
+        refresh()
+    }
+
+    public func tabHighlighted() -> Bool {
+        guard let onTab, rows.indices.contains(highlighted) else { return false }
+        onTab(rows[highlighted])
+        return true
+    }
 
     public init(placeholder: String,
                 source: @escaping @MainActor () -> [PickerEntry],
@@ -96,7 +117,7 @@ public final class PickerModel {
     }
 
     public func refresh() {
-        rows = FuzzyMatcher.rank(source(), query: query, recency: recency())
+        rows = search.map { $0(query) } ?? FuzzyMatcher.rank(source(), query: query, recency: recency())
         highlighted = min(highlighted, max(rows.count - 1, 0))
         if !query.isEmpty { highlighted = 0 }
     }
@@ -134,12 +155,12 @@ public struct PickerView: View {
                 .onKeyPress(.upArrow) { model.move(-1); return .handled }
                 .onKeyPress(.downArrow) { model.move(1); return .handled }
                 .onKeyPress(.return) { model.chooseHighlighted(); return .handled }
+                .onKeyPress(.tab) { model.tabHighlighted() ? .handled : .ignored }
                 .onKeyPress(.escape) { onClose(); return .handled }
                 .accessibilityLabel(model.placeholder)
             Divider()
             PickerListView(model: model)
         }
-        .frame(width: 380, height: 320)
         .onAppear { focused = true }
     }
 }

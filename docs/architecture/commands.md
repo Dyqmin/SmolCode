@@ -105,3 +105,16 @@ Used for commands, prompt history (M2), Workspace switching, and breadcrumb segm
 
 Ctrl+R opens the Picker over FTS5 (`prompt_fts`) across all Sessions, filterable by project. Tab inserts
 into the composer; Enter jumps to that Session. Rows show the project, the Session name and the date.
+
+## Prompt history (M2 step 28)
+
+Code: `SessionIndexStore.recentPrompts` / `searchPrompts(_:cwdPrefix:)`, `AppModel.historyEntries`,
+`HistoryPanel` (AppUI).
+
+- ⌃R in the composer opens the Picker over prompt history. An empty query lists recent prompts (repeats
+  collapsed); typing searches with FTS5 (every word as a prefix).
+- Scope: the selected Session's project (its Section repo, else its cwd, subfolders included) or all
+  projects.
+- Return opens the Session the prompt was typed in. Tab puts the prompt back in the composer; a leading
+  `/name` that's a known command becomes its Chip again, with the rest as its arguments
+  (`SlashCommandRules.split`, the reverse of `serialize`). Esc closes.

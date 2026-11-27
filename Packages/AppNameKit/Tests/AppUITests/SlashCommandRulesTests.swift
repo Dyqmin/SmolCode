@@ -2,6 +2,17 @@ import Testing
 @testable import AppUI
 
 struct SlashCommandRulesTests {
+    @Test func restoringAPromptSplitsItsCommand() {
+        #expect(SlashCommandRules.split("/review 123 --fast")! == ("review", "123 --fast"))
+        #expect(SlashCommandRules.split("/compact")! == ("compact", ""))
+        #expect(SlashCommandRules.split("/Users/me/file.txt is broken") == nil)
+        #expect(SlashCommandRules.split("fix the cart") == nil)
+        #expect(SlashCommandRules.split("/") == nil)
+        // Round trip with serialize.
+        let (n, a) = SlashCommandRules.split(SlashCommandRules.serialize(name: "plugin:x", args: " a b "))!
+        #expect(n == "plugin:x" && a == "a b")
+    }
+
     @Test func opensOnlyAtTheStart() {
         #expect(SlashCommandRules.query(for: "/", dismissed: false) == "")
         #expect(SlashCommandRules.query(for: "/rev", dismissed: false) == "rev")

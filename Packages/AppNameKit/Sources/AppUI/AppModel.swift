@@ -806,3 +806,34 @@ extension AppModel {
         }
     }
 }
+
+// MARK: Prompt history (M2 step 28)
+
+extension AppModel {
+    /// The project prompt history filters to: the selected Session's Section repo, else its cwd.
+    var historyProject: String? { selectedSection?.record.repoPath ?? selectedSession?.cwd }
+
+    /// History rows: recent prompts for an empty query, else FTS5 matches. The full prompt rides in
+    /// `keywords` (Tab inserts it); the id is the Session to jump to.
+    func historyEntries(_ query: String, allProjects: Bool) -> [PickerEntry] {
+        let prefix = allProjects ? nil : historyProject
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let hits = (try? q.isEmpty ? store.recentPrompts(limit: 60, cwdPrefix: prefix)
+                                   : store.searchPrompts(q, limit: 60, cwdPrefix: prefix)) ?? []
+        return hits.enumerated().map { i, hit in
+            let firstLine = hit.text.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? hit.text
+            let project = hit.cwd.map { URL(fileURLWithPath: $0).lastPathComponent }
+            return PickerEntry(id: "\(hit.sessionId)#\(i)", title: String(firstLine.prefix(160)),
+                               subtitle: hit.text.count > firstLine.count ? "\(hit.text.count) characters" : nil,
+                               detail: [project, hit.timestamp.map { RelativeTime.short($0) }].compactMap { $0 }.joined(separator: " · "),
+                               symbol: hit.text.hasPrefix("/") ? "command" : "text.bubble",
+                               keywords: hit.text)
+        }
+    }
+
+    /// Enter on a history row: open the Session it was typed in.
+    func jumpToHistory(_ entry: PickerEntry) {
+        guard let id = entry.id.split(separator: "#").first else { return }
+        select(SessionID(String(id)))
+    }
+}

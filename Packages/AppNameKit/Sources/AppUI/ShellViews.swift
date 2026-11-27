@@ -118,7 +118,7 @@ struct WorkspaceSwitcher: View {
 
     var body: some View {
         Group {
-            if let picker { PickerView(model: picker, onClose: close) }
+            if let picker { PickerView(model: picker, onClose: close).frame(width: 380, height: 320) }
         }
         .onAppear {
             picker = PickerModel(placeholder: "Switch to Workspace", source: { model.workspacePickerEntries() },
