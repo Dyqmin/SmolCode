@@ -32,6 +32,7 @@ public final class AppModel {
     public let layouts: LayoutStore
     public let toggles = ToggleState()
     public let motion = MotionSettings()
+    let activity = ActivityMonitor()
 
     public private(set) var sidebar = SidebarSnapshot()
     /// Only filled while the Unsorted group is expanded (memory follows what's visible).
@@ -73,7 +74,9 @@ public final class AppModel {
         layouts.startWatching()
         let indexer = indexer
         let store = store
+        activity.start()
         watcher = ProjectsWatcher(root: paths.claudeProjects) { [weak self] urls in
+            Task { @MainActor in self?.activity.transcriptsChanged(urls) }
             Task {
                 _ = try? await indexer.filesChanged(urls)
                 _ = try? store.reassignSessions()
@@ -159,6 +162,7 @@ public final class AppModel {
     public func select(_ id: SessionID?) {
         guard id != selectedSessionID else { return }
         selectedSessionID = id
+        transcript?.stopWatching()
         transcript = nil
         catchUp = nil
         observeSelection()
@@ -167,6 +171,7 @@ public final class AppModel {
         let t = TranscriptModel(sessionID: id, fileURL: url)
         transcript = t
         Task { await t.refresh() }
+        t.startWatching()
         // The card covers [lastSeenOffset, end) as of opening, and stays put while the Session is open.
         let from = ByteOffset(record.lastSeenOffset)
         Task {

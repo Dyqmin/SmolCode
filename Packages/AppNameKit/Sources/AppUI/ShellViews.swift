@@ -70,8 +70,15 @@ struct SessionRow: View {
     var session: SessionSummary
 
     var body: some View {
+        let working = model.activity.isWorking(session.sessionID)
         VStack(alignment: .leading, spacing: 2) {
-            Text(session.displayName).lineLimit(1)
+            HStack(spacing: 6) {
+                Text(session.displayName).lineLimit(1)
+                if working {
+                    Circle().strokeBorder(Color.accentColor, lineWidth: 1.5).frame(width: 8, height: 8)
+                        .help("Working").accessibilityLabel("Working")
+                }
+            }
             if let cwd = session.cwd {
                 Text(URL(fileURLWithPath: cwd).lastPathComponent).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }

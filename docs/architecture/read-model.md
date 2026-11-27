@@ -135,4 +135,12 @@ The card is built once when the Session opens and stays until "Done", which mark
 ## Live tail
 
 FSEvents on `~/.claude/projects` (file-level events, coalesced) covers Sessions running in our Runners and
-in plain terminals alike. The open Session's file is also watched with a `DispatchSource` for low latency.
+in plain terminals alike. The open Session's file is also watched with a `DispatchSource` (vnode: write,
+extend, delete, rename; reopened after a rewrite) for low latency. A change that arrives while a refresh is
+running queues one more refresh, so no append is lost.
+
+**Working** (step 7, `ActivityMonitor` in AppUI): a Session is working when its live process in
+`~/.claude/sessions/<pid>.json` reports `status: busy` (pid alive, start time matching), or its transcript
+grew in the last 10 s. The registry folder is watched with FSEvents and re-read every 3 s to drop dead pids.
+Note: in the interactive TUI, a message's prose lands in the JSONL only when its tool call finishes (see
+[cli-facts](cli-facts.md)), so a terminal Session's tail can lag by the duration of a tool call.

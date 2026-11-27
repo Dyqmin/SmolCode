@@ -10,7 +10,10 @@ struct TranscriptView: View {
 
     var body: some View {
         if let transcript = model.transcript {
-            TranscriptTable(transcript: transcript, theme: .default, reduceMotion: model.motion.reduceMotion) { offset in
+            // Reading `generation` here (not in updateNSView, which Observation doesn't track) re-runs
+            // updateNSView whenever the outline changes.
+            TranscriptTable(transcript: transcript, generation: transcript.generation, theme: .default,
+                            reduceMotion: model.motion.reduceMotion) { offset in
                 model.markSeen(transcript.sessionID, upTo: offset)
             }
                 .id(transcript.sessionID)
@@ -22,6 +25,7 @@ struct TranscriptView: View {
 
 struct TranscriptTable: NSViewRepresentable {
     let transcript: TranscriptModel
+    let generation: Int
     let theme: Theme
     let reduceMotion: Bool
     /// Called when the end of the transcript is visible in the key window.
@@ -65,7 +69,7 @@ struct TranscriptTable: NSViewRepresentable {
         c.theme = theme
         c.reduceMotion = reduceMotion
         c.onSeenEnd = onSeenEnd
-        if c.generation != transcript.generation { c.reload(scrollToEnd: c.isAtEnd) }
+        if c.generation != generation { c.reload(scrollToEnd: c.isAtEnd) }
     }
 
     @MainActor
@@ -224,3 +228,4 @@ final class HostingCell: NSTableCellView {
 
     func set<V: View>(_ view: V) { host.rootView = AnyView(view) }
 }
+

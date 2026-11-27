@@ -45,6 +45,8 @@ final class TranscriptModel {
     @ObservationIgnored private var lastKnownSize: Int64 = -1
     static let cacheLimit = 200
 
+    @ObservationIgnored private var fileSource: (any DispatchSourceFileSystemObject)?
+
     init(sessionID: SessionID, fileURL: URL, showUnsupported: Bool = false) {
         self.sessionID = sessionID
         self.fileURL = fileURL
@@ -52,12 +54,49 @@ final class TranscriptModel {
         builder.includeUnsupported = showUnsupported
     }
 
+    /// Low-latency live tail of the open file (read-model.md, "Live tail"): a vnode source on the file itself,
+    /// in addition to the coalesced FSEvents that keep the index current. Reopened after a rewrite.
+    func startWatching() {
+        stopWatching()
+        let fd = open(fileURL.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .extend, .delete, .rename], queue: .main)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let source = self.fileSource else { return }
+                let replaced = !source.data.isDisjoint(with: [.delete, .rename])
+                Task {
+                    await self.refresh()
+                    if replaced { self.startWatching() }
+                }
+            }
+        }
+        source.setCancelHandler { close(fd) }
+        source.resume()
+        fileSource = source
+    }
+
+    func stopWatching() {
+        fileSource?.cancel()
+        fileSource = nil
+    }
+
     /// Reads new bytes (or everything after a rewrite) off the main actor and publishes the new rows.
     func refresh(size: Int64? = nil) async {
         if let size, size == lastKnownSize { return }
-        guard !refreshing else { return }
+        // A change during a refresh must not be lost: remember it and read again when this one finishes.
+        guard !refreshing else { refreshAgain = true; return }
         refreshing = true
         defer { refreshing = false }
+        repeat {
+            refreshAgain = false
+            await refreshOnce()
+        } while refreshAgain
+    }
+
+    @ObservationIgnored private var refreshAgain = false
+
+    private func refreshOnce() async {
         var b = builder
         let url = fileURL
         let currentSize = Int64(FileStat.of(url)?.size ?? 0)
@@ -188,3 +227,4 @@ final class TranscriptModel {
         return ""
     }
 }
+

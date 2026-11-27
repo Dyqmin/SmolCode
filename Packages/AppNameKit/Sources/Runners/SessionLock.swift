@@ -121,6 +121,11 @@ public struct LiveSessionRegistry: Sendable {
             }
     }
 
+    /// Entries whose process is alive with a matching start time (stale files filtered out).
+    public func liveEntries() -> [LiveSession] {
+        entries().filter(Self.isAlive)
+    }
+
     /// The live process that owns `session`, if any: the pid is alive and its start time matches, because
     /// stale files stay behind after a crash.
     public func liveOwner(of session: SessionID) -> LiveSession? {

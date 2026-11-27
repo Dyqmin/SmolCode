@@ -93,6 +93,12 @@ Verified 2026-11-27 against 2.1.332 with persisted probe sessions (purged afterw
   text, tool_use) at once, ~0.1 s after the stream's `message_stop`. The stream emits each block's
   `assistant` line as soon as that block ends. So an in-flight row may have to bridge a whole API message.
   `uuid`s matched in every case.
+- **Interactive TUI (`entrypoint: cli`) writes an assistant message's lines late** ⚠️ (observed
+  2026-11-27, 2.1.332, while live-tailing a real session): the `text` and `tool_use` lines of a message that
+  calls a tool were appended to the JSONL only together with that tool's `tool_result`, a few seconds after
+  their own timestamps (text 01:57:04.0, tool_use 01:57:05.8, all three appended at ~01:57:08.0). The
+  file in between ended at the previous `api-request` line. So a terminal-run Session's prose appears in a
+  live tail only when the tool call it precedes finishes. Headless timing (above) wasn't re-checked here.
 - **Switching Strategies on one Session works both ways:** headless (`--session-id`) → interactive
   `claude --resume <id>` in a PTY → headless `--resume <id>`. Each side sees the full history.
 - **`entrypoint` is per line:** within that one Session the terminal turn was `cli` and the headless turns

@@ -140,3 +140,13 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
 2. **"Done" on the card marks the card's range as seen.** Scrolling to the bottom in the key window also
    advances `lastSeenOffset` (read-model.md), but the card stays until dismissed or the Session changes.
 3. Failing commands are listed first; "Claude asks" replaces "Last message" when the last text ends with `?`.
+
+## Step 7: Live tail and "working"
+
+1. **New CLI fact (interactive TUI, 2.1.332):** a message's `text` and `tool_use` lines reach the JSONL only
+   together with the tool's result, seconds after their timestamps. A terminal Session's live tail shows
+   the prose after the tool finishes. Recorded in cli-facts (⚠️, observed once). Not a `-p` issue.
+2. **"Working" uses two signals:** registry `status: busy`, or a transcript write in the last 10 s. The
+   10 s window is a guess; step 15 turns this into the four Attention states.
+3. **Bug found and fixed while verifying:** file events that arrived during a refresh were dropped; they now
+   queue one more refresh (test added).
