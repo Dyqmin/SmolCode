@@ -21,7 +21,12 @@ struct TranscriptOutlineTests {
             if case .assistantMessage(_, let offsets) = r { return offsets }
             return nil
         }
-        #expect(messages.contains { $0.count > 1 })
+        // The fixture's split message is a thinking line plus a text line: the thinking joins the step
+        // group right before the text, which stays one prose row.
+        #expect(!messages.isEmpty)
+        let thinkingSteps = rows.flatMap { r -> [ToolStep] in if case .toolRun(let s, _) = r { s } else { [] } }
+            .filter { if case .thinking = $0.kind { true } else { false } }
+        #expect(!thinkingSteps.isEmpty)
         guard case .prompt = rows.first else { Issue.record("first row should be the prompt"); return }
         // Every message.id appears in exactly one row.
         let ids = rows.compactMap { r -> String? in if case .assistantMessage(let id, _) = r { id } else { nil } }
@@ -73,8 +78,61 @@ struct TranscriptOutlineTests {
         func step(_ n: String, done: Bool = true, error: Bool = false) -> ToolStep {
             ToolStep(name: n, toolUseID: nil, callOffset: 0, resultOffset: done ? 1 : nil, isError: error)
         }
-        #expect(ToolRunSummary.text(for: [step("Read"), step("Read"), step("Edit"), step("Bash")]) == "Read 2 files · edited 1 file · ran 1 command ✓")
-        #expect(ToolRunSummary.text(for: [step("Bash", error: true)]) == "Ran 1 command ✗")
-        #expect(ToolRunSummary.text(for: [step("Grep", done: false)]) == "Searched 1× …")
+        #expect(ToolRunSummary.text(for: [step("Read"), step("Read"), step("Edit"), step("Bash")]) == "Read 2 files, edited a file, ran a command")
+        #expect(ToolRunSummary.text(for: [step("Bash", error: true)]) == "Ran a command ✗")
+        #expect(ToolRunSummary.text(for: [step("Grep", done: false)]) == "Searched the code …")
+        // The desktop app's own turn tools are left out; MCP tools read as "tool (server)".
+        #expect(ToolRunSummary.text(for: [step("mcp__ccd_turn__update_plan"), step("Skill"), step("Bash")]) == "Ran a skill, ran a command")
+        #expect(ToolRunSummary.text(for: [step("mcp__github__create_issue")]) == "Used create_issue (github)")
+        #expect(ToolRunSummary.text(for: [step("mcp__ccd_turn__wrap_up")]) == "Updated the plan")
+    }
+
+    @Test func thinkingAndCLIEventsJoinTheRunAndAreNeverPrompts() throws {
+        let lines = [
+            #"{"type":"user","uuid":"u1","message":{"role":"user","content":"ok do it"},"promptSource":"typed","origin":{"kind":"human"}}"#,
+            #"{"type":"assistant","uuid":"a1","message":{"id":"m1","role":"assistant","content":[{"type":"thinking","thinking":"plan","signature":"s"}]}}"#,
+            #"{"type":"assistant","uuid":"a2","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}"#,
+            #"{"type":"user","uuid":"r1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}"#,
+            #"{"type":"assistant","uuid":"a3","message":{"id":"m2","role":"assistant","content":[{"type":"thinking","thinking":"next","signature":"s"}]}}"#,
+            #"{"type":"assistant","uuid":"a4","message":{"id":"m2","role":"assistant","content":[{"type":"tool_use","id":"t2","name":"mcp__ccd_turn__update_plan","input":{}}]}}"#,
+            #"{"type":"user","uuid":"r2","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"ok"}]}}"#,
+            #"{"type":"assistant","uuid":"a5","message":{"id":"m3","role":"assistant","content":[{"type":"text","text":"Started it in the background."}]}}"#,
+            #"{"type":"user","uuid":"n1","message":{"role":"user","content":"<task-notification>\n<status>completed</status>\n<summary>Background command \"Validate\" completed (exit code 0)</summary>\n</task-notification>"},"promptSource":"system","origin":{"kind":"task-notification"}}"#,
+            #"{"type":"user","uuid":"n2","isMeta":true,"message":{"role":"user","content":"[Subagent hand-back] report"},"promptSource":"system","origin":{"kind":"peer"}}"#,
+            #"{"type":"assistant","uuid":"a6","message":{"id":"m4","role":"assistant","content":[{"type":"text","text":"Done."}]}}"#,
+            #"{"type":"user","uuid":"n3","message":{"role":"user","content":"<task-notification>\n<status>failed</status>\n<summary>Background command \"Rerun\" failed with exit code 144</summary>\n</task-notification>"},"promptSource":"system","origin":{"kind":"task-notification"}}"#,
+        ]
+        let file = FileManager.default.temporaryDirectory.appending(path: "events-\(UUID().uuidString).jsonl")
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let rows = try outline(file)
+
+        // prompt, one run (thinking, Bash, thinking, update_plan), prose, one run (two events), prose, failed event.
+        let kinds = rows.map { r -> String in
+            switch r {
+            case .prompt: "prompt"
+            case .assistantMessage: "prose"
+            case .toolRun(let steps, let err): "run\(steps.count)\(err ? "!" : "")"
+            default: "other"
+            }
+        }
+        #expect(kinds == ["prompt", "run4", "prose", "run2", "prose", "run1!"])
+        guard case .toolRun(let first, _) = rows[1], case .toolRun(let events, _) = rows[3] else { return }
+        #expect(ToolRunSummary.text(for: first) == "Ran a command")
+        #expect(ToolRunSummary.text(for: events) == "Finished a background command, got a subagent's report")
+
+        let decoder = EntryDecoder()
+        var prompts = 0
+        try TranscriptFileReader(fileURL: file).forEachMetadata { if $0.isRealPrompt { prompts += 1 } }
+        _ = decoder
+        #expect(prompts == 1)
+    }
+
+    @Test func cliEventParsesTaskNotifications() {
+        let done = CLIEvent("<task-notification><status>completed</status><summary>Agent \"Eval\" finished</summary></task-notification>",
+                            originKind: "task-notification")
+        #expect(done.name == "Subagent" && done.label == "a subagent finished" && !done.failed && done.summary == "Agent \"Eval\" finished")
+        let failed = CLIEvent("<status>failed</status><summary>Background command \"x\" failed</summary>", originKind: "task-notification")
+        #expect(failed.failed && failed.label == "a background command failed")
     }
 }

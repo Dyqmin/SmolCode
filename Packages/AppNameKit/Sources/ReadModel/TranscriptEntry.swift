@@ -81,10 +81,21 @@ public struct EntryMetadata: Sendable, Equatable {
     public var relocatedCwd: String?
     /// Kinds of the line's content blocks (assistant blocks, user tool results), without their payload.
     public var blocks: [BlockHead] = []
+    /// `origin.kind` of a user line (cli-facts, "user"). `nil` or `human` is the user; anything else is the CLI.
+    public var originKind: String? = nil
 
-    /// A prompt the user typed: a `user` entry that's not meta, not a tool result and not a compact summary.
+    /// A prompt the user typed: a `user` entry that's not meta, not a tool result, not a compact summary,
+    /// and not a message the CLI injected (a background task finishing, a subagent's hand-back, a plugin).
     public var isRealPrompt: Bool {
         type == "user" && !isMeta && !isToolResult && !isCompactSummary && promptText != nil
+            && (originKind == nil || originKind == "human") && promptSource != "system"
+    }
+
+    /// A user-role line the CLI injected (`origin.kind` other than `human`): shown inside the tool group it
+    /// arrived in, never as the user's message.
+    public var isCLIEvent: Bool {
+        type == "user" && !isToolResult && !isCompactSummary && promptText != nil
+            && ((originKind != nil && originKind != "human") || promptSource == "system")
     }
 
     public var endOffset: ByteOffset { offset + ByteOffset(length) }

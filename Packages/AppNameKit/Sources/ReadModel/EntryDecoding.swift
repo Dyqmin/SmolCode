@@ -48,6 +48,8 @@ struct RawEnvelope: Decodable {
     var isMeta: Bool?
     var isCompactSummary: Bool?
     var promptSource: String?
+    /// `origin.kind` of a user line: `human`, or a CLI event (`task-notification`, `peer`, `plugin`, …).
+    var originKind: String?
     var customTitle: String?
     var aiTitle: String?
     var agentName: String?
@@ -95,6 +97,9 @@ struct RawEnvelope: Decodable {
         case "user", "assistant":
             if let m = try? c.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey("message")) {
                 message = RawMessage(m, full: full, promptText: type == "user")
+            }
+            if type == "user", let o = try? c.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey("origin")) {
+                originKind = o.lenient(AnyKey("kind"))
             }
         default: break
         }
@@ -302,6 +307,6 @@ struct EntryDecoder {
             messageID: type == "assistant" ? raw.message?.id : nil, model: raw.message?.model,
             usage: raw.message?.usage, title: title, promptText: promptText, isToolResult: isToolResult,
             promptSource: raw.promptSource, lastPrompt: raw.lastPrompt, relocatedCwd: raw.relocatedCwd,
-            blocks: heads)
+            blocks: heads, originKind: raw.originKind)
     }
 }

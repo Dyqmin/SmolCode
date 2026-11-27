@@ -114,9 +114,18 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   decoded rows; undecoded rows use an estimate that's corrected when they appear. Expanding a row runs
   `noteHeightOfRows(withIndexesChanged:)` inside an `NSAnimationContext` timed by the spring (instant under
   Reduce Motion).
-- Tool-call runs collapse into one step with a summary ("Read 2 files · edited 1 file · ran 1 command ✓").
-  Agent prose ends a run. **A failing step is split out into its own run, which is always expanded** (errors
-  never collapse). Tool results are laid out only when expanded (errors start expanded).
+- **One step group per stretch between agent prose and prompts**, like the official desktop app (ADR 0037).
+  Tool calls, thinking-only lines and CLI events (a background task finishing, a subagent's hand-back: user
+  lines with a non-`human` `origin.kind`) all join the open group; only agent text and real prompts end it.
+  The summary lists what happened in order, comma-separated ("Ran 3 commands, fetched a page, finished a
+  background command"); thinking and the desktop app's own turn tools (`mcp__ccd_*`) are left out, and a
+  group of thinking only reads "Thinking". **A failing step (or failed background task) is split out into
+  its own group, which is always expanded** (errors never collapse). Tool results are laid out only when
+  expanded (errors start expanded).
+- CLI events are never the user's prompts (`isRealPrompt` requires `origin.kind` missing or `human` and
+  `promptSource` other than `system`), so they don't appear as bubbles, titles, prompt history or in the
+  Catch-up card's counts. Migration `v6-cli-events-not-prompts` re-reads every Session once to rebuild the
+  stored prompts.
 - Markdown via `swift-markdown`: paragraphs, headings, code blocks, lists, quotes and inline styles.
 - Compaction: a `system/compact_boundary` entry renders as a marker (trigger, pre-tokens). The following
   `isCompactSummary` user entry is collapsed.

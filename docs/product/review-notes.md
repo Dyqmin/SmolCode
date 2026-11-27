@@ -9,6 +9,8 @@
 4. `claude -p`: two undocumented control requests are now relied on (`set_model`, `get_context_usage`), and
    per-Session MCP can't include plugin servers (Milestone 2, items 6–7).
 5. Unverified: terminal built-ins passed as the TUI's positional prompt (steps 19–20, item 2).
+6. Step groups (ADR 0037): grouping now matches the desktop app, except that a failing step still gets its
+   own expanded group. Say if failures should stay inside the group like the desktop app.
 
 Decided 2026-11-27: ADR 0030 accepted; the audit's SIP blind spot accepted (process-lifecycle.md);
 the cold first launch exempted ([ADR 0032](../decisions/0032-cold-first-launch-memory-exception.md));

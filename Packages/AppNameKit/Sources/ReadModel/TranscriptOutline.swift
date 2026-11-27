@@ -1,7 +1,16 @@
 import Foundation
 
-/// One tool call inside a tool run.
+/// One step inside a tool run: a tool call, a stretch of thinking, or an event the CLI injected.
 public struct ToolStep: Sendable, Equatable {
+    public enum Kind: Sendable, Equatable {
+        case tool
+        /// A thinking-only assistant line (`callOffset`). It joins the run instead of breaking it.
+        case thinking
+        /// A user-role line the CLI injected (`callOffset`): a background task finishing, a subagent's
+        /// hand-back. `label` says what happened.
+        case event(label: String)
+    }
+    public var kind: Kind = .tool
     public var name: String
     public var toolUseID: String?
     /// Offset of the assistant line holding the `tool_use` block.
@@ -49,8 +58,9 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
 /// Groups metadata into rows, incrementally: call `append` with new entries as the file grows.
 ///
 /// - Grouping by `message.id`; identity by `uuid` (read-model.md).
-/// - Agent prose and questions end a tool run; tool runs collapse; errors never collapse.
-/// - Sidechain lines, meta prompts and entries with no row (events, titles, hooks) are skipped.
+/// - One tool run per stretch between agent prose and prompts: thinking and CLI events (a background task
+///   finishing, a subagent's hand-back) join the run instead of breaking it. Errors never collapse.
+/// - Sidechain lines, meta prompts and entries with no row (titles, hooks) are skipped.
 public struct TranscriptOutlineBuilder: Sendable {
     public private(set) var rows: [TranscriptRow] = []
     /// How far the builder has consumed the file.
@@ -78,6 +88,11 @@ public struct TranscriptOutlineBuilder: Sendable {
             } else if m.isRealPrompt {
                 closeRun()
                 rows.append(.prompt(uuid: m.uuid, offset: m.offset))
+            } else if m.isCLIEvent {
+                let event = CLIEvent(m.promptText ?? "", originKind: m.originKind)
+                appendStep(ToolStep(kind: .event(label: event.label), name: event.name, toolUseID: nil,
+                                    callOffset: m.offset, resultOffset: m.offset, isError: event.failed))
+                if event.failed { splitError(at: openRun!) }
             }
         case "assistant":
             appendAssistant(m)
@@ -96,8 +111,15 @@ public struct TranscriptOutlineBuilder: Sendable {
     }
 
     private mutating func appendAssistant(_ m: EntryMetadata) {
-        let prose = m.blocks.contains { $0.type == "text" || $0.type == "thinking" }
+        let hasText = m.blocks.contains { $0.type == "text" }
+        let hasThinking = m.blocks.contains { $0.type == "thinking" }
         let tools = m.blocks.filter { $0.type == "tool_use" }
+        // Thinking on its own joins the tool run; with text it stays part of the message.
+        let prose = hasText
+        if hasThinking && !hasText {
+            appendStep(ToolStep(kind: .thinking, name: "Thinking", toolUseID: nil, callOffset: m.offset,
+                                resultOffset: m.offset, isError: false))
+        }
         if prose {
             let id = m.messageID ?? "line-\(m.offset)"
             if case .assistantMessage(let last, var offsets)? = rows.last, last == id, openRun == nil {
@@ -111,15 +133,8 @@ public struct TranscriptOutlineBuilder: Sendable {
         for head in tools {
             let step = ToolStep(name: head.toolName ?? "tool", toolUseID: head.toolUseID, callOffset: m.offset,
                                 resultOffset: nil, isError: false)
-            if let run = openRun, case .toolRun(var steps, let err) = rows[run] {
-                steps.append(step)
-                rows[run] = .toolRun(steps: steps, hasError: err)
-                if let id = head.toolUseID { pendingResults[id] = (run, steps.count - 1) }
-            } else {
-                rows.append(.toolRun(steps: [step], hasError: false))
-                openRun = rows.count - 1
-                if let id = head.toolUseID { pendingResults[id] = (rows.count - 1, 0) }
-            }
+            let (run, index) = appendStep(step)
+            if let id = head.toolUseID { pendingResults[id] = (run, index) }
         }
         if !prose && tools.isEmpty, m.blocks.contains(where: { !["text", "thinking", "tool_use"].contains($0.type) }) {
             // Only unknown blocks: show the line as an assistant message so nothing silently disappears.
@@ -128,16 +143,32 @@ public struct TranscriptOutlineBuilder: Sendable {
         }
     }
 
+    /// Adds a step to the open run, or opens one. Returns (row index, step index).
+    @discardableResult
+    private mutating func appendStep(_ step: ToolStep) -> (Int, Int) {
+        if let run = openRun, case .toolRun(var steps, let err) = rows[run] {
+            steps.append(step)
+            rows[run] = .toolRun(steps: steps, hasError: err)
+            return (run, steps.count - 1)
+        }
+        rows.append(.toolRun(steps: [step], hasError: false))
+        openRun = rows.count - 1
+        return (rows.count - 1, 0)
+    }
+
     private mutating func attachResult(_ head: BlockHead, offset: ByteOffset) {
         guard let id = head.toolUseID, let (rowIndex, stepIndex) = pendingResults.removeValue(forKey: id),
               case .toolRun(var steps, let hadError) = rows[rowIndex] else { return }
         steps[stepIndex].resultOffset = offset
         steps[stepIndex].isError = head.isError
-        guard head.isError else {
-            rows[rowIndex] = .toolRun(steps: steps, hasError: hadError)
-            return
-        }
-        // Errors never collapse: split the failing step out into its own run.
+        rows[rowIndex] = .toolRun(steps: steps, hasError: hadError)
+        if head.isError { splitError(at: rowIndex, step: stepIndex) }
+    }
+
+    /// Errors never collapse: splits the failing step (the last one by default) out into its own run.
+    private mutating func splitError(at rowIndex: Int, step: Int? = nil) {
+        guard case .toolRun(let steps, _) = rows[rowIndex] else { return }
+        let stepIndex = step ?? steps.count - 1
         let failing = steps[stepIndex]
         let before = Array(steps[..<stepIndex])
         let after = Array(steps[(stepIndex + 1)...])
@@ -161,40 +192,104 @@ public struct TranscriptOutlineBuilder: Sendable {
     private mutating func closeRun() { openRun = nil }
 }
 
-/// Summary of a tool run for its collapsed row: "Read 6 files · edited 2 · ran 3 commands ✓".
+/// A user-role line the CLI injected, reduced to what the tool run shows (cli-facts, "user").
+public struct CLIEvent: Sendable, Equatable {
+    /// Short step name ("Background task", "Subagent report").
+    public var name: String
+    /// Lower-case phrase for the run's summary ("finished a background command").
+    public var label: String
+    /// The `<summary>` of a task notification, if any.
+    public var summary: String?
+    public var failed: Bool
+
+    public init(_ text: String, originKind: String?) {
+        func tag(_ name: String) -> String? {
+            guard let open = text.range(of: "<\(name)>"), let close = text.range(of: "</\(name)>", range: open.upperBound..<text.endIndex)
+            else { return nil }
+            return String(text[open.upperBound..<close.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        summary = tag("summary")
+        let status = tag("status")
+        failed = status == "failed" || status == "killed"
+        switch originKind {
+        case "task-notification" where summary?.hasPrefix("Agent ") == true:
+            name = "Subagent"
+            label = failed ? "a subagent failed" : "a subagent finished"
+        case "task-notification":
+            name = "Background task"
+            label = failed ? "a background command failed" : "finished a background command"
+        case "peer":
+            name = "Subagent report"
+            label = "got a subagent's report"
+        default:
+            name = "Note"
+            label = "got a system note"
+        }
+    }
+}
+
+/// Summary of a tool run for its collapsed row, in the order things happened: "Ran 3 commands, read 2 files,
+/// finished a background command". Thinking and the desktop app's own turn tools (`mcp__ccd_*`) are left
+/// out; a run of thinking only reads "Thinking".
 public enum ToolRunSummary {
+    /// Tools the official desktop app adds to every turn (`update_plan`, `wrap_up`). Its UI hides them too.
+    static func isHidden(_ name: String) -> Bool { name.hasPrefix("mcp__ccd_") }
+
     public static func text(for steps: [ToolStep]) -> String {
         var counts: [(String, Int)] = []
         func add(_ key: String) {
             if let i = counts.firstIndex(where: { $0.0 == key }) { counts[i].1 += 1 } else { counts.append((key, 1)) }
         }
         for s in steps {
-            switch s.name {
-            case "Read": add("read")
-            case "Edit", "MultiEdit", "Write", "NotebookEdit": add("edited")
-            case "Bash": add("ran")
-            case "Grep", "Glob": add("searched")
-            case "WebFetch", "WebSearch": add("web")
-            case "Task", "Agent": add("agent")
-            default: add(s.name)
+            switch s.kind {
+            case .thinking: continue
+            case .event(let label): add("event:" + label)
+            case .tool:
+                if isHidden(s.name) { continue }
+                switch s.name {
+                case "Read": add("read")
+                case "Edit", "MultiEdit", "Write", "NotebookEdit": add("edited")
+                case "Bash": add("ran")
+                case "Grep", "Glob": add("searched")
+                case "WebFetch": add("fetched")
+                case "WebSearch": add("websearch")
+                case "Task", "Agent": add("agent")
+                case "Skill": add("skill")
+                default: add(s.name)
+                }
             }
         }
+        func n(_ count: Int, _ one: String, _ many: String) -> String { count == 1 ? one : "\(count) \(many)" }
         let parts = counts.enumerated().map { index, pair -> String in
-            let (key, n) = pair
+            let (key, c) = pair
             let phrase: String = switch key {
-            case "read": "read \(n) file\(n == 1 ? "" : "s")"
-            case "edited": "edited \(n) file\(n == 1 ? "" : "s")"
-            case "ran": "ran \(n) command\(n == 1 ? "" : "s")"
-            case "searched": "searched \(n)×"
-            case "web": "\(n) web lookup\(n == 1 ? "" : "s")"
-            case "agent": "\(n) subagent\(n == 1 ? "" : "s")"
-            default: n == 1 ? "used \(key)" : "used \(key) \(n)×"
+            case "read": "read " + n(c, "a file", "files")
+            case "edited": "edited " + n(c, "a file", "files")
+            case "ran": "ran " + n(c, "a command", "commands")
+            case "searched": c == 1 ? "searched the code" : "searched the code \(c) times"
+            case "fetched": "fetched " + n(c, "a page", "pages")
+            case "websearch": c == 1 ? "searched the web" : "searched the web \(c) times"
+            case "agent": "started " + n(c, "a subagent", "subagents")
+            case "skill": "ran " + n(c, "a skill", "skills")
+            case let k where k.hasPrefix("event:"): String(k.dropFirst(6)) + (c > 1 ? " (\(c)×)" : "")
+            default: "used \(toolDisplayName(key))" + (c > 1 ? " \(c)×" : "")
             }
             return index == 0 ? phrase.prefix(1).uppercased() + phrase.dropFirst() : phrase
         }
-        let done = steps.allSatisfy { $0.resultOffset != nil }
+        guard !parts.isEmpty else {
+            if steps.contains(where: { if case .thinking = $0.kind { true } else { false } }) { return "Thinking" }
+            return "Updated the plan"  // only the desktop app's turn tools
+        }
+        let pending = steps.contains { if case .tool = $0.kind { $0.resultOffset == nil } else { false } }
         let failed = steps.contains { $0.isError }
-        return parts.joined(separator: " · ") + (failed ? " ✗" : done ? " ✓" : " …")
+        return parts.joined(separator: ", ") + (failed ? " ✗" : pending ? " …" : "")
+    }
+
+    /// `mcp__server__tool` reads as "tool (server)"; other names are kept.
+    static func toolDisplayName(_ name: String) -> String {
+        let parts = name.components(separatedBy: "__")
+        guard parts.count >= 3, parts[0] == "mcp" else { return name }
+        return "\(parts[2...].joined(separator: "__")) (\(parts[1]))"
     }
 }
 

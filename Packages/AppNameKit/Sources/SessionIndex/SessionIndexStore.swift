@@ -109,6 +109,14 @@ public final class SessionIndexStore: Sendable {
                                arguments: [run.parentId == id ? nil : run.parentId, id])
             }
         }
+        m.registerMigration("v6-cli-events-not-prompts") { db in
+            // Messages the CLI injects (task notifications, subagent hand-backs) were stored as the user's
+            // prompts. Re-read every Session from the start: prompts and first prompts are rebuilt, user data
+            // (Workspaces, assignments, lastSeenOffset, MCP choices) is kept.
+            try db.execute(sql: "DELETE FROM prompt")
+            try db.execute(sql: "DELETE FROM unsupported_entry")
+            try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL")
+        }
         return m
     }
 }

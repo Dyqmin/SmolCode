@@ -15,6 +15,8 @@ enum RowContent: Sendable, Equatable {
     case missing
 
     struct StepContent: Sendable, Equatable {
+        /// Tool calls show "Show result"; thinking and CLI events show their text with "Show".
+        var isToolCall = true
         var name: String
         /// The one input field worth showing (command, file path, pattern, …).
         var detail: String
@@ -199,6 +201,26 @@ final class TranscriptModel {
                               unsupportedBlocks: unknown)
         case .toolRun(let steps, let hasError):
             let contents = steps.map { step -> RowContent.StepContent in
+                switch step.kind {
+                case .thinking:
+                    var text: [String] = []
+                    if case .assistant(_, let blocks)? = entry(step.callOffset) {
+                        for case .thinking(let t) in blocks where !t.isEmpty { text.append(t) }
+                    }
+                    return .init(isToolCall: false, name: "Thinking", detail: "",
+                                 result: text.isEmpty ? nil : String(text.joined(separator: "\n\n").prefix(20_000)), isError: false)
+                case .event(let label):
+                    var detail = label
+                    var body: String?
+                    if case .userPrompt(let m, let text)? = entry(step.callOffset) {
+                        let event = CLIEvent(text, originKind: m.originKind)
+                        detail = event.summary ?? label
+                        body = String(text.prefix(20_000))
+                    }
+                    return .init(isToolCall: false, name: step.name, detail: detail, result: body, isError: step.isError)
+                case .tool:
+                    break
+                }
                 var detail = ""
                 var changedFile: String?
                 if case .assistant(_, let blocks)? = entry(step.callOffset) {

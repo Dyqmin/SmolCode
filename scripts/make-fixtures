@@ -597,6 +597,23 @@ def showcase(root):
             t.tool_result(test['id'], 'Tests: 48 passed, 48 total')
             # Context fill varies per Session so the meter shows low, high and near-full.
             t.assistant([{'type': 'text', 'text': SHOWCASE_REPLY}], cache_read={3: 150000, 4: 176000}.get(i, 22000), out=420)
+        if i == 0:
+            # A background command, thinking between steps, and the CLI's task notification (cli-facts, "user"):
+            # the notification must fold into the step group, never look like the user's message.
+            t.assistant([{'type': 'thinking', 'thinking': 'Run the full suite in the background.', 'signature': 'sig'}], cache_read=23000)
+            bg = tool_use('Bash', {'command': 'npm run test:e2e', 'description': 'Run the e2e suite',
+                                   'run_in_background': True}, 'sc-0-bg')
+            t.assistant([bg], cache_read=23000)
+            t.tool_result(bg['id'], 'Command running in background with ID: bk1')
+            t.assistant([{'type': 'text', 'text': 'The e2e suite is running in the background.'}], cache_read=23500)
+            t.env('user', message={'role': 'user', 'content': '<task-notification>\n<task-id>bk1</task-id>\n'
+                  '<status>completed</status>\n<summary>Background command "Run the e2e suite" completed '
+                  '(exit code 0)</summary>\n</task-notification>'}, promptSource='system',
+                  origin={'kind': 'task-notification', 'producer': 'session-task'})
+            check = tool_use('Bash', {'command': 'tail -5 e2e.log', 'description': 'Read the e2e result'}, 'sc-0-tail')
+            t.assistant([check], cache_read=24000)
+            t.tool_result(check['id'], '42 passed')
+            t.assistant([{'type': 'text', 'text': 'All 42 e2e tests pass too.'}], cache_read=24500)
         t.system('turn_duration', durationMs=48000, messageCount=12)
         t.meta('ai-title', aiTitle=title)
         t.write(os.path.join(root, encode(cwd), sid + '.jsonl'))

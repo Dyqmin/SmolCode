@@ -309,6 +309,16 @@ Checked 2026-11-27 against 2.1.332 (probe with `--no-session-persistence`, plus 
 app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and a `rate_limit_event` with
 `five_hour`/`seven_day` utilization. Official docs (summarized in ADR 0023) say `-p` still draws from subscription limits, because the planned separate pool was paused. `rate_limit_event` and `isUsingOverage` are undocumented. Headless is the default anyway (ADR 0027); step 0 confirms billing on the usage page.
 
+- **Injected user lines** ✅ (real data, CLI 2.1.x, 2026-11-27): background-task notifications, subagent
+  hand-backs and plugin notes are written as `type: "user"` lines with a string `message.content`, `origin.kind`
+  `task-notification` / `peer` / `plugin` / `coordinator`, and usually `promptSource: "system"` (hand-backs also
+  `isMeta: true`). The user's own prompts have `origin.kind: "human"` (or no `origin` in older lines) and
+  `promptSource` `typed` or `sdk`. A task notification's content is `<task-notification>` with `<task-id>`,
+  `<tool-use-id>`, `<output-file>`, `<status>` (`completed`/`failed`) and `<summary>`. The same text is also
+  in a `queued_command` attachment (`attachment.commandMode: "task-notification"`) and a `queue-operation`.
+- **Desktop turn tools** (real data, 2026-11-27): Sessions run by the official desktop app call
+  `mcp__ccd_turn__update_plan` and `mcp__ccd_turn__wrap_up` (an MCP server of the desktop app). Its UI hides
+  them from step summaries.
 - **`entrypoint` is inherited by child runs** ⚠️ (seen in real data, CLI 2.1.x, 2026-11-27): 1,102 `claude -p`
   runs started by a Claude session from inside its scratchpad (cwd `/private/tmp/claude-501/<folder>/<parent
   session id>/scratchpad/…`) are all labelled `claude-desktop`, like the parent. So `entrypoint` can't tell

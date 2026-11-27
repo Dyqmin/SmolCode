@@ -36,7 +36,8 @@ struct TranscriptRowView: View {
                 }
 
             case .toolRun(let summary, let steps, let hasError):
-                Disclosure(title: summary, systemImage: hasError ? "exclamationmark.triangle.fill" : "hammer",
+                let onlyThinking = steps.allSatisfy { !$0.isToolCall && $0.name == "Thinking" }
+                Disclosure(title: summary, systemImage: hasError ? "exclamationmark.triangle.fill" : onlyThinking ? "brain" : "hammer",
                            tint: hasError ? .red : .secondary, expanded: expanded || hasError, toggle: hasError ? {} : toggle) {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(steps.indices, id: \.self) { i in
@@ -135,7 +136,8 @@ struct StepView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(step.name).font(.callout.weight(.medium))
-                Text(step.detail).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary).lineLimit(2)
+                Text(step.detail).font(step.isToolCall ? .system(size: 12, design: .monospaced) : .callout)
+                    .foregroundStyle(.secondary).lineLimit(2)
                 if step.isError { Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).accessibilityLabel("failed") }
                 Spacer(minLength: 0)
                 if let file = step.changedFile, !step.isError {
@@ -143,13 +145,13 @@ struct StepView: View {
                         .buttonStyle(.plain).font(.caption).foregroundStyle(Color.accentColor)
                 }
                 if step.result != nil {
-                    Button(open ? "Hide result" : "Show result", action: toggle)
+                    Button(step.isToolCall ? (open ? "Hide result" : "Show result") : (open ? "Hide" : "Show"), action: toggle)
                         .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
                 }
             }
             if open, let result = step.result {
                 Text(result)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(step.isToolCall ? .system(size: 11, design: .monospaced) : .callout)
                     .foregroundStyle(step.isError ? .red : .secondary)
                     .lineLimit(40)
                     .textSelection(.enabled)
