@@ -44,3 +44,20 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
 5. **Cold index in a Debug build takes ~8 s** and peaks at ~99 MB while it runs (it doesn't block the UI).
    Index writes are now batched (one transaction per 64 files or 64 MB), so the sidebar doesn't refetch per
    file.
+
+## Step 18: command discovery (built early, it has no UI dependency)
+
+1. **One namespace for custom commands, skills and plugins** (verified with `-p` probes): one entry wins
+   per name: project before user, then skill, then command, then plugin. "Plugin last" is a guess.
+   [commands](../architecture/commands.md) is updated; built-in, app and mod entries still appear alongside.
+2. **Verified and recorded in cli-facts:** `commands/git/ship.md` → `/git:ship`; skill names come from the
+   folder, not front matter `name`; synced skills are listed as `anthropic-skills:<name>` (⚠️).
+3. **Guesses to confirm:** the synced plugins layout (`plugins/synced/<bucket>/<plugin>/`; this machine
+   only has `.marketplaces.json` there); user vs project with the same name (project wins; verifying needs
+   a probe that writes under `~/.claude`, so it wasn't run).
+4. **Design choices:** a plugin installed for a `projectPath` outside the Workspace's repos is skipped; a
+   plugin `scope` other than `user` counts as project; with two repos defining the same name, the first
+   repo wins; `entry(named:)` prefers a file-based entry over a built-in (which one the CLI runs is
+   unverified; it matters for step 20).
+5. **Probe side effect:** the `--no-session-persistence` probes left one empty project folder under
+   `~/.claude/projects` (as cli-facts says they do). It was removed with `claude purge` (dry run first).

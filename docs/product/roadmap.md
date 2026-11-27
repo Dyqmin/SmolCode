@@ -82,7 +82,7 @@ is accounted for.
 |---|---|---|---|
 | 16 | `forkpty` spawn and `EmbeddedTerminalRunner`: Runner-owned SwiftTerm view, capped scrollback, ⌘ vs Ctrl/Esc key routing, needs-you hooks (ADR 0029) | Processes, Runners, AppUI | Toggling transcript ↔ terminal keeps scrollback |
 | 17 | Strategy switching between turns ("Open in terminal" and back) with a launching state; setting for terminal as the default | Runners, AppUI | The same Session continues across both Strategies |
-| 18 | Discovery of custom commands, skills and plugins (user + project), front matter, FSEvents refresh | CommandSystem | Tests over a fixture `~/.claude` tree |
+| 18 ✅ | Discovery of custom commands, skills and plugins (user + project), front matter, FSEvents refresh | CommandSystem | Tests over a fixture `~/.claude` tree |
 | 19 | Picker for `/` (start of message only, literal-text escape rules, layered Esc/Enter, ranking) and the Chip (leading view, hint placeholder, backspace back to text, serialization) | AppUI | UI tests for each escape rule |
 | 20 | Built-ins: the init event's `slash_commands` run headless; the rest are `terminalFallback` (switch to terminal, run when idle) | CommandSystem, Runners | `/doctor` from the composer opens the terminal and runs |
 | 21 | Debug view: app footprint, process groups (age, footprint), Ledger, last audit, unsupported rows | Diagnostics, AppUI | |
