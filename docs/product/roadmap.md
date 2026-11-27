@@ -34,7 +34,8 @@ is accounted for.
   0026 (subscription only), 0027 (headless main, native composer, terminal second).
 - Headless checks (ADR 0027), each recorded in [cli-facts](../architecture/cli-facts.md):
   - Billing: ❔ a $0.34 headless burst didn't move the plan's 5-hour utilization (0.07) and never used
-    overage. Remaining: the account owner checks the usage page for any extra-usage charge.
+    overage. Headless `/usage` says "You are currently using your subscription to power your Claude Code
+    usage" (M2 step 32). Remaining: the account owner checks the usage page for any extra-usage charge.
   - ✅ One `-p` process with stdin kept open serves several turns. Interrupt uses the control message
     (SIGINT kills the process). ADR 0028.
   - ✅ Approvals, AskUserQuestion and plan mode over the control channel (`--permission-prompt-tool stdio`).
@@ -134,7 +135,7 @@ highlighting, and the first native ports of built-ins (`/context`, `/usage`, `/m
 | # | Work | Module | Done when |
 |---|---|---|---|
 | 31 ✅ | Per-Session MCP: `--mcp-config` + `--strict-mcp-config` from a chosen set of servers | Runners, AppUI | Probe-verified with `--no-session-persistence` |
-| 32 | Native built-ins: `/model` and `/compact` as intents, `/context` and `/usage` as native views | CommandSystem, Runners, AppUI | Each works headless; facts recorded in cli-facts |
+| 32 ✅ | Native built-ins: `/model` and `/compact` as intents, `/context` and `/usage` as native views | CommandSystem, Runners, AppUI | Each works headless; facts recorded in cli-facts |
 | 33 | Memory tests for the diff view, highlighting and the meters | MemoryTests | Within the caps |
 
 Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: SwiftTreeSitter (step 26).

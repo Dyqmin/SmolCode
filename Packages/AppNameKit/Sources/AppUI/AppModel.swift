@@ -86,6 +86,12 @@ public final class AppModel {
     var changesFocus: String?
     /// Bumped when a Session's MCP choice changes (the toolbar menu re-reads it).
     var mcpVersion = 0
+    /// The model Picker (`/model` with no argument).
+    var showModelPicker = false
+    /// A native view for a built-in (`/context`, `/usage`), shown as a sheet.
+    var nativeReport: NativeReport?
+    /// Set while `/usage` waits for the CLI's synthetic reply.
+    @ObservationIgnored var awaitingUsage = false
     /// Another copy of the app holds the instance lock. This copy never reaps or audits.
     public private(set) var otherInstanceRunning = false
     @ObservationIgnored private var instanceLock: InstanceLock?
@@ -340,6 +346,10 @@ public final class AppModel {
         switch entry.handler {
         case .prompt: await send(line)
         case .terminalFallback: await runInTerminal(line)
+        case .intent(.switchModel):
+            if args.isEmpty { showModelPicker = true } else { await switchModel(to: args) }
+        case .nativeView(.context): await showContextReport()
+        case .nativeView(.usage): await showUsageReport()
         case .intent, .nativeView: processStatus = "Couldn't run /\(entry.name): not available yet."
         }
     }
@@ -379,7 +389,7 @@ public final class AppModel {
                 launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable),
                 lock: services.locks, attentionCenter: terminalCenter)
         }
-        terminals[id]?.launchArguments = { [weak self] in self?.mcpArguments(for: $0) ?? [] }
+        terminals[id]?.launchArguments = { [weak self] in self?.launchArguments(for: $0) ?? [] }
         terminals[id]?.initialPrompt = line
         await openInTerminal()
     }
@@ -404,10 +414,11 @@ public final class AppModel {
         let runner = runtimes[id]?.runner ?? HeadlessRunner(
             launcher: SupervisedHeadlessLauncher(supervisor: services.supervisor, executable: executable),
             lock: services.locks)
-        runner.launchArguments = { [weak self] in self?.mcpArguments(for: $0) ?? [] }
+        runner.launchArguments = { [weak self] in self?.launchArguments(for: $0) ?? [] }
         let rt = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: cwd, runner: runner)
         rt.onInit = { [weak self] info in self?.commands.learn(from: info) }
         rt.onResult = { [weak self] result in self?.learnContextWindows(result.contextWindows) }
+        rt.onSyntheticText = { [weak self] text in self?.syntheticText(text) }
         runtimes[id] = rt
         try await services.pool.start(runner, launch, cwd: cwd)
         return rt
@@ -478,7 +489,7 @@ public final class AppModel {
         let runner = terminals[id] ?? EmbeddedTerminalRunner(
             launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable),
             lock: services.locks, attentionCenter: terminalCenter)
-        runner.launchArguments = { [weak self] in self?.mcpArguments(for: $0) ?? [] }
+        runner.launchArguments = { [weak self] in self?.launchArguments(for: $0) ?? [] }
         terminals[id] = runner
         let launch: SessionLaunch = jsonlExists(id) ? .resume(id) : (runner.nextLaunch ?? .new(id))
         do {
@@ -953,5 +964,70 @@ extension AppModel {
             await rt.runner.shutdown()
             services.pool.remove(id)
         }
+    }
+}
+
+// MARK: Native built-ins (M2 step 32)
+
+enum NativeReport: Identifiable {
+    case context(JSONValue)
+    case usage(String)
+    var id: String { switch self { case .context: "context"; case .usage: "usage" } }
+}
+
+extension AppModel {
+    /// What `/model` offers (the CLI's own list, cli-facts). A full model ID can be typed as `/model <id>`.
+    static let modelChoices: [(name: String, summary: String)] = [
+        ("default", "The account's default model"), ("best", "The most capable model available"),
+        ("sonnet", "Sonnet"), ("opus", "Opus"), ("haiku", "Haiku"), ("fable", "Fable"),
+        ("sonnet[1m]", "Sonnet, 1M context"), ("opus[1m]", "Opus, 1M context"), ("fable[1m]", "Fable, 1M context"),
+        ("opusplan", "Opus for planning, Sonnet otherwise"),
+    ]
+
+    /// The model chosen for a Session with `/model`, kept across restarts (the CLI's `set_model` only lasts
+    /// for the running process).
+    func sessionModel(_ id: SessionID) -> String? {
+        (UserDefaults.standard.dictionary(forKey: "sessionModels") as? [String: String])?[id.rawValue]
+    }
+
+    /// Flags for each spawn: the Session's model, then its MCP choice.
+    func launchArguments(for id: SessionID) -> [String] {
+        let model = sessionModel(id).map { ["--model", $0] } ?? []
+        return model + mcpArguments(for: id)
+    }
+
+    func switchModel(to name: String) async {
+        guard let id = selectedSessionID else { return }
+        var all = (UserDefaults.standard.dictionary(forKey: "sessionModels") as? [String: String]) ?? [:]
+        all[id.rawValue] = name == "default" ? nil : name
+        UserDefaults.standard.set(all, forKey: "sessionModels")
+        // A running process switches now; otherwise `--model` applies when it starts.
+        guard let rt = runtimes[id], rt.runner.isProcessRunning else { return }
+        do { try await rt.runner.setModel(name) } catch { processStatus = "Couldn't switch the model: \(error)" }
+    }
+
+    /// `/context`: the CLI's own breakdown (`get_context_usage`). Starts the Session's process if needed.
+    func showContextReport() async {
+        guard let id = selectedSessionID else { return }
+        do {
+            let rt = try await ensureRuntime(id)
+            let report = try await rt.runner.contextUsage()
+            nativeReport = .context(report)
+        } catch {
+            processStatus = "Couldn't read the context: \(error)"
+        }
+    }
+
+    /// `/usage`: sent headless; the CLI answers with a synthetic message (no API call), shown natively.
+    func showUsageReport() async {
+        guard selectedSessionID != nil else { return }
+        awaitingUsage = true
+        await send("/usage")
+    }
+
+    func syntheticText(_ text: String) {
+        guard awaitingUsage else { return }
+        awaitingUsage = false
+        nativeReport = .usage(text)
     }
 }

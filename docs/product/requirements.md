@@ -89,8 +89,8 @@ from the stream-json init event (`slash_commands`, `terminal_slash_commands`); s
 
 | Group | Commands | Handler today | Target |
 |---|---|---|---|
-| Session controls | `/clear`, `/compact`, `/model`, `/effort`, `/fast`, `/rename`, `/resume`, `/goal` | fallback | intent |
-| Info views | `/context`, `/usage`, `/cost`, `/status`, `/insights`, `/recap` | fallback | nativeView |
+| Session controls | `/clear`, `/compact`, `/model`, `/effort`, `/fast`, `/rename`, `/resume`, `/goal` | `/model` intent, `/compact` headless prompt (M2); the rest fallback | intent |
+| Info views | `/context`, `/usage`, `/cost`, `/status`, `/insights`, `/recap` | `/context`, `/usage` nativeView (M2); the rest fallback | nativeView |
 | Config editors | `/mcp`, `/hooks`, `/agents`, `/permissions`, `/memory`, `/config`, `/output-style` | fallback | nativeView (later) |
 | Terminal-only | `/doctor`, `/color`, `/focus`, `/reload-plugins`, `/login`, `/logout`, `/ide`, `/terminal-setup` | fallback | fallback (stays) |
 | Other built-ins | `/init`, `/review`, `/security-review`, `/ultrareview`, `/import`, `/autocompact`, … | fallback | prompt or fallback, case by case |

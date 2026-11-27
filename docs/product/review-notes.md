@@ -300,3 +300,8 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    passed through `--mcp-config` (they rely on `${CLAUDE_PLUGIN_ROOT}`), so choosing specific servers
    always leaves plugin servers out. Headless runs on this machine listed no claude.ai connectors even by
    default. The inline config can contain tokens and is visible to the same user's `ps`.
+7. **Step 32 (`claude -p` report):** two undocumented control requests work and are now used: `set_model`
+   and `get_context_usage`. Like the hidden `--permission-prompt-tool`, they can change without notice; a
+   failure shows as "Couldn't read the context" / "Couldn't switch the model". Headless `/usage` states the
+   subscription powers it (billing evidence). `/usage` and `/context` replies are written to the
+   transcript by the CLI.

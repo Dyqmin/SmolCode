@@ -273,6 +273,29 @@ Checked 2026-11-27 against 2.1.332 (probes with `--no-session-persistence`, purg
 - `--mcp-config` is variadic: put a flag right after its value (the app uses `--strict-mcp-config`) so it
   can't swallow a positional prompt.
 
+### Built-ins headless: control requests and local commands ✅
+
+Checked 2026-11-27 against 2.1.332 (probe with `--no-session-persistence`, plus the opt-in
+`NativeBuiltInsEndToEndTests` through the app; folders purged).
+
+- Control requests the app may send on the stream-json channel, answered with a `control_response` carrying
+  the same `request_id`:
+  - `{"subtype":"set_model","model":"<name>"}` → `{"model":"<name>"}`. Lasts for the running process only
+    ("this session only" in `/model`'s text), so the app also passes `--model` on later starts.
+  - `{"subtype":"get_context_usage"}` → `totalTokens`, `maxTokens`, `rawMaxTokens`, `percentage`,
+    `categories[{id,name,tokens,color,kind: used|deferred|buffer|free}]`, `autoCompactThreshold`,
+    `isAutoCompactEnabled`, `mcpTools`, `memoryFiles`, `skills`, `agents`, `slashCommands`,
+    `messageBreakdown`, `gridRows`, `model`, `apiUsage`. No API call.
+- `/context`, `/usage` and `/model` sent as a user message come back as an `assistant` line with
+  `model: "<synthetic>"` and zero usage (no API call), then a `result` with `total_cost_usd: 0`.
+- `/usage` headless starts with **"You are currently using your subscription to power your Claude Code
+  usage"**, then the session and weekly limits and what used them. Evidence for the billing question in
+  step 0 (ADR 0023, 0027).
+- `/model`'s text lists the accepted names: `sonnet, opus, haiku, fable, best, sonnet[1m], opus[1m],
+  fable[1m], opusplan, default`, or a full model ID.
+- `/context`'s text listed claude.ai connector tools (for example Atlassian) under MCP tools, though the
+  `init` event's `mcp_servers` didn't list those connectors.
+
 ### Compaction ✅
 
 - `system` with `subtype: "compact_boundary"` and `content: "Conversation compacted"`. `parentUuid: null`,

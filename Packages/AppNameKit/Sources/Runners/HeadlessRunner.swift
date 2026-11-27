@@ -52,6 +52,8 @@ public final class HeadlessRunner: SessionRunner {
     private let stdinCloseGrace: Duration
 
     private var connection: (any HeadlessConnection)?
+    /// Control requests waiting for their `control_response`, by request ID.
+    private var controlWaiters: [String: (subtype: String, continuation: CheckedContinuation<JSONValue, Error>)] = [:]
     private var lease: SessionLease?
     private var launch: SessionLaunch?
     private var sentPrompt = false
@@ -148,6 +150,40 @@ public final class HeadlessRunner: SessionRunner {
         if pendingRequests.isEmpty, currentState == .awaitingApproval { setState(.running) }
     }
 
+    /// Sends a control request and waits for its `control_response` (at most `timeout`). Throws
+    /// `RunnerError.controlFailed` with the CLI's error, or on timeout or exit.
+    public func request(_ subtype: String, _ fields: [String: JSONValue] = [:], timeout: Duration = .seconds(15)) async throws -> JSONValue {
+        let id = makeRequestID()
+        try await write(.control(requestID: id, subtype: subtype, fields: fields))
+        return try await withCheckedThrowingContinuation { continuation in
+            controlWaiters[id] = (subtype, continuation)
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: timeout)
+                self?.failControl(id, "no answer within \(timeout)")
+            }
+        }
+    }
+
+    /// `set_model`: switches the model for this Session's process (verified, cli-facts).
+    public func setModel(_ model: String) async throws {
+        _ = try await request("set_model", ["model": .string(model)])
+    }
+
+    /// `get_context_usage`: the CLI's own breakdown of the context (verified, cli-facts).
+    public func contextUsage() async throws -> JSONValue {
+        try await request("get_context_usage")
+    }
+
+    private func finishControl(_ id: String, _ result: Result<JSONValue, Error>) {
+        guard let waiter = controlWaiters.removeValue(forKey: id) else { return }
+        waiter.continuation.resume(with: result)
+    }
+
+    private func failControl(_ id: String, _ reason: String) {
+        let subtype = controlWaiters[id]?.subtype ?? id
+        finishControl(id, .failure(RunnerError.controlFailed(subtype, reason)))
+    }
+
     /// The `interrupt` control message. The turn ends with a `result`; the process stays alive.
     public func interrupt() async throws {
         try await write(.interrupt(requestID: makeRequestID()))
@@ -205,7 +241,15 @@ public final class HeadlessRunner: SessionRunner {
         case .result:
             pendingRequests = []
             setState(.idle)
-        case .controlResponse, .rateLimit, .permissionDenied, .unsupported:
+        case .controlResponse(let r):
+            if let id = r.requestID {
+                if r.subtype == "error" {
+                    failControl(id, r.error ?? "error")
+                } else {
+                    finishControl(id, .success(r.response ?? .null))
+                }
+            }
+        case .rateLimit, .permissionDenied, .unsupported:
             break
         }
     }
@@ -222,6 +266,7 @@ public final class HeadlessRunner: SessionRunner {
         if shuttingDown, case .exitedBeforeOutput = failure { failure = nil }
         connection = nil
         readTask = nil
+        for id in Array(controlWaiters.keys) { failControl(id, "the process exited") }
         lease?.release()
         lease = nil
         pendingRequests = []

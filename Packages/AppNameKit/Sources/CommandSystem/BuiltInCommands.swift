@@ -21,6 +21,15 @@ public enum BuiltInCommands {
         ("autocompact", "Toggle auto-compact"),
     ]
 
+    /// Built-ins ported to native handlers (M2 step 32), whatever the init event says. `/compact` runs
+    /// headless as a prompt (it's in `slash_commands`), so it never needs the terminal.
+    public static let native: [String: CommandHandler] = [
+        "model": .intent(.switchModel),
+        "context": .nativeView(.context),
+        "usage": .nativeView(.usage),
+        "compact": .prompt("/compact"),
+    ]
+
     /// What the headless init event said, persisted so the Picker knows it before a process runs.
     public struct Learned: Sendable, Equatable, Codable {
         public var slashCommands: [String]
@@ -52,7 +61,7 @@ public enum BuiltInCommands {
         }
         return names.map { name in
             CommandEntry(name: name, summary: summaries[name], source: .builtIn, scope: nil,
-                         handler: headless.contains(name) ? .prompt("/\(name)") : .terminalFallback)
+                         handler: native[name] ?? (headless.contains(name) ? .prompt("/\(name)") : .terminalFallback))
         }
     }
 }

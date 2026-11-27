@@ -30,6 +30,13 @@ public struct AppRootView: View {
                     .inspector(isPresented: $model.showDebug) {
                         DebugPanelView().inspectorColumnWidth(min: 280, ideal: 340)
                     }
+                    .sheet(item: $model.nativeReport) { report in
+                        switch report {
+                        case .context(let json): ContextReportView(report: json)
+                        case .usage(let text): UsageReportView(text: text)
+                        }
+                    }
+                    .sheet(isPresented: $model.showModelPicker) { ModelPickerSheet().environment(model) }
                     .focusedSceneValue(\.appModel, model)
                     .environment(model)
                     .environment(model.toggles)

@@ -100,6 +100,9 @@ final class SessionRuntime {
     @ObservationIgnored var onInit: ((SystemInit) -> Void)?
     /// Called with each turn result (the app learns context windows per model from it).
     @ObservationIgnored var onResult: ((TurnResult) -> Void)?
+    /// Called with the text of a `<synthetic>` assistant message: the CLI's own reply to a local command
+    /// (`/usage`, `/context`, `/model`), which makes no API call.
+    @ObservationIgnored var onSyntheticText: ((String) -> Void)?
     @ObservationIgnored private var promptRowsAtSend = 0
 
     var capabilities: StrategyCapabilities { runner.capabilities }
@@ -194,6 +197,10 @@ final class SessionRuntime {
             }
             upsert(msg)
         case .assistant(let m):
+            if m.message["model"]?.stringValue == "<synthetic>" {
+                let text = m.contentBlocks.compactMap { $0["text"]?.stringValue }.joined(separator: "\n")
+                if !text.isEmpty { onSyntheticText?(text) }
+            }
             guard m.parentToolUseID == nil, let id = m.messageID else { return }
             var msg = inFlight.first { $0.id == id } ?? InFlightMessage(id: id)
             for block in m.contentBlocks where block["type"]?.stringValue == "tool_use" {

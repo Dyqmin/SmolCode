@@ -315,3 +315,43 @@ import Testing
     try await runner.start(.new(id), cwd: dir)
     #expect(launcher.launched.last?.arguments.contains("--strict-mcp-config") == false)
 }
+
+@MainActor
+@Test func controlRequestsAwaitTheirResponse() async throws {
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let launcher = InMemoryLauncher()
+    let runner = HeadlessRunner(launcher: launcher, lock: try makeLock(dir))
+    try await runner.start(.new(SessionID("2425ce01-42e8-5690-a780-adbc8f6f0492")), cwd: dir)
+
+    // Answer whatever request was written last, the way the CLI does.
+    var answered = 0
+    func answer(_ body: String, subtype: String = "success") async throws {
+        // Wait for the next request line (not one answered already).
+        for _ in 0..<200 where launcher.connection.written.count <= answered {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        answered = launcher.connection.written.count
+        let sent = try JSONDecoder().decode(JSONValue.self, from: Data(launcher.connection.written.last!.utf8))
+        let id = sent["request_id"]!.stringValue!
+        launcher.connection.emit(#"{"type":"control_response","response":{"subtype":"\#(subtype)","request_id":"\#(id)",\#(body)}}"#)
+    }
+
+    let usage = Task { try await runner.contextUsage() }
+    try await answer(#""response":{"totalTokens":18361,"maxTokens":1000000}"#)
+    let total = try await usage.value["totalTokens"]?.doubleValue
+    #expect(total == 18361)
+    let sent = try JSONDecoder().decode(JSONValue.self, from: Data(launcher.connection.written.last!.utf8))
+    #expect(sent["request"]?["subtype"]?.stringValue == "get_context_usage")
+
+    let model = Task { try await runner.setModel("sonnet") }
+    try await answer(#""error":"unknown model""#, subtype: "error")
+    // The CLI's error comes back as the thrown error (not a timeout).
+    await #expect(throws: RunnerError.controlFailed("set_model", "unknown model")) { try await model.value }
+
+    // A pending request fails when the process exits instead of hanging.
+    let pending = Task { try await runner.request("get_context_usage", timeout: .seconds(30)) }
+    for _ in 0..<100 where launcher.connection.written.count < 3 { try await Task.sleep(for: .milliseconds(5)) }
+    launcher.connection.exit(HeadlessExit(status: .exited(code: 0), stderr: ""))
+    await #expect(throws: RunnerError.self) { _ = try await pending.value }
+}

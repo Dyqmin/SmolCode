@@ -40,9 +40,16 @@ public enum HeadlessInput: Sendable, Equatable {
     case interrupt(requestID: String)
     /// `{"type":"control_response","response":{"subtype":"success","request_id":"…","response":{…}}}`
     case permissionResponse(requestID: String, PermissionDecision)
+    /// Any other control request the app sends (`set_model`, `get_context_usage`, …):
+    /// `{"type":"control_request","request_id":"…","request":{"subtype":"…", …fields}}`
+    case control(requestID: String, subtype: String, fields: [String: JSONValue])
 
     public var json: JSONValue {
         switch self {
+        case .control(let id, let subtype, let fields):
+            var request = fields
+            request["subtype"] = .string(subtype)
+            return ["type": "control_request", "request_id": .string(id), "request": .object(request)]
         case .userMessage(let text):
             return ["type": "user", "message": ["role": "user", "content": .string(text)]]
         case .interrupt(let id):

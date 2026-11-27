@@ -54,6 +54,9 @@ public enum RunnerError: Error, Sendable, Equatable {
     case notRunning(HeadlessFailure?)
     /// `respond(to:)` for a request that isn't pending (already answered, or the turn ended).
     case unknownRequest(String)
+    /// A control request the app sent (`set_model`, `get_context_usage`, …) failed, timed out or got no
+    /// answer before the process exited: (subtype or request ID, reason).
+    case controlFailed(String, String)
     /// Terminal `send` while the terminal isn't visible: the app never types into a hidden terminal (ADR 0009).
     case terminalNotVisible
     /// Terminal `send` while a turn runs or a prompt waits for the user.

@@ -13,6 +13,8 @@ public enum AppIntent: Sendable, Hashable {
 public struct ViewID: Sendable, Hashable, RawRepresentable {
     public let rawValue: String
     public init(rawValue: String) { self.rawValue = rawValue }
+    public static let context = ViewID(rawValue: "context")
+    public static let usage = ViewID(rawValue: "usage")
 }
 
 /// What running a command does (docs/architecture/commands.md).

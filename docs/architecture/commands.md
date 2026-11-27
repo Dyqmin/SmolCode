@@ -118,3 +118,16 @@ Code: `SessionIndexStore.recentPrompts` / `searchPrompts(_:cwdPrefix:)`, `AppMod
 - Return opens the Session the prompt was typed in. Tab puts the prompt back in the composer; a leading
   `/name` that's a known command becomes its Chip again, with the rest as its arguments
   (`SlashCommandRules.split`, the reverse of `serialize`). Esc closes.
+
+## Native built-ins (M2 step 32)
+
+`BuiltInCommands.native` fixes these handlers whatever the init event says:
+
+- `/model` → intent: with an argument it switches directly; without one the Picker lists the CLI's model
+  names. A running headless process switches with the `set_model` control request; the choice is kept
+  per Session and passed as `--model` on later starts.
+- `/context` → native view: `get_context_usage` over the control channel, drawn as a stacked bar and a
+  table (`ContextReportView`). It starts the Session's process if none is running (the user asked).
+- `/usage` → native view: `/usage` is sent headless and the CLI's synthetic reply (no API call) is shown in
+  `UsageReportView`. The exchange is also in the transcript, as the CLI writes it.
+- `/compact` → sent headless as a prompt (it's in the init event's `slash_commands`).
