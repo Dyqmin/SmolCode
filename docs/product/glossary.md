@@ -121,6 +121,11 @@ The Sessions in no Workspace: everything not started in the app or imported. Not
 they're imported through Session search (ADR 0046, 0049). Unsorted is the absence of an assignment, shared by
 all Workspaces.
 
+## Visual
+
+A diagram or widget the agent drew with the desktop app's `visualize` tool, shown inline in the transcript
+("Made a visual"). Code: `VisualRow`, `TranscriptRow.visual`. ADR 0053.
+
 ## Workspace
 
 A user-defined sandbox (for example "Client X" or "Side projects") that holds a list of repo folders and the

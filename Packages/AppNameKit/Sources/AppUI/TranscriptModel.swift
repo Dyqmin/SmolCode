@@ -12,6 +12,8 @@ enum RowContent: Sendable, Equatable {
     case compaction(trigger: String?, preTokens: Int?)
     case compactSummary(text: String)
     case unsupported(type: String?, raw: String)
+    /// A `visualize` widget (ADR 0053).
+    case visual(title: String, code: String)
     case missing
 
     struct StepContent: Sendable, Equatable {
@@ -43,6 +45,8 @@ final class TranscriptModel {
     var splitErrors = false
     /// Opened (or, for failing steps, closed) step results: row id → step indexes.
     var toggledSteps: [ByteOffset: Set<Int>] = [:]
+    /// Heights HTML visuals reported, by row id (ADR 0053). Not observed: the table re-measures the row.
+    @ObservationIgnored var visualHeights: [ByteOffset: CGFloat] = [:]
 
     @ObservationIgnored private var builder = TranscriptOutlineBuilder()
     @ObservationIgnored private var cache: [ByteOffset: RowContent] = [:]
@@ -268,6 +272,13 @@ final class TranscriptModel {
         case .compactSummary(let o):
             guard case .userPrompt(_, let text)? = entry(o) else { return .missing }
             return .compactSummary(text: text)
+        case .visual(let o, let toolUseID):
+            guard case .assistant(_, let blocks)? = entry(o) else { return .missing }
+            for case .toolUse(let id, _, let input) in blocks where id == toolUseID {
+                guard let code = input["widget_code"]?.stringValue else { break }
+                return .visual(title: input["title"]?.stringValue ?? "Visual", code: code)
+            }
+            return .missing
         case .unsupported(let o, let type):
             let raw = (try? reader.rawLine(at: o)).flatMap { $0 }.map { String(decoding: $0.prefix(4000), as: UTF8.self) } ?? ""
             return .unsupported(type: type, raw: raw)

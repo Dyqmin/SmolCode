@@ -33,13 +33,15 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     /// The summary after a compaction (collapsed by default).
     case compactSummary(offset: ByteOffset)
     case unsupported(offset: ByteOffset, type: String?)
+    /// A visual the agent drew with the desktop app's `visualize` tool (ADR 0053): its own row, after the run.
+    case visual(offset: ByteOffset, toolUseID: String)
 
     /// Stable identity: the offset of the row's first line.
     public var id: ByteOffset { firstOffset }
 
     public var firstOffset: ByteOffset {
         switch self {
-        case .prompt(_, let o), .compaction(let o, _, _), .compactSummary(let o), .unsupported(let o, _): o
+        case .prompt(_, let o), .compaction(let o, _, _), .compactSummary(let o), .unsupported(let o, _), .visual(let o, _): o
         case .assistantMessage(_, let offsets): offsets[0]
         case .toolRun(let steps, _): steps[0].callOffset
         }
@@ -48,7 +50,7 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     /// Every line offset the row needs decoded to render.
     public var offsets: [ByteOffset] {
         switch self {
-        case .prompt(_, let o), .compaction(let o, _, _), .compactSummary(let o), .unsupported(let o, _): [o]
+        case .prompt(_, let o), .compaction(let o, _, _), .compactSummary(let o), .unsupported(let o, _), .visual(let o, _): [o]
         case .assistantMessage(_, let offsets): offsets
         case .toolRun(let steps, _): steps.flatMap { [$0.callOffset] + ($0.resultOffset.map { [$0] } ?? []) }
         }
@@ -135,6 +137,12 @@ public struct TranscriptOutlineBuilder: Sendable {
             }
         }
         for head in tools {
+            // A visual is shown, not summarized: it closes the run and gets a row of its own.
+            if head.toolName == Visuals.showWidget, let id = head.toolUseID {
+                closeRun()
+                rows.append(.visual(offset: m.offset, toolUseID: id))
+                continue
+            }
             let step = ToolStep(name: head.toolName ?? "tool", toolUseID: head.toolUseID, callOffset: m.offset,
                                 resultOffset: nil, isError: false)
             let (run, index) = appendStep(step)
@@ -195,6 +203,13 @@ public struct TranscriptOutlineBuilder: Sendable {
     }
 
     private mutating func closeRun() { openRun = nil }
+}
+
+/// The desktop app's built-in `visualize` MCP server (cli-facts, "Visuals"): `read_me` loads its drawing
+/// guidelines, `show_widget` draws an SVG or HTML widget inline.
+public enum Visuals {
+    public static let showWidget = "mcp__visualize__show_widget"
+    public static let readMe = "mcp__visualize__read_me"
 }
 
 /// A user-role line the CLI injected, reduced to what the tool run shows (cli-facts, "user").
@@ -261,6 +276,7 @@ public enum ToolRunSummary {
                 case "WebSearch": add("websearch")
                 case "Task", "Agent": add("agent")
                 case "Skill": add("skill")
+                case Visuals.readMe: add("visualGuide")
                 default: add(s.name)
                 }
             }
@@ -277,6 +293,7 @@ public enum ToolRunSummary {
             case "websearch": c == 1 ? "searched the web" : "searched the web \(c) times"
             case "agent": "started " + n(c, "a subagent", "subagents")
             case "skill": "ran " + n(c, "a skill", "skills")
+            case "visualGuide": "read visual guidelines"
             case let k where k.hasPrefix("event:"): String(k.dropFirst(6)) + (c > 1 ? " (\(c)×)" : "")
             default: "used \(toolDisplayName(key))" + (c > 1 ? " \(c)×" : "")
             }

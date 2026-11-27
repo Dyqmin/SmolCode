@@ -77,6 +77,11 @@ struct ComposerView: View {
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: pickerOpen)
             .onChange(of: text) { _, new in textChanged(new) }
             .onChange(of: historyAll) { history?.refresh() }
+            .onChange(of: model.composerPrefill) { _, new in
+                guard let new else { return }
+                text = new
+                model.composerPrefill = nil
+            }
             .onAppear { makePicker() }
         }
     }

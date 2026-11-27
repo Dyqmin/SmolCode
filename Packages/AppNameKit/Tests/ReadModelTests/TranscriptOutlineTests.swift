@@ -184,6 +184,28 @@ struct TranscriptOutlineTests {
         #expect(text == "look:\n\nline 1\nline 2")
     }
 
+    /// ADR 0053: a `show_widget` call is its own row after the run; `read_me` reads as "read visual guidelines".
+    @Test func visualizeWidgetsGetTheirOwnRow() throws {
+        let lines = [
+            #"{"type":"user","uuid":"u1","message":{"role":"user","content":"draw it"},"origin":{"kind":"human"}}"#,
+            #"{"type":"assistant","uuid":"a1","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"mcp__visualize__read_me","input":{"modules":["diagram"]}}]}}"#,
+            #"{"type":"user","uuid":"r1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"guide"}]}}"#,
+            #"{"type":"assistant","uuid":"a2","message":{"id":"m2","role":"assistant","content":[{"type":"tool_use","id":"t2","name":"mcp__visualize__show_widget","input":{"title":"flow","widget_code":"<svg viewBox=\"0 0 680 340\"></svg>"}}]}}"#,
+            #"{"type":"user","uuid":"r2","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"shown"}]}}"#,
+            #"{"type":"assistant","uuid":"a3","message":{"id":"m3","role":"assistant","content":[{"type":"text","text":"Here it is."}]}}"#,
+        ]
+        let file = FileManager.default.temporaryDirectory.appending(path: "visual-\(UUID().uuidString).jsonl")
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let rows = try outline(file)
+        #expect(rows.count == 4)
+        guard case .toolRun(let steps, _) = rows[1], case .visual(_, let id) = rows[2], case .assistantMessage = rows[3] else {
+            Issue.record("expected prompt, run, visual, reply: \(rows)"); return
+        }
+        #expect(id == "t2")
+        #expect(ToolRunSummary.text(for: steps) == "Read visual guidelines")
+    }
+
     @Test func failingDesktopTurnToolsStayInTheirGroup() throws {
         let lines = [
             #"{"type":"user","uuid":"u1","message":{"role":"user","content":"commit it"},"promptSource":"typed","origin":{"kind":"human"}}"#,

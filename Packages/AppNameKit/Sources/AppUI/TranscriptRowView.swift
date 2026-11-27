@@ -18,6 +18,11 @@ struct TranscriptRowView: View {
     var forkFromHere: () -> Void = {}
     /// Off in previews (Session search): no hover button, no "Fork from here" action.
     var allowsFork = true
+    /// A visual's reported height, and where it reports it (ADR 0053).
+    var visualHeight: CGFloat? = nil
+    var onVisualHeight: (CGFloat) -> Void = { _ in }
+    /// A visual's `sendPrompt()`: the text goes into the composer, not straight to Claude.
+    var sendPrompt: (String) -> Void = { _ in }
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
@@ -93,6 +98,9 @@ struct TranscriptRowView: View {
                     Label("Unsupported line “\(type ?? "no type")”", systemImage: "questionmark.square.dashed").font(.caption)
                     Text(raw).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).lineLimit(6).textSelection(.enabled)
                 }
+
+            case .visual(let title, let code):
+                VisualRow(title: title, code: code, reportedHeight: visualHeight, onHeight: onVisualHeight, sendPrompt: sendPrompt)
 
             case .missing:
                 Text("This line couldn't be read.").font(.caption).foregroundStyle(.secondary)

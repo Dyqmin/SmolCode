@@ -351,6 +351,12 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
 - **Desktop "No folder" Sessions** (real data, 2026-11-27): the desktop app runs them in a scratch folder
   under `~/Library/Application Support/Claude/scratch-workspaces/<id>/…`, so the transcript's `cwd` is that
   folder. Ours use `<app support>/Scratch/<date>-<id>` (ADR 0047).
+- **Visuals** (real data, desktop app 2.1.331, 2026-11-27): the desktop app gives Claude a built-in MCP server
+  `visualize`. `mcp__visualize__read_me` (`{modules: ["diagram"], platform: "desktop"}`) returns ~63 KB of
+  drawing guidelines, including the host contract (CSS classes and variables, the 9 color ramps,
+  `sendPrompt`, `openLink`, a CSP-enforced CDN allowlist). `mcp__visualize__show_widget` takes `title`,
+  `loading_messages` and `widget_code` (an SVG or an HTML fragment); its result is a short text. The desktop
+  app draws the widget inline ("Made a visual"). ADR 0053.
 - **Desktop turn tools** (real data, 2026-11-27): Sessions run by the official desktop app call
   `mcp__ccd_turn__update_plan` and `mcp__ccd_turn__wrap_up` (an MCP server of the desktop app). Its UI hides
   them from step summaries.

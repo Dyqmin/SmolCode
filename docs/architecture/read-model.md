@@ -136,6 +136,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
 - `<pasted_content id="…">` tags around pasted text (cli-facts, "Pasted content in prompts") are dropped; the
   text stays.
 - Markdown via `swift-markdown`: paragraphs, headings, code blocks, lists, quotes and inline styles.
+- Visuals (ADR 0053): a `mcp__visualize__show_widget` call closes the step group and becomes a `.visual` row,
+  drawn by `VisualRow` in a sandboxed `WKWebView` (SVG sized by its viewBox, HTML by the height it reports).
 - Compaction: a `system/compact_boundary` entry renders as a marker (trigger, pre-tokens). The following
   `isCompactSummary` user entry is collapsed.
 - Not in M1a yet: tool results offloaded to `<session>/tool-results/*.txt`, and subagent transcripts

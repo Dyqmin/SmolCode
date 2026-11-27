@@ -97,6 +97,8 @@ public final class AppModel {
     /// The plan's latest limits, from any headless turn (account-wide; kept across launches).
     var planLimits: PlanLimits? = UserDefaults.standard.data(forKey: "planLimits")
         .flatMap { try? JSONDecoder().decode(PlanLimits.self, from: $0) }
+    /// Text a visual's `sendPrompt()` puts into the composer (consumed by `ComposerView`).
+    var composerPrefill: String?
     /// A `/usage` check is running (the status strip's limit rows show "…").
     var refreshingPlanLimits = false
     /// The selected Session's changed files, loaded when the Changes view opens.

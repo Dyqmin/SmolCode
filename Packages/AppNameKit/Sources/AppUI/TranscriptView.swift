@@ -18,7 +18,8 @@ struct TranscriptView: View {
             TranscriptTable(transcript: transcript, generation: transcript.generation, tail: tail(runtime),
                             runtime: runtime, theme: .default, reduceMotion: model.motion.reduceMotion,
                             insets: insets, onOpenChange: { model.showChanges(focus: $0) },
-                            onForkFrom: { model.forkSession(transcript.sessionID, at: $0) }) { offset in
+                            onForkFrom: { model.forkSession(transcript.sessionID, at: $0) },
+                            onSendPrompt: { model.composerPrefill = $0 }) { offset in
                 model.markSeen(transcript.sessionID, upTo: offset)
             }
             .onChange(of: transcript.generation) { runtime?.reconcile(with: transcript.rows) }
@@ -65,6 +66,8 @@ struct TranscriptTable: NSViewRepresentable {
     let onOpenChange: (String) -> Void
     /// "Fork from Here" on a reply: the uuid of the reply's last line.
     let onForkFrom: (String) -> Void
+    /// A visual's `sendPrompt()` (ADR 0053).
+    let onSendPrompt: (String) -> Void
     /// Called when the end of the transcript is visible in the key window.
     let onSeenEnd: (ByteOffset) -> Void
 
@@ -98,6 +101,7 @@ struct TranscriptTable: NSViewRepresentable {
         context.coordinator.onSeenEnd = onSeenEnd
         context.coordinator.onOpenChange = onOpenChange
         context.coordinator.onForkFrom = onForkFrom
+        context.coordinator.onSendPrompt = onSendPrompt
         context.coordinator.reload(scrollToEnd: true)
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.scrolled),
@@ -141,6 +145,7 @@ struct TranscriptTable: NSViewRepresentable {
         var insets = FloatingInsets()
         var onOpenChange: (String) -> Void = { _ in }
         var onForkFrom: (String) -> Void = { _ in }
+        var onSendPrompt: (String) -> Void = { _ in }
         var tail: [TailRow] = []
         weak var runtime: SessionRuntime?
         /// Measured heights at `measuredWidth`, keyed by row id and its expansion state.
@@ -165,14 +170,17 @@ struct TranscriptTable: NSViewRepresentable {
                               forkFromHere: { [weak self] in
                                   guard let self, let uuid = self.transcript.lastUUID(of: r) else { return }
                                   self.onForkFrom(uuid)
-                              })
+                              },
+                              visualHeight: transcript.visualHeights[r.id],
+                              onVisualHeight: { [weak self] h in self?.visualHeightChanged(r, h) },
+                              sendPrompt: { [weak self] text in self?.onSendPrompt(text) })
                 .readableColumn(theme)
                 .id(r.id)
         }
 
         /// Height of the row's SwiftUI view at the column width (wrapping included).
         private func measure(_ r: TranscriptRow, width: CGFloat) -> CGFloat {
-            sizer.rootView = AnyView(rowView(r))
+            sizer.rootView = AnyView(rowView(r).environment(\.transcriptMeasuring, true))
             return ceil(sizer.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
         }
 
@@ -307,6 +315,20 @@ struct TranscriptTable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }
+
+        /// An HTML visual reported its content height: re-measure that row without animation.
+        private func visualHeightChanged(_ row: TranscriptRow, _ height: CGFloat) {
+            guard abs((transcript.visualHeights[row.id] ?? 0) - height) > 1 else { return }
+            transcript.visualHeights[row.id] = height
+            heights.removeValue(forKey: key(row))
+            guard let table, let index = transcript.rows.firstIndex(of: row) else { return }
+            let pinned = isAtEnd
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0
+                table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
+            }
+            if pinned, table.numberOfRows > 0 { table.scrollRowToVisible(table.numberOfRows - 1) }
+        }
 
         private func toggle(_ row: TranscriptRow, _ change: (TranscriptModel) -> Void) {
             change(transcript)
