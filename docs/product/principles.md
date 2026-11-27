@@ -68,7 +68,8 @@ These rules are binding. A change to them needs an ADR.
   bytes. They drive `AppModel` without a window, so SwiftUI view state isn't included. Measured 2026-11-27
   (Debug, 150 Sessions + a 50 MB transcript): warm launch +3.0 MB, plus the 50 MB transcript +6.5 MB, leak
   checks < 0.5 MB, and a cold first launch +31 MB, almost all freed memory held in libmalloc's large cache
-  (+4 MB with `MallocLargeCache=0`).
+  (+4 MB with `MallocLargeCache=0`). The first launch after install is exempt from the launch cap
+  ([ADR 0032](../decisions/0032-cold-first-launch-memory-exception.md)).
 - Memory grows with what's **visible**, not with transcript length.
 - `claude` processes are **monitored, not capped**: every spawn and exit is recorded, and the debug view shows
   each process group's age and footprint.

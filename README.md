@@ -174,6 +174,7 @@ command that forwards the hook's JSON to the app over a local socket.
 
 | Hook | Fires when | App shows |
 |---|---|---|
+| `UserPromptSubmit` | You sent a prompt | **working**; clears "needs you" (a denial fires nothing else) |
 | `PermissionRequest` | A permission prompt appears, **immediately** | **needs you** |
 | `PostToolUse` | The tool ran (you answered) | clears "needs you" |
 | `Stop` | The turn ended | done, not reviewed |

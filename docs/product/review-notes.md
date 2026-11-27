@@ -1,11 +1,12 @@
 # Review notes (Milestone 1)
 
 **Top decisions for you** (details in the sections below):
-1. ADR 0030 (proposed): a fifth terminal hook, `UserPromptSubmit` (step 16, item 1).
-2. The process audit can't see SIP-protected binaries (steps 8–9, item 1).
-3. Cold first launch is +31 MB over the launch cap (malloc's large cache; step 22, item 1).
-4. "Always Allow" lets the CLI write a settings file (steps 11–13, item 4).
-5. Unverified: terminal built-ins passed as the TUI's positional prompt (steps 19–20, item 2).
+1. Unverified: terminal built-ins passed as the TUI's positional prompt (steps 19–20, item 2).
+
+Decided 2026-11-27: ADR 0030 accepted; the audit's SIP blind spot accepted (process-lifecycle.md);
+the cold first launch exempted ([ADR 0032](../decisions/0032-cold-first-launch-memory-exception.md));
+"Always Allow" kept (runners.md); single-instance guard built
+([ADR 0031](../decisions/0031-single-app-instance.md)).
 
 Things built differently from the [requirements](requirements.md), the [roadmap](roadmap.md) or an ADR,
 plus open questions, collected while M1 is built without per-step check-ins. Review them together; each one
@@ -70,14 +71,7 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
 
 ## Steps 8–9: Processes (built early, no UI dependency)
 
-1. **⚠️ Needs a decision: the audit can't see the Marker on system binaries.** On macOS 27.2.1,
-   `KERN_PROCARGS2` (and `ps -E`) return no environment for processes running SIP-protected binaries
-   (`/bin/sh`, `/bin/bash`, `/bin/sleep`, `/usr/bin/perl`). The same binary copied elsewhere shows it. So
-   shells and tools started by `claude`'s Bash tool are invisible to the audit; `claude`, `node` and
-   Homebrew tools are visible. Killing the process group still covers them while a Session is alive. What
-   slips through: a system binary that leaves the group *and* outlives it. Options: accept it (documented
-   in process-lifecycle.md), or add a parent/group-based fallback, which conflicts with "never touch
-   unmarked processes" (ADR 0010). Tests run the fake `claude` on copies of bash/sleep to stay visible.
+1. Resolved: the audit's blind spot for SIP-protected binaries is accepted (process-lifecycle.md).
 2. **The Ledger is `ledger.json`** (atomic writes), not `ledger.sqlite`. No ADR covered the format.
 3. **A leaked process is killed by pid**, with its start time re-checked before each signal, not by
    process group: a leak's group may contain unmarked processes.
@@ -168,9 +162,7 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
 3. **In-flight rows are matched by `message.id`, not `uuid`.** Stream deltas carry `api_message_id` (=
    `message.id`) but no per-line uuid until each block finishes; matching the message is what avoids double
    rendering. Prompts are matched by "a new prompt row appeared".
-4. **"Always Allow" makes the CLI write a settings file** (the suggestion's destination, usually
-   `localSettings` = the repo's `.claude/settings.local.json`). The app never writes it itself, but it's the
-   CLI doing it at the user's click. Not probed; please confirm you want that button.
+4. Resolved: "Always Allow" is kept; the CLI writes the settings file, the app doesn't (runners.md).
 5. **Approval cards don't show "which files it touches" beyond the tool input's path**; there's no diff yet
    (M2 diff view).
 6. **On quit, running `claude` processes aren't stopped explicitly** (a SwiftUI app has no async
@@ -182,9 +174,7 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
 
 ## Step 16: terminal Strategy (forkpty, EmbeddedTerminalRunner, needs-you hooks)
 
-1. **⚠️ ADR 0030 is `proposed` and needs your decision:** a fifth injected hook, `UserPromptSubmit`. It marks
-   a terminal turn as working, clears "needs you" after a denial (a denial fires no `PostToolUse`), and
-   switches `nextLaunch` to `--resume`. README Part 3 still lists four hooks until you accept it.
+1. Resolved: ADR 0030 (`UserPromptSubmit`) accepted; README Part 3 lists five hooks.
 2. **Unverified TUI hook assumptions (❔ in cli-facts; no interactive `claude` was run):** `PostToolUse`
    after an approved tool; what fires on a denial; whether a late `Notification` still fires after a quick
    answer; whether a user's `disableAllHooks` / managed-hooks-only policy also drops `--settings` hooks (then
@@ -196,7 +186,7 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
    characters (`optionAsMetaKey = false`) so Polish letters work; please confirm.
 5. **Scrollback cap 2,000 lines**, silent bell, only http(s) links open.
 6. The PTY child execs via `posix_spawn(SETEXEC)` after `forkpty` (keeps the fd and signal rules).
-   A second app instance can't bind the hook socket; it should fall back to no hooks and say so (step 17).
+   A second app instance quits at launch (ADR 0031), so the hook socket is never contended.
 
 ## Steps 15 and 17: Attention states, Strategy switching
 
@@ -264,13 +254,10 @@ Measured as growth over each test's own baseline, against the cap minus the 29 M
 | Open/close 20 transcripts | +0.3 MB | 5 MB | pass |
 | 20 spawn/kill cycles | +0.3 MB, no marked processes, Ledger empty | 5 MB | pass |
 
-1. **⚠️ Cold-launch overshoot:** after the first full index, live allocations are under 2 MB, but libmalloc's
-   large-allocation cache keeps ~29 MB, and `malloc_zone_pressure_relief` doesn't release it. Setting
-   `MallocLargeCache=0` (or `MallocSpaceEfficient=1`) for the app fixes it in tests. Decide whether to ship
-   that (e.g. `LSEnvironment` in Info.plist), or accept that only the first launch overshoots.
-2. **⚠️ A second app instance would reap the first one's processes:** both share the Ledger, so
-   `reapOnLaunch()` in instance 2 treats instance 1's live entries as crash leftovers. Needs a
-   single-instance guard (the hook socket already detects a second instance) before shipping.
+1. Resolved: the cold first launch is exempt from the launch cap
+   ([ADR 0032](../decisions/0032-cold-first-launch-memory-exception.md)); no allocator setting ships.
+2. Resolved: a single-instance guard (`InstanceLock`, [ADR 0031](../decisions/0031-single-app-instance.md))
+   stops a second copy from reaping or auditing the first copy's processes.
 3. Fixed after the report: the on-disk index now has a 5 s SQLite busy timeout (two models on one file
    failed with "database is locked"), and `AppRootView(model:)` lets tests host the real view tree.
 4. The step 11–13 note blaming the launch audit for 60 MB isn't confirmed (the audit costs ~1 MB); the malloc

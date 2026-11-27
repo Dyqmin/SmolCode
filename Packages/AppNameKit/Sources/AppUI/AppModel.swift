@@ -18,12 +18,18 @@ public struct AppPaths: Sendable {
 
     public var indexDatabase: URL { support.appending(path: "index.sqlite") }
     public var layouts: URL { support.appending(path: "Layouts") }
+    /// Always in the standard support folder, even for test paths: the audit is machine-wide (by Marker),
+    /// so every copy of the app, tests included, competes for the same lock.
+    public var instanceLock: URL { AppPaths.standardSupport.appending(path: "instance.lock") }
+
+    static var standardSupport: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appending(path: AppIdentity.supportFolderName)
+    }
 
     public static var standard: AppPaths {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appending(path: AppIdentity.supportFolderName)
-        return AppPaths(claudeProjects: home.appending(path: ".claude/projects"), support: support)
+        return AppPaths(claudeProjects: home.appending(path: ".claude/projects"), support: standardSupport)
     }
 }
 
@@ -58,6 +64,11 @@ public final class AppModel {
     /// New Sessions chosen in the UI that have no JSONL yet: their cwd.
     private(set) var newSessions: [SessionID: URL] = [:]
     private(set) var processStatus: String?
+    /// Another copy of the app holds the instance lock. This copy never reaps or audits.
+    public private(set) var otherInstanceRunning = false
+    @ObservationIgnored private var instanceLock: InstanceLock?
+    /// True when this copy may reap and audit (it holds the instance lock).
+    var ownsProcesses: Bool { instanceLock != nil }
     /// The debug inspector (⌥⌘I).
     var showDebug = false
     /// The Workspace switcher popover (⇧⌘O).
@@ -112,7 +123,18 @@ public final class AppModel {
         watcher?.start()
         Task { await indexInBackground() }
         // Orphans from a crash are killed (start time checked) and leaks audited. Reaping spawns nothing.
-        Task { processStatus = await services.reapAndAudit() }
+        // Only the copy holding the instance lock may reap: the audit would kill another copy's processes.
+        do {
+            instanceLock = try InstanceLock.acquire(file: paths.instanceLock)
+            otherInstanceRunning = instanceLock == nil
+        } catch {
+            processStatus = "Couldn't check for another running copy (\(error)); skipped the reap and audit."
+        }
+        if otherInstanceRunning {
+            processStatus = "Another copy of \(AppIdentity.name) is running; skipped the reap and audit."
+        } else if ownsProcesses {
+            Task { processStatus = await services.reapAndAudit() }
+        }
         // Debugging and memory tests: `-openSession <id>` opens a Session at launch.
         if let id = defaults.string(forKey: "openSession") { select(SessionID(id)) }
     }

@@ -1,4 +1,5 @@
 import AppCore
+import AppKit
 import Layouts
 import SwiftUI
 
@@ -20,7 +21,10 @@ public struct AppRootView: View {
 
     public var body: some View {
         Group {
-            if let model {
+            if let model, model.otherInstanceRunning {
+                ContentUnavailableView("\(AppIdentity.name) is already open", systemImage: "macwindow.on.rectangle",
+                                       description: Text("Another copy is running. Quit it, then open this one again."))
+            } else if let model {
                 @Bindable var model = model
                 LayoutView(node: model.layouts.layout.root, registry: registry)
                     .inspector(isPresented: $model.showDebug) {
@@ -44,11 +48,26 @@ public struct AppRootView: View {
             do {
                 let m = try AppModel()
                 m.start()
+                if m.otherInstanceRunning, Self.activateOtherInstance() {
+                    NSApp.terminate(nil)  // the first copy keeps its processes; this one just hands over
+                    return
+                }
                 model = m
             } catch {
                 startupError = String(describing: error)
             }
         }
+    }
+}
+
+extension AppRootView {
+    /// Brings the other running copy (same bundle ID) to the front. False when none is found.
+    @MainActor static func activateOtherInstance() -> Bool {
+        guard let bundleID = Bundle.main.bundleIdentifier else { return false }
+        let me = ProcessInfo.processInfo.processIdentifier
+        guard let other = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .first(where: { $0.processIdentifier != me }) else { return false }
+        return other.activate()
     }
 }
 

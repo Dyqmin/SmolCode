@@ -31,4 +31,6 @@
 - [0027](0027-headless-main-strategy-native-composer.md) — Headless is the main Strategy; the native composer is the main input — accepted
 - [0028](0028-headless-control-channel.md) — Headless approvals, questions and interrupts use the stream-json control channel — accepted
 - [0029](0029-needs-you-via-permissionrequest-hook.md) — Terminal Sessions signal "needs you" via an injected PermissionRequest hook — accepted
-- [0030](0030-userpromptsubmit-hook-for-terminal-turns.md) — Terminal Sessions also inject a UserPromptSubmit hook — proposed
+- [0030](0030-userpromptsubmit-hook-for-terminal-turns.md) — Terminal Sessions also inject a UserPromptSubmit hook — accepted
+- [0031](0031-single-app-instance.md) — Only one copy of the app runs at a time — accepted
+- [0032](0032-cold-first-launch-memory-exception.md) — The first launch after install may exceed the launch memory cap — accepted

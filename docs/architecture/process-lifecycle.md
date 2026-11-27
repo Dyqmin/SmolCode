@@ -87,7 +87,7 @@ binary from a SIP-protected system path (`/bin/sh`, `/bin/bash`, `/bin/sleep`, `
 of our own. The same binary copied elsewhere shows it. So the audit can't see marked system binaries (for
 example the shells the Bash tool starts); it does see `claude`, `node`, Homebrew tools and the like. Within a
 live Session the process group still covers them; a system binary that both left the group and outlived it
-is not found.
+is not found. Accepted as is (no unmarked-process fallback, ADR 0010).
 
 ## Reaper on launch
 
@@ -95,6 +95,11 @@ On app start, before anything else spawns: for each Ledger entry left over from 
 is alive **and** its start time matches (`kinfo_proc.kp_proc.p_starttime`), to avoid PID reuse. Kill its
 group if so (pid == pgid and the start time matched, so the group is ours). Drop the entry either way. Then
 run one audit (`reapOnLaunch()` then `audit()`).
+
+Only one copy of the app reaps and audits ([ADR 0031](../decisions/0031-single-app-instance.md)): at launch
+it takes an exclusive `flock` on `instance.lock` in the support folder (`InstanceLock`), held until exit.
+A second copy brings the first to the front and quits, or shows "already open" if it can't find it. It
+never reaps, audits or enables "Audit Now", because both would kill the first copy's processes.
 
 ## Idle timeout
 

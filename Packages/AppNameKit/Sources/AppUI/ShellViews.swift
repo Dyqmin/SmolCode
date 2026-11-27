@@ -297,6 +297,8 @@ struct DebugPanelView: View {
                     Text(snapshot.lastAudit ?? "No audit yet").font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Button("Audit Now") { Task { _ = await model.services.auditNow(); await refresh() } }
+                        .disabled(!model.ownsProcesses)
+                        .help(model.ownsProcesses ? "Kill processes that carry the Marker but have no live Runner" : "Another copy of the app owns the processes")
                 }
             }
             if let id = model.selectedSessionID {

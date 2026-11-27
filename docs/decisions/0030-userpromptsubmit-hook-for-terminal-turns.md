@@ -1,10 +1,10 @@
 ---
 number: 0030
 title: Terminal Sessions also inject a UserPromptSubmit hook
-status: proposed
+status: accepted
 date: 2026-11-27
-decided-by: Claude
-affects: [docs/architecture/runners.md, docs/architecture/cli-facts.md]
+decided-by: Claude, accepted by @Dyqmin
+affects: [docs/architecture/runners.md, docs/architecture/cli-facts.md, README.md]
 ---
 ## Decision
 

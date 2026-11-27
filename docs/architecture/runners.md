@@ -253,7 +253,8 @@ article says `claude -p` still draws from subscription limits; the evidence is i
   what will run (command, file, edit preview), the reason (the text streamed before the request, or Bash's
   description), and Allow Once / Allow for This Session / Always Allow / Deny. "This session" and "always"
   reply with the request's own `permission_suggestions` for that destination (`updatedPermissions`,
-  verified for `session`, cli-facts).
+  verified for `session`, cli-facts). "Always Allow" lets the CLI write the suggestion's settings file
+  (usually the repo's `.claude/settings.local.json`); the app itself writes nothing (kept, @Dyqmin).
 
 ## Strategy switching and Attention in the UI (M1b step 15, M1c step 17)
 
