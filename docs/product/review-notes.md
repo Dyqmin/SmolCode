@@ -109,3 +109,26 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
 5. **A debug launch argument `-openSession <id>`** opens a Session at launch. It's used for screenshots and
    memory checks; harmless in production.
 6. The memory finding (autorelease pools in the scanner) also lowered the cold-index peak; step 22 measures it.
+
+## Steps 10 and 14: HeadlessRunner, lock, idle timeout, concurrency (built early, no UI)
+
+1. **`claude -p` open points (unverified, to check in step 13 with real runs):**
+   - `control_request` subtypes other than `can_use_tool` are decoded as `.other` and not answered. If the
+     CLI waits for a reply to one of them, a turn could stall.
+   - The wire format for "this session" / "always" approvals (`updatedPermissions`) isn't verified, so
+     `PermissionDecision` doesn't send them yet.
+   - ExitPlanMode is answered with `updatedInput: {plan}` as in the fixture; whether the CLI also wants
+     `planFilePath` is unverified.
+   - Queued prompts and the interrupt's `still_queued` aren't modelled; `running` ends at `result`.
+2. **No PreToolUse-hook fallback** if `--permission-prompt-tool` disappears: the Runner reports
+   `permissionPromptToolRejected` and stops (CLAUDE.md: never work around a `-p` problem silently).
+   runners.md is updated. New verified facts in cli-facts: an unknown flag → `error: unknown option` on
+   stderr, exit 1; `procStart` in the sessions registry is UTC, whole seconds.
+3. **`SessionRunner` changed shape:** `start(_ launch: SessionLaunch, cwd:)`, async `interrupt`/`shutdown`,
+   plus `currentState`, `lastActivity`, `sessionID`. The hidden-flag failure arrives asynchronously
+   (`failure` + `exited`), not as an error from `start`.
+4. **A small race in `ProcessSupervisor`:** `stop` during the cleanup after a process exited on its own
+   returns before the Ledger row is removed. Not fixed yet (Processes); harmless but noted.
+5. **Registry matching:** an entry without `procStart` matches when `startedAt` is within −1…+120 s of the
+   process start; with neither, a live pid counts as the owner (errs toward view-only).
+6. `events` and `state` streams have one consumer each; AppUI will wrap them in an `@Observable` model.

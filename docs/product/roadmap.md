@@ -69,11 +69,11 @@ is accounted for.
 |---|---|---|---|
 | 8 ✅ | Spawn wrapper (`posix_spawn` + SETPGROUP), Marker, Ledger, SIGTERM → SIGKILL shutdown | Processes | Tests with a fake `claude` script that forks grandchildren |
 | 9 ✅ | Audit (`sysctl` + `KERN_PROCARGS2`) and reaper on launch with a start-time check | Processes | A crash test leaves no orphans |
-| 10 | `HeadlessRunner`: stream-json in/out, `--session-id` for new Sessions, one process across turns, interrupt, `RunnerState` from stream events | Runners | Tests against recorded streams |
+| 10 ✅ | `HeadlessRunner`: stream-json in/out, `--session-id` for new Sessions, one process across turns, interrupt, `RunnerState` from stream events | Runners | Tests against recorded streams |
 | 11 | In-flight rows: streaming deltas rendered ephemerally, replaced by the JSONL entry with the same `uuid`; anchored scroll | AppUI | Never renders twice (fixture test) |
 | 12 | Native composer (Mac text field) as the main input, Enter sends, Esc interrupts | AppUI | Spell check and dictation work; send/interrupt UI tests |
 | 13 | Native approvals, questions and plan approval over the control channel (ADR 0028): inline cards (once / this session / always) showing the command, files and reason; AskUserQuestion answers; ExitPlanMode | Runners, AppUI | Each round trip works without a modal |
-| 14 | Session lock (`flock` + sessions registry check), idle timeout (5 min), concurrency limit (4, LRU idle) | Runners | Policy tests with an injected clock; a Session running in a terminal opens view-only |
+| 14 ✅ | Session lock (`flock` + sessions registry check), idle timeout (5 min), concurrency limit (4, LRU idle) | Runners | Policy tests with an injected clock; a Session running in a terminal opens view-only |
 | 15 | Attention states: dots (shape + color), tooltip, header, accessibility label, stable ordering, next-needs-you shortcut, badge and notification for "needs you" only; billing-path label per Session | AppUI | VoiceOver reads the state; nothing pulses |
 
 ### M1c: terminal Strategy, commands, diagnostics
