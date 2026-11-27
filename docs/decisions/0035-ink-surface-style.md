@@ -1,9 +1,9 @@
 ---
 number: 0035
 title: Ink surface style (dark slab window, ink glass), selectable
-status: proposed
+status: accepted
 date: 2026-11-27
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/visual-design.md, docs/architecture/layouts.md]
 ---
 ## Decision
