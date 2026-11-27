@@ -3,7 +3,7 @@
 Module: `Runners`. ADRs: [0006](../decisions/0006-pluggable-runner-strategies.md),
 [0007](../decisions/0007-embedded-terminal-strategy.md), [0008](../decisions/0008-headless-strategy-stream-json.md),
 [0009](../decisions/0009-no-hidden-pty-strategy.md), [0023](../decisions/0023-billing-classification.md),
-[0025](../decisions/0025-needs-you-signal-terminal-strategy.md), [0026](../decisions/0026-subscription-users-only.md),
+[0029](../decisions/0029-needs-you-via-permissionrequest-hook.md), [0026](../decisions/0026-subscription-users-only.md),
 [0027](../decisions/0027-headless-main-strategy-native-composer.md),
 [0028](../decisions/0028-headless-control-channel.md).
 
@@ -68,7 +68,7 @@ We don't parse the TUI, so `RunnerState` comes from other signals:
 | State | Signal |
 |---|---|
 | running / idle | JSONL activity (new `assistant`/`user` entries; `system/turn_duration` or `stop_hook_summary` at the end of a turn) and `status` (`busy`/`idle`) in `~/.claude/sessions/<pid>.json` |
-| awaitingApproval ("needs you") | ADR 0025: hooks injected per spawn via `--settings` (Notification, Stop) that report to the app over a local socket (with the Marker value). The `status` in `~/.claude/sessions/<pid>.json` is a fallback. |
+| awaitingApproval ("needs you") | ADR 0029: a `PermissionRequest` hook injected per spawn via `--settings` reports at once over a local socket (with the Marker); `PostToolUse` clears it; `Stop` marks the turn done. `Notification` is a slower backup. |
 | exited | child exit (waitpid / PTY EOF) |
 
 ## Headless Strategy (M1, default)

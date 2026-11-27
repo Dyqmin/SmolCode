@@ -106,6 +106,20 @@ Verified 2026-11-27 against 2.1.332 with persisted probe sessions (purged afterw
 - `claude purge [--dry-run] <path>` removes a folder's transcripts, its `~/.claude.json` entry and its
   `history.jsonl` lines. That's how probes clean up.
 
+## Hooks injected per spawn ✅
+
+Verified 2026-11-27 against 2.1.332 in an interactive PTY session with `--settings '<json>'` (probe folder
+purged afterwards). Used by ADR 0029.
+
+- Hooks from `--settings` run alongside the user's settings. The hook command inherits the spawn
+  environment, including the Marker. Each hook gets a JSON payload on stdin with `session_id`,
+  `transcript_path`, `cwd`, `hook_event_name`, `prompt_id`, `permission_mode` and event fields.
+- With a Write permission prompt on screen: `PreToolUse` (`tool_name`, `tool_input`, `tool_use_id`) →
+  **`PermissionRequest` at once** (`tool_name`, `tool_input`, `permission_suggestions`) →
+  **`Notification` 5–10 s later** (`notification_type: "permission_prompt"`, `message: "Claude needs your
+  permission"`). After approval: `Stop` (`last_assistant_message`, `stop_hook_active`, `background_tasks`).
+- `UserPromptSubmit` carries the typed `prompt`.
+
 ## Billing probe (inconclusive) ❔
 
 2026-11-27: four Sonnet headless turns (~32k output tokens, $0.34 at list price per `total_cost_usd`) left

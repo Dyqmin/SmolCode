@@ -26,7 +26,8 @@
 - [0022](0022-minimum-macos-version.md) — Minimum macOS version is macOS 26 — accepted
 - [0023](0023-billing-classification.md) — Billing-safe Strategy defaults for subscription users — superseded by 0027
 - [0024](0024-module-layout.md) — Module layout in one local Swift package — accepted
-- [0025](0025-needs-you-signal-terminal-strategy.md) — Needs-you signal for terminal-strategy Sessions — accepted
+- [0025](0025-needs-you-signal-terminal-strategy.md) — Needs-you signal for terminal-strategy Sessions — superseded by 0029
 - [0026](0026-subscription-users-only.md) — Target subscription users only — accepted
 - [0027](0027-headless-main-strategy-native-composer.md) — Headless is the main Strategy; the native composer is the main input — accepted
 - [0028](0028-headless-control-channel.md) — Headless approvals, questions and interrupts use the stream-json control channel — accepted
+- [0029](0029-needs-you-via-permissionrequest-hook.md) — Terminal Sessions signal "needs you" via an injected PermissionRequest hook — accepted

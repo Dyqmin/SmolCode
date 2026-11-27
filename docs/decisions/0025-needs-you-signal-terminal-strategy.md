@@ -1,7 +1,7 @@
 ---
 number: 0025
 title: Needs-you signal for terminal-strategy Sessions
-status: accepted
+status: superseded by 0029
 date: 2026-11-27
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/runners.md, docs/architecture/process-lifecycle.md, docs/architecture/cli-facts.md]

@@ -30,7 +30,7 @@ is accounted for.
 
 ### Step 0: decisions, checks and baselines (before code)
 
-- Decided: ADR 0022 (macOS 26), 0024 (module layout), 0025 (needs-you via hooks for terminal Sessions),
+- Decided: ADR 0022 (macOS 26), 0024 (module layout), 0029 (needs-you via a PermissionRequest hook for terminal Sessions),
   0026 (subscription only), 0027 (headless main, native composer, terminal second).
 - Headless checks (ADR 0027), each recorded in [cli-facts](../architecture/cli-facts.md):
   - Billing: ❔ a $0.34 headless burst didn't move the plan's 5-hour utilization (0.07) and never used
@@ -42,8 +42,8 @@ is accounted for.
   - ✅ JSONL timing: assistant lines land when the whole API message is done; prompts and tool results
     right away.
   - ✅ Strategy switching headless → terminal → headless on one Session, with a per-turn `entrypoint`.
-- Spike for ADR 0025 (terminal Sessions): inject a `Notification` hook via `--settings` into an interactive
-  session and confirm that it fires on a permission prompt and can reach the app.
+- ✅ Hook spike for terminal Sessions: `PermissionRequest` fires immediately, `Notification` 5–10 s later
+  (ADR 0029 supersedes 0025).
 - ✅ Empty-window baseline: 29 MB `phys_footprint`. Caps are in [principles](principles.md).
 - Build the fixture corpus: synthetic JSONL files covering every entry type in
   [cli-facts](../architecture/cli-facts.md), split assistant messages, compaction, a partial trailing line, a
@@ -79,7 +79,7 @@ is accounted for.
 
 | # | Work | Module | Done when |
 |---|---|---|---|
-| 16 | `forkpty` spawn and `EmbeddedTerminalRunner`: Runner-owned SwiftTerm view, capped scrollback, ⌘ vs Ctrl/Esc key routing, needs-you hooks (ADR 0025) | Processes, Runners, AppUI | Toggling transcript ↔ terminal keeps scrollback |
+| 16 | `forkpty` spawn and `EmbeddedTerminalRunner`: Runner-owned SwiftTerm view, capped scrollback, ⌘ vs Ctrl/Esc key routing, needs-you hooks (ADR 0029) | Processes, Runners, AppUI | Toggling transcript ↔ terminal keeps scrollback |
 | 17 | Strategy switching between turns ("Open in terminal" and back) with a launching state; setting for terminal as the default | Runners, AppUI | The same Session continues across both Strategies |
 | 18 | Discovery of custom commands, skills and plugins (user + project), front matter, FSEvents refresh | CommandSystem | Tests over a fixture `~/.claude` tree |
 | 19 | Picker for `/` (start of message only, literal-text escape rules, layered Esc/Enter, ranking) and the Chip (leading view, hint placeholder, backspace back to text, serialization) | AppUI | UI tests for each escape rule |
