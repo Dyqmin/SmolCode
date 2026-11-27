@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: **Milestone 1 built, pending review** (2026-11-27): all 22 steps done; open decisions are in the review notes. Requirements per area are in
+Status: **Milestone 1 built; design pass done; Milestone 2 in progress** (2026-11-27). Open decisions are in the review notes. Requirements per area are in
 [requirements](requirements.md). Deviations found while building are collected in [review notes](review-notes.md).
 
 ## Milestone 1: viewer, terminal Runner, lifecycle
@@ -98,6 +98,46 @@ New dependencies in M1: `swift-markdown` (step 5). SwiftTreeSitter waits for M2.
 Per-Session MCP (`--mcp-config` + `--strict-mcp-config`), prompt history (Ctrl+R), the breadcrumb jump bar,
 custom Sections with drag and drop, the diff view, the context meter and Cache ring, tree-sitter
 highlighting, and the first native ports of built-ins (`/context`, `/usage`, `/model`, `/compact`).
+
+**Exit criteria**
+
+1. Every Session shows how full its context is and how warm its cache is, from the JSONL alone (zero
+   processes), with compaction points visible on the meter.
+2. Every file a Session changed opens as a diff, from the transcript and from the Catch-up card.
+3. Code blocks and diffs are highlighted with tree-sitter, within the memory budget.
+4. The breadcrumb, Ctrl+R history and the Workspace switcher all use the one Picker.
+5. Custom Sections hold Sessions dragged into them, and leaving a Workspace offers to stop its idle
+   processes.
+6. `/model`, `/compact`, `/context` and `/usage` work without the terminal.
+7. The memory suite covers the new views; `scripts/check-docs` passes.
+
+### M2a: reading (zero processes)
+
+| # | Work | Module | Done when |
+|---|---|---|---|
+| 23 | Context meter: tokens in context (last usage: input + cache read + cache write) against the model's window (model → window table, learned from stream results), compaction markers | ReadModel, AppUI | Fixture tests for the numbers; the meter shows in the composer |
+| 24 | Cache ring around the Attention dot: time since the last cache write against its TTL (5 min or 1 h from `cache_creation`), stepped every few seconds, hit ratio in the tooltip | ReadModel, AppUI | Clock-injected tests; never animates smoothly |
+| 25 | Diff view: per-file diffs from `Edit`/`MultiEdit`/`Write` inputs (and `file-history-*` where they help), opened from tool rows and the Catch-up card | ReadModel, AppUI | Fixture tests for diff assembly; a diff opens from both places |
+| 26 | Syntax highlighting with SwiftTreeSitter for code blocks and diffs (a starter set of grammars) | AppUI | Unknown languages stay plain; memory test with a large highlighted file |
+
+### M2b: navigation
+
+| # | Work | Module | Done when |
+|---|---|---|---|
+| 27 | Breadcrumb jump bar `Workspace › Section › Session` in the toolbar; each segment opens the Picker; count of Sessions needing you elsewhere | AppUI | Keyboard-only navigation works |
+| 28 | Prompt history (Ctrl+R): FTS5 search in the Picker, filter by project, Tab inserts, Enter jumps, a restored command becomes its Chip | SessionIndex, AppUI | Search tests over fixtures |
+| 29 | Custom Sections and drag and drop between Sections | SessionIndex, AppUI | A dragged Session stays where it was put (manual assignment) |
+| 30 | Leaving a Workspace offers to stop its idle processes | AppUI, Runners | Nothing stops without the user's yes |
+
+### M2c: running and built-ins
+
+| # | Work | Module | Done when |
+|---|---|---|---|
+| 31 | Per-Session MCP: `--mcp-config` + `--strict-mcp-config` from a chosen set of servers | Runners, AppUI | Probe-verified with `--no-session-persistence` |
+| 32 | Native built-ins: `/model` and `/compact` as intents, `/context` and `/usage` as native views | CommandSystem, Runners, AppUI | Each works headless; facts recorded in cli-facts |
+| 33 | Memory tests for the diff view, highlighting and the meters | MemoryTests | Within the caps |
+
+Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: SwiftTreeSitter (step 26).
 
 ## Later (deferred, ADR 0021)
 
