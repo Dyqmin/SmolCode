@@ -124,7 +124,10 @@ struct SessionHeaderView: View {
     var body: some View {
         let id = model.selectedSessionID
         let record = model.selectedSession
-        VStack(spacing: 0) {
+        VStack(spacing: theme.spacing.s) {
+            if let offer = model.leftBehind {
+                LeftBehindBanner(offer: offer)
+            }
             if id != nil, let note = model.processStatus, note.hasPrefix("Couldn't") {
                 Label(note, systemImage: "exclamationmark.triangle.fill")
                     .labelStyle(TintedIconLabelStyle(tint: .red))
@@ -193,5 +196,32 @@ struct TerminalPane: View {
                 }
             }
         }
+    }
+}
+
+/// After switching Workspaces: "N Sessions from X are still running idle." Floating glass, with Stop and
+/// Keep; never a modal, never automatic (M2 step 30).
+struct LeftBehindBanner: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let offer: LeftBehind
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "moon.zzz").foregroundStyle(.secondary)
+            Text(offer.sessions.count == 1
+                 ? "1 Session from \(offer.workspaceName) is still running, idle."
+                 : "\(offer.sessions.count) Sessions from \(offer.workspaceName) are still running, idle.")
+                .font(.callout)
+            Spacer(minLength: 8)
+            Button("Keep") { model.keepLeftBehind() }.buttonStyle(.wash)
+            Button("Stop Them") { Task { await model.stopLeftBehind() } }.buttonStyle(.washProminent)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .glassEffect(.regular, in: .rect(cornerRadius: theme.radius.large, style: .continuous))
+        .readableColumn(theme)
+        .padding(.top, theme.spacing.s)
+        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+        .accessibilityElement(children: .contain)
     }
 }

@@ -127,7 +127,7 @@ highlighting, and the first native ports of built-ins (`/context`, `/usage`, `/m
 | 27 ✅ | Breadcrumb jump bar `Workspace › Section › Session` in the toolbar; each segment opens the Picker; count of Sessions needing you elsewhere | AppUI | Keyboard-only navigation works |
 | 28 ✅ | Prompt history (Ctrl+R): FTS5 search in the Picker, filter by project, Tab inserts, Enter jumps, a restored command becomes its Chip | SessionIndex, AppUI | Search tests over fixtures |
 | 29 ✅ | Custom Sections and drag and drop between Sections | SessionIndex, AppUI | A dragged Session stays where it was put (manual assignment) |
-| 30 | Leaving a Workspace offers to stop its idle processes | AppUI, Runners | Nothing stops without the user's yes |
+| 30 ✅ | Leaving a Workspace offers to stop its idle processes | AppUI, Runners | Nothing stops without the user's yes |
 
 ### M2c: running and built-ins
 

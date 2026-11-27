@@ -95,6 +95,10 @@ public final class AppModel {
     var breadcrumbPicker: BreadcrumbSegment?
     /// The Workspace editor sheet (create or edit), opened from the switcher or the sidebar.
     var workspaceEditor: WorkspaceEditor.Mode?
+    /// Idle `claude` processes of the Workspace just left, offered for stopping (M2 step 30). Nothing stops
+    /// without the user's yes.
+    var leftBehind: LeftBehind?
+    @ObservationIgnored private var requestedWorkspaceID: Int64?
     /// Process services, created on first use: launching and browsing spawn nothing (principle 1).
     @ObservationIgnored private var _services: RunnerServices?
     var _servicesIfCreated: RunnerServices? { _services }
@@ -605,6 +609,9 @@ public final class AppModel {
     }
 
     public func switchWorkspace(_ id: Int64) {
+        // The sidebar snapshot arrives asynchronously, so the Workspace being left is the last one asked for.
+        if let old = requestedWorkspaceID ?? currentWorkspaceID, old != id { offerToStopIdle(leaving: old) }
+        requestedWorkspaceID = id
         workspaceRecency[String(id)] = Date()
         defaults.set(workspaceRecency, forKey: "workspaceRecency")
         defaults.set(id, forKey: "selectedWorkspaceId")
@@ -629,6 +636,7 @@ public final class AppModel {
     public func deleteWorkspace(_ id: Int64) throws {
         try store.deleteWorkspace(id)
         if currentWorkspaceID == id { observeSidebar(workspaceId: nil) }
+        if requestedWorkspaceID == id { requestedWorkspaceID = nil }
     }
 
     public func moveSession(_ id: SessionID, toSection section: Int64) {
@@ -856,4 +864,41 @@ extension AppModel {
         guard let id = entry.id.split(separator: "#").first else { return }
         select(SessionID(String(id)))
     }
+}
+
+// MARK: Leaving a Workspace (M2 step 30)
+
+struct LeftBehind: Equatable {
+    var workspaceName: String
+    var sessions: [SessionID]
+}
+
+extension AppModel {
+    /// Idle Runners (process alive, no turn in progress) whose Sessions belong to `workspace`.
+    func idleRunners(in workspace: Int64) -> [SessionID] {
+        guard let services = _servicesIfCreated else { return [] }
+        return services.pool.runners.compactMap { id, runner in
+            guard runner.currentState == .idle, (try? store.assignment(of: id))?.workspaceId == workspace else { return nil }
+            return id
+        }.sorted { $0.rawValue < $1.rawValue }
+    }
+
+    func offerToStopIdle(leaving workspace: Int64) {
+        let idle = idleRunners(in: workspace)
+        guard !idle.isEmpty else { leftBehind = nil; return }
+        let name = (try? store.workspaces())?.first { $0.id == workspace }?.name ?? "the last Workspace"
+        motion.animate { leftBehind = LeftBehind(workspaceName: name, sessions: idle) }
+    }
+
+    /// The user said yes: shut those Runners down (only ones still idle; a turn may have started since).
+    func stopLeftBehind() async {
+        guard let offer = leftBehind, let services = _servicesIfCreated else { return }
+        motion.animate { leftBehind = nil }
+        for id in offer.sessions where services.pool.runner(for: id)?.currentState == .idle {
+            await services.pool.runner(for: id)?.shutdown()
+            services.pool.remove(id)
+        }
+    }
+
+    func keepLeftBehind() { motion.animate { leftBehind = nil } }
 }

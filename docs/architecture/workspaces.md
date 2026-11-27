@@ -76,3 +76,12 @@ Code: `BreadcrumbView` (AppUI), drawn in the toolbar by the `sessionHeader` comp
 - The Workspace segment shows how many Sessions need you in other Workspaces.
 - The sidebar no longer has its own Workspace button; the Workspace editor sheet is model state
   (`workspaceEditor`), opened from the switcher or the empty sidebar.
+
+## Leaving a Workspace (M2 step 30)
+
+Code: `AppModel.offerToStopIdle(leaving:)`, `LeftBehindBanner` (AppUI).
+
+When the user switches Workspace and the one they left still has idle Runners (process alive, no turn in
+progress), a floating banner says how many and offers **Stop Them** or **Keep**. Nothing stops without the
+yes; a Runner whose turn started in the meantime is skipped. Busy Runners are never offered. The idle
+timeout still applies either way.
