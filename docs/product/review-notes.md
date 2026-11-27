@@ -233,3 +233,11 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
 3. **⌘N replaces "New Window"** from the WindowGroup. It uses the Workspace's repo when there's exactly one,
    otherwise asks for a folder.
 4. **Bug fixed:** selecting an unknown Session ID showed an empty "New Session" header and composer.
+
+## Exit criterion 4, checked end to end (2026-11-27)
+
+The opt-in `ApprovalAndResumeEndToEndTests` (Haiku, 7 s) ran through the app's own code path: a new
+Session asked to Write a file, the request arrived as an inline approval and was allowed, and the file was
+written. After shutdown (as the idle timeout does), the next prompt resumed the **same Session ID** and
+recalled the content. No marked process was left. The test Session was purged afterwards. Run them with
+`E2E_CWD`, `E2E_APPROVE_CWD`, `E2E_TERMINAL_CWD` set to scratch folders (see the tests for details).

@@ -80,3 +80,47 @@ struct TerminalSwitchEndToEndTests {
         print("E2E-TERM hooks=\(model.hooksUnavailable ?? "ok") state=\(runner.currentState)")
     }
 }
+
+/// Opt-in (`E2E_APPROVE_CWD=<scratch folder>`): an inline approval and a resume, through the app's code path.
+@MainActor
+struct ApprovalAndResumeEndToEndTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["E2E_APPROVE_CWD"] != nil), .timeLimit(.minutes(4)))
+    func approveThenResume() async throws {
+        let cwd = URL(fileURLWithPath: ProcessInfo.processInfo.environment["E2E_APPROVE_CWD"]!)
+        var paths = AppPaths.standard
+        paths.support = FileManager.default.temporaryDirectory.appending(path: "e2e-appr-\(UUID().uuidString)")
+        let model = try AppModel(paths: paths, inMemoryIndex: true)
+        model.newSession(in: cwd)
+        let id = try #require(model.selectedSessionID)
+
+        await model.send("Use the Write tool to create note.txt containing exactly: kiwi. No other tools.")
+        let rt = try #require(model.runtime(for: id))
+        var asked = false
+        while rt.lastResult == nil, rt.failure == nil {
+            if let p = rt.pendingRequests.first {
+                asked = true
+                #expect(p.toolName == "Write")
+                await rt.respond(p, .allow(p))
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(asked)
+        #expect(rt.failure == nil, "\(rt.failure ?? "")")
+        let written = try String(contentsOf: cwd.appending(path: "note.txt"), encoding: .utf8)
+        #expect(written.contains("kiwi"))
+
+        // Idle process gone (as after the idle timeout); the next prompt must resume the same Session.
+        await model.services.pool.shutdownAll()
+        #expect(!rt.runner.isProcessRunning)
+        let first = rt.lastResult
+        await model.send("What word did you write into note.txt? Answer with the word only.")
+        while (rt.lastResult == first || rt.isTurnActive), rt.failure == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(rt.lastResult?.result?.lowercased().contains("kiwi") == true, "\(rt.lastResult?.result ?? "")")
+        print("E2E-APPROVE result2=\(rt.lastResult?.result ?? "") session=\(rt.lastResult?.sessionID ?? "") id=\(id)")
+        #expect(rt.lastResult?.sessionID == id.rawValue)
+        await model.services.pool.shutdownAll()
+        #expect(try await model.services.supervisor.audit { $0 == id }.isEmpty)
+    }
+}
