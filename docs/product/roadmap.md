@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: **Milestone 1 built; design pass done; Milestone 2 in progress** (2026-11-27). Open decisions are in the review notes. Requirements per area are in
+Status: **Milestone 2 built, pending review** (2026-11-27): steps 23–33 done, after M1 and the design pass. Open decisions are in the review notes. Requirements per area are in
 [requirements](requirements.md). Deviations found while building are collected in [review notes](review-notes.md).
 
 ## Milestone 1: viewer, terminal Runner, lifecycle
@@ -136,7 +136,7 @@ highlighting, and the first native ports of built-ins (`/context`, `/usage`, `/m
 |---|---|---|---|
 | 31 ✅ | Per-Session MCP: `--mcp-config` + `--strict-mcp-config` from a chosen set of servers | Runners, AppUI | Probe-verified with `--no-session-persistence` |
 | 32 ✅ | Native built-ins: `/model` and `/compact` as intents, `/context` and `/usage` as native views | CommandSystem, Runners, AppUI | Each works headless; facts recorded in cli-facts |
-| 33 | Memory tests for the diff view, highlighting and the meters | MemoryTests | Within the caps |
+| 33 ✅ | Memory tests for the diff view, highlighting and the meters | MemoryTests | Within the caps |
 
 Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: SwiftTreeSitter (step 26).
 

@@ -197,3 +197,44 @@ extension XCTestCase {
         if let error = box.error { XCTFail("\(error)") }
     }
 }
+
+/// A synthetic transcript with many `Edit` calls on TypeScript files (the diff view and highlighting,
+/// M2 step 33). Written to a temp folder; no real data.
+enum EditHeavyTranscript {
+    static func snippet(_ i: Int, changed: Bool) -> String {
+        (0..<15).map { line in
+            line == 7 && changed
+                ? "  const total\(i) = items.reduce((sum, item) => sum + item.price * item.qty, 0) // changed"
+                : "  const value\(i)_\(line): string = `item ${\(line)}` + \"suffix\"; // line \(line)"
+        }.joined(separator: "\n")
+    }
+
+    /// Returns the file's URL. `count` edits, each with its tool result.
+    static func write(count: Int) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "edits-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appending(path: "edits.jsonl")
+        FileManager.default.createFile(atPath: url.path, contents: nil)
+        // Streamed line by line: building the whole file in memory would itself show up in the footprint.
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        func line(_ obj: [String: Any]) throws {
+            try autoreleasepool {
+                try handle.write(contentsOf: try JSONSerialization.data(withJSONObject: obj) + Data("\n".utf8))
+            }
+        }
+        for i in 0..<count {
+            let toolID = "toolu_\(i)"
+            try line(["type": "assistant", "uuid": "a\(i)", "sessionId": "s", "isSidechain": false,
+                      "message": ["id": "msg_\(i)", "role": "assistant", "model": "claude-sonnet-5-5",
+                                  "content": [["type": "tool_use", "id": toolID, "name": "Edit",
+                                               "input": ["file_path": "/repo/src/file\(i % 40).ts",
+                                                         "old_string": snippet(i, changed: false),
+                                                         "new_string": snippet(i, changed: true)]]]]])
+            try line(["type": "user", "uuid": "u\(i)", "sessionId": "s", "isSidechain": false,
+                      "message": ["role": "user", "content": [["type": "tool_result", "tool_use_id": toolID,
+                                                               "content": "The file has been updated."]]]])
+        }
+        return url
+    }
+}

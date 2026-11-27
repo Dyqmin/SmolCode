@@ -126,7 +126,30 @@ final class MemoryTests: XCTestCase {
         model = nil
     }
 
+    /// The diff view's data for 2,000 edits plus tree-sitter highlighting of every snippet. Cap: "Normal use".
+    func testChangesAndHighlightingStayInNormalUseCap() throws {
+        let r = try child("changes", previousRun: true)
+        XCTAssertEqual(r.notes["files"], 40)
+        for phase in ["read", "highlighted"] {
+            let delta = r.mb(phase) - r.baselineMB
+            XCTAssertLessThanOrEqual(delta, Budget.normalUseDeltaMB,
+                                     "changes, \(phase): +\(delta) MB over the child baseline (cap \(Budget.normalUseDeltaMB) MB)")
+        }
+    }
+
     // MARK: 3. Leak checks
+
+    /// Highlight the same 100 snippets 20 times; growth ≤ 5 MB (parsers and trees must be released).
+    func testHighlightingDoesNotLeak() throws {
+        let snippets = (0..<100).map { EditHeavyTranscript.snippet($0, changed: $0 % 2 == 0) }
+        runMain {
+            // Warm-up: the grammar loads once, and the allocator settles its caches for parse trees.
+            for _ in 0..<3 { for s in snippets { _ = SyntaxHighlighting.lines(s, language: .typescript) } }
+            let before = await self.sample()
+            for _ in 0..<20 { for s in snippets { _ = SyntaxHighlighting.lines(s, language: .typescript) } }
+            self.assertNoLeak("highlight-20x", before, await self.sample())
+        }
+    }
 
     /// Settled footprint and live malloc bytes. Leak checks hold both to the bound: the footprint is the
     /// budget's unit, but malloc's caches can fill or drain between two samples (by up to ~18 MB seen), which

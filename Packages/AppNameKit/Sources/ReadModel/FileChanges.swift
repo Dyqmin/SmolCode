@@ -70,10 +70,12 @@ public enum FileChanges {
         }
         var order: [String] = []
         var byPath: [String: [FileEdit]] = [:]
-        for offset in editLines {
-            guard case .assistant(_, let blocks)? = try reader.entry(at: offset) else { continue }
+        // One sequential pass over just those lines (a per-line `entry(at:)` allocates a 64 KB chunk each
+        // time; thousands of them filled malloc's large-allocation cache, step 33).
+        try reader.forEachEntry(at: editLines) { entry in
+            guard case .assistant(let m, let blocks) = entry else { return }
             for case .toolUse(let id, let name, let input) in blocks where editTools.contains(name) {
-                for (path, edit) in edits(name: name, id: id, input: input, offset: offset, failed: failedIDs.contains(id)) {
+                for (path, edit) in edits(name: name, id: id, input: input, offset: m.offset, failed: failedIDs.contains(id)) {
                     if byPath[path] == nil { order.append(path) }
                     byPath[path, default: []].append(edit)
                 }

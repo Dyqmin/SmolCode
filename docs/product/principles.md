@@ -71,7 +71,9 @@ How these rules are drawn (surfaces, radii, type, the button family) is in [visu
   (Debug, 150 Sessions + a 50 MB transcript): warm launch +3.0 MB, plus the 50 MB transcript +6.5 MB, leak
   checks < 0.5 MB, and a cold first launch +31 MB, almost all freed memory held in libmalloc's large cache
   (+4 MB with `MallocLargeCache=0`). The first launch after install is exempt from the launch cap
-  ([ADR 0032](../decisions/0032-cold-first-launch-memory-exception.md)).
+  ([ADR 0032](../decisions/0032-cold-first-launch-memory-exception.md)). M2 (step 33): the Changes view
+  over 2,000 edits with every snippet highlighted settles at +31 MB (normal-use cap), and highlighting
+  the same 100 snippets 20× doesn't grow.
 - Memory grows with what's **visible**, not with transcript length.
 - `claude` processes are **monitored, not capped**: every spawn and exit is recorded, and the debug view shows
   each process group's age and footprint.

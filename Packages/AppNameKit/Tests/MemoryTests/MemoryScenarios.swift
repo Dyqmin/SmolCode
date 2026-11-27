@@ -2,6 +2,7 @@ import AppCore
 import Diagnostics
 import Foundation
 import Processes
+import ReadModel
 import XCTest
 @testable import AppUI
 
@@ -114,6 +115,27 @@ final class MemoryScenarioHost: XCTestCase {
                 self.result.notes["rows"] = Double(model.transcript?.rows.count ?? 0)
                 self.result.notes["openSeconds"] = Double(elapsed.components.attoseconds) / 1e18 + Double(elapsed.components.seconds)
                 self.result.notes["fileMB"] = Double(data.largeSize) / 1_048_576
+            case "changes":
+                // The diff view over 2,000 edits, every snippet highlighted (M2 step 33).
+                let model = try await install.launch()
+                await self.phase("launched")
+                let url = try EditHeavyTranscript.write(count: 2000)
+                defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+                let changes = try FileChanges.read(TranscriptFileReader(fileURL: url))
+                await self.phase("read")
+                self.result.notes["heapAfterRead"] = MemoryFootprint.megabytes(MemoryFootprint.mallocInUse())
+                self.result.notes["fileMB"] = Double((try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0) / 1_048_576
+                var lines = 0
+                for change in changes {
+                    for edit in change.edits {
+                        lines += SyntaxHighlighting.lines(edit.oldText, language: .typescript).count
+                        lines += SyntaxHighlighting.lines(edit.newText, language: .typescript).count
+                    }
+                }
+                await self.phase("highlighted")
+                self.result.notes["files"] = Double(changes.count)
+                self.result.notes["highlightedLines"] = Double(lines)
+                withExtendedLifetime((model, changes)) {}
             default:
                 XCTFail("unknown scenario \(name)")
             }

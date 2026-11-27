@@ -121,6 +121,19 @@ public struct TranscriptFileReader: TranscriptReading {
         return found
     }
 
+    /// Full decode of the lines starting at `offsets`, in one sequential pass with one buffer (many
+    /// `entry(at:)` calls would each allocate a chunk). `body` sees them in file order.
+    public func forEachEntry(at offsets: [ByteOffset], _ body: (TranscriptEntry) throws -> Void) throws {
+        guard let first = offsets.min(), let last = offsets.max() else { return }
+        let wanted = Set(offsets)
+        let decoder = EntryDecoder()
+        var scanner = LineScanner(fileURL: fileURL, chunkSize: chunkSize)
+        try scanner.scan(from: first, skip: Self.skipAlways) { line in
+            if wanted.contains(line.offset) { try body(decoder.entry(line)) }
+            return line.offset < last
+        }
+    }
+
     /// The raw bytes of the line starting at `offset` (the debug view's "unsupported" rows).
     public func rawLine(at offset: ByteOffset) throws -> Data? {
         var found: Data?

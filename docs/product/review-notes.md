@@ -305,3 +305,7 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    failure shows as "Couldn't read the context" / "Couldn't switch the model". Headless `/usage` states the
    subscription powers it (billing evidence). `/usage` and `/context` replies are written to the
    transcript by the CLI.
+8. **Step 33:** reading 2,000 edits first measured +56 MB. Live heap was only 11.6 MB; most of it was
+   the test's own fixture (a 5 MB file built as one string). The fixture is now streamed (+16 MB). The
+   change set is also decoded in one sequential pass now (`forEachEntry(at:)`) instead of 2,000
+   `entry(at:)` calls, each allocating a 64 KB chunk.
