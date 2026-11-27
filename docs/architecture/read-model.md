@@ -176,7 +176,8 @@ offers the `/context` breakdown.
 
 Code: `StatusStripView`, `StatusItem` (AppUI), `PlanLimits` (Runners).
 
-- Rows chosen in Settings (`statusItems` in the app's defaults): Context, 5h, Week, Cache.
+- Items chosen in Settings (`statusItems` in the app's defaults): Context, 5h, Week, Cache. Side by side,
+  as tall as a one-line text bar (ADR 0054).
 - 5h and Week: one global reading (`AppModel.planLimits`, saved as `planLimits`; ADR 0052), the newest of: a
   headless `rate_limit_event` from any Session, the text of a `/usage` the user ran, or a click on the row
   (`UsageCheck`: a one-off `claude -p /usage`, no API call). A window whose reset has passed shows "–".

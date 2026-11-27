@@ -55,3 +55,4 @@
 - [0051](0051-status-strip.md) — A configurable status strip beside the composer replaces the in-field context meter — accepted
 - [0052](0052-plan-limits-global-and-refresh.md) — Plan limits are one global reading, updated by every turn and refreshed by a click — accepted
 - [0053](0053-visualize-widgets.md) — Visuals from the desktop app's visualize tool render inline in a sandboxed web view — accepted
+- [0054](0054-status-strip-one-row.md) — The status strip is one row, as tall as the text bar — accepted

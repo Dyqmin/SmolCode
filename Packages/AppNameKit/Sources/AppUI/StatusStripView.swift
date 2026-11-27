@@ -41,8 +41,8 @@ enum StatusItem: String, CaseIterable, Identifiable {
     }
 }
 
-/// The status strip: small readouts to the right of the composer, one per row. Static: values change in
-/// steps when a reply lands or a minute passes, never animated (principles.md).
+/// The status strip: small readouts to the right of the composer, side by side, as tall as a one-line text
+/// bar. Static: values change in steps when a reply lands or a minute passes, never animated (principles.md).
 struct StatusStripView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -52,19 +52,23 @@ struct StatusStripView: View {
         let items = StatusItem.shown(stored)
         if !items.isEmpty {
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 14) {
                     ForEach(items) { item in row(item, now: context.date) }
                 }
+                .frame(height: Self.contentHeight)
             }
-            .font(.caption2)
+            .font(.system(size: 11))
             .monospacedDigit()
-            .foregroundStyle(.secondary)
             .fixedSize()
-            // Its own glass, like the text bar: the transcript scrolls under the composer.
-            .padding(.horizontal, 10).padding(.vertical, 7)
+            // Its own glass, like the text bar (the transcript scrolls under the composer), and the same height
+            // as a one-line text bar: 26 pt content + 8 pt padding each side.
+            .padding(.horizontal, 12).padding(.vertical, 8)
             .floatingGlass(theme)
         }
     }
+
+    /// The text bar's send button is 26 pt: matching it keeps both bars the same height.
+    static let contentHeight: CGFloat = 26
 
     @ViewBuilder private func row(_ item: StatusItem, now: Date) -> some View {
         switch item {
@@ -80,26 +84,32 @@ struct StatusStripView: View {
     }
 }
 
-/// A row: label, a short bar, the value.
+/// One readout: "Context 17%" over a short bar.
 struct StatusRowContent: View {
     let label: String
     let fraction: Double?
     let value: String
     var warn = false
+    static let barWidth: CGFloat = 52
 
     var body: some View {
-        HStack(spacing: 5) {
-            Text(label).lineLimit(1).frame(width: 44, alignment: .leading)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Text(label).foregroundStyle(.secondary)
+                Spacer(minLength: 2)
+                Text(value).fontWeight(.medium).foregroundStyle(warn ? Color(nsColor: .systemOrange) : .primary)
+            }
+            .lineLimit(1)
             ZStack(alignment: .leading) {
-                Capsule(style: .continuous).fill(Color.primary.opacity(0.12))
+                Capsule(style: .continuous).fill(Color.primary.opacity(0.15))
                 if let fraction {
-                    Capsule(style: .continuous).fill(warn ? Color(nsColor: .systemOrange) : Color.secondary)
-                        .frame(width: max(36 * min(fraction, 1), 2))
+                    Capsule(style: .continuous).fill(warn ? Color(nsColor: .systemOrange) : Color.primary.opacity(0.6))
+                        .frame(width: max(Self.barWidth * min(fraction, 1), 2))
                 }
             }
-            .frame(width: 36, height: 3)
-            Text(value).frame(width: 34, alignment: .trailing)
+            .frame(width: Self.barWidth, height: 3)
         }
+        .frame(width: Self.barWidth)
     }
 }
 
