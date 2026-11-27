@@ -9,33 +9,49 @@ outlives its purpose**, including after a crash of the app.
 
 ## Spawning
 
+Code: `PosixSpawner` (`ProcessSpawning`) spawns; `ProcessSupervisor` (an actor) owns the Ledger, shutdown,
+audit and reaper on top of it. `SpawnRequest.io` (`SpawnIO`) selects how the streams are connected; the
+terminal Strategy (step 16) adds a `.pty` case there, handled with `forkpty` in the same spawner, and a
+matching `ProcessIO.pty` case. Everything after the spawn is shared.
+
 - Headless: `posix_spawn` with `POSIX_SPAWN_SETPGROUP` and pgid 0, so each Session is its own process
-  group. Foundation's `Process` doesn't expose this cleanly, so `Processes` has a thin wrapper.
+  group. Foundation's `Process` doesn't expose this cleanly, so `Processes` has a thin wrapper. It also sets
+  `POSIX_SPAWN_CLOEXEC_DEFAULT` (the child inherits only fds 0–2), default dispositions for every signal and
+  an empty signal mask, and the working directory via `posix_spawn_file_actions_addchdir`.
 - Terminal: `forkpty`. The child calls `setsid`, which makes `claude` a session leader and process group
   leader. Closing the PTY master sends SIGHUP.
 - stdin is always connected (a pipe or the PTY, otherwise `/dev/null`). In text mode `claude -p` waits 3 s for
-  stdin data that never comes (see [cli-facts](cli-facts.md)).
+  stdin data that never comes (see [cli-facts](cli-facts.md)). stdout and stderr are pipes.
 - **Scrub the environment:** remove every inherited `CLAUDECODE`, `CLAUDE_CODE_*`, `CLAUDE_PID`,
   `CLAUDE_EFFORT` and `AI_AGENT` variable before spawning. If the app was launched from inside a Claude Code
   session (common during development), they disable transcript saving and registry entries in the child
-  (see [cli-facts](cli-facts.md)). Then add the Marker.
+  (see [cli-facts](cli-facts.md)). Then add the Marker. Code: `SpawnEnvironment`.
 - Resolve the `claude` executable once (the login shell's `PATH`, then `~/.local/bin/claude`) and record its
   version in diagnostics.
 - **Marker:** every spawn sets `APPNAME_SESSION=<session-id>` (`AppIdentity.sessionMarkerEnvironmentKey`).
   Children (MCP servers, tool subprocesses) inherit it, even after being reparented to launchd.
+- **Exit observation:** a small dedicated thread per process blocks in `waitpid(pid)` and reaps it
+  (`SpawnedProcess.waitForExit()` returns the `ExitStatus`). The start time (`p_starttime`) is read right
+  after the spawn, before that thread can reap the child.
 
 ## Ledger
 
-`~/Library/Application Support/AppName/ledger.sqlite` (or a table in the index DB). One row per spawn:
-`(session, pgid, pid, startTime)`. Written **before** the Runner reports `running`; removed only on
-**confirmed** exit (waitpid status, or the pid is gone).
+`~/Library/Application Support/AppName/ledger.json` (`FileProcessLedger`; the app passes the folder), a JSON
+array rewritten atomically on every change. It's tiny (one row per running Session), so it doesn't need
+SQLite. One row per spawn: `(session, pgid, pid, startTime)`. Written **before** `start` returns (so before
+the Runner reports `running`); removed only on **confirmed** exit (the waitpid status). An unreadable file
+reads as empty; the audit still finds those processes by Marker.
 
 ## Shutdown
 
 1. `killpg(pgid, SIGTERM)`
-2. Wait about 2 s (poll or use a kqueue `EVFILT_PROC` `NOTE_EXIT`)
+2. Wait about 2 s (`gracePeriod`, injectable), polling `killpg(pgid, 0)` every 20 ms
 3. `killpg(pgid, SIGKILL)` if anything remains
-4. Confirm the exit, then remove the Ledger entry
+4. Confirm the exit (waitpid), then remove the Ledger entry
+5. Kill marked processes of that Session that left the group (the audit after a shutdown, scoped to it)
+
+When the group leader exits on its own, steps 1–5 run for whatever is left in its group: children never
+outlive the Session's `claude`.
 
 For the terminal Strategy, closing the PTY master first (SIGHUP) is step 0.
 
@@ -43,20 +59,31 @@ For the terminal Strategy, closing the PTY master first (SIGHUP) is step 0.
 
 Periodically (every ~60 s, and after each shutdown) list the user's processes with `sysctl(KERN_PROC_UID)`,
 read each one's environment via `KERN_PROCARGS2`, and collect those carrying the Marker. Compare against the
-Ledger:
+Ledger (and the Sessions being started or running in this app run):
 
 - Marked process, Session in the Ledger: expected.
-- Marked process with no Ledger entry, or whose Session has no live Runner: a **leak**. Kill its process
-  group, log it, and show it in the debug view.
+- Marked process with no Ledger entry, or whose Session has no live Runner: a **leak**. Kill it, log it, and
+  show it in the debug view.
+
+Leaks are killed **per pid** (SIGTERM, grace, SIGKILL), each re-checked against its start time before every
+signal, rather than by process group: a leaked process's group may hold processes without the Marker.
 
 Processes without the Marker are never touched. That includes the user's own terminal sessions and the CLI's
 own `--bg` background sessions.
 
+**Limitation (macOS 27.2):** `KERN_PROCARGS2` (and so `ps -E`) returns no environment for a process running a
+binary from a SIP-protected system path (`/bin/sh`, `/bin/bash`, `/bin/sleep`, `/usr/bin/perl`, …), even one
+of our own. The same binary copied elsewhere shows it. So the audit can't see marked system binaries (for
+example the shells the Bash tool starts); it does see `claude`, `node`, Homebrew tools and the like. Within a
+live Session the process group still covers them; a system binary that both left the group and outlived it
+is not found.
+
 ## Reaper on launch
 
 On app start, before anything else spawns: for each Ledger entry left over from a crash, check that the pid
-is alive **and** its start time matches (`kinfo_proc.kp_proc.p_starttime`), to avoid PID reuse. Kill it if
-so. Drop the entry either way. Then run one audit.
+is alive **and** its start time matches (`kinfo_proc.kp_proc.p_starttime`), to avoid PID reuse. Kill its
+group if so (pid == pgid and the start time matched, so the group is ours). Drop the entry either way. Then
+run one audit (`reapOnLaunch()` then `audit()`).
 
 ## Idle timeout
 
