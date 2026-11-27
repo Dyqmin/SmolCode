@@ -61,3 +61,14 @@ Implementation (SessionIndex, migration `v2-workspaces`):
 
 "Workspace", deliberately: not "Project" (collides with `~/.claude/projects`), not "Context" (the context
 window), not "Space" (macOS Spaces). See the [glossary](../product/glossary.md).
+
+## Jump bar (M2 step 27)
+
+Code: `BreadcrumbView` (AppUI), drawn in the toolbar by the `sessionHeader` component.
+
+- `Workspace › Section › Session`. Each segment opens the Picker: the Workspace switcher (⌃1 or ⇧⌘O),
+  the current Workspace's Sections (⌃2; choosing one opens its most recent Session), and the Sessions of the
+  current Section, or of Unsorted (⌃3). The commands live in the Go menu.
+- The Workspace segment shows how many Sessions need you in other Workspaces.
+- The sidebar no longer has its own Workspace button; the Workspace editor sheet is model state
+  (`workspaceEditor`), opened from the switcher or the empty sidebar.

@@ -111,6 +111,14 @@ public struct AppCommands: Commands {
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(model == nil)
         }
+        CommandMenu("Go") {
+            Button("Jump to Workspace…") { model?.openBreadcrumb(.workspace) }
+                .keyboardShortcut("1", modifiers: .control).disabled(model == nil)
+            Button("Jump to Section…") { model?.openBreadcrumb(.section) }
+                .keyboardShortcut("2", modifiers: .control).disabled(model?.selectedSessionID == nil)
+            Button("Jump to Session…") { model?.openBreadcrumb(.session) }
+                .keyboardShortcut("3", modifiers: .control).disabled(model?.selectedSessionID == nil)
+        }
         CommandMenu("Session") {
             Button("Next Session That Needs You") { model?.selectNextNeedsYou() }
                 .keyboardShortcut("j", modifiers: .command)

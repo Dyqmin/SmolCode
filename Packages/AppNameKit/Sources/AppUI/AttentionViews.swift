@@ -135,9 +135,13 @@ struct SessionHeaderView: View {
             }
         }
         .frame(maxWidth: .infinity)
+        // The window title stays set (Window menu, Mission Control); the toolbar shows the jump bar instead.
         .navigationTitle(id == nil ? (model.currentWorkspace?.name ?? AppIdentity.name) : (record?.displayName ?? "New Session"))
-        .navigationSubtitle(id.map { subtitle($0, record) } ?? "")
+        .toolbar(removing: .title)
         .toolbar {
+            // No glass capsule behind the jump bar: like the system title, it's text on the toolbar.
+            ToolbarItem(placement: .navigation) { BreadcrumbView() }
+                .sharedBackgroundVisibility(.hidden)
             if let id {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
@@ -167,13 +171,6 @@ struct SessionHeaderView: View {
         }
     }
 
-    private func subtitle(_ id: SessionID, _ record: SessionRecord?) -> String {
-        var parts = [model.attention(of: id).label]
-        if let cwd = record?.cwd ?? model.newSessions[id]?.path { parts.append(URL(fileURLWithPath: cwd).lastPathComponent) }
-        if let branch = record?.gitBranch, !branch.isEmpty, branch != "HEAD" { parts.append(branch) }
-        if let billing = BillingPath.phrase(record?.entrypointsSeen) { parts.append(billing) }
-        return parts.joined(separator: " · ")
-    }
 }
 
 /// The terminal surface: the Runner-owned SwiftTerm view, or a way to start one (spawned on demand).

@@ -58,10 +58,10 @@ System font only, Dynamic Type sizes, no custom sizes outside this list.
 
 ## Components
 
-- **Toolbar:** the Session's name is the window title and its Attention state, repo and branch are the
-  subtitle (`navigationTitle` / `navigationSubtitle`). The Workspace button (with the count of blocked
-  Sessions elsewhere) sits in the sidebar's toolbar; the transcript/terminal toggle is a toolbar button
-  (⌘T). The separate header row is gone.
+- **Toolbar:** the jump bar `Workspace › Section › Session` (plain text segments with a hover wash, no
+  glass capsule), with the Attention state, branch and billing path on a second line. The Workspace
+  segment carries the count of Sessions that need you elsewhere. Changes and the transcript/terminal
+  toggle are toolbar buttons. The window title is still set for the Window menu. The header row is gone.
 - **Sidebar:** one line per Session: Attention dot, title, and the time since its last activity on the
   trailing edge (`.caption`, `secondary`, monospaced digits). The repo isn't repeated: the Section says it.
 - **Your prompt:** a wash bubble (radius 14) on the trailing side, at most 85% of the column. No "You"

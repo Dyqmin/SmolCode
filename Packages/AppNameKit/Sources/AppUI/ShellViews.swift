@@ -9,7 +9,6 @@ import SwiftUI
 /// The sidebar: Workspace › Section › Session, plus the Unsorted inbox (workspaces.md).
 struct SessionListView: View {
     @Environment(AppModel.self) private var model
-    @State private var editor: WorkspaceEditor.Mode?
 
     var body: some View {
         @Bindable var model = model
@@ -28,7 +27,7 @@ struct SessionListView: View {
                         Text("Group your repos into a Workspace to sort Sessions automatically.")
                             .font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Button("New Workspace…") { editor = .create }
+                        Button("New Workspace…") { model.workspaceEditor = .create }
                     }
                     .padding(.vertical, 4)
                 }
@@ -67,28 +66,8 @@ struct SessionListView: View {
                 }
                 .help("New Session")
             }
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    model.showWorkspaceSwitcher = true
-                } label: {
-                    HStack(spacing: 4) {
-                        Label(model.currentWorkspace?.name ?? "Workspaces", systemImage: "square.stack.3d.up")
-                            .labelStyle(.titleAndIcon)
-                        let elsewhere = model.needsYouElsewhere
-                        if elsewhere > 0 {
-                            Text("\(elsewhere)").font(.caption2.bold()).padding(.horizontal, 5)
-                                .background(ThemeColor.needsYou.color, in: Capsule()).foregroundStyle(.white)
-                                .accessibilityLabel("\(elsewhere) need you in other Workspaces")
-                        }
-                    }
-                }
-                .help("Switch Workspace (⇧⌘O)")
-                .popover(isPresented: $model.showWorkspaceSwitcher, arrowEdge: .bottom) {
-                    WorkspaceSwitcher(close: { model.showWorkspaceSwitcher = false }, edit: { editor = $0 })
-                }
-            }
         }
-        .sheet(item: $editor) { mode in WorkspaceEditor(mode: mode) }
+        .sheet(item: $model.workspaceEditor) { mode in WorkspaceEditor(mode: mode) }
     }
 }
 

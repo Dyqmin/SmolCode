@@ -91,6 +91,10 @@ public final class AppModel {
     var showDebug = false
     /// The Workspace switcher popover (⇧⌘O).
     var showWorkspaceSwitcher = false
+    /// The breadcrumb segment whose Picker is open (the Workspace one uses `showWorkspaceSwitcher`).
+    var breadcrumbPicker: BreadcrumbSegment?
+    /// The Workspace editor sheet (create or edit), opened from the switcher or the sidebar.
+    var workspaceEditor: WorkspaceEditor.Mode?
     /// Process services, created on first use: launching and browsing spawn nothing (principle 1).
     @ObservationIgnored private var _services: RunnerServices?
     var _servicesIfCreated: RunnerServices? { _services }
@@ -749,5 +753,56 @@ extension AppModel {
         }.value
         guard selectedSessionID == id else { return }
         changes = found
+    }
+}
+
+// MARK: Breadcrumb (M2 step 27)
+
+enum BreadcrumbSegment: String, Identifiable {
+    case workspace, section, session
+    var id: String { rawValue }
+}
+
+extension AppModel {
+    /// The Section holding the selected Session (nil for Unsorted or a new Session).
+    var selectedSection: SidebarSnapshot.Section? {
+        guard let id = selectedSessionID else { return nil }
+        return sidebar.sections.first { $0.sessions.contains { $0.sessionID == id } }
+    }
+
+    /// Opens a breadcrumb segment's Picker (⌃1, ⌃2, ⌃3).
+    func openBreadcrumb(_ segment: BreadcrumbSegment) {
+        if segment == .workspace { showWorkspaceSwitcher = true } else { breadcrumbPicker = segment }
+    }
+
+    /// Sections of the current Workspace; choosing one opens its most recent Session.
+    func sectionPickerEntries() -> [PickerEntry] {
+        sidebar.sections.map { section in
+            let needsYou = section.sessions.filter { attention(of: $0.sessionID) == .needsYou }.count
+            return PickerEntry(id: String(section.id), title: section.record.name,
+                               subtitle: section.record.repoPath,
+                               detail: needsYou > 0 ? "\(needsYou) need you" : "\(section.sessions.count)",
+                               symbol: section.id == selectedSection?.id ? "checkmark" : "folder",
+                               keywords: section.record.repoPath ?? "")
+        }
+    }
+
+    func chooseSection(_ id: Int64) {
+        guard let section = sidebar.sections.first(where: { $0.id == id }),
+              let first = ordered(section.sessions).first else { return }
+        select(first.sessionID)
+    }
+
+    /// Sessions of the selected Session's Section (or of Unsorted), in sidebar order.
+    func sessionPickerEntries() -> [PickerEntry] {
+        let sessions = selectedSection.map { ordered($0.sessions) } ?? ordered(unsorted)
+        return sessions.map { s in
+            PickerEntry(id: s.id, title: s.displayName,
+                        subtitle: s.firstPrompt.map { String($0.prefix(120)) },
+                        detail: [attention(of: s.sessionID).label, s.lastActivityAt.map { RelativeTime.short($0) }]
+                            .compactMap { $0 }.joined(separator: " · "),
+                        symbol: s.sessionID == selectedSessionID ? "checkmark" : "bubble.left",
+                        keywords: s.firstPrompt ?? "")
+        }
     }
 }
