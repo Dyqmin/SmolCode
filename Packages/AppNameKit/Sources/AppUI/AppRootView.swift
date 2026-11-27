@@ -83,6 +83,7 @@ public enum DefaultComponents {
         r.register(.composer, title: "Composer") { _ in ComposerView() }
         r.register(.catchUpCard, title: "Catch-up card") { _ in CatchUpCardView() }
         r.register(.debugPanel, title: "Debug") { _ in DebugPanelView() }
+        r.register(.contextMeter, title: "Context meter") { _ in ContextMeterView() }
         return r
     }
 }

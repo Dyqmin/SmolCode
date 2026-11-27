@@ -77,6 +77,7 @@ struct ComposerView: View {
             }
             ComposerTextView(text: $text, height: $height, placeholder: placeholder(runtime), onKey: handleKey)
                 .frame(height: min(max(height, 22), 180))
+            ContextMeterView().padding(.bottom, 7)
             if runtime?.isTurnActive == true {
                 Button { Task { await model.interrupt() } } label: { Image(systemName: "stop.fill") }
                     .buttonStyle(.washCircle)

@@ -132,6 +132,20 @@ conclusion. It's deterministic: no model call, and the same bytes always give th
 Code: `TranscriptFileReader.catchUp(from:upTo:)` → `CatchUp` (one streaming pass with `forEachEntry`).
 The card is built once when the Session opens and stays until "Done", which marks its range as seen.
 
+## Context meter (M2 step 23)
+
+Code: `ContextUsage`, `ContextWindows` (ReadModel), `ContextMeterView` (AppUI, component `contextMeter`, also
+drawn in the composer).
+
+- Tokens in context = `input_tokens + cache_read_input_tokens + cache_creation_input_tokens` of the last
+  main-thread assistant line (stored in `session.lastUsageJSON`). Sidechain lines and `<synthetic>` lines
+  (zero usage) are skipped by the indexer.
+- The window: a `[1m]` model suffix means 1M; else a window learned from a headless `result` event
+  (`model_usage_since_last_result[model].contextWindow`, kept in the app's defaults by model id); else
+  200k, marked "assumed" in the tooltip.
+- Markers: a tick at each `compact_boundary`'s `preTokens`. The bar turns orange from 85%.
+- It changes only when a reply lands in the JSONL; it has no animation of its own.
+
 ## Live tail
 
 FSEvents on `~/.claude/projects` (file-level events, coalesced) covers Sessions running in our Runners and

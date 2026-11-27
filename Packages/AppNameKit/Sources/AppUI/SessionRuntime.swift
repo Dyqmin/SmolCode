@@ -98,6 +98,8 @@ final class SessionRuntime {
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     /// Called with each init event (the command registry learns the real built-in list from it).
     @ObservationIgnored var onInit: ((SystemInit) -> Void)?
+    /// Called with each turn result (the app learns context windows per model from it).
+    @ObservationIgnored var onResult: ((TurnResult) -> Void)?
     @ObservationIgnored private var promptRowsAtSend = 0
 
     var capabilities: StrategyCapabilities { runner.capabilities }
@@ -204,6 +206,7 @@ final class SessionRuntime {
             }
         case .result(let r):
             lastResult = r
+            onResult?(r)
             for i in inFlight.indices { inFlight[i].finished = true }
         default:
             break

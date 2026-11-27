@@ -74,6 +74,8 @@ public final class AppModel {
     /// New Sessions chosen in the UI that have no JSONL yet: their cwd.
     private(set) var newSessions: [SessionID: URL] = [:]
     private(set) var processStatus: String?
+    /// Bumped when a context window is learned, so the context meter re-reads the table.
+    var contextWindowsVersion = 0
     /// Another copy of the app holds the instance lock. This copy never reaps or audits.
     public private(set) var otherInstanceRunning = false
     @ObservationIgnored private var instanceLock: InstanceLock?
@@ -384,6 +386,7 @@ public final class AppModel {
             lock: services.locks)
         let rt = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: cwd, runner: runner)
         rt.onInit = { [weak self] info in self?.commands.learn(from: info) }
+        rt.onResult = { [weak self] result in self?.learnContextWindows(result.contextWindows) }
         runtimes[id] = rt
         try await services.pool.start(runner, launch, cwd: cwd)
         return rt
@@ -679,5 +682,36 @@ public final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+}
+
+// MARK: Context meter
+
+extension AppModel {
+    /// Context windows learned from headless results, by model id (cli-facts: the JSONL lacks them).
+    var learnedContextWindows: [String: Int] {
+        (UserDefaults.standard.dictionary(forKey: "contextWindows") as? [String: Int]) ?? [:]
+    }
+
+    func learnContextWindows(_ windows: [String: Int]) {
+        guard !windows.isEmpty else { return }
+        var all = learnedContextWindows
+        for (model, window) in windows where window > 0 { all[model] = window }
+        UserDefaults.standard.set(all, forKey: "contextWindows")
+        contextWindowsVersion += 1
+    }
+
+    /// The selected Session's context use, from the index (last usage, model) and the open transcript's
+    /// compaction rows. Nil before the first reply.
+    var contextUsage: ContextUsage? {
+        _ = contextWindowsVersion
+        guard let record = selectedSession, let json = record.lastUsageJSON,
+              let usage = try? JSONDecoder().decode(Usage.self, from: Data(json.utf8)) else { return nil }
+        let (window, assumed) = ContextWindows.window(for: record.model, learned: learnedContextWindows)
+        let compactions = transcript?.rows.compactMap { row -> Int? in
+            if case .compaction(_, _, let pre) = row { return pre } else { return nil }
+        } ?? []
+        return ContextUsage(tokens: ContextUsage.tokens(of: usage), window: window, windowIsAssumed: assumed,
+                            compactions: compactions)
     }
 }

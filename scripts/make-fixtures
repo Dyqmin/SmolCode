@@ -552,6 +552,16 @@ def showcase(root):
         t = Transcript(sid, cwd, branch='main' if i % 3 else 'feature/' + title.lower().split()[0])
         t.t = now - timedelta(minutes=ago + 6)
         t.owner()
+        if i == 3:  # a long Session that was compacted twice (context meter markers)
+            for pre in (182000, 176500):
+                t.prompt('Keep going with the upgrade.')
+                t.assistant([{'type': 'text', 'text': 'Continuing the upgrade.'}], cache_read=pre - 1000)
+                before = t.parent
+                t.parent = None
+                t.system('compact_boundary', content='Conversation compacted', logicalParentUuid=before,
+                         compactMetadata={'trigger': 'auto', 'preTokens': pre, 'durationMs': 41000})
+                t.env('user', message={'role': 'user', 'content': 'Summary: React 20 upgrade in progress.'},
+                      isCompactSummary=True, isVisibleInTranscriptOnly=True)
         t.prompt(prompt)
         t.assistant([{'type': 'thinking', 'thinking': 'Look at the relevant files first.', 'signature': 'sig'}],
                     cache_create=18000, ttl='1h')
@@ -585,7 +595,8 @@ def showcase(root):
                           '| Inventory | low | 1 h |\n| Flag | low | 2 h |\n| Rollout | medium | 1 day |'}], cache_read=22000)
         else:
             t.tool_result(test['id'], 'Tests: 48 passed, 48 total')
-            t.assistant([{'type': 'text', 'text': SHOWCASE_REPLY}], cache_read=22000, out=420)
+            # Context fill varies per Session so the meter shows low, high and near-full.
+            t.assistant([{'type': 'text', 'text': SHOWCASE_REPLY}], cache_read={3: 150000, 4: 176000}.get(i, 22000), out=420)
         t.system('turn_duration', durationMs=48000, messageCount=12)
         t.meta('ai-title', aiTitle=title)
         t.write(os.path.join(root, encode(cwd), sid + '.jsonl'))

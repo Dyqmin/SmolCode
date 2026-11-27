@@ -261,9 +261,11 @@ public actor SessionIndexer {
             var seen = Set((r.entrypointsSeen ?? "").split(separator: ",").map(String.init))
             if seen.insert(e).inserted { r.entrypointsSeen = seen.sorted().joined(separator: ",") }
         }
-        if m.type == "assistant" {
+        // Main thread only: a subagent's calls have their own context. `<synthetic>` lines (API errors the
+        // CLI writes itself) carry zero usage and would empty the context meter.
+        if m.type == "assistant", !m.isSidechain, m.model != "<synthetic>" {
             if let model = m.model { r.model = model }
-            if let usage = m.usage {
+            if let usage = m.usage, ContextUsage.tokens(of: usage) > 0 {
                 r.lastUsageJSON = (try? JSONEncoder().encode(usage)).flatMap { String(data: $0, encoding: .utf8) }
                 if let ttl = usage.cacheWriteTTL {
                     r.cacheTTL = ttl.rawValue
