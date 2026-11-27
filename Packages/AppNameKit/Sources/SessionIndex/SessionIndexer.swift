@@ -1,0 +1,237 @@
+import AppCore
+import Darwin
+import Foundation
+import GRDB
+import ReadModel
+
+/// `stat` of one transcript: what change and rewrite detection compare.
+public struct FileStat: Sendable, Equatable {
+    public var inode: UInt64
+    public var size: UInt64
+    public var mtime: Date
+
+    public static func of(_ url: URL) -> FileStat? {
+        var st = Darwin.stat()
+        guard stat(url.path, &st) == 0 else { return nil }
+        // Millisecond precision: what SQLite keeps, so a stored mtime compares equal to a fresh stat.
+        let ms = Int64(st.st_mtimespec.tv_sec) * 1000 + Int64(st.st_mtimespec.tv_nsec) / 1_000_000
+        let mtime = Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
+        return FileStat(inode: UInt64(st.st_ino), size: UInt64(st.st_size), mtime: mtime)
+    }
+}
+
+extension TranscriptFileState {
+    /// A rewritten file (new inode, or shorter than what was read) must be rescanned from 0.
+    public func needsRescan(current: FileStat) -> Bool {
+        current.inode != inode || current.size < readOffset
+    }
+}
+
+/// What a scan or update did. Tests use it to prove that a warm launch only stats files.
+public struct IndexStats: Sendable, Equatable {
+    public var statted = 0
+    public var added = 0
+    public var markedDirty = 0
+    public var rescanned = 0
+    public var removed = 0
+    public var consumed = 0
+    public var unchanged: Int { statted - added - markedDirty - rescanned }
+}
+
+/// Keeps the index in step with `~/.claude/projects`. Reads transcripts read-only; never writes there.
+///
+/// - `scan()` stats every transcript. New files get a quick head + tail pass (sidebar-ready); changed files
+///   are marked dirty; rewritten files are reset. Unchanged files are not opened.
+/// - `consume(_:)` reads a Session's new bytes `[readOffset, size)` at the metadata level: prompts into
+///   FTS5, titles, activity, usage, unsupported rows. Called when a Session opens, and on idle for the rest.
+public actor SessionIndexer {
+    public nonisolated let store: SessionIndexStore
+    public nonisolated let projectsRoot: URL
+
+    public init(store: SessionIndexStore, projectsRoot: URL) {
+        self.store = store
+        self.projectsRoot = projectsRoot.resolvingSymlinksInPath()
+    }
+
+    private static func sessionID(_ url: URL) -> String { url.deletingPathExtension().lastPathComponent }
+
+    /// Transcripts directly inside each project folder (`<encoded-cwd>/<id>.jsonl`). Subagent transcripts
+    /// live one level deeper and are read only when their step is expanded.
+    public func transcriptURLs() -> [URL] {
+        let fm = FileManager.default
+        guard let folders = try? fm.contentsOfDirectory(at: projectsRoot, includingPropertiesForKeys: nil) else { return [] }
+        return folders.flatMap { folder -> [URL] in
+            ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+                .filter { $0.pathExtension == "jsonl" }
+                .map { $0.resolvingSymlinksInPath() }
+        }
+    }
+
+    @discardableResult
+    public func scan() throws -> IndexStats {
+        var stats = IndexStats()
+        let urls = transcriptURLs()
+        let known = try store.db.read { db in
+            try SessionRecord.fetchAll(db).reduce(into: [String: SessionRecord]()) { $0[$1.id] = $1 }
+        }
+        var seen = Set<String>()
+        for url in urls {
+            seen.insert(Self.sessionID(url))
+            try update(url, known: known[Self.sessionID(url)], stats: &stats)
+        }
+        let gone = known.keys.filter { !seen.contains($0) }
+        if !gone.isEmpty {
+            try store.db.write { db in
+                for id in gone { _ = try SessionRecord.deleteOne(db, key: id) }
+            }
+            stats.removed = gone.count
+        }
+        return stats
+    }
+
+    /// Handles changed paths from the file watcher: stats them and marks them dirty (or adds/removes them).
+    @discardableResult
+    public func filesChanged(_ urls: [URL]) throws -> IndexStats {
+        var stats = IndexStats()
+        for raw in urls where raw.pathExtension == "jsonl" {
+            let url = raw.resolvingSymlinksInPath()
+            // Only `<projects>/<folder>/<id>.jsonl`; subagent transcripts sit deeper.
+            guard url.deletingLastPathComponent().deletingLastPathComponent().path == projectsRoot.path else { continue }
+            let id = Self.sessionID(url)
+            let known = try store.db.read { try SessionRecord.fetchOne($0, key: id) }
+            if FileStat.of(url) == nil {
+                if known != nil {
+                    _ = try store.db.write { try SessionRecord.deleteOne($0, key: id) }
+                    stats.removed += 1
+                }
+                continue
+            }
+            try update(url, known: known, stats: &stats)
+        }
+        return stats
+    }
+
+    /// Consumes the new bytes of one Session. Returns the updated record.
+    @discardableResult
+    public func consume(_ id: SessionID) throws -> SessionRecord? {
+        guard var record = try store.session(id) else { return nil }
+        guard let current = FileStat.of(record.url) else { return record }
+        if record.fileState.needsRescan(current: current) {
+            record = try reset(record, stat: current)
+        }
+        let reader = TranscriptFileReader(fileURL: record.url)
+        let result = try reader.readMetadata(from: ByteOffset(record.readOffset))
+        var prompts: [PromptRecord] = []
+        for m in result.items {
+            Self.apply(m, to: &record)
+            if m.isRealPrompt, let text = m.promptText {
+                prompts.append(PromptRecord(sessionId: record.id, uuid: m.uuid, timestamp: m.timestamp, cwd: m.cwd, text: text))
+            }
+        }
+        record.readOffset = Int64(result.newOffset)
+        record.size = Int64(current.size)
+        record.mtime = current.mtime
+        record.inode = Int64(current.inode)
+        record.dirty = false  // a trailing partial line completes with another write, which marks it dirty again
+        let finished = record
+        try store.db.write { db in
+            try finished.update(db)
+            for p in prompts { try p.insert(db) }
+            for u in result.unsupported {
+                try UnsupportedEntryRecord(sessionId: finished.id, offset: Int64(u.offset), type: u.type).upsert(db)
+            }
+        }
+        return finished
+    }
+
+    /// The idle metadata pass: consumes every dirty Session, most recently modified first.
+    @discardableResult
+    public func consumeDirty(limit: Int = .max) throws -> Int {
+        let ids = try store.db.read { db in
+            try String.fetchAll(db, sql: "SELECT id FROM session WHERE dirty ORDER BY mtime DESC LIMIT ?", arguments: [limit])
+        }
+        for id in ids { try consume(SessionID(id)) }
+        return ids.count
+    }
+
+    // MARK: - Internals
+
+    private func update(_ url: URL, known: SessionRecord?, stats: inout IndexStats) throws {
+        guard let st = FileStat.of(url) else { return }
+        stats.statted += 1
+        guard var record = known else {
+            try store.db.write { try Self.quickIndex(url, stat: st).insert($0) }
+            stats.added += 1
+            return
+        }
+        if record.fileState.needsRescan(current: st) {
+            _ = try reset(record, stat: st)
+            stats.rescanned += 1
+        } else if UInt64(record.size) != st.size || abs(record.mtime.timeIntervalSince(st.mtime)) >= 0.001 {
+            record.size = Int64(st.size)
+            record.mtime = st.mtime
+            record.dirty = true
+            try store.db.write { try record.update($0) }
+            stats.markedDirty += 1
+        }
+    }
+
+    /// A rewritten file: offsets go back to 0 (lastSeenOffset clamped), derived rows are dropped, and the
+    /// quick pass runs again. Workspace assignment and lastSeenOffset survive.
+    private func reset(_ old: SessionRecord, stat: FileStat) throws -> SessionRecord {
+        var record = try Self.quickIndex(old.url, stat: stat)
+        record.lastSeenOffset = min(old.lastSeenOffset, Int64(stat.size))
+        let fresh = record
+        try store.db.write { db in
+            try PromptRecord.filter(Column("sessionId") == old.id).deleteAll(db)
+            try UnsupportedEntryRecord.filter(Column("sessionId") == old.id).deleteAll(db)
+            try fresh.update(db)
+        }
+        return fresh
+    }
+
+    /// Head (up to the first real prompt) plus a bounded tail read. Leaves readOffset at 0 and the row dirty,
+    /// so the full metadata pass still runs later for FTS5.
+    static func quickIndex(_ url: URL, stat: FileStat) throws -> SessionRecord {
+        var record = SessionRecord(
+            id: sessionID(url), path: url.path,
+            encodedFolder: url.deletingLastPathComponent().lastPathComponent,
+            size: Int64(stat.size), inode: Int64(stat.inode), mtime: stat.mtime,
+            readOffset: 0, lastSeenOffset: 0, dirty: true, relocated: false)
+        let reader = TranscriptFileReader(fileURL: url)
+        for m in try reader.readHead().items { apply(m, to: &record) }
+        for m in try reader.readTail().items { apply(m, to: &record) }
+        return record
+    }
+
+    /// Folds one metadata entry into a Session row. Order matters: later entries win.
+    static func apply(_ m: EntryMetadata, to r: inout SessionRecord) {
+        if r.cwd == nil, let cwd = m.cwd { r.cwd = cwd }
+        if let moved = m.relocatedCwd { r.cwd = moved; r.relocated = true }
+        if let ts = m.timestamp {
+            if r.createdAt == nil || ts < r.createdAt! { r.createdAt = ts }
+            if r.lastActivityAt == nil || ts > r.lastActivityAt! { r.lastActivityAt = ts }
+        }
+        if m.isRealPrompt, r.firstPrompt == nil {
+            r.firstPrompt = m.promptText
+            r.gitBranch = m.gitBranch
+        }
+        if let title = m.title { r.title = title.text; r.titleSource = title.source.rawValue }
+        if let last = m.lastPrompt { r.lastPrompt = last }
+        if let e = m.entrypoint {
+            r.entrypoint = e
+            var seen = Set((r.entrypointsSeen ?? "").split(separator: ",").map(String.init))
+            if seen.insert(e).inserted { r.entrypointsSeen = seen.sorted().joined(separator: ",") }
+        }
+        if m.type == "assistant" {
+            if let model = m.model { r.model = model }
+            if let usage = m.usage {
+                r.lastUsageJSON = (try? JSONEncoder().encode(usage)).flatMap { String(data: $0, encoding: .utf8) }
+                if let ttl = usage.cacheWriteTTL {
+                    r.cacheTTL = ttl.rawValue
+                    r.lastCacheWriteAt = m.timestamp ?? r.lastCacheWriteAt
+                }
+            }
+        }
+    }
+}

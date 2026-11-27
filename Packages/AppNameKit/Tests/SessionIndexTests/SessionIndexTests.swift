@@ -1,10 +1,223 @@
+import AppCore
+import Foundation
 import GRDB
+import ReadModel
+import TestFixtures
 import Testing
 @testable import SessionIndex
 
-@Test func inMemoryStoreOpensWithFTS5() throws {
-    let store = try SessionIndexStore()
-    try store.dbQueue.write { db in
-        try db.execute(sql: "CREATE VIRTUAL TABLE probe USING fts5(text)")
+/// A writable copy of the fixture `projects` tree, so tests can append, rewrite and delete.
+final class ProjectsCopy {
+    let root: URL
+    let projects: URL
+    init() throws {
+        root = FileManager.default.temporaryDirectory.appending(path: "index-\(UUID().uuidString)")
+        projects = root.appending(path: "projects")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: Fixtures.claudeHome.appending(path: "projects"), to: projects)
+    }
+    deinit { try? FileManager.default.removeItem(at: root) }
+
+    func transcript(_ scenario: String, cwd: String) -> URL {
+        let m = Fixtures.manifest
+        let encoded = String(m.cwds[cwd]!.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+        return projects.appending(path: "\(encoded)/\(m.sessions[scenario]!).jsonl")
+    }
+
+    func append(_ line: String, to url: URL) throws {
+        let h = try FileHandle(forWritingTo: url)
+        try h.seekToEnd()
+        try h.write(contentsOf: Data((line + "\n").utf8))
+        try h.close()
+    }
+}
+
+private let m = Fixtures.manifest
+private let topLevelTranscripts = 8  // every scenario except `rewritten`; subagent files don't count
+
+private func prompt(_ text: String, uuid: String, cwd: String) -> String {
+    #"{"parentUuid":null,"isSidechain":false,"type":"user","uuid":"\#(uuid)","timestamp":"2026-11-21T10:00:00.000Z","entrypoint":"sdk-cli","cwd":"\#(cwd)","sessionId":"x","message":{"role":"user","content":"\#(text)"},"promptSource":"typed"}"#
+}
+
+struct SessionIndexTests {
+    @Test func inMemoryStoreMigrates() throws {
+        let store = try SessionIndexStore()
+        let tables = try store.db.read { try String.fetchAll($0, sql: "SELECT name FROM sqlite_master WHERE type='table'") }
+        #expect(tables.contains("session"))
+        #expect(tables.contains("prompt_fts"))
+    }
+
+    @Test func coldScanQuickIndexesEverySession() async throws {
+        let copy = try ProjectsCopy()
+        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let stats = try await indexer.scan()
+        #expect(stats.added == topLevelTranscripts)
+        let sessions = try indexer.store.sessions()
+        #expect(sessions.count == topLevelTranscripts)
+        #expect(sessions.allSatisfy { $0.dirty })
+
+        let basic = try #require(try indexer.store.session(SessionID(m.sessions["basic"]!)))
+        #expect(basic.cwd == m.cwds["repoA"])
+        #expect(basic.title == "auth test fix" || basic.title == "Fix failing auth test" || basic.title == "auth-fixer")
+        #expect(basic.firstPrompt != nil)
+        #expect(basic.readOffset == 0)
+    }
+
+    @Test func warmScanOnlyStatsFiles() async throws {
+        let copy = try ProjectsCopy()
+        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        try await indexer.scan()
+        try await indexer.consumeDirty()
+        let warm = try await indexer.scan()
+        #expect(warm.statted == topLevelTranscripts)
+        #expect(warm.unchanged == topLevelTranscripts)
+        #expect(warm.added == 0 && warm.markedDirty == 0 && warm.rescanned == 0)
+    }
+
+    @Test func consumeFillsPromptsAndOffsets() async throws {
+        let copy = try ProjectsCopy()
+        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        try await indexer.scan()
+        let count = try await indexer.consumeDirty()
+        #expect(count == topLevelTranscripts)
+        for s in try indexer.store.sessions() {
+            #expect(!s.dirty)
+            if s.id == m.sessions["partial"] { #expect(s.readOffset < s.size) } else { #expect(s.readOffset == s.size) }
+        }
+        let hits = try indexer.store.searchPrompts("payment")
+        #expect(hits.contains { $0.sessionId == m.sessions["compaction"] })
+        // Compact summaries are not prompts.
+        #expect(try indexer.store.searchPrompts("continued from a previous").isEmpty)
+    }
+
+    @Test func titlesLatestWinsAfterFullRead() async throws {
+        let copy = try ProjectsCopy()
+        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        try await indexer.scan()
+        let quick = try #require(try indexer.store.session(SessionID(m.sessions["basic"]!)))
+        let full = try #require(try await indexer.consume(SessionID(m.sessions["basic"]!)))
+        #expect(quick.title == full.title)
+        #expect(quick.titleSource == full.titleSource)
+    }
+
+    @Test func appendedBytesAreReadIncrementally() async throws {
+        let copy = try ProjectsCopy()
+        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        try await indexer.scan()
+        try await indexer.consumeDirty()
+        let url = copy.transcript("mixed", cwd: "repoB")
+        let id = SessionID(m.sessions["mixed"]!)
+        let before = try #require(try indexer.store.session(id))
+
+        try copy.append(prompt("zebra crossing refactor", uuid: "new-1", cwd: m.cwds["repoB"]!), to: url)
+        let stats = try await indexer.filesChanged([url])
+        #expect(stats.markedDirty == 1)
+        #expect(try indexer.store.session(id)?.dirty == true)
+
+        let after = try #require(try await indexer.consume(id))
+        #expect(after.readOffset > before.readOffset)
+        #expect(after.readOffset == after.size)
+        #expect(try indexer.store.searchPrompts("zebra").map(\.sessionId) == [id.rawValue])
+        #expect(after.entrypointsSeen == "cli,sdk-cli")
+    }
+
+    @Test func rewrittenFileIsRescanned() async throws {
+        let copy = try ProjectsCopy()
+        let folder = copy.projects.appending(path: "-Users-test-code-repo-a")
+        let id = m.sessions["rewritten"]!
+        let url = folder.appending(path: "\(id).jsonl")
+        try FileManager.default.copyItem(at: Fixtures.rewrite.appending(path: "before.jsonl"), to: url)
+
+        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        try await indexer.scan()
+        let first = try #require(try await indexer.consume(SessionID(id)))
+        try indexer.store.markSeen(SessionID(id), upTo: UInt64(first.size))
+        let promptsBefore = try await indexer.store.db.read { try PromptRecord.filter(Column("sessionId") == id).fetchCount($0) }
+
+        // The CLI rewrites the file: a new, shorter file replaces the old one.
+        let tmp = folder.appending(path: "tmp.new")
+        try FileManager.default.copyItem(at: Fixtures.rewrite.appending(path: "after.jsonl"), to: tmp)
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: tmp)
+
+        let stats = try await indexer.filesChanged([url])
+        #expect(stats.rescanned == 1)
+        let reset = try #require(try indexer.store.session(SessionID(id)))
+        #expect(reset.readOffset == 0)
+        #expect(reset.lastSeenOffset <= reset.size)
+        let again = try #require(try await indexer.consume(SessionID(id)))
+        #expect(again.readOffset == again.size)
+        let promptsAfter = try await indexer.store.db.read { try PromptRecord.filter(Column("sessionId") == id).fetchCount($0) }
+        #expect(promptsAfter <= promptsBefore)
+    }
+
+    @Test func deletedFileIsRemoved() async throws {
+        let copy = try ProjectsCopy()
+        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        try await indexer.scan()
+        try FileManager.default.removeItem(at: copy.transcript("errors", cwd: "repoB"))
+        let stats = try await indexer.scan()
+        #expect(stats.removed == 1)
+        #expect(try indexer.store.session(SessionID(m.sessions["errors"]!)) == nil)
+    }
+
+    @Test func unsupportedAndRelocatedAreRecorded() async throws {
+        let copy = try ProjectsCopy()
+        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        try await indexer.scan()
+        try await indexer.consumeDirty()
+        let unknown = try indexer.store.unsupportedEntries(SessionID(m.sessions["unknown"]!))
+        #expect(unknown.count == 2)
+        let relocated = try #require(try indexer.store.session(SessionID(m.sessions["relocated"]!)))
+        #expect(relocated.cwd == m.cwds["repoB"])
+        #expect(relocated.relocated)
+    }
+
+    @Test func watcherReportsAppends() async throws {
+        let copy = try ProjectsCopy()
+        let url = copy.transcript("basic", cwd: "repoA")
+        let (events, continuation) = AsyncStream<[URL]>.makeStream()
+        let watcher = ProjectsWatcher(root: copy.projects, latency: 0.05) { continuation.yield($0) }
+        watcher.start()
+        defer { watcher.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        try copy.append(prompt("hello", uuid: "w-1", cwd: m.cwds["repoA"]!), to: url)
+
+        let found = await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                for await batch in events where batch.contains(where: { $0.lastPathComponent == url.lastPathComponent }) {
+                    return true
+                }
+                return false
+            }
+            group.addTask { try? await Task.sleep(for: .seconds(5)); return false }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            continuation.finish()
+            return first
+        }
+        #expect(found)
+    }
+}
+
+/// Exit criterion 2 on this machine's real corpus. Opt-in (`INDEX_REAL_CORPUS=<db path>`); reads
+/// `~/.claude/projects` read-only and writes the index only to the given path.
+struct RealCorpusBenchmark {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["INDEX_REAL_CORPUS"] != nil))
+    func coldAndWarmIndexOfRealCorpus() async throws {
+        let dbPath = ProcessInfo.processInfo.environment["INDEX_REAL_CORPUS"]!
+        try? FileManager.default.removeItem(atPath: dbPath)
+        let projects = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/projects")
+        let indexer = SessionIndexer(store: try SessionIndexStore(path: dbPath), projectsRoot: projects)
+        let clock = ContinuousClock()
+        var quick = IndexStats()
+        let quickTime = try await clock.measure { quick = try await indexer.scan() }
+        var consumed = 0
+        let fullTime = try await clock.measure { consumed = try await indexer.consumeDirty() }
+        var warm = IndexStats()
+        let warmTime = try await clock.measure { warm = try await indexer.scan() }
+        let unsupported = try await indexer.store.db.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM unsupported_entry") ?? 0 }
+        let prompts = try await indexer.store.db.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM prompt") ?? 0 }
+        print("REAL CORPUS: quick pass \(quick.added) files in \(quickTime); full pass \(consumed) in \(fullTime); warm scan \(warm.statted) stats (\(warm.unchanged) unchanged) in \(warmTime); \(prompts) prompts, \(unsupported) unsupported lines")
+        #expect(warm.added == 0)
     }
 }

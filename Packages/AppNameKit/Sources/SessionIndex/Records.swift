@@ -1,0 +1,75 @@
+import AppCore
+import Foundation
+import GRDB
+import ReadModel
+
+/// One row of the `session` table. Schema: read-model.md.
+public struct SessionRecord: Codable, Sendable, Equatable, FetchableRecord, PersistableRecord {
+    public static let databaseTableName = "session"
+
+    public var id: String
+    public var path: String
+    public var cwd: String?
+    public var encodedFolder: String
+    public var title: String?
+    public var titleSource: String?
+    public var firstPrompt: String?
+    public var lastPrompt: String?
+    public var gitBranch: String?
+    public var createdAt: Date?
+    public var lastActivityAt: Date?
+    public var size: Int64
+    public var inode: Int64
+    public var mtime: Date
+    public var readOffset: Int64
+    public var lastSeenOffset: Int64
+    public var dirty: Bool
+    /// The latest line's entrypoint (`cli` = terminal, `sdk-cli` = headless): billing evidence (ADR 0027).
+    public var entrypoint: String?
+    /// Every entrypoint seen, comma-separated and sorted.
+    public var entrypointsSeen: String?
+    public var model: String?
+    public var lastUsageJSON: String?
+    /// TTL of the most recent cache write (`5m` / `1h`), for the Cache ring.
+    public var cacheTTL: String?
+    public var lastCacheWriteAt: Date?
+    /// Set when a `relocated` entry changed the cwd (Workspace assignment re-runs).
+    public var relocated: Bool
+
+    public var sessionID: SessionID { SessionID(id) }
+    public var url: URL { URL(fileURLWithPath: path) }
+
+    /// The name shown in the UI: the latest title, else the first prompt.
+    public var displayName: String {
+        title ?? firstPrompt.map { String($0.prefix(120)) } ?? id
+    }
+
+    public var fileState: TranscriptFileState {
+        TranscriptFileState(readOffset: ByteOffset(readOffset), lastSeenOffset: ByteOffset(lastSeenOffset),
+                            inode: UInt64(inode), size: UInt64(size))
+    }
+}
+
+public struct PromptRecord: Codable, Sendable, FetchableRecord, PersistableRecord {
+    public static let databaseTableName = "prompt"
+    public var sessionId: String
+    public var uuid: String?
+    public var timestamp: Date?
+    public var cwd: String?
+    public var text: String
+}
+
+public struct PromptHit: Codable, Sendable, Equatable, FetchableRecord {
+    public var sessionId: String
+    public var uuid: String?
+    public var timestamp: Date?
+    public var cwd: String?
+    public var text: String
+}
+
+public struct UnsupportedEntryRecord: Codable, Sendable, Equatable, FetchableRecord, PersistableRecord {
+    public static let databaseTableName = "unsupported_entry"
+    public var sessionId: String
+    public var offset: Int64
+    public var type: String?
+}

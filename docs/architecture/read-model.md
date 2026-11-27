@@ -64,20 +64,36 @@ The bootstrap assumption ("first lines for metadata") is only partly true (see
 - `relocated` entries update the Session's cwd (they matter for Workspace assignment).
 - `~/.claude/history.jsonl` can seed prompt history quickly, but transcripts stay the source of truth.
 
-## SQLite schema (sketch, M1)
+## SQLite schema (M1, migration `v1-sessions`)
 
 ```
-session(id PK, path, cwd, encodedFolder, title, titleSource, firstPrompt, gitBranch,
-        createdAt, lastActivityAt, size, inode, mtime, readOffset, lastSeenOffset,
-        dirty, entrypoint, model, lastUsageJSON, cacheTTL)
-prompt(rowid, sessionId, uuid, timestamp, text)        -- FTS5 external content
-prompt_fts USING fts5(text, content='prompt')
-workspace / workspace_repo / section / session_assignment   -- see workspaces.md
-unsupported_entry(sessionId, offset, type)             -- debug view, raw read on demand
+session(id PK, path, cwd, encodedFolder, title, titleSource, firstPrompt, lastPrompt, gitBranch,
+        createdAt, lastActivityAt, size, inode, mtime, readOffset, lastSeenOffset, dirty,
+        entrypoint, entrypointsSeen, model, lastUsageJSON, cacheTTL, lastCacheWriteAt, relocated)
+prompt(rowid, sessionId → session, uuid, timestamp, cwd, text)   -- FTS5 external content
+prompt_fts USING fts5(text, content='prompt')                     -- kept in sync by triggers
+unsupported_entry(sessionId → session, offset, type)              -- debug view, raw read on demand
+workspace / workspace_repo / section / session_assignment         -- see workspaces.md
 ```
 
 The index is derived and safe to delete, except for the Workspace tables and `lastSeenOffset`, which only
-exist here. GRDB migrations are versioned from day one.
+exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.
+
+## Indexing flow (`SessionIndexer`)
+
+1. **`scan()`** stats every `<folder>/<id>.jsonl` (subagent files are skipped). New files get a **quick
+   pass**: head (up to the first real prompt) plus a 64 KB tail read. The row is usable in the sidebar but
+   stays `dirty` with `readOffset = 0`. Changed files are only marked dirty; rewritten files are reset;
+   deleted files are removed. Unchanged files are not opened. `mtime` is compared at millisecond precision.
+2. **`consume(id)`** reads `[readOffset, size)` at the metadata level and folds it into the row (prompts
+   into FTS5, titles with the latest winning, activity, usage, entrypoints, unsupported rows). It runs when
+   a Session opens, and **`consumeDirty()`** runs it for everything else on idle, newest first.
+3. **`ProjectsWatcher`** (FSEvents, file-level, coalesced) feeds `filesChanged(_:)`, which does step 1 for
+   just those paths.
+
+Measured on this machine's corpus (1,248 files, release build, 2026-11-27): quick pass 1.6 s, full
+metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
+`INDEX_REAL_CORPUS=<db path> swift test -c release --filter RealCorpusBenchmark`.
 
 ## Transcript display
 

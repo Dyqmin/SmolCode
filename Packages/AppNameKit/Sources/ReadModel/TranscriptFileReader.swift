@@ -11,13 +11,22 @@ public struct TranscriptFileReader: TranscriptReading {
     }
 
     public func readMetadata(from offset: ByteOffset = 0, upTo end: ByteOffset? = nil) throws -> ReadResult<EntryMetadata> {
+        try readMetadata(from: offset, upTo: end, stopAfter: { _ in false })
+    }
+
+    /// Metadata decode that stops after the first entry for which `stopAfter` returns true.
+    public func readMetadata(
+        from offset: ByteOffset, upTo end: ByteOffset?, stopAfter: (EntryMetadata) -> Bool
+    ) throws -> ReadResult<EntryMetadata> {
         let decoder = EntryDecoder()
         var result = ReadResult<EntryMetadata>(items: [], newOffset: offset, unsupported: [], skippedCount: 0)
         var scanner = LineScanner(fileURL: fileURL, chunkSize: chunkSize)
         result.newOffset = try scanner.scan(from: offset, upTo: end, skip: Self.skipForMetadata) { line in
             guard line.bytes != nil else { result.skippedCount += 1; return true }
             switch decoder.metadata(line) {
-            case .decoded(let m): result.items.append(m)
+            case .decoded(let m):
+                result.items.append(m)
+                return !stopAfter(m)
             case .unsupported(let u): result.unsupported.append(u)
             }
             return true
@@ -39,6 +48,34 @@ public struct TranscriptFileReader: TranscriptReading {
         }
         result.peakLineBufferBytes = scanner.peakLineBufferBytes
         return result
+    }
+
+    /// Head read for indexing: metadata from the start up to and including the first real prompt
+    /// (the first line is usually `session-owner`, not a prompt; cli-facts.md).
+    public func readHead() throws -> ReadResult<EntryMetadata> {
+        try readMetadata(from: 0, upTo: nil, stopAfter: \.isRealPrompt)
+    }
+
+    /// Bounded tail read: metadata of the complete lines in the last `maxBytes` of the file, starting at a
+    /// line boundary. Gives the current title and last activity of a large file without reading the middle.
+    public func readTail(maxBytes: UInt64 = 64 * 1024) throws -> ReadResult<EntryMetadata> {
+        let size = try FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? UInt64 ?? 0
+        guard size > maxBytes else { return try readMetadata(from: 0) }
+        var start = size - maxBytes
+        // Align to the start of a line: unless the byte before `start` is a newline, drop the first line.
+        let handle = try FileHandle(forReadingFrom: fileURL)
+        try handle.seek(toOffset: start - 1)
+        let previous = try handle.read(upToCount: 1)
+        try handle.close()
+        if previous?.first != 0x0A {
+            var scanner = LineScanner(fileURL: fileURL, chunkSize: chunkSize)
+            var lineEnd: ByteOffset?
+            // Skip everything in the first (partial) line without buffering it.
+            try scanner.scan(from: start, skip: { _ in true }) { line in lineEnd = line.endOffset; return false }
+            guard let lineEnd else { return ReadResult(items: [], newOffset: size, unsupported: [], skippedCount: 0) }
+            start = lineEnd
+        }
+        return try readMetadata(from: start)
     }
 
     /// Full decode of the single line starting at `offset` (for rows decoded on demand around the visible range).

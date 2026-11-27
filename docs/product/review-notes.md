@@ -17,3 +17,13 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
    (Runners).
 5. **Branch:** your M1 brief named branch `m1`, but only `main` exists and the saved rule is to commit to
    `main`. Everything is on `main`.
+
+## Step 2: SessionIndex
+
+1. **Cold indexing is two passes** (quick head + tail, then a full metadata pass on idle) instead of the
+   head + tail read alone. The full pass is needed for FTS5 anyway and took 3.3 s on the real corpus, so
+   every Session ends up fully indexed shortly after the first launch.
+2. **Extra `session` columns** beyond the sketch: `lastPrompt`, `entrypointsSeen` (per-Session billing
+   label), `lastCacheWriteAt` (Cache ring), `relocated`. `prompt` also stores `cwd` (for M2's "filter by
+   project").
+3. **Rows are keyed by session ID, not path**, and paths are symlink-resolved (`/var` vs `/private/var`).

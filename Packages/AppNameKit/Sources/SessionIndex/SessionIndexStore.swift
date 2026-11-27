@@ -1,19 +1,125 @@
 import AppCore
 import Foundation
 import GRDB
+import ReadModel
 
 /// The SQLite index (GRDB): sessions, offsets, FTS5 over prompts, Workspaces and Sections.
-/// It is derived data. Deleting it costs a rescan, never user data, except Workspace assignments
-/// (which only live here; see workspaces.md).
+/// It is derived data. Deleting it costs a rescan, never user data, except Workspace assignments and
+/// `lastSeenOffset` (which only live here; see read-model.md and workspaces.md).
 public final class SessionIndexStore: Sendable {
-    public let dbQueue: DatabaseQueue
+    public let db: any DatabaseWriter
 
+    /// File-backed store (WAL, concurrent reads). The folder is created if needed.
     public init(path: String) throws {
-        dbQueue = try DatabaseQueue(path: path)
+        try FileManager.default.createDirectory(
+            atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        db = try DatabasePool(path: path)
+        try Self.migrator.migrate(db)
     }
 
     /// In-memory store for tests.
     public init() throws {
-        dbQueue = try DatabaseQueue()
+        db = try DatabaseQueue()
+        try Self.migrator.migrate(db)
+    }
+
+    /// Versioned migrations. Never edit a shipped migration; add a new one.
+    static var migrator: DatabaseMigrator {
+        var m = DatabaseMigrator()
+        m.registerMigration("v1-sessions") { db in
+            try db.create(table: "session") { t in
+                t.primaryKey("id", .text)
+                t.column("path", .text).notNull().unique()
+                t.column("cwd", .text)
+                t.column("encodedFolder", .text).notNull()
+                t.column("title", .text)
+                t.column("titleSource", .text)
+                t.column("firstPrompt", .text)
+                t.column("lastPrompt", .text)
+                t.column("gitBranch", .text)
+                t.column("createdAt", .datetime)
+                t.column("lastActivityAt", .datetime)
+                t.column("size", .integer).notNull()
+                t.column("inode", .integer).notNull()
+                t.column("mtime", .datetime).notNull()
+                t.column("readOffset", .integer).notNull().defaults(to: 0)
+                t.column("lastSeenOffset", .integer).notNull().defaults(to: 0)
+                t.column("dirty", .boolean).notNull().defaults(to: true)
+                t.column("entrypoint", .text)
+                t.column("entrypointsSeen", .text)
+                t.column("model", .text)
+                t.column("lastUsageJSON", .text)
+                t.column("cacheTTL", .text)
+                t.column("lastCacheWriteAt", .datetime)
+                t.column("relocated", .boolean).notNull().defaults(to: false)
+            }
+            try db.create(index: "session_lastActivity", on: "session", columns: ["lastActivityAt"])
+            try db.create(index: "session_cwd", on: "session", columns: ["cwd"])
+
+            try db.create(table: "prompt") { t in
+                t.autoIncrementedPrimaryKey("rowid")
+                t.column("sessionId", .text).notNull().indexed()
+                    .references("session", onDelete: .cascade)
+                t.column("uuid", .text)
+                t.column("timestamp", .datetime)
+                t.column("cwd", .text)
+                t.column("text", .text).notNull()
+            }
+            try db.create(virtualTable: "prompt_fts", using: FTS5()) { t in
+                t.synchronize(withTable: "prompt")
+                t.tokenizer = .unicode61()
+                t.column("text")
+            }
+
+            try db.create(table: "unsupported_entry") { t in
+                t.column("sessionId", .text).notNull().indexed()
+                    .references("session", onDelete: .cascade)
+                t.column("offset", .integer).notNull()
+                t.column("type", .text)
+                t.primaryKey(["sessionId", "offset"])
+            }
+        }
+        return m
+    }
+}
+
+// MARK: - Queries
+
+extension SessionIndexStore {
+    public func session(_ id: SessionID) throws -> SessionRecord? {
+        try db.read { try SessionRecord.fetchOne($0, key: id.rawValue) }
+    }
+
+    /// All Sessions, most recent activity first.
+    public func sessions() throws -> [SessionRecord] {
+        try db.read {
+            try SessionRecord.order(Column("lastActivityAt").desc, Column("id")).fetchAll($0)
+        }
+    }
+
+    /// Full-text search over user prompts across all Sessions (prefix match on every word).
+    public func searchPrompts(_ text: String, limit: Int = 50) throws -> [PromptHit] {
+        guard let pattern = FTS5Pattern(matchingAllPrefixesIn: text) else { return [] }
+        return try db.read { db in
+            try PromptHit.fetchAll(db, sql: """
+                SELECT prompt.sessionId, prompt.uuid, prompt.timestamp, prompt.cwd, prompt.text
+                FROM prompt JOIN prompt_fts ON prompt_fts.rowid = prompt.rowid
+                WHERE prompt_fts MATCH ? ORDER BY rank LIMIT ?
+                """, arguments: [pattern, limit])
+        }
+    }
+
+    public func unsupportedEntries(_ id: SessionID) throws -> [UnsupportedEntryRecord] {
+        try db.read {
+            try UnsupportedEntryRecord.filter(Column("sessionId") == id.rawValue).order(Column("offset")).fetchAll($0)
+        }
+    }
+
+    /// Records that the user has seen the Session up to `offset` (feeds the Catch-up card). Never moves back.
+    public func markSeen(_ id: SessionID, upTo offset: ByteOffset) throws {
+        try db.write { db in
+            try db.execute(sql: "UPDATE session SET lastSeenOffset = MAX(lastSeenOffset, ?) WHERE id = ?",
+                           arguments: [Int64(offset), id.rawValue])
+        }
     }
 }
