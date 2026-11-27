@@ -36,8 +36,25 @@ from the Layout file.
 - The transcript ↔ terminal toggle is a container with one surface whose content switches, not two views
   swapping (morph, don't pop).
 
-The node format in the scaffold (`LayoutNode`: `component`, `split`) is a placeholder. M1 defines the real
-schema and generates a JSON Schema from it, so the later agent contract can reuse it.
+### Schema version 1
+
+```jsonc
+{"schemaVersion": 1, "root": <node>}
+// node:
+{"component": "transcript", "params": {…}}                       // a registered component
+{"kind": "split" | "stack", "axis": "horizontal" | "vertical", "children": [<node>…]}
+{"kind": "sidebar", "sidebar": <node>, "detail": <node>}         // NavigationSplitView
+{"kind": "toggle", "id": "mainSurface", "children": [<node>…]}   // one surface, content switches
+```
+
+- Code: `LayoutFile`, `LayoutNode` (Layouts). Decoding is lenient **per node**: an unknown `kind` or a
+  malformed node becomes `.invalid(reason:)` and renders as a placeholder; the rest of the tree renders.
+  A wrong `schemaVersion` or invalid JSON falls back to the bundled default, with the error in the debug view.
+- `LayoutJSONSchema.make(componentIDs:)` generates the JSON Schema from code (the agent-contract seam).
+- The user file is `<Application Support>/AppName/Layouts/layout.json`. `LayoutStore` watches the folder
+  with FSEvents and reloads on any change.
+- Which child a `toggle` shows lives in `ToggleState`, keyed by the toggle `id`; components flip it
+  (for example "Open in terminal").
 
 ## Theme tokens
 
@@ -55,7 +72,9 @@ spring.caAnimation(keyPath:reduceMotion:)  -> CASpringAnimation?   // AppKit / C
 - One token for the whole app, in physical terms, derived into both SwiftUI and Core Animation, so mixed
   AppKit/SwiftUI surfaces settle together.
 - Returns `nil` when Reduce Motion is on (`NSWorkspace.shared.accessibilityDisplayShouldReduceMotion`, which
-  is observed). Call sites treat `nil` as "apply the change instantly". It's one switch for the app.
+  is observed by `MotionSettings`; `MotionSettings.animate` runs a change with the spring or instantly).
+- The default token is critically damped (mass 1, stiffness 320, damping 2√320 ≈ 35.8, so ζ = 1): it
+  settles in about 0.35 s with no overshoot. Call sites treat `nil` as "apply the change instantly". It's one switch for the app.
 - Morphs between SwiftUI surfaces (the Picker growing from the composer, typed `/rev` becoming a Chip) use
   Liquid Glass `glassEffectID` inside a `GlassEffectContainer` (macOS 26, ADR 0022), animated with the same
   token.

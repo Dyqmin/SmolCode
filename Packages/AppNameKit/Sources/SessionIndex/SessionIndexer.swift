@@ -67,6 +67,18 @@ public actor SessionIndexer {
         }
     }
 
+    /// Database work collected while reading files, flushed in batches. One transaction per batch keeps
+    /// observers (the sidebar) from refetching once per file during a cold index.
+    private typealias Write = @Sendable (Database) throws -> Void
+    private static let batchSize = 64
+
+    private func flush(_ writes: inout [Write]) throws {
+        guard !writes.isEmpty else { return }
+        let batch = writes
+        writes.removeAll(keepingCapacity: true)
+        try store.db.write { db in for w in batch { try w(db) } }
+    }
+
     @discardableResult
     public func scan() throws -> IndexStats {
         var stats = IndexStats()
@@ -75,17 +87,17 @@ public actor SessionIndexer {
             try SessionRecord.fetchAll(db).reduce(into: [String: SessionRecord]()) { $0[$1.id] = $1 }
         }
         var seen = Set<String>()
+        var writes: [Write] = []
         for url in urls {
-            seen.insert(Self.sessionID(url))
-            try update(url, known: known[Self.sessionID(url)], stats: &stats)
+            let id = Self.sessionID(url)
+            seen.insert(id)
+            try autoreleasepool { try update(url, known: known[id], stats: &stats, writes: &writes) }
+            if writes.count >= Self.batchSize { try flush(&writes) }
         }
         let gone = known.keys.filter { !seen.contains($0) }
-        if !gone.isEmpty {
-            try store.db.write { db in
-                for id in gone { _ = try SessionRecord.deleteOne(db, key: id) }
-            }
-            stats.removed = gone.count
-        }
+        for id in gone { writes.append { db in _ = try SessionRecord.deleteOne(db, key: id) } }
+        stats.removed = gone.count
+        try flush(&writes)
         return stats
     }
 
@@ -93,6 +105,7 @@ public actor SessionIndexer {
     @discardableResult
     public func filesChanged(_ urls: [URL]) throws -> IndexStats {
         var stats = IndexStats()
+        var writes: [Write] = []
         for raw in urls where raw.pathExtension == "jsonl" {
             let url = raw.resolvingSymlinksInPath()
             // Only `<projects>/<folder>/<id>.jsonl`; subagent transcripts sit deeper.
@@ -101,23 +114,55 @@ public actor SessionIndexer {
             let known = try store.db.read { try SessionRecord.fetchOne($0, key: id) }
             if FileStat.of(url) == nil {
                 if known != nil {
-                    _ = try store.db.write { try SessionRecord.deleteOne($0, key: id) }
+                    writes.append { db in _ = try SessionRecord.deleteOne(db, key: id) }
                     stats.removed += 1
                 }
                 continue
             }
-            try update(url, known: known, stats: &stats)
+            try update(url, known: known, stats: &stats, writes: &writes)
         }
+        try flush(&writes)
         return stats
     }
 
     /// Consumes the new bytes of one Session. Returns the updated record.
     @discardableResult
     public func consume(_ id: SessionID) throws -> SessionRecord? {
-        guard var record = try store.session(id) else { return nil }
+        guard let record = try store.session(id) else { return nil }
+        var writes: [Write] = []
+        let finished = try autoreleasepool { try prepareConsume(record, writes: &writes) }
+        try flush(&writes)
+        return finished
+    }
+
+    /// The idle metadata pass: consumes every dirty Session, most recently modified first, in batches.
+    @discardableResult
+    public func consumeDirty(limit: Int = .max) throws -> Int {
+        let records = try store.db.read { db in
+            try SessionRecord.fetchAll(db, sql: "SELECT * FROM session WHERE dirty ORDER BY mtime DESC LIMIT ?", arguments: [limit])
+        }
+        var writes: [Write] = []
+        var bytesInBatch: Int64 = 0
+        for record in records {
+            _ = try autoreleasepool { try prepareConsume(record, writes: &writes) }
+            bytesInBatch += record.size - record.readOffset
+            // Flush by count or by bytes read, so a run of big files still commits regularly.
+            if writes.count >= Self.batchSize || bytesInBatch > 64 << 20 {
+                try flush(&writes)
+                bytesInBatch = 0
+            }
+        }
+        try flush(&writes)
+        return records.count
+    }
+
+    // MARK: - Internals
+
+    private func prepareConsume(_ stored: SessionRecord, writes: inout [Write]) throws -> SessionRecord {
+        var record = stored
         guard let current = FileStat.of(record.url) else { return record }
         if record.fileState.needsRescan(current: current) {
-            record = try reset(record, stat: current)
+            record = try prepareReset(record, stat: current, writes: &writes)
         }
         let reader = TranscriptFileReader(fileURL: record.url)
         let result = try reader.readMetadata(from: ByteOffset(record.readOffset))
@@ -134,57 +179,50 @@ public actor SessionIndexer {
         record.inode = Int64(current.inode)
         record.dirty = false  // a trailing partial line completes with another write, which marks it dirty again
         let finished = record
-        try store.db.write { db in
+        let newPrompts = prompts
+        let unsupported = result.unsupported.map {
+            UnsupportedEntryRecord(sessionId: finished.id, offset: Int64($0.offset), type: $0.type)
+        }
+        writes.append { db in
             try finished.update(db)
-            for p in prompts { try p.insert(db) }
-            for u in result.unsupported {
-                try UnsupportedEntryRecord(sessionId: finished.id, offset: Int64(u.offset), type: u.type).upsert(db)
-            }
+            for p in newPrompts { try p.insert(db) }
+            for u in unsupported { try u.upsert(db) }
         }
         return finished
     }
 
-    /// The idle metadata pass: consumes every dirty Session, most recently modified first.
-    @discardableResult
-    public func consumeDirty(limit: Int = .max) throws -> Int {
-        let ids = try store.db.read { db in
-            try String.fetchAll(db, sql: "SELECT id FROM session WHERE dirty ORDER BY mtime DESC LIMIT ?", arguments: [limit])
-        }
-        for id in ids { try consume(SessionID(id)) }
-        return ids.count
-    }
-
-    // MARK: - Internals
-
-    private func update(_ url: URL, known: SessionRecord?, stats: inout IndexStats) throws {
+    private func update(_ url: URL, known: SessionRecord?, stats: inout IndexStats, writes: inout [Write]) throws {
         guard let st = FileStat.of(url) else { return }
         stats.statted += 1
         guard var record = known else {
-            try store.db.write { try Self.quickIndex(url, stat: st).insert($0) }
+            let fresh = try Self.quickIndex(url, stat: st)
+            writes.append { try fresh.insert($0) }
             stats.added += 1
             return
         }
         if record.fileState.needsRescan(current: st) {
-            _ = try reset(record, stat: st)
+            _ = try prepareReset(record, stat: st, writes: &writes)
             stats.rescanned += 1
         } else if UInt64(record.size) != st.size || abs(record.mtime.timeIntervalSince(st.mtime)) >= 0.001 {
             record.size = Int64(st.size)
             record.mtime = st.mtime
             record.dirty = true
-            try store.db.write { try record.update($0) }
+            let changed = record
+            writes.append { try changed.update($0) }
             stats.markedDirty += 1
         }
     }
 
     /// A rewritten file: offsets go back to 0 (lastSeenOffset clamped), derived rows are dropped, and the
     /// quick pass runs again. Workspace assignment and lastSeenOffset survive.
-    private func reset(_ old: SessionRecord, stat: FileStat) throws -> SessionRecord {
+    private func prepareReset(_ old: SessionRecord, stat: FileStat, writes: inout [Write]) throws -> SessionRecord {
         var record = try Self.quickIndex(old.url, stat: stat)
         record.lastSeenOffset = min(old.lastSeenOffset, Int64(stat.size))
         let fresh = record
-        try store.db.write { db in
-            try PromptRecord.filter(Column("sessionId") == old.id).deleteAll(db)
-            try UnsupportedEntryRecord.filter(Column("sessionId") == old.id).deleteAll(db)
+        let id = old.id
+        writes.append { db in
+            try PromptRecord.filter(Column("sessionId") == id).deleteAll(db)
+            try UnsupportedEntryRecord.filter(Column("sessionId") == id).deleteAll(db)
             try fresh.update(db)
         }
         return fresh

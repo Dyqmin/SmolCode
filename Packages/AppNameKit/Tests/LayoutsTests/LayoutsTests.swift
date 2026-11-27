@@ -1,17 +1,145 @@
+import AppCore
 import Foundation
+import SwiftUI
 import Testing
 @testable import Layouts
 
-@Test func reduceMotionDisablesTheSpring() {
-    let spring = Theme.default.spring
-    #expect(spring.animation(reduceMotion: true) == nil)
-    #expect(spring.caAnimation(keyPath: "position", reduceMotion: true) == nil)
-    #expect(spring.animation(reduceMotion: false) != nil)
+struct SpringTests {
+    @Test func reduceMotionDisablesTheSpring() {
+        let spring = Theme.default.spring
+        #expect(spring.animation(reduceMotion: true) == nil)
+        #expect(spring.caAnimation(keyPath: "position", reduceMotion: true) == nil)
+        #expect(spring.animation(reduceMotion: false) != nil)
+    }
+
+    @Test func springDoesNotOvershoot() {
+        #expect(Theme.default.spring.dampingRatio >= 0.999)
+    }
+
+    @Test func swiftUIAndCoreAnimationShareThePhysics() throws {
+        let spring = Theme.default.spring
+        let ca = try #require(spring.caAnimation(keyPath: "opacity", reduceMotion: false))
+        #expect(ca.mass == spring.mass && ca.stiffness == spring.stiffness && ca.damping == spring.damping)
+        #expect(ca.settlingDuration < 1)
+    }
+
+    @MainActor @Test func motionSettingsAnimateRunsBodyInstantlyUnderReduceMotion() {
+        let motion = MotionSettings(reduceMotion: true)
+        var ran = false
+        motion.animate { ran = true }
+        #expect(ran)
+    }
 }
 
-@Test func bundledDefaultLayoutDecodes() throws {
-    struct File: Decodable { let root: LayoutNode }
-    let url = try #require(Bundle.module.url(forResource: "default-layout", withExtension: "json"))
-    let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
-    #expect(file.root == .component(ComponentID(rawValue: "sessionList")))
+struct LayoutDecodingTests {
+    @Test func bundledDefaultLayoutDecodes() {
+        let file = LayoutFile.bundledDefault
+        #expect(file.schemaVersion == 1)
+        #expect(file.root.componentIDs == [.sessionList, .catchUpCard, .transcript, .terminal, .composer])
+    }
+
+    @Test func roundTripsThroughJSON() throws {
+        let data = try JSONEncoder().encode(LayoutFile.bundledDefault)
+        #expect(try LayoutFile.decode(data).get() == LayoutFile.bundledDefault)
+    }
+
+    @Test func unknownKindBecomesInvalidNodeButTheRestDecodes() throws {
+        let json = #"{"schemaVersion":1,"root":{"kind":"stack","children":[{"kind":"carousel"},{"component":"transcript","params":{"dense":true}},42]}}"#
+        let file = try LayoutFile.decode(Data(json.utf8)).get()
+        guard case .stack(.vertical, let children) = file.root else { Issue.record("not a stack"); return }
+        #expect(children.count == 3)
+        #expect(children[0] == .invalid(reason: "unknown node kind \"carousel\""))
+        #expect(children[1] == .component(.transcript, params: ["dense": .bool(true)]))
+        if case .invalid = children[2] {} else { Issue.record("a non-object node must be invalid") }
+    }
+
+    @Test func badFilesAreErrorsNotCrashes() {
+        #expect(throws: LayoutFile.LoadError.self) { try LayoutFile.decode(Data("not json".utf8)).get() }
+        let wrongVersion = #"{"schemaVersion":99,"root":{"component":"transcript"}}"#
+        #expect(throws: LayoutFile.LoadError.unsupportedSchemaVersion(99)) { try LayoutFile.decode(Data(wrongVersion.utf8)).get() }
+    }
+
+    @Test func jsonSchemaIsGeneratedFromCode() throws {
+        let schema = LayoutJSONSchema.make(componentIDs: [.transcript, .composer])
+        #expect(schema["required"] == .array([.string("schemaVersion"), .string("root")]))
+        let data = try JSONEncoder().encode(schema)
+        #expect(String(decoding: data, as: UTF8.self).contains("toggle"))
+    }
+}
+
+@MainActor
+struct ComponentRegistryTests {
+    @Test func unknownComponentRendersAPlaceholder() {
+        let registry = ComponentRegistry()
+        registry.register(.transcript, title: "Transcript") { _ in Text("t") }
+        #expect(registry.registered == [.transcript])
+        // An unknown ID still produces a view (the placeholder), never a crash.
+        _ = registry.view(for: "nope", params: [:])
+    }
+
+    @Test func paramsReachTheFactory() {
+        let registry = ComponentRegistry()
+        var seen: ComponentContext?
+        registry.register(.composer, title: "Composer", parameters: ["placeholder"]) { ctx in
+            let _ = { seen = ctx }()
+            Text("c")
+        }
+        _ = registry.view(for: .composer, params: ["placeholder": .string("Ask")])
+        #expect(seen?.string("placeholder") == "Ask")
+    }
+}
+
+@MainActor
+struct LayoutStoreTests {
+    private func tempFolder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appending(path: "layouts-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    @Test func noUserFileUsesTheBundledDefault() throws {
+        let store = LayoutStore(folder: try tempFolder())
+        #expect(store.source == .bundled)
+        #expect(store.lastError == nil)
+        #expect(store.layout == .bundledDefault)
+    }
+
+    @Test func userFileOverridesAndABadOneFallsBack() throws {
+        let folder = try tempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = LayoutStore(folder: folder)
+        try Data(#"{"schemaVersion":1,"root":{"component":"transcript"}}"#.utf8).write(to: store.userFile)
+        store.reload()
+        #expect(store.layout.root == .component(.transcript, params: [:]))
+        #expect(store.source == .user(store.userFile))
+
+        try Data("{ broken".utf8).write(to: store.userFile)
+        store.reload()
+        #expect(store.layout == .bundledDefault)
+        #expect(store.lastError != nil)
+    }
+
+    @Test func editingTheFileHotReloads() async throws {
+        let folder = try tempFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = LayoutStore(folder: folder)
+        store.startWatching()
+        defer { store.stopWatching() }
+        try await Task.sleep(for: .milliseconds(300))
+        try Data(#"{"schemaVersion":1,"root":{"component":"debugPanel"}}"#.utf8).write(to: store.userFile)
+        for _ in 0..<50 where store.layout.root != .component(.debugPanel, params: [:]) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(store.layout.root == .component(.debugPanel, params: [:]))
+    }
+}
+
+@MainActor
+struct ToggleStateTests {
+    @Test func toggleDefaultsToFirstChild() {
+        let t = ToggleState()
+        #expect(t.selected("mainSurface") == 0)
+        t.select(1, in: "mainSurface")
+        #expect(t.selected("mainSurface") == 1)
+    }
 }

@@ -1,5 +1,23 @@
 {
-  "schemaVersion": 0,
-  "comment": "Placeholder. The default UI becomes a Layout file in Milestone 1 (docs/architecture/layouts.md).",
-  "root": { "component": { "_0": "sessionList" } }
+  "schemaVersion": 1,
+  "root": {
+    "kind": "sidebar",
+    "sidebar": { "component": "sessionList" },
+    "detail": {
+      "kind": "stack",
+      "axis": "vertical",
+      "children": [
+        { "component": "catchUpCard" },
+        {
+          "kind": "toggle",
+          "id": "mainSurface",
+          "children": [
+            { "component": "transcript" },
+            { "component": "terminal" }
+          ]
+        },
+        { "component": "composer" }
+      ]
+    }
+  }
 }

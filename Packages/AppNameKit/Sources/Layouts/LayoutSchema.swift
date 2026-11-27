@@ -1,0 +1,194 @@
+import AppCore
+import Foundation
+
+/// Identifies a native building block a Layout can place (session list, transcript, terminal, …).
+public struct ComponentID: Sendable, Hashable, Codable, RawRepresentable, ExpressibleByStringLiteral, CustomStringConvertible {
+    public let rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public init(stringLiteral value: String) { rawValue = value }
+    public var description: String { rawValue }
+
+    public init(from decoder: any Decoder) throws { rawValue = try decoder.singleValueContainer().decode(String.self) }
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(rawValue)
+    }
+
+    // The built-in components (layouts.md). The registry is open: anything can register more.
+    public static let sessionList: ComponentID = "sessionList"
+    public static let transcript: ComponentID = "transcript"
+    public static let terminal: ComponentID = "terminal"
+    public static let composer: ComponentID = "composer"
+    public static let catchUpCard: ComponentID = "catchUpCard"
+    public static let contextMeter: ComponentID = "contextMeter"
+    public static let diffView: ComponentID = "diffView"
+    public static let breadcrumb: ComponentID = "breadcrumb"
+    public static let debugPanel: ComponentID = "debugPanel"
+}
+
+public enum Axis: String, Sendable, Codable, CaseIterable { case horizontal, vertical }
+
+/// One node of a Layout tree (schema version 1, docs/architecture/layouts.md).
+///
+/// JSON shapes:
+/// - `{"component": "transcript", "params": {…}}`
+/// - `{"kind": "split" | "stack", "axis": "horizontal" | "vertical", "children": [...]}`
+/// - `{"kind": "sidebar", "sidebar": node, "detail": node}`
+/// - `{"kind": "toggle", "id": "mainSurface", "children": [...]}`: one surface whose content switches.
+///
+/// Decoding is lenient per node: an unknown `kind` or a malformed node becomes `.invalid`, which renders as
+/// a visible placeholder. The rest of the tree still renders.
+public indirect enum LayoutNode: Sendable, Equatable, Codable {
+    case component(ComponentID, params: [String: JSONValue])
+    case split(axis: Axis, children: [LayoutNode])
+    case stack(axis: Axis, children: [LayoutNode])
+    case sidebar(sidebar: LayoutNode, detail: LayoutNode)
+    case toggle(id: String, children: [LayoutNode])
+    case invalid(reason: String)
+
+    public static let kinds = ["split", "stack", "sidebar", "toggle"]
+
+    private enum Key: String, CodingKey { case component, params, kind, axis, children, sidebar, detail, id }
+
+    public init(from decoder: any Decoder) throws {
+        guard let c = try? decoder.container(keyedBy: Key.self) else {
+            self = .invalid(reason: "a node must be a JSON object")
+            return
+        }
+        if let id = try? c.decode(String.self, forKey: .component) {
+            self = .component(ComponentID(rawValue: id), params: (try? c.decode([String: JSONValue].self, forKey: .params)) ?? [:])
+            return
+        }
+        let kind = (try? c.decode(String.self, forKey: .kind)) ?? "<missing>"
+        let children = { (try? c.decode([LayoutNode].self, forKey: .children)) ?? [] }
+        let axis = (try? c.decode(Axis.self, forKey: .axis)) ?? .vertical
+        switch kind {
+        case "split": self = .split(axis: axis, children: children())
+        case "stack": self = .stack(axis: axis, children: children())
+        case "sidebar":
+            self = .sidebar(
+                sidebar: (try? c.decode(LayoutNode.self, forKey: .sidebar)) ?? .invalid(reason: "sidebar is missing"),
+                detail: (try? c.decode(LayoutNode.self, forKey: .detail)) ?? .invalid(reason: "detail is missing"))
+        case "toggle":
+            self = .toggle(id: (try? c.decode(String.self, forKey: .id)) ?? "toggle", children: children())
+        default:
+            self = .invalid(reason: "unknown node kind \"\(kind)\"")
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: Key.self)
+        switch self {
+        case .component(let id, let params):
+            try c.encode(id, forKey: .component)
+            if !params.isEmpty { try c.encode(params, forKey: .params) }
+        case .split(let axis, let children):
+            try c.encode("split", forKey: .kind); try c.encode(axis, forKey: .axis); try c.encode(children, forKey: .children)
+        case .stack(let axis, let children):
+            try c.encode("stack", forKey: .kind); try c.encode(axis, forKey: .axis); try c.encode(children, forKey: .children)
+        case .sidebar(let sidebar, let detail):
+            try c.encode("sidebar", forKey: .kind); try c.encode(sidebar, forKey: .sidebar); try c.encode(detail, forKey: .detail)
+        case .toggle(let id, let children):
+            try c.encode("toggle", forKey: .kind); try c.encode(id, forKey: .id); try c.encode(children, forKey: .children)
+        case .invalid(let reason):
+            try c.encode("invalid", forKey: .kind); try c.encode(reason, forKey: .id)
+        }
+    }
+
+    /// Every component ID referenced in the tree, in order.
+    public var componentIDs: [ComponentID] {
+        switch self {
+        case .component(let id, _): [id]
+        case .split(_, let children), .stack(_, let children), .toggle(_, let children): children.flatMap(\.componentIDs)
+        case .sidebar(let s, let d): s.componentIDs + d.componentIDs
+        case .invalid: []
+        }
+    }
+}
+
+/// A Layout file: `{"schemaVersion": 1, "root": node}`.
+public struct LayoutFile: Sendable, Equatable, Codable {
+    public static let currentSchemaVersion = 1
+    public var schemaVersion: Int
+    public var root: LayoutNode
+
+    public init(schemaVersion: Int = LayoutFile.currentSchemaVersion, root: LayoutNode) {
+        self.schemaVersion = schemaVersion
+        self.root = root
+    }
+
+    public enum LoadError: Error, Equatable, CustomStringConvertible {
+        case unreadable(String)
+        case undecodable(String)
+        case unsupportedSchemaVersion(Int)
+
+        public var description: String {
+            switch self {
+            case .unreadable(let s): "Can't read the Layout file: \(s)"
+            case .undecodable(let s): "The Layout file isn't valid: \(s)"
+            case .unsupportedSchemaVersion(let v): "Layout schemaVersion \(v) isn't supported (this app reads \(LayoutFile.currentSchemaVersion))"
+            }
+        }
+    }
+
+    public static func decode(_ data: Data) -> Result<LayoutFile, LoadError> {
+        do {
+            let file = try JSONDecoder().decode(LayoutFile.self, from: data)
+            guard file.schemaVersion == currentSchemaVersion else { return .failure(.unsupportedSchemaVersion(file.schemaVersion)) }
+            return .success(file)
+        } catch {
+            return .failure(.undecodable(String(describing: error)))
+        }
+    }
+
+    /// The bundled default Layout. It ships with the app, so failing to decode it is a build defect.
+    public static let bundledDefault: LayoutFile = {
+        let url = Bundle.module.url(forResource: "default-layout", withExtension: "json")!
+        switch decode(try! Data(contentsOf: url)) {
+        case .success(let file): return file
+        case .failure(let error): fatalError("bundled default-layout.json is invalid: \(error)")
+        }
+    }()
+}
+
+/// JSON Schema for Layout files, generated from the code above (the seam for the later agent contract).
+public enum LayoutJSONSchema {
+    public static func make(componentIDs: [ComponentID]) -> JSONValue {
+        func s(_ v: String) -> JSONValue { .string(v) }
+        let nodeRef: JSONValue = .object(["$ref": s("#/$defs/node")])
+        let children: JSONValue = .object(["type": s("array"), "items": nodeRef])
+        let axis: JSONValue = .object(["enum": .array(Axis.allCases.map { s($0.rawValue) })])
+        func container(_ kind: String, _ props: [String: JSONValue], required: [String]) -> JSONValue {
+            var p = props
+            p["kind"] = .object(["const": s(kind)])
+            return .object(["type": s("object"), "properties": .object(p),
+                            "required": .array((["kind"] + required).map(s)), "additionalProperties": .bool(false)])
+        }
+        let component: JSONValue = .object([
+            "type": s("object"),
+            "properties": .object([
+                "component": .object(["type": s("string"), "examples": .array(componentIDs.map { s($0.rawValue) })]),
+                "params": .object(["type": s("object")]),
+            ]),
+            "required": .array([s("component")]), "additionalProperties": .bool(false),
+        ])
+        let node: JSONValue = .object(["oneOf": .array([
+            component,
+            container("split", ["axis": axis, "children": children], required: ["children"]),
+            container("stack", ["axis": axis, "children": children], required: ["children"]),
+            container("sidebar", ["sidebar": nodeRef, "detail": nodeRef], required: ["sidebar", "detail"]),
+            container("toggle", ["id": .object(["type": s("string")]), "children": children], required: ["id", "children"]),
+        ])])
+        return .object([
+            "$schema": s("https://json-schema.org/draft/2020-12/schema"),
+            "title": s("Layout"),
+            "type": s("object"),
+            "properties": .object([
+                "schemaVersion": .object(["const": .number(Double(LayoutFile.currentSchemaVersion))]),
+                "root": nodeRef,
+            ]),
+            "required": .array([s("schemaVersion"), s("root")]),
+            "$defs": .object(["node": node]),
+        ])
+    }
+}

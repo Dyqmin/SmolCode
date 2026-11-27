@@ -27,3 +27,20 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
    label), `lastCacheWriteAt` (Cache ring), `relocated`. `prompt` also stores `cwd` (for M2's "filter by
    project").
 3. **Rows are keyed by session ID, not path**, and paths are symlink-resolved (`/var` vs `/private/var`).
+
+## Step 3: Layouts and the app shell
+
+1. **The user Layout is one file, `Layouts/layout.json`**, not "any `*.json`" in the folder. Several files
+   would need a rule for which one wins; one fixed name avoids guessing.
+2. **The theme isn't user-overridable yet.** Tokens (spring, spacing, semantic colors) live in code.
+   A `theme.json` next to the Layout is a small follow-up if you want it in M1.
+3. **Three small FSEvents wrappers exist** (SessionIndex `ProjectsWatcher`, Layouts `FolderWatcher`, and
+   CommandSystem's watcher). Modules can't share one without a new shared module or putting behavior into
+   AppCore (which is "no behavior"). Proposal: allow one `FileEvents` helper in AppCore.
+4. **Memory over the launch cap:** a warm launch with 1,248 Sessions in one flat SwiftUI `List` settles at
+   44–46 MB (Release) vs the 40 MB cap. The live heap is ~19 MB, mostly SwiftUI per-row state, plus ~14 MB of
+   malloc fragmentation from launch work. Step 4 (Sections) and the step 22 memory tests revisit it. If it
+   stays over, the options are an `NSOutlineView` sidebar or lazily loading Sections.
+5. **Cold index in a Debug build takes ~8 s** and peaks at ~99 MB while it runs (it doesn't block the UI).
+   Index writes are now batched (one transaction per 64 files or 64 MB), so the sidebar doesn't refetch per
+   file.
