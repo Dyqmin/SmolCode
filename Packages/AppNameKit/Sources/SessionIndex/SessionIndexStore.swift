@@ -79,6 +79,7 @@ public final class SessionIndexStore: Sendable {
                 t.primaryKey(["sessionId", "offset"])
             }
         }
+        registerWorkspaceMigrations(&m)
         return m
     }
 }

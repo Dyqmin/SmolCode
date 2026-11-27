@@ -1,0 +1,183 @@
+import Layouts
+import SwiftUI
+
+/// One row of the Picker. Every Picker use (commands, prompt history, Workspaces, breadcrumb segments)
+/// maps its data into these (glossary: Picker).
+public struct PickerEntry: Identifiable, Sendable, Equatable {
+    public var id: String
+    public var title: String
+    public var subtitle: String?
+    /// Right-aligned label (source, scope, count).
+    public var detail: String?
+    public var symbol: String?
+    /// Extra text matched by the filter but not shown.
+    public var keywords: String = ""
+
+    public init(id: String, title: String, subtitle: String? = nil, detail: String? = nil, symbol: String? = nil, keywords: String = "") {
+        self.id = id
+        self.title = title
+        self.subtitle = subtitle
+        self.detail = detail
+        self.symbol = symbol
+        self.keywords = keywords
+    }
+}
+
+/// Subsequence fuzzy matching with bonuses for word starts and contiguous runs. Case-insensitive.
+public enum FuzzyMatcher {
+    /// nil when `query` isn't a subsequence of `text`. Higher is better. Two passes: earliest matches, and
+    /// matches that prefer word starts ("sr" → **s**ecurity-**r**eview); the better one counts.
+    public static func score(_ query: String, in text: String) -> Int? {
+        let q = Array(query.lowercased())
+        guard !q.isEmpty else { return 0 }
+        let t = Array(text.lowercased())
+        let starts = t.indices.map { $0 == 0 || !(t[$0 - 1].isLetter || t[$0 - 1].isNumber) }
+        let scores = [false, true].compactMap { preferWordStarts in pass(q, t, starts, preferWordStarts) }
+        guard let best = scores.max() else { return nil }
+        return best + (t.starts(with: q) ? 10 : 0) - t.count / 8   // prefer prefixes and shorter texts
+    }
+
+    private static func pass(_ q: [Character], _ t: [Character], _ starts: [Bool], _ preferWordStarts: Bool) -> Int? {
+        var score = 0
+        var i = 0
+        var previous = -2
+        for c in q {
+            guard let first = t[i...].firstIndex(of: c) else { return nil }
+            var pick = first
+            if preferWordStarts, !starts[first], first != previous + 1,
+               let ws = t[first...].indices.first(where: { t[$0] == c && starts[$0] }) {
+                pick = ws
+            }
+            score += 1 + (pick == previous + 1 ? 4 : 0) + (starts[pick] ? 6 : 0)
+            previous = pick
+            i = pick + 1
+        }
+        return score
+    }
+
+    /// Recently used first (when the query is empty or ties), then fuzzy score, then the source order.
+    public static func rank(_ entries: [PickerEntry], query: String, recency: [String: Date] = [:]) -> [PickerEntry] {
+        let trimmed = query.trimmingCharacters(in: .whitespaces)
+        let scored = entries.enumerated().compactMap { index, e -> (PickerEntry, Int, Date, Int)? in
+            let s = trimmed.isEmpty ? 0 : max(score(trimmed, in: e.title) ?? -1, (score(trimmed, in: e.keywords).map { $0 - 5 }) ?? -1)
+            guard trimmed.isEmpty || s >= 0 else { return nil }
+            return (e, s, recency[e.id] ?? .distantPast, index)
+        }
+        return scored.sorted { a, b in
+            if trimmed.isEmpty, a.2 != b.2 { return a.2 > b.2 }
+            if a.1 != b.1 { return a.1 > b.1 }
+            if a.2 != b.2 { return a.2 > b.2 }
+            return a.3 < b.3
+        }.map(\.0)
+    }
+}
+
+/// State of one Picker presentation: the query, the ranked rows, the highlighted row.
+@MainActor @Observable
+public final class PickerModel {
+    public var query = "" { didSet { refresh() } }
+    public private(set) var rows: [PickerEntry] = []
+    public var highlighted = 0
+    public let placeholder: String
+
+    @ObservationIgnored private let source: @MainActor () -> [PickerEntry]
+    @ObservationIgnored private let recency: @MainActor () -> [String: Date]
+    @ObservationIgnored let onChoose: @MainActor (PickerEntry) -> Void
+
+    public init(placeholder: String,
+                source: @escaping @MainActor () -> [PickerEntry],
+                recency: @escaping @MainActor () -> [String: Date] = { [:] },
+                onChoose: @escaping @MainActor (PickerEntry) -> Void) {
+        self.placeholder = placeholder
+        self.source = source
+        self.recency = recency
+        self.onChoose = onChoose
+        refresh()
+    }
+
+    public func refresh() {
+        rows = FuzzyMatcher.rank(source(), query: query, recency: recency())
+        highlighted = min(highlighted, max(rows.count - 1, 0))
+        if !query.isEmpty { highlighted = 0 }
+    }
+
+    public func move(_ delta: Int) {
+        guard !rows.isEmpty else { return }
+        highlighted = (highlighted + delta + rows.count) % rows.count
+    }
+
+    public func chooseHighlighted() {
+        guard rows.indices.contains(highlighted) else { return }
+        onChoose(rows[highlighted])
+    }
+}
+
+/// The single Picker component: a search field over a ranked list. ↑/↓ move, Return chooses, Esc closes.
+public struct PickerView: View {
+    @Bindable var model: PickerModel
+    var onClose: () -> Void
+    @FocusState private var focused: Bool
+    @Environment(\.theme) private var theme
+
+    public init(model: PickerModel, onClose: @escaping () -> Void) {
+        self.model = model
+        self.onClose = onClose
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            TextField(model.placeholder, text: $model.query)
+                .textFieldStyle(.plain)
+                .font(.title3)
+                .padding(theme.spacing.m)
+                .focused($focused)
+                .onKeyPress(.upArrow) { model.move(-1); return .handled }
+                .onKeyPress(.downArrow) { model.move(1); return .handled }
+                .onKeyPress(.return) { model.chooseHighlighted(); return .handled }
+                .onKeyPress(.escape) { onClose(); return .handled }
+                .accessibilityLabel(model.placeholder)
+            Divider()
+            ScrollViewReader { proxy in
+                List(Array(model.rows.enumerated()), id: \.element.id) { index, row in
+                    PickerRow(entry: row, highlighted: index == model.highlighted)
+                        .id(row.id)
+                        .contentShape(Rectangle())
+                        .onTapGesture { model.highlighted = index; model.chooseHighlighted() }
+                        .listRowBackground(index == model.highlighted ? Color.accentColor.opacity(0.18) : Color.clear)
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .onChange(of: model.highlighted) { _, i in
+                    if model.rows.indices.contains(i) { proxy.scrollTo(model.rows[i].id) }
+                }
+            }
+            .overlay {
+                if model.rows.isEmpty { Text("No matches").foregroundStyle(.secondary) }
+            }
+        }
+        .frame(width: 380, height: 320)
+        .onAppear { focused = true }
+    }
+}
+
+private struct PickerRow: View {
+    var entry: PickerEntry
+    var highlighted: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let symbol = entry.symbol { Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 18) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(entry.title).lineLimit(1)
+                if let subtitle = entry.subtitle {
+                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            if let detail = entry.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(highlighted ? .isSelected : [])
+    }
+}

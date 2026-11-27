@@ -29,7 +29,18 @@ Sessions started anywhere (including in a plain terminal) are assigned by matchi
 3. If none match, or several Workspaces share the repo, put it in the **Unsorted** inbox. **Never guess.**
 4. A `relocated` entry (`relocatedCwd`) re-runs assignment unless the assignment is manual.
 
-Symlinks and `/private/tmp` vs `/tmp`: compare standardized, symlink-resolved paths on both sides.
+Symlinks and `/private/tmp` vs `/tmp`: compare standardized, symlink-resolved paths on both sides
+(`PathNormalizer`; `/private/{tmp,var,etc}` maps to the short form even when the folder no longer exists).
+
+Implementation (SessionIndex, migration `v2-workspaces`):
+
+- `WorkspaceMatcher` holds the rules above as a pure function. `reassignSessions()` re-runs them for every
+  Session without a manual assignment and writes only the rows that change. It runs after each index pass
+  and after every Workspace edit.
+- **Unsorted is the absence of a `session_assignment` row.** It's one inbox shared by all Workspaces.
+- `session_assignment` has no foreign key to `session`: the index part may be rebuilt, but assignments are
+  user data and must survive that.
+- A manual move (`moveSession`) sets `manual = 1`; "Sort Automatically" (`resetAssignment`) clears it.
 
 ## UI
 
@@ -38,6 +49,12 @@ Symlinks and `/private/tmp` vs `/tmp`: compare standardized, symlink-resolved pa
   the Picker with that segment's siblings.
 - Sessions needing attention in *other* Workspaces show as a small count on the first breadcrumb segment
   (M1: on the Workspace switcher).
+- M1 sidebar: one `Section` per repo Section of the current Workspace, then the collapsible **Unsorted**
+  group. Unsorted rows are fetched only while it's expanded (the 300 most recent), so memory follows what's
+  visible. Rows come from `SessionSummary` (prompt text cut to 160 characters in SQL).
+- The Workspace switcher is the Picker in a popover from the toolbar (⇧⌘O). It ranks recently used
+  Workspaces first and also matches repo paths. "New Workspace…" and "Edit …" open a sheet with the name, repo
+  folders and suggestions (the most used cwds among Unsorted Sessions).
 - Switching Workspaces offers to stop idle processes in the Workspace being left (M2).
 
 ## Naming

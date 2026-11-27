@@ -33,34 +33,46 @@ public final class AppModel {
     public let toggles = ToggleState()
     public let motion = MotionSettings()
 
-    public private(set) var sessions: [SessionRecord] = []
-    public var selectedSessionID: SessionID?
+    public private(set) var sidebar = SidebarSnapshot()
+    /// Only filled while the Unsorted group is expanded (memory follows what's visible).
+    public private(set) var unsorted: [SessionSummary] = []
+    public var unsortedExpanded = false { didSet { observeUnsorted() } }
+    public private(set) var selectedSession: SessionRecord?
+    public private(set) var selectedSessionID: SessionID?
     public private(set) var indexing = false
     public private(set) var lastIndexError: String?
 
+    /// When each Workspace was last switched to (Picker ranking).
+    @ObservationIgnored private(set) var workspaceRecency: [String: Date] = [:]
     @ObservationIgnored private var watcher: ProjectsWatcher?
-    @ObservationIgnored private var sessionsObservation: AnyDatabaseCancellable?
+    @ObservationIgnored private var sidebarObservation: AnyDatabaseCancellable?
+    @ObservationIgnored private var unsortedObservation: AnyDatabaseCancellable?
+    @ObservationIgnored private var selectionObservation: AnyDatabaseCancellable?
+    @ObservationIgnored private let defaults = UserDefaults.standard
+    static let unsortedLimit = 300
 
     public init(paths: AppPaths = .standard, inMemoryIndex: Bool = false) throws {
         self.paths = paths
         store = inMemoryIndex ? try SessionIndexStore() : try SessionIndexStore(path: paths.indexDatabase.path)
         indexer = SessionIndexer(store: store, projectsRoot: paths.claudeProjects)
         layouts = LayoutStore(folder: paths.layouts)
+        if let saved = defaults.dictionary(forKey: "workspaceRecency") as? [String: Date] { workspaceRecency = saved }
     }
 
-    public var selectedSession: SessionRecord? {
-        guard let id = selectedSessionID else { return nil }
-        return sessions.first { $0.id == id.rawValue }
-    }
+    public var currentWorkspaceID: Int64? { sidebar.workspaceId }
+    public var currentWorkspace: WorkspaceRecord? { sidebar.workspaces.first { $0.id == sidebar.workspaceId } }
 
     /// Starts observing the index, the file watcher and background indexing. Spawns no process.
     public func start() {
-        observeSessions()
+        let saved = defaults.object(forKey: "selectedWorkspaceId") as? Int64
+        observeSidebar(workspaceId: saved)
         layouts.startWatching()
         let indexer = indexer
+        let store = store
         watcher = ProjectsWatcher(root: paths.claudeProjects) { [weak self] urls in
             Task {
                 _ = try? await indexer.filesChanged(urls)
+                _ = try? store.reassignSessions()
                 await self?.consumeSelectedIfDirty()
             }
         }
@@ -68,16 +80,44 @@ public final class AppModel {
         Task { await indexInBackground() }
     }
 
-    private func observeSessions() {
-        let observation = ValueObservation.tracking { db in
-            try SessionRecord.order(Column("lastActivityAt").desc, Column("id")).fetchAll(db)
-        }
-        sessionsObservation = observation.start(in: store.db, scheduling: .async(onQueue: .main)) { [weak self] error in
+    // MARK: Observation
+
+    private func observeSidebar(workspaceId: Int64?) {
+        let observation = ValueObservation.tracking { db in try SessionIndexStore.sidebar(db, workspaceId: workspaceId) }
+            .removeDuplicates()
+        sidebarObservation = observation.start(in: store.db, scheduling: .async(onQueue: .main)) { [weak self] error in
             MainActor.assumeIsolated { self?.lastIndexError = String(describing: error) }
-        } onChange: { [weak self] sessions in
-            MainActor.assumeIsolated { self?.sessions = sessions }
+        } onChange: { [weak self] snapshot in
+            MainActor.assumeIsolated { self?.sidebar = snapshot }
         }
     }
+
+    private func observeUnsorted() {
+        guard unsortedExpanded else {
+            unsortedObservation = nil
+            unsorted = []
+            return
+        }
+        let observation = ValueObservation.tracking { db in try SessionIndexStore.unsorted(db, limit: Self.unsortedLimit) }
+            .removeDuplicates()
+        unsortedObservation = observation.start(in: store.db, scheduling: .async(onQueue: .main)) { _ in } onChange: { [weak self] rows in
+            MainActor.assumeIsolated { self?.unsorted = rows }
+        }
+    }
+
+    private func observeSelection() {
+        guard let id = selectedSessionID else {
+            selectionObservation = nil
+            selectedSession = nil
+            return
+        }
+        let observation = ValueObservation.tracking { db in try SessionRecord.fetchOne(db, key: id.rawValue) }.removeDuplicates()
+        selectionObservation = observation.start(in: store.db, scheduling: .async(onQueue: .main)) { _ in } onChange: { [weak self] record in
+            MainActor.assumeIsolated { self?.selectedSession = record }
+        }
+    }
+
+    // MARK: Indexing
 
     /// Cold or warm scan, then the idle metadata pass, off the main actor.
     func indexInBackground() async {
@@ -85,7 +125,9 @@ public final class AppModel {
         defer { indexing = false }
         do {
             _ = try await indexer.scan()
+            try store.reassignSessions()
             _ = try await indexer.consumeDirty()
+            try store.reassignSessions()
         } catch {
             lastIndexError = String(describing: error)
         }
@@ -96,13 +138,64 @@ public final class AppModel {
 
     /// The open Session's new bytes are consumed at once; others stay dirty until idle (read-model.md).
     func consumeSelectedIfDirty() async {
-        guard let id = selectedSessionID, sessions.first(where: { $0.id == id.rawValue })?.dirty == true else { return }
+        guard let id = selectedSessionID, selectedSession?.dirty == true else { return }
         _ = try? await indexer.consume(id)
     }
 
+    // MARK: Intents
+
     public func select(_ id: SessionID?) {
+        guard id != selectedSessionID else { return }
         selectedSessionID = id
+        observeSelection()
         guard let id else { return }
         Task { _ = try? await indexer.consume(id) }
+    }
+
+    public func switchWorkspace(_ id: Int64) {
+        workspaceRecency[String(id)] = Date()
+        defaults.set(workspaceRecency, forKey: "workspaceRecency")
+        defaults.set(id, forKey: "selectedWorkspaceId")
+        observeSidebar(workspaceId: id)
+    }
+
+    @discardableResult
+    public func createWorkspace(name: String, repos: [String]) throws -> WorkspaceRecord {
+        let ws = try store.createWorkspace(name: name, repos: repos)
+        switchWorkspace(ws.id!)
+        return ws
+    }
+
+    public func updateWorkspace(_ id: Int64, name: String, repos: [String]) throws {
+        try store.renameWorkspace(id, to: name)
+        let current = Set(try store.repos(of: id))
+        let wanted = Set(repos.map(PathNormalizer.normalize))
+        for removed in current.subtracting(wanted) { try store.removeRepo(removed, from: id) }
+        for added in wanted.subtracting(current) { try store.addRepo(added, to: id) }
+    }
+
+    public func deleteWorkspace(_ id: Int64) throws {
+        try store.deleteWorkspace(id)
+        if currentWorkspaceID == id { observeSidebar(workspaceId: nil) }
+    }
+
+    public func moveSession(_ id: SessionID, toSection section: Int64) {
+        try? store.moveSession(id, toSection: section)
+    }
+
+    public func resetAssignment(_ id: SessionID) {
+        try? store.resetAssignment(id)
+    }
+
+    /// Entries for the Workspace switcher (the first Picker use).
+    func workspacePickerEntries() -> [PickerEntry] {
+        sidebar.workspaces.map { ws in
+            let repos = (try? store.repos(of: ws.id!)) ?? []
+            return PickerEntry(id: String(ws.id!), title: ws.name,
+                               subtitle: repos.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: ", "),
+                               detail: "\(sidebar.sessionCounts[ws.id!] ?? 0)",
+                               symbol: ws.id == sidebar.workspaceId ? "checkmark" : "square.stack.3d.up",
+                               keywords: repos.joined(separator: " "))
+        } + [PickerEntry(id: "new", title: "New Workspace…", symbol: "plus")]
     }
 }

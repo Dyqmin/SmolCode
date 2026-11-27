@@ -80,3 +80,18 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
 5. **`reapOnLaunch()` doesn't run the audit itself.** The app calls `reapOnLaunch()` and then `audit()`.
    `audit(scope:)` takes a filter so parallel tests can't kill each other's processes.
 6. Process listing uses `KERN_PROC_UID`, and start-time matching uses a 1 ms tolerance (`Date` through JSON).
+
+## Step 4: Workspaces
+
+1. **The Workspace switcher Picker is anchored to the toolbar**, not the composer (the glossary says the
+   Picker is "anchored to the composer"). The switcher has nothing to do with the composer; it's the same
+   Picker component.
+2. **Shortcut ⇧⌘O** for the switcher. No shortcut was specified.
+3. **Unsorted shows at most the 300 most recent Sessions** when expanded (1,248 on this machine). Older ones
+   stay searchable once search exists (M2 prompt history); a "show all" is easy if you want it.
+4. **Manual moves in M1 use a context menu** ("Move to" a Section of the current Workspace, "Sort
+   Automatically"). Drag and drop stays M2.
+5. **Memory:** with Sections and a collapsed Unsorted group, a warm Release launch is at 40 MB, exactly the
+   cap. Step 22 makes it a test.
+6. **The window title shows "SmolCode"**, the Xcode target's product name, not `AppIdentity.name`. Renaming
+   the product is part of choosing the final name.
