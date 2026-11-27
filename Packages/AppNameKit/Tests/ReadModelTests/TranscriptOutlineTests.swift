@@ -157,4 +157,22 @@ struct TranscriptOutlineTests {
         let prompts = try TranscriptFileReader(fileURL: file).readMetadata().items.filter(\.isRealPrompt).count
         #expect(prompts == 1)
     }
+
+    @Test func failingDesktopTurnToolsStayInTheirGroup() throws {
+        let lines = [
+            #"{"type":"user","uuid":"u1","message":{"role":"user","content":"commit it"},"promptSource":"typed","origin":{"kind":"human"}}"#,
+            #"{"type":"assistant","uuid":"a1","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"git commit"}}]}}"#,
+            #"{"type":"user","uuid":"r1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}"#,
+            #"{"type":"assistant","uuid":"a2","message":{"id":"m2","role":"assistant","content":[{"type":"tool_use","id":"t2","name":"mcp__ccd_turn__wrap_up","input":{}}]}}"#,
+            #"{"type":"user","uuid":"r2","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"Not shown: commit does not hold","is_error":true}]}}"#,
+        ]
+        let file = FileManager.default.temporaryDirectory.appending(path: "ccd-\(UUID().uuidString).jsonl")
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let rows = try outline(file)
+        #expect(rows.count == 2)
+        guard case .toolRun(let steps, let hasError) = rows[1] else { Issue.record("no run"); return }
+        #expect(!hasError && steps.count == 2 && steps[1].isError)
+        #expect(ToolRunSummary.text(for: steps) == "Ran a command")
+    }
 }

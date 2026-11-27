@@ -43,3 +43,4 @@
 - [0039](0039-forks.md) — Forks are grouped under the original and can be started from a Session or a reply — accepted
 - [0040](0040-reading-typography.md) — Transcript typography sized for reading, like the desktop app — accepted
 - [0041](0041-full-width-top-bar.md) — A full-width top bar drawn by the app replaces the window toolbar — accepted
+- [0042](0042-desktop-turn-tool-failures-hidden.md) — Failures of the desktop app's turn tools don't split out of their step group — accepted

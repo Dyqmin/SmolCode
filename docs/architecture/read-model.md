@@ -122,7 +122,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   The summary lists what happened in order, comma-separated ("Ran 3 commands, fetched a page, finished a
   background command"); thinking and the desktop app's own turn tools (`mcp__ccd_*`) are left out, and a
   group of thinking only reads "Thinking". **A failing step (or failed background task) is split out into
-  its own group, which is always expanded** (errors never collapse). Tool results are laid out only when
+  its own group, which is always expanded** (errors never collapse), except the desktop app's turn tools,
+  whose failures stay in the group unmarked (ADR 0042). Tool results are laid out only when
   expanded (errors start expanded).
 - CLI events are never the user's prompts (`isRealPrompt` requires `origin.kind` missing or `human` and
   `promptSource` other than `system`), so they don't appear as bubbles, titles, prompt history or in the

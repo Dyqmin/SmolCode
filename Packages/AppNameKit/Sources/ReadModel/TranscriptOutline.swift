@@ -162,7 +162,9 @@ public struct TranscriptOutlineBuilder: Sendable {
         steps[stepIndex].resultOffset = offset
         steps[stepIndex].isError = head.isError
         rows[rowIndex] = .toolRun(steps: steps, hasError: hadError)
-        if head.isError { splitError(at: rowIndex, step: stepIndex) }
+        // A failing desktop turn tool (`mcp__ccd_*`) stays in its group: the desktop app hides those tools,
+        // failures included. The step itself still shows it failed when the group is expanded.
+        if head.isError, !ToolRunSummary.isHidden(steps[stepIndex].name) { splitError(at: rowIndex, step: stepIndex) }
     }
 
     /// Errors never collapse: splits the failing step (the last one by default) out into its own run.
@@ -281,7 +283,7 @@ public enum ToolRunSummary {
             return "Updated the plan"  // only the desktop app's turn tools
         }
         let pending = steps.contains { if case .tool = $0.kind { $0.resultOffset == nil } else { false } }
-        let failed = steps.contains { $0.isError }
+        let failed = steps.contains { $0.isError && !isHidden($0.name) }
         return parts.joined(separator: ", ") + (failed ? " ✗" : pending ? " …" : "")
     }
 
