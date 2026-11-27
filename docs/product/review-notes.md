@@ -1,11 +1,9 @@
 # Review notes (Milestones 1 and 2)
 
 **Top decisions for you** (details in the sections below):
-1. ADR 0034 (proposed): tree-sitter in a new `Highlighting` module, seven grammars, vendored queries, and
-   older pins for the Python/JavaScript/Swift grammars (newer releases don't build).
-2. Unverified: terminal built-ins passed as the TUI's positional prompt (steps 19–20, item 2).
+1. Unverified: terminal built-ins passed as the TUI's positional prompt (steps 19–20, item 2).
 
-Decided 2026-11-27 (second round): ADR 0033 accepted; a slight spring overshoot
+Decided 2026-11-27 (second round): ADRs 0033 and 0034 accepted (grammar pins kept until upstream fixes land); a slight spring overshoot
 ([ADR 0044](../decisions/0044-spring-slight-overshoot.md)); the undocumented `claude -p` features accepted
 ([ADR 0045](../decisions/0045-undocumented-cli-features-accepted.md)); failing steps stay in their group with a
 debug split ([ADR 0043](../decisions/0043-failing-steps-stay-in-their-group.md)).

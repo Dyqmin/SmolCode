@@ -1,9 +1,9 @@
 ---
 number: 0034
 title: Syntax highlighting in a Highlighting module with a starter set of tree-sitter grammars
-status: proposed
+status: accepted
 date: 2026-11-27
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/overview.md, docs/product/visual-design.md, docs/product/roadmap.md]
 ---
 ## Decision
