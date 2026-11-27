@@ -1,12 +1,14 @@
-# Review notes (Milestone 1)
+# Review notes (Milestones 1 and 2)
 
 **Top decisions for you** (details in the sections below):
-1. ADR 0033 (proposed): the visual design language, already built (see "Design pass" below).
-2. Spring: Droppy's springs overshoot slightly (damping 0.74); ours stay critically damped because ADR 0018
+1. ADR 0033 (proposed): the visual design language, already built (see "Design pass").
+2. ADR 0034 (proposed): tree-sitter in a new `Highlighting` module, seven grammars, vendored queries, and
+   older pins for the Python/JavaScript/Swift grammars (newer releases don't build).
+3. Spring: Droppy's springs overshoot slightly (damping 0.74); ours stay critically damped because ADR 0018
    rules out bouncing. Say if you want a slight overshoot; that would supersede ADR 0018.
-3. Unverified: terminal built-ins passed as the TUI's positional prompt (steps 19–20, item 2).
-4. ADR 0034 (proposed): tree-sitter in a new `Highlighting` module, seven grammars, vendored queries, and
-   older pins for Python/JavaScript/Swift grammars (newer releases don't build).
+4. `claude -p`: two undocumented control requests are now relied on (`set_model`, `get_context_usage`), and
+   per-Session MCP can't include plugin servers (Milestone 2, items 6–7).
+5. Unverified: terminal built-ins passed as the TUI's positional prompt (steps 19–20, item 2).
 
 Decided 2026-11-27: ADR 0030 accepted; the audit's SIP blind spot accepted (process-lifecycle.md);
 the cold first launch exempted ([ADR 0032](../decisions/0032-cold-first-launch-memory-exception.md));
