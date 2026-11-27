@@ -53,7 +53,7 @@ private struct FloatingGlass: ViewModifier {
 }
 
 /// The window's own surface. `ink`: always dark, a slab over a blur of the desktop, pure black at the top and
-/// fading to 70% black at the bottom (visual-design.md, "Surfaces").
+/// fading to 40% black at the bottom (visual-design.md, "Surfaces").
 struct WindowSurface: ViewModifier {
     let surface: SurfaceStyle
 
@@ -67,8 +67,10 @@ struct WindowSurface: ViewModifier {
                 .containerBackground(for: .window) {
                     ZStack {
                         Rectangle().fill(.ultraThinMaterial)
-                        // Pure black at the top, letting a little of the desktop through towards the bottom.
-                        Rectangle().fill(LinearGradient(colors: [.black, .black.opacity(0.7)],
+                        // Pure black through the top third, then letting more of the desktop through towards the bottom.
+                        Rectangle().fill(LinearGradient(stops: [.init(color: .black, location: 0),
+                                                               .init(color: .black, location: 0.35),
+                                                               .init(color: .black.opacity(0.4), location: 1)],
                                                         startPoint: .top, endPoint: .bottom))
                     }
                     .ignoresSafeArea()
