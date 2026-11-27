@@ -28,7 +28,7 @@ public struct AppSettingsView: View {
             } header: {
                 Text("Next to the composer")
             } footer: {
-                Text("Plan limits come from the CLI during headless turns the app runs, so they update after each reply and may be behind use elsewhere. Click Context for the breakdown.")
+                Text("Plan limits update after each reply the app runs. Click 5h or Week to read them now (no API call). Click Context for the breakdown.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

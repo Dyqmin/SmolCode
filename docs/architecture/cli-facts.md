@@ -163,7 +163,12 @@ Checked 2026-11-27 against 2.1.332 (`claude -p --model haiku --no-session-persis
   `unifiedWindows.seven_day`, each `{utilization, resetsAt, status}`: utilization 0…1 with two decimals,
   `resetsAt` in epoch seconds. Undocumented (ADR 0045).
 - Nothing in the JSONL records plan limits, so the app only learns them from headless turns it runs (ADR
-  0051).
+  0051) and from `/usage`.
+- `claude -p /usage --output-format stream-json --verbose` answers with a `<synthetic>` assistant message
+  and a `result` with cost 0 (no API call) and **no** `rate_limit_event`. Its text has `Current session: N%
+  used · resets Nov 28 at 2am (Europe/Warsaw)` (the five-hour window), `Current week (all models): …`, a
+  line per limited model (`Current week (Fable): …`), then usage tips with their own percentages. Percentages
+  are whole numbers (ADR 0052).
 
 ## Billing probe (inconclusive) ❔
 

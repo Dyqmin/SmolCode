@@ -53,3 +53,4 @@
 - [0049](0049-workspaces-hold-only-chosen-sessions.md) — A Workspace holds only Sessions started in the app or imported; any Section can be deleted — accepted
 - [0050](0050-opening-imports-unsorted.md) — Opening an Unsorted Session from Session search imports it — accepted
 - [0051](0051-status-strip.md) — A configurable status strip beside the composer replaces the in-field context meter — accepted
+- [0052](0052-plan-limits-global-and-refresh.md) — Plan limits are one global reading, updated by every turn and refreshed by a click — accepted

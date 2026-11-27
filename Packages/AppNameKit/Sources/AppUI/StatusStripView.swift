@@ -156,36 +156,44 @@ struct ContextPopover: View {
     }
 }
 
-/// A plan limit, as of the last headless turn the app ran (the only source; cli-facts, "Plan limits").
+/// A plan limit: account-wide state that every headless turn updates (`rate_limit_event`), and a click
+/// refreshes with a one-off `/usage` (no API call; ADR 0052).
 struct LimitRow: View {
+    @Environment(AppModel.self) private var model
     let item: StatusItem
     let window: PlanLimits.Window?
     let observedAt: Date?
     let now: Date
 
     var body: some View {
-        let fresh = window.flatMap { $0.resetsAt > now ? $0 : nil }
-        StatusRowContent(label: item.label, fraction: fresh?.utilization,
-                         value: fresh.map { $0.utilization.formatted(.percent.precision(.fractionLength(0))) } ?? "–",
-                         warn: (fresh?.utilization ?? 0) >= 0.8)
-            .help(help(fresh))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(item == .fiveHour ? "Five-hour limit" : "Weekly limit")
-            .accessibilityValue(help(fresh))
+        let fresh = window.flatMap { w in (w.resetsAt.map { $0 > now } ?? true) ? w : nil }
+        Button { Task { await model.refreshPlanLimits() } } label: {
+            StatusRowContent(label: item.label, fraction: fresh?.utilization,
+                             value: model.refreshingPlanLimits ? "…"
+                                : fresh.map { $0.utilization.formatted(.percent.precision(.fractionLength(0))) } ?? "–",
+                             warn: (fresh?.utilization ?? 0) >= 0.8)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(model.refreshingPlanLimits)
+        .help(help(fresh) + " Click to refresh (no API call).")
+        .accessibilityLabel(item == .fiveHour ? "Five-hour limit" : "Weekly limit")
+        .accessibilityValue(help(fresh))
+        .accessibilityHint("Refreshes the plan limits")
     }
 
     private func help(_ fresh: PlanLimits.Window?) -> String {
         let name = item == .fiveHour ? "Five-hour limit" : "Weekly limit"
-        guard let window else { return "\(name): shown after the app's first headless turn (the CLI reports it then)." }
+        guard let window else { return "\(name): not read yet." }
         guard let fresh else {
-            return "\(name): reset \(window.resetsAt.formatted(date: .omitted, time: .shortened)). Updated by the next headless turn."
+            return "\(name): reset \(window.resetsAt?.formatted(date: .omitted, time: .shortened) ?? "") since it was read."
         }
-        let resets = fresh.resetsAt.formatted(date: item == .weekly ? .abbreviated : .omitted, time: .shortened)
+        let resets = fresh.resetsAt.map { ", resets " + $0.formatted(date: item == .weekly ? .abbreviated : .omitted, time: .shortened) } ?? ""
         let asOf = observedAt.map { date -> String in
             let rel = RelativeTime.short(date, now: now)
-            return " As of \(rel == "now" ? "just now" : rel + " ago"), from the last headless turn."
+            return " Read \(rel == "now" ? "just now" : rel + " ago")."
         } ?? ""
-        return "\(name): \(Int((fresh.utilization * 100).rounded()))% used, resets \(resets).\(asOf)"
+        return "\(name): \(Int((fresh.utilization * 100).rounded()))% used\(resets).\(asOf)"
     }
 }
 

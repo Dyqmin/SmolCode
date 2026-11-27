@@ -97,6 +97,8 @@ public final class AppModel {
     /// The plan's latest limits, from any headless turn (account-wide; kept across launches).
     var planLimits: PlanLimits? = UserDefaults.standard.data(forKey: "planLimits")
         .flatMap { try? JSONDecoder().decode(PlanLimits.self, from: $0) }
+    /// A `/usage` check is running (the status strip's limit rows show "…").
+    var refreshingPlanLimits = false
     /// The selected Session's changed files, loaded when the Changes view opens.
     var changes: [FileChange]?
     /// The file the Changes view scrolls to when it opens.
@@ -914,8 +916,33 @@ extension AppModel {
 
     func learnPlanLimits(_ info: JSONValue) {
         guard let limits = PlanLimits(rateLimitInfo: info) else { return }
+        setPlanLimits(limits)
+    }
+
+    /// The global plan-limit state (ADR 0052): the newest reading wins, from any Session's turn, a `/usage`
+    /// the user typed, or a refresh click.
+    func setPlanLimits(_ limits: PlanLimits) {
+        if let current = planLimits, current.observedAt > limits.observedAt { return }
         planLimits = limits
         UserDefaults.standard.set(try? JSONEncoder().encode(limits), forKey: "planLimits")
+    }
+
+    /// Clicking a limit row: a one-off `claude -p /usage` (no API call, no Session saved).
+    func refreshPlanLimits() async {
+        guard !refreshingPlanLimits, let executable = services.executable else { return }
+        refreshingPlanLimits = true
+        defer { refreshingPlanLimits = false }
+        do {
+            let text = try await UsageCheck.run(supervisor: services.supervisor, executable: executable,
+                                                cwd: paths.support.appending(path: "UsageCheck"))
+            if let limits = PlanLimits(usageText: text) {
+                setPlanLimits(limits)
+            } else {
+                processStatus = "Couldn't read the plan limits: /usage answered in an unknown format."
+            }
+        } catch {
+            processStatus = "Couldn't read the plan limits: \(error)"
+        }
     }
 
     /// The selected Session's context use, from the index (last usage, model) and the open transcript's
@@ -1197,6 +1224,7 @@ extension AppModel {
     func syntheticText(_ text: String) {
         guard awaitingUsage else { return }
         awaitingUsage = false
+        if let limits = PlanLimits(usageText: text) { setPlanLimits(limits) }
         nativeReport = .usage(text)
     }
 }
