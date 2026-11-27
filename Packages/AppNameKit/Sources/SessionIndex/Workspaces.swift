@@ -266,13 +266,16 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
     public var lastActivityAt: Date?
     public var entrypointsSeen: String?
     public var dirty: Bool
+    public var cacheTTL: String?
+    public var lastResponseAt: Date?
+    public var lastUsageJSON: String?
 
     public var sessionID: SessionID { SessionID(id) }
     public var displayName: String { title ?? firstPrompt ?? id }
 
     static let selectSQL = """
         SELECT s.id, s.title, substr(s.firstPrompt, 1, 160) AS firstPrompt, s.cwd, s.lastActivityAt,
-               s.entrypointsSeen, s.dirty
+               s.entrypointsSeen, s.dirty, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON
         FROM session s
         """
 }

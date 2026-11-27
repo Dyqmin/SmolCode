@@ -146,6 +146,18 @@ drawn in the composer).
 - Markers: a tick at each `compact_boundary`'s `preTokens`. The bar turns orange from 85%.
 - It changes only when a reply lands in the JSONL; it has no animation of its own.
 
+## Cache ring (M2 step 24)
+
+Code: `CacheWarmth` (ReadModel), `CacheRingDot` (AppUI, around the dot in sidebar rows).
+
+- Warmth = time since the last main-thread API response (`session.lastResponseAt`, migration
+  `v3-last-response`; any response refreshes the TTL, reads included) against the TTL of the most recent
+  cache write (`cacheTTL`: 5 min or 1 h; 5 min when unknown). Existing rows were backfilled from
+  `lastCacheWriteAt` until their file changes.
+- The ring shows the TTL left in steps of 1/12, redrawn every 5 s with no animation, and disappears when
+  cold. The tooltip says it's an estimate and gives the hit ratio of the last call
+  (cache read / tokens in context).
+
 ## Live tail
 
 FSEvents on `~/.claude/projects` (file-level events, coalesced) covers Sessions running in our Runners and

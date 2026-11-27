@@ -99,8 +99,10 @@ struct SessionRow: View {
     var body: some View {
         let state = model.attention(of: session.sessionID)
         // One line: dot, title, time since last activity. The Section already names the repo.
-        HStack(spacing: 8) {
-            AttentionDot(state: state)
+        HStack(spacing: 6) {
+            CacheRingDot(state: state, warmth: CacheWarmth.from(
+                ttl: session.cacheTTL, lastResponse: session.lastResponseAt,
+                usage: session.lastUsageJSON.flatMap { try? JSONDecoder().decode(Usage.self, from: Data($0.utf8)) }))
             Text(session.displayName).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 4)
             if let last = session.lastActivityAt {

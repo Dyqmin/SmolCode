@@ -1,5 +1,6 @@
 import AppCore
 import Layouts
+import ReadModel
 import Runners
 import SessionIndex
 import SwiftUI
@@ -30,6 +31,50 @@ struct AttentionDot: View {
         .help(state.label)
         .accessibilityElement()
         .accessibilityLabel(state.label)
+    }
+}
+
+/// The Attention dot with the Cache ring around it (glossary, "Cache ring"): a thin arc for the estimated
+/// cache time left, redrawn every 5 s in steps of 1/12, never animated. Cold or unknown: no ring.
+struct CacheRingDot: View {
+    let state: AttentionState
+    let warmth: CacheWarmth?
+    static let size: CGFloat = 15
+
+    var body: some View {
+        if let warmth, warmth.isWarm(at: Date()) {
+            TimelineView(.periodic(from: .now, by: 5)) { context in
+                ring(warmth.remaining(at: context.date))
+                    .help(Self.help(state, warmth, now: context.date))
+            }
+        } else {
+            ring(0).help(state.label)
+        }
+    }
+
+    private func ring(_ remaining: Double) -> some View {
+        ZStack {
+            if remaining > 0 {
+                Circle().stroke(Color.secondary.opacity(0.2), lineWidth: 1.5)
+                Circle().trim(from: 0, to: remaining)
+                    .stroke(Color.secondary, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            AttentionDot(state: state, size: 8)
+        }
+        .frame(width: Self.size, height: Self.size)
+        .transaction { $0.animation = nil }  // steps, not a drain
+        .accessibilityElement()
+        .accessibilityLabel(state.label)
+        .accessibilityValue(remaining > 0 ? "cache warm" : "")
+    }
+
+    static func help(_ state: AttentionState, _ w: CacheWarmth, now: Date) -> String {
+        let left = max(0, w.ttlSeconds - now.timeIntervalSince(w.lastResponse))
+        let minutes = Int((left / 60).rounded(.up))
+        var s = "\(state.label). Cache warm, about \(minutes) min left of \(w.ttl == .oneHour ? "1 h" : "5 min") (an estimate)"
+        if let hit = w.hitRatio { s += ". \(Int((hit * 100).rounded()))% of the last call came from cache" }
+        return s + "."
     }
 }
 

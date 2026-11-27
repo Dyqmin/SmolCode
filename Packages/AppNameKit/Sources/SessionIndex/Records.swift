@@ -33,6 +33,8 @@ public struct SessionRecord: Codable, Sendable, Equatable, FetchableRecord, Pers
     /// TTL of the most recent cache write (`5m` / `1h`), for the Cache ring.
     public var cacheTTL: String?
     public var lastCacheWriteAt: Date?
+    /// When the last main-thread API response landed: a cache read refreshes the TTL too (Cache ring).
+    public var lastResponseAt: Date?
     /// Set when a `relocated` entry changed the cwd (Workspace assignment re-runs).
     public var relocated: Bool
 

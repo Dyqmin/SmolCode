@@ -82,6 +82,11 @@ public final class SessionIndexStore: Sendable {
             }
         }
         registerWorkspaceMigrations(&m)
+        m.registerMigration("v3-last-response") { db in
+            try db.alter(table: "session") { t in t.add(column: "lastResponseAt", .datetime) }
+            // Existing rows: the last cache write is the best guess until the file changes again.
+            try db.execute(sql: "UPDATE session SET lastResponseAt = lastCacheWriteAt")
+        }
         return m
     }
 }

@@ -90,6 +90,19 @@ struct SessionIndexTests {
         #expect(try indexer.store.searchPrompts("continued from a previous").isEmpty)
     }
 
+    @Test func lastResponseAndUsageComeFromTheMainThread() async throws {
+        let copy = try ProjectsCopy()
+        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        try await indexer.scan()
+        let id = SessionID(m.sessions["compaction"]!)
+        let full = try #require(try await indexer.consume(id))
+        // The last reply wrote 3,000 tokens to the 5-minute cache: that's the context and the TTL.
+        #expect(full.cacheTTL == "5m")
+        #expect(full.lastResponseAt != nil && full.lastResponseAt == full.lastCacheWriteAt)
+        let usage = try JSONDecoder().decode(Usage.self, from: Data(try #require(full.lastUsageJSON).utf8))
+        #expect(ContextUsage.tokens(of: usage) == 3003)
+    }
+
     @Test func titlesLatestWinsAfterFullRead() async throws {
         let copy = try ProjectsCopy()
         let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)

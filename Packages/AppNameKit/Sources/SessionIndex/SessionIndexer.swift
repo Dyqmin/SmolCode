@@ -266,6 +266,7 @@ public actor SessionIndexer {
         if m.type == "assistant", !m.isSidechain, m.model != "<synthetic>" {
             if let model = m.model { r.model = model }
             if let usage = m.usage, ContextUsage.tokens(of: usage) > 0 {
+                if let ts = m.timestamp { r.lastResponseAt = ts }
                 r.lastUsageJSON = (try? JSONEncoder().encode(usage)).flatMap { String(data: $0, encoding: .utf8) }
                 if let ttl = usage.cacheWriteTTL {
                     r.cacheTTL = ttl.rawValue

@@ -116,7 +116,7 @@ highlighting, and the first native ports of built-ins (`/context`, `/usage`, `/m
 | # | Work | Module | Done when |
 |---|---|---|---|
 | 23 ✅ | Context meter: tokens in context (last usage: input + cache read + cache write) against the model's window (model → window table, learned from stream results), compaction markers | ReadModel, AppUI | Fixture tests for the numbers; the meter shows in the composer |
-| 24 | Cache ring around the Attention dot: time since the last cache write against its TTL (5 min or 1 h from `cache_creation`), stepped every few seconds, hit ratio in the tooltip | ReadModel, AppUI | Clock-injected tests; never animates smoothly |
+| 24 ✅ | Cache ring around the Attention dot: time since the last cache write against its TTL (5 min or 1 h from `cache_creation`), stepped every few seconds, hit ratio in the tooltip | ReadModel, AppUI | Clock-injected tests; never animates smoothly |
 | 25 | Diff view: per-file diffs from `Edit`/`MultiEdit`/`Write` inputs (and `file-history-*` where they help), opened from tool rows and the Catch-up card | ReadModel, AppUI | Fixture tests for diff assembly; a diff opens from both places |
 | 26 | Syntax highlighting with SwiftTreeSitter for code blocks and diffs (a starter set of grammars) | AppUI | Unknown languages stay plain; memory test with a large highlighted file |
 
