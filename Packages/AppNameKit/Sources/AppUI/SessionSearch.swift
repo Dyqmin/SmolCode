@@ -79,10 +79,12 @@ final class SessionSearchModel {
     private(set) var results: [SessionSearchResult] = []
     var highlighted: String?
 
-    @ObservationIgnored private let app: AppModel
+    @ObservationIgnored let app: AppModel
     @ObservationIgnored private var sessions: [SearchableSession] = []
     @ObservationIgnored private(set) var sections: [Int64: SectionRecord] = [:]
     @ObservationIgnored private var workspaceNames: [Int64: String] = [:]
+    /// Fork → its original, across all Sessions (ADR 0039), to mark forks in the list and preview.
+    @ObservationIgnored private(set) var originalOf: [String: SessionSummary] = [:]
 
     init(app: AppModel, scope: SessionSearchScope) {
         self.app = app
@@ -91,6 +93,9 @@ final class SessionSearchModel {
         let all = (try? app.store.db.read { try SessionIndexStore.allSections($0) }) ?? []
         sections = Dictionary(all.compactMap { s in s.id.map { ($0, s) } }, uniquingKeysWith: { a, _ in a })
         workspaceNames = Dictionary(app.sidebar.workspaces.compactMap { w in w.id.map { ($0, w.name) } }, uniquingKeysWith: { a, _ in a })
+        for family in ForkFamilies.group(sessions.map(\.summary)) {
+            for fork in family.forks { originalOf[fork.id] = family.session }
+        }
         refresh()
     }
 
@@ -130,16 +135,49 @@ final class SessionSearchModel {
 
     /// The current Workspace's Sections, for "Add to".
     var targetSections: [SectionRecord] {
-        sections.values.filter { $0.workspaceId == app.currentWorkspaceID }.sorted { $0.sortOrder < $1.sortOrder }
+        sections.values.filter { $0.workspaceId == app.activeWorkspaceID }.sorted { $0.sortOrder < $1.sortOrder }
     }
 
-    /// The Section an Unsorted Session most likely belongs to: the repo Section that contains its folder
-    /// (it's Unsorted when several Workspaces share that repo).
-    func suggestedSection(for s: SearchableSession) -> SectionRecord? {
-        guard let cwd = s.summary.cwd.map(PathNormalizer.normalize) else { return nil }
-        return targetSections.first { sec in
+    /// Where importing a Session files it by default: the same rule as a new Session's first prompt
+    /// (ADR 0047). Its folder's Section; a new Section for the folder when this Workspace has none; "No
+    /// folder" for scratch folders (ours, or the desktop app's No-folder Sessions).
+    enum ImportTarget: Equatable {
+        case section(SectionRecord)
+        case newFolderSection(String)
+        case noFolder
+    }
+
+    func importTarget(for s: SearchableSession) -> ImportTarget {
+        guard let cwd = s.summary.cwd.map(PathNormalizer.normalize), !app.isScratchFolder(cwd) else {
+            if let existing = targetSections.first(where: { $0.kind == .custom && $0.name == AppModel.noFolderSectionName }) {
+                return .section(existing)
+            }
+            return .noFolder
+        }
+        if let section = targetSections.first(where: { sec in
             guard let repo = sec.repoPath else { return false }
             return cwd == repo || cwd.hasPrefix(repo + "/")
+        }) { return .section(section) }
+        return .newFolderSection(cwd)
+    }
+
+    func importLabel(_ target: ImportTarget) -> String {
+        switch target {
+        case .section(let section): "Add to “\(section.name)”"
+        case .newFolderSection(let path): "Add to New Section “\(URL(fileURLWithPath: path).lastPathComponent)”"
+        case .noFolder: "Add to “\(AppModel.noFolderSectionName)”"
+        }
+    }
+
+    /// Imports into the default target (⌘↩, the button's main action).
+    func importDefault(_ s: SearchableSession) {
+        switch importTarget(for: s) {
+        case .section(let section): add(s, to: section)
+        case .newFolderSection: addFolder(of: s)
+        case .noFolder:
+            guard let ws = app.activeWorkspaceID,
+                  let section = try? app.store.customSection(named: AppModel.noFolderSectionName, in: ws) else { return }
+            add(s, to: section)
         }
     }
 
@@ -157,11 +195,16 @@ final class SessionSearchModel {
         open(SearchableSession(summary: s.summary, workspaceId: section.workspaceId, sectionId: id))
     }
 
-    /// Import a whole folder: it becomes a repo of this Workspace, so its Sessions sort into it automatically.
+    /// Import a whole folder: it becomes a repo of this Workspace (a Section named after it), so its Sessions
+    /// sort into it automatically; this one is moved there too, in case other Workspaces share the folder.
     func addFolder(of s: SearchableSession) {
-        guard let cwd = s.summary.cwd, let ws = app.currentWorkspaceID else { return }
+        guard let cwd = s.summary.cwd.map(PathNormalizer.normalize), let ws = app.activeWorkspaceID else { return }
         try? app.store.addRepo(cwd, to: ws)
-        open(s)
+        if let section = (try? app.store.sections(of: ws))?.first(where: { $0.repoPath == cwd }) {
+            add(s, to: section)
+        } else {
+            open(s)
+        }
     }
 }
 
@@ -199,9 +242,8 @@ struct SessionSearchView: View {
                     .onKeyPress(.escape) { model.sessionSearch = nil; return .handled }
                     .onKeyPress(.return, phases: .down) { press in
                         guard let r = search.highlightedResult else { return .ignored }
-                        if press.modifiers.contains(.command), r.session.workspaceId == nil,
-                           let target = search.suggestedSection(for: r.session) ?? search.targetSections.first {
-                            search.add(r.session, to: target)
+                        if press.modifiers.contains(.command), r.session.workspaceId == nil, model.activeWorkspaceID != nil {
+                            search.importDefault(r.session)
                         } else {
                             search.open(r.session)
                         }
@@ -225,7 +267,7 @@ struct SessionSearchView: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(search.results) { r in
                         ResultRow(result: r, location: search.scope == .all ? search.location(r.session) : nil,
-                                  highlighted: r.id == search.highlighted)
+                                  forkOf: search.originalOf[r.id], highlighted: r.id == search.highlighted)
                             .id(r.id)
                             .onTapGesture(count: 2) { search.open(r.session) }
                             .simultaneousGesture(TapGesture().onEnded { search.highlighted = r.id })
@@ -254,19 +296,25 @@ struct SessionSearchView: View {
 private struct ResultRow: View {
     let result: SessionSearchResult
     let location: String?
+    /// The original, when this Session is a fork.
+    let forkOf: SessionSummary?
     let highlighted: Bool
 
     var body: some View {
         let s = result.session.summary
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
+                if forkOf != nil {
+                    Image(systemName: "arrow.triangle.branch").font(.system(size: 11)).foregroundStyle(.secondary)
+                        .accessibilityLabel("Fork")
+                }
                 Text(s.displayName).font(.system(size: 13, weight: .medium)).lineLimit(1)
                 Spacer(minLength: 4)
                 if let t = s.lastActivityAt {
                     Text(RelativeTime.short(t)).font(.caption).monospacedDigit().foregroundStyle(.tertiary)
                 }
             }
-            Text(result.matchedPrompt.map { "“\($0.prefix(140))”" } ?? meta(s))
+            Text(result.matchedPrompt.map { "“\($0.prefix(140))”" } ?? meta(s, forkOf: forkOf))
                 .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
             if let location { Text(location).font(.caption).foregroundStyle(.tertiary).lineLimit(1) }
         }
@@ -279,8 +327,10 @@ private struct ResultRow: View {
         .accessibilityAddTraits(highlighted ? .isSelected : [])
     }
 
-    private func meta(_ s: SessionSummary) -> String {
-        [s.cwd.map { URL(fileURLWithPath: $0).lastPathComponent }, s.gitBranch].compactMap { $0 }.joined(separator: " · ")
+    private func meta(_ s: SessionSummary, forkOf: SessionSummary?) -> String {
+        let fork = forkOf.map { $0.displayName == s.displayName ? "fork" : "fork of “\($0.displayName)”" }
+        return [fork, s.cwd.map { URL(fileURLWithPath: $0).lastPathComponent }, s.gitBranch].compactMap { $0 }
+            .joined(separator: " · ")
     }
 }
 
@@ -339,32 +389,33 @@ private struct SessionPreview: View {
     }
 
     @ViewBuilder private func addMenu(_ s: SearchableSession) -> some View {
-        let suggested = search.suggestedSection(for: s) ?? search.targetSections.first
-        if let suggested {
+        if search.app.activeWorkspaceID != nil {
+            let target = search.importTarget(for: s)
             Menu {
                 ForEach(search.targetSections) { section in
                     Button("Add to “\(section.name)”") { search.add(s, to: section) }
                 }
-                if let cwd = s.summary.cwd {
+                if case .newFolderSection = target {} else if let cwd = s.summary.cwd, !search.app.isScratchFolder(cwd) {
                     Divider()
                     Button("Add Folder “\(URL(fileURLWithPath: cwd).lastPathComponent)” to This Workspace") { search.addFolder(of: s) }
                         .help("Every Session in that folder is sorted into this Workspace from now on")
                 }
             } label: {
-                Text("Add to “\(suggested.name)”")
+                Text(search.importLabel(target))
             } primaryAction: {
-                search.add(s, to: suggested)
+                search.importDefault(s)
             }
             .menuStyle(.button)
             .fixedSize()
             .help("Import into this Workspace (⌘↩)")
-        } else if s.summary.cwd != nil {
-            Button("Add Folder to This Workspace") { search.addFolder(of: s) }.buttonStyle(.wash)
         }
     }
 
     private func details(_ s: SearchableSession) -> String {
         var parts: [String] = [search.location(s)]
+        if let original = search.originalOf[s.id] {
+            parts.append("fork of “\(original.displayName)”, \(original.lastActivityAt.map { RelativeTime.short($0) } ?? "")")
+        }
         if let cwd = s.summary.cwd { parts.append((cwd as NSString).abbreviatingWithTildeInPath) }
         if let branch = s.summary.gitBranch, !branch.isEmpty, branch != "HEAD" { parts.append(branch) }
         if let t = s.summary.lastActivityAt { parts.append(t.formatted(date: .abbreviated, time: .shortened)) }

@@ -385,6 +385,11 @@ public final class AppModel {
         return sidebar.sections.first { $0.record.repoPath == path }?.record.name ?? folder.lastPathComponent
     }
 
+    /// A No-folder Session's folder: ours (`Scratch/`) or the desktop app's (cli-facts, "Desktop No folder").
+    func isScratchFolder(_ path: String) -> Bool {
+        path.hasPrefix(paths.scratch.path + "/") || path.contains("/Application Support/Claude/scratch-workspaces/")
+    }
+
     /// The Workspace the user is in: the one just switched to, before its sidebar snapshot arrives.
     var activeWorkspaceID: Int64? { requestedWorkspaceID ?? currentWorkspaceID }
 

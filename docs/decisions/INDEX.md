@@ -49,3 +49,4 @@
 - [0045](0045-undocumented-cli-features-accepted.md) — Rely on the undocumented claude -p features we use, and accept their risk — accepted
 - [0046](0046-session-search-replaces-unsorted-group.md) — Session search, with a preview, replaces the Unsorted group in the sidebar — accepted
 - [0047](0047-new-sessions-pick-folders-like-desktop.md) — New Sessions choose their folder in the composer and file into Sections like the desktop app — accepted
+- [0048](0048-import-files-like-a-new-session.md) — Importing a Session files it like a new Session; Session search marks forks — accepted

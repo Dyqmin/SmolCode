@@ -1,6 +1,6 @@
 import AppCore
 import Foundation
-import SessionIndex
+@testable import SessionIndex
 import TestFixtures
 import Testing
 @testable import AppUI
@@ -81,5 +81,34 @@ struct NewSessionTests {
         #expect(remembered.defaultFolder == PathNormalizer.normalize(folder.path))
         model.newSession(inSection: remembered)
         #expect(model.drafts[try #require(model.selectedSessionID)]?.folder?.path == PathNormalizer.normalize(folder.path))
+    }
+
+    @Test func importFollowsTheNewSessionRule() async throws {
+        let (model, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let m = Fixtures.manifest
+        let ws = try model.createWorkspace(name: "W", repos: [m.cwds["repoA"]!])
+        model.switchWorkspace(ws.id!)
+        let search = SessionSearchModel(app: model, scope: .unsorted)
+        func session(_ cwd: String) -> SearchableSession {
+            SearchableSession(summary: SessionSummary(id: UUID().uuidString, title: "t", firstPrompt: nil, cwd: cwd, lastActivityAt: nil,
+                                                      entrypointsSeen: nil, dirty: false, cacheTTL: nil, lastResponseAt: nil,
+                                                      lastUsageJSON: nil, rootUuid: nil, bornAt: nil),
+                              workspaceId: nil, sectionId: nil)
+        }
+        // Inside a repo of this Workspace: that repo's Section.
+        guard case .section(let sec) = search.importTarget(for: session(m.cwds["repoA"]! + "/sub")) else { Issue.record("no section"); return }
+        #expect(sec.repoPath == PathNormalizer.normalize(m.cwds["repoA"]!))
+        // A folder this Workspace doesn't have: a new Section for it, never a guess.
+        #expect(search.importTarget(for: session("/elsewhere/tool")) == .newFolderSection("/elsewhere/tool"))
+        // No-folder Sessions, ours or the desktop app's.
+        #expect(search.importTarget(for: session(model.paths.scratch.path + "/2026-11-27-abc")) == .noFolder)
+        #expect(search.importTarget(for: session("/Users/x/Library/Application Support/Claude/scratch-workspaces/a/b")) == .noFolder)
+
+        let outside = session("/elsewhere/tool")
+        search.importDefault(outside)
+        let filed = try #require(try model.store.assignment(of: outside.summary.sessionID))
+        let section = try #require(try model.store.sections(of: ws.id!).first { $0.id == filed.sectionId })
+        #expect(section.name == "tool" && section.kind == .repo)
     }
 }
