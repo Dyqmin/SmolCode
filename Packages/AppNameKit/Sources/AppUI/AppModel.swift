@@ -41,6 +41,8 @@ public final class AppModel {
     public private(set) var selectedSessionID: SessionID?
     /// The open transcript (nil when nothing is selected).
     private(set) var transcript: TranscriptModel?
+    /// "Since you last looked", built once when the Session opens (nil when nothing is new).
+    private(set) var catchUp: CatchUp?
     public private(set) var indexing = false
     public private(set) var lastIndexError: String?
 
@@ -158,14 +160,32 @@ public final class AppModel {
         guard id != selectedSessionID else { return }
         selectedSessionID = id
         transcript = nil
+        catchUp = nil
         observeSelection()
-        guard let id else { return }
-        if let path = try? store.session(id)?.path {
-            let t = TranscriptModel(sessionID: id, fileURL: URL(fileURLWithPath: path))
-            transcript = t
-            Task { await t.refresh() }
+        guard let id, let record = try? store.session(id) else { return }
+        let url = URL(fileURLWithPath: record.path)
+        let t = TranscriptModel(sessionID: id, fileURL: url)
+        transcript = t
+        Task { await t.refresh() }
+        // The card covers [lastSeenOffset, end) as of opening, and stays put while the Session is open.
+        let from = ByteOffset(record.lastSeenOffset)
+        Task {
+            let card = await Task.detached(priority: .userInitiated) { try? TranscriptFileReader(fileURL: url).catchUp(from: from) }.value
+            guard selectedSessionID == id, let card, !card.isEmpty else { return }
+            catchUp = card
         }
         Task { _ = try? await indexer.consume(id) }
+    }
+
+    /// The user has seen the Session up to `offset` (the end, scrolled to the bottom while the window is key).
+    func markSeen(_ id: SessionID, upTo offset: ByteOffset) {
+        guard let current = selectedSession, current.id == id.rawValue, Int64(offset) > current.lastSeenOffset else { return }
+        try? store.markSeen(id, upTo: offset)
+    }
+
+    func dismissCatchUp() {
+        if let card = catchUp, let id = selectedSessionID { markSeen(id, upTo: card.endOffset) }
+        motion.animate { catchUp = nil }
     }
 
     public func switchWorkspace(_ id: Int64) {

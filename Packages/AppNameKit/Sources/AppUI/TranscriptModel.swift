@@ -106,6 +106,9 @@ final class TranscriptModel {
         if expanded.contains(row.id) { expanded.remove(row.id) } else { expanded.insert(row.id) }
     }
 
+    /// How far the outline has read: the end the user sees when scrolled to the bottom.
+    var readOffset: ByteOffset { builder.readOffset }
+
     func isDecoded(_ row: TranscriptRow) -> Bool { cache[row.id] != nil }
 
     /// Decoded content for a row, from the cache or by decoding its lines now.

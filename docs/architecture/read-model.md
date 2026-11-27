@@ -129,6 +129,8 @@ app at 40 MB `phys_footprint` (Release).
 Built when a Session opens by reading `[lastSeenOffset, end)`: files changed (Edit/Write tool inputs),
 commands run with pass/fail (Bash tool results, exit status), and the last assistant question or
 conclusion. It's deterministic: no model call, and the same bytes always give the same card.
+Code: `TranscriptFileReader.catchUp(from:upTo:)` → `CatchUp` (one streaming pass with `forEachEntry`).
+The card is built once when the Session opens and stays until "Done", which marks its range as seen.
 
 ## Live tail
 

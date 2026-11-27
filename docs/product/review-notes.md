@@ -15,8 +15,7 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
    attachments. If one turns out to be needed, it gets sniffed by `attachment.type` instead.
 4. **`JSONValue` lives in AppCore.** It's used for tool inputs (ReadModel) and the control channel
    (Runners).
-5. **Branch:** your M1 brief named branch `m1`, but only `main` exists and the saved rule is to commit to
-   `main`. Everything is on `main`.
+5. **Branch:** resolved. `m1` was merged into `main` and deleted earlier; everything is on `main`.
 
 ## Step 2: SessionIndex
 
@@ -132,3 +131,12 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
 5. **Registry matching:** an entry without `procStart` matches when `startedAt` is within −1…+120 s of the
    process start; with neither, a live pid counts as the owner (errs toward view-only).
 6. `events` and `state` streams have one consumer each; AppUI will wrap them in an `@Observable` model.
+
+## Step 6: Catch-up card
+
+1. **A Session never opened in the app has `lastSeenOffset = 0`**, so its first card summarizes the whole
+   Session. That's deterministic and often useful, but for old Sessions it can be long (it's capped at 5
+   files and 5 commands, with "and N more").
+2. **"Done" on the card marks the card's range as seen.** Scrolling to the bottom in the key window also
+   advances `lastSeenOffset` (read-model.md), but the card stays until dismissed or the Session changes.
+3. Failing commands are listed first; "Claude asks" replaces "Last message" when the last text ends with `?`.

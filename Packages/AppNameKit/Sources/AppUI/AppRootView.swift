@@ -50,7 +50,7 @@ public enum DefaultComponents {
                                    description: Text("Open the Session in the terminal to start one."))
         }
         r.register(.composer, title: "Composer") { _ in EmptyView() }
-        r.register(.catchUpCard, title: "Catch-up card") { _ in EmptyView() }
+        r.register(.catchUpCard, title: "Catch-up card") { _ in CatchUpCardView() }
         r.register(.debugPanel, title: "Debug") { _ in DebugPanelView() }
         return r
     }

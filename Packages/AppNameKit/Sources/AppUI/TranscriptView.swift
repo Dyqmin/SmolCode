@@ -10,7 +10,9 @@ struct TranscriptView: View {
 
     var body: some View {
         if let transcript = model.transcript {
-            TranscriptTable(transcript: transcript, theme: .default, reduceMotion: model.motion.reduceMotion)
+            TranscriptTable(transcript: transcript, theme: .default, reduceMotion: model.motion.reduceMotion) { offset in
+                model.markSeen(transcript.sessionID, upTo: offset)
+            }
                 .id(transcript.sessionID)
         } else {
             ContentUnavailableView("Select a Session", systemImage: "sidebar.left")
@@ -22,6 +24,8 @@ struct TranscriptTable: NSViewRepresentable {
     let transcript: TranscriptModel
     let theme: Theme
     let reduceMotion: Bool
+    /// Called when the end of the transcript is visible in the key window.
+    let onSeenEnd: (ByteOffset) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(transcript: transcript) }
 
@@ -48,7 +52,11 @@ struct TranscriptTable: NSViewRepresentable {
         scroll.drawsBackground = false
         scroll.automaticallyAdjustsContentInsets = true
         context.coordinator.table = table
+        context.coordinator.onSeenEnd = onSeenEnd
         context.coordinator.reload(scrollToEnd: true)
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.scrolled),
+                                               name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         return scroll
     }
 
@@ -56,6 +64,7 @@ struct TranscriptTable: NSViewRepresentable {
         let c = context.coordinator
         c.theme = theme
         c.reduceMotion = reduceMotion
+        c.onSeenEnd = onSeenEnd
         if c.generation != transcript.generation { c.reload(scrollToEnd: c.isAtEnd) }
     }
 
@@ -127,10 +136,19 @@ struct TranscriptTable: NSViewRepresentable {
             table.reloadData()
             if scrollToEnd || old == -1, transcript.rows.count > 0 {
                 table.scrollRowToVisible(transcript.rows.count - 1)
+                DispatchQueue.main.async { [weak self] in self?.scrolled() }
             }
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int { transcript.rows.count }
+
+        var onSeenEnd: ((ByteOffset) -> Void)?
+
+        /// lastSeenOffset advances only when the end is actually on screen in the key window (read-model.md).
+        @objc func scrolled() {
+            guard isAtEnd, table?.window?.isKeyWindow == true, generation == transcript.generation else { return }
+            onSeenEnd?(transcript.readOffset)
+        }
 
         private func flushHeights() {
             guard let table, !pendingHeightRows.isEmpty else { return }
