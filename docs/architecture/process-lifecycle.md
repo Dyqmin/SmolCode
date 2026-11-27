@@ -66,6 +66,11 @@ outlive the Session's `claude`.
 For the terminal Strategy, closing the PTY master first (SIGHUP) is step 0, followed by up to 1 s for the
 exit (`SupervisedTerminalLauncher.hangUpGrace`) before step 1.
 
+**Quitting the app:** `AppLifecycleDelegate.applicationShouldTerminate` holds the quit
+(`.terminateLater`) while `RunnerPool.shutdownAll()` shuts every Runner down in parallel, for at most 4 s.
+Anything still alive after that is the reaper's job on the next launch. Nothing waits when nothing was
+spawned.
+
 ## Audit
 
 Periodically (every ~60 s, and after each shutdown) list the user's processes with `sysctl(KERN_PROC_UID)`,

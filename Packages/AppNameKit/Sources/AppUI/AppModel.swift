@@ -79,12 +79,15 @@ public final class AppModel {
     @ObservationIgnored private var instanceLock: InstanceLock?
     /// True when this copy may reap and audit (it holds the instance lock).
     var ownsProcesses: Bool { instanceLock != nil }
+    /// The started model, for the app delegate's quit handling. One window, one model.
+    static weak var current: AppModel?
     /// The debug inspector (⌥⌘I).
     var showDebug = false
     /// The Workspace switcher popover (⇧⌘O).
     var showWorkspaceSwitcher = false
     /// Process services, created on first use: launching and browsing spawn nothing (principle 1).
     @ObservationIgnored private var _services: RunnerServices?
+    var _servicesIfCreated: RunnerServices? { _services }
     var services: RunnerServices {
         if let s = _services { return s }
         let s = RunnerServices(support: paths.support)
@@ -115,6 +118,7 @@ public final class AppModel {
 
     /// Starts observing the index, the file watcher and background indexing. Spawns no process.
     public func start() {
+        AppModel.current = self
         let saved = defaults.object(forKey: "selectedWorkspaceId") as? Int64
         observeSidebar(workspaceId: saved)
         layouts.startWatching()
@@ -643,5 +647,37 @@ enum LaunchError: Error, CustomStringConvertible {
         case .claudeNotFound: "The claude command wasn't found (checked PATH, ~/.local/bin, /opt/homebrew/bin, /usr/local/bin)."
         case .unknownCwd: "This Session's folder isn't known yet."
         }
+    }
+}
+
+// MARK: Quitting
+
+extension AppModel {
+    /// Stops every running `claude` (the Runners' graceful shutdown: end of input, SIGTERM, then SIGKILL to
+    /// the process group) before the app quits. Nothing to do when nothing was ever spawned.
+    public func prepareToQuit() async {
+        guard let services = _servicesIfCreated else { return }
+        await services.pool.shutdownAll()
+    }
+}
+
+/// Holds quitting until running `claude` processes are stopped, at most `limit` (process-lifecycle.md,
+/// "Shutdown"). Anything still alive after that is found by the reaper on the next launch.
+@MainActor
+public final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
+    public static let limit: Duration = .seconds(4)
+
+    public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model = AppModel.current else { return .terminateNow }
+        Task { @MainActor in
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await model.prepareToQuit() }
+                group.addTask { try? await Task.sleep(for: Self.limit) }
+                await group.next()
+                group.cancelAll()
+            }
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }

@@ -162,3 +162,21 @@ import Testing
     #expect(await pool.sweep() == [SessionID("c")])
     #expect(b.shutdownCount == 0 && c.shutdownCount == 1)
 }
+
+@MainActor
+@Test func shutdownAllStopsRunnersInParallel() async throws {
+    let clock = TestClock()
+    let pool = RunnerPool(policy: RunnerPolicy(idleTimeout: .seconds(300), maxRunning: 4), now: { clock.now })
+    let cwd = URL(fileURLWithPath: "/tmp")
+    let runners = (0..<4).map { _ in FakeRunner(clock: clock) }
+    for (i, r) in runners.enumerated() {
+        r.shutdownDelay = .milliseconds(300)
+        try await pool.start(r, .resume(SessionID("s\(i)")), cwd: cwd)
+    }
+    let started = ContinuousClock.now
+    await pool.shutdownAll()
+    let elapsed = ContinuousClock.now - started
+    #expect(runners.allSatisfy { $0.shutdownCount == 1 })
+    // Four 300 ms shutdowns one after another would take 1.2 s; in parallel about 0.3 s.
+    #expect(elapsed < .milliseconds(900))
+}

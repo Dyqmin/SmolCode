@@ -168,9 +168,7 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
 4. Resolved: "Always Allow" is kept; the CLI writes the settings file, the app doesn't (runners.md).
 5. **Approval cards don't show "which files it touches" beyond the tool input's path**; there's no diff yet
    (M2 diff view).
-6. **On quit, running `claude` processes aren't stopped explicitly** (a SwiftUI app has no async
-   terminate hook). They exit when their stdin closes with the app, and the reaper catches anything left on
-   the next launch. Worth an AppDelegate later.
+6. Resolved: quitting now stops running `claude` processes first (process-lifecycle.md, "Shutdown").
 7. **Footprint with the 34 MB transcript open is now 60 MB** (was 40; cap 80): the launch-time audit reads
    every process's arguments. Step 22 measures it properly.
 8. Streaming text renders as plain text and becomes Markdown when the JSONL row replaces it.

@@ -110,8 +110,13 @@ public final class RunnerPool {
 
     public func remove(_ session: SessionID) { runners[session] = nil }
 
+    /// Shuts every Runner down at once (each one's grace period runs in parallel, so quitting takes about
+    /// one grace period, not one per Session).
     public func shutdownAll() async {
-        for runner in runners.values { await runner.shutdown() }
+        // Runners are main-actor objects; their shutdowns suspend while waiting on the supervisor, so
+        // main-actor tasks interleave and the grace periods overlap.
+        let tasks = runners.values.map { runner in Task { @MainActor in await runner.shutdown() } }
+        for task in tasks { await task.value }
     }
 
     private func snapshots() -> [RunnerPolicy.Snapshot] {
