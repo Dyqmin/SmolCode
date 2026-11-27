@@ -189,7 +189,7 @@ replaced by `-`**. Example: `/private/tmp/claude-501/-Users-x` → `-private-tmp
 - The longest folder name seen is 166 characters. Truncation of long paths was not observed and is
   unverified (❔).
 - **A folder can hold sessions with several cwds** (9 of 34). A `relocated` entry (`relocatedCwd`) records a
-  session moving. Workspace auto-assignment therefore matches on the session's cwd, not on the folder.
+  session moving. Filing by folder (new Sessions, imports; ADR 0049) therefore uses the session's cwd, not the folder.
 
 ## Session folder layout
 

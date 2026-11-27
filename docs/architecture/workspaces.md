@@ -1,7 +1,7 @@
 # Workspaces
 
-Module: `SessionIndex` (model and assignment), with the sidebar and breadcrumb in `AppUI`. ADR:
-[0019](../decisions/0019-workspace-section-session.md).
+Module: `SessionIndex` (model and assignment), with the sidebar and breadcrumb in `AppUI`. ADRs:
+[0019](../decisions/0019-workspace-section-session.md), [0049](../decisions/0049-workspaces-hold-only-chosen-sessions.md).
 
 ## Model
 
@@ -11,49 +11,37 @@ Module: `SessionIndex` (model and assignment), with the sidebar and breadcrumb i
 workspace(id, name, sortOrder)
 workspace_repo(workspaceId, path)                  -- repo folders, absolute, standardized
 section(id, workspaceId, name, kind, repoPath?, sortOrder, defaultFolder?)   -- kind: repo | custom
-session_assignment(sessionId, workspaceId, sectionId, manual BOOL)
-session_removal(sessionId, workspaceId)            -- "Remove from Workspace": never auto-assigned back
+session_assignment(sessionId, workspaceId, sectionId, manual BOOL)   -- manual is always 1 since v11
 ```
 
 - A Workspace holds a list of repo folders and can span several repos.
 - Sections default to one per repo (`kind = repo`). Users can add custom Sections (`kind = custom`, no
   repo) and drag Sessions between Sections (M2 step 29: drop on a Section's header or any row in it; the
-  row context menu's "Move to" does the same from the keyboard). A manual move sets `manual = 1` and is
-  never overridden automatically.
-- Any Section can be renamed. Deleting a custom Section drops its manual assignments, so its Sessions are
-  sorted automatically again (`deleteSection`); a repo Section goes away by removing its repo.
+  row context menu's "Move to" does the same from the keyboard).
+- Any Section can be renamed or deleted (header menu, with a confirmation). Deleting takes its Sessions out
+  of the Workspace; a repo Section also takes its folder out (`deleteSection`, ADR 0049).
 - New Sessions (ADR 0047): the top bar's + preselects the folder picked last; a Section's + preselects the
   Section's `defaultFolder` (else its repo). The composer's folder chip changes it until the first prompt
   (No folder, recent folders, Open Folder…). At the first prompt (`AppModel.commitDraft`) No folder gets a
   scratch folder under the app's support folder; the Session is filed by a manual move: into the Section
   it was started from (which remembers the folder), else the folder's Section (the folder is added as a
   repo when no Section has it), else the custom Section "No folder".
-- "Remove from “Workspace”" (row menu) deletes the assignment and records a `session_removal`;
-  `reassignSessions` skips that Workspace for it. A manual move into that Workspace, or Sort Automatically,
-  clears it.
+- "Remove from “Workspace”" (row menu) deletes the assignment: the Session is Unsorted until imported.
 
-## Auto-assignment
+## Membership (ADR 0049)
 
-Sessions started anywhere (including in a plain terminal) are assigned by matching **the Session's cwd**
-(from its entries, never from the encoded folder name, which is lossy) against Workspace repos:
+A Session is in a Workspace only when it was put there: started in the app (filed at its first prompt; a
+fork made here joins its parent's Section, `AppModel.fileFork`), imported through Session search, or moved
+or dragged into a Section (`moveSession`). Nothing is assigned by folder: Sessions from the desktop app or
+a terminal stay Unsorted, even in a folder a Section has. A repo Section's folder only steers filing (new
+Sessions and imports in that folder go there) and its +.
 
-1. Find repo paths that equal the cwd or are an ancestor of it. The longest match wins.
-2. If exactly one Workspace has that repo, assign it to that Workspace's repo Section.
-3. If none match, or several Workspaces share the repo, put it in the **Unsorted** inbox. **Never guess.**
-4. A `relocated` entry (`relocatedCwd`) re-runs assignment unless the assignment is manual.
-
-Symlinks and `/private/tmp` vs `/tmp`: compare standardized, symlink-resolved paths on both sides
-(`PathNormalizer`; `/private/{tmp,var,etc}` maps to the short form even when the folder no longer exists).
-
-Implementation (SessionIndex, migration `v2-workspaces`):
-
-- `WorkspaceMatcher` holds the rules above as a pure function. `reassignSessions()` re-runs them for every
-  Session without a manual assignment and writes only the rows that change. It runs after each index pass
-  and after every Workspace edit.
-- **Unsorted is the absence of a `session_assignment` row.** It's one inbox shared by all Workspaces.
+- **Unsorted is the absence of a `session_assignment` row**: the Sessions in no Workspace.
 - `session_assignment` has no foreign key to `session`: the index part may be rebuilt, but assignments are
-  user data and must survive that.
-- A manual move (`moveSession`) sets `manual = 1`; "Sort Automatically" (`resetAssignment`) clears it.
+  user data and must survive that. It cascades from `section` and `workspace`.
+- Paths are compared standardized and symlink-resolved, with `/private/tmp` ≡ `/tmp` (`PathNormalizer`).
+- Migration `v11-workspace-membership` sent the old folder auto-assignments back to Unsorted, keeping those of
+  Sessions the app ran headless (`sdk-cli`), and dropped `session_removal`.
 
 ## UI
 

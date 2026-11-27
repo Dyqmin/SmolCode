@@ -103,6 +103,7 @@ final class MemoryScenarioHost: XCTestCase {
                 await model.indexInBackground()
                 await self.phase("indexed")
                 for (ws, repos) in MemoryFixtures.workspaces { try model.createWorkspace(name: ws, repos: repos) }
+                try model.store.importEveryFolderSession()
                 try await until { !model.sidebar.sections.isEmpty }
                 await self.phase("launched")
             case "huge-transcript":

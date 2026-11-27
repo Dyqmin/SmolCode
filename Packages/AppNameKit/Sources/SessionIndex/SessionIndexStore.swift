@@ -154,6 +154,17 @@ public final class SessionIndexStore: Sendable {
             try db.execute(sql: "DELETE FROM unsupported_entry")
             try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL")
         }
+        m.registerMigration("v11-workspace-membership") { db in
+            // ADR 0049: a Workspace holds only Sessions started in the app or imported, so folder auto-assignment
+            // is gone. Its rows go back to Unsorted, except Sessions the app ran headless (`sdk-cli`), which become
+            // ordinary assignments. Removals only blocked auto-assignment, so they go too.
+            try db.execute(sql: """
+                UPDATE session_assignment SET manual = 1 WHERE manual = 0 AND sessionId IN
+                  (SELECT id FROM session WHERE entrypoint = 'sdk-cli' OR entrypointsSeen LIKE '%sdk-cli%')
+                """)
+            try db.execute(sql: "DELETE FROM session_assignment WHERE manual = 0")
+            try db.drop(table: "session_removal")
+        }
         return m
     }
 }

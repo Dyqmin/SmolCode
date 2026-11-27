@@ -157,10 +157,9 @@ struct SessionRow: View {
                     Button(section.record.name) { model.moveSession(session.sessionID, toSection: section.id) }
                 }
             }
-            Button("Sort Automatically") { model.resetAssignment(session.sessionID) }
             if let ws = model.currentWorkspace {
                 Button("Remove from “\(ws.name)”") { model.removeFromWorkspace(session.sessionID) }
-                    .help("It goes back to Unsorted and stays out of this Workspace until you move it into a Section")
+                    .help("It goes back to Unsorted; Import Session… brings it back")
             }
             Divider()
             Button("Re-sort by Recent Activity") { model.resort() }
@@ -427,7 +426,12 @@ struct SectionHeader: View {
     let section: SectionRecord
     @State private var renaming = false
     @State private var creating = false
+    @State private var deleting = false
     @State private var name = ""
+
+    private var sessionCount: Int {
+        model.sidebar.sections.first { $0.id == section.id }?.sessions.count ?? 0
+    }
 
     private var plusHelp: String {
         guard let folder = section.defaultFolder ?? section.repoPath else { return "New Session in “\(section.name)”" }
@@ -449,11 +453,14 @@ struct SectionHeader: View {
         .contextMenu {
             Button("New Section…") { name = ""; creating = true }
             Button("Rename “\(section.name)”…") { name = section.name; renaming = true }
-            if section.kind == .custom {
-                Divider()
-                Button("Delete “\(section.name)”", role: .destructive) { model.deleteSection(section.id!) }
-                    .help("Its Sessions go back to automatic sorting")
-            }
+            Divider()
+            Button("Delete “\(section.name)”…", role: .destructive) { deleting = true }
+        }
+        .confirmationDialog("Delete “\(section.name)”?", isPresented: $deleting) {
+            Button("Delete Section", role: .destructive) { model.deleteSection(section.id!) }
+        } message: {
+            Text(sessionCount == 0 ? "The Section is empty."
+                 : "Its \(sessionCount == 1 ? "Session leaves" : "\(sessionCount) Sessions leave") this Workspace. Nothing is deleted from disk; Import Session… brings them back.")
         }
         .alert("New Section", isPresented: $creating) {
             TextField("Name", text: $name)

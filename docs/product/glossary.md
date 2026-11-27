@@ -88,9 +88,10 @@ The object that runs one Session using one Strategy: it starts, sends, interrupt
 
 ## Section
 
-A space for Sessions inside a Workspace, not a folder. A Section made for a repo sorts that repo's Sessions
-into it automatically; users can create custom Sections and drag Sessions between them. Its + starts a
-Session there, with the folder it used last preselected. ADR 0047.
+A space for Sessions inside a Workspace, not a folder. A Section made for a repo receives the new and
+imported Sessions in that folder (never others by folder alone); users can create custom Sections, drag
+Sessions between them and delete any Section. Its + starts a Session there, with the folder it used last
+preselected. ADR 0047, 0049.
 
 ## Session
 
@@ -111,12 +112,12 @@ implements a Strategy.
 
 ## Unsorted
 
-The Sessions in no Section: their folder is in no Workspace, or in several. Not listed in the sidebar; they're
-imported through Session search (ADR 0046). Unsorted is the absence of an assignment, shared by all
-Workspaces.
+The Sessions in no Workspace: everything not started in the app or imported. Not listed in the sidebar;
+they're imported through Session search (ADR 0046, 0049). Unsorted is the absence of an assignment, shared by
+all Workspaces.
 
 ## Workspace
 
-A user-defined sandbox (for example "Client X" or "Side projects") that holds a list of repo folders and
-their Sessions. It can span several repos. It's not "Project" (that collides with `~/.claude/projects`),
+A user-defined sandbox (for example "Client X" or "Side projects") that holds a list of repo folders and the
+Sessions started in the app or imported into it (ADR 0049). It can span several repos. It's not "Project" (that collides with `~/.claude/projects`),
 not "Context" (the context window), and not "Space" (macOS Spaces).

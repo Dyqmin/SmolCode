@@ -31,6 +31,9 @@ struct LeaveWorkspaceTests {
         let m = Fixtures.manifest
         let a = try model.createWorkspace(name: "A", repos: [m.cwds["repoA"]!])
         let b = try model.createWorkspace(name: "B", repos: [m.cwds["repoB"]!])
+        // Sessions are in a Workspace only once imported (ADR 0049).
+        let sectionA = try #require(try model.store.sections(of: a.id!).first?.id)
+        for key in ["basic", "compaction"] { model.moveSession(SessionID(m.sessions[key]!), toSection: sectionA) }
         model.switchWorkspace(a.id!)
         #expect(model.leftBehind == nil)
 

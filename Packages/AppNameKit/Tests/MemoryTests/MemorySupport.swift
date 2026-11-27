@@ -131,7 +131,7 @@ struct AppInstall {
         _ = try await indexer.scan()
         _ = try await indexer.consumeDirty()
         for (name, repos) in MemoryFixtures.workspaces { try store.createWorkspace(name: name, repos: repos) }
-        try store.reassignSessions()
+        try store.importEveryFolderSession()
     }
 
     /// What `AppModel.start()` does for the index and the sidebar, without its process audit and watchers.
@@ -236,5 +236,19 @@ enum EditHeavyTranscript {
                                                                "content": "The file has been updated."]]]])
         }
         return url
+    }
+}
+
+extension SessionIndexStore {
+    /// A user who imported every Session of each repo Section's folder (ADR 0049: nothing is assigned by
+    /// folder any more), so the sidebar is as full as before.
+    func importEveryFolderSession() throws {
+        for ws in try workspaces() {
+            for section in try sections(of: ws.id!) where section.repoPath != nil {
+                let ids = try db.read { try String.fetchAll($0, sql: "SELECT id FROM session WHERE isRun = 0 AND (cwd = ? OR cwd LIKE ? || '/%')",
+                                                            arguments: [section.repoPath, section.repoPath]) }
+                for id in ids { try moveSession(SessionID(id), toSection: section.id!) }
+            }
+        }
     }
 }

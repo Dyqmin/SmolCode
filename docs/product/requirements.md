@@ -58,7 +58,8 @@ Features by area. **M1** = Milestone 1, **M2** = Milestone 2, **later** = deferr
 ## Workspaces ([workspaces](../architecture/workspaces.md))
 
 - M1: Workspace › Section › Session in the sidebar. Default Sections, one per repo.
-- M1: Auto-assignment by cwd; no match goes to "Unsorted". Never guess.
+- M1: A Workspace holds only Sessions started in the app or imported; the rest are "Unsorted" (ADR 0049,
+  replacing auto-assignment by cwd). Any Section can be deleted.
 - M1: New Sessions pick their repo from the Workspace's repos.
 - M1: Workspace switcher (the Picker).
 - M2: Custom Sections and drag-and-drop between them.

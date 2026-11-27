@@ -89,6 +89,8 @@ public final class AppModel {
     /// New Sessions that start as a fork (ADR 0039): the parent and, for "Fork from Here", the message to cut
     /// after. The fork is created by the first prompt, like any new Session.
     private(set) var pendingForks: [SessionID: (from: SessionID, at: String?)] = [:]
+    /// Forks not filed yet: they join the parent's Section once, at the first prompt (ADR 0049).
+    private var forksToFile: Set<SessionID> = []
     private(set) var processStatus: String?
     /// Bumped when a context window is learned, so the context meter re-reads the table.
     var contextWindowsVersion = 0
@@ -168,7 +170,6 @@ public final class AppModel {
             Task { @MainActor in self?.activity.transcriptsChanged(urls) }
             Task {
                 _ = try? await indexer.filesChanged(urls)
-                _ = try? store.reassignSessions()
                 await self?.consumeSelectedIfDirty()
             }
         }
@@ -234,9 +235,7 @@ public final class AppModel {
         defer { indexing = false }
         do {
             _ = try await indexer.scan()
-            try store.reassignSessions()
             _ = try await indexer.consumeDirty()
-            try store.reassignSessions()
         } catch {
             lastIndexError = String(describing: error)
         }
@@ -344,6 +343,7 @@ public final class AppModel {
     /// folder, never under ~/.claude), and the Session is filed: into the Section it was started from, else into
     /// the folder's Section (created when missing), else into "No folder".
     func commitDraft(_ id: SessionID) {
+        fileFork(id)
         guard let draft = drafts.removeValue(forKey: id) else { return }
         let cwd: URL
         if let folder = draft.folder {
@@ -371,6 +371,14 @@ public final class AppModel {
         } else if let section = try? store.customSection(named: Self.noFolderSectionName, in: ws), let sid = section.id {
             moveSession(id, toSection: sid)
         }
+    }
+
+    /// A fork made here joins its parent's Section at its first prompt (ADR 0049: only Sessions started in the
+    /// app or imported are in a Workspace).
+    private func fileFork(_ id: SessionID) {
+        guard forksToFile.remove(id) != nil, let parent = pendingForks[id]?.from,
+              let section = (try? store.assignment(of: parent)) ?? nil else { return }
+        moveSession(id, toSection: section.sectionId)
     }
 
     static let noFolderSectionName = "No folder"
@@ -416,7 +424,7 @@ public final class AppModel {
             .filter { !$0.hasPrefix(paths.scratch.path) && seen.insert($0).inserted }
     }
 
-    /// Takes a Session out of the current Workspace (it goes back to Unsorted, ADR 0047).
+    /// Takes a Session out of the current Workspace (it goes back to Unsorted, ADR 0047, 0049).
     func removeFromWorkspace(_ id: SessionID) {
         guard let ws = activeWorkspaceID else { return }
         try? store.removeSession(id, fromWorkspace: ws)
@@ -429,6 +437,7 @@ public final class AppModel {
         let id = SessionLaunch.newSession().sessionID
         newSessions[id] = cwd
         pendingForks[id] = (parent, message)
+        forksToFile.insert(id)
         select(id)
     }
 
@@ -799,10 +808,6 @@ public final class AppModel {
 
     public func moveSession(_ id: SessionID, toSection section: Int64) {
         try? store.moveSession(id, toSection: section)
-    }
-
-    public func resetAssignment(_ id: SessionID) {
-        try? store.resetAssignment(id)
     }
 
     /// Sessions dropped on a Section (drag and drop in the sidebar): manual moves.

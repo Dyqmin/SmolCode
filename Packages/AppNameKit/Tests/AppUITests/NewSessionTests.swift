@@ -111,4 +111,26 @@ struct NewSessionTests {
         let section = try #require(try model.store.sections(of: ws.id!).first { $0.id == filed.sectionId })
         #expect(section.name == "tool" && section.kind == .repo)
     }
+
+    /// ADR 0049: a fork made here joins its parent's Section; one made elsewhere isn't pulled in.
+    @Test func aForkMadeHereJoinsItsParentsSection() async throws {
+        let (model, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let m = Fixtures.manifest
+        let ws = try model.createWorkspace(name: "W", repos: [])
+        model.switchWorkspace(ws.id!)
+        let review = try model.store.createSection(named: "Review", in: ws.id!)
+        let parent = SessionID(m.sessions["basic"]!)
+        model.moveSession(parent, toSection: review.id!)
+
+        model.forkSession(parent)
+        let fork = try #require(model.selectedSessionID)
+        #expect(fork != parent)
+        model.commitDraft(fork)
+        #expect(assignment(model, fork).section?.id == review.id)
+        // A later move by the user isn't undone by the next launch.
+        model.removeFromWorkspace(fork)
+        model.commitDraft(fork)
+        #expect(try model.store.assignment(of: fork) == nil)
+    }
 }
