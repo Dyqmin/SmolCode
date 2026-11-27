@@ -1,5 +1,12 @@
 # Review notes (Milestone 1)
 
+**Top decisions for you** (details in the sections below):
+1. ADR 0030 (proposed): a fifth terminal hook, `UserPromptSubmit` (step 16, item 1).
+2. The process audit can't see SIP-protected binaries (steps 8–9, item 1).
+3. Cold first launch is +31 MB over the launch cap (malloc's large cache; step 22, item 1).
+4. "Always Allow" lets the CLI write a settings file (steps 11–13, item 4).
+5. Unverified: terminal built-ins passed as the TUI's positional prompt (steps 19–20, item 2).
+
 Things built differently from the [requirements](requirements.md), the [roadmap](roadmap.md) or an ADR,
 plus open questions, collected while M1 is built without per-step check-ins. Review them together; each one
 that's accepted turns into a doc update or an ADR, then gets removed from this list.
@@ -241,3 +248,32 @@ Session asked to Write a file, the request arrived as an inline approval and was
 written. After shutdown (as the idle timeout does), the next prompt resumed the **same Session ID** and
 recalled the content. No marked process was left. The test Session was purged afterwards. Run them with
 `E2E_CWD`, `E2E_APPROVE_CWD`, `E2E_TERMINAL_CWD` set to scratch folders (see the tests for details).
+
+## Step 22: memory tests
+
+Measured as growth over each test's own baseline, against the cap minus the 29 MB app baseline (launch:
+11 MB, normal use: 51 MB). Launch and huge-transcript scenarios run in a fresh child `xctest` process.
+
+| Scenario | Growth | Budget | Result |
+|---|---|---|---|
+| Warm launch, 150 Sessions, 3 Workspaces | +3.0 MB | 11 MB | pass |
+| Cold first launch (full index) | +31–34 MB | 11 MB | **expected failure** |
+| Cold launch with `MallocLargeCache=0` | +3.9 MB | 11 MB | pass |
+| Open a 50 MB transcript, decode 40 rows | +6.5 MB | 51 MB | pass |
+| Switch Workspaces 20× | 0.0 MB | 5 MB | pass |
+| Open/close 20 transcripts | +0.3 MB | 5 MB | pass |
+| 20 spawn/kill cycles | +0.3 MB, no marked processes, Ledger empty | 5 MB | pass |
+
+1. **⚠️ Cold-launch overshoot:** after the first full index, live allocations are under 2 MB, but libmalloc's
+   large-allocation cache keeps ~29 MB, and `malloc_zone_pressure_relief` doesn't release it. Setting
+   `MallocLargeCache=0` (or `MallocSpaceEfficient=1`) for the app fixes it in tests. Decide whether to ship
+   that (e.g. `LSEnvironment` in Info.plist), or accept that only the first launch overshoots.
+2. **⚠️ A second app instance would reap the first one's processes:** both share the Ledger, so
+   `reapOnLaunch()` in instance 2 treats instance 1's live entries as crash leftovers. Needs a
+   single-instance guard (the hook socket already detects a second instance) before shipping.
+3. Fixed after the report: the on-disk index now has a 5 s SQLite busy timeout (two models on one file
+   failed with "database is locked"), and `AppRootView(model:)` lets tests host the real view tree.
+4. The step 11–13 note blaming the launch audit for 60 MB isn't confirmed (the audit costs ~1 MB); the malloc
+   cache above is the likelier cause.
+5. `scripts/make-fixtures --projects DIR [N]` generates a 150-Session tree at test time; MemoryTests take
+   ~35 s.

@@ -8,7 +8,15 @@ public struct AppRootView: View {
     @State private var startupError: String?
     @State private var registry = DefaultComponents.makeRegistry()
 
+    @State private var providedModel = false
+
     public init() {}
+
+    /// Hosts a given model (tests, previews). The default init builds one with the standard paths.
+    public init(model: AppModel) {
+        _model = State(initialValue: model)
+        _providedModel = State(initialValue: true)
+    }
 
     public var body: some View {
         Group {
@@ -31,6 +39,7 @@ public struct AppRootView: View {
         }
         .frame(minWidth: 720, minHeight: 440)
         .task {
+            if providedModel, let model { model.start(); return }
             guard model == nil else { return }
             do {
                 let m = try AppModel()

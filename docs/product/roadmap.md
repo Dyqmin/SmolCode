@@ -1,6 +1,6 @@
 # Roadmap
 
-Status: **Milestone 1 in progress** (2026-11-27). Requirements per area are in
+Status: **Milestone 1 built, pending review** (2026-11-27): all 22 steps done; open decisions are in the review notes. Requirements per area are in
 [requirements](requirements.md). Deviations found while building are collected in [review notes](review-notes.md).
 
 ## Milestone 1: viewer, terminal Runner, lifecycle
@@ -86,7 +86,7 @@ is accounted for.
 | 19 ✅ | Picker for `/` (start of message only, literal-text escape rules, layered Esc/Enter, ranking) and the Chip (leading view, hint placeholder, backspace back to text, serialization) | AppUI | UI tests for each escape rule |
 | 20 ✅ | Built-ins: the init event's `slash_commands` run headless; the rest are `terminalFallback` (switch to terminal, run when idle) | CommandSystem, Runners | `/doctor` from the composer opens the terminal and runs |
 | 21 ✅ | Debug view: app footprint, process groups (age, footprint), Ledger, last audit, unsupported rows | Diagnostics, AppUI | |
-| 22 | Memory test suite: launch, huge transcript, Workspace switch, spawn/kill cycles | MemoryTests | Runs in CI with the agreed caps |
+| 22 ✅ | Memory test suite: launch, huge transcript, Workspace switch, spawn/kill cycles | MemoryTests | Runs in CI with the agreed caps |
 
 Order: M1a first (it's useful on its own and proves principle 1), then M1b, then M1c. Memory tests start in
 step 3 and grow with each step instead of arriving at the end.

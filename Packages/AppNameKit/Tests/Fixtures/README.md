@@ -18,4 +18,5 @@ generator and re-run it (the output is deterministic).
 | `manifest.json` | Session IDs per scenario, cwds, CLI version. |
 
 The ~50 MB transcript for performance and memory tests isn't committed:
-`scripts/make-fixtures --large <path>`.
+`scripts/make-fixtures --large <path>`. A ~150-Session projects tree for memory tests:
+`scripts/make-fixtures --projects <dir> [N]`.
