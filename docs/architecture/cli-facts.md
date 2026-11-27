@@ -323,6 +323,10 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
   `origin.kind: "human"` line (seen: "Linked sessions now (status, not an instruction): …", 11 lines). It's
   for the model; the desktop app doesn't show it. We strip these spans from prompt text (`SystemReminders`);
   a line with nothing else is not a prompt.
+- **Pasted content in prompts** (real data, desktop app, 2026-11-27): pasted text in a prompt is wrapped as
+  `<pasted_content id="40df">\n…\n</pasted_content id="40df">` (the closing tag repeats the id), inside the
+  user's text block (`origin.kind: "human"`; 80 lines seen, from desktop and CLI entrypoints). The desktop app
+  shows only the text. We drop the tags and keep the text (`PastedContent`).
 - **Desktop "No folder" Sessions** (real data, 2026-11-27): the desktop app runs them in a scratch folder
   under `~/Library/Application Support/Claude/scratch-workspaces/<id>/…`, so the transcript's `cwd` is that
   folder. Ours use `<app support>/Scratch/<date>-<id>` (ADR 0047).

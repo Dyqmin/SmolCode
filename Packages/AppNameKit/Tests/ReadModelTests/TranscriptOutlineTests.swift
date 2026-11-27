@@ -168,6 +168,22 @@ struct TranscriptOutlineTests {
         #expect(prompts == 1)
     }
 
+    @Test func pastedContentTagsAreUnwrapped() throws {
+        let pasted = "why is it hidden?\n\n<pasted_content id=\"661a\">\n{\n  \"Id\": 9111\n}\n</pasted_content id=\"661a\">\n"
+        #expect(PromptText.clean(pasted) == "why is it hidden?\n\n{\n  \"Id\": 9111\n}")
+        #expect(PastedContent.unwrap("a <pasted_content>b</pasted_content> c") == "a b c")
+        #expect(PastedContent.unwrap("talk about pasted_content tags") == "talk about pasted_content tags")
+
+        let line = #"{"type":"user","uuid":"u1","sessionId":"s","origin":{"kind":"human"},"message":{"role":"user","content":[{"type":"text","text":"look:\n\n<pasted_content id=\"40df\">\nline 1\nline 2\n</pasted_content id=\"40df\">\n"}]}}"#
+        let file = FileManager.default.temporaryDirectory.appending(path: "pasted-\(UUID().uuidString).jsonl")
+        try Data((line + "\n").utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        guard case .userPrompt(_, let text)? = try TranscriptFileReader(fileURL: file).readEntries().items.first else {
+            Issue.record("not a prompt"); return
+        }
+        #expect(text == "look:\n\nline 1\nline 2")
+    }
+
     @Test func failingDesktopTurnToolsStayInTheirGroup() throws {
         let lines = [
             #"{"type":"user","uuid":"u1","message":{"role":"user","content":"commit it"},"promptSource":"typed","origin":{"kind":"human"}}"#,

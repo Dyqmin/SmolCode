@@ -291,11 +291,11 @@ struct EntryDecoder {
         }
         if type == "user", let msg = raw.message {
             isToolResult = heads.contains { $0.type == "tool_result" }
-            if let s = msg.text { promptText = SystemReminders.strip(s) }
+            if let s = msg.text { promptText = PromptText.clean(s) }
             else if let blocks = msg.blocks {
                 isToolResult = blocks.contains { $0.type == "tool_result" }
                 let texts = blocks.compactMap(\.text)
-                if !isToolResult, !texts.isEmpty { promptText = SystemReminders.strip(texts.joined(separator: "\n")) }
+                if !isToolResult, !texts.isEmpty { promptText = PromptText.clean(texts.joined(separator: "\n")) }
             }
         }
         return EntryMetadata(
@@ -308,6 +308,26 @@ struct EntryDecoder {
             usage: raw.message?.usage, title: title, promptText: promptText, isToolResult: isToolResult,
             promptSource: raw.promptSource, lastPrompt: raw.lastPrompt, relocatedCwd: raw.relocatedCwd,
             blocks: heads, originKind: raw.originKind)
+    }
+}
+
+/// The user's text of a prompt line: system reminders dropped, pasted-content tags unwrapped. Nil when nothing
+/// is left.
+enum PromptText {
+    static func clean(_ text: String) -> String? {
+        SystemReminders.strip(PastedContent.unwrap(text))
+    }
+}
+
+/// `<pasted_content id="…">…</pasted_content id="…">` tags the desktop app wraps around text the user pasted
+/// (cli-facts.md). The desktop app shows the text without them; so do we. Only the tags go, the text stays.
+enum PastedContent {
+    nonisolated(unsafe) static let open = /<pasted_content(?: id="[^"]*")?>\n?/
+    nonisolated(unsafe) static let close = /\n?<\/pasted_content(?: id="[^"]*")?>/
+
+    static func unwrap(_ text: String) -> String {
+        guard text.contains("pasted_content") else { return text }
+        return text.replacing(open, with: "").replacing(close, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

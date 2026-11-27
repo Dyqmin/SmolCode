@@ -147,6 +147,13 @@ public final class SessionIndexStore: Sendable {
                 t.primaryKey(["sessionId", "workspaceId"])
             }
         }
+        m.registerMigration("v10-pasted-content") { db in
+            // Prompts were stored with the desktop app's `<pasted_content>` tags. Re-read every Session once (user
+            // data is kept, as in v6).
+            try db.execute(sql: "DELETE FROM prompt")
+            try db.execute(sql: "DELETE FROM unsupported_entry")
+            try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL")
+        }
         return m
     }
 }

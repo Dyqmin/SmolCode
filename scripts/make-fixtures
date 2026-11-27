@@ -624,6 +624,12 @@ def showcase(root):
                 {'type': 'text', 'text': 'Great, commit it on a separate branch.'}]},
                   promptSource='typed', origin={'kind': 'human'}, permissionMode='default')
             t.assistant([{'type': 'text', 'text': 'Committed on `feature/checkout-e2e`. Nothing is pushed yet.'}], cache_read=25000)
+            # The desktop app wraps pasted text in `<pasted_content id="…">` tags (cli-facts): only the text shows.
+            t.env('user', message={'role': 'user', 'content': [
+                {'type': 'text', 'text': 'Why does the test log show this?\n\n<pasted_content id="3f2a">\n'
+                 'FAIL checkout.e2e.ts > pays with Apple Pay\n  Timeout after 5000ms\n</pasted_content id="3f2a">\n'}]},
+                  promptSource='typed', origin={'kind': 'human'}, permissionMode='default')
+            t.assistant([{'type': 'text', 'text': 'That run predates the fix; the current log passes.'}], cache_read=25500)
         t.system('turn_duration', durationMs=48000, messageCount=12)
         t.meta('ai-title', aiTitle=title)
         t.write(os.path.join(root, encode(cwd), sid + '.jsonl'))
