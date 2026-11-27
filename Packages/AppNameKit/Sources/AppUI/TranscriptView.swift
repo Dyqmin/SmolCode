@@ -1,6 +1,7 @@
 import AppKit
 import Layouts
 import ReadModel
+import Runners
 import SwiftUI
 
 /// The transcript component: `NSTableView` with cell reuse, rows rendered by SwiftUI inside reused hosting
@@ -10,12 +11,14 @@ struct TranscriptView: View {
 
     var body: some View {
         if let transcript = model.transcript {
-            // Reading `generation` here (not in updateNSView, which Observation doesn't track) re-runs
-            // updateNSView whenever the outline changes.
-            TranscriptTable(transcript: transcript, generation: transcript.generation, theme: .default,
-                            reduceMotion: model.motion.reduceMotion) { offset in
+            let runtime = model.runtime(for: transcript.sessionID)
+            // Reading `generation` and the tail here (not in updateNSView, which Observation doesn't track)
+            // re-runs updateNSView whenever either changes.
+            TranscriptTable(transcript: transcript, generation: transcript.generation, tail: tail(runtime),
+                            runtime: runtime, theme: .default, reduceMotion: model.motion.reduceMotion) { offset in
                 model.markSeen(transcript.sessionID, upTo: offset)
             }
+            .onChange(of: transcript.generation) { runtime?.reconcile(with: transcript.rows) }
                 .id(transcript.sessionID)
         } else {
             ContentUnavailableView("Select a Session", systemImage: "sidebar.left")
@@ -23,9 +26,22 @@ struct TranscriptView: View {
     }
 }
 
+extension TranscriptView {
+    func tail(_ runtime: SessionRuntime?) -> [TailRow] {
+        guard let runtime else { return [] }
+        var rows: [TailRow] = []
+        if let p = runtime.pendingPrompt { rows.append(.prompt(p)) }
+        rows += runtime.inFlight.map(TailRow.message)
+        rows += runtime.pendingRequests.map(TailRow.request)
+        return rows
+    }
+}
+
 struct TranscriptTable: NSViewRepresentable {
     let transcript: TranscriptModel
     let generation: Int
+    let tail: [TailRow]
+    let runtime: SessionRuntime?
     let theme: Theme
     let reduceMotion: Bool
     /// Called when the end of the transcript is visible in the key window.
@@ -69,7 +85,13 @@ struct TranscriptTable: NSViewRepresentable {
         c.theme = theme
         c.reduceMotion = reduceMotion
         c.onSeenEnd = onSeenEnd
-        if c.generation != generation { c.reload(scrollToEnd: c.isAtEnd) }
+        c.runtime = runtime
+        if c.generation != generation {
+            c.tail = tail
+            c.reload(scrollToEnd: c.isAtEnd)
+        } else if c.tail != tail {
+            c.updateTail(tail)
+        }
     }
 
     @MainActor
@@ -79,6 +101,8 @@ struct TranscriptTable: NSViewRepresentable {
         var generation = -1
         var theme = Theme.default
         var reduceMotion = false
+        var tail: [TailRow] = []
+        weak var runtime: SessionRuntime?
         /// Measured heights at `measuredWidth`, keyed by row id and its expansion state.
         private var heights: [String: CGFloat] = [:]
         private var measuredWidth: CGFloat = 0
@@ -111,6 +135,11 @@ struct TranscriptTable: NSViewRepresentable {
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
             let width = columnWidth
             if abs(width - measuredWidth) > 0.5 { heights.removeAll(); measuredWidth = width }
+            if row >= transcript.rows.count {
+                let t = tail[row - transcript.rows.count]
+                sizer.rootView = tailView(t)
+                return max(ceil(sizer.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height), 1)
+            }
             let r = transcript.rows[row]
             if let h = heights[key(r)] { return h }
             // Undecoded rows get an estimate; the real height is measured when the row is shown.
@@ -138,13 +167,55 @@ struct TranscriptTable: NSViewRepresentable {
             generation = transcript.generation
             heights.removeAll()
             table.reloadData()
-            if scrollToEnd || old == -1, transcript.rows.count > 0 {
-                table.scrollRowToVisible(transcript.rows.count - 1)
+            if scrollToEnd || old == -1, table.numberOfRows > 0 {
+                table.scrollRowToVisible(table.numberOfRows - 1)
                 DispatchQueue.main.async { [weak self] in self?.scrolled() }
             }
         }
 
-        func numberOfRows(in tableView: NSTableView) -> Int { transcript.rows.count }
+        func numberOfRows(in tableView: NSTableView) -> Int { transcript.rows.count + tail.count }
+
+        private func tailView(_ row: TailRow) -> AnyView {
+            switch row {
+            case .prompt(let text):
+                AnyView(TranscriptRowView(row: .prompt(uuid: nil, offset: 0), content: .prompt(text: text, timestamp: nil),
+                                          expanded: false, openSteps: [], toggle: {}, toggleStep: { _ in }))
+            case .message(let m):
+                AnyView(InFlightRowView(message: m))
+            case .request(let r):
+                AnyView(ApprovalCardView(request: r, reason: reason(for: r)) { [weak self] decision in
+                    guard let rt = self?.runtime else { return }
+                    Task { await rt.respond(r, decision) }
+                })
+            }
+        }
+
+        /// The agent's reason: the text streamed just before the request, else Bash's description.
+        private func reason(for r: ToolPermissionRequest) -> String? {
+            runtime?.inFlight.last(where: { !$0.text.isEmpty })?.text ?? r.description
+        }
+
+        /// Streaming updates touch only the tail rows; persisted rows keep their cells and heights.
+        func updateTail(_ new: [TailRow]) {
+            guard let table else { tail = new; return }
+            let pinned = isAtEnd
+            let base = transcript.rows.count
+            let oldCount = tail.count
+            tail = new
+            if oldCount != new.count {
+                table.noteNumberOfRowsChanged()
+            }
+            let range = IndexSet(integersIn: base..<(base + new.count))
+            table.reloadData(forRowIndexes: range, columnIndexes: [0])
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0
+                table.noteHeightOfRows(withIndexesChanged: range)
+            }
+            // Anchored scroll: stay at the end if the user was there; otherwise don't move what they're reading.
+            if pinned, table.numberOfRows > 0 { table.scrollRowToVisible(table.numberOfRows - 1) }
+        }
+
+
 
         var onSeenEnd: ((ByteOffset) -> Void)?
 
@@ -163,12 +234,17 @@ struct TranscriptTable: NSViewRepresentable {
                 ctx.duration = 0
                 table.noteHeightOfRows(withIndexesChanged: rows)
             }
-            if pinnedToEnd, transcript.rows.count > 0 { table.scrollRowToVisible(transcript.rows.count - 1) }
+            if pinnedToEnd, table.numberOfRows > 0 { table.scrollRowToVisible(table.numberOfRows - 1) }
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             let id = NSUserInterfaceItemIdentifier("TranscriptCell")
             let cell = (tableView.makeView(withIdentifier: id, owner: nil) as? HostingCell) ?? HostingCell(identifier: id)
+            if row >= transcript.rows.count {
+                let t = tail[row - transcript.rows.count]
+                cell.set(tailView(t).id(t.id))
+                return cell
+            }
             let r = transcript.rows[row]
             cell.set(rowView(r))
             if heights[key(r)] == nil {

@@ -70,6 +70,12 @@ Verified 2026-11-27 against 2.1.332 with Haiku runs (`--no-session-persistence`)
   Reply on stdin:
   `{"type":"control_response","response":{"subtype":"success","request_id":"…","response":{"behavior":"allow","updatedInput":{…}}}}`
   or `{"behavior":"deny","message":"…"}`. The deny message becomes the tool result (`is_error: true`).
+- **"Allow for this session" works by echoing the suggestion** ✅ (2026-11-27, 2.1.332, Haiku probe with
+  `--no-session-persistence`): replying `{"behavior":"allow","updatedInput":…,"updatedPermissions":[…]}` with
+  the request's own `permission_suggestions` (`{"type":"setMode","mode":"acceptEdits","destination":"session"}`)
+  emits `system/status` with `permissionMode: "acceptEdits"`, and the next Write in the same process isn't
+  asked. Suggestions with other destinations (`localSettings`, `userSettings`) would make the **CLI** write
+  a settings file; that path wasn't probed.
 - The request carries **no "reason" field**. The agent's reason is the assistant text before the `tool_use`
   (and `input.description` for Bash).
 - **AskUserQuestion** arrives as `can_use_tool` with `requires_user_interaction: true` and

@@ -1,0 +1,201 @@
+import AppCore
+import Foundation
+import Processes
+import ReadModel
+import Runners
+
+/// Finds the `claude` executable. A GUI app doesn't get the login shell's PATH, so known install locations
+/// are checked as well. Resolving never spawns anything.
+enum ClaudeExecutable {
+    static func locate(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        var dirs = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
+        dirs += ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin"]
+        for dir in dirs {
+            let path = (dir as NSString).appendingPathComponent("claude")
+            if FileManager.default.isExecutableFile(atPath: path) { return URL(fileURLWithPath: path) }
+        }
+        return nil
+    }
+}
+
+/// Process services shared by every Runner: the supervisor (process groups, Marker, Ledger) and the pool
+/// (idle timeout, concurrency limit). Created lazily, so launching and browsing spawn nothing.
+@MainActor
+final class RunnerServices {
+    let supervisor: ProcessSupervisor
+    let pool: RunnerPool
+    let locks: FileSessionLock
+    let executable: URL?
+
+    init(support: URL) {
+        supervisor = ProcessSupervisor(ledger: FileProcessLedger(directory: support))
+        pool = RunnerPool()
+        locks = FileSessionLock(locksDirectory: support.appending(path: "locks"))
+        executable = ClaudeExecutable.locate()
+    }
+
+    /// Kills leftovers from a crash (start time checked), then audits for leaks. Run once at launch.
+    func reapAndAudit() async -> String {
+        do {
+            let reaped = try await supervisor.reapOnLaunch()
+            let leaks = try await supervisor.audit()
+            return "reaped \(reaped.killed.count), skipped \(reaped.skipped.count), leaks \(leaks.count)"
+        } catch {
+            return "reap/audit failed: \(error)"
+        }
+    }
+}
+
+/// A row that exists only while a reply streams in (headless). It's replaced by the JSONL row with the same
+/// `message.id` as soon as that lands, so nothing renders twice (ADR 0005, read-model.md).
+struct InFlightMessage: Identifiable, Equatable, Sendable {
+    var id: String              // api message id
+    var text = ""
+    var thinking = ""
+    var tools: [String] = []    // tool names, in order
+    var finished = false
+}
+
+/// The headless Runner of one Session as the UI sees it: state, in-flight rows, pending approvals.
+@MainActor @Observable
+final class SessionRuntime {
+    let sessionID: SessionID
+    let cwd: URL
+    let runner: HeadlessRunner
+    private(set) var state: RunnerState = .idle
+    private(set) var inFlight: [InFlightMessage] = []
+    /// A prompt sent but not yet in the JSONL.
+    private(set) var pendingPrompt: String?
+    private(set) var pendingRequests: [ToolPermissionRequest] = []
+    private(set) var initInfo: SystemInit?
+    private(set) var lastResult: TurnResult?
+    private(set) var failure: String?
+    /// Set when a turn ended and the user hasn't looked yet (Attention: done, not reviewed).
+    var unreviewed = false
+
+    @ObservationIgnored private var tasks: [Task<Void, Never>] = []
+    @ObservationIgnored private var promptRowsAtSend = 0
+
+    var capabilities: StrategyCapabilities { runner.capabilities }
+    var isTurnActive: Bool { state == .running || state == .awaitingApproval }
+
+    init(sessionID: SessionID, cwd: URL, runner: HeadlessRunner) {
+        self.sessionID = sessionID
+        self.cwd = cwd
+        self.runner = runner
+        let states = runner.state
+        let events = runner.events
+        tasks.append(Task { [weak self] in
+            for await s in states { self?.apply(state: s) }
+        })
+        tasks.append(Task { [weak self] in
+            for await e in events { self?.apply(event: e) }
+        })
+    }
+
+    func stopObserving() { tasks.forEach { $0.cancel() } }
+
+    // MARK: Intents
+
+    func send(_ prompt: String, promptRows: Int) async {
+        pendingPrompt = prompt
+        promptRowsAtSend = promptRows
+        failure = nil
+        do { try await runner.send(prompt) } catch {
+            failure = "Couldn't send: \(error)"
+            pendingPrompt = nil
+        }
+    }
+
+    func interrupt() async {
+        do { try await runner.interrupt() } catch { failure = "Couldn't interrupt: \(error)" }
+    }
+
+    func respond(_ request: ToolPermissionRequest, _ decision: PermissionDecision) async {
+        do {
+            try await runner.respond(to: request.requestID, with: decision)
+            pendingRequests.removeAll { $0.requestID == request.requestID }
+        } catch {
+            failure = "Couldn't answer: \(error)"
+        }
+    }
+
+    // MARK: Reconciling with the JSONL
+
+    /// Drops in-flight rows whose message is now in the transcript, and the pending prompt once a new prompt
+    /// row appeared. Called whenever the transcript outline changes.
+    func reconcile(with rows: [TranscriptRow]) {
+        var persistedMessages = Set<String>()
+        var promptCount = 0
+        for row in rows {
+            switch row {
+            case .assistantMessage(let id, _): persistedMessages.insert(id)
+            case .prompt: promptCount += 1
+            default: break
+            }
+        }
+        let before = inFlight.count
+        inFlight.removeAll { persistedMessages.contains($0.id) || ($0.finished && $0.text.isEmpty && $0.thinking.isEmpty) }
+        if inFlight.count != before || pendingPrompt != nil, promptCount > promptRowsAtSend { pendingPrompt = nil }
+    }
+
+    // MARK: Events
+
+    private func apply(state s: RunnerState) {
+        let wasActive = isTurnActive
+        state = s
+        if wasActive, !isTurnActive { unreviewed = true }
+        if case .exited = s {
+            if let f = runner.failure { failure = Self.describe(f) }
+            pendingRequests = []
+        }
+    }
+
+    private func apply(event e: HeadlessEvent) {
+        switch e {
+        case .initialized(let info):
+            initInfo = info
+        case .streamEvent(let ev):
+            guard ev.parentToolUseID == nil, let id = ev.apiMessageID else { return }  // subagent streams stay hidden
+            var msg = inFlight.first { $0.id == id } ?? InFlightMessage(id: id)
+            switch ev.kind {
+            case .textDelta(_, let t): msg.text += t
+            case .thinkingDelta(_, let t): msg.thinking += t
+            case .contentBlockStart(_, "tool_use"): break
+            case .messageStop: msg.finished = true
+            default: break
+            }
+            upsert(msg)
+        case .assistant(let m):
+            guard m.parentToolUseID == nil, let id = m.messageID else { return }
+            var msg = inFlight.first { $0.id == id } ?? InFlightMessage(id: id)
+            for block in m.contentBlocks where block["type"]?.stringValue == "tool_use" {
+                if let name = block["name"]?.stringValue, !msg.tools.contains(name) { msg.tools.append(name) }
+            }
+            upsert(msg)
+        case .controlRequest(let req):
+            if case .canUseTool(let tool) = req.body, !pendingRequests.contains(where: { $0.requestID == tool.requestID }) {
+                pendingRequests.append(tool)
+            }
+        case .result(let r):
+            lastResult = r
+            for i in inFlight.indices { inFlight[i].finished = true }
+        default:
+            break
+        }
+    }
+
+    private func upsert(_ msg: InFlightMessage) {
+        if let i = inFlight.firstIndex(where: { $0.id == msg.id }) { inFlight[i] = msg } else { inFlight.append(msg) }
+    }
+
+    static func describe(_ f: HeadlessFailure) -> String {
+        switch f {
+        case .permissionPromptToolRejected:
+            "This claude version rejected --permission-prompt-tool, so approvals can't be shown here. Use the terminal for this Session."
+        default:
+            "claude stopped: \(f)"
+        }
+    }
+}

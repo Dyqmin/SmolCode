@@ -150,3 +150,25 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
    10 s window is a guess; step 15 turns this into the four Attention states.
 3. **Bug found and fixed while verifying:** file events that arrived during a refresh were dropped; they now
    queue one more refresh (test added).
+
+## Steps 11–13: in-flight rows, composer, approvals
+
+1. **Verified with a real run:** a new Session sent a prompt through the app's own code path (the opt-in
+   `HeadlessEndToEndTests`, Haiku, 4 s). The reply landed in the JSONL, the in-flight row was replaced, and no
+   process was left. The test Session was purged.
+2. **Verified with a probe:** "Allow for this session" = `updatedPermissions` with the CLI's suggestion
+   (`setMode acceptEdits`, destination `session`); the next Write wasn't asked. Recorded in cli-facts.
+3. **In-flight rows are matched by `message.id`, not `uuid`.** Stream deltas carry `api_message_id` (=
+   `message.id`) but no per-line uuid until each block finishes; matching the message is what avoids double
+   rendering. Prompts are matched by "a new prompt row appeared".
+4. **"Always Allow" makes the CLI write a settings file** (the suggestion's destination, usually
+   `localSettings` = the repo's `.claude/settings.local.json`). The app never writes it itself, but it's the
+   CLI doing it at the user's click. Not probed; please confirm you want that button.
+5. **Approval cards don't show "which files it touches" beyond the tool input's path**; there's no diff yet
+   (M2 diff view).
+6. **On quit, running `claude` processes aren't stopped explicitly** (a SwiftUI app has no async
+   terminate hook). They exit when their stdin closes with the app, and the reaper catches anything left on
+   the next launch. Worth an AppDelegate later.
+7. **Footprint with the 34 MB transcript open is now 60 MB** (was 40; cap 80): the launch-time audit reads
+   every process's arguments. Step 22 measures it properly.
+8. Streaming text renders as plain text and becomes Markdown when the JSONL row replaces it.

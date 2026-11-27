@@ -1,0 +1,211 @@
+import AppCore
+import Runners
+import SwiftUI
+
+/// Rows after the persisted transcript while a headless turn runs: the prompt just sent, replies still
+/// streaming, and requests that need the user. All are ephemeral (read-model.md, ADR 0005).
+enum TailRow: Equatable, Identifiable {
+    case prompt(String)
+    case message(InFlightMessage)
+    case request(ToolPermissionRequest)
+
+    var id: String {
+        switch self {
+        case .prompt: "tail-prompt"
+        case .message(let m): "tail-msg-\(m.id)"
+        case .request(let r): "tail-req-\(r.requestID)"
+        }
+    }
+}
+
+struct InFlightRowView: View {
+    let message: InFlightMessage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !message.thinking.isEmpty && message.text.isEmpty {
+                Label("Thinking…", systemImage: "brain").font(.callout).foregroundStyle(.secondary)
+            }
+            if !message.text.isEmpty {
+                // Plain text while streaming; Markdown arrives with the JSONL row that replaces this one.
+                Text(message.text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
+            if !message.tools.isEmpty {
+                Label(message.tools.joined(separator: ", "), systemImage: "wrench.and.screwdriver")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Reply in progress")
+    }
+}
+
+/// An inline card for a request that needs the user: a tool approval, a question, or a plan. Never a modal
+/// (principles.md, "Reading and resuming"). Shows what will run, which files it touches, and the reason.
+struct ApprovalCardView: View {
+    let request: ToolPermissionRequest
+    /// The agent's stated reason: the assistant text just before the request.
+    let reason: String?
+    let respond: (PermissionDecision) -> Void
+    @State private var answers: [String: String] = [:]
+    @State private var other: [String: String] = [:]
+    @State private var denyNote = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: request.isQuestion ? "questionmark.bubble" : request.isPlanApproval ? "list.bullet.clipboard" : "hand.raised")
+                .font(.headline)
+            if request.isQuestion { questions } else if request.isPlanApproval { plan } else { toolDetails }
+            if let reason, !reason.isEmpty, !request.isQuestion {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Reason").font(.caption).foregroundStyle(.secondary)
+                    Text(reason).lineLimit(4).font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            buttons
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.orange.opacity(0.5)))
+        .padding(.horizontal, 16).padding(.vertical, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Needs you: \(title)")
+    }
+
+    private var title: String {
+        if request.isQuestion { return "Claude has a question" }
+        if request.isPlanApproval { return "Approve the plan?" }
+        return "Allow \(request.displayName ?? request.toolName)?"
+    }
+
+    // MARK: Tool approval
+
+    @ViewBuilder private var toolDetails: some View {
+        let input = request.input
+        if let command = input["command"]?.stringValue {
+            code(command)
+            if let d = request.description ?? input["description"]?.stringValue { Text(d).font(.callout).foregroundStyle(.secondary) }
+        } else if let path = input["file_path"]?.stringValue ?? input["notebook_path"]?.stringValue {
+            Label(path, systemImage: "doc").font(.system(.callout, design: .monospaced)).lineLimit(2).truncationMode(.middle)
+            if let old = input["old_string"]?.stringValue, let new = input["new_string"]?.stringValue {
+                code("− " + old.prefix(400).replacingOccurrences(of: "\n", with: "\n− ")
+                     + "\n+ " + new.prefix(400).replacingOccurrences(of: "\n", with: "\n+ "))
+            } else if let content = input["content"]?.stringValue {
+                code(String(content.prefix(600)))
+            }
+        } else {
+            code(compactJSON(input))
+        }
+    }
+
+    // MARK: AskUserQuestion
+
+    @ViewBuilder private var questions: some View {
+        let qs = request.input["questions"]?.arrayValue ?? []
+        ForEach(qs.indices, id: \.self) { i in
+            let q = qs[i]
+            let question = q["question"]?.stringValue ?? ""
+            let multi = q["multiSelect"]?.boolValue ?? false
+            VStack(alignment: .leading, spacing: 4) {
+                Text(question).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                ForEach((q["options"]?.arrayValue ?? []).indices, id: \.self) { j in
+                    let option = (q["options"]?.arrayValue ?? [])[j]
+                    let label = option["label"]?.stringValue ?? ""
+                    Toggle(isOn: Binding(get: { selected(question).contains(label) },
+                                         set: { toggle(question, label, on: $0, multi: multi) })) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(label)
+                            if let d = option["description"]?.stringValue { Text(d).font(.caption).foregroundStyle(.secondary) }
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+                }
+                TextField("Other answer", text: Binding(get: { other[question] ?? "" }, set: { other[question] = $0 }))
+                    .textFieldStyle(.roundedBorder)
+            }
+        }
+    }
+
+    private func selected(_ q: String) -> [String] {
+        (answers[q] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    private func toggle(_ q: String, _ label: String, on: Bool, multi: Bool) {
+        var current = multi ? selected(q) : []
+        if on { current.append(label) } else { current.removeAll { $0 == label } }
+        answers[q] = current.joined(separator: ", ")
+    }
+
+    private var collectedAnswers: [String: String] {
+        var result = answers.filter { !$0.value.isEmpty }
+        for (q, text) in other where !text.trimmingCharacters(in: .whitespaces).isEmpty {
+            result[q] = [result[q], text].compactMap { $0 }.joined(separator: ", ")
+        }
+        return result
+    }
+
+    // MARK: ExitPlanMode
+
+    @ViewBuilder private var plan: some View {
+        if let text = request.input["plan"]?.stringValue {
+            ScrollView { MarkdownView(blocks: MarkdownBlocks.parse(text)).frame(maxWidth: .infinity, alignment: .leading) }
+                .frame(maxHeight: 260)
+        }
+        TextField("What should change? (sent if you keep planning)", text: $denyNote).textFieldStyle(.roundedBorder)
+    }
+
+    // MARK: Buttons
+
+    @ViewBuilder private var buttons: some View {
+        HStack {
+            if request.isQuestion {
+                Button("Answer") { respond(.answer(request, answers: collectedAnswers)) }
+                    .keyboardShortcut(.defaultAction).disabled(collectedAnswers.isEmpty)
+                Button("Skip") { respond(.allow(request)) }
+            } else if request.isPlanApproval {
+                Button("Approve Plan") { respond(.allow(request)) }.keyboardShortcut(.defaultAction)
+                Button("Keep Planning") {
+                    respond(.deny(message: denyNote.isEmpty ? "The user wants to keep planning." : denyNote))
+                }
+            } else {
+                Button("Allow Once") { respond(.allow(request)) }.keyboardShortcut(.defaultAction)
+                if request.permissionSuggestions.contains(where: { $0["destination"]?.stringValue == "session" }) {
+                    Button("Allow for This Session") { respond(.allow(request, rememberingFor: "session")) }
+                        .help(suggestionHelp("session"))
+                }
+                if let always = ["localSettings", "projectSettings", "userSettings"].first(where: { d in
+                    request.permissionSuggestions.contains { $0["destination"]?.stringValue == d } }) {
+                    Button("Always Allow") { respond(.allow(request, rememberingFor: always)) }
+                        .help(suggestionHelp(always) + " Claude Code saves this rule in its settings.")
+                }
+                Spacer()
+                Button("Deny", role: .destructive) { respond(.deny(message: "The user denied this.")) }
+            }
+        }
+    }
+
+    private func suggestionHelp(_ destination: String) -> String {
+        request.permissionSuggestions.filter { $0["destination"]?.stringValue == destination }
+            .map { s in [s["type"]?.stringValue, s["mode"]?.stringValue].compactMap { $0 }.joined(separator: " ") }
+            .joined(separator: "; ")
+    }
+
+    private func code(_ s: String) -> some View {
+        Text(s)
+            .font(.system(.callout, design: .monospaced))
+            .lineLimit(12)
+            .textSelection(.enabled)
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func compactJSON(_ v: JSONValue) -> String {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
+        return (try? String(decoding: enc.encode(v), as: UTF8.self)).map { String($0.prefix(800)) } ?? ""
+    }
+}

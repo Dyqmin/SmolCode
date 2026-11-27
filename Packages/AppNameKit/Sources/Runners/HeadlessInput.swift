@@ -5,12 +5,22 @@ import Foundation
 public enum PermissionDecision: Sendable, Equatable {
     /// Run the tool with this input (usually the request's input, unchanged).
     case allow(updatedInput: JSONValue)
+    /// Run it and apply permission updates, normally the request's own `permission_suggestions` (for example
+    /// `setMode acceptEdits` with destination `session` = "allow for this session"). Verified 2.1.332
+    /// (cli-facts, "Headless control channel").
+    case allowAndUpdate(updatedInput: JSONValue, permissions: [JSONValue])
     /// Don't run it; the message becomes the tool result (`is_error: true`).
     case deny(message: String)
 
     /// Allow with the request's input unchanged.
     public static func allow(_ request: ToolPermissionRequest) -> PermissionDecision {
         .allow(updatedInput: request.input)
+    }
+
+    /// Allow and apply the CLI's suggested permission updates whose destination is `destination`.
+    public static func allow(_ request: ToolPermissionRequest, rememberingFor destination: String) -> PermissionDecision {
+        let updates = request.permissionSuggestions.filter { $0["destination"]?.stringValue == destination }
+        return .allowAndUpdate(updatedInput: request.input, permissions: updates)
     }
 
     /// AskUserQuestion: allow with `updatedInput.answers = {"<question>": "<answer>"}`. Allowing without
@@ -40,6 +50,8 @@ public enum HeadlessInput: Sendable, Equatable {
         case .permissionResponse(let id, let decision):
             let body: JSONValue = switch decision {
             case .allow(let input): ["behavior": "allow", "updatedInput": input]
+            case .allowAndUpdate(let input, let updates):
+                ["behavior": "allow", "updatedInput": input, "updatedPermissions": .array(updates)]
             case .deny(let message): ["behavior": "deny", "message": .string(message)]
             }
             return ["type": "control_response",

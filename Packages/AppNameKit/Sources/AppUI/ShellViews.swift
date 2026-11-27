@@ -47,6 +47,25 @@ struct SessionListView: View {
             }
         }
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    let repos = model.currentWorkspaceID.flatMap { try? model.store.repos(of: $0) } ?? []
+                    ForEach(repos, id: \.self) { repo in
+                        Button(URL(fileURLWithPath: repo).lastPathComponent) { model.newSession(in: URL(fileURLWithPath: repo)) }
+                    }
+                    if !repos.isEmpty { Divider() }
+                    Button("Choose Folder…") {
+                        let panel = NSOpenPanel()
+                        panel.canChooseDirectories = true
+                        panel.canChooseFiles = false
+                        if panel.runModal() == .OK, let url = panel.url { model.newSession(in: url) }
+                    }
+                } label: {
+                    Label("New Session", systemImage: "square.and.pencil")
+                }
+                .keyboardShortcut("n", modifiers: .command)
+                .help("New Session (⌘N)")
+            }
             ToolbarItem(placement: .navigation) {
                 Button {
                     showingSwitcher = true

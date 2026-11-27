@@ -3,7 +3,9 @@ import Darwin
 import Foundation
 import GRDB
 import Layouts
+import Processes
 import ReadModel
+import Runners
 import SessionIndex
 
 /// Where the app's own data lives. Nothing here is under `~/.claude`.
@@ -47,6 +49,21 @@ public final class AppModel {
     public private(set) var indexing = false
     public private(set) var lastIndexError: String?
 
+    /// Headless Runners by Session (only Sessions with a process, or one about to start).
+    private(set) var runtimes: [SessionID: SessionRuntime] = [:]
+    /// New Sessions chosen in the UI that have no JSONL yet: their cwd.
+    private(set) var newSessions: [SessionID: URL] = [:]
+    private(set) var processStatus: String?
+    /// Process services, created on first use: launching and browsing spawn nothing (principle 1).
+    @ObservationIgnored private var _services: RunnerServices?
+    var services: RunnerServices {
+        if let s = _services { return s }
+        let s = RunnerServices(support: paths.support)
+        _services = s
+        Task { await s.pool.runSweeps() }
+        return s
+    }
+
     /// When each Workspace was last switched to (Picker ranking).
     @ObservationIgnored private(set) var workspaceRecency: [String: Date] = [:]
     @ObservationIgnored private var watcher: ProjectsWatcher?
@@ -85,6 +102,8 @@ public final class AppModel {
         }
         watcher?.start()
         Task { await indexInBackground() }
+        // Orphans from a crash are killed (start time checked) and leaks audited. Reaping spawns nothing.
+        Task { processStatus = await services.reapAndAudit() }
         // Debugging and memory tests: `-openSession <id>` opens a Session at launch.
         if let id = defaults.string(forKey: "openSession") { select(SessionID(id)) }
     }
@@ -166,7 +185,14 @@ public final class AppModel {
         transcript = nil
         catchUp = nil
         observeSelection()
-        guard let id, let record = try? store.session(id) else { return }
+        guard let id else { return }
+        guard let record = try? store.session(id) else {
+            if let cwd = newSessions[id] {  // a new Session: its JSONL appears with the first prompt
+                let t = TranscriptModel(sessionID: id, fileURL: Self.transcriptURL(projects: paths.claudeProjects, cwd: cwd, id: id))
+                transcript = t
+            }
+            return
+        }
         let url = URL(fileURLWithPath: record.path)
         let t = TranscriptModel(sessionID: id, fileURL: url)
         transcript = t
@@ -180,6 +206,66 @@ public final class AppModel {
             catchUp = card
         }
         Task { _ = try? await indexer.consume(id) }
+    }
+
+    // MARK: Running (headless, ADR 0027)
+
+    /// The JSONL path the CLI will use: `<projects>/<cwd with non-alphanumerics as "-">/<id>.jsonl` (cli-facts).
+    static func transcriptURL(projects: URL, cwd: URL, id: SessionID) -> URL {
+        let encoded = String(cwd.path.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+        return projects.appending(path: encoded).appending(path: "\(id.rawValue).jsonl")
+    }
+
+    /// Starts a new Session in `cwd`. Nothing runs until the first prompt is sent.
+    func newSession(in cwd: URL) {
+        let launch = SessionLaunch.newSession()
+        newSessions[launch.sessionID] = cwd
+        select(launch.sessionID)
+    }
+
+    func runtime(for id: SessionID?) -> SessionRuntime? { id.flatMap { runtimes[$0] } }
+
+    var selectedRuntime: SessionRuntime? { runtime(for: selectedSessionID) }
+
+    /// Sends a prompt from the composer: starts (or resumes) the headless process if needed.
+    func send(_ prompt: String) async {
+        guard let id = selectedSessionID else { return }
+        let promptRows = transcript?.rows.filter { if case .prompt = $0 { true } else { false } }.count ?? 0
+        do {
+            let rt = try await ensureRuntime(id)
+            await rt.send(prompt, promptRows: promptRows)
+        } catch {
+            processStatus = "Couldn't start claude: \(error)"
+        }
+    }
+
+    func interrupt() async {
+        await selectedRuntime?.interrupt()
+    }
+
+    private func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {
+        if let rt = runtimes[id], rt.runner.isProcessRunning { return rt }
+        guard let executable = services.executable else { throw LaunchError.claudeNotFound }
+        let cwd: URL
+        let launch: SessionLaunch
+        if let rt = runtimes[id], let next = rt.runner.nextLaunch {
+            cwd = rt.cwd
+            launch = next
+        } else if let fresh = newSessions[id] {
+            cwd = fresh
+            launch = .new(id)
+        } else {
+            guard let path = try store.session(id)?.cwd else { throw LaunchError.unknownCwd }
+            cwd = URL(fileURLWithPath: path)
+            launch = .resume(id)
+        }
+        let runner = runtimes[id]?.runner ?? HeadlessRunner(
+            launcher: SupervisedHeadlessLauncher(supervisor: services.supervisor, executable: executable),
+            lock: services.locks)
+        let rt = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: cwd, runner: runner)
+        runtimes[id] = rt
+        try await services.pool.start(runner, launch, cwd: cwd)
+        return rt
     }
 
     /// The user has seen the Session up to `offset` (the end, scrolled to the bottom while the window is key).
@@ -238,5 +324,15 @@ public final class AppModel {
                                symbol: ws.id == sidebar.workspaceId ? "checkmark" : "square.stack.3d.up",
                                keywords: repos.joined(separator: " "))
         } + [PickerEntry(id: "new", title: "New Workspace…", symbol: "plus")]
+    }
+}
+
+enum LaunchError: Error, CustomStringConvertible {
+    case claudeNotFound, unknownCwd
+    var description: String {
+        switch self {
+        case .claudeNotFound: "The claude command wasn't found (checked PATH, ~/.local/bin, /opt/homebrew/bin, /usr/local/bin)."
+        case .unknownCwd: "This Session's folder isn't known yet."
+        }
     }
 }

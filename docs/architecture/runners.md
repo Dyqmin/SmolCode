@@ -175,3 +175,25 @@ article says `claude -p` still draws from subscription limits; the evidence is i
   (`sdk-cli` for headless, `cli` for terminal).
 - One setting makes the terminal the default for all Sessions, in case Anthropic changes how `-p` is billed.
 - Step 0 compares comparable turns on the usage page before we build on headless.
+
+## In the UI (M1b steps 11–13)
+
+- `SessionRuntime` (AppUI) wraps one `HeadlessRunner`: it consumes `state` and `events`, builds in-flight
+  rows from `stream_event` deltas (keyed by `api_message_id`; subagent streams with a `parent_tool_use_id`
+  are hidden), and keeps pending `can_use_tool` requests.
+- **Nothing renders twice:** an in-flight row is dropped as soon as the transcript outline has an
+  `assistantMessage` row with the same `message.id` (the stream's `api_message_id` equals it, cli-facts). The
+  prompt just sent shows until a new prompt row appears.
+- Process services (`ProcessSupervisor`, `RunnerPool`, `FileSessionLock`) are created on first use. At
+  launch the app runs `reapOnLaunch()` then `audit()`; neither spawns anything. `claude` is located on PATH,
+  then in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin` (a GUI app doesn't get the
+  login shell's PATH).
+- A new Session gets its ID up front (`SessionLaunch.newSession()`); its JSONL path is predicted from the
+  cwd encoding, and nothing runs until the first prompt.
+- The composer is an `NSTextView`: Return sends, Shift/Option-Return adds a line, Esc interrupts (the
+  control message, never SIGINT). A Session whose live process belongs to someone else is view-only.
+- Approval, question and plan cards are inline rows after the transcript, never modals. A tool card shows
+  what will run (command, file, edit preview), the reason (the text streamed before the request, or Bash's
+  description), and Allow Once / Allow for This Session / Always Allow / Deny. "This session" and "always"
+  reply with the request's own `permission_suggestions` for that destination (`updatedPermissions`,
+  verified for `session`, cli-facts).
