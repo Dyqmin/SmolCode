@@ -111,9 +111,10 @@ def render_index(adrs):
 
 def markdown_files():
     files = []
-    top = os.path.join(ROOT, "CLAUDE.md")
-    if os.path.exists(top):
-        files.append(top)
+    for name in ("CLAUDE.md", "README.md"):
+        top = os.path.join(ROOT, name)
+        if os.path.exists(top):
+            files.append(top)
     for base, pattern in ((os.path.join(ROOT, "Packages"), "CLAUDE.md"), (os.path.join(ROOT, "docs"), None)):
         for dirpath, dirnames, filenames in os.walk(base):
             dirnames[:] = [d for d in dirnames if d not in (".build", ".swiftpm", ".git")]
