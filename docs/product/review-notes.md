@@ -5,6 +5,8 @@
 2. Spring: Droppy's springs overshoot slightly (damping 0.74); ours stay critically damped because ADR 0018
    rules out bouncing. Say if you want a slight overshoot; that would supersede ADR 0018.
 3. Unverified: terminal built-ins passed as the TUI's positional prompt (steps 19–20, item 2).
+4. ADR 0034 (proposed): tree-sitter in a new `Highlighting` module, seven grammars, vendored queries, and
+   older pins for Python/JavaScript/Swift grammars (newer releases don't build).
 
 Decided 2026-11-27: ADR 0030 accepted; the audit's SIP blind spot accepted (process-lifecycle.md);
 the cold first launch exempted ([ADR 0032](../decisions/0032-cold-first-launch-memory-exception.md));
@@ -282,3 +284,13 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 5. The Catch-up card shows one paragraph: the reply's first (its conclusion), or the last one when it ends
    with a question.
 6. Not reviewed visually: approval cards (need a live request), the terminal pane, the Workspace editor.
+
+## Milestone 2
+
+1. **Step 23:** the context window isn't in the JSONL. Until a headless turn reports it, a model without a
+   `[1m]` suffix is assumed to have 200k (the tooltip says "assumed").
+2. **Step 24:** the Cache ring needed the time of the last API response (reads refresh the TTL too), so the
+   index got a `lastResponseAt` column (migration `v3-last-response`, backfilled from the last cache write).
+3. **Step 25:** the diff view has no line numbers (an Edit records the snippet, not its position) and shows a
+   `Write` as the whole new content. Jumping from a diff back into the transcript isn't built yet.
+4. **Step 26:** see ADR 0034. A memory check of highlighting moves to step 33 with the other M2 memory tests.

@@ -1,4 +1,5 @@
 import Foundation
+import Highlighting
 import Markdown
 import SwiftUI
 
@@ -7,7 +8,7 @@ import SwiftUI
 enum MarkdownBlock: Equatable, Sendable {
     case paragraph(AttributedString)
     case heading(level: Int, AttributedString)
-    case code(language: String?, String)
+    case code(language: String?, String, highlighted: AttributedString? = nil)
     case listItem(depth: Int, marker: String, AttributedString)
     case quote(AttributedString)
     case rule
@@ -30,12 +31,16 @@ enum MarkdownBlocks {
             switch child {
             case let p as Paragraph: blocks.append(.paragraph(inline(p)))
             case let h as Heading: blocks.append(.heading(level: h.level, inline(h)))
-            case let c as CodeBlock: blocks.append(.code(language: c.language, c.code.hasSuffix("\n") ? String(c.code.dropLast()) : c.code))
+            case let c as CodeBlock:
+                let code = c.code.hasSuffix("\n") ? String(c.code.dropLast()) : c.code
+                let language = CodeLanguage(fenceTag: c.language)
+                blocks.append(.code(language: c.language, code,
+                                    highlighted: language.map { SyntaxHighlighting.attributed(code, language: $0) }))
             case let q as BlockQuote: blocks.append(.quote(q.children.compactMap { ($0 as? Paragraph).map(inline) }.reduce(AttributedString(), +)))
             case is ThematicBreak: blocks.append(.rule)
             case let list as UnorderedList: items(list.listItems, ordered: nil, depth: depth, into: &blocks)
             case let list as OrderedList: items(list.listItems, ordered: Int(list.startIndex), depth: depth, into: &blocks)
-            case let html as HTMLBlock: blocks.append(.code(language: "html", html.rawHTML))
+            case let html as HTMLBlock: blocks.append(.code(language: "html", html.rawHTML, highlighted: nil))
             case let t as Markdown.Table:
                 blocks.append(.table(header: t.head.cells.map(inline), rows: t.body.rows.map { $0.cells.map(inline) }))
             default: collect(child, depth: depth, into: &blocks)
@@ -132,12 +137,12 @@ struct MarkdownView: View {
             Text(s).font(level <= 2 ? .title3.weight(.semibold) : .headline)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
-        case .code(let language, let code):
+        case .code(let language, let code, let highlighted):
             VStack(alignment: .leading, spacing: 6) {
                 if let language, !language.isEmpty {
                     Text(language).font(.caption2.weight(.medium)).foregroundStyle(.tertiary)
                 }
-                Text(code)
+                Text(highlighted ?? AttributedString(code))
                     .font(.system(size: 12, design: .monospaced))
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)

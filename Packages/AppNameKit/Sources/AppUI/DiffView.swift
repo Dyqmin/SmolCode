@@ -1,3 +1,4 @@
+import Highlighting
 import Layouts
 import ReadModel
 import SwiftUI
@@ -88,15 +89,18 @@ struct FileChangeView: View {
                 Spacer()
                 DiffCounts(added: change.added, removed: change.removed)
             }
-            ForEach(change.edits) { EditView(edit: $0) }
+            ForEach(change.edits) { EditView(edit: $0, language: CodeLanguage(path: change.path)) }
         }
     }
 }
 
 struct EditView: View {
     let edit: FileEdit
+    let language: CodeLanguage?
     static let previewLines = 300
     @State private var showAll = false
+    /// Highlighted lines of the old and new snippets, computed once off the main thread.
+    @State private var colored: (old: [AttributedString], new: [AttributedString])?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -107,7 +111,7 @@ struct EditView: View {
             }
             let lines = showAll ? edit.lines : Array(edit.lines.prefix(Self.previewLines))
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(lines.indices, id: \.self) { DiffLineView(line: lines[$0]) }
+                ForEach(lines.indices, id: \.self) { DiffLineView(line: lines[$0], colored: coloredText(lines[$0])) }
             }
             .padding(.vertical, 6)
             .textSelection(.enabled)
@@ -119,6 +123,19 @@ struct EditView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .wash(radius: 10, tint: edit.failed ? .red : nil, opacity: 0.04)
         .opacity(edit.failed ? 0.75 : 1)
+        .task(id: edit.id) {
+            guard let language, colored == nil else { return }
+            let (old, new) = (edit.oldText, edit.newText)
+            colored = await Task.detached(priority: .utility) {
+                (SyntaxHighlighting.lines(old, language: language), SyntaxHighlighting.lines(new, language: language))
+            }.value
+        }
+    }
+
+    private func coloredText(_ line: DiffLine) -> AttributedString? {
+        guard let colored else { return nil }
+        let source = line.kind == .removed ? colored.old : colored.new
+        return source.indices.contains(line.index) ? source[line.index] : nil
     }
 
     private var note: String? {
@@ -131,11 +148,13 @@ struct EditView: View {
 
 struct DiffLineView: View {
     let line: DiffLine
+    var colored: AttributedString? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(marker).foregroundStyle(color).frame(width: 10)
-            Text(line.text.isEmpty ? " " : line.text).fixedSize(horizontal: false, vertical: true)
+            Text(line.text.isEmpty ? AttributedString(" ") : (colored ?? AttributedString(line.text)))
+                .fixedSize(horizontal: false, vertical: true)
         }
         .font(.system(size: 12, design: .monospaced))
         .padding(.horizontal, 12).padding(.vertical, 1)

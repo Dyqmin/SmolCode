@@ -70,6 +70,9 @@ System font only, Dynamic Type sizes, no custom sizes outside this list.
 - **Tool runs and Thinking:** one quiet `.callout` line with a symbol and a chevron; hover shows a wash
   (radius 6). Expanded steps sit in a wash card. Errors use the red wash and are always open.
 - **Code blocks and tables:** wash (radius 10), 12 pt monospaced, padding 12. Tables render as a grid.
+  Code and diffs are colored with tree-sitter ([ADR 0034](../decisions/0034-tree-sitter-highlighting-module.md))
+  using system colors only: keywords pink, strings red, numbers and constants orange, types teal,
+  functions blue, properties purple, comments secondary.
 - **Catch-up card:** glass, radius 18, floats at the top of the transcript. A close button (xmark in a
   wash circle) and Esc dismiss it.
 - **Composer:** glass, radius 18, floats at the bottom with 12 pt around it. Send is a filled accent

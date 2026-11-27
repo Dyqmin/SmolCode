@@ -1,0 +1,66 @@
+import AppKit
+import Highlighting
+import SwiftUI
+
+/// Colors for tree-sitter capture names, from system colors so they follow light/dark and the user's
+/// contrast settings (visual-design.md). The first matching prefix wins; unknown captures stay plain.
+enum SyntaxPalette {
+    static let table: [(prefix: String, color: NSColor)] = [
+        ("comment", .secondaryLabelColor),
+        ("string.special", .systemOrange),
+        ("string", .systemRed),
+        ("character", .systemRed),
+        ("number", .systemOrange),
+        ("boolean", .systemPink),
+        ("constant.builtin", .systemPink),
+        ("constant", .systemOrange),
+        ("keyword", .systemPink),
+        ("operator", .labelColor),
+        ("type", .systemTeal),
+        ("constructor", .systemTeal),
+        ("function", .systemBlue),
+        ("method", .systemBlue),
+        ("attribute", .systemBrown),
+        ("tag", .systemPink),
+        ("property", .systemPurple),
+        ("variable.builtin", .systemPink),
+        ("label", .systemPurple),
+        ("escape", .systemOrange),
+    ]
+
+    static func color(for capture: String) -> Color? {
+        table.first { capture == $0.prefix || capture.hasPrefix($0.prefix + ".") }.map { Color(nsColor: $0.color) }
+    }
+}
+
+enum SyntaxHighlighting {
+    /// `text` with tree-sitter colors applied; plain when the language is unknown.
+    static func attributed(_ text: String, language: CodeLanguage?) -> AttributedString {
+        var out = AttributedString(text)
+        guard let language else { return out }
+        let ns = text as NSString
+        for span in Highlighter.shared.spans(for: text, language: language) {
+            guard let color = SyntaxPalette.color(for: span.name),
+                  NSMaxRange(span.range) <= ns.length,
+                  let r = Range(span.range, in: text),
+                  let lower = AttributedString.Index(r.lowerBound, within: out),
+                  let upper = AttributedString.Index(r.upperBound, within: out) else { continue }
+            out[lower..<upper].foregroundColor = color
+        }
+        return out
+    }
+
+    /// Highlights a whole snippet, then splits it into lines (multi-line strings and comments keep their
+    /// color, which highlighting line by line would lose).
+    static func lines(_ text: String, language: CodeLanguage?) -> [AttributedString] {
+        let whole = attributed(text, language: language)
+        var lines: [AttributedString] = []
+        var start = whole.startIndex
+        for i in whole.characters.indices where whole.characters[i] == "\n" {
+            lines.append(AttributedString(whole[start..<i]))
+            start = whole.characters.index(after: i)
+        }
+        if start < whole.endIndex { lines.append(AttributedString(whole[start...])) }
+        return lines
+    }
+}
