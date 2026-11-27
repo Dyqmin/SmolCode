@@ -15,6 +15,14 @@ struct ContextUsageTests {
         #expect(ContextWindows.window(for: "claude-sonnet-5-5[x]", learned: ["claude-sonnet-5-5": 500_000]) == (500_000, false))
         #expect(ContextWindows.window(for: "claude-unknown", learned: [:]) == (200_000, true))
         #expect(ContextWindows.window(for: nil, learned: [:]).assumed)
+        // Known models need no headless turn: the desktop app's Sessions on opus-5-5 have 1M.
+        #expect(ContextWindows.window(for: "claude-opus-5-5", learned: [:]) == (1_000_000, false))
+    }
+
+    @Test func aContextLargerThanTheWindowProvesABiggerOne() {
+        // 212,273 tokens can't fit a 200K window (the desktop app showed 21% of 1M).
+        #expect(ContextWindows.window(for: "claude-unknown", learned: [:], tokens: 212_273) == (1_000_000, true))
+        #expect(ContextWindows.window(for: "claude-unknown", learned: [:], tokens: 100_000) == (200_000, true))
     }
 
     @Test func fractionIsClampedAndSafe() {

@@ -907,11 +907,12 @@ extension AppModel {
         _ = contextWindowsVersion
         guard let record = selectedSession, let json = record.lastUsageJSON,
               let usage = try? JSONDecoder().decode(Usage.self, from: Data(json.utf8)) else { return nil }
-        let (window, assumed) = ContextWindows.window(for: record.model, learned: learnedContextWindows)
+        let tokens = ContextUsage.tokens(of: usage)
+        let (window, assumed) = ContextWindows.window(for: record.model, learned: learnedContextWindows, tokens: tokens)
         let compactions = transcript?.rows.compactMap { row -> Int? in
             if case .compaction(_, _, let pre) = row { return pre } else { return nil }
         } ?? []
-        return ContextUsage(tokens: ContextUsage.tokens(of: usage), window: window, windowIsAssumed: assumed,
+        return ContextUsage(tokens: tokens, window: window, windowIsAssumed: assumed,
                             compactions: compactions)
     }
 }

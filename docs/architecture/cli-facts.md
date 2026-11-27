@@ -258,6 +258,11 @@ The bootstrap assumption was "read the first lines for metadata". That holds onl
 - Context window size: the stream-json `result` has `model_usage_since_last_result[model].contextWindow`
   (1,000,000 for haiku-5-5 in the probe). The JSONL doesn't record it, so the app keeps a model → window
   table and fills it from stream results when it sees them.
+- **`claude-opus-5-5` has a 1M window without a `[1m]` suffix** (real data, desktop app 2.1.331, 2026-11-27):
+  the desktop app's context panel showed "212.3K / 1M" for a Session whose last call used 212,273 tokens and
+  whose JSONL model is plain `claude-opus-5-5`. Real Sessions reach 644K cache-read tokens. The app's
+  built-in table has opus-5-5 and haiku-5-5 at 1M, and a context above the window found counts as 1M
+  (assumed).
 
 ### MCP servers ✅
 

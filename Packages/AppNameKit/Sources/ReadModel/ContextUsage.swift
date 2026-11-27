@@ -26,16 +26,25 @@ public struct ContextUsage: Sendable, Equatable {
 }
 
 /// Context window per model. The JSONL doesn't record it (cli-facts, "Usage, cache and context"): a model id
-/// with a `[1m]` suffix says 1M; otherwise a window learned from a headless `result` event wins; otherwise the
-/// fallback, marked as assumed.
+/// with a `[1m]` suffix says 1M; otherwise a window learned from a headless `result` event wins; then the
+/// windows observed for known models; otherwise the fallback, marked as assumed. A context already larger
+/// than the window found proves a bigger one: 1M, marked as assumed.
 public enum ContextWindows {
     public static let fallback = 200_000
     public static let oneMillion = 1_000_000
+    /// Observed (cli-facts): haiku-5-5 in a stream result, opus-5-5 in the desktop app's context panel.
+    static let known = ["claude-opus-5-5": oneMillion, "claude-haiku-5-5": oneMillion]
 
-    public static func window(for model: String?, learned: [String: Int]) -> (window: Int, assumed: Bool) {
+    public static func window(for model: String?, learned: [String: Int], tokens: Int = 0) -> (window: Int, assumed: Bool) {
+        let found = lookup(model, learned: learned)
+        return tokens > found.window ? (max(oneMillion, tokens), true) : found
+    }
+
+    private static func lookup(_ model: String?, learned: [String: Int]) -> (window: Int, assumed: Bool) {
         guard let model, !model.isEmpty else { return (fallback, true) }
         if model.lowercased().contains("[1m]") { return (oneMillion, false) }
         if let w = learned[model] ?? learned[base(model)] { return (w, false) }
+        if let w = known[base(model)] { return (w, false) }
         return (fallback, true)
     }
 
