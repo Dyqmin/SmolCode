@@ -133,7 +133,7 @@ struct SessionHeaderView: View {
                     .labelStyle(TintedIconLabelStyle(tint: .red))
                     .font(.callout)
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .glassEffect(.regular, in: .rect(cornerRadius: theme.radius.large, style: .continuous))
+                    .floatingGlass(theme)
                     .padding(.top, theme.spacing.s)
             }
         }
@@ -219,7 +219,7 @@ struct LeftBehindBanner: View {
             Button("Stop Them") { Task { await model.stopLeftBehind() } }.buttonStyle(.washProminent)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .glassEffect(.regular, in: .rect(cornerRadius: theme.radius.large, style: .continuous))
+        .floatingGlass(theme)
         .readableColumn(theme)
         .padding(.top, theme.spacing.s)
         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))

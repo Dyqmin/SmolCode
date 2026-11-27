@@ -17,11 +17,63 @@ extension View {
         }
     }
 
+    /// Floating chrome (composer, Picker, Catch-up card, banners): Liquid Glass in the Theme's surface style.
+    /// `ink` is glass tinted near-black with a hairline edge lit from above.
+    func floatingGlass(_ theme: Theme) -> some View {
+        let shape = RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
+        return modifier(FloatingGlass(surface: theme.surface, shape: shape))
+    }
+
     /// Centers content in the transcript's readable column (at most `readableWidth`, 24 pt side margins).
     func readableColumn(_ theme: Theme = .default) -> some View {
         frame(maxWidth: theme.readableWidth, alignment: .leading)
             .padding(.horizontal, 24)
             .frame(maxWidth: .infinity)
+    }
+}
+
+private struct FloatingGlass: ViewModifier {
+    let surface: SurfaceStyle
+    let shape: RoundedRectangle
+
+    func body(content: Content) -> some View {
+        switch surface {
+        case .system:
+            content.glassEffect(.regular, in: shape)
+        case .ink:
+            content
+                .overlay {
+                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.04)],
+                                                      startPoint: .top, endPoint: .bottom), lineWidth: 0.5)
+                        .allowsHitTesting(false)
+                }
+                .glassEffect(.regular.tint(.black.opacity(0.55)), in: shape)
+        }
+    }
+}
+
+/// The window's own surface. `ink`: always dark, a near-black slab over a blur of the desktop, faintly lit
+/// from the top edge (visual-design.md, "Surfaces").
+struct WindowSurface: ViewModifier {
+    let surface: SurfaceStyle
+
+    func body(content: Content) -> some View {
+        switch surface {
+        case .system:
+            content
+        case .ink:
+            content
+                .preferredColorScheme(.dark)
+                .containerBackground(for: .window) {
+                    ZStack {
+                        Rectangle().fill(.ultraThinMaterial)
+                        Rectangle().fill(.black.opacity(0.72))
+                        Rectangle().fill(LinearGradient(colors: [.white.opacity(0.06), .clear],
+                                                        startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35)))
+                    }
+                    .ignoresSafeArea()
+                }
+        }
     }
 }
 

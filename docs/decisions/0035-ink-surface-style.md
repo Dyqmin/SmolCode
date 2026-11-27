@@ -1,0 +1,38 @@
+---
+number: 0035
+title: Ink surface style (dark slab window, ink glass), selectable
+status: proposed
+date: 2026-11-27
+decided-by: Claude
+affects: [docs/product/visual-design.md, docs/architecture/layouts.md]
+---
+## Decision
+
+`Theme` gets a `surface` token: `ink` (the default) or `system`. It's chosen in Settings (Appearance) and
+stored in the app's UserDefaults (`surfaceStyle`).
+
+- **ink**: the app is always dark. The window is a near-black slab (black at 72% over a thin blur of the
+  desktop, lit from the top edge by a 6% white gradient). Floating chrome is Liquid Glass tinted black at
+  55% with a 0.5 pt hairline edge, brighter at the top (16% → 4% white). Wash surfaces inside content are
+  unchanged.
+- **system**: what ADR 0033 describes: system window backgrounds, clear glass, no stroke, light and dark
+  from the system.
+
+This amends ADR 0033: its "system window backgrounds", "glass never gets a stroke" and "light and dark
+come from the system" now hold for `system` only.
+
+## Why
+
+- @Dyqmin asked for a background like Droppy's: a dark, mostly opaque panel over a hint of the desktop,
+  with a lit edge. That look needs a dark slab and a stroke, which ADR 0033 ruled out.
+- As a token, it stays data (principle 6): Layouts and mods read `theme.surface`, and people who want light
+  mode keep it.
+
+## Replaces / alternatives considered
+
+- **Ink only, no setting**: drops light mode for everyone.
+- **Ink glass on floating chrome only**: inside a window glass blurs the transcript, not the desktop, so it
+  doesn't give the slab look on its own.
+- **Replacing the sidebar's material**: SwiftUI on macOS has no supported way (`containerBackground(for:
+  .navigation)` is unavailable); the sidebar keeps the system material, which reads as a lighter panel
+  beside the slab.

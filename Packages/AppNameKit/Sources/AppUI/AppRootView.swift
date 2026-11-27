@@ -10,6 +10,7 @@ public struct AppRootView: View {
     @State private var registry = DefaultComponents.makeRegistry()
 
     @State private var providedModel = false
+    @AppStorage("surfaceStyle") private var surface: SurfaceStyle = .ink
 
     public init() {}
 
@@ -49,6 +50,8 @@ public struct AppRootView: View {
             }
         }
         .frame(minWidth: 720, minHeight: 440)
+        .environment(\.theme, theme)
+        .modifier(WindowSurface(surface: surface))
         .task {
             if providedModel, let model { model.start(); return }
             guard model == nil else { return }
@@ -68,6 +71,12 @@ public struct AppRootView: View {
 }
 
 extension AppRootView {
+    private var theme: Theme {
+        var t = Theme.default
+        t.surface = surface
+        return t
+    }
+
     /// Brings the other running copy (same bundle ID) to the front. False when none is found.
     @MainActor static func activateOtherInstance() -> Bool {
         guard let bundleID = Bundle.main.bundleIdentifier else { return false }

@@ -31,14 +31,14 @@ struct ComposerView: View {
                         Label(failure, systemImage: "exclamationmark.triangle.fill")
                             .labelStyle(TintedIconLabelStyle(tint: .red)).font(.callout)
                             .padding(.horizontal, 14).padding(.vertical, 8)
-                            .glassEffect(.regular, in: .rect(cornerRadius: theme.radius.large, style: .continuous))
+                            .floatingGlass(theme)
                     }
                     if viewOnly {
                         Label("Running in another terminal. This Session is view-only here until it stops.", systemImage: "eye")
                             .font(.callout).foregroundStyle(.secondary)
                             .padding(.horizontal, 14).padding(.vertical, 10)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .glassEffect(.regular, in: .rect(cornerRadius: theme.radius.large, style: .continuous))
+                            .floatingGlass(theme)
                     } else {
                         field(runtime).glassEffectID("composer", in: glass)
                             // The Picker floats above the field (its bottom 8 pt over the field's top), so opening
@@ -50,14 +50,14 @@ struct ComposerView: View {
                                         self.history = nil
                                     }
                                     .frame(width: 540, height: 340)
-                                    .glassEffect(.regular, in: .rect(cornerRadius: theme.radius.large, style: .continuous))
+                                    .floatingGlass(theme)
                                     .offset(y: -(340 + 8))
                                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
                                 } else if pickerOpen, let picker {
                                     let h = min(CGFloat(picker.rows.count) * 44 + 16, 300)
                                     PickerListView(model: picker)
                                         .frame(width: 460, height: h)
-                                        .glassEffect(.regular, in: .rect(cornerRadius: theme.radius.large, style: .continuous))
+                                        .floatingGlass(theme)
                                         .glassEffectID("picker", in: glass)
                                         .offset(y: -(h + 8))
                                         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
@@ -103,7 +103,7 @@ struct ComposerView: View {
                 .help("Send (Return)").accessibilityLabel("Send")
         }
         .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
-        .glassEffect(.regular, in: .rect(cornerRadius: theme.radius.large, style: .continuous))
+        .floatingGlass(theme)
     }
 
     private var pickerOpen: Bool {

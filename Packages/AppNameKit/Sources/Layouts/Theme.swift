@@ -73,6 +73,15 @@ public enum ThemeColor: String, Sendable, Codable, CaseIterable {
     }
 }
 
+/// How the window and floating chrome are drawn (visual-design.md, "Surfaces"; ADR 0035).
+public enum SurfaceStyle: String, Sendable, Codable, CaseIterable {
+    /// System window backgrounds and clear Liquid Glass; light and dark follow the system.
+    case system
+    /// Always dark: the window is an ink slab over a blur of the desktop, floating chrome is ink glass with a
+    /// hairline edge.
+    case ink
+}
+
 /// Theme tokens shared by every Layout (and later, mods).
 public struct Theme: Sendable, Codable, Equatable {
     public var spring: SpringToken
@@ -80,12 +89,26 @@ public struct Theme: Sendable, Codable, Equatable {
     public var radius: Radius
     /// The transcript's readable column: content is at most this wide, centered.
     public var readableWidth: CGFloat
+    public var surface: SurfaceStyle
 
-    public init(spring: SpringToken, spacing: Spacing = Spacing(), radius: Radius = Radius(), readableWidth: CGFloat = 720) {
+    public init(spring: SpringToken, spacing: Spacing = Spacing(), radius: Radius = Radius(), readableWidth: CGFloat = 720,
+                surface: SurfaceStyle = .ink) {
         self.spring = spring
         self.spacing = spacing
         self.radius = radius
         self.readableWidth = readableWidth
+        self.surface = surface
+    }
+
+    /// Lenient: tokens added later fall back to their defaults.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Theme.default
+        spring = try c.decodeIfPresent(SpringToken.self, forKey: .spring) ?? d.spring
+        spacing = try c.decodeIfPresent(Spacing.self, forKey: .spacing) ?? d.spacing
+        radius = try c.decodeIfPresent(Radius.self, forKey: .radius) ?? d.radius
+        readableWidth = try c.decodeIfPresent(CGFloat.self, forKey: .readableWidth) ?? d.readableWidth
+        surface = try c.decodeIfPresent(SurfaceStyle.self, forKey: .surface) ?? d.surface
     }
 
     /// Critically damped (ζ = 1): settles in ~0.35 s without overshoot.

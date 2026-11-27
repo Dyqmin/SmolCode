@@ -9,6 +9,7 @@ import SwiftUI
 /// The sidebar: Workspace › Section › Session, plus the Unsorted inbox (workspaces.md).
 struct SessionListView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
 
     var body: some View {
         @Bindable var model = model
@@ -51,6 +52,7 @@ struct SessionListView: View {
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(theme.surface == .ink ? .hidden : .automatic)
         .overlay {
             if model.indexing && model.sidebar.unsortedCount == 0 && model.sidebar.sections.isEmpty {
                 ProgressView("Indexing…")

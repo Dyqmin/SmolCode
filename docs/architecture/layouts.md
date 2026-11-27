@@ -68,7 +68,9 @@ from the Layout file.
 ## Theme tokens
 
 `Theme` holds colors (semantic, falling back to system colors and the user's accent color), spacing, corner
-radii (`Radius`: 6, 10, 14, 18, always continuous), the readable column width (720), and the **spring**.
+radii (`Radius`: 6, 10, 14, 18, always continuous), the readable column width (720), the surface style
+(`surface`: `ink` or `system`, ADR 0035), and the **spring**. Decoding is lenient: a missing token takes its
+default.
 How they're used is in [visual-design](../product/visual-design.md).
 
 ### The spring

@@ -47,7 +47,7 @@ struct CatchUpCardView: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: theme.radius.large, style: .continuous))
+            .floatingGlass(theme)
             .readableColumn(theme)
             .padding(.top, theme.spacing.s)
             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))

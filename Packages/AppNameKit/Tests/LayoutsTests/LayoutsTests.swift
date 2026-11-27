@@ -143,3 +143,13 @@ struct ToggleStateTests {
         #expect(t.selected("mainSurface") == 1)
     }
 }
+
+@Test func themeDecodesLenientlyAndDefaultsToInk() throws {
+    let json = #"{"readableWidth": 640}"#
+    let theme = try JSONDecoder().decode(Theme.self, from: Data(json.utf8))
+    #expect(theme.readableWidth == 640)
+    #expect(theme.surface == .ink)
+    #expect(theme.spring == Theme.default.spring)
+    let roundTrip = try JSONDecoder().decode(Theme.self, from: JSONEncoder().encode(Theme(spring: theme.spring, surface: .system)))
+    #expect(roundTrip.surface == .system)
+}

@@ -8,18 +8,30 @@ The reference is Droppy's style: native, calm, one continuous surface that chang
 over to a window: continuous corners everywhere, no card around content that doesn't need one, one flat
 button family, a 4 pt grid, and containers that make room before their content arrives.
 
+## Surface style
+
+`Theme.surface` picks how the window and glass are drawn ([ADR 0035](../decisions/0035-ink-surface-style.md);
+Settings › Appearance):
+
+- **Ink** (default): always dark. The window is a near-black slab (black 72% over a thin blur of the desktop,
+  a 6% white gradient on the top third). Floating glass is tinted black 55% and gets a 0.5 pt hairline,
+  white 16% at the top to 4% at the bottom. The sidebar keeps the system sidebar material (a lighter panel).
+- **System**: system backgrounds, clear glass, no stroke, light and dark from the system.
+
+The rules below hold for both, except where they say "system".
+
 ## Surfaces
 
 Three kinds, and nothing else:
 
 | Surface | Used for | Look |
 |---|---|---|
-| **Window** | sidebar, transcript, terminal | system backgrounds; content runs under the toolbar and composer |
+| **Window** | sidebar, transcript, terminal | system: system backgrounds; ink: the slab. Content runs under the toolbar and composer |
 | **Glass** | floating chrome: toolbar, composer, Picker, Catch-up card | Liquid Glass (`glassEffect`), regular variant |
 | **Wash** | things inside content: your prompts, code, tool results, approval cards, buttons | flat fill, `primary` at 6–10% opacity, no stroke |
 
 - Glass is only for things that float above content. Content never gets glass, and glass never gets a
-  stroke or a shadow of its own.
+  shadow of its own (nor a stroke, in system; ink adds only the hairline). Code: `floatingGlass(theme)`.
 - A wash surface gets a tint only when it carries an Attention state: approval cards use the "needs you"
   color at 8% with a 1 pt stroke at 35%; errors use red the same way.
 - Every corner is continuous (`.continuous`). Radii: **6** (inline code, tool rows, small buttons),
@@ -51,7 +63,8 @@ System font only, Dynamic Type sizes, no custom sizes outside this list.
 
 ## Color
 
-- The user's accent color and system semantic colors only. Light and dark come from the system.
+- The user's accent color and system semantic colors only. Light and dark come from the system (system
+  style; ink is always dark).
 - Attention colors stay as they are (orange, accent, green, tertiary), always paired with the dot's shape.
 - Text hierarchy: `primary` for prose and titles, `secondary` for metadata, `tertiary` for hints.
   Prose is never dimmed to look calm; metadata is.
