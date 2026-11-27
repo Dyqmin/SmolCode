@@ -18,6 +18,7 @@ Native building blocks, each registered under a stable `ComponentID`:
 | `diffView` | Changes made in the Session (M2) |
 | `breadcrumb` | The jump bar (M2) |
 | `debugPanel` | Diagnostics |
+| `sessionHeader` | Session name, Attention state text, billing path, the Strategy switch |
 
 A component declares its ID, the parameters it accepts (decoded leniently) and its SwiftUI or AppKit view
 factory. Components get their data from the shared environment (index, selected Session, Runners), never

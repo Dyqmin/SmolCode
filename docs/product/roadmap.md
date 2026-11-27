@@ -74,14 +74,14 @@ is accounted for.
 | 12 ✅ | Native composer (Mac text field) as the main input, Enter sends, Esc interrupts | AppUI | Spell check and dictation work; send/interrupt UI tests |
 | 13 ✅ | Native approvals, questions and plan approval over the control channel (ADR 0028): inline cards (once / this session / always) showing the command, files and reason; AskUserQuestion answers; ExitPlanMode | Runners, AppUI | Each round trip works without a modal |
 | 14 ✅ | Session lock (`flock` + sessions registry check), idle timeout (5 min), concurrency limit (4, LRU idle) | Runners | Policy tests with an injected clock; a Session running in a terminal opens view-only |
-| 15 | Attention states: dots (shape + color), tooltip, header, accessibility label, stable ordering, next-needs-you shortcut, badge and notification for "needs you" only; billing-path label per Session | AppUI | VoiceOver reads the state; nothing pulses |
+| 15 ✅ | Attention states: dots (shape + color), tooltip, header, accessibility label, stable ordering, next-needs-you shortcut, badge and notification for "needs you" only; billing-path label per Session | AppUI | VoiceOver reads the state; nothing pulses |
 
 ### M1c: terminal Strategy, commands, diagnostics
 
 | # | Work | Module | Done when |
 |---|---|---|---|
 | 16 ✅ | `forkpty` spawn and `EmbeddedTerminalRunner`: Runner-owned SwiftTerm view, capped scrollback, ⌘ vs Ctrl/Esc key routing, needs-you hooks (ADR 0029) | Processes, Runners, AppUI | Toggling transcript ↔ terminal keeps scrollback |
-| 17 | Strategy switching between turns ("Open in terminal" and back) with a launching state; setting for terminal as the default | Runners, AppUI | The same Session continues across both Strategies |
+| 17 ✅ | Strategy switching between turns ("Open in terminal" and back) with a launching state; setting for terminal as the default | Runners, AppUI | The same Session continues across both Strategies |
 | 18 ✅ | Discovery of custom commands, skills and plugins (user + project), front matter, FSEvents refresh | CommandSystem | Tests over a fixture `~/.claude` tree |
 | 19 | Picker for `/` (start of message only, literal-text escape rules, layered Esc/Enter, ranking) and the Chip (leading view, hint placeholder, backspace back to text, serialization) | AppUI | UI tests for each escape rule |
 | 20 | Built-ins: the init event's `slash_commands` run headless; the rest are `terminalFallback` (switch to terminal, run when idle) | CommandSystem, Runners | `/doctor` from the composer opens the terminal and runs |

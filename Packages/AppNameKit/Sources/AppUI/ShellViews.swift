@@ -14,7 +14,7 @@ struct SessionListView: View {
         List(selection: Binding(get: { model.selectedSessionID }, set: { model.select($0) })) {
             ForEach(model.sidebar.sections) { section in
                 Section(section.record.name) {
-                    ForEach(section.sessions) { SessionRow(session: $0) }
+                    ForEach(model.ordered(section.sessions)) { SessionRow(session: $0) }
                     if section.sessions.isEmpty {
                         Text("No Sessions yet").font(.caption).foregroundStyle(.tertiary)
                     }
@@ -32,7 +32,7 @@ struct SessionListView: View {
                 }
             }
             Section(isExpanded: $model.unsortedExpanded) {
-                ForEach(model.unsorted) { SessionRow(session: $0) }
+                ForEach(model.ordered(model.unsorted)) { SessionRow(session: $0) }
                 if model.sidebar.unsortedCount > model.unsorted.count, model.unsortedExpanded {
                     Text("Showing the \(model.unsorted.count) most recent").font(.caption).foregroundStyle(.tertiary)
                 }
@@ -70,8 +70,16 @@ struct SessionListView: View {
                 Button {
                     showingSwitcher = true
                 } label: {
-                    Label(model.currentWorkspace?.name ?? "Workspaces", systemImage: "square.stack.3d.up")
-                        .labelStyle(.titleAndIcon)
+                    HStack(spacing: 4) {
+                        Label(model.currentWorkspace?.name ?? "Workspaces", systemImage: "square.stack.3d.up")
+                            .labelStyle(.titleAndIcon)
+                        let elsewhere = model.needsYouElsewhere
+                        if elsewhere > 0 {
+                            Text("\(elsewhere)").font(.caption2.bold()).padding(.horizontal, 5)
+                                .background(ThemeColor.needsYou.color, in: Capsule()).foregroundStyle(.white)
+                                .accessibilityLabel("\(elsewhere) need you in other Workspaces")
+                        }
+                    }
                 }
                 .help("Switch Workspace (⇧⌘O)")
                 .keyboardShortcut("o", modifiers: [.command, .shift])
@@ -89,19 +97,18 @@ struct SessionRow: View {
     var session: SessionSummary
 
     var body: some View {
-        let working = model.activity.isWorking(session.sessionID)
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
-                Text(session.displayName).lineLimit(1)
-                if working {
-                    Circle().strokeBorder(Color.accentColor, lineWidth: 1.5).frame(width: 8, height: 8)
-                        .help("Working").accessibilityLabel("Working")
-                }
-            }
+        let state = model.attention(of: session.sessionID)
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+          AttentionDot(state: state)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(session.displayName).lineLimit(1)
             if let cwd = session.cwd {
                 Text(URL(fileURLWithPath: cwd).lastPathComponent).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
+          }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(session.displayName), \(state.label)")
         .tag(Optional(session.sessionID))
         .contextMenu {
             Menu("Move to") {
@@ -110,6 +117,8 @@ struct SessionRow: View {
                 }
             }
             Button("Sort Automatically") { model.resetAssignment(session.sessionID) }
+            Divider()
+            Button("Re-sort by Recent Activity") { model.resort() }
         }
     }
 }

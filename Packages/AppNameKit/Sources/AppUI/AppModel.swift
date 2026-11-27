@@ -1,6 +1,8 @@
 import AppCore
+import AppKit
 import Darwin
 import Foundation
+@preconcurrency import UserNotifications
 import GRDB
 import Layouts
 import Processes
@@ -92,6 +94,7 @@ public final class AppModel {
         let indexer = indexer
         let store = store
         activity.start()
+        startAttentionSignals()
         watcher = ProjectsWatcher(root: paths.claudeProjects) { [weak self] urls in
             Task { @MainActor in self?.activity.transcriptsChanged(urls) }
             Task {
@@ -181,6 +184,8 @@ public final class AppModel {
     public func select(_ id: SessionID?) {
         guard id != selectedSessionID else { return }
         selectedSessionID = id
+        toggles.select(id.map { terminalByDefault || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0, in: "mainSurface")
+        if let id { _terminalCenter?.markReviewed(id); runtimes[id]?.unreviewed = false; activity.markReviewed(id) }
         transcript?.stopWatching()
         transcript = nil
         catchUp = nil
@@ -250,10 +255,11 @@ public final class AppModel {
         let launch: SessionLaunch
         if let rt = runtimes[id], let next = rt.runner.nextLaunch {
             cwd = rt.cwd
-            launch = next
+            // The terminal may have created the JSONL since: then it's always a resume.
+            launch = jsonlExists(id) ? .resume(id) : next
         } else if let fresh = newSessions[id] {
             cwd = fresh
-            launch = .new(id)
+            launch = jsonlExists(id) ? .resume(id) : .new(id)
         } else {
             guard let path = try store.session(id)?.cwd else { throw LaunchError.unknownCwd }
             cwd = URL(fileURLWithPath: path)
@@ -266,6 +272,198 @@ public final class AppModel {
         runtimes[id] = rt
         try await services.pool.start(runner, launch, cwd: cwd)
         return rt
+    }
+
+    private func jsonlExists(_ id: SessionID) -> Bool {
+        if (try? store.session(id)) != nil { return true }
+        guard let cwd = newSessions[id] else { return false }
+        return FileManager.default.fileExists(atPath: Self.transcriptURL(projects: paths.claudeProjects, cwd: cwd, id: id).path)
+    }
+
+    private func cwd(of id: SessionID) -> URL? {
+        if let c = newSessions[id] { return c }
+        if let c = runtimes[id]?.cwd { return c }
+        return (try? store.session(id)?.cwd).flatMap { $0 }.map { URL(fileURLWithPath: $0) }
+    }
+
+    // MARK: Terminal Strategy (ADR 0027: the backup; switching happens between turns)
+
+    /// Terminal Runners by Session. Each owns its terminal view, so scrollback survives toggling.
+    private(set) var terminals: [SessionID: EmbeddedTerminalRunner] = [:]
+    /// The Session whose terminal is starting (the launching state).
+    private(set) var launchingTerminal: SessionID?
+    /// Hook-based "needs you" for terminal Sessions (ADR 0029). Nil until first use; `hooksUnavailable` says
+    /// why when the socket couldn't be bound (for example a second app instance).
+    @ObservationIgnored private var _terminalCenter: TerminalAttentionCenter?
+    private(set) var hooksUnavailable: String?
+    var terminalCenter: TerminalAttentionCenter {
+        if let c = _terminalCenter { return c }
+        let c: TerminalAttentionCenter
+        do {
+            c = try TerminalAttentionCenter(listener: HookListener(socketURL: HookListener.defaultSocketURL))
+        } catch {
+            hooksUnavailable = "\"Needs you\" isn't available for terminal Sessions: \(error)"
+            c = TerminalAttentionCenter()
+        }
+        _terminalCenter = c
+        return c
+    }
+
+    /// Terminal is the default Strategy for every Session (the billing safeguard, ADR 0027).
+    var terminalByDefault: Bool {
+        get { access(keyPath: \.terminalByDefault); return defaults.bool(forKey: "terminalByDefault") }
+        set { withMutation(keyPath: \.terminalByDefault) { defaults.set(newValue, forKey: "terminalByDefault") } }
+    }
+
+    func terminal(for id: SessionID?) -> EmbeddedTerminalRunner? { id.flatMap { terminals[$0] } }
+
+    /// Whether the selected Session shows its terminal (the `mainSurface` toggle's second child).
+    var showsTerminal: Bool { toggles.selected("mainSurface") == 1 }
+
+    /// "Open in terminal": stops the headless process (between turns only) and runs the TUI on the same Session.
+    func openInTerminal() async {
+        guard let id = selectedSessionID, let cwd = cwd(of: id) else { return }
+        if let rt = runtimes[id], rt.isTurnActive {
+            processStatus = "Couldn't switch: a turn is running. Stop it or wait for it to finish."
+            return
+        }
+        guard let executable = services.executable else { processStatus = "Couldn't start claude: \(LaunchError.claudeNotFound)"; return }
+        motion.animate { toggles.select(1, in: "mainSurface") }
+        if terminals[id]?.isProcessRunning == true { return }
+        launchingTerminal = id
+        defer { launchingTerminal = nil }
+        if let rt = runtimes[id], rt.runner.isProcessRunning {
+            await rt.runner.shutdown()
+            services.pool.remove(id)
+        }
+        let runner = terminals[id] ?? EmbeddedTerminalRunner(
+            launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable),
+            lock: services.locks, attentionCenter: terminalCenter)
+        terminals[id] = runner
+        let launch: SessionLaunch = jsonlExists(id) ? .resume(id) : (runner.nextLaunch ?? .new(id))
+        do {
+            try await services.pool.start(runner, launch, cwd: cwd)
+        } catch {
+            processStatus = "Couldn't start the terminal: \(error)"
+        }
+    }
+
+    /// Back to the native composer: stops the TUI; the next prompt resumes headless.
+    func closeTerminal() async {
+        guard let id = selectedSessionID else { return }
+        motion.animate { toggles.select(0, in: "mainSurface") }
+        if let runner = terminals[id], runner.isProcessRunning {
+            await runner.shutdown()
+            services.pool.remove(id)
+        }
+    }
+
+    // MARK: Attention (principles.md, "Attention"; ADR 0016)
+
+    /// The Session's Attention state from every signal: headless requests and turns, terminal hooks, and
+    /// JSONL / registry activity for Sessions running elsewhere.
+    func attention(of id: SessionID) -> AttentionState {
+        let rt = runtimes[id]
+        let hooks = _terminalCenter?.state(of: id) ?? .idle
+        if rt?.pendingRequests.isEmpty == false || hooks == .needsYou { return .needsYou }
+        if rt?.isTurnActive == true || hooks == .working || activity.isWorking(id) { return .working }
+        let done = rt?.unreviewed == true || hooks == .doneUnreviewed || activity.finished.contains(id)
+        // What the user is looking at in the key window counts as reviewed.
+        if done, !(id == selectedSessionID && NSApp?.isActive == true) { return .doneUnreviewed }
+        return .idle
+    }
+
+    /// Sessions that may have a non-idle state (everything else is idle by construction).
+    var attentionCandidates: Set<SessionID> {
+        Set(runtimes.keys).union(_terminalCenter?.attention.keys.map { $0 } ?? []).union(activity.live.keys)
+            .union(activity.lastWrite.keys).union(activity.finished)
+    }
+
+    var needsYou: [SessionID] { attentionCandidates.filter { attention(of: $0) == .needsYou }.sorted { $0.rawValue < $1.rawValue } }
+
+    /// Sessions needing you outside the current Workspace (shown on the switcher).
+    var needsYouElsewhere: Int {
+        let here = Set(sidebar.sections.flatMap { $0.sessions.map(\.sessionID) })
+        return needsYou.filter { !here.contains($0) }.count
+    }
+
+    /// Jumps to the next Session that needs you (⌘J), in sidebar order, wrapping around.
+    func selectNextNeedsYou() {
+        let order = sidebar.sections.flatMap { ordered($0.sessions) }.map(\.sessionID) + ordered(unsorted).map(\.sessionID)
+        let needing = Set(needsYou)
+        guard !needing.isEmpty else { return }
+        let ordered = order.filter(needing.contains) + needing.filter { !order.contains($0) }.sorted { $0.rawValue < $1.rawValue }
+        let start = selectedSessionID.flatMap { ordered.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+        select(ordered[start % ordered.count])
+    }
+
+    // MARK: Stable ordering
+
+    /// Positions are frozen once seen: nothing reorders while you look. A Session moves only when its
+    /// Attention state group changes, or when you re-sort on request.
+    @ObservationIgnored private var frozenOrder: [String: Int] = [:]
+    @ObservationIgnored private var nextTop = 0
+    private(set) var sortGeneration = 0
+
+    func ordered(_ sessions: [SessionSummary]) -> [SessionSummary] {
+        for s in sessions where frozenOrder[s.id] == nil {
+            // First sight: newest activity first (the query order); later arrivals go on top.
+            nextTop -= 1
+            frozenOrder[s.id] = frozenOrder.isEmpty ? 0 : nextTop
+        }
+        func rank(_ s: SessionSummary) -> Int {
+            switch attention(of: s.sessionID) { case .needsYou: 0; case .working: 1; case .doneUnreviewed: 2; case .idle: 3 }
+        }
+        let indexed = sessions.enumerated().map { ($0.element, $0.offset) }
+        return indexed.sorted { a, b in
+            let ra = rank(a.0), rb = rank(b.0)
+            if ra != rb { return ra < rb }
+            let fa = frozenOrder[a.0.id]!, fb = frozenOrder[b.0.id]!
+            return fa != fb ? fa < fb : a.1 < b.1
+        }.map(\.0)
+    }
+
+    /// "Sort by recent activity": re-freeze positions from the index order.
+    func resort() {
+        frozenOrder = [:]
+        nextTop = 0
+        var i = 0
+        for s in sidebar.sections.flatMap(\.sessions) + unsorted { frozenOrder[s.id] = i; i += 1 }
+        sortGeneration += 1
+    }
+
+    // MARK: Badge and notification (needs you only)
+
+    @ObservationIgnored private var notified: Set<SessionID> = []
+    @ObservationIgnored private var attentionTimer: Timer?
+
+    func startAttentionSignals() {
+        attentionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateAttentionSignals() }
+        }
+    }
+
+    func updateAttentionSignals() {
+        let needing = Set(needsYou)
+        NSApp?.dockTile.badgeLabel = needing.isEmpty ? nil : "\(needing.count)"
+        let fresh = needing.subtracting(notified)
+        notified = needing
+        // Notify only when the user isn't already looking at that Session.
+        for id in fresh where !(NSApp?.isActive == true && id == selectedSessionID) { notify(id) }
+    }
+
+    private func notify(_ id: SessionID) {
+        guard Bundle.main.bundleIdentifier != nil else { return }  // unit tests run without an app bundle
+        let center = UNUserNotificationCenter.current()
+        let title = (try? store.session(id))?.flatMap { $0.title ?? $0.firstPrompt } ?? "A Session"
+        center.requestAuthorization(options: [.alert, .badge]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Needs you"
+            content.body = String(title.prefix(120))
+            content.threadIdentifier = id.rawValue
+            center.add(UNNotificationRequest(identifier: "needs-you-\(id.rawValue)", content: content, trigger: nil))
+        }
     }
 
     /// The user has seen the Session up to `offset` (the end, scrolled to the bottom while the window is key).

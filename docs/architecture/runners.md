@@ -254,3 +254,20 @@ article says `claude -p` still draws from subscription limits; the evidence is i
   description), and Allow Once / Allow for This Session / Always Allow / Deny. "This session" and "always"
   reply with the request's own `permission_suggestions` for that destination (`updatedPermissions`,
   verified for `session`, cli-facts).
+
+## Strategy switching and Attention in the UI (M1b step 15, M1c step 17)
+
+- "Open in Terminal" (⌘T, in the Session header) works between turns only: it shuts down the headless
+  process, then starts `EmbeddedTerminalRunner` with `--resume` (or `--session-id` if no JSONL exists yet)
+  and flips the `mainSurface` toggle to the terminal. "Back to Native" stops the TUI; the next prompt
+  resumes headless. Both Runners use the same lock and pool. A launching state shows while the TUI starts.
+- Setting **"Use the terminal by default"** (Settings window, app UserDefaults): selecting a Session shows
+  the terminal surface; the process is spawned on demand with "Open in Terminal".
+- `AppModel.attention(of:)` merges every signal: headless pending requests (needs you), headless turns
+  (working), terminal hooks (`TerminalAttentionCenter`), and registry/JSONL activity for Sessions running
+  elsewhere (working, then done-not-reviewed when it stops). Selecting a Session marks it reviewed.
+- Stable order: sidebar rows sort by Attention group (needs you, working, done, idle), then by a frozen
+  position assigned when the row is first seen. Nothing else reorders; "Re-sort by Recent Activity" in the
+  context menu re-freezes.
+- ⌘J jumps to the next Session that needs you. The Dock badge counts Sessions that need you, and a
+  notification is posted only for "needs you" (not when you're already looking at that Session).

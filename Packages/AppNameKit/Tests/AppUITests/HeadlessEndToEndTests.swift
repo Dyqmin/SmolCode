@@ -52,3 +52,31 @@ struct HeadlessEndToEndTests {
         #expect(!rt.runner.isProcessRunning)
     }
 }
+
+/// Opt-in (`E2E_TERMINAL_CWD=<scratch folder>`): opens the interactive TUI for a new Session and switches
+/// back. No prompt is sent (no API cost). Purge the folder afterwards with `claude purge`.
+@MainActor
+struct TerminalSwitchEndToEndTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["E2E_TERMINAL_CWD"] != nil), .timeLimit(.minutes(2)))
+    func openAndClose() async throws {
+        let cwd = URL(fileURLWithPath: ProcessInfo.processInfo.environment["E2E_TERMINAL_CWD"]!)
+        var paths = AppPaths.standard
+        paths.support = FileManager.default.temporaryDirectory.appending(path: "e2e-term-\(UUID().uuidString)")
+        let model = try AppModel(paths: paths, inMemoryIndex: true)
+        model.newSession(in: cwd)
+        let id = try #require(model.selectedSessionID)
+        await model.openInTerminal()
+        let runner = try #require(model.terminal(for: id))
+        #expect(runner.isProcessRunning)
+        #expect(model.showsTerminal)
+        try await Task.sleep(for: .seconds(2))
+        let marked = try await model.services.supervisor.audit { _ in false }  // scope excludes all: just list
+        _ = marked
+        await model.closeTerminal()
+        #expect(!runner.isProcessRunning)
+        #expect(!model.showsTerminal)
+        let leftovers = try await model.services.supervisor.audit { $0 == id }
+        #expect(leftovers.isEmpty)
+        print("E2E-TERM hooks=\(model.hooksUnavailable ?? "ok") state=\(runner.currentState)")
+    }
+}

@@ -36,6 +36,7 @@ final class ActivityMonitor {
             MainActor.assumeIsolated {
                 self?.tick += 1
                 self?.refreshRegistry()
+                self?.noteTransitions()
             }
         }
     }
@@ -72,4 +73,18 @@ final class ActivityMonitor {
     }
 
     func isRunning(_ id: SessionID) -> Bool { live[id] != nil }
+
+    /// Sessions seen working that have since stopped, not yet looked at (Attention: done, not reviewed).
+    private(set) var finished: Set<SessionID> = []
+    @ObservationIgnored private var wasWorking: Set<SessionID> = []
+
+    /// Records transitions out of "working" (call on each tick/refresh).
+    func noteTransitions(now: Date = Date()) {
+        let working = Set(live.keys.filter { isWorking($0, now: now) } + lastWrite.keys.filter { isWorking($0, now: now) })
+        let stopped = wasWorking.subtracting(working)
+        if !stopped.isEmpty { finished.formUnion(stopped) }
+        wasWorking = working
+    }
+
+    func markReviewed(_ id: SessionID) { finished.remove(id) }
 }

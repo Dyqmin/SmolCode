@@ -45,10 +45,8 @@ public enum DefaultComponents {
         let r = ComponentRegistry()
         r.register(.sessionList, title: "Sessions") { _ in SessionListView() }
         r.register(.transcript, title: "Transcript") { _ in TranscriptView() }
-        r.register(.terminal, title: "Terminal") { _ in
-            ContentUnavailableView("No terminal", systemImage: "terminal",
-                                   description: Text("Open the Session in the terminal to start one."))
-        }
+        r.register(.terminal, title: "Terminal") { _ in TerminalPane() }
+        r.register(.sessionHeader, title: "Session header") { _ in SessionHeaderView() }
         r.register(.composer, title: "Composer") { _ in ComposerView() }
         r.register(.catchUpCard, title: "Catch-up card") { _ in CatchUpCardView() }
         r.register(.debugPanel, title: "Debug") { _ in DebugPanelView() }

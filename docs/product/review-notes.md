@@ -190,3 +190,20 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
 5. **Scrollback cap 2,000 lines**, silent bell, only http(s) links open.
 6. The PTY child execs via `posix_spawn(SETEXEC)` after `forkpty` (keeps the fd and signal rules).
    A second app instance can't bind the hook socket; it should fall back to no hooks and say so (step 17).
+
+## Steps 15 and 17: Attention states, Strategy switching
+
+1. **Verified with a real TUI run** (opt-in test, no prompt sent, no API cost): opening a new Session in the
+   terminal started the interactive `claude` under the supervisor; "Back to Native" ended it (SIGHUP, exit
+   129); no marked process and no project folder were left.
+2. **Plain Terminal.app Sessions (not started by the app) can't show "needs you"**: they have no injected
+   hooks. They show working (registry/JSONL) and done-not-reviewed (working stopped while the app watched).
+3. **Shortcuts chosen:** ⌘T Open in Terminal / Back to Native, ⌘J next needs-you, ⌘N New Session, ⇧⌘O
+   Workspace switcher.
+4. **Stable ordering** = Attention group, then a position frozen at first sight. A Session changing group
+   moves (as principles.md allows); new Sessions appear at the top of their group.
+5. **Notification permission** is requested the first time something needs you, not at launch.
+6. **The "working" count on the Workspace switcher** isn't there; it shows the "needs you elsewhere" count
+   only (what principles.md asks for).
+7. A new `sessionHeader` component is in the default Layout (state text in the header, as principles.md
+   requires).
