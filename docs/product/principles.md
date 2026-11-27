@@ -46,9 +46,20 @@ These rules are binding. A change to them needs an ADR.
 
 ## Memory budget
 
-- **App process target:** about 80 MB in normal use (100+ Sessions indexed, one long transcript open), and
-  about 150 MB worst case with terminal views open. First measure an empty SwiftUI window, then set the
-  caps at that baseline plus a margin. (ADR 0012)
+- **Measured baseline:** an empty window (the scaffold's `NavigationSplitView`, SwiftTerm and GRDB linked,
+  nothing indexed) settles at **29 MB** `phys_footprint`, in both Release and Debug. Measured 2026-11-27 on
+  macOS 27.2 with `footprint -p` over 3 launches each.
+- **Caps** (baseline plus margin, ADR 0012), enforced by the memory tests:
+
+  | Scenario | Cap |
+  |---|---|
+  | Launch, nothing open (index loaded) | 40 MB |
+  | Normal use: 100+ Sessions indexed, one long transcript open | 80 MB |
+  | Worst case: plus terminal views open (up to the concurrency limit of 4) | 150 MB |
+  | Leak check: switch Workspaces 20× or open/close 20 transcripts | growth ≤ 5 MB |
+
+  Re-measure the baseline when the minimum macOS or a major dependency changes, and update this table in
+  the same change.
 - Measure **physical footprint** (`phys_footprint` via `task_info`), not RSS.
 - Memory grows with what's **visible**, not with transcript length.
 - `claude` processes are **monitored, not capped**: every spawn and exit is recorded, and the debug view shows

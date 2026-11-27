@@ -44,8 +44,7 @@ is accounted for.
   - ✅ Strategy switching headless → terminal → headless on one Session, with a per-turn `entrypoint`.
 - Spike for ADR 0025 (terminal Sessions): inject a `Notification` hook via `--settings` into an interactive
   session and confirm that it fires on a permission prompt and can reach the app.
-- Measure the empty-window baseline `phys_footprint` and write the budget numbers into
-  [principles](principles.md).
+- ✅ Empty-window baseline: 29 MB `phys_footprint`. Caps are in [principles](principles.md).
 - Build the fixture corpus: synthetic JSONL files covering every entry type in
   [cli-facts](../architecture/cli-facts.md), split assistant messages, compaction, a partial trailing line, a
   rewritten file, and a 50 MB file. Also recorded stream-json sessions for headless tests. No real user
