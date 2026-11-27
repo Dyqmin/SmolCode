@@ -1,0 +1,91 @@
+# Glossary
+
+These terms are **binding**: use them exactly, with the same meaning, in docs, code (type names,
+identifiers, comments) and UI copy. If a new concept needs a name, add it here first.
+
+## Attention state
+
+How much a Session needs the user. One of four values: **needs you**, **working**, **done but not
+reviewed**, **idle**. Only "needs you" interrupts. Shown as a static dot (color plus shape). Code:
+`AttentionState`.
+
+## Cache ring
+
+A thin ring around a Session's Attention state dot that shows the *estimated* prompt-cache warmth: the time
+since the last API response, measured against the cache TTL (5 minutes or 1 hour, read from
+`usage.cache_creation`). It is independent of whether a process is running.
+
+## Capability
+
+One thing a Strategy can do (`streamingDeltas`, `nativeApprovals`, `nativeComposer`, `embeddedTerminal`).
+The UI adapts to Capabilities, never to a concrete Strategy type. Code: `StrategyCapabilities`.
+
+## Catch-up card
+
+The "since you last looked" summary shown when a Session opens. It's built deterministically by reading
+the JSONL from `lastSeenOffset` to the end: files changed, commands with pass/fail, and the last question or
+conclusion. No model call.
+
+## Chip
+
+An accepted command shown as a token at the leading edge of the composer: a separate view to the left of
+the text view, not a text attachment. It serializes to `/name args` on send.
+
+## Component registry
+
+The set of native building blocks (session list, transcript, terminal, composer, Catch-up card, context
+meter, diff view, …) that a Layout can place. Code: `ComponentRegistry`, `ComponentID`.
+
+## Layout
+
+A data file (JSON) that arranges components from the Component registry into a UI. The default UI is itself
+a Layout. Not to be confused with SwiftUI or Auto Layout.
+
+## Ledger
+
+The app's persistent record of every process it spawned: Session, pgid, pid and start time. Written on
+spawn; an entry is removed on confirmed exit. Used by the reaper and the audit. Code: `ProcessLedger`,
+`LedgerEntry`.
+
+## Marker
+
+The environment variable `APPNAME_SESSION=<session-id>` set on every process the app spawns. Children
+inherit it, so the audit can find leaked processes even after they've been reparented.
+
+## Picker
+
+The single searchable-list component anchored to the composer, with a pluggable data source and actions.
+It's used for commands, prompt history, Workspace switching and breadcrumb segments. There is exactly one
+Picker component.
+
+## Read model
+
+The JSONL transcripts under `~/.claude/projects`, plus our derived SQLite index. It's the source of all
+displayed state. The app reads it and never writes it.
+
+## Runner
+
+The object that runs one Session using one Strategy: it starts, sends, interrupts and shuts down the
+`claude` process. Code: `SessionRunner` (protocol).
+
+## Section
+
+A group of Sessions inside a Workspace. By default there's one per repo; users can create custom Sections
+and drag Sessions between them.
+
+## Session
+
+One Claude Code conversation, identified by its session ID, with one JSONL transcript. A Session can be
+running (it has a process) or not. Viewing one doesn't require a process.
+
+## Strategy
+
+A way of running `claude` for a Session: **embedded terminal** (interactive `claude` in a PTY) or
+**headless** (`-p` with stream-json). It's chosen per Session and can be switched between turns. A Runner
+implements a Strategy.
+
+## Workspace
+
+A user-defined sandbox (for example "Client X" or "Side projects") that holds a list of repo folders and
+their Sessions. It can span several repos. It's not "Project" (that collides with `~/.claude/projects`),
+not "Context" (the context window), and not "Space" (macOS Spaces).

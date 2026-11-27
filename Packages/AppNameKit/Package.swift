@@ -1,0 +1,68 @@
+// swift-tools-version: 6.2
+// AppNameKit: every module of the app. The Xcode app target links only `AppUI`.
+// Module map and rules: CLAUDE.md and docs/architecture/overview.md. Module layout: ADR 0024.
+
+import PackageDescription
+
+let package = Package(
+    name: "AppNameKit",
+    // Minimum macOS 26 (ADR 0022).
+    platforms: [.macOS(.v26)],
+    products: [
+        .library(name: "AppUI", targets: ["AppUI"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/groue/GRDB.swift", from: "7.12.0"),
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.99.4"),
+    ],
+    // Each module folder has a CLAUDE.md for agents; it is excluded from the build.
+    targets: [
+        // Shared value types. No dependencies.
+        .target(name: "AppCore", exclude: ["CLAUDE.md"]),
+
+        // JSONL reading, lenient decoding, offsets. Never writes to ~/.claude.
+        .target(name: "ReadModel", dependencies: ["AppCore"], exclude: ["CLAUDE.md"]),
+
+        // GRDB schema, incremental indexing, FTS5, Workspaces.
+        .target(name: "SessionIndex", dependencies: [
+            "AppCore", "ReadModel",
+            .product(name: "GRDB", package: "GRDB.swift"),
+        ], exclude: ["CLAUDE.md"]),
+
+        // posix_spawn wrapper, process groups, Marker, Ledger, audit, reaper.
+        .target(name: "Processes", dependencies: ["AppCore"], exclude: ["CLAUDE.md"]),
+
+        // SessionRunner, Strategies, session lock.
+        .target(name: "Runners", dependencies: [
+            "AppCore", "Processes",
+            .product(name: "SwiftTerm", package: "SwiftTerm"),
+        ], exclude: ["CLAUDE.md"]),
+
+        // Command registry, discovery of custom commands, skills and plugins.
+        .target(name: "CommandSystem", dependencies: ["AppCore"], exclude: ["CLAUDE.md"]),
+
+        // Component registry, Layout files, theme tokens (incl. the spring).
+        .target(name: "Layouts", dependencies: ["AppCore"], exclude: ["CLAUDE.md"],
+                resources: [.process("Resources")]),
+
+        // Memory footprint, process view.
+        .target(name: "Diagnostics", dependencies: ["AppCore", "Processes"], exclude: ["CLAUDE.md"]),
+
+        // App shell and components. The only module the app target imports.
+        .target(name: "AppUI", dependencies: [
+            "AppCore", "ReadModel", "SessionIndex", "Processes", "Runners",
+            "CommandSystem", "Layouts", "Diagnostics",
+        ], exclude: ["CLAUDE.md"]),
+
+        .testTarget(name: "AppCoreTests", dependencies: ["AppCore"]),
+        .testTarget(name: "ReadModelTests", dependencies: ["ReadModel"]),
+        .testTarget(name: "SessionIndexTests", dependencies: ["SessionIndex"]),
+        .testTarget(name: "ProcessesTests", dependencies: ["Processes"]),
+        .testTarget(name: "RunnersTests", dependencies: ["Runners"]),
+        .testTarget(name: "CommandSystemTests", dependencies: ["CommandSystem"]),
+        .testTarget(name: "LayoutsTests", dependencies: ["Layouts"]),
+        // XCTMemoryMetric tests (memory budget, ADR 0012). XCTest, not Swift Testing.
+        .testTarget(name: "MemoryTests", dependencies: ["AppUI", "Diagnostics"]),
+    ],
+    swiftLanguageModes: [.v6]
+)

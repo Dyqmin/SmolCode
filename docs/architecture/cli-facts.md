@@ -1,0 +1,191 @@
+# CLI facts
+
+Verified facts about the `claude` CLI that the app depends on. Every fact names the version it was checked
+against. When the CLI updates, re-check what the app relies on and update this file. Code that depends on a
+fact should link here.
+
+- **Verified against:** Claude Code **2.1.332** (native build, `~/.local/share/claude/versions/2.1.332`),
+  macOS 27.2.1, 2026-11-27.
+- **Transcript corpus inspected:** 1,250 session files under `~/.claude/projects` written by 25 CLI versions
+  (2.1.292 – 2.1.332), 914 MB in total. Zero undecodable lines.
+- **Method:** `claude --help`, cheap `-p` runs with `--model haiku --no-session-persistence`, and read-only
+  scans of `~/.claude`. One persisted run used `CLAUDE_CONFIG_DIR` pointed at a scratch folder so that nothing
+  under `~/.claude` was written.
+
+Status legend: ✅ holds · ⚠️ holds with a caveat · ❌ does not hold · ❔ not verified.
+
+## Flags
+
+| Flag | Status | Notes |
+|---|---|---|
+| `-p`, `--print` | ✅ | Non-interactive. Skips the workspace trust dialog. In text mode with no stdin data the CLI **waits 3 s** ("no stdin data received in 3s"), so the spawn wrapper must always connect stdin (a pipe, or `/dev/null`). |
+| `-r`, `--resume [id]` | ✅ | Takes a session ID or a name. |
+| `--session-id <uuid>` | ✅ | Not in the bootstrap prompt. Lets the app **choose the ID of a new session before spawning**, so the JSONL path, Ledger entry and Marker value are known up front. |
+| `--fork-session` | ✅ | Resume under a new ID. Not used yet. |
+| `-n`, `--name <name>` | ✅ | Display name for a session. |
+| `--input-format stream-json` | ✅ | `-p` only. Input lines look like `{"type":"user","message":{"role":"user","content":"…"}}`. The process exits once stdin closes. |
+| `--output-format stream-json` | ✅ | `-p` only. Requires `--verbose`. |
+| `--verbose` | ✅ | |
+| `--include-partial-messages` | ✅ | Emits `stream_event` lines that wrap raw API events (`message_start`, `content_block_delta`, …). |
+| `--replay-user-messages` | ✅ | Echoes stdin user messages back, with their `uuid`. Useful for matching. |
+| `--permission-prompt-tool <mcp tool>` | ⚠️ | **Accepted but hidden from `--help`** in 2.1.332. Related visible flag: `--permission-prompts host\|none` ("host" = the SDK host or `--permission-prompt-tool`). Hidden flags can disappear without notice, so the headless strategy must detect this. |
+| `--mcp-config <configs...>` | ✅ | JSON files or inline JSON strings. |
+| `--strict-mcp-config` | ✅ | Only servers from `--mcp-config` load. |
+| `--model <model>` | ✅ | Aliases `fable`, `opus`, `sonnet`, `haiku`, or full names. |
+| `--settings <file-or-json>` | ✅ (exists) | Extra settings layered on top. One way to inject per-spawn hooks; see ADR 0025. |
+| `--setting-sources user,project,local` | ✅ (exists) | |
+| `--permission-mode` | ✅ (exists) | Choices: `acceptEdits`, `auto`, `bypassPermissions`, `manual`, `dontAsk`, `plan`. |
+| `--no-session-persistence` | ✅ | `-p` only. No JSONL is written. Used for probes and never for real sessions. |
+| `--bg`, `claude agents/attach/stop` | ✅ (exists) | The CLI's own background sessions. These carry no Marker, so the audit never touches them. |
+
+`claude --help` doesn't distinguish unknown flags from known ones before validating option values (an
+invalid `--max-budget-usd 0` is reported before `unknown option`). To probe whether a flag exists, do a real
+run.
+
+## Slash commands and skills in `-p` ✅
+
+- `/name args` sent as message text **is expanded** for project custom commands (`$ARGUMENTS` substituted)
+  and for skills. Verified with text input and with stream-json input.
+- The stream-json `system/init` event lists what's available:
+  - `slash_commands`: every command and skill usable in this mode, including built-ins that work headless
+    (`compact`, `context`, `model`, `clear`, `usage`, …). 185 entries on this machine.
+  - `skills`, `agents`, `plugins` (`name`, `path`, `source`, `version`)
+  - `terminal_slash_commands`: commands that only work in the TUI (`doctor`, `color`, `focus`,
+    `reload-plugins` in 2.1.332).
+  - Also `cwd`, `session_id`, `model`, `permissionMode`, `apiKeySource`, `mcp_servers`, `tools`,
+    `claude_code_version`.
+- **Consequence for the command registry:** built-ins that don't appear in `slash_commands` (for example
+  `resume`, `permissions`, `hooks`, `memory`) aren't available headless. Those take `terminalFallback`. The
+  init event lets the headless strategy learn the real list per version instead of hard-coding it.
+
+## Project folder encoding ✅ (lossy)
+
+`~/.claude/projects/<encoded-cwd>/` where `<encoded-cwd>` = cwd with **every character outside `[A-Za-z0-9]`
+replaced by `-`**. Example: `/private/tmp/claude-501/-Users-x` → `-private-tmp-claude-501--Users-x`, and `.` →
+`-` as well.
+
+- Verified on all 26 folders whose sessions record a `cwd`. The other 8 contain no transcripts.
+- **Lossy:** `/a-b` and `/a/b` encode the same way. Never decode the folder name. Take the cwd from the
+  entries' `cwd` field.
+- The longest folder name seen is 166 characters. Truncation of long paths was not observed and is
+  unverified (❔).
+- **A folder can hold sessions with several cwds** (9 of 34). A `relocated` entry (`relocatedCwd`) records a
+  session moving. Workspace auto-assignment therefore matches on the session's cwd, not on the folder.
+
+## Session folder layout
+
+```
+~/.claude/projects/<encoded-cwd>/
+  <session-id>.jsonl                  transcript (append-only in practice)
+  <session-id>/subagents/*.jsonl      subagent transcripts (15 sessions have them)
+  <session-id>/tool-results/*.txt     large tool results offloaded from the JSONL
+  <session-id>/custom-title.json      {"customTitle": "…"}
+  memory/                             auto-memory (not ours)
+```
+
+## JSONL entries
+
+Each line is one JSON object with a `type`. Counts are from the corpus. Common envelope on conversational
+entries (`user`, `assistant`, `attachment`, `system`): `uuid`, `parentUuid`, `isSidechain`, `timestamp`
+(ISO 8601), `sessionId`, `cwd`, `gitBranch`, `version`, `entrypoint`, `userType`.
+
+| `type` | Count | Relevance |
+|---|---|---|
+| `attachment` | 31k | Context injections (`attachment.type`: environment, skill_listing, edited_text_file, queued_command, hook_*, …). Mostly hidden. **296 MB, the largest share of bytes.** |
+| `assistant` | 27k | `message` is an API message: `id` (`msg_…`), `model`, `content[]` (`text`, `thinking`, `tool_use`), `usage`, `stop_reason`. Also `requestId`, `effort`. |
+| `user` | 16k | Prompt (`message.content` string or blocks) or `tool_result` (+ `toolUseResult`, `sourceToolAssistantUUID`). Flags: `isMeta`, `isCompactSummary`, `isVisibleInTranscriptOnly`, `promptSource` (`typed`/`sdk`/`system`), `origin.kind` (`human`/`task-notification`/`peer`). |
+| `api-request`, `api-request-blob`, `api-request-shape` | 26k | Request dumps. **~280 MB (~30 % of bytes). Lines up to 2 MB.** Never decode these. Skip them by prefix. |
+| `last-prompt` | 8.5k | `lastPrompt`, `leafUuid`. Appended repeatedly. |
+| `session-owner` | 4.9k | `accountUuid`, `organizationUuid`. **The usual first line (1,120 of 1,250 files).** |
+| `custom-title`, `ai-title`, `agent-name` | 3.3k / 2.2k / 3.2k | Session names. Appended any time; the latest wins. |
+| `system` | 1.4k | `subtype`: `stop_hook_summary`, `turn_duration`, `away_summary`, `informational`, `compact_boundary`, `local_command`. |
+| `queue-operation` | 3.9k | `operation` (enqueue/…), `content`. |
+| `mode`, `permission-mode` | 2.9k / 1.4k | Current mode. |
+| `file-history-snapshot`, `file-history-delta` | 2.8k | Checkpoint data. Can feed the diff view. |
+| `pr-link` | 1.2k | `prNumber`, `prUrl`, `prRepository`. |
+| `cost-state` | 258 | `totalCostUSD`, `totalLinesAdded/Removed`, `modelUsage{model: {…, cacheCreationEphemeral5m/1hInputTokens, costUSD}}`. |
+| `tools-used`, `relocated`, `atis-latch`, `isolation-latch`, `frame-link`, `artifact-*` | small | `relocated.relocatedCwd` matters (see above). The rest go to the debug view. |
+
+Lenient decoding is mandatory. Unknown `type`s appear between minor versions: 26 types exist today.
+
+### IDs and threading ✅
+
+- `uuid` and `parentUuid` form a tree. `isSidechain` marks subagent branches.
+- **One API message spans several lines.** The CLI writes one `assistant` line per content block. All of them
+  share `message.id` and are numbered by `apiBlockIndex`. 9,061 of 12,154 API messages are split this way.
+  Grouping keys on `message.id`. Identity keys on `uuid`.
+- **Stream ↔ JSONL identity:** the `uuid` on stream-json `user` and `assistant` lines **equals** the `uuid`
+  of the persisted JSONL line. Verified in one isolated run; that run's model reply failed on auth, so the
+  match was checked on the user line and on the CLI's own error message. `stream_event` lines carry
+  `api_message_id` (`msg_…`), which equals `message.id`.
+
+### Metadata for the index ⚠️
+
+The bootstrap assumption was "read the first lines for metadata". That holds only for part of it:
+
+- The first line is usually `session-owner`, not a prompt. The first `user` line with a non-meta prompt
+  comes a few lines in. Scan forward until it's found.
+- **Titles (`custom-title`, `ai-title`, `agent-name`) and `last-prompt` are appended throughout the file.**
+  Indexing therefore reads the **tail** as well (or everything past `readOffset`, which offset-based reading
+  does anyway).
+
+### Usage, cache and context ✅
+
+- `assistant.message.usage`: `input_tokens`, `output_tokens`, `cache_read_input_tokens`,
+  `cache_creation_input_tokens`, `cache_creation.{ephemeral_5m_input_tokens, ephemeral_1h_input_tokens}`,
+  `service_tier`, `speed`, `iterations`, `server_tool_use`, `fallback_credit` (a Messages API beta for refusal retries on a fallback model, not a subscription credit pool; see ADR 0023).
+- **Cache TTL type is recorded:** the most recent message with non-zero `cache_creation` tells whether that
+  write was 5-minute or 1-hour. The Cache ring uses this instead of guessing.
+- Context window size: the stream-json `result` has `model_usage_since_last_result[model].contextWindow`
+  (1,000,000 for haiku-5-5 in the probe). The JSONL doesn't record it, so the app keeps a model → window
+  table and fills it from stream results when it sees them.
+
+### Compaction ✅
+
+- `system` with `subtype: "compact_boundary"` and `content: "Conversation compacted"`. `parentUuid: null`,
+  `logicalParentUuid` points at the pre-compaction leaf. `compactMetadata`: `trigger` (auto/manual),
+  `preTokens`, `durationMs`, `preservedSegment{headUuid, anchorUuid, tailUuid}`.
+- The next `user` line has `isCompactSummary: true` and `isVisibleInTranscriptOnly: true` (the summary text).
+
+### Entrypoint (billing evidence) ✅
+
+`entrypoint` per line: `cli` (interactive terminal), `sdk-cli` (`-p`), `claude-desktop` (official desktop
+app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and a `rate_limit_event` with
+`five_hour`/`seven_day` utilization. Official docs (summarized in ADR 0023) say `-p` still draws from subscription limits, because the planned separate pool was paused. `rate_limit_event` and `isUsingOverage` are undocumented. Headless is the default anyway (ADR 0027); step 0 confirms billing on the usage page.
+
+## Live sessions: `~/.claude/sessions/<pid>.json` ✅ (new)
+
+There is one file per running interactive `claude` process. Fields: `pid`, `sessionId`, `cwd`, `startedAt`
+(ms), `procStart`, `version`, `kind` (`interactive`), `entrypoint`, `name`, `status`, `updatedAt`,
+`statusUpdatedAt`, `messagingSocketPath`.
+
+- Observed `status` values: `idle`, `busy`. Strings like `waiting`, `needs_input` and `blocked` occur in the
+  binary, but nobody has seen them in this file (❔).
+- Uses: a second check for the session lock (another process owns this session ID), and the **working**
+  Attention state for sessions running in a plain terminal. Always confirm the pid is alive and its start
+  time matches, because stale files stay behind.
+- Sibling `<pid>.<hash>.key` files hold secrets. **Never read them.**
+
+## Custom commands, skills, plugins ✅
+
+| What | User scope | Project scope | Front matter |
+|---|---|---|---|
+| Custom commands | `~/.claude/commands/**/*.md` | `<repo>/.claude/commands/**/*.md` | Optional: `description`, `argument-hint`, … If missing, the description is the first body line. Body uses `$ARGUMENTS`. |
+| Skills | `~/.claude/skills/<name>/SKILL.md` | `<repo>/.claude/skills/<name>/SKILL.md` | `name`, `description` (always); `disable-model-invocation`, `argument-hint`, `user-invocable`, `license`, `metadata`, `compatibility`, `paths`, `icon`, `color` |
+| Plugins | `~/.claude/plugins/installed_plugins.json` → `installPath` per plugin (under `plugins/cache/<marketplace>/<plugin>/<version>/`) | `scope` field in that file | Manifest `.claude-plugin/plugin.json` (`name`, `version`, `description`, …). Contains `skills/`, `commands/`, `agents/`, `.mcp.json`. Commands are invoked namespaced as `plugin:name`. |
+
+- Several versions of a plugin can sit in `cache/`. Use only the `installPath` from `installed_plugins.json`.
+- `~/.claude/skills/synced` and `~/.claude/plugins/synced` hold account-synced items. ❔ Whether they load like
+  local ones isn't verified. Discovery should treat them as sources and dedupe by name.
+- `user-invocable: false` skills shouldn't appear in the Picker.
+
+## Prompt history: `~/.claude/history.jsonl` ✅
+
+The CLI keeps its own history: one line per prompt, `{display, pastedContents, timestamp (ms), project
+(cwd), sessionId}`. 1,636 lines on this machine. It's useful for seeding FTS5 cheaply, but the transcripts
+stay the source of truth.
+
+## Other `~/.claude` contents (not used)
+
+`settings.json`, `file-history/`, `session-env/`, `shell-snapshots/`, `plans/`, `paste-cache/`, `backups/`,
+`telemetry/`, `stats-cache.json`. Read-only for us like everything else.

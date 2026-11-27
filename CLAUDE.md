@@ -1,0 +1,54 @@
+# AppName
+
+A native macOS app (Swift) that wraps the `claude` CLI: a lighter alternative to the Claude Code desktop
+app. `AppName` is a placeholder (the Xcode project and folder use the working name `SmolCode`).
+
+## Docs
+- `docs/product/` — what we build and why. Glossary terms are binding; use them exactly in docs and code.
+- `docs/architecture/` — how the system works now. Read the relevant doc before changing a subsystem.
+- `docs/decisions/` — one ADR per decision. Read `INDEX.md` first.
+
+When a choice is made or reversed: add an ADR (supersede, never rewrite, old ones), update every doc listed
+under `affects` in the same change, and update `INDEX.md`. Run `scripts/check-docs` before finishing.
+In ADR `decided-by`, people are named by GitHub handle: `"@Dyqmin"` (quoted, since YAML can't start a value
+with `@`) or `Claude, accepted by @Dyqmin`.
+
+Facts about the CLI (flags, JSONL format, file locations) are in `docs/architecture/cli-facts.md`, each with
+the CLI version it was checked against. Check a fact there before relying on it, and record new ones there.
+
+## Core principles
+1. Viewing spawns zero processes. A `claude` process exists only while a Session is actively run.
+2. The JSONL transcript is the Read model. **Never write to `~/.claude`**: not transcripts, not settings, nothing.
+3. Unidirectional data flow: state flows down from the JSONL, intents flow up to the process.
+4. Attention-first UI: protect the user's attention and their ability to resume.
+5. Native and calm: system components, one shared spring, no attention-seeking motion.
+6. No rewrites later: anything meant to be extensible is a registry or data from day one.
+
+## Code layout
+- `SmolCode/` — the Xcode app target. It only hosts `AppUI`; don't add logic here.
+- `Packages/AppNameKit/` — all code, one module per subsystem. Each module folder has a short `CLAUDE.md`
+  pointing to its architecture doc. Modules depend downward only (see `docs/architecture/overview.md`).
+- `scripts/check-docs` — the docs validator (`--fix` regenerates `docs/decisions/INDEX.md`).
+
+## Build and test
+```sh
+cd Packages/AppNameKit && swift build          # all modules
+cd Packages/AppNameKit && swift test           # unit tests (Swift Testing) + MemoryTests (XCTest)
+xcodebuild -project SmolCode.xcodeproj -scheme SmolCode -destination 'platform=macOS' build   # the app
+scripts/check-docs                              # docs consistency
+```
+SwiftTerm ships a build-tool plugin; Xcode asks you to trust it once (Trust & Enable).
+
+## Rules
+- Unit tests use Swift Testing. Memory tests use XCTest (`XCTMemoryMetric`), in `MemoryTests`.
+- Minimum macOS 26 (ADR 0022). Use Liquid Glass APIs directly; anything newer than 26 needs `if #available`.
+- Swift 6 language mode in the package. Keep UI-facing types `@MainActor`; keep value types `Sendable`.
+- The UI adapts to `StrategyCapabilities`, never to a concrete Runner type.
+- Decoding the JSONL is lenient: unknown data becomes an "unsupported" entry, never an error.
+- The app name lives only in `AppIdentity` (AppCore), the bundle ID, and the package and folder names.
+  Use `AppIdentity` in code; never hard-code the name or `APPNAME_SESSION`.
+- Headless (`claude -p`) is the main mode (ADR 0027). Any problem found with it (billing, missing features vs
+  the TUI, hidden or changed flags, approvals, process lifetime, stream ↔ JSONL mismatches) must be reported to
+  Dominik explicitly and recorded in `cli-facts.md`, never silently worked around.
+- Use `--no-session-persistence` (or an isolated `CLAUDE_CONFIG_DIR`) for any CLI probe, so probes don't
+  create transcripts.

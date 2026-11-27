@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 0,
+  "comment": "Placeholder. The default UI becomes a Layout file in Milestone 1 (docs/architecture/layouts.md).",
+  "root": { "component": { "_0": "sessionList" } }
+}
