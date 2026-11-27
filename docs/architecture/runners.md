@@ -17,7 +17,9 @@ public protocol SessionRunner: AnyObject {
     var currentState: RunnerState { get }         // the same, pulled (RunnerPool reads this)
     var lastActivity: ContinuousClock.Instant { get }
     var sessionID: SessionID? { get }
-    func start(_ launch: SessionLaunch, cwd: URL) async throws  // .new(id) → --session-id, .resume(id) → --resume
+    func start(_ launch: SessionLaunch, cwd: URL) async throws  // .new(id) → --session-id, .resume(id) → --resume,
+                                                  // .fork(id, from:, at:) → --resume <from> --fork-session --session-id <id>
+                                                  //   [--resume-session-at <uuid>] (ADR 0039)
     func send(_ prompt: String) async throws
     func interrupt() async throws                 // stop the current turn (headless: control message; terminal: SIGINT)
     func shutdown() async                         // stop the whole process group, release the Session lock

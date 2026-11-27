@@ -26,6 +26,7 @@ public struct HeadlessCommand: Sendable, Equatable {
         switch launch {
         case .new(let id): args += ["--session-id", id.rawValue]
         case .resume(let id): args += ["--resume", id.rawValue]
+        case .fork(let id, let from, let at): args += SessionLaunch.forkArguments(id, from: from, at: at)
         }
         return args + extraArguments
     }

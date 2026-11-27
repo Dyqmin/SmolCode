@@ -64,6 +64,12 @@ public final class AppModel {
     /// Only filled while the Unsorted group is expanded (memory follows what's visible).
     public private(set) var unsorted: [SessionSummary] = []
     public var unsortedExpanded = false { didSet { observeUnsorted() } }
+    /// Fork families the user collapsed in the sidebar (expanded is the default, ADR 0039).
+    public private(set) var forksCollapsed: Set<SessionID> = []
+
+    public func setForksExpanded(_ original: SessionID, _ expanded: Bool) {
+        if expanded { forksCollapsed.remove(original) } else { forksCollapsed.insert(original) }
+    }
     public private(set) var selectedSession: SessionRecord?
     public private(set) var selectedSessionID: SessionID?
     /// The open transcript (nil when nothing is selected).
@@ -77,6 +83,9 @@ public final class AppModel {
     private(set) var runtimes: [SessionID: SessionRuntime] = [:]
     /// New Sessions chosen in the UI that have no JSONL yet: their cwd.
     private(set) var newSessions: [SessionID: URL] = [:]
+    /// New Sessions that start as a fork (ADR 0039): the parent and, for "Fork from Here", the message to cut
+    /// after. The fork is created by the first prompt, like any new Session.
+    private(set) var pendingForks: [SessionID: (from: SessionID, at: String?)] = [:]
     private(set) var processStatus: String?
     /// Bumped when a context window is learned, so the context meter re-reads the table.
     var contextWindowsVersion = 0
@@ -257,7 +266,9 @@ public final class AppModel {
     public func select(_ id: SessionID?) {
         guard id != selectedSessionID else { return }
         selectedSessionID = id
-        toggles.select(id.map { terminalByDefault || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0, in: "mainSurface")
+        // A fork from a message needs headless (`--resume-session-at` is `-p` only), so it opens in the composer.
+        toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.at == nil) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
+                       in: "mainSurface")
         if let id { _terminalCenter?.markReviewed(id); runtimes[id]?.unreviewed = false; activity.markReviewed(id) }
         transcript?.stopWatching()
         transcript = nil
@@ -303,6 +314,37 @@ public final class AppModel {
         let launch = SessionLaunch.newSession()
         newSessions[launch.sessionID] = cwd
         select(launch.sessionID)
+    }
+
+    /// Starts a fork of `parent` in the composer (ADR 0039). `message` (an assistant line's uuid) forks from
+    /// that reply, dropping what came after it. Nothing runs until the first prompt is sent.
+    func forkSession(_ parent: SessionID, at message: String? = nil) {
+        guard let cwd = cwd(of: parent) else { processStatus = "Couldn't fork: the Session's folder is unknown."; return }
+        let id = SessionLaunch.newSession().sessionID
+        newSessions[id] = cwd
+        pendingForks[id] = (parent, message)
+        select(id)
+    }
+
+    /// The launch for a new Session's first prompt: a fork if it was started as one.
+    private func freshLaunch(_ id: SessionID) -> SessionLaunch {
+        pendingForks[id].map { .fork(id, from: $0.from, at: $0.at) } ?? .new(id)
+    }
+
+    /// A Session's name for UI copy: its title, else its first prompt.
+    func title(of id: SessionID) -> String {
+        (try? store.session(id))??.displayName ?? "Session"
+    }
+
+    /// A Session can be forked once its transcript exists (not a new or pending Session).
+    func canFork(_ id: SessionID?) -> Bool {
+        guard let id else { return false }
+        return (try? store.session(id)) != nil || (newSessions[id] != nil && jsonlExists(id))
+    }
+
+    /// The parent of a fork that hasn't sent its first prompt yet.
+    func pendingFork(_ id: SessionID) -> (parent: SessionID, at: String?)? {
+        pendingForks[id].map { ($0.from, $0.at) }
     }
 
     /// ⌘N: the Workspace's repo if there's exactly one, otherwise ask for a folder.
@@ -405,7 +447,7 @@ public final class AppModel {
             launch = jsonlExists(id) ? .resume(id) : next
         } else if let fresh = newSessions[id] {
             cwd = fresh
-            launch = jsonlExists(id) ? .resume(id) : .new(id)
+            launch = jsonlExists(id) ? .resume(id) : freshLaunch(id)
         } else {
             guard let path = try store.session(id)?.cwd else { throw LaunchError.unknownCwd }
             cwd = URL(fileURLWithPath: path)
@@ -491,7 +533,7 @@ public final class AppModel {
             lock: services.locks, attentionCenter: terminalCenter)
         runner.launchArguments = { [weak self] in self?.launchArguments(for: $0) ?? [] }
         terminals[id] = runner
-        let launch: SessionLaunch = jsonlExists(id) ? .resume(id) : (runner.nextLaunch ?? .new(id))
+        let launch: SessionLaunch = jsonlExists(id) ? .resume(id) : (runner.nextLaunch ?? freshLaunch(id))
         do {
             try await services.pool.start(runner, launch, cwd: cwd)
         } catch {
@@ -814,7 +856,9 @@ enum BreadcrumbSegment: String, Identifiable {
 extension AppModel {
     /// The Section holding the selected Session (nil for Unsorted or a new Session).
     var selectedSection: SidebarSnapshot.Section? {
-        guard let id = selectedSessionID else { return nil }
+        guard let selected = selectedSessionID else { return nil }
+        // A fork that hasn't started yet sits in its parent's Section (ADR 0039).
+        let id = pendingForks[selected]?.from ?? selected
         return sidebar.sections.first { $0.sessions.contains { $0.sessionID == id } }
     }
 

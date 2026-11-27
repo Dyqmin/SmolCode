@@ -175,6 +175,13 @@ final class TranscriptModel {
 
     // MARK: Decoding
 
+    /// The uuid of a reply's last line: where "Fork from Here" cuts (`--resume-session-at`).
+    func lastUUID(of row: TranscriptRow) -> String? {
+        guard case .assistantMessage(_, let offsets) = row, let last = offsets.last,
+              case .assistant(let m, _)? = try? TranscriptFileReader(fileURL: fileURL).entry(at: last) else { return nil }
+        return m.uuid
+    }
+
     nonisolated static func decode(_ row: TranscriptRow, reader: TranscriptFileReader) -> RowContent {
         func entry(_ o: ByteOffset) -> TranscriptEntry? { try? reader.entry(at: o) }
         switch row {

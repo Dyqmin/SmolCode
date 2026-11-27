@@ -87,7 +87,12 @@ public final class HeadlessRunner: SessionRunner {
     /// was sent (the JSONL exists), otherwise the original launch (a `--session-id` with no JSONL yet).
     public var nextLaunch: SessionLaunch? {
         guard let launch else { return nil }
-        if sentPrompt, case .new(let id) = launch { return .resume(id) }
+        if sentPrompt {
+            switch launch {
+            case .new(let id), .fork(let id, _, _): return .resume(id)  // the JSONL exists now
+            case .resume: break
+            }
+        }
         return launch
     }
 

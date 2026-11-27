@@ -21,7 +21,8 @@ Status legend: ✅ holds · ⚠️ holds with a caveat · ❌ does not hold · �
 | `-p`, `--print` | ✅ | Non-interactive. Skips the workspace trust dialog. In text mode with no stdin data the CLI **waits 3 s** ("no stdin data received in 3s"), so the spawn wrapper must always connect stdin (a pipe, or `/dev/null`). |
 | `-r`, `--resume [id]` | ✅ | Takes a session ID or a name. |
 | `--session-id <uuid>` | ✅ | Not in the bootstrap prompt. Lets the app **choose the ID of a new session before spawning**, so the JSONL path, Ledger entry and Marker value are known up front. |
-| `--fork-session` | ✅ | Resume under a new ID. Not used yet. |
+| `--fork-session` | ✅ | With `--resume <id>`: a new Session that starts with a copy of `<id>`'s lines. Combines with `--session-id <uuid>` (the app picks the fork's ID, also in stream-json mode). Probed 2026-11-27, CLI 2.1.332. See "Forks". |
+| `--resume-session-at <message uuid>` | ⚠️ hidden | Not in `--help` (found in the binary; `-p` only; requires `--resume`). With `--fork-session` the fork keeps the history up to and including that message and drops the rest: "fork from here". Probed 2026-11-27, CLI 2.1.332. Undocumented, so it may change without notice. |
 | `-n`, `--name <name>` | ✅ | Display name for a session. |
 | `--input-format stream-json` | ✅ | `-p` only. Input lines look like `{"type":"user","message":{"role":"user","content":"…"}}`. The process exits once stdin closes. |
 | `--output-format stream-json` | ✅ | `-p` only. Requires `--verbose`. |
@@ -319,6 +320,13 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
 - **Desktop turn tools** (real data, 2026-11-27): Sessions run by the official desktop app call
   `mcp__ccd_turn__update_plan` and `mcp__ccd_turn__wrap_up` (an MCP server of the desktop app). Its UI hides
   them from step summaries.
+- **Forks** ✅ (probed with CLI 2.1.332 and seen in real data, 2026-11-27): a fork is a new `<id>.jsonl` that
+  starts with a **copy of the parent's lines, with the same `uuid`s and timestamps**, then continues with its
+  own. No line says "forked from". Two flavours: `claude --resume <id> --fork-session` rewrites the copied
+  lines' `sessionId` to the new ID; forks made by the official desktop app keep the **parent's** `sessionId` on
+  the copied lines (a contiguous prefix; the fork's own lines start with its `custom-title`). Both share the
+  parent's first message `uuid`, which is how the index groups a family (ADR 0039). A fork from a message
+  (`--resume-session-at`) copies only up to that message.
 - **`entrypoint` is inherited by child runs** ⚠️ (seen in real data, CLI 2.1.x, 2026-11-27): 1,102 `claude -p`
   runs started by a Claude session from inside its scratchpad (cwd `/private/tmp/claude-501/<folder>/<parent
   session id>/scratchpad/…`) are all labelled `claude-desktop`, like the parent. So `entrypoint` can't tell

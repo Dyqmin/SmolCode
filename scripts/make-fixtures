@@ -15,6 +15,7 @@ Usage:
 """
 import json
 import os
+import time
 import shutil
 import sys
 import uuid
@@ -617,6 +618,27 @@ def showcase(root):
         t.system('turn_duration', durationMs=48000, messageCount=12)
         t.meta('ai-title', aiTitle=title)
         t.write(os.path.join(root, encode(cwd), sid + '.jsonl'))
+    # Forks of "Add Apple Pay button" (ADR 0039): a fork starts with a copy of the parent's lines (same uuids).
+    # One made by the desktop app (copied lines keep the parent's sessionId), one by `--fork-session` (rewritten).
+    parent_id = uid('showcase', 1)
+    parent_path = os.path.join(root, encode(SHOWCASE_REPOS[0]), parent_id + '.jsonl')
+    with open(parent_path) as f:
+        parent_lines = f.read().splitlines()
+    for n, (keep_parent_sid, follow_up, answer) in enumerate([
+            (True, 'Also show it on the cart page.', 'Done: the button now shows on the cart page too, behind the same flag.'),
+            (False, 'Only at checkout, but add a test for the flag.', 'Added a test that the button hides when the flag is off.')]):
+        sid = uid('showcase-fork', n)
+        copied = parent_lines if keep_parent_sid else [l.replace(parent_id, sid) for l in parent_lines]
+        t = Transcript(sid, SHOWCASE_REPOS[0], branch='main')
+        t.t = now - timedelta(minutes=20 - n * 5)
+        t.meta('custom-title', customTitle='Add Apple Pay button')
+        t.prompt(follow_up)
+        t.assistant([{'type': 'text', 'text': answer}], cache_read=22000)
+        path = os.path.join(root, encode(SHOWCASE_REPOS[0]), sid + '.jsonl')
+        time.sleep(0.02)  # a fork's file is younger than its parent's
+        with open(path, 'w') as f:
+            f.write('\n'.join(copied + t.lines) + '\n')
+
     # Automated runs (ADR 0038, hidden): `claude -p` started by "Flaky checkout test" from its scratchpad,
     # repeating its prompt; some stopped before a reply. Plus two runs in a temp folder that names no Session.
     parent = uid('showcase', 2)

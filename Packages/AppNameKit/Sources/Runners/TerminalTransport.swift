@@ -30,6 +30,9 @@ public struct TerminalCommand: Sendable, Equatable {
         switch launch {
         case .new(let id): args = ["--session-id", id.rawValue]
         case .resume(let id): args = ["--resume", id.rawValue]
+        // `--resume-session-at` is `-p` only: the app starts forks from a message headless, and if one ever
+        // reaches the terminal the CLI refuses it visibly rather than forking the whole Session.
+        case .fork(let id, let from, let at): args = SessionLaunch.forkArguments(id, from: from, at: at)
         }
         if let hookSettings { args += ["--settings", hookSettings] }
         return args + extraArguments

@@ -35,12 +35,19 @@ public enum SessionLaunch: Sendable, Hashable {
     case new(SessionID)
     /// An existing Session (`--resume <id>`).
     case resume(SessionID)
+    /// A fork of `from` under a new ID chosen by the app (`--resume <from> --fork-session --session-id <id>`),
+    /// optionally cut after one message (`--resume-session-at`, hidden, `-p` only; cli-facts "Forks").
+    case fork(SessionID, from: SessionID, at: String?)
 
     /// A new Session with a fresh lowercase UUID (the form the CLI uses).
     public static func newSession() -> SessionLaunch { .new(SessionID(UUID().uuidString.lowercased())) }
 
+    static func forkArguments(_ id: SessionID, from: SessionID, at: String?) -> [String] {
+        ["--resume", from.rawValue, "--fork-session", "--session-id", id.rawValue] + (at.map { ["--resume-session-at", $0] } ?? [])
+    }
+
     public var sessionID: SessionID {
-        switch self { case .new(let id), .resume(let id): id }
+        switch self { case .new(let id), .resume(let id), .fork(let id, _, _): id }
     }
 }
 

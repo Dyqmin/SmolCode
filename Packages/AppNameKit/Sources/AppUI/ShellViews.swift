@@ -18,10 +18,8 @@ struct SessionListView: View {
                 Section {
                     // Rows are identified by `sessionID`, the selection's type: List ignores a `.tag` whose
                     // type differs from the ForEach identity, and clicks then select nothing (macOS 27.2).
-                    ForEach(model.ordered(section.sessions), id: \.sessionID) { session in
-                        SessionRow(session: session)
-                            .draggable(session.id)
-                            .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
+                    ForEach(ForkFamilies.group(model.ordered(section.sessions)), id: \.session.sessionID) { family in
+                        FamilyRows(family: family, sectionID: section.id)
                     }
                     if section.sessions.isEmpty {
                         Text(section.record.kind == .custom ? "Drag Sessions here" : "No Sessions yet")
@@ -45,7 +43,9 @@ struct SessionListView: View {
                 }
             }
             Section(isExpanded: $model.unsortedExpanded) {
-                ForEach(model.ordered(model.unsorted), id: \.sessionID) { SessionRow(session: $0) }
+                ForEach(ForkFamilies.group(model.ordered(model.unsorted)), id: \.session.sessionID) { family in
+                    FamilyRows(family: family, sectionID: nil)
+                }
                 if model.sidebar.unsortedCount > model.unsorted.count, model.unsortedExpanded {
                     Text("Showing the \(model.unsorted.count) most recent").font(.caption).foregroundStyle(.tertiary)
                 }
@@ -84,9 +84,45 @@ struct SessionListView: View {
     }
 }
 
+/// A Session and, when it has forks, a disclosure listing them under it (ADR 0039). Expanded by default,
+/// like the desktop app; a collapsed family opens when one of its forks is selected.
+struct FamilyRows: View {
+    @Environment(AppModel.self) private var model
+    var family: SessionFamily
+    /// The Section the rows sit in, for drag and drop (nil in Unsorted).
+    var sectionID: Int64?
+
+    var body: some View {
+        if family.forks.isEmpty {
+            row(family.session, forkCount: 0)
+        } else {
+            DisclosureGroup(isExpanded: Binding(
+                get: { !model.forksCollapsed.contains(family.session.sessionID)
+                    || family.forks.contains { $0.sessionID == model.selectedSessionID } },
+                set: { model.setForksExpanded(family.session.sessionID, $0) })) {
+                ForEach(family.forks, id: \.sessionID) { row($0, forkCount: 0, isFork: true) }
+            } label: {
+                row(family.session, forkCount: family.forks.count)
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ s: SessionSummary, forkCount: Int, isFork: Bool = false) -> some View {
+        let r = SessionRow(session: s, forkCount: forkCount, isFork: isFork)
+        if let sectionID {
+            r.draggable(s.id).dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: sectionID) }
+        } else {
+            r.draggable(s.id)
+        }
+    }
+}
+
 struct SessionRow: View {
     @Environment(AppModel.self) private var model
     var session: SessionSummary
+    /// Forks listed under this Session (shown as a count), and whether this row is itself a fork.
+    var forkCount = 0
+    var isFork = false
 
     var body: some View {
         let state = model.attention(of: session.sessionID)
@@ -97,6 +133,14 @@ struct SessionRow: View {
                 usage: session.lastUsageJSON.flatMap { try? JSONDecoder().decode(Usage.self, from: Data($0.utf8)) }))
             Text(session.displayName).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 4)
+            if forkCount > 0 || isFork {
+                HStack(spacing: 2) {
+                    Image(systemName: "arrow.triangle.branch")
+                    if forkCount > 0 { Text("\(forkCount)").monospacedDigit() }
+                }
+                .font(.caption).foregroundStyle(.secondary)
+                .help(isFork ? "A fork" : "\(forkCount) fork\(forkCount == 1 ? "" : "s")")
+            }
             if let last = session.lastActivityAt {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     Text(RelativeTime.short(last, now: context.date))
@@ -107,9 +151,11 @@ struct SessionRow: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(session.displayName), \(state.label)")
+        .accessibilityLabel("\(session.displayName), \(state.label)\(isFork ? ", fork" : forkCount > 0 ? ", \(forkCount) forks" : "")")
         .tag(Optional(session.sessionID))
         .contextMenu {
+            Button("Fork Session", systemImage: "arrow.triangle.branch") { model.forkSession(session.sessionID) }
+            Divider()
             Menu("Move to") {
                 ForEach(model.sidebar.sections) { section in
                     Button(section.record.name) { model.moveSession(session.sessionID, toSection: section.id) }

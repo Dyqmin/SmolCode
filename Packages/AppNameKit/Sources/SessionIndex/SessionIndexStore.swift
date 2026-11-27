@@ -117,6 +117,18 @@ public final class SessionIndexStore: Sendable {
             try db.execute(sql: "DELETE FROM unsupported_entry")
             try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL")
         }
+        m.registerMigration("v7-forks") { db in
+            try db.alter(table: "session") { t in
+                t.add(column: "rootUuid", .text)
+                t.add(column: "bornAt", .datetime)
+            }
+            try db.create(index: "session_rootUuid", on: "session", columns: ["rootUuid"])
+            try db.create(index: "prompt_uuid", on: "prompt", columns: ["uuid"])
+            // Re-read every Session once to fill them (user data is kept, as in v6).
+            try db.execute(sql: "DELETE FROM prompt")
+            try db.execute(sql: "DELETE FROM unsupported_entry")
+            try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL")
+        }
         return m
     }
 }
@@ -144,7 +156,8 @@ extension SessionIndexStore {
             try PromptHit.fetchAll(db, sql: """
                 SELECT prompt.sessionId, prompt.uuid, prompt.timestamp, prompt.cwd, prompt.text
                 FROM prompt JOIN prompt_fts ON prompt_fts.rowid = prompt.rowid
-                WHERE prompt_fts MATCH ? \(Self.cwdFilter(cwdPrefix)) \(Self.notRuns) ORDER BY rank LIMIT ?
+                WHERE prompt_fts MATCH ? \(Self.cwdFilter(cwdPrefix)) \(Self.notRuns) \(Self.firstCopy)
+                ORDER BY rank LIMIT ?
                 """, arguments: StatementArguments([pattern] + Self.cwdArguments(cwdPrefix) + [limit]))
         }
     }
@@ -162,6 +175,10 @@ extension SessionIndexStore {
 
     /// Automated runs repeat the user's prompts many times over (ADR 0038); history leaves them out.
     private static let notRuns = "AND prompt.sessionId NOT IN (SELECT id FROM session WHERE isRun = 1)"
+    /// A fork repeats its parent's prompts with the same uuid (ADR 0039): keep one hit per uuid.
+    private static let firstCopy = """
+        AND (prompt.uuid IS NULL OR prompt.rowid = (SELECT MIN(p2.rowid) FROM prompt p2 WHERE p2.uuid = prompt.uuid))
+        """
 
     private static func cwdFilter(_ prefix: String?) -> String {
         prefix == nil ? "" : "AND (prompt.cwd = ? OR prompt.cwd LIKE ? ESCAPE '\\')"

@@ -9,6 +9,8 @@ public struct FileStat: Sendable, Equatable {
     public var inode: UInt64
     public var size: UInt64
     public var mtime: Date
+    /// When the file was created. A fork's file is always younger than its parent's (ADR 0039).
+    public var birthtime: Date? = nil
 
     public static func of(_ url: URL) -> FileStat? {
         var st = Darwin.stat()
@@ -16,7 +18,9 @@ public struct FileStat: Sendable, Equatable {
         // Millisecond precision: what SQLite keeps, so a stored mtime compares equal to a fresh stat.
         let ms = Int64(st.st_mtimespec.tv_sec) * 1000 + Int64(st.st_mtimespec.tv_nsec) / 1_000_000
         let mtime = Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
-        return FileStat(inode: UInt64(st.st_ino), size: UInt64(st.st_size), mtime: mtime)
+        let birth = Date(timeIntervalSince1970: TimeInterval(st.st_birthtimespec.tv_sec)
+                         + TimeInterval(st.st_birthtimespec.tv_nsec / 1_000_000) / 1000)
+        return FileStat(inode: UInt64(st.st_ino), size: UInt64(st.st_size), mtime: mtime, birthtime: birth)
     }
 }
 
@@ -174,6 +178,7 @@ public actor SessionIndexer {
             }
         }
         record.readOffset = Int64(result.newOffset)
+        if record.bornAt == nil { record.bornAt = current.birthtime }
         record.size = Int64(current.size)
         record.mtime = current.mtime
         record.inode = Int64(current.inode)
@@ -236,6 +241,7 @@ public actor SessionIndexer {
             encodedFolder: url.deletingLastPathComponent().lastPathComponent,
             size: Int64(stat.size), inode: Int64(stat.inode), mtime: stat.mtime,
             readOffset: 0, lastSeenOffset: 0, dirty: true, relocated: false)
+        record.bornAt = stat.birthtime
         let reader = TranscriptFileReader(fileURL: url)
         for m in try reader.readHead().items { apply(m, to: &record) }
         for m in try reader.readTail().items { apply(m, to: &record) }
@@ -245,6 +251,9 @@ public actor SessionIndexer {
     /// Folds one metadata entry into a Session row. Order matters: later entries win.
     static func apply(_ m: EntryMetadata, to r: inout SessionRecord) {
         if r.cwd == nil, let cwd = m.cwd { r.cwd = cwd; RunClassifier.apply(to: &r) }
+        // A fork starts with a copy of its parent's lines, uuids included: the first user line's uuid is
+        // shared by the whole family (ADR 0039).
+        if r.rootUuid == nil, m.type == "user", let uuid = m.uuid { r.rootUuid = uuid }
         if let moved = m.relocatedCwd { r.cwd = moved; r.relocated = true; RunClassifier.apply(to: &r) }
         if let ts = m.timestamp {
             if r.createdAt == nil || ts < r.createdAt! { r.createdAt = ts }

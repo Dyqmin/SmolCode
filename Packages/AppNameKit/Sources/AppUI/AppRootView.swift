@@ -148,6 +148,8 @@ public struct AppCommands: Commands {
             Button("Stop Turn") { Task { await model?.interrupt() } }
                 .keyboardShortcut(".", modifiers: .command)
                 .disabled(model?.selectedRuntime?.isTurnActive != true)
+            Button("Fork Session") { if let id = model?.selectedSessionID { model?.forkSession(id) } }
+                .disabled(!(model?.canFork(model?.selectedSessionID) ?? false))
             Divider()
             Button("Re-sort by Recent Activity") { model?.resort() }
         }

@@ -42,6 +42,10 @@ public struct SessionRecord: Codable, Sendable, Equatable, FetchableRecord, Pers
     public var isRun: Bool = false
     /// The Session that started this run, when the cwd names one (a Session ID as a path component).
     public var runParentId: String?
+    /// The uuid of the file's first user line. Forks share their parent's (ADR 0039).
+    public var rootUuid: String?
+    /// When the transcript file was created: the oldest Session of a fork family is the original.
+    public var bornAt: Date?
 
     public var sessionID: SessionID { SessionID(id) }
     public var url: URL { URL(fileURLWithPath: path) }

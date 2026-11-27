@@ -17,10 +17,23 @@ struct TranscriptView: View {
             // re-runs updateNSView whenever either changes.
             TranscriptTable(transcript: transcript, generation: transcript.generation, tail: tail(runtime),
                             runtime: runtime, theme: .default, reduceMotion: model.motion.reduceMotion,
-                            insets: insets, onOpenChange: { model.showChanges(focus: $0) }) { offset in
+                            insets: insets, onOpenChange: { model.showChanges(focus: $0) },
+                            onForkFrom: { model.forkSession(transcript.sessionID, at: $0) }) { offset in
                 model.markSeen(transcript.sessionID, upTo: offset)
             }
             .onChange(of: transcript.generation) { runtime?.reconcile(with: transcript.rows) }
+            .overlay {
+                // A fork that hasn't started yet (ADR 0039): its history arrives with the first prompt.
+                if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, let fork = model.pendingFork(transcript.sessionID) {
+                    ContentUnavailableView {
+                        Label("Fork of “\(model.title(of: fork.parent))”", systemImage: "arrow.triangle.branch")
+                    } description: {
+                        Text(fork.at == nil
+                             ? "Your first message starts the fork. It keeps the whole conversation so far."
+                             : "Your first message starts the fork. It keeps the conversation up to the reply you chose.")
+                    }
+                }
+            }
             .id(transcript.sessionID)
             // Runs under the toolbar and the floating composer; the scroll view insets its content instead.
             .ignoresSafeArea(.container, edges: .top)
@@ -50,6 +63,8 @@ struct TranscriptTable: NSViewRepresentable {
     let reduceMotion: Bool
     let insets: FloatingInsets
     let onOpenChange: (String) -> Void
+    /// "Fork from Here" on a reply: the uuid of the reply's last line.
+    let onForkFrom: (String) -> Void
     /// Called when the end of the transcript is visible in the key window.
     let onSeenEnd: (ByteOffset) -> Void
 
@@ -82,6 +97,7 @@ struct TranscriptTable: NSViewRepresentable {
         context.coordinator.table = table
         context.coordinator.onSeenEnd = onSeenEnd
         context.coordinator.onOpenChange = onOpenChange
+        context.coordinator.onForkFrom = onForkFrom
         context.coordinator.reload(scrollToEnd: true)
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.scrolled),
@@ -124,6 +140,7 @@ struct TranscriptTable: NSViewRepresentable {
         var reduceMotion = false
         var insets = FloatingInsets()
         var onOpenChange: (String) -> Void = { _ in }
+        var onForkFrom: (String) -> Void = { _ in }
         var tail: [TailRow] = []
         weak var runtime: SessionRuntime?
         /// Measured heights at `measuredWidth`, keyed by row id and its expansion state.
@@ -144,7 +161,11 @@ struct TranscriptTable: NSViewRepresentable {
                               openSteps: transcript.toggledSteps[r.id] ?? [],
                               toggle: { [weak self] in self?.toggle(r) { $0.toggle(r) } },
                               toggleStep: { [weak self] i in self?.toggle(r) { $0.toggleStep(r, i) } },
-                              openChange: { [weak self] path in self?.onOpenChange(path) })
+                              openChange: { [weak self] path in self?.onOpenChange(path) },
+                              forkFromHere: { [weak self] in
+                                  guard let self, let uuid = self.transcript.lastUUID(of: r) else { return }
+                                  self.onForkFrom(uuid)
+                              })
                 .readableColumn(theme)
                 .id(r.id)
         }

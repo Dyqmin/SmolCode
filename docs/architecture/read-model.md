@@ -78,7 +78,8 @@ workspace / workspace_repo / section / session_assignment         -- see workspa
 
 Later migrations add `session.lastResponseAt` (`v3-last-response`), `session_mcp` (`v4-session-mcp`) and
 `session.isRun` / `session.runParentId` (`v5-runs`: Automated runs, hidden by ADR 0038, classified from the cwd by
-`RunClassifier` whenever the cwd is set or relocated).
+`RunClassifier` whenever the cwd is set or relocated), and `session.rootUuid` / `session.bornAt` plus an
+index on `prompt.uuid` (`v7-forks`: fork families, ADR 0039; prompt search keeps one hit per uuid).
 
 The index is derived and safe to delete, except for the Workspace tables and `lastSeenOffset`, which only
 exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.

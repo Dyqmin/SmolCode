@@ -40,3 +40,4 @@
 - [0036](0036-automated-runs-fold-under-parent.md) — Automated runs fold under the Session that started them — superseded by 0038
 - [0037](0037-step-groups-like-desktop.md) — One step group per stretch between prose, like the desktop app; CLI events aren't prompts — accepted
 - [0038](0038-automated-runs-hidden.md) — Automated runs are hidden — accepted
+- [0039](0039-forks.md) — Forks are grouped under the original and can be started from a Session or a reply — accepted

@@ -301,13 +301,16 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
     public var cacheTTL: String?
     public var lastResponseAt: Date?
     public var lastUsageJSON: String?
+    /// The first user line's uuid: shared by a Session and its forks (ADR 0039).
+    public var rootUuid: String?
+    public var bornAt: Date?
 
     public var sessionID: SessionID { SessionID(id) }
     public var displayName: String { title ?? firstPrompt ?? id }
 
     static let selectSQL = """
         SELECT s.id, s.title, substr(s.firstPrompt, 1, 160) AS firstPrompt, s.cwd, s.lastActivityAt,
-               s.entrypointsSeen, s.dirty, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON
+               s.entrypointsSeen, s.dirty, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt
         FROM session s
         """
 }

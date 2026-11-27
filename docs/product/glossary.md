@@ -42,6 +42,13 @@ the text view, not a text attachment. It serializes to `/name args` on send.
 The set of native building blocks (session list, transcript, terminal, composer, Catch-up card, context
 meter, diff view, …) that a Layout can place. Code: `ComponentRegistry`, `ComponentID`.
 
+## Fork
+
+A Session that started as a copy of another Session's conversation (all of it, or up to one reply) and then
+went its own way. In the sidebar it's listed under the original. Made by the desktop app, `claude --resume
+<id> --fork-session`, or the app's "Fork Session" and "Fork from Here". Code: `SessionLaunch.fork`,
+`ForkFamilies`, `rootUuid`. ADR 0039.
+
 ## Layout
 
 A data file (JSON) that arranges components from the Component registry into a UI. The default UI is itself

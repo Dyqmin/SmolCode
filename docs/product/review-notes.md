@@ -11,6 +11,8 @@
 5. Unverified: terminal built-ins passed as the TUI's positional prompt (steps 19–20, item 2).
 6. Step groups (ADR 0037): grouping now matches the desktop app, except that a failing step still gets its
    own expanded group. Say if failures should stay inside the group like the desktop app.
+7. Forks (ADR 0039): "Fork from Here" relies on the hidden flag `--resume-session-at` (found in the
+   CLI binary, probed with 2.1.332). "Fork Session" uses only documented flags.
 
 Decided 2026-11-27: ADR 0030 accepted; the audit's SIP blind spot accepted (process-lifecycle.md);
 the cold first launch exempted ([ADR 0032](../decisions/0032-cold-first-launch-memory-exception.md));

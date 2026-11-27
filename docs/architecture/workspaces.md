@@ -92,3 +92,14 @@ Code: `RunClassifier` (SessionIndex).
 
 - A Session whose cwd is in a temp folder is an Automated run. It's never assigned and never shown: not in a
   Section or Unsorted, and not in Unsorted or Workspace counts.
+
+## Forks (ADR 0039)
+
+Code: `ForkFamilies` (SessionIndex), `FamilyRows` (AppUI).
+
+- Sessions sharing a `rootUuid` (the uuid of the first user line) are one family. In each list (a Section,
+  Unsorted) the family's oldest file (`bornAt`) keeps its place and the others are listed under it, oldest
+  first, one level deep. A member whose original is in another list stays on its own there.
+- The disclosure is expanded by default; a collapsed family opens when one of its forks is selected.
+- "Fork Session" (row menu, Session menu) and "Fork from Here" (hover button on a reply) start a pending
+  fork in the composer; the jump bar shows the parent's Section until the first prompt creates it.
