@@ -16,7 +16,9 @@ struct SessionListView: View {
         List(selection: Binding(get: { model.selectedSessionID }, set: { model.select($0) })) {
             ForEach(model.sidebar.sections) { section in
                 Section {
-                    ForEach(model.ordered(section.sessions)) { session in
+                    // Rows are identified by `sessionID`, the selection's type: List ignores a `.tag` whose
+                    // type differs from the ForEach identity, and clicks then select nothing (macOS 27.2).
+                    ForEach(model.ordered(section.sessions), id: \.sessionID) { session in
                         SessionRow(session: session)
                             .draggable(session.id)
                             .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
@@ -43,7 +45,7 @@ struct SessionListView: View {
                 }
             }
             Section(isExpanded: $model.unsortedExpanded) {
-                ForEach(model.ordered(model.unsorted)) { SessionRow(session: $0) }
+                ForEach(model.ordered(model.unsorted), id: \.sessionID) { SessionRow(session: $0) }
                 if model.sidebar.unsortedCount > model.unsorted.count, model.unsortedExpanded {
                     Text("Showing the \(model.unsorted.count) most recent").font(.caption).foregroundStyle(.tertiary)
                 }
