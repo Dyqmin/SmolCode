@@ -20,11 +20,13 @@ struct ComposerView: View {
     /// Prompt history (⌃R): its own Picker with a search field, above the composer.
     @State private var history: PickerModel?
     @State private var historyAll = false
+    @AppStorage(StatusItem.storageKey) private var statusItems = StatusItem.defaultValue
 
     var body: some View {
         if let id = model.selectedSessionID, !(model.showsTerminal && model.terminal(for: id)?.isProcessRunning == true) {
             let runtime = model.runtime(for: id)
             let viewOnly = runtime == nil && model.activity.isRunning(id) && model.terminal(for: id) == nil
+            let showsPanel = !viewOnly && StatusPanel.isShown(stored: statusItems, folderChip: model.drafts[id] != nil)
             GlassEffectContainer(spacing: theme.spacing.s) {
                 VStack(alignment: .leading, spacing: theme.spacing.s) {
                     if let failure = runtime?.failure {
@@ -63,17 +65,15 @@ struct ComposerView: View {
                                         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
                                 }
                             }
-                        // Under the text bar: the folder chip on the left, the status strip on the right (ADR 0055).
-                        HStack(alignment: .center, spacing: theme.spacing.s) {
-                            if model.drafts[id] != nil { FolderChip(id: id).padding(.leading, 6) }
-                            Spacer(minLength: 0)
-                            StatusStripView()
+                        // Under the text bar, flush with the window's bottom edge (ADR 0056).
+                        if showsPanel {
+                            StatusPanel(showsFolderChip: model.drafts[id] != nil ? id : nil)
                         }
                     }
                 }
             }
             .readableColumn(theme)
-            .padding(.bottom, theme.spacing.m)
+            .padding(.bottom, showsPanel ? 0 : theme.spacing.m)
             .padding(.top, theme.spacing.xs)
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: pickerOpen)
             .onChange(of: text) { _, new in textChanged(new) }

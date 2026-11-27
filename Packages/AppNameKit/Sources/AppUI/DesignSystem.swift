@@ -24,6 +24,11 @@ extension View {
         return modifier(FloatingGlass(surface: theme.surface, shape: shape))
     }
 
+    /// The same glass in another shape (the status panel's top-rounded slab at the window's bottom edge).
+    func floatingGlass<S: InsettableShape>(_ theme: Theme, in shape: S) -> some View {
+        modifier(FloatingGlass(surface: theme.surface, shape: shape))
+    }
+
     /// Centers content in the transcript's readable column (at most `readableWidth`, 24 pt side margins).
     func readableColumn(_ theme: Theme = .default) -> some View {
         frame(maxWidth: theme.readableWidth, alignment: .leading)
@@ -33,9 +38,9 @@ extension View {
     }
 }
 
-private struct FloatingGlass: ViewModifier {
+private struct FloatingGlass<S: InsettableShape>: ViewModifier {
     let surface: SurfaceStyle
-    let shape: RoundedRectangle
+    let shape: S
 
     func body(content: Content) -> some View {
         switch surface {

@@ -1,3 +1,4 @@
+import AppCore
 import ReadModel
 import Runners
 import SwiftUI
@@ -41,8 +42,8 @@ enum StatusItem: String, CaseIterable, Identifiable {
     }
 }
 
-/// The status strip: one quiet line of readouts under the text bar, on the right (ADR 0055). Static: values
-/// change in steps when a reply lands or a minute passes, never animated (principles.md).
+/// The status strip's readouts, one line (ADR 0055, 0056). Static: values change in steps when a reply lands or
+/// a minute passes, never animated (principles.md).
 struct StatusStripView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -59,9 +60,6 @@ struct StatusStripView: View {
             .font(.system(size: 11))
             .monospacedDigit()
             .fixedSize()
-            // A small glass pill: the transcript scrolls under the composer, so bare text would collide with it.
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .floatingGlass(theme)
         }
     }
 
@@ -77,6 +75,30 @@ struct StatusStripView: View {
             CacheRow(warmth: model.selectedCacheWarmth, now: now)
         }
     }
+}
+
+/// The panel under the text bar: as wide as the text bar, flush with the window's bottom edge, rounded only at
+/// the top (ADR 0056). A new Session's folder chip on the left, the readouts on the right.
+struct StatusPanel: View {
+    let showsFolderChip: SessionID?
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: theme.spacing.s) {
+            if let id = showsFolderChip { FolderChip(id: id) }
+            Spacer(minLength: 0)
+            StatusStripView()
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 6).padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
+        .floatingGlass(theme, in: UnevenRoundedRectangle(topLeadingRadius: theme.radius.large, bottomLeadingRadius: 0,
+                                                         bottomTrailingRadius: 0, topTrailingRadius: theme.radius.large,
+                                                         style: .continuous))
+    }
+
+    /// Shown when it has something: readouts chosen in Settings, or a folder chip.
+    static func isShown(stored: String, folderChip: Bool) -> Bool { folderChip || !StatusItem.shown(stored).isEmpty }
 }
 
 /// One readout on a line: "Context 17% ▬".

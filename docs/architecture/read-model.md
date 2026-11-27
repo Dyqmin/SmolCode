@@ -159,7 +159,7 @@ The card is built once when the Session opens and stays until "Done", which mark
 ## Context meter (M2 step 23)
 
 Code: `ContextUsage`, `ContextWindows` (ReadModel), `ContextMeterView` (AppUI, component `contextMeter`), and
-the Context item of the Status strip (`StatusStripView`, ADR 0051, 0055) under the text bar, whose popover
+the Context item of the Status strip (`StatusStripView`, ADR 0051, 0056) under the text bar, whose popover
 offers the `/context` breakdown.
 
 - Tokens in context = `input_tokens + cache_read_input_tokens + cache_creation_input_tokens` of the last
@@ -176,8 +176,8 @@ offers the `/context` breakdown.
 
 Code: `StatusStripView`, `StatusItem` (AppUI), `PlanLimits` (Runners).
 
-- Items chosen in Settings (`statusItems` in the app's defaults): Context, 5h, Week, Cache. One line under
-  the text bar, aligned right (ADR 0055).
+- Items chosen in Settings (`statusItems` in the app's defaults): Context, 5h, Week, Cache. One line in a
+  panel under the text bar, as wide as it and flush with the window's bottom edge (`StatusPanel`, ADR 0056).
 - 5h and Week: one global reading (`AppModel.planLimits`, saved as `planLimits`; ADR 0052), the newest of: a
   headless `rate_limit_event` from any Session, the text of a `/usage` the user ran, or a click on the row
   (`UsageCheck`: a one-off `claude -p /usage`, no API call). A window whose reset has passed shows "–".
