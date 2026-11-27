@@ -98,15 +98,20 @@ struct SessionRow: View {
 
     var body: some View {
         let state = model.attention(of: session.sessionID)
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-          AttentionDot(state: state)
-          VStack(alignment: .leading, spacing: 2) {
-            Text(session.displayName).lineLimit(1)
-            if let cwd = session.cwd {
-                Text(URL(fileURLWithPath: cwd).lastPathComponent).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        // One line: dot, title, time since last activity. The Section already names the repo.
+        HStack(spacing: 8) {
+            AttentionDot(state: state)
+            Text(session.displayName).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 4)
+            if let last = session.lastActivityAt {
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    Text(RelativeTime.short(last, now: context.date))
+                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                }
+                .help(last.formatted(date: .abbreviated, time: .shortened))
             }
-          }
         }
+        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(session.displayName), \(state.label)")
         .tag(Optional(session.sessionID))

@@ -31,6 +31,16 @@ public struct AppPaths: Sendable {
         let home = FileManager.default.homeDirectoryForCurrentUser
         return AppPaths(claudeProjects: home.appending(path: ".claude/projects"), support: standardSupport)
     }
+
+    /// The standard paths, unless launched with `-claudeProjectsPath DIR` and `-supportPath DIR` (design work
+    /// and screenshots on synthetic Sessions from `scripts/make-fixtures --showcase`).
+    public static var launch: AppPaths {
+        var paths = standard
+        let d = UserDefaults.standard
+        if let p = d.string(forKey: "claudeProjectsPath") { paths.claudeProjects = URL(fileURLWithPath: p) }
+        if let p = d.string(forKey: "supportPath") { paths.support = URL(fileURLWithPath: p) }
+        return paths
+    }
 }
 
 /// Top-level state for one window. State flows down from the index (ADR 0005); views send intents up.

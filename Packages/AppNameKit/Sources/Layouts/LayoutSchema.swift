@@ -36,6 +36,8 @@ public enum Axis: String, Sendable, Codable, CaseIterable { case horizontal, ver
 /// - `{"kind": "split" | "stack", "axis": "horizontal" | "vertical", "children": [...]}`
 /// - `{"kind": "sidebar", "sidebar": node, "detail": node}`
 /// - `{"kind": "toggle", "id": "mainSurface", "children": [...]}`: one surface whose content switches.
+/// - `{"kind": "overlay", "base": node, "top": node, "bottom": node}`: `top` and `bottom` (both optional)
+///   float over `base`, which scrolls under them (the composer, the Catch-up card).
 ///
 /// Decoding is lenient per node: an unknown `kind` or a malformed node becomes `.invalid`, which renders as
 /// a visible placeholder. The rest of the tree still renders.
@@ -45,11 +47,12 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
     case stack(axis: Axis, children: [LayoutNode])
     case sidebar(sidebar: LayoutNode, detail: LayoutNode)
     case toggle(id: String, children: [LayoutNode])
+    case overlay(base: LayoutNode, top: LayoutNode?, bottom: LayoutNode?)
     case invalid(reason: String)
 
-    public static let kinds = ["split", "stack", "sidebar", "toggle"]
+    public static let kinds = ["split", "stack", "sidebar", "toggle", "overlay"]
 
-    private enum Key: String, CodingKey { case component, params, kind, axis, children, sidebar, detail, id }
+    private enum Key: String, CodingKey { case component, params, kind, axis, children, sidebar, detail, id, base, top, bottom }
 
     public init(from decoder: any Decoder) throws {
         guard let c = try? decoder.container(keyedBy: Key.self) else {
@@ -72,6 +75,10 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
                 detail: (try? c.decode(LayoutNode.self, forKey: .detail)) ?? .invalid(reason: "detail is missing"))
         case "toggle":
             self = .toggle(id: (try? c.decode(String.self, forKey: .id)) ?? "toggle", children: children())
+        case "overlay":
+            self = .overlay(base: (try? c.decode(LayoutNode.self, forKey: .base)) ?? .invalid(reason: "base is missing"),
+                            top: try? c.decode(LayoutNode.self, forKey: .top),
+                            bottom: try? c.decode(LayoutNode.self, forKey: .bottom))
         default:
             self = .invalid(reason: "unknown node kind \"\(kind)\"")
         }
@@ -91,6 +98,9 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
             try c.encode("sidebar", forKey: .kind); try c.encode(sidebar, forKey: .sidebar); try c.encode(detail, forKey: .detail)
         case .toggle(let id, let children):
             try c.encode("toggle", forKey: .kind); try c.encode(id, forKey: .id); try c.encode(children, forKey: .children)
+        case .overlay(let base, let top, let bottom):
+            try c.encode("overlay", forKey: .kind); try c.encode(base, forKey: .base)
+            try c.encodeIfPresent(top, forKey: .top); try c.encodeIfPresent(bottom, forKey: .bottom)
         case .invalid(let reason):
             try c.encode("invalid", forKey: .kind); try c.encode(reason, forKey: .id)
         }
@@ -102,6 +112,7 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
         case .component(let id, _): [id]
         case .split(_, let children), .stack(_, let children), .toggle(_, let children): children.flatMap(\.componentIDs)
         case .sidebar(let s, let d): s.componentIDs + d.componentIDs
+        case .overlay(let base, let top, let bottom): (top?.componentIDs ?? []) + base.componentIDs + (bottom?.componentIDs ?? [])
         case .invalid: []
         }
     }
@@ -179,6 +190,7 @@ public enum LayoutJSONSchema {
             container("stack", ["axis": axis, "children": children], required: ["children"]),
             container("sidebar", ["sidebar": nodeRef, "detail": nodeRef], required: ["sidebar", "detail"]),
             container("toggle", ["id": .object(["type": s("string")]), "children": children], required: ["id", "children"]),
+            container("overlay", ["base": nodeRef, "top": nodeRef, "bottom": nodeRef], required: ["base"]),
         ])])
         return .object([
             "$schema": s("https://json-schema.org/draft/2020-12/schema"),

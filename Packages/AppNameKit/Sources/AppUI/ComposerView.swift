@@ -16,35 +16,48 @@ struct ComposerView: View {
     @State private var chip: CommandEntry?
     @State private var pickerDismissed = false
     @State private var picker: PickerModel?
+    @Namespace private var glass
 
     var body: some View {
         if let id = model.selectedSessionID, !(model.showsTerminal && model.terminal(for: id)?.isProcessRunning == true) {
             let runtime = model.runtime(for: id)
             let viewOnly = runtime == nil && model.activity.isRunning(id) && model.terminal(for: id) == nil
-            VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                if let failure = runtime?.failure {
-                    Label(failure, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.red)
-                }
-                if viewOnly {
-                    Label("Running in another terminal. This Session is view-only here until it stops.", systemImage: "eye")
-                        .font(.callout).foregroundStyle(.secondary)
-                } else {
-                    field(runtime)
-                        .overlay(alignment: .bottomLeading) {
-                            if pickerOpen, let picker {
-                                PickerListView(model: picker)
-                                    .frame(width: 420, height: min(CGFloat(picker.rows.count) * 44 + 8, 280))
-                                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
-                                    .offset(y: -(min(height, 180) + 28))
-                                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
+            GlassEffectContainer(spacing: theme.spacing.s) {
+                VStack(alignment: .leading, spacing: theme.spacing.s) {
+                    if let failure = runtime?.failure {
+                        Label(failure, systemImage: "exclamationmark.triangle.fill")
+                            .labelStyle(TintedIconLabelStyle(tint: .red)).font(.callout)
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .glassEffect(.regular, in: .rect(cornerRadius: theme.radius.large, style: .continuous))
+                    }
+                    if viewOnly {
+                        Label("Running in another terminal. This Session is view-only here until it stops.", systemImage: "eye")
+                            .font(.callout).foregroundStyle(.secondary)
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .glassEffect(.regular, in: .rect(cornerRadius: theme.radius.large, style: .continuous))
+                    } else {
+                        field(runtime).glassEffectID("composer", in: glass)
+                            // The Picker floats above the field (its bottom 8 pt over the field's top), so opening
+                            // it doesn't change the composer's height or move the transcript.
+                            .overlay(alignment: .topLeading) {
+                                if pickerOpen, let picker {
+                                    let h = min(CGFloat(picker.rows.count) * 44 + 16, 300)
+                                    PickerListView(model: picker)
+                                        .frame(width: 460, height: h)
+                                        .glassEffect(.regular, in: .rect(cornerRadius: theme.radius.large, style: .continuous))
+                                        .glassEffectID("picker", in: glass)
+                                        .offset(y: -(h + 8))
+                                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
+                                }
                             }
-                        }
+                    }
                 }
             }
-            .padding(.horizontal, theme.spacing.m)
+            .readableColumn(theme)
             .padding(.bottom, theme.spacing.m)
             .padding(.top, theme.spacing.xs)
+            .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: pickerOpen)
             .onChange(of: text) { _, new in textChanged(new) }
             .onAppear { makePicker() }
         }
@@ -55,8 +68,10 @@ struct ComposerView: View {
             if let chip {
                 Text("/" + chip.name)
                     .font(.callout.weight(.medium))
+                    .foregroundStyle(Color.accentColor)
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Color.accentColor.opacity(0.18), in: Capsule())
+                    .background(Color.accentColor.opacity(0.15), in: Capsule(style: .continuous))
+                    .padding(.bottom, 2)
                     .accessibilityLabel("Command \(chip.name)")
                     .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
             }
@@ -64,16 +79,17 @@ struct ComposerView: View {
                 .frame(height: min(max(height, 22), 180))
             if runtime?.isTurnActive == true {
                 Button { Task { await model.interrupt() } } label: { Image(systemName: "stop.fill") }
+                    .buttonStyle(.washCircle)
                     .help("Stop this turn (Esc)").accessibilityLabel("Stop")
             }
             Button(action: submit) { Image(systemName: "arrow.up") }
+                .buttonStyle(.washCircleProminent)
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .help("Send (Return)").accessibilityLabel("Send")
         }
-        .padding(theme.spacing.s)
-        .background(.background, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
+        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
+        .glassEffect(.regular, in: .rect(cornerRadius: theme.radius.large, style: .continuous))
     }
 
     private var pickerOpen: Bool {

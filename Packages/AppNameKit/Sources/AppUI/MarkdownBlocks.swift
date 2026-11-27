@@ -11,6 +11,7 @@ enum MarkdownBlock: Equatable, Sendable {
     case listItem(depth: Int, marker: String, AttributedString)
     case quote(AttributedString)
     case rule
+    case table(header: [AttributedString], rows: [[AttributedString]])
 }
 
 enum MarkdownBlocks {
@@ -35,6 +36,8 @@ enum MarkdownBlocks {
             case let list as UnorderedList: items(list.listItems, ordered: nil, depth: depth, into: &blocks)
             case let list as OrderedList: items(list.listItems, ordered: Int(list.startIndex), depth: depth, into: &blocks)
             case let html as HTMLBlock: blocks.append(.code(language: "html", html.rawHTML))
+            case let t as Markdown.Table:
+                blocks.append(.table(header: t.head.cells.map(inline), rows: t.body.rows.map { $0.cells.map(inline) }))
             default: collect(child, depth: depth, into: &blocks)
             }
         }
@@ -55,6 +58,16 @@ enum MarkdownBlocks {
         }
     }
 
+    /// One paragraph of a message as inline text, for previews like the Catch-up card: the first
+    /// paragraph (where a reply states its conclusion), or the last one when the message ends with a
+    /// question (that's what the user has to answer).
+    static func plainSummary(_ text: String, preferLast: Bool = false) -> AttributedString {
+        let paragraphs = parse(text).compactMap { block -> AttributedString? in
+            if case .paragraph(let s) = block { s } else { nil }
+        }
+        return (preferLast ? paragraphs.last : paragraphs.first) ?? AttributedString(text)
+    }
+
     /// Walks inline children into one AttributedString.
     static func inline(_ markup: any Markup) -> AttributedString {
         var out = AttributedString()
@@ -69,8 +82,8 @@ enum MarkdownBlocks {
         case is LineBreak: return AttributedString("\n")
         case let c as InlineCode:
             var s = AttributedString(c.code)
-            s.font = .system(.body, design: .monospaced)
-            s.backgroundColor = Color.secondary.opacity(0.12)
+            s.font = .system(size: 12, design: .monospaced)
+            s.backgroundColor = Color.primary.opacity(0.07)
             return s
         case let e as Emphasis:
             var s = inline(e)
@@ -114,22 +127,43 @@ struct MarkdownView: View {
     @ViewBuilder private func block(_ b: MarkdownBlock) -> some View {
         switch b {
         case .paragraph(let s):
-            Text(s).fixedSize(horizontal: false, vertical: true)
+            Text(s).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
         case .heading(let level, let s):
-            Text(s).font(level <= 1 ? .title2 : level == 2 ? .title3 : .headline).fixedSize(horizontal: false, vertical: true)
-        case .code(_, let code):
-            Text(code)
-                .font(.system(.callout, design: .monospaced))
+            Text(s).font(level <= 2 ? .title3.weight(.semibold) : .headline)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+                .padding(.top, 4)
+        case .code(let language, let code):
+            VStack(alignment: .leading, spacing: 6) {
+                if let language, !language.isEmpty {
+                    Text(language).font(.caption2.weight(.medium)).foregroundStyle(.tertiary)
+                }
+                Text(code)
+                    .font(.system(size: 12, design: .monospaced))
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .wash(radius: 10, opacity: 0.05)
         case .listItem(let depth, let marker, let s):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(marker).foregroundStyle(.secondary)
-                Text(s).fixedSize(horizontal: false, vertical: true)
+                Text(marker).foregroundStyle(.secondary).monospacedDigit()
+                Text(s).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.leading, CGFloat(depth) * 16)
+        case .table(let header, let rows):
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                GridRow { ForEach(header.indices, id: \.self) { Text(header[$0]).font(.callout.weight(.semibold)) } }
+                Divider()
+                ForEach(rows.indices, id: \.self) { r in
+                    GridRow {
+                        ForEach(rows[r].indices, id: \.self) { Text(rows[r][$0]).font(.callout).fixedSize(horizontal: false, vertical: true) }
+                    }
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .wash(radius: 10, opacity: 0.04)
         case .quote(let s):
             Text(s).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, 10)

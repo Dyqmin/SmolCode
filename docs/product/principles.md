@@ -39,6 +39,8 @@ These rules are binding. A change to them needs an ADR.
 
 ## Native feel
 
+How these rules are drawn (surfaces, radii, type, the button family) is in [visual-design](visual-design.md).
+
 - Sidebar split view, toolbar, SF Symbols, system font, the user's accent color, standard menus, focus rings.
 - App shortcuts are ⌘-based. When the terminal is focused, every Ctrl/Esc key goes to the TUI.
 - SwiftUI for the chrome. `NSTableView` with cell reuse (via `NSViewRepresentable`) for the transcript.

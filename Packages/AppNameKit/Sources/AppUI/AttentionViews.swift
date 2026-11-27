@@ -46,6 +46,17 @@ struct HalfCircle: Shape {
 
 /// Which billing path a Session's turns used, from the JSONL `entrypoint` (ADR 0027).
 enum BillingPath {
+    /// For the toolbar subtitle: "ran headless", "ran in the terminal", "ran headless and in the terminal".
+    static func phrase(_ entrypointsSeen: String?) -> String? {
+        switch label(entrypointsSeen) {
+        case "Headless"?: "ran headless"
+        case "Terminal"?: "ran in the terminal"
+        case "Headless + terminal"?: "ran headless and in the terminal"
+        case let other?: other.lowercased()
+        case nil: nil
+        }
+    }
+
     static func label(_ entrypointsSeen: String?) -> String? {
         let set = Set((entrypointsSeen ?? "").split(separator: ",").map(String.init))
         let headless = set.contains("sdk-cli"), terminal = set.contains("cli")
@@ -58,51 +69,57 @@ enum BillingPath {
     }
 }
 
-/// The Session header: name, Attention state text, billing path, and the Strategy switch.
+/// The Session header, drawn in the window's toolbar (visual-design.md): the Session name is the window
+/// title, its Attention state, repo, branch and billing path the subtitle, and the transcript/terminal
+/// switch is a toolbar button. In place it only shows launch problems, floating over the transcript.
 struct SessionHeaderView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
 
     var body: some View {
-        if let id = model.selectedSessionID {
-            let state = model.attention(of: id)
-            let record = model.selectedSession
-            HStack(spacing: theme.spacing.s) {
-                AttentionDot(state: state)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(record?.displayName ?? "New Session").font(.headline).lineLimit(1)
-                    HStack(spacing: 6) {
-                        Text(state.label)
-                        if let billing = BillingPath.label(record?.entrypointsSeen) {
-                            Text("·")
-                            Text(billing).help("Which way this Session's turns ran: headless (claude -p) or the terminal")
-                        }
-                        if let cwd = record?.cwd ?? model.newSessions[id]?.path {
-                            Text("·")
-                            Text(URL(fileURLWithPath: cwd).lastPathComponent).lineLimit(1)
-                        }
-                    }
-                    .font(.caption).foregroundStyle(.secondary)
-                }
-                .accessibilityElement(children: .combine)
-                Spacer()
-                if model.launchingTerminal == id { ProgressView().controlSize(.small) }
-                if model.showsTerminal {
-                    Button("Back to Native") { Task { await model.closeTerminal() } }
-                        .help("Stop the terminal and continue in the native composer (⌘T)")
-                } else {
-                    Button("Open in Terminal") { Task { await model.openInTerminal() } }
-                        .help("Continue this Session in the terminal (⌘T). Switching happens between turns.")
-                        .disabled(model.runtime(for: id)?.isTurnActive == true)
-                }
-            }
-            .padding(.horizontal, theme.spacing.m)
-            .padding(.vertical, theme.spacing.s)
-            if let note = model.processStatus, note.hasPrefix("Couldn't") {
-                Label(note, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.red)
-                    .padding(.horizontal, theme.spacing.m)
+        let id = model.selectedSessionID
+        let record = model.selectedSession
+        VStack(spacing: 0) {
+            if id != nil, let note = model.processStatus, note.hasPrefix("Couldn't") {
+                Label(note, systemImage: "exclamationmark.triangle.fill")
+                    .labelStyle(TintedIconLabelStyle(tint: .red))
+                    .font(.callout)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .glassEffect(.regular, in: .rect(cornerRadius: theme.radius.large, style: .continuous))
+                    .padding(.top, theme.spacing.s)
             }
         }
+        .frame(maxWidth: .infinity)
+        .navigationTitle(id == nil ? (model.currentWorkspace?.name ?? AppIdentity.name) : (record?.displayName ?? "New Session"))
+        .navigationSubtitle(id.map { subtitle($0, record) } ?? "")
+        .toolbar {
+            if let id {
+                ToolbarItem(placement: .primaryAction) {
+                    if model.launchingTerminal == id {
+                        ProgressView().controlSize(.small)
+                    } else if model.showsTerminal {
+                        Button { Task { await model.closeTerminal() } } label: {
+                            Label("Back to Native", systemImage: "text.bubble")
+                        }
+                        .help("Stop the terminal and continue in the native composer (⌘T)")
+                    } else {
+                        Button { Task { await model.openInTerminal() } } label: {
+                            Label("Open in Terminal", systemImage: "apple.terminal")
+                        }
+                        .help("Continue this Session in the terminal (⌘T). Switching happens between turns.")
+                        .disabled(model.runtime(for: id)?.isTurnActive == true)
+                    }
+                }
+            }
+        }
+    }
+
+    private func subtitle(_ id: SessionID, _ record: SessionRecord?) -> String {
+        var parts = [model.attention(of: id).label]
+        if let cwd = record?.cwd ?? model.newSessions[id]?.path { parts.append(URL(fileURLWithPath: cwd).lastPathComponent) }
+        if let branch = record?.gitBranch, !branch.isEmpty, branch != "HEAD" { parts.append(branch) }
+        if let billing = BillingPath.phrase(record?.entrypointsSeen) { parts.append(billing) }
+        return parts.joined(separator: " · ")
     }
 }
 

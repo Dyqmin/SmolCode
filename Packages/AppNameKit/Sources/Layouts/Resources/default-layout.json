@@ -4,21 +4,24 @@
     "kind": "sidebar",
     "sidebar": { "component": "sessionList" },
     "detail": {
-      "kind": "stack",
-      "axis": "vertical",
-      "children": [
-        { "component": "sessionHeader" },
-        { "component": "catchUpCard" },
-        {
-          "kind": "toggle",
-          "id": "mainSurface",
-          "children": [
-            { "component": "transcript" },
-            { "component": "terminal" }
-          ]
-        },
-        { "component": "composer" }
-      ]
+      "kind": "overlay",
+      "top": {
+        "kind": "stack",
+        "axis": "vertical",
+        "children": [
+          { "component": "sessionHeader" },
+          { "component": "catchUpCard" }
+        ]
+      },
+      "base": {
+        "kind": "toggle",
+        "id": "mainSurface",
+        "children": [
+          { "component": "transcript" },
+          { "component": "terminal" }
+        ]
+      },
+      "bottom": { "component": "composer" }
     }
   }
 }

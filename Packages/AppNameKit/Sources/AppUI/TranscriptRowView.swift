@@ -1,3 +1,4 @@
+import Layouts
 import ReadModel
 import SwiftUI
 
@@ -16,17 +17,10 @@ struct TranscriptRowView: View {
         Group {
             switch content {
             case .prompt(let text, _):
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("You").font(.caption).foregroundStyle(.secondary)
-                    Text(text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
-                .accessibilityElement(children: .combine)
+                PromptBubble(text: text)
 
             case .assistant(let blocks, let thinking, let unsupported):
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     if let thinking {
                         Disclosure(title: "Thinking", systemImage: "brain", expanded: expanded, toggle: toggle) {
                             Text(thinking).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -40,13 +34,16 @@ struct TranscriptRowView: View {
                 }
 
             case .toolRun(let summary, let steps, let hasError):
-                Disclosure(title: summary, systemImage: hasError ? "exclamationmark.triangle.fill" : "wrench.and.screwdriver",
+                Disclosure(title: summary, systemImage: hasError ? "exclamationmark.triangle.fill" : "hammer",
                            tint: hasError ? .red : .secondary, expanded: expanded || hasError, toggle: hasError ? {} : toggle) {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 10) {
                         ForEach(steps.indices, id: \.self) { i in
                             StepView(step: steps[i], open: openSteps.contains(i) != steps[i].isError) { toggleStep(i) }
                         }
                     }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .wash(radius: 10, tint: hasError ? .red : nil, opacity: 0.04)
                 }
 
             case .compaction(let trigger, let preTokens):
@@ -73,10 +70,12 @@ struct TranscriptRowView: View {
                 Text("This line couldn't be read.").font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
+        .padding(.top, isPrompt ? 20 : 4)
+        .padding(.bottom, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    private var isPrompt: Bool { if case .prompt = content { true } else { false } }
 
     private func compactionLabel(_ trigger: String?, _ preTokens: Int?) -> String {
         var parts = ["Conversation compacted"]
@@ -94,22 +93,30 @@ struct Disclosure<Content: View>: View {
     var expanded: Bool
     var toggle: () -> Void
     @ViewBuilder var content: () -> Content
+    @State private var hovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button(action: toggle) {
                 HStack(spacing: 6) {
-                    Image(systemName: "chevron.right").font(.caption2).rotationEffect(.degrees(expanded ? 90 : 0))
-                    Image(systemName: systemImage).foregroundStyle(tint)
+                    Image(systemName: systemImage).foregroundStyle(tint).frame(width: 16)
                     Text(title).foregroundStyle(tint == .secondary ? .secondary : tint).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
                 .font(.callout)
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .background {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(hovering ? 0.06 : 0))
+                }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .padding(.leading, -6)
             .accessibilityLabel(title)
             .accessibilityValue(expanded ? "expanded" : "collapsed")
-            if expanded { content().padding(.leading, 18) }
+            if expanded { content() }
         }
     }
 }
@@ -125,23 +132,43 @@ struct StepView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(step.name).font(.callout.weight(.medium))
-                Text(step.detail).font(.system(.callout, design: .monospaced)).foregroundStyle(.secondary).lineLimit(2)
+                Text(step.detail).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary).lineLimit(2)
                 if step.isError { Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).accessibilityLabel("failed") }
                 Spacer(minLength: 0)
                 if step.result != nil {
-                    Button(open ? "Hide result" : "Show result", action: toggle).buttonStyle(.link).font(.caption)
+                    Button(open ? "Hide result" : "Show result", action: toggle)
+                        .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
                 }
             }
             if open, let result = step.result {
                 Text(result)
-                    .font(.system(.caption, design: .monospaced))
+                    .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(step.isError ? .red : .secondary)
                     .lineLimit(40)
                     .textSelection(.enabled)
-                    .padding(6)
+                    .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+                    .wash(radius: 6, opacity: 0.05)
             }
         }
+    }
+}
+
+/// Your prompt: a wash bubble on the trailing side, at most 85% of the column (visual-design.md).
+struct PromptBubble: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 72)  // keeps the bubble at most ~85% of the readable column
+            Text(text)
+                .lineSpacing(3)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 14).padding(.vertical, 9)
+                .wash(radius: 14, opacity: 0.08)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("You: \(text)")
     }
 }

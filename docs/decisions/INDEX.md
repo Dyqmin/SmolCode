@@ -34,3 +34,4 @@
 - [0030](0030-userpromptsubmit-hook-for-terminal-turns.md) — Terminal Sessions also inject a UserPromptSubmit hook — accepted
 - [0031](0031-single-app-instance.md) — Only one copy of the app runs at a time — accepted
 - [0032](0032-cold-first-launch-memory-exception.md) — The first launch after install may exceed the launch memory cap — accepted
+- [0033](0033-visual-design-language.md) — Visual design language (glass chrome, wash content, floating composer) — proposed

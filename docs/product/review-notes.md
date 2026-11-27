@@ -1,7 +1,10 @@
 # Review notes (Milestone 1)
 
 **Top decisions for you** (details in the sections below):
-1. Unverified: terminal built-ins passed as the TUI's positional prompt (steps 19–20, item 2).
+1. ADR 0033 (proposed): the visual design language, already built (see "Design pass" below).
+2. Spring: Droppy's springs overshoot slightly (damping 0.74); ours stay critically damped because ADR 0018
+   rules out bouncing. Say if you want a slight overshoot; that would supersede ADR 0018.
+3. Unverified: terminal built-ins passed as the TUI's positional prompt (steps 19–20, item 2).
 
 Decided 2026-11-27: ADR 0030 accepted; the audit's SIP blind spot accepted (process-lifecycle.md);
 the cold first launch exempted ([ADR 0032](../decisions/0032-cold-first-launch-memory-exception.md));
@@ -264,3 +267,20 @@ Measured as growth over each test's own baseline, against the cap minus the 29 M
    cache above is the likelier cause.
 5. `scripts/make-fixtures --projects DIR [N]` generates a 150-Session tree at test time; MemoryTests take
    ~35 s.
+
+## Design pass (after M1)
+
+Spec: [visual-design](visual-design.md), [ADR 0033](../decisions/0033-visual-design-language.md) (proposed,
+built anyway as agreed). Screenshots were taken on synthetic Sessions (`scripts/make-fixtures --showcase`,
+launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts.
+
+1. **The Session header row is gone**: its content is the window title, subtitle and a toolbar button. The
+   Attention dot isn't in the toolbar (it sat inside the Workspace button's capsule); the subtitle names
+   the state.
+2. **Layout schema v1 gained `overlay`** without a version bump (older files still decode).
+3. **Bug found and fixed:** a refresh with no changes evicted the last row's decoded content, so after a
+   width change the table measured it with the 44 pt estimate and clipped it.
+4. **Tables in replies were dropped entirely** before; they now render as a grid.
+5. The Catch-up card shows one paragraph: the reply's first (its conclusion), or the last one when it ends
+   with a question.
+6. Not reviewed visually: approval cards (need a live request), the terminal pane, the Workspace editor.

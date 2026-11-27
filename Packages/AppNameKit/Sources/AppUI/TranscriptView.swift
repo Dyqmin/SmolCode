@@ -8,6 +8,7 @@ import SwiftUI
 /// cells (principles.md, "Native feel"). Only visible rows are decoded.
 struct TranscriptView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.floatingInsets) private var insets
 
     var body: some View {
         if let transcript = model.transcript {
@@ -15,11 +16,14 @@ struct TranscriptView: View {
             // Reading `generation` and the tail here (not in updateNSView, which Observation doesn't track)
             // re-runs updateNSView whenever either changes.
             TranscriptTable(transcript: transcript, generation: transcript.generation, tail: tail(runtime),
-                            runtime: runtime, theme: .default, reduceMotion: model.motion.reduceMotion) { offset in
+                            runtime: runtime, theme: .default, reduceMotion: model.motion.reduceMotion,
+                            insets: insets) { offset in
                 model.markSeen(transcript.sessionID, upTo: offset)
             }
             .onChange(of: transcript.generation) { runtime?.reconcile(with: transcript.rows) }
-                .id(transcript.sessionID)
+            .id(transcript.sessionID)
+            // Runs under the toolbar and the floating composer; the scroll view insets its content instead.
+            .ignoresSafeArea(.container, edges: .top)
         } else {
             ContentUnavailableView("Select a Session", systemImage: "sidebar.left")
         }
@@ -44,6 +48,7 @@ struct TranscriptTable: NSViewRepresentable {
     let runtime: SessionRuntime?
     let theme: Theme
     let reduceMotion: Bool
+    let insets: FloatingInsets
     /// Called when the end of the transcript is visible in the key window.
     let onSeenEnd: (ByteOffset) -> Void
 
@@ -70,7 +75,9 @@ struct TranscriptTable: NSViewRepresentable {
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
-        scroll.automaticallyAdjustsContentInsets = true
+        scroll.automaticallyAdjustsContentInsets = false
+        Self.apply(insets, to: scroll)
+        context.coordinator.insets = insets
         context.coordinator.table = table
         context.coordinator.onSeenEnd = onSeenEnd
         context.coordinator.reload(scrollToEnd: true)
@@ -80,8 +87,20 @@ struct TranscriptTable: NSViewRepresentable {
         return scroll
     }
 
+    static func apply(_ insets: FloatingInsets, to scroll: NSScrollView) {
+        let edges = NSEdgeInsets(top: insets.safeTop + insets.top + 8, left: 0, bottom: insets.bottom + 8, right: 0)
+        scroll.contentInsets = edges
+        scroll.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: insets.bottom, right: 0)
+    }
+
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let c = context.coordinator
+        if c.insets != insets {
+            let pinned = c.isAtEnd
+            c.insets = insets
+            Self.apply(insets, to: scroll)
+            if pinned, let table = c.table, table.numberOfRows > 0 { table.scrollRowToVisible(table.numberOfRows - 1) }
+        }
         c.theme = theme
         c.reduceMotion = reduceMotion
         c.onSeenEnd = onSeenEnd
@@ -101,6 +120,7 @@ struct TranscriptTable: NSViewRepresentable {
         var generation = -1
         var theme = Theme.default
         var reduceMotion = false
+        var insets = FloatingInsets()
         var tail: [TailRow] = []
         weak var runtime: SessionRuntime?
         /// Measured heights at `measuredWidth`, keyed by row id and its expansion state.
@@ -121,6 +141,7 @@ struct TranscriptTable: NSViewRepresentable {
                               openSteps: transcript.toggledSteps[r.id] ?? [],
                               toggle: { [weak self] in self?.toggle(r) { $0.toggle(r) } },
                               toggleStep: { [weak self] i in self?.toggle(r) { $0.toggleStep(r, i) } })
+                .readableColumn(theme)
                 .id(r.id)
         }
 
@@ -176,6 +197,10 @@ struct TranscriptTable: NSViewRepresentable {
         func numberOfRows(in tableView: NSTableView) -> Int { transcript.rows.count + tail.count }
 
         private func tailView(_ row: TailRow) -> AnyView {
+            AnyView(tailContent(row).readableColumn(theme))
+        }
+
+        private func tailContent(_ row: TailRow) -> AnyView {
             switch row {
             case .prompt(let text):
                 AnyView(TranscriptRowView(row: .prompt(uuid: nil, offset: 0), content: .prompt(text: text, timestamp: nil),

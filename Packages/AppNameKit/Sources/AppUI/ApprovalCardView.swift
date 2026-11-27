@@ -1,4 +1,5 @@
 import AppCore
+import Layouts
 import Runners
 import SwiftUI
 
@@ -28,14 +29,14 @@ struct InFlightRowView: View {
             }
             if !message.text.isEmpty {
                 // Plain text while streaming; Markdown arrives with the JSONL row that replaces this one.
-                Text(message.text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                Text(message.text).lineSpacing(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
             if !message.tools.isEmpty {
                 Label(message.tools.joined(separator: ", "), systemImage: "wrench.and.screwdriver")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 6)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Reply in progress")
@@ -57,6 +58,7 @@ struct ApprovalCardView: View {
         VStack(alignment: .leading, spacing: 10) {
             Label(title, systemImage: request.isQuestion ? "questionmark.bubble" : request.isPlanApproval ? "list.bullet.clipboard" : "hand.raised")
                 .font(.headline)
+                .labelStyle(TintedIconLabelStyle(tint: ThemeColor.needsYou.color))
             if request.isQuestion { questions } else if request.isPlanApproval { plan } else { toolDetails }
             if let reason, !reason.isEmpty, !request.isQuestion {
                 VStack(alignment: .leading, spacing: 2) {
@@ -66,11 +68,10 @@ struct ApprovalCardView: View {
             }
             buttons
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.orange.opacity(0.5)))
-        .padding(.horizontal, 16).padding(.vertical, 6)
+        .wash(radius: 14, tint: ThemeColor.needsYou.color)
+        .padding(.vertical, 4)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Needs you: \(title)")
     }
@@ -160,29 +161,30 @@ struct ApprovalCardView: View {
     // MARK: Buttons
 
     @ViewBuilder private var buttons: some View {
-        HStack {
+        HStack(spacing: 8) {
             if request.isQuestion {
                 Button("Answer") { respond(.answer(request, answers: collectedAnswers)) }
-                    .keyboardShortcut(.defaultAction).disabled(collectedAnswers.isEmpty)
-                Button("Skip") { respond(.allow(request)) }
+                    .buttonStyle(.washProminent).keyboardShortcut(.defaultAction).disabled(collectedAnswers.isEmpty)
+                Button("Skip") { respond(.allow(request)) }.buttonStyle(.wash)
             } else if request.isPlanApproval {
-                Button("Approve Plan") { respond(.allow(request)) }.keyboardShortcut(.defaultAction)
+                Button("Approve Plan") { respond(.allow(request)) }.buttonStyle(.washProminent).keyboardShortcut(.defaultAction)
                 Button("Keep Planning") {
                     respond(.deny(message: denyNote.isEmpty ? "The user wants to keep planning." : denyNote))
                 }
+                .buttonStyle(.wash)
             } else {
-                Button("Allow Once") { respond(.allow(request)) }.keyboardShortcut(.defaultAction)
+                Button("Allow Once") { respond(.allow(request)) }.buttonStyle(.washProminent).keyboardShortcut(.defaultAction)
                 if request.permissionSuggestions.contains(where: { $0["destination"]?.stringValue == "session" }) {
                     Button("Allow for This Session") { respond(.allow(request, rememberingFor: "session")) }
-                        .help(suggestionHelp("session"))
+                        .buttonStyle(.wash).help(suggestionHelp("session"))
                 }
                 if let always = ["localSettings", "projectSettings", "userSettings"].first(where: { d in
                     request.permissionSuggestions.contains { $0["destination"]?.stringValue == d } }) {
                     Button("Always Allow") { respond(.allow(request, rememberingFor: always)) }
-                        .help(suggestionHelp(always) + " Claude Code saves this rule in its settings.")
+                        .buttonStyle(.wash).help(suggestionHelp(always) + " Claude Code saves this rule in its settings.")
                 }
                 Spacer()
-                Button("Deny", role: .destructive) { respond(.deny(message: "The user denied this.")) }
+                Button("Deny", role: .destructive) { respond(.deny(message: "The user denied this.")) }.buttonStyle(.wash)
             }
         }
     }
@@ -195,17 +197,28 @@ struct ApprovalCardView: View {
 
     private func code(_ s: String) -> some View {
         Text(s)
-            .font(.system(.callout, design: .monospaced))
+            .font(.system(size: 12, design: .monospaced))
             .lineLimit(12)
             .textSelection(.enabled)
-            .padding(8)
+            .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+            .wash(radius: 8, opacity: 0.06)
     }
 
     private func compactJSON(_ v: JSONValue) -> String {
         let enc = JSONEncoder()
         enc.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
         return (try? String(decoding: enc.encode(v), as: UTF8.self)).map { String($0.prefix(800)) } ?? ""
+    }
+}
+
+/// A label whose icon carries a color (the Attention color on approval cards); the title stays primary.
+struct TintedIconLabelStyle: LabelStyle {
+    let tint: Color
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) {
+            configuration.icon.foregroundStyle(tint)
+            configuration.title
+        }
     }
 }

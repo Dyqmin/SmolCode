@@ -18,7 +18,7 @@ Native building blocks, each registered under a stable `ComponentID`:
 | `diffView` | Changes made in the Session (M2) |
 | `breadcrumb` | The jump bar (M2) |
 | `debugPanel` | Diagnostics |
-| `sessionHeader` | Session name, Attention state text, billing path, the Strategy switch |
+| `sessionHeader` | Session name and subtitle (Attention state, repo, branch, billing path) in the window toolbar, the Strategy switch as a toolbar button |
 
 A component declares its ID, the parameters it accepts (decoded leniently) and its SwiftUI or AppKit view
 factory. Components get their data from the shared environment (index, selected Session, Runners), never
@@ -46,6 +46,7 @@ from the Layout file.
 {"kind": "split" | "stack", "axis": "horizontal" | "vertical", "children": [<node>…]}
 {"kind": "sidebar", "sidebar": <node>, "detail": <node>}         // NavigationSplitView
 {"kind": "toggle", "id": "mainSurface", "children": [<node>…]}   // one surface, content switches
+{"kind": "overlay", "base": <node>, "top": <node>, "bottom": <node>}  // top/bottom float over base
 ```
 
 - Code: `LayoutFile`, `LayoutNode` (Layouts). Decoding is lenient **per node**: an unknown `kind` or a
@@ -56,11 +57,19 @@ from the Layout file.
   with FSEvents and reloads on any change.
 - Which child a `toggle` shows lives in `ToggleState`, keyed by the toggle `id`; components flip it
   (for example "Open in terminal").
+- `overlay` ([ADR 0033](../decisions/0033-visual-design-language.md)): `top` and `bottom` are optional and
+  size to their content; `base` fills the space and runs under them. The base reads how much is covered
+  from the `floatingInsets` environment value (plus the toolbar's height as `safeTop`) and insets its
+  scrolling content by it; the transcript does, so it scrolls under the toolbar, the Catch-up card and the
+  composer. Added to schema v1 without a version bump: older files still decode, and an older app shows an
+  unknown `overlay` as a placeholder. The default Layout is `sidebar` → `overlay(top: [sessionHeader,
+  catchUpCard], base: toggle[transcript, terminal], bottom: composer)`.
 
 ## Theme tokens
 
-`Theme` holds colors (semantic, falling back to system colors and the user's accent color), spacing, and the
-**spring**.
+`Theme` holds colors (semantic, falling back to system colors and the user's accent color), spacing, corner
+radii (`Radius`: 6, 10, 14, 18, always continuous), the readable column width (720), and the **spring**.
+How they're used is in [visual-design](../product/visual-design.md).
 
 ### The spring
 

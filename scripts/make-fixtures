@@ -10,6 +10,8 @@ Usage:
   scripts/make-fixtures --projects DIR [N]
                                         # write N (default 150) small Sessions over 6 repos into DIR, a fake
                                         # ~/.claude/projects (not committed; for memory tests)
+  scripts/make-fixtures --showcase DIR  # write ~12 realistic-looking Sessions over 3 repos into DIR, a fake
+                                        # ~/.claude/projects, timed relative to now (design screenshots)
 """
 import json
 import os
@@ -416,6 +418,8 @@ def project_file(cwd, sid):
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == '--large':
         return large(sys.argv[2])
+    if len(sys.argv) == 3 and sys.argv[1] == '--showcase':
+        return showcase(sys.argv[2])
     if len(sys.argv) in (3, 4) and sys.argv[1] == '--projects':
         return many_projects(sys.argv[2], int(sys.argv[3]) if len(sys.argv) == 4 else 150)
     shutil.rmtree(OUT, ignore_errors=True)
@@ -504,6 +508,88 @@ def many_projects(root, count):
         t.write(path)
         total += os.path.getsize(path)
     print(f'make-fixtures: wrote {count} Sessions, {total / 1e6:.1f} MB, to {root}')
+
+
+SHOWCASE_REPOS = ['/Users/test/code/storefront', '/Users/test/code/billing-api', '/Users/test/code/design-tokens']
+
+SHOWCASE_REPLY = """I found the cause. `CartTotal` recomputes tax on every render because `useMemo` depends on the whole
+`cart` object, which is recreated on each update.
+
+## What I changed
+
+1. Memoized on `cart.items` and `cart.region` instead of `cart`.
+2. Moved `formatCurrency` out of the component so it isn't rebuilt.
+3. Added a test that renders the cart 100 times and checks tax is computed once per change.
+
+```ts
+const tax = useMemo(() => computeTax(cart.items, cart.region), [cart.items, cart.region])
+```
+
+All 48 tests pass. The cart page now renders in **4 ms** instead of 31 ms."""
+
+
+def showcase(root):
+    """Realistic-looking Sessions for design work: prose, Markdown, tool runs, errors, a pending question."""
+    now = datetime.now(timezone.utc)
+    specs = [
+        # (repo index, minutes ago, title, prompt, kind)
+        (0, 2, 'Fix slow cart total', 'The cart page feels sluggish when I change quantities. Can you find out why and fix it?', 'fix'),
+        (0, 25, 'Add Apple Pay button', 'Add an Apple Pay button to checkout, behind the applePay feature flag.', 'question'),
+        (0, 180, 'Flaky checkout test', 'checkout.spec.ts fails about one run in five on CI. Investigate.', 'error'),
+        (0, 60 * 26, 'Upgrade to React 20', 'Upgrade the storefront to React 20 and fix whatever breaks.', 'fix'),
+        (1, 8, 'Invoice PDF rounding', 'Invoices show 0.01 differences between the PDF and the dashboard. Find the rounding bug.', 'fix'),
+        (1, 95, 'Rate-limit webhooks', 'Add per-customer rate limiting to the Stripe webhook endpoint.', 'error'),
+        (1, 60 * 30, 'Document the refunds API', 'Write docs for the refunds endpoints in docs/api/refunds.md.', 'fix'),
+        (1, 60 * 72, 'Migrate to Postgres 18', 'Plan the migration to Postgres 18. No code yet, just a plan.', 'plan'),
+        (2, 40, 'Dark mode tokens', 'Generate dark-mode variants for every color token and check contrast.', 'fix'),
+        (2, 60 * 5, 'Rename spacing scale', 'Rename the spacing tokens from s1..s8 to xs..xxl across the repo.', 'fix'),
+        (2, 60 * 50, 'Figma sync script', 'Write a script that pulls tokens from the Figma API into tokens.json.', 'question'),
+        (2, 60 * 24 * 6, 'Audit unused tokens', 'Which tokens are not used anywhere?', 'plan'),
+    ]
+    for i, (r, ago, title, prompt, kind) in enumerate(specs):
+        cwd = SHOWCASE_REPOS[r]
+        sid = uid('showcase', i)
+        t = Transcript(sid, cwd, branch='main' if i % 3 else 'feature/' + title.lower().split()[0])
+        t.t = now - timedelta(minutes=ago + 6)
+        t.owner()
+        t.prompt(prompt)
+        t.assistant([{'type': 'thinking', 'thinking': 'Look at the relevant files first.', 'signature': 'sig'}],
+                    cache_create=18000, ttl='1h')
+        reads = [tool_use('Glob', {'pattern': 'src/**/*.ts*'}, f'sc-{i}-g'),
+                 tool_use('Read', {'file_path': f'{cwd}/src/cart/CartTotal.tsx'}, f'sc-{i}-r1'),
+                 tool_use('Grep', {'pattern': 'computeTax', 'path': f'{cwd}/src'}, f'sc-{i}-gr'),
+                 tool_use('Read', {'file_path': f'{cwd}/src/cart/tax.ts'}, f'sc-{i}-r2')]
+        t.assistant([{'type': 'text', 'text': 'Let me look at how the total is computed.'}] + reads, cache_read=18000)
+        for tu in reads:
+            t.tool_result(tu['id'], 'export function computeTax(items, region) {\n  // ...\n}\n')
+        edit = tool_use('Edit', {'file_path': f'{cwd}/src/cart/CartTotal.tsx',
+                                 'old_string': 'const tax = useMemo(() => computeTax(cart.items, cart.region), [cart])',
+                                 'new_string': 'const tax = useMemo(() => computeTax(cart.items, cart.region), [cart.items, cart.region])'},
+                       f'sc-{i}-e')
+        t.assistant([{'type': 'text', 'text': 'The memo depends on the whole cart object. Narrowing it.'}, edit], cache_read=20000)
+        t.tool_result(edit['id'], 'The file has been updated.')
+        test = tool_use('Bash', {'command': 'npm test -- cart', 'description': 'Run the cart tests'}, f'sc-{i}-t')
+        t.assistant([test], cache_read=21000)
+        if kind == 'error':
+            t.tool_result(test['id'], 'FAIL src/checkout/checkout.spec.ts\n  expected 200, received 429', is_error=True)
+            t.assistant([{'type': 'text', 'text': 'One test fails: the sandbox API returns 429 when tests run in parallel. '
+                          'I can serialize the checkout suite, or mock the rate limiter. Which do you prefer?'}], cache_read=22000)
+        elif kind == 'question':
+            t.tool_result(test['id'], 'Tests: 48 passed, 48 total')
+            t.assistant([{'type': 'text', 'text': 'The button is in place behind the flag and the tests pass.\n\n'
+                          'Should it also show on the cart page, or only at checkout?'}], cache_read=22000)
+        elif kind == 'plan':
+            t.tool_result(test['id'], 'Tests: 12 passed, 12 total')
+            t.assistant([{'type': 'text', 'text': '## Plan\n\n1. Inventory what depends on it.\n2. Stage the change behind a flag.\n'
+                          '3. Roll out per environment, staging first.\n\n| Step | Risk | Time |\n|---|---|---|\n'
+                          '| Inventory | low | 1 h |\n| Flag | low | 2 h |\n| Rollout | medium | 1 day |'}], cache_read=22000)
+        else:
+            t.tool_result(test['id'], 'Tests: 48 passed, 48 total')
+            t.assistant([{'type': 'text', 'text': SHOWCASE_REPLY}], cache_read=22000, out=420)
+        t.system('turn_duration', durationMs=48000, messageCount=12)
+        t.meta('ai-title', aiTitle=title)
+        t.write(os.path.join(root, encode(cwd), sid + '.jsonl'))
+    print(f'make-fixtures: wrote {len(specs)} showcase Sessions to {root}')
 
 
 if __name__ == '__main__':

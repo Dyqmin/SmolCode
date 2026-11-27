@@ -151,16 +151,26 @@ public struct PickerListView: View {
     public init(model: PickerModel) { self.model = model }
 
     public var body: some View {
+            // A plain scroll view, not a List: rows sit directly on the glass, and the highlight is a wash
+            // concentric with the Picker's corners (18 − 8 padding = 10).
             ScrollViewReader { proxy in
-                List(Array(model.rows.enumerated()), id: \.element.id) { index, row in
-                    PickerRow(entry: row, highlighted: index == model.highlighted)
-                        .id(row.id)
-                        .contentShape(Rectangle())
-                        .onTapGesture { model.highlighted = index; model.chooseHighlighted() }
-                        .listRowBackground(index == model.highlighted ? Color.accentColor.opacity(0.18) : Color.clear)
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
+                            PickerRow(entry: row, highlighted: index == model.highlighted)
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(index == model.highlighted ? Color.accentColor.opacity(0.16) : .clear)
+                                }
+                                .id(row.id)
+                                .contentShape(Rectangle())
+                                .onTapGesture { model.highlighted = index; model.chooseHighlighted() }
+                        }
+                    }
+                    .padding(8)
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
+                .scrollIndicators(.never)
                 .onChange(of: model.highlighted) { _, i in
                     if model.rows.indices.contains(i) { proxy.scrollTo(model.rows[i].id) }
                 }
@@ -177,7 +187,10 @@ private struct PickerRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            if let symbol = entry.symbol { Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 18) }
+            if let symbol = entry.symbol {
+                Image(systemName: symbol).foregroundStyle(highlighted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+                    .frame(width: 18)
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.title).lineLimit(1)
                 if let subtitle = entry.subtitle {

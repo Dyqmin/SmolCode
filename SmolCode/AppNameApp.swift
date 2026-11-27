@@ -7,6 +7,8 @@ import SwiftUI
         WindowGroup {
             AppRootView()
         }
+        .defaultSize(width: 1180, height: 760)
+        .windowToolbarStyle(.unified)
         .commands { AppCommands() }
         Settings {
             AppSettingsView()

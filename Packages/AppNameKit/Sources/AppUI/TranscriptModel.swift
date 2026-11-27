@@ -115,13 +115,15 @@ final class TranscriptModel {
         // A large first read churns through many short-lived buffers; give the freed pages back.
         if extended.readOffset - start.readOffset > 4 << 20 { malloc_zone_pressure_relief(nil, 0) }
         lastKnownSize = currentSize
-        // The last row may have grown (more lines of one message, a tool result): drop its cached content.
-        if let last = rows.last { evict(last.id) }
         for row in extended.rows.suffix(max(extended.rows.count - rows.count, 0) + 1) {
             if case .toolRun(_, true) = row { expanded.insert(row.id) }
         }
         builder = extended
         if rows != extended.rows {
+            // The last row may have grown (more lines of one message, a tool result): drop its cached content.
+            // Only when something changed: evicting on a no-op refresh left the table measuring that row with
+            // the estimate while its cell still showed the old content (clipped).
+            if let last = rows.last { evict(last.id) }
             rows = extended.rows
             generation += 1
         }

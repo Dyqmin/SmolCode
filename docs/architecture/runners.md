@@ -258,7 +258,7 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 
 ## Strategy switching and Attention in the UI (M1b step 15, M1c step 17)
 
-- "Open in Terminal" (⌘T, in the Session header) works between turns only: it shuts down the headless
+- "Open in Terminal" (⌘T, a toolbar button from the Session header) works between turns only: it shuts down the headless
   process, then starts `EmbeddedTerminalRunner` with `--resume` (or `--session-id` if no JSONL exists yet)
   and flips the `mainSurface` toggle to the terminal. "Back to Native" stops the TUI; the next prompt
   resumes headless. Both Runners use the same lock and pool. A launching state shows while the TUI starts.

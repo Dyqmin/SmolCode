@@ -46,7 +46,7 @@ public struct AppRootView: View {
             if providedModel, let model { model.start(); return }
             guard model == nil else { return }
             do {
-                let m = try AppModel()
+                let m = try AppModel(paths: .launch)
                 m.start()
                 if m.otherInstanceRunning, Self.activateOtherInstance() {
                     NSApp.terminate(nil)  // the first copy keeps its processes; this one just hands over

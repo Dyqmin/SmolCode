@@ -29,6 +29,20 @@ public struct Spacing: Sendable, Codable, Equatable {
     public init() {}
 }
 
+/// Corner radii (always drawn continuous). Nested shapes are concentric: inner = outer − padding
+/// (docs/product/visual-design.md).
+public struct Radius: Sendable, Codable, Equatable {
+    /// Inline code, tool rows, small buttons.
+    public var small: CGFloat = 6
+    /// Code blocks, wash cards.
+    public var medium: CGFloat = 10
+    /// Prompt bubbles.
+    public var bubble: CGFloat = 14
+    /// Floating glass: composer, Catch-up card, Picker.
+    public var large: CGFloat = 18
+    public init() {}
+}
+
 /// Semantic colors. Everything falls back to system colors and the user's accent color.
 public enum ThemeColor: String, Sendable, Codable, CaseIterable {
     case accent, primaryText, secondaryText, separator, error, success
@@ -63,16 +77,36 @@ public enum ThemeColor: String, Sendable, Codable, CaseIterable {
 public struct Theme: Sendable, Codable, Equatable {
     public var spring: SpringToken
     public var spacing: Spacing
+    public var radius: Radius
+    /// The transcript's readable column: content is at most this wide, centered.
+    public var readableWidth: CGFloat
 
-    public init(spring: SpringToken, spacing: Spacing = Spacing()) {
+    public init(spring: SpringToken, spacing: Spacing = Spacing(), radius: Radius = Radius(), readableWidth: CGFloat = 720) {
         self.spring = spring
         self.spacing = spacing
+        self.radius = radius
+        self.readableWidth = readableWidth
     }
 
     /// Critically damped (ζ = 1): settles in ~0.35 s without overshoot.
     public static let `default` = Theme(spring: SpringToken(mass: 1, stiffness: 320, damping: 2 * 320.0.squareRoot()))
 }
 
+/// How much of a component is covered by floating siblings of an `overlay` node, plus the window's own top
+/// safe area (the toolbar). A scrolling component that runs under them insets its content by these.
+public struct FloatingInsets: Sendable, Equatable {
+    public var top: CGFloat = 0
+    public var bottom: CGFloat = 0
+    /// The toolbar's height above the component.
+    public var safeTop: CGFloat = 0
+    public init(top: CGFloat = 0, bottom: CGFloat = 0, safeTop: CGFloat = 0) {
+        self.top = top
+        self.bottom = bottom
+        self.safeTop = safeTop
+    }
+}
+
 extension EnvironmentValues {
     @Entry public var theme: Theme = .default
+    @Entry public var floatingInsets = FloatingInsets()
 }

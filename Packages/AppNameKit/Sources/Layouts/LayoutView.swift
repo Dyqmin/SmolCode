@@ -56,6 +56,8 @@ public struct LayoutView: View {
                 }
             }
             .animation(theme.spring.animation(reduceMotion: motion.reduceMotion), value: index)
+        case .overlay(let base, let top, let bottom):
+            OverlayContainer(base: child(base), top: top.map(child), bottom: bottom.map(child))
         case .invalid(let reason):
             LayoutPlaceholder(message: reason)
         }
@@ -63,5 +65,26 @@ public struct LayoutView: View {
 
     private func child(_ node: LayoutNode) -> LayoutView {
         LayoutView(node: node, registry: registry)
+    }
+}
+
+/// `overlay`: floating children over a base that scrolls under them. The base learns how much is covered
+/// through `floatingInsets`; the floating children size to their content.
+struct OverlayContainer: View {
+    let base: LayoutView
+    let top: LayoutView?
+    let bottom: LayoutView?
+    @State private var insets = FloatingInsets()
+
+    var body: some View {
+        base
+            .environment(\.floatingInsets, insets)
+            .overlay(alignment: .top) {
+                top?.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { insets.top = $0 }
+            }
+            .overlay(alignment: .bottom) {
+                bottom?.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { insets.bottom = $0 }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { insets.safeTop = $0 }
     }
 }

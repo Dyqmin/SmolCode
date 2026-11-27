@@ -1,0 +1,91 @@
+# Visual design
+
+How the app looks. [Principles](principles.md) say what the UI must do (Attention states, one spring, no
+modals); this page says how it's drawn. Decided in [ADR 0033](../decisions/0033-visual-design-language.md).
+Tokens live in `Theme` (module Layouts), so mods and Layouts reuse them.
+
+The reference is Droppy's style: native, calm, one continuous surface that changes shape. What carries
+over to a window: continuous corners everywhere, no card around content that doesn't need one, one flat
+button family, a 4 pt grid, and containers that make room before their content arrives.
+
+## Surfaces
+
+Three kinds, and nothing else:
+
+| Surface | Used for | Look |
+|---|---|---|
+| **Window** | sidebar, transcript, terminal | system backgrounds; content runs under the toolbar and composer |
+| **Glass** | floating chrome: toolbar, composer, Picker, Catch-up card | Liquid Glass (`glassEffect`), regular variant |
+| **Wash** | things inside content: your prompts, code, tool results, approval cards, buttons | flat fill, `primary` at 6–10% opacity, no stroke |
+
+- Glass is only for things that float above content. Content never gets glass, and glass never gets a
+  stroke or a shadow of its own.
+- A wash surface gets a tint only when it carries an Attention state: approval cards use the "needs you"
+  color at 8% with a 1 pt stroke at 35%; errors use red the same way.
+- Every corner is continuous (`.continuous`). Radii: **6** (inline code, tool rows, small buttons),
+  **10** (code blocks, wash cards), **14** (prompt bubbles), **18** (composer, Catch-up card, Picker).
+  Nested shapes are concentric: inner radius = outer radius − padding.
+
+## Layout
+
+- The window opens at 1180 × 760 (minimum 720 × 440), toolbar style unified.
+- The transcript fills the detail column edge to edge and scrolls **under** the toolbar and the composer
+  (scroll edge effect from the system). The floating parts come from the Layout's `overlay` node
+  ([layouts](../architecture/layouts.md)).
+- Transcript content sits in a **readable column**: at most 720 pt wide, centered, 24 pt side margins.
+- Everything steps on a **4 pt grid** (`Spacing`: 4, 8, 12, 20, 32). Rows in a turn are 8 pt apart; a new
+  prompt starts 20 pt below the previous turn.
+
+## Typography
+
+System font only, Dynamic Type sizes, no custom sizes outside this list.
+
+| Role | Style |
+|---|---|
+| Agent prose, prompts | `.body` (13 pt), line spacing +3 |
+| Headings in replies | h1–h2 `.title3.semibold`, h3+ `.headline` |
+| Sidebar Session title | `.body` |
+| Secondary lines (tool rows, captions, times) | `.callout` / `.caption`, `secondary` |
+| Code, paths, commands | `.system(size: 12, design: .monospaced)` |
+| Ticking values (times, counts, tokens) | `.monospacedDigit()` |
+
+## Color
+
+- The user's accent color and system semantic colors only. Light and dark come from the system.
+- Attention colors stay as they are (orange, accent, green, tertiary), always paired with the dot's shape.
+- Text hierarchy: `primary` for prose and titles, `secondary` for metadata, `tertiary` for hints.
+  Prose is never dimmed to look calm; metadata is.
+
+## Components
+
+- **Toolbar:** the Session's name is the window title and its Attention state, repo and branch are the
+  subtitle (`navigationTitle` / `navigationSubtitle`). The Workspace button (with the count of blocked
+  Sessions elsewhere) sits in the sidebar's toolbar; the transcript/terminal toggle is a toolbar button
+  (⌘T). The separate header row is gone.
+- **Sidebar:** one line per Session: Attention dot, title, and the time since its last activity on the
+  trailing edge (`.caption`, `secondary`, monospaced digits). The repo isn't repeated: the Section says it.
+- **Your prompt:** a wash bubble (radius 14) on the trailing side, at most 85% of the column. No "You"
+  label (VoiceOver still says it).
+- **Agent prose:** no container. Full weight, full column width.
+- **Tool runs and Thinking:** one quiet `.callout` line with a symbol and a chevron; hover shows a wash
+  (radius 6). Expanded steps sit in a wash card. Errors use the red wash and are always open.
+- **Code blocks and tables:** wash (radius 10), 12 pt monospaced, padding 12. Tables render as a grid.
+- **Catch-up card:** glass, radius 18, floats at the top of the transcript. A close button (xmark in a
+  wash circle) and Esc dismiss it.
+- **Composer:** glass, radius 18, floats at the bottom with 12 pt around it. Send is a filled accent
+  circle (the one primary action); Stop is a wash circle. The Picker is glass in the same container and
+  grows out of the composer (`glassEffectID`).
+- **Approval cards:** inline wash cards with the "needs you" tint. Buttons from the wash family; the
+  default action (Allow Once, Answer, Approve Plan) is the one filled accent button.
+- **Buttons:** one flat family. A symbol is a circle, a label is a pill, neutral wash by default, accent
+  fill for the single primary action. No bordered buttons inside content, and wash and glass never mix
+  on one button.
+
+## Motion
+
+- The one spring stays critically damped (ADR 0018): no overshoot. Droppy's springs bounce slightly;
+  ours don't, because ADR 0018 rules out bouncing.
+- **Room first, then content:** a container (expanding step, Picker, Catch-up card) changes size on the
+  spring; its content fades in on the same spring from 98% scale, never cross-fading two boxes.
+- Hover and press: a pressed button scales to 97% on the spring and comes back.
+- Reduce Motion: no animation at all, same as today.
