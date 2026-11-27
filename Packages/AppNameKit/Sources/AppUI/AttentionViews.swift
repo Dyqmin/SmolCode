@@ -89,19 +89,12 @@ struct SessionHeaderView: View {
                 if model.launchingTerminal == id { ProgressView().controlSize(.small) }
                 if model.showsTerminal {
                     Button("Back to Native") { Task { await model.closeTerminal() } }
-                        .keyboardShortcut("t", modifiers: .command)
                         .help("Stop the terminal and continue in the native composer (⌘T)")
                 } else {
                     Button("Open in Terminal") { Task { await model.openInTerminal() } }
-                        .keyboardShortcut("t", modifiers: .command)
                         .help("Continue this Session in the terminal (⌘T). Switching happens between turns.")
                         .disabled(model.runtime(for: id)?.isTurnActive == true)
                 }
-                Button("Next Needs You") { model.selectNextNeedsYou() }
-                    .keyboardShortcut("j", modifiers: .command)
-                    .labelStyle(.iconOnly)
-                    .hidden()
-                    .frame(width: 0)
             }
             .padding(.horizontal, theme.spacing.m)
             .padding(.vertical, theme.spacing.s)

@@ -1,12 +1,14 @@
 import AppCore
+import Diagnostics
 import Layouts
+import Processes
+import ReadModel
 import SessionIndex
 import SwiftUI
 
 /// The sidebar: Workspace › Section › Session, plus the Unsorted inbox (workspaces.md).
 struct SessionListView: View {
     @Environment(AppModel.self) private var model
-    @State private var showingSwitcher = false
     @State private var editor: WorkspaceEditor.Mode?
 
     var body: some View {
@@ -63,12 +65,11 @@ struct SessionListView: View {
                 } label: {
                     Label("New Session", systemImage: "square.and.pencil")
                 }
-                .keyboardShortcut("n", modifiers: .command)
-                .help("New Session (⌘N)")
+                .help("New Session")
             }
             ToolbarItem(placement: .navigation) {
                 Button {
-                    showingSwitcher = true
+                    model.showWorkspaceSwitcher = true
                 } label: {
                     HStack(spacing: 4) {
                         Label(model.currentWorkspace?.name ?? "Workspaces", systemImage: "square.stack.3d.up")
@@ -82,9 +83,8 @@ struct SessionListView: View {
                     }
                 }
                 .help("Switch Workspace (⇧⌘O)")
-                .keyboardShortcut("o", modifiers: [.command, .shift])
-                .popover(isPresented: $showingSwitcher, arrowEdge: .bottom) {
-                    WorkspaceSwitcher(close: { showingSwitcher = false }, edit: { editor = $0 })
+                .popover(isPresented: $model.showWorkspaceSwitcher, arrowEdge: .bottom) {
+                    WorkspaceSwitcher(close: { model.showWorkspaceSwitcher = false }, edit: { editor = $0 })
                 }
             }
         }
@@ -256,21 +256,108 @@ struct WorkspaceEditor: View {
     }
 }
 
-/// Diagnostics: Layout source and errors, index status. Grows in step 21.
+/// The debug view (roadmap step 21): app footprint, process groups (age, footprint), the Ledger, the last
+/// audit, unsupported JSONL rows of the open Session, and Layout and index errors. Refreshes every 2 s while
+/// it's open, and nothing runs while it's closed.
 struct DebugPanelView: View {
     @Environment(AppModel.self) private var model
+    @State private var snapshot = DebugSnapshot()
+    @State private var unsupported: [UnsupportedEntryRecord] = []
+    @State private var raw: [Int64: String] = [:]
+    @State private var showUnsupportedRows = false
 
     var body: some View {
         Form {
-            LabeledContent("Layout", value: model.layouts.source == .bundled ? "bundled default" : "user file")
-            if let error = model.layouts.lastError {
-                LabeledContent("Layout error") { Text(error.description).foregroundStyle(.red) }
+            Section("App") {
+                LabeledContent("Footprint", value: snapshot.appFootprint.map(Self.mb) ?? "—")
+                LabeledContent("Layout", value: model.layouts.source == .bundled ? "bundled default" : "user file")
+                if let error = model.layouts.lastError {
+                    Text(error.description).foregroundStyle(.red).font(.caption)
+                }
+                if let error = model.lastIndexError { Text("Index: \(error)").foregroundStyle(.red).font(.caption) }
+                if let hooks = model.hooksUnavailable { Text(hooks).foregroundStyle(.orange).font(.caption) }
+                LabeledContent("claude", value: snapshot.executable ?? "not found")
             }
-            LabeledContent("Unsorted Sessions", value: "\(model.sidebar.unsortedCount)")
-            if let error = model.lastIndexError {
-                LabeledContent("Index error") { Text(error).foregroundStyle(.red) }
+            Section("Process groups (\(snapshot.groups.count))") {
+                if snapshot.groups.isEmpty { Text("None running").foregroundStyle(.secondary) }
+                ForEach(snapshot.groups) { g in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(g.entry.session.rawValue.prefix(8) + "… · pgid \(g.pgid)").font(.system(.callout, design: .monospaced))
+                        Text("\(g.members.count) process\(g.members.count == 1 ? "" : "es") · \(Self.mb(g.footprint)) · \(Self.age(g.age))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Section("Ledger (\(snapshot.ledger.count))") {
+                ForEach(snapshot.ledger, id: \.pid) { e in
+                    Text("pid \(e.pid) · pgid \(e.pgid) · \(e.session.rawValue.prefix(8))… · started \(e.startTime.formatted(date: .omitted, time: .standard))")
+                        .font(.system(.caption, design: .monospaced))
+                }
+                HStack {
+                    Text(snapshot.lastAudit ?? "No audit yet").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Audit Now") { Task { _ = await model.services.auditNow(); await refresh() } }
+                }
+            }
+            if let id = model.selectedSessionID {
+                Section("Unsupported rows (\(unsupported.count))") {
+                    Toggle("Show them in the transcript", isOn: $showUnsupportedRows)
+                        .onChange(of: showUnsupportedRows) { _, on in Task { await model.transcript?.setShowUnsupported(on) } }
+                    ForEach(unsupported, id: \.offset) { u in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(u.type ?? "no type") @ \(u.offset)").font(.system(.caption, design: .monospaced))
+                            if let text = raw[u.offset] {
+                                Text(text).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary).lineLimit(6).textSelection(.enabled)
+                            } else {
+                                Button("Show raw JSON") { raw[u.offset] = rawLine(id, u.offset) }.buttonStyle(.link).font(.caption)
+                            }
+                        }
+                    }
+                }
+                .task(id: id) { unsupported = (try? model.store.unsupportedEntries(id)) ?? []; raw = [:] }
             }
         }
         .formStyle(.grouped)
+        .task {
+            while !Task.isCancelled {
+                await refresh()
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    private func refresh() async {
+        snapshot = await DebugSnapshot.collect(model)
+    }
+
+    private func rawLine(_ id: SessionID, _ offset: Int64) -> String {
+        guard let path = try? model.store.session(id)?.path,
+              let data = try? TranscriptFileReader(fileURL: URL(fileURLWithPath: path)).rawLine(at: UInt64(offset)) else { return "(unreadable)" }
+        return String(decoding: data.prefix(4000), as: UTF8.self)
+    }
+
+    static func mb(_ bytes: UInt64) -> String { String(format: "%.1f MB", Double(bytes) / 1_048_576) }
+    static func age(_ t: TimeInterval) -> String {
+        t < 60 ? "\(Int(t)) s" : t < 3600 ? "\(Int(t / 60)) min" : String(format: "%.1f h", t / 3600)
+    }
+}
+
+struct DebugSnapshot {
+    var appFootprint: UInt64?
+    var groups: [ProcessGroupSummary] = []
+    var ledger: [LedgerEntry] = []
+    var lastAudit: String?
+    var executable: String?
+
+    @MainActor static func collect(_ model: AppModel) async -> DebugSnapshot {
+        let services = model.services
+        var s = DebugSnapshot()
+        s.appFootprint = MemoryFootprint.current()
+        s.ledger = (try? await services.ledger.entries()) ?? []
+        let ledger = s.ledger
+        s.groups = await Task.detached(priority: .utility) { ProcessGroupSummary.summarize(ledger) }.value
+        s.lastAudit = services.lastAudit.map { a in services.lastAuditAt.map { "\(a) · \($0.formatted(date: .omitted, time: .shortened))" } ?? a }
+        s.executable = services.executable?.path
+        return s
     }
 }

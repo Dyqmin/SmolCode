@@ -117,3 +117,10 @@ idle** Session. If all N are busy, the user is asked; nothing busy is ever kille
 `claude` processes are not capped (we can't control their cost), but every spawn and exit is recorded. The
 debug view shows the app's own `phys_footprint` and, for each Session's process group, its age and total
 footprint (`proc_pid_rusage` with `RUSAGE_INFO_V4`, `ri_phys_footprint`, summed over the group).
+
+## Debug view (M1c step 21)
+
+The debug inspector (View › Show Debug, ⌥⌘I) shows the app's `phys_footprint`, each Ledger process group
+(live members, summed footprint via `proc_pid_rusage`, age), the Ledger rows, the last reap/audit result
+with an "Audit Now" button, and the open Session's unsupported JSONL rows (raw JSON on demand, and a toggle
+to show them in the transcript). It refreshes every 2 s only while open.

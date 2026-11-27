@@ -7,6 +7,7 @@ import SwiftUI
         WindowGroup {
             AppRootView()
         }
+        .commands { AppCommands() }
         Settings {
             AppSettingsView()
         }

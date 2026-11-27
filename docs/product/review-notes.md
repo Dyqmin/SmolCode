@@ -223,3 +223,13 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
 5. **Verified by driving the real app** (System Events typing): `/re` opens the Picker above the composer with
    source/scope labels; Return makes a `/recap` Chip with the summary as placeholder.
 6. The Chip's argument hint falls back to the command's summary when there's no `argument-hint`.
+
+## Step 21 and app commands
+
+1. **Shortcuts moved into real menus** (File › New Session… ⌘N, Switch Workspace… ⇧⌘O; Session › Next That
+   Needs You ⌘J, Open in Terminal / Back to Native ⌘T, Stop Turn ⌘.; View › Show Debug ⌥⌘I). Shortcuts on
+   hidden buttons didn't fire, and menus make them discoverable.
+2. **Debug is ⌥⌘I, not ⌥⌘D:** ⌥⌘D is the system's "hide the Dock" shortcut.
+3. **⌘N replaces "New Window"** from the WindowGroup. It uses the Workspace's repo when there's exactly one,
+   otherwise asks for a folder.
+4. **Bug fixed:** selecting an unknown Session ID showed an empty "New Session" header and composer.

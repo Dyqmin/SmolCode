@@ -13,7 +13,12 @@ public struct AppRootView: View {
     public var body: some View {
         Group {
             if let model {
+                @Bindable var model = model
                 LayoutView(node: model.layouts.layout.root, registry: registry)
+                    .inspector(isPresented: $model.showDebug) {
+                        DebugPanelView().inspectorColumnWidth(min: 280, ideal: 340)
+                    }
+                    .focusedSceneValue(\.appModel, model)
                     .environment(model)
                     .environment(model.toggles)
                     .environment(model.motion)
@@ -51,5 +56,51 @@ public enum DefaultComponents {
         r.register(.catchUpCard, title: "Catch-up card") { _ in CatchUpCardView() }
         r.register(.debugPanel, title: "Debug") { _ in DebugPanelView() }
         return r
+    }
+}
+
+extension FocusedValues {
+    @Entry var appModel: AppModel?
+}
+
+/// Menu commands for the app (hosted by the app target's `.commands`). They act on the focused window's
+/// model, and the menu bar makes every shortcut discoverable.
+public struct AppCommands: Commands {
+    @FocusedValue(\.appModel) private var model
+
+    public init() {}
+
+    public var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Session…") { model?.newSessionInteractive() }
+                .keyboardShortcut("n", modifiers: .command)
+                .disabled(model == nil)
+        }
+        CommandGroup(after: .newItem) {
+            Button("Switch Workspace…") { model?.showWorkspaceSwitcher = true }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+                .disabled(model == nil)
+        }
+        CommandMenu("Session") {
+            Button("Next Session That Needs You") { model?.selectNextNeedsYou() }
+                .keyboardShortcut("j", modifiers: .command)
+                .disabled(model?.needsYou.isEmpty ?? true)
+            Button(model?.showsTerminal == true ? "Back to Native Composer" : "Open in Terminal") {
+                guard let model else { return }
+                Task { model.showsTerminal ? await model.closeTerminal() : await model.openInTerminal() }
+            }
+            .keyboardShortcut("t", modifiers: .command)
+            .disabled(model?.selectedSessionID == nil)
+            Button("Stop Turn") { Task { await model?.interrupt() } }
+                .keyboardShortcut(".", modifiers: .command)
+                .disabled(model?.selectedRuntime?.isTurnActive != true)
+            Divider()
+            Button("Re-sort by Recent Activity") { model?.resort() }
+        }
+        CommandGroup(after: .toolbar) {
+            Button(model?.showDebug == true ? "Hide Debug" : "Show Debug") { model?.showDebug.toggle() }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .disabled(model == nil)
+        }
     }
 }

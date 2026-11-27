@@ -23,13 +23,18 @@ enum ClaudeExecutable {
 /// (idle timeout, concurrency limit). Created lazily, so launching and browsing spawn nothing.
 @MainActor
 final class RunnerServices {
+    let ledger: FileProcessLedger
     let supervisor: ProcessSupervisor
     let pool: RunnerPool
+    /// The last reap/audit result, for the debug view.
+    private(set) var lastAudit: String?
+    private(set) var lastAuditAt: Date?
     let locks: FileSessionLock
     let executable: URL?
 
     init(support: URL) {
-        supervisor = ProcessSupervisor(ledger: FileProcessLedger(directory: support))
+        ledger = FileProcessLedger(directory: support)
+        supervisor = ProcessSupervisor(ledger: ledger)
         pool = RunnerPool()
         locks = FileSessionLock(locksDirectory: support.appending(path: "locks"))
         executable = ClaudeExecutable.locate()
@@ -37,13 +42,29 @@ final class RunnerServices {
 
     /// Kills leftovers from a crash (start time checked), then audits for leaks. Run once at launch.
     func reapAndAudit() async -> String {
+        let result: String
         do {
             let reaped = try await supervisor.reapOnLaunch()
             let leaks = try await supervisor.audit()
-            return "reaped \(reaped.killed.count), skipped \(reaped.skipped.count), leaks \(leaks.count)"
+            result = "Reaped \(reaped.killed.count), skipped \(reaped.skipped.count) stale, killed \(leaks.count) leaked"
         } catch {
-            return "reap/audit failed: \(error)"
+            result = "Reap/audit failed: \(error)"
         }
+        lastAudit = result
+        lastAuditAt = Date()
+        return result
+    }
+
+    /// Runs the audit now (debug view button).
+    func auditNow() async -> String {
+        do {
+            let leaks = try await supervisor.audit()
+            lastAudit = "Killed \(leaks.count) leaked"
+        } catch {
+            lastAudit = "Audit failed: \(error)"
+        }
+        lastAuditAt = Date()
+        return lastAudit ?? ""
     }
 }
 

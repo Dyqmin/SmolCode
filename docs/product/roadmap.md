@@ -85,7 +85,7 @@ is accounted for.
 | 18 ✅ | Discovery of custom commands, skills and plugins (user + project), front matter, FSEvents refresh | CommandSystem | Tests over a fixture `~/.claude` tree |
 | 19 ✅ | Picker for `/` (start of message only, literal-text escape rules, layered Esc/Enter, ranking) and the Chip (leading view, hint placeholder, backspace back to text, serialization) | AppUI | UI tests for each escape rule |
 | 20 ✅ | Built-ins: the init event's `slash_commands` run headless; the rest are `terminalFallback` (switch to terminal, run when idle) | CommandSystem, Runners | `/doctor` from the composer opens the terminal and runs |
-| 21 | Debug view: app footprint, process groups (age, footprint), Ledger, last audit, unsupported rows | Diagnostics, AppUI | |
+| 21 ✅ | Debug view: app footprint, process groups (age, footprint), Ledger, last audit, unsupported rows | Diagnostics, AppUI | |
 | 22 | Memory test suite: launch, huge transcript, Workspace switch, spawn/kill cycles | MemoryTests | Runs in CI with the agreed caps |
 
 Order: M1a first (it's useful on its own and proves principle 1), then M1b, then M1c. Memory tests start in

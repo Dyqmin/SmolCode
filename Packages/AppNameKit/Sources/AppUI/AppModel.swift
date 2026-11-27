@@ -58,6 +58,10 @@ public final class AppModel {
     /// New Sessions chosen in the UI that have no JSONL yet: their cwd.
     private(set) var newSessions: [SessionID: URL] = [:]
     private(set) var processStatus: String?
+    /// The debug inspector (⌥⌘I).
+    var showDebug = false
+    /// The Workspace switcher popover (⇧⌘O).
+    var showWorkspaceSwitcher = false
     /// Process services, created on first use: launching and browsing spawn nothing (principle 1).
     @ObservationIgnored private var _services: RunnerServices?
     var services: RunnerServices {
@@ -202,6 +206,9 @@ public final class AppModel {
             if let cwd = newSessions[id] {  // a new Session: its JSONL appears with the first prompt
                 let t = TranscriptModel(sessionID: id, fileURL: Self.transcriptURL(projects: paths.claudeProjects, cwd: cwd, id: id))
                 transcript = t
+            } else {
+                selectedSessionID = nil  // unknown ID (not indexed, not new): nothing to show
+                observeSelection()
             }
             return
         }
@@ -233,6 +240,18 @@ public final class AppModel {
         let launch = SessionLaunch.newSession()
         newSessions[launch.sessionID] = cwd
         select(launch.sessionID)
+    }
+
+    /// ⌘N: the Workspace's repo if there's exactly one, otherwise ask for a folder.
+    func newSessionInteractive() {
+        let repos = currentWorkspaceID.flatMap { try? store.repos(of: $0) } ?? []
+        if repos.count == 1 { newSession(in: URL(fileURLWithPath: repos[0])); return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.message = "Choose the folder for the new Session"
+        if let first = repos.first { panel.directoryURL = URL(fileURLWithPath: first) }
+        if panel.runModal() == .OK, let url = panel.url { newSession(in: url) }
     }
 
     func runtime(for id: SessionID?) -> SessionRuntime? { id.flatMap { runtimes[$0] } }
