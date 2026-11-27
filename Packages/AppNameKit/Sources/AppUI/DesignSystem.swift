@@ -47,7 +47,7 @@ private struct FloatingGlass: ViewModifier {
                                                       startPoint: .top, endPoint: .bottom), lineWidth: 0.5)
                         .allowsHitTesting(false)
                 }
-                .glassEffect(.regular.tint(.black.opacity(0.55)), in: shape)
+                .glassEffect(.regular.tint(.black.opacity(0.75)), in: shape)
         }
     }
 }
@@ -67,7 +67,7 @@ struct WindowSurface: ViewModifier {
                 .containerBackground(for: .window) {
                     ZStack {
                         Rectangle().fill(.ultraThinMaterial)
-                        Rectangle().fill(.black.opacity(0.72))
+                        Rectangle().fill(.black.opacity(0.9))
                         Rectangle().fill(LinearGradient(colors: [.white.opacity(0.06), .clear],
                                                         startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35)))
                     }

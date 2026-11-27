@@ -13,8 +13,8 @@ button family, a 4 pt grid, and containers that make room before their content a
 `Theme.surface` picks how the window and glass are drawn ([ADR 0035](../decisions/0035-ink-surface-style.md);
 Settings › Appearance):
 
-- **Ink** (default): always dark. The window is a near-black slab (black 72% over a thin blur of the desktop,
-  a 6% white gradient on the top third). Floating glass is tinted black 55% and gets a 0.5 pt hairline,
+- **Ink** (default): always dark. The window is a near-black slab (black 90% over a thin blur of the desktop,
+  a 6% white gradient on the top third). Floating glass is tinted black 75% and gets a 0.5 pt hairline,
   white 16% at the top to 4% at the bottom. The sidebar keeps the system sidebar material (a lighter panel).
 - **System**: system backgrounds, clear glass, no stroke, light and dark from the system.
 
