@@ -80,6 +80,7 @@ Later migrations add `session.lastResponseAt` (`v3-last-response`), `session_mcp
 `session.isRun` / `session.runParentId` (`v5-runs`: Automated runs, hidden by ADR 0038, classified from the cwd by
 `RunClassifier` whenever the cwd is set or relocated), and `session.rootUuid` / `session.bornAt` plus an
 index on `prompt.uuid` (`v7-forks`: fork families, ADR 0039; prompt search keeps one hit per uuid).
+`v8-system-reminders` re-reads every Session once, so stored prompts lose their `<system-reminder>` spans.
 
 The index is derived and safe to delete, except for the Workspace tables and `lastSeenOffset`, which only
 exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.
@@ -127,6 +128,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   `promptSource` other than `system`), so they don't appear as bubbles, titles, prompt history or in the
   Catch-up card's counts. Migration `v6-cli-events-not-prompts` re-reads every Session once to rebuild the
   stored prompts.
+- `<system-reminder>…</system-reminder>` spans a client adds to a prompt (cli-facts, "System reminders in
+  prompts") are left out of its text everywhere: bubble, title, search. A line of reminders only is not a prompt.
 - Markdown via `swift-markdown`: paragraphs, headings, code blocks, lists, quotes and inline styles.
 - Compaction: a `system/compact_boundary` entry renders as a marker (trigger, pre-tokens). The following
   `isCompactSummary` user entry is collapsed.

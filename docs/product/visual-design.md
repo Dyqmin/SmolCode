@@ -43,21 +43,23 @@ Three kinds, and nothing else:
 - The transcript fills the detail column edge to edge and scrolls **under** the toolbar and the composer
   (scroll edge effect from the system). The floating parts come from the Layout's `overlay` node
   ([layouts](../architecture/layouts.md)).
-- Transcript content sits in a **readable column**: at most 720 pt wide, centered, 24 pt side margins.
-- Everything steps on a **4 pt grid** (`Spacing`: 4, 8, 12, 20, 32). Rows in a turn are 8 pt apart; a new
-  prompt starts 20 pt below the previous turn.
+- Transcript content sits in a **readable column**: at most 680 pt wide, centered, 24 pt side margins (ADR 0040).
+- Everything steps on a **4 pt grid** (`Spacing`: 4, 8, 12, 20, 32). Transcript rows are 8 pt apart on each side; a
+  new prompt starts 28 pt below the previous turn (ADR 0040).
 
 ## Typography
 
-System font only, Dynamic Type sizes, no custom sizes outside this list.
+System font only. The transcript reads at the sizes of the `Typography` theme token (ADR 0040), tuned
+against the desktop app; everything else uses the system text styles.
 
 | Role | Style |
 |---|---|
-| Agent prose, prompts | `.body` (13 pt), line spacing +3 |
-| Headings in replies | h1–h2 `.title3.semibold`, h3+ `.headline` |
+| Agent prose, prompts, lists | `type.prose` (15 pt), line spacing `type.proseLineSpacing` (+6); blocks `type.blockSpacing` (14) apart |
+| Headings in replies | h1–h2 prose + 3 pt semibold, h3+ prose size semibold |
+| Step group lines, steps, thinking | `type.secondary` (14 pt), `secondary` |
+| Code blocks | `type.code` (13 pt) monospaced; commands and tool results 12 pt; inline code monospaced at the surrounding size |
 | Sidebar Session title | `.body` |
-| Secondary lines (tool rows, captions, times) | `.callout` / `.caption`, `secondary` |
-| Code, paths, commands | `.system(size: 12, design: .monospaced)` |
+| Captions, times | `.caption`, `secondary` |
 | Ticking values (times, counts, tokens) | `.monospacedDigit()` |
 
 ## Color

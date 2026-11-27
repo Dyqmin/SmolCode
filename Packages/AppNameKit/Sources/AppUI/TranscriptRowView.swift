@@ -17,6 +17,7 @@ struct TranscriptRowView: View {
     /// Starts a fork that keeps the conversation up to this reply (ADR 0039).
     var forkFromHere: () -> Void = {}
     @State private var hovering = false
+    @Environment(\.theme) private var theme
 
     var body: some View {
         Group {
@@ -25,10 +26,10 @@ struct TranscriptRowView: View {
                 PromptBubble(text: text)
 
             case .assistant(let blocks, let thinking, let unsupported):
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: theme.type.blockSpacing) {
                     if let thinking {
                         Disclosure(title: "Thinking", systemImage: "brain", expanded: expanded, toggle: toggle) {
-                            Text(thinking).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            Text(thinking).font(.system(size: theme.type.secondary)).lineSpacing(4).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     MarkdownView(blocks: blocks)
@@ -81,7 +82,7 @@ struct TranscriptRowView: View {
 
             case .compactSummary(let text):
                 Disclosure(title: "Summary of the earlier conversation", systemImage: "text.alignleft", expanded: expanded, toggle: toggle) {
-                    Text(text).font(.callout).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Text(text).font(.system(size: theme.type.secondary)).lineSpacing(4).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
 
             case .unsupported(let type, let raw):
@@ -94,8 +95,9 @@ struct TranscriptRowView: View {
                 Text("This line couldn't be read.").font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding(.top, isPrompt ? 20 : 4)
-        .padding(.bottom, 4)
+        // Desktop-like rhythm: replies and step groups 8 pt apart each side, a new prompt 28 pt below the turn.
+        .padding(.top, isPrompt ? 28 : 8)
+        .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -118,6 +120,7 @@ struct Disclosure<Content: View>: View {
     var toggle: () -> Void
     @ViewBuilder var content: () -> Content
     @State private var hovering = false
+    @Environment(\.theme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -128,7 +131,7 @@ struct Disclosure<Content: View>: View {
                     Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
-                .font(.callout)
+                .font(.system(size: theme.type.secondary))
                 .padding(.horizontal, 6).padding(.vertical, 3)
                 .background {
                     RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(hovering ? 0.06 : 0))
@@ -140,7 +143,7 @@ struct Disclosure<Content: View>: View {
             .padding(.leading, -6)
             .accessibilityLabel(title)
             .accessibilityValue(expanded ? "expanded" : "collapsed")
-            if expanded { content() }
+            if expanded { content().padding(.top, 2) }
         }
     }
 }
@@ -152,12 +155,13 @@ struct StepView: View {
     let open: Bool
     var openChange: (String) -> Void = { _ in }
     let toggle: () -> Void
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(step.name).font(.callout.weight(.medium))
-                Text(step.detail).font(step.isToolCall ? .system(size: 12, design: .monospaced) : .callout)
+                Text(step.name).font(.system(size: theme.type.secondary, weight: .medium))
+                Text(step.detail).font(step.isToolCall ? .system(size: theme.type.code - 1, design: .monospaced) : .system(size: theme.type.secondary))
                     .foregroundStyle(.secondary).lineLimit(2)
                 if step.isError { Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).accessibilityLabel("failed") }
                 Spacer(minLength: 0)
@@ -172,7 +176,8 @@ struct StepView: View {
             }
             if open, let result = step.result {
                 Text(result)
-                    .font(step.isToolCall ? .system(size: 11, design: .monospaced) : .callout)
+                    .font(step.isToolCall ? .system(size: theme.type.code - 1, design: .monospaced) : .system(size: theme.type.secondary))
+                    .lineSpacing(step.isToolCall ? 2 : 4)
                     .foregroundStyle(step.isError ? .red : .secondary)
                     .lineLimit(40)
                     .textSelection(.enabled)
@@ -187,16 +192,18 @@ struct StepView: View {
 /// Your prompt: a wash bubble on the trailing side, at most 85% of the column (visual-design.md).
 struct PromptBubble: View {
     let text: String
+    @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: 0) {
             Spacer(minLength: 72)  // keeps the bubble at most ~85% of the readable column
             Text(text)
-                .lineSpacing(3)
+                .font(.system(size: theme.type.prose))
+                .lineSpacing(theme.type.proseLineSpacing - 2)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 14).padding(.vertical, 9)
-                .wash(radius: 14, opacity: 0.08)
+                .padding(.horizontal, 16).padding(.vertical, 11)
+                .wash(radius: 16, opacity: 0.08)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("You: \(text)")

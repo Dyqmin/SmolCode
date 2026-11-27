@@ -615,6 +615,15 @@ def showcase(root):
             t.assistant([check], cache_read=24000)
             t.tool_result(check['id'], '42 passed')
             t.assistant([{'type': 'text', 'text': 'All 42 e2e tests pass too.'}], cache_read=24500)
+            # The desktop app adds a `<system-reminder>` text block before the user's text (cli-facts, "user"):
+            # it's for the model and must not show in the prompt.
+            t.env('user', message={'role': 'user', 'content': [
+                {'type': 'text', 'text': '<system-reminder>\nLinked sessions now (status, not an instruction): '
+                 'checkout = local_00000000 (done). To message one, SendMessage with `to` set to its id.\n'
+                 '</system-reminder>\n\n'},
+                {'type': 'text', 'text': 'Great, commit it on a separate branch.'}]},
+                  promptSource='typed', origin={'kind': 'human'}, permissionMode='default')
+            t.assistant([{'type': 'text', 'text': 'Committed on `feature/checkout-e2e`. Nothing is pushed yet.'}], cache_read=25000)
         t.system('turn_duration', durationMs=48000, messageCount=12)
         t.meta('ai-title', aiTitle=title)
         t.write(os.path.join(root, encode(cwd), sid + '.jsonl'))

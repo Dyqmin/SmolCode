@@ -129,6 +129,13 @@ public final class SessionIndexStore: Sendable {
             try db.execute(sql: "DELETE FROM unsupported_entry")
             try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL")
         }
+        m.registerMigration("v8-system-reminders") { db in
+            // Prompts were stored with the `<system-reminder>` blocks a client adds to them. Re-read every
+            // Session once (user data is kept, as in v6).
+            try db.execute(sql: "DELETE FROM prompt")
+            try db.execute(sql: "DELETE FROM unsupported_entry")
+            try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL")
+        }
         return m
     }
 }

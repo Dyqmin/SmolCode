@@ -29,6 +29,7 @@ extension View {
         frame(maxWidth: theme.readableWidth, alignment: .leading)
             .padding(.horizontal, 24)
             .frame(maxWidth: .infinity)
+            .environment(\.theme, theme)  // rows hosted in the table don't inherit the window's environment
     }
 }
 

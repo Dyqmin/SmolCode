@@ -1,3 +1,4 @@
+import Layouts
 import Foundation
 import Highlighting
 import Markdown
@@ -87,7 +88,7 @@ enum MarkdownBlocks {
         case is LineBreak: return AttributedString("\n")
         case let c as InlineCode:
             var s = AttributedString(c.code)
-            s.font = .system(size: 12, design: .monospaced)
+            s.inlinePresentationIntent = .code  // monospaced at the surrounding size
             s.backgroundColor = Color.primary.opacity(0.07)
             return s
         case let e as Emphasis:
@@ -119,9 +120,11 @@ enum MarkdownBlocks {
 /// Renders parsed blocks.
 struct MarkdownView: View {
     var blocks: [MarkdownBlock]
+    @Environment(\.theme) private var theme
+    private var type: Typography { theme.type }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: type.blockSpacing) {
             ForEach(blocks.indices, id: \.self) { i in
                 block(blocks[i])
             }
@@ -132,37 +135,38 @@ struct MarkdownView: View {
     @ViewBuilder private func block(_ b: MarkdownBlock) -> some View {
         switch b {
         case .paragraph(let s):
-            Text(s).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            Text(s).font(.system(size: type.prose)).lineSpacing(type.proseLineSpacing).fixedSize(horizontal: false, vertical: true)
         case .heading(let level, let s):
-            Text(s).font(level <= 2 ? .title3.weight(.semibold) : .headline)
+            Text(s).font(.system(size: level <= 2 ? type.prose + 3 : type.prose, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 4)
+                .padding(.top, 6)
         case .code(let language, let code, let highlighted):
             VStack(alignment: .leading, spacing: 6) {
                 if let language, !language.isEmpty {
                     Text(language).font(.caption2.weight(.medium)).foregroundStyle(.tertiary)
                 }
                 Text(highlighted ?? AttributedString(code))
-                    .font(.system(size: 12, design: .monospaced))
-                    .lineSpacing(2)
+                    .font(.system(size: type.code, design: .monospaced))
+                    .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .wash(radius: 10, opacity: 0.05)
         case .listItem(let depth, let marker, let s):
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(marker).foregroundStyle(.secondary).monospacedDigit()
-                Text(s).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                Text(s).lineSpacing(type.proseLineSpacing).fixedSize(horizontal: false, vertical: true)
             }
+            .font(.system(size: type.prose))
             .padding(.leading, CGFloat(depth) * 16)
         case .table(let header, let rows):
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                GridRow { ForEach(header.indices, id: \.self) { Text(header[$0]).font(.callout.weight(.semibold)) } }
+                GridRow { ForEach(header.indices, id: \.self) { Text(header[$0]).font(.system(size: type.secondary, weight: .semibold)) } }
                 Divider()
                 ForEach(rows.indices, id: \.self) { r in
                     GridRow {
-                        ForEach(rows[r].indices, id: \.self) { Text(rows[r][$0]).font(.callout).fixedSize(horizontal: false, vertical: true) }
+                        ForEach(rows[r].indices, id: \.self) { Text(rows[r][$0]).font(.system(size: type.secondary)).fixedSize(horizontal: false, vertical: true) }
                     }
                 }
             }
@@ -170,8 +174,9 @@ struct MarkdownView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .wash(radius: 10, opacity: 0.04)
         case .quote(let s):
-            Text(s).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, 10)
+            Text(s).font(.system(size: type.prose)).lineSpacing(type.proseLineSpacing).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 12)
                 .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }
         case .rule:
             Divider()

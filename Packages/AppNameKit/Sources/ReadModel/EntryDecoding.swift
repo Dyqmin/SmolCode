@@ -291,11 +291,11 @@ struct EntryDecoder {
         }
         if type == "user", let msg = raw.message {
             isToolResult = heads.contains { $0.type == "tool_result" }
-            if let s = msg.text { promptText = s }
+            if let s = msg.text { promptText = SystemReminders.strip(s) }
             else if let blocks = msg.blocks {
                 isToolResult = blocks.contains { $0.type == "tool_result" }
                 let texts = blocks.compactMap(\.text)
-                if !isToolResult, !texts.isEmpty { promptText = texts.joined(separator: "\n") }
+                if !isToolResult, !texts.isEmpty { promptText = SystemReminders.strip(texts.joined(separator: "\n")) }
             }
         }
         return EntryMetadata(
@@ -308,5 +308,31 @@ struct EntryDecoder {
             usage: raw.message?.usage, title: title, promptText: promptText, isToolResult: isToolResult,
             promptSource: raw.promptSource, lastPrompt: raw.lastPrompt, relocatedCwd: raw.relocatedCwd,
             blocks: heads, originKind: raw.originKind)
+    }
+}
+
+/// `<system-reminder>…</system-reminder>` spans that a client puts into the user's message (the desktop app adds
+/// "Linked sessions now…" as a text block before the prompt; cli-facts.md). They're for the model, not the
+/// user: left out of the prompt's text everywhere (transcript, titles, search). A line that is only
+/// reminders is not a prompt.
+enum SystemReminders {
+    static let open = "<system-reminder>"
+    static let close = "</system-reminder>"
+
+    static func strip(_ text: String) -> String? {
+        guard text.contains(open) else { return text }
+        var out = ""
+        var rest = text[...]
+        while let start = rest.range(of: open) {
+            out += rest[..<start.lowerBound]
+            guard let end = rest.range(of: close, range: start.upperBound..<rest.endIndex) else {
+                rest = rest[start.lowerBound...]  // unclosed: keep it as written
+                break
+            }
+            rest = rest[end.upperBound...]
+        }
+        out += rest
+        let trimmed = out.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 }

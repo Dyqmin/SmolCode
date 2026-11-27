@@ -90,14 +90,16 @@ public struct Theme: Sendable, Codable, Equatable {
     /// The transcript's readable column: content is at most this wide, centered.
     public var readableWidth: CGFloat
     public var surface: SurfaceStyle
+    public var type: Typography
 
-    public init(spring: SpringToken, spacing: Spacing = Spacing(), radius: Radius = Radius(), readableWidth: CGFloat = 720,
-                surface: SurfaceStyle = .ink) {
+    public init(spring: SpringToken, spacing: Spacing = Spacing(), radius: Radius = Radius(), readableWidth: CGFloat = 680,
+                surface: SurfaceStyle = .ink, type: Typography = Typography()) {
         self.spring = spring
         self.spacing = spacing
         self.radius = radius
         self.readableWidth = readableWidth
         self.surface = surface
+        self.type = type
     }
 
     /// Lenient: tokens added later fall back to their defaults.
@@ -109,10 +111,37 @@ public struct Theme: Sendable, Codable, Equatable {
         radius = try c.decodeIfPresent(Radius.self, forKey: .radius) ?? d.radius
         readableWidth = try c.decodeIfPresent(CGFloat.self, forKey: .readableWidth) ?? d.readableWidth
         surface = try c.decodeIfPresent(SurfaceStyle.self, forKey: .surface) ?? d.surface
+        type = try c.decodeIfPresent(Typography.self, forKey: .type) ?? d.type
     }
 
     /// Critically damped (ζ = 1): settles in ~0.35 s without overshoot.
     public static let `default` = Theme(spring: SpringToken(mass: 1, stiffness: 320, damping: 2 * 320.0.squareRoot()))
+}
+
+/// Reading sizes for the transcript (visual-design.md, "Typography"; ADR 0040). Tuned against the desktop app:
+/// prose a step above the macOS body size, with room between lines and blocks.
+public struct Typography: Sendable, Codable, Equatable {
+    /// Agent prose and prompts.
+    public var prose: CGFloat = 15
+    /// Extra space between wrapped lines of prose (≈1.5 line height at 15 pt).
+    public var proseLineSpacing: CGFloat = 6
+    /// Space between blocks of a reply (paragraphs, lists, code).
+    public var blockSpacing: CGFloat = 14
+    /// Step group lines and expanded steps: secondary, one step below prose.
+    public var secondary: CGFloat = 14
+    /// Code blocks, commands, paths.
+    public var code: CGFloat = 13
+    public init() {}
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Typography()
+        prose = try c.decodeIfPresent(CGFloat.self, forKey: .prose) ?? d.prose
+        proseLineSpacing = try c.decodeIfPresent(CGFloat.self, forKey: .proseLineSpacing) ?? d.proseLineSpacing
+        blockSpacing = try c.decodeIfPresent(CGFloat.self, forKey: .blockSpacing) ?? d.blockSpacing
+        secondary = try c.decodeIfPresent(CGFloat.self, forKey: .secondary) ?? d.secondary
+        code = try c.decodeIfPresent(CGFloat.self, forKey: .code) ?? d.code
+    }
 }
 
 /// How much of a component is covered by floating siblings of an `overlay` node, plus the window's own top

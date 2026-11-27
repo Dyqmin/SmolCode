@@ -21,22 +21,23 @@ enum TailRow: Equatable, Identifiable {
 
 struct InFlightRowView: View {
     let message: InFlightMessage
+    @Environment(\.theme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if !message.thinking.isEmpty && message.text.isEmpty {
-                Label("Thinking…", systemImage: "brain").font(.callout).foregroundStyle(.secondary)
+                Label("Thinking…", systemImage: "brain").font(.system(size: theme.type.secondary)).foregroundStyle(.secondary)
             }
             if !message.text.isEmpty {
                 // Plain text while streaming; Markdown arrives with the JSONL row that replaces this one.
-                Text(message.text).lineSpacing(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                Text(message.text).font(.system(size: theme.type.prose)).lineSpacing(theme.type.proseLineSpacing).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
             if !message.tools.isEmpty {
                 Label(message.tools.joined(separator: ", "), systemImage: "wrench.and.screwdriver")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.system(size: theme.type.secondary)).foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Reply in progress")

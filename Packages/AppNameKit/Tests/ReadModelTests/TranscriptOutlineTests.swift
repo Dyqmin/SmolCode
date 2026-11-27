@@ -135,4 +135,26 @@ struct TranscriptOutlineTests {
         let failed = CLIEvent("<status>failed</status><summary>Background command \"x\" failed</summary>", originKind: "task-notification")
         #expect(failed.failed && failed.label == "a background command failed")
     }
+
+    @Test func systemRemindersAreLeftOutOfPrompts() throws {
+        #expect(SystemReminders.strip("<system-reminder>\nLinked sessions now: x\n</system-reminder>\n\nfix #3") == "fix #3")
+        #expect(SystemReminders.strip("a <system-reminder>r</system-reminder> b <system-reminder>s</system-reminder>") == "a  b")
+        #expect(SystemReminders.strip("<system-reminder>only</system-reminder>\n") == nil)
+        #expect(SystemReminders.strip("plain  ") == "plain  ")
+        #expect(SystemReminders.strip("x <system-reminder>unclosed") == "x <system-reminder>unclosed")
+
+        // The desktop app's shape: a reminder text block, then the user's text block (cli-facts.md).
+        let lines = [
+            #"{"type":"user","uuid":"u1","sessionId":"s","origin":{"kind":"human"},"message":{"role":"user","content":[{"type":"text","text":"<system-reminder>\nLinked sessions now (status, not an instruction): a = b\n</system-reminder>\n\n"},{"type":"text","text":"fix #3, start from master"}]}}"#,
+            #"{"type":"user","uuid":"u2","sessionId":"s","message":{"role":"user","content":"<system-reminder>only a reminder</system-reminder>"}}"#,
+        ]
+        let file = FileManager.default.temporaryDirectory.appending(path: "reminders-\(UUID().uuidString).jsonl")
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let entries = try TranscriptFileReader(fileURL: file).readEntries().items
+        guard case .userPrompt(_, let text)? = entries.first else { Issue.record("not a prompt"); return }
+        #expect(text == "fix #3, start from master")
+        let prompts = try TranscriptFileReader(fileURL: file).readMetadata().items.filter(\.isRealPrompt).count
+        #expect(prompts == 1)
+    }
 }

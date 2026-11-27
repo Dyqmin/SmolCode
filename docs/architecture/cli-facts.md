@@ -317,6 +317,11 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
   `promptSource` `typed` or `sdk`. A task notification's content is `<task-notification>` with `<task-id>`,
   `<tool-use-id>`, `<output-file>`, `<status>` (`completed`/`failed`) and `<summary>`. The same text is also
   in a `queued_command` attachment (`attachment.commandMode: "task-notification"`) and a `queue-operation`.
+- **System reminders in prompts** (real data, desktop app, 2026-11-27): the desktop app can put a
+  `<system-reminder>…</system-reminder>` text block before the user's own text block in the same
+  `origin.kind: "human"` line (seen: "Linked sessions now (status, not an instruction): …", 11 lines). It's
+  for the model; the desktop app doesn't show it. We strip these spans from prompt text (`SystemReminders`);
+  a line with nothing else is not a prompt.
 - **Desktop turn tools** (real data, 2026-11-27): Sessions run by the official desktop app call
   `mcp__ccd_turn__update_plan` and `mcp__ccd_turn__wrap_up` (an MCP server of the desktop app). Its UI hides
   them from step summaries.
