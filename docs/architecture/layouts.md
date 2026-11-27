@@ -1,7 +1,7 @@
 # Layouts and theme
 
 Module: `Layouts` (registry, decoding, theme), with rendering in `AppUI`. ADRs:
-[0013](../decisions/0013-layouts-as-data-component-registry.md), [0018](../decisions/0018-one-spring-motion-token.md).
+[0013](../decisions/0013-layouts-as-data-component-registry.md), [0044](../decisions/0044-spring-slight-overshoot.md).
 
 ## Component registry
 
@@ -88,8 +88,8 @@ spring.caAnimation(keyPath:reduceMotion:)  -> CASpringAnimation?   // AppKit / C
   AppKit/SwiftUI surfaces settle together.
 - Returns `nil` when Reduce Motion is on (`NSWorkspace.shared.accessibilityDisplayShouldReduceMotion`, which
   is observed by `MotionSettings`; `MotionSettings.animate` runs a change with the spring or instantly).
-- The default token is critically damped (mass 1, stiffness 320, damping 2√320 ≈ 35.8, so ζ = 1): it
-  settles in about 0.35 s with no overshoot. Call sites treat `nil` as "apply the change instantly". It's one switch for the app.
+- The default token is slightly underdamped (mass 1, stiffness 320, damping 0.8 · 2√320 ≈ 28.6, so ζ = 0.8,
+  ADR 0044): a small overshoot, settled in about 0.45 s. Call sites treat `nil` as "apply the change instantly". It's one switch for the app.
 - Morphs between SwiftUI surfaces (the Picker growing from the composer, typed `/rev` becoming a Chip) use
   Liquid Glass `glassEffectID` inside a `GlassEffectContainer` (macOS 26, ADR 0022), animated with the same
   token.

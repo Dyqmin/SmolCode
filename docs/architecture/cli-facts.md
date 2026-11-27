@@ -22,7 +22,7 @@ Status legend: ✅ holds · ⚠️ holds with a caveat · ❌ does not hold · �
 | `-r`, `--resume [id]` | ✅ | Takes a session ID or a name. |
 | `--session-id <uuid>` | ✅ | Not in the bootstrap prompt. Lets the app **choose the ID of a new session before spawning**, so the JSONL path, Ledger entry and Marker value are known up front. |
 | `--fork-session` | ✅ | With `--resume <id>`: a new Session that starts with a copy of `<id>`'s lines. Combines with `--session-id <uuid>` (the app picks the fork's ID, also in stream-json mode). Probed 2026-11-27, CLI 2.1.332. See "Forks". |
-| `--resume-session-at <message uuid>` | ⚠️ hidden | Not in `--help` (found in the binary; `-p` only; requires `--resume`). With `--fork-session` the fork keeps the history up to and including that message and drops the rest: "fork from here". Probed 2026-11-27, CLI 2.1.332. Undocumented, so it may change without notice. |
+| `--resume-session-at <message uuid>` | ⚠️ hidden | Not in `--help` (found in the binary; `-p` only; requires `--resume`). With `--fork-session` the fork keeps the history up to and including that message and drops the rest: "fork from here". Probed 2026-11-27, CLI 2.1.332. Undocumented, so it may change without notice (risk accepted, ADR 0045). |
 | `-n`, `--name <name>` | ✅ | Display name for a session. |
 | `--input-format stream-json` | ✅ | `-p` only. Input lines look like `{"type":"user","message":{"role":"user","content":"…"}}`. The process exits once stdin closes. |
 | `--output-format stream-json` | ✅ | `-p` only. Requires `--verbose`. |
@@ -281,6 +281,7 @@ Checked 2026-11-27 against 2.1.332 (probe with `--no-session-persistence`, plus 
 
 - Control requests the app may send on the stream-json channel, answered with a `control_response` carrying
   the same `request_id`:
+  - Undocumented, risk accepted (ADR 0045).
   - `{"subtype":"set_model","model":"<name>"}` → `{"model":"<name>"}`. Lasts for the running process only
     ("this session only" in `/model`'s text), so the app also passes `--model` on later starts.
   - `{"subtype":"get_context_usage"}` → `totalTokens`, `maxTokens`, `rawMaxTokens`, `percentage`,

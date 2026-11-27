@@ -13,7 +13,8 @@ struct SpringTests {
     }
 
     @Test func springDoesNotOvershoot() {
-        #expect(Theme.default.spring.dampingRatio >= 0.999)
+        // A slight overshoot, never a bounce (ADR 0044).
+        #expect((0.75...0.85).contains(Theme.default.spring.dampingRatio))
     }
 
     @Test func swiftUIAndCoreAnimationShareThePhysics() throws {

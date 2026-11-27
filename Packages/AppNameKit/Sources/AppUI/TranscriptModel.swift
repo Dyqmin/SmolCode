@@ -39,6 +39,8 @@ final class TranscriptModel {
     /// Rows the user expanded (tool runs, compact summaries). Failing tool runs start expanded.
     var expanded: Set<ByteOffset> = []
     var showUnsupported = false
+    /// Debug: failing steps split out into their own expanded group (ADR 0043).
+    var splitErrors = false
     /// Opened (or, for failing steps, closed) step results: row id → step indexes.
     var toggledSteps: [ByteOffset: Set<Int>] = [:]
 
@@ -51,12 +53,18 @@ final class TranscriptModel {
 
     @ObservationIgnored private var fileSource: (any DispatchSourceFileSystemObject)?
 
-    init(sessionID: SessionID, fileURL: URL, showUnsupported: Bool = false) {
+    init(sessionID: SessionID, fileURL: URL, showUnsupported: Bool = false,
+         splitErrors: Bool = UserDefaults.standard.bool(forKey: TranscriptModel.splitErrorsKey)) {
         self.sessionID = sessionID
         self.fileURL = fileURL
         self.showUnsupported = showUnsupported
+        self.splitErrors = splitErrors
         builder.includeUnsupported = showUnsupported
+        builder.splitErrors = splitErrors
     }
+
+    /// The Debug panel's "Split out failing steps" setting.
+    nonisolated static let splitErrorsKey = "debugSplitFailingSteps"
 
     /// Low-latency live tail of the open file (read-model.md, "Live tail"): a vnode source on the file itself,
     /// in addition to the coalesced FSEvents that keep the index current. Reopened after a rewrite.
@@ -105,7 +113,7 @@ final class TranscriptModel {
         let url = fileURL
         let currentSize = Int64(FileStat.of(url)?.size ?? 0)
         if currentSize < Int64(b.readOffset) {
-            b = TranscriptOutlineBuilder(includeUnsupported: showUnsupported)  // rewritten: rebuild
+            b = TranscriptOutlineBuilder(includeUnsupported: showUnsupported, splitErrors: splitErrors)  // rewritten: rebuild
             cache.removeAll()
             cacheOrder.removeAll()
         }
@@ -136,7 +144,17 @@ final class TranscriptModel {
     func setShowUnsupported(_ on: Bool) async {
         guard on != showUnsupported else { return }
         showUnsupported = on
-        builder = TranscriptOutlineBuilder(includeUnsupported: on)
+        builder = TranscriptOutlineBuilder(includeUnsupported: on, splitErrors: splitErrors)
+        lastKnownSize = -1
+        await refresh()
+    }
+
+    func setSplitErrors(_ on: Bool) async {
+        guard on != splitErrors else { return }
+        splitErrors = on
+        builder = TranscriptOutlineBuilder(includeUnsupported: showUnsupported, splitErrors: on)
+        cache.removeAll()
+        cacheOrder.removeAll()
         lastKnownSize = -1
         await refresh()
     }
@@ -243,7 +261,7 @@ final class TranscriptModel {
                 return .init(name: step.name, detail: detail, result: result.map { String($0.prefix(20_000)) }, isError: step.isError,
                              changedFile: changedFile)
             }
-            return .toolRun(summary: ToolRunSummary.text(for: steps), steps: contents, hasError: hasError)
+            return .toolRun(summary: ToolRunSummary.text(for: steps, markFailures: hasError), steps: contents, hasError: hasError)
         case .compaction(let o, _, _):
             guard case .system(_, let s)? = entry(o) else { return .compaction(trigger: nil, preTokens: nil) }
             return .compaction(trigger: s.compact?.trigger, preTokens: s.compact?.preTokens)

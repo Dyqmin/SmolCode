@@ -33,7 +33,8 @@ These rules are binding. A change to them needs an ADR.
 - **Morph, don't pop.** The Picker grows from the composer. Typed `/rev` morphs into the Chip. A collapsed
   step opens space first, then its content settles in. The transcript/terminal toggle is one surface
   changing content.
-- **Motion responds, never performs.** No bouncing, shaking or pulsing to get attention.
+- **Motion responds, never performs.** A slight overshoot on the spring (ADR 0044), but no bouncing,
+  shaking or pulsing to get attention.
 - **Reduce Motion:** when `accessibilityDisplayShouldReduceMotion` is set, the spring token returns no
   animation. It's one switch for the whole app, tested as a first-class path.
 

@@ -297,6 +297,7 @@ struct DebugPanelView: View {
     @State private var unsupported: [UnsupportedEntryRecord] = []
     @State private var raw: [Int64: String] = [:]
     @State private var showUnsupportedRows = false
+    @AppStorage(TranscriptModel.splitErrorsKey) private var splitFailingSteps = false
 
     var body: some View {
         Form {
@@ -309,6 +310,12 @@ struct DebugPanelView: View {
                 if let error = model.lastIndexError { Text("Index: \(error)").foregroundStyle(.red).font(.caption) }
                 if let hooks = model.hooksUnavailable { Text(hooks).foregroundStyle(.orange).font(.caption) }
                 LabeledContent("claude", value: snapshot.executable ?? "not found")
+            }
+            Section("Transcript") {
+                Toggle("Split out failing steps", isOn: $splitFailingSteps)
+                    .onChange(of: splitFailingSteps) { _, on in Task { await model.transcript?.setSplitErrors(on) } }
+                Text("Each failing step gets its own red, expanded group, instead of staying in its group like the desktop app.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Process groups (\(snapshot.groups.count))") {
                 if snapshot.groups.isEmpty { Text("None running").foregroundStyle(.secondary) }

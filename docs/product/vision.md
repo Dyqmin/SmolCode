@@ -30,7 +30,7 @@ now (ADR 0026).
    stdin, keystrokes into the PTY, approval responses, SIGINT). It is not two-way binding. (ADR 0005)
 4. **Attention-first UI.** The scarce resource is the user's attention and their ability to resume a task.
    (ADR 0016, 0017)
-5. **Native and calm.** System components, one shared spring, no attention-seeking motion. (ADR 0018)
+5. **Native and calm.** System components, one shared spring, no attention-seeking motion. (ADR 0044)
 6. **No rewrites later.** Anything we expect to make extensible later (Layouts, commands, Strategies) is
    designed as a registry or as data from day one, even if only built-ins exist at first. (ADR 0013, 0014)
 

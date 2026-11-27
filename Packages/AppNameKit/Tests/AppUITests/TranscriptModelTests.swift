@@ -48,7 +48,7 @@ struct TranscriptModelTests {
         let m = Fixtures.manifest
         let source = Fixtures.transcript(cwd: m.cwds["repoB"]!, session: m.sessions["errors"]!)
         let copy = try tempCopy(of: source, bytes: Int.max)
-        let model = TranscriptModel(sessionID: SessionID("y"), fileURL: copy)
+        let model = TranscriptModel(sessionID: SessionID("y"), fileURL: copy, splitErrors: true)  // debug split
         await model.refresh()
         let failing = try #require(model.rows.first { if case .toolRun(_, true) = $0 { true } else { false } })
         #expect(model.expanded.contains(failing.id))  // errors start expanded

@@ -1,7 +1,7 @@
 ---
 number: 0018
 title: One spring motion token, morph-not-pop, Reduce Motion stops all motion
-status: accepted
+status: superseded by 0044
 date: 2026-11-27
 decided-by: "@Dyqmin"
 affects: [docs/product/principles.md, docs/architecture/layouts.md]

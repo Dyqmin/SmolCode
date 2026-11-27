@@ -19,7 +19,7 @@
 - [0015](0015-inline-picker-and-leading-chip.md) — Inline Picker and leading Chip for commands; one Picker component for all lists — accepted
 - [0016](0016-attention-states-static-dots.md) — Four Attention states as static dots, no pulsing — accepted
 - [0017](0017-deterministic-catch-up-card.md) — Deterministic Catch-up card from last-seen offset — accepted
-- [0018](0018-one-spring-motion-token.md) — One spring motion token, morph-not-pop, Reduce Motion stops all motion — accepted
+- [0018](0018-one-spring-motion-token.md) — One spring motion token, morph-not-pop, Reduce Motion stops all motion — superseded by 0044
 - [0019](0019-workspace-section-session.md) — Workspace › Section › Session, named "Workspace" — accepted
 - [0020](0020-docs-structure-and-affects.md) — Docs structure product / architecture / ADRs, kept in sync via "affects" — accepted
 - [0021](0021-deferred-features.md) — Deferred: queue, worktrees, done-checks, automations — accepted
@@ -34,7 +34,7 @@
 - [0030](0030-userpromptsubmit-hook-for-terminal-turns.md) — Terminal Sessions also inject a UserPromptSubmit hook — accepted
 - [0031](0031-single-app-instance.md) — Only one copy of the app runs at a time — accepted
 - [0032](0032-cold-first-launch-memory-exception.md) — The first launch after install may exceed the launch memory cap — accepted
-- [0033](0033-visual-design-language.md) — Visual design language (glass chrome, wash content, floating composer) — proposed
+- [0033](0033-visual-design-language.md) — Visual design language (glass chrome, wash content, floating composer) — accepted
 - [0034](0034-tree-sitter-highlighting-module.md) — Syntax highlighting in a Highlighting module with a starter set of tree-sitter grammars — proposed
 - [0035](0035-ink-surface-style.md) — Ink surface style (dark slab window, ink glass), selectable — accepted
 - [0036](0036-automated-runs-fold-under-parent.md) — Automated runs fold under the Session that started them — superseded by 0038
@@ -43,4 +43,7 @@
 - [0039](0039-forks.md) — Forks are grouped under the original and can be started from a Session or a reply — accepted
 - [0040](0040-reading-typography.md) — Transcript typography sized for reading, like the desktop app — accepted
 - [0041](0041-full-width-top-bar.md) — A full-width top bar drawn by the app replaces the window toolbar — accepted
-- [0042](0042-desktop-turn-tool-failures-hidden.md) — Failures of the desktop app's turn tools don't split out of their step group — accepted
+- [0042](0042-desktop-turn-tool-failures-hidden.md) — Failures of the desktop app's turn tools don't split out of their step group — superseded by 0043
+- [0043](0043-failing-steps-stay-in-their-group.md) — Failing steps stay in their step group like the desktop app; a debug setting splits them out — accepted
+- [0044](0044-spring-slight-overshoot.md) — One spring motion token with a slight overshoot, morph-not-pop, Reduce Motion stops all motion — accepted
+- [0045](0045-undocumented-cli-features-accepted.md) — Rely on the undocumented claude -p features we use, and accept their risk — accepted

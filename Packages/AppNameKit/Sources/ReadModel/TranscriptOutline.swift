@@ -59,21 +59,25 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
 ///
 /// - Grouping by `message.id`; identity by `uuid` (read-model.md).
 /// - One tool run per stretch between agent prose and prompts: thinking and CLI events (a background task
-///   finishing, a subagent's hand-back) join the run instead of breaking it. Errors never collapse.
+///   finishing, a subagent's hand-back) join the run instead of breaking it. A failing step stays in its run,
+///   like the desktop app (ADR 0043); `splitErrors` (a debug setting) splits it out, expanded, instead.
 /// - Sidechain lines, meta prompts and entries with no row (titles, hooks) are skipped.
 public struct TranscriptOutlineBuilder: Sendable {
     public private(set) var rows: [TranscriptRow] = []
     /// How far the builder has consumed the file.
     public var readOffset: ByteOffset = 0
     public var includeUnsupported: Bool
+    /// Debug: split each failing step out into its own run, marked as failed and always expanded (ADR 0043).
+    public var splitErrors: Bool
 
     /// Index in `rows` of the open tool run, if the last row is one.
     private var openRun: Int?
     /// tool_use ID → (row index, step index), to attach results.
     private var pendingResults: [String: (Int, Int)] = [:]
 
-    public init(includeUnsupported: Bool = false) {
+    public init(includeUnsupported: Bool = false, splitErrors: Bool = false) {
         self.includeUnsupported = includeUnsupported
+        self.splitErrors = splitErrors
     }
 
     public mutating func append(_ m: EntryMetadata) {
@@ -92,7 +96,7 @@ public struct TranscriptOutlineBuilder: Sendable {
                 let event = CLIEvent(m.promptText ?? "", originKind: m.originKind)
                 appendStep(ToolStep(kind: .event(label: event.label), name: event.name, toolUseID: nil,
                                     callOffset: m.offset, resultOffset: m.offset, isError: event.failed))
-                if event.failed { splitError(at: openRun!) }
+                if event.failed, splitErrors { splitError(at: openRun!) }
             }
         case "assistant":
             appendAssistant(m)
@@ -162,12 +166,11 @@ public struct TranscriptOutlineBuilder: Sendable {
         steps[stepIndex].resultOffset = offset
         steps[stepIndex].isError = head.isError
         rows[rowIndex] = .toolRun(steps: steps, hasError: hadError)
-        // A failing desktop turn tool (`mcp__ccd_*`) stays in its group: the desktop app hides those tools,
-        // failures included. The step itself still shows it failed when the group is expanded.
-        if head.isError, !ToolRunSummary.isHidden(steps[stepIndex].name) { splitError(at: rowIndex, step: stepIndex) }
+        // Failures stay in the group (the step shows it failed when expanded), unless debugging (ADR 0043).
+        if head.isError, splitErrors { splitError(at: rowIndex, step: stepIndex) }
     }
 
-    /// Errors never collapse: splits the failing step (the last one by default) out into its own run.
+    /// Debug (`splitErrors`): splits the failing step (the last one by default) out into its own run.
     private mutating func splitError(at rowIndex: Int, step: Int? = nil) {
         guard case .toolRun(let steps, _) = rows[rowIndex] else { return }
         let stepIndex = step ?? steps.count - 1
@@ -237,7 +240,8 @@ public enum ToolRunSummary {
     /// Tools the official desktop app adds to every turn (`update_plan`, `wrap_up`). Its UI hides them too.
     static func isHidden(_ name: String) -> Bool { name.hasPrefix("mcp__ccd_") }
 
-    public static func text(for steps: [ToolStep]) -> String {
+    /// `markFailures` adds "✗" when a step failed (debug split runs only; ADR 0043).
+    public static func text(for steps: [ToolStep], markFailures: Bool = false) -> String {
         var counts: [(String, Int)] = []
         func add(_ key: String) {
             if let i = counts.firstIndex(where: { $0.0 == key }) { counts[i].1 += 1 } else { counts.append((key, 1)) }
@@ -283,7 +287,7 @@ public enum ToolRunSummary {
             return "Updated the plan"  // only the desktop app's turn tools
         }
         let pending = steps.contains { if case .tool = $0.kind { $0.resultOffset == nil } else { false } }
-        let failed = steps.contains { $0.isError && !isHidden($0.name) }
+        let failed = markFailures && steps.contains { $0.isError }
         return parts.joined(separator: ", ") + (failed ? " ✗" : pending ? " …" : "")
     }
 

@@ -15,7 +15,7 @@ public struct SpringToken: Sendable, Codable, Equatable {
         self.damping = damping
     }
 
-    /// Damping ratio ζ = c / (2√(km)). 1 is critically damped: no overshoot ("motion responds, never performs").
+    /// Damping ratio ζ = c / (2√(km)). 1 is critically damped (no overshoot); the default 0.8 overshoots slightly.
     public var dampingRatio: CGFloat { damping / (2 * (stiffness * mass).squareRoot()) }
 }
 
@@ -114,8 +114,8 @@ public struct Theme: Sendable, Codable, Equatable {
         type = try c.decodeIfPresent(Typography.self, forKey: .type) ?? d.type
     }
 
-    /// Critically damped (ζ = 1): settles in ~0.35 s without overshoot.
-    public static let `default` = Theme(spring: SpringToken(mass: 1, stiffness: 320, damping: 2 * 320.0.squareRoot()))
+    /// Slightly underdamped (ζ = 0.8, ADR 0044): a small overshoot, settled in about 0.45 s.
+    public static let `default` = Theme(spring: SpringToken(mass: 1, stiffness: 320, damping: 0.8 * 2 * 320.0.squareRoot()))
 }
 
 /// Reading sizes for the transcript (visual-design.md, "Typography"; ADR 0040). Tuned against the desktop app:

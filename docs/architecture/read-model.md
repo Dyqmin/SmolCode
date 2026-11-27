@@ -121,9 +121,10 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   lines with a non-`human` `origin.kind`) all join the open group; only agent text and real prompts end it.
   The summary lists what happened in order, comma-separated ("Ran 3 commands, fetched a page, finished a
   background command"); thinking and the desktop app's own turn tools (`mcp__ccd_*`) are left out, and a
-  group of thinking only reads "Thinking". **A failing step (or failed background task) is split out into
-  its own group, which is always expanded** (errors never collapse), except the desktop app's turn tools,
-  whose failures stay in the group unmarked (ADR 0042). Tool results are laid out only when
+  group of thinking only reads "Thinking". **A failing step (or failed background task) stays in its group**,
+  like the desktop app: no mark on the collapsed group; expanded, the step shows its error and its result
+  starts open (ADR 0043). The Debug panel's "Split out failing steps" gives each one its own red, always
+  expanded group instead. Tool results are laid out only when
   expanded (errors start expanded).
 - CLI events are never the user's prompts (`isRealPrompt` requires `origin.kind` missing or `human` and
   `promptSource` other than `system`), so they don't appear as bubbles, titles, prompt history or in the

@@ -1,18 +1,14 @@
 # Review notes (Milestones 1 and 2)
 
 **Top decisions for you** (details in the sections below):
-1. ADR 0033 (proposed): the visual design language, already built (see "Design pass").
-2. ADR 0034 (proposed): tree-sitter in a new `Highlighting` module, seven grammars, vendored queries, and
+1. ADR 0034 (proposed): tree-sitter in a new `Highlighting` module, seven grammars, vendored queries, and
    older pins for the Python/JavaScript/Swift grammars (newer releases don't build).
-3. Spring: Droppy's springs overshoot slightly (damping 0.74); ours stay critically damped because ADR 0018
-   rules out bouncing. Say if you want a slight overshoot; that would supersede ADR 0018.
-4. `claude -p`: two undocumented control requests are now relied on (`set_model`, `get_context_usage`), and
-   per-Session MCP can't include plugin servers (Milestone 2, items 6–7).
-5. Unverified: terminal built-ins passed as the TUI's positional prompt (steps 19–20, item 2).
-6. Step groups (ADR 0037): grouping now matches the desktop app, except that a failing step still gets its
-   own expanded group. Say if failures should stay inside the group like the desktop app.
-7. Forks (ADR 0039): "Fork from Here" relies on the hidden flag `--resume-session-at` (found in the
-   CLI binary, probed with 2.1.332). "Fork Session" uses only documented flags.
+2. Unverified: terminal built-ins passed as the TUI's positional prompt (steps 19–20, item 2).
+
+Decided 2026-11-27 (second round): ADR 0033 accepted; a slight spring overshoot
+([ADR 0044](../decisions/0044-spring-slight-overshoot.md)); the undocumented `claude -p` features accepted
+([ADR 0045](../decisions/0045-undocumented-cli-features-accepted.md)); failing steps stay in their group with a
+debug split ([ADR 0043](../decisions/0043-failing-steps-stay-in-their-group.md)).
 
 Decided 2026-11-27: ADR 0030 accepted; the audit's SIP blind spot accepted (process-lifecycle.md);
 the cold first launch exempted ([ADR 0032](../decisions/0032-cold-first-launch-memory-exception.md));
@@ -276,8 +272,7 @@ Measured as growth over each test's own baseline, against the cap minus the 29 M
 
 ## Design pass (after M1)
 
-Spec: [visual-design](visual-design.md), [ADR 0033](../decisions/0033-visual-design-language.md) (proposed,
-built anyway as agreed). Screenshots were taken on synthetic Sessions (`scripts/make-fixtures --showcase`,
+Spec: [visual-design](visual-design.md), [ADR 0033](../decisions/0033-visual-design-language.md) (accepted). Screenshots were taken on synthetic Sessions (`scripts/make-fixtures --showcase`,
 launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts.
 
 1. **The Session header row is gone**: its content is the window title, subtitle and a toolbar button. The

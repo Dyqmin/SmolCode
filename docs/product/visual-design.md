@@ -103,8 +103,7 @@ against the desktop app; everything else uses the system text styles.
 
 ## Motion
 
-- The one spring stays critically damped (ADR 0018): no overshoot. Droppy's springs bounce slightly;
-  ours don't, because ADR 0018 rules out bouncing.
+- The one spring overshoots slightly, like Droppy's (ζ = 0.8, ADR 0044); it never bounces back and forth.
 - **Room first, then content:** a container (expanding step, Picker, Catch-up card) changes size on the
   spring; its content fades in on the same spring from 98% scale, never cross-fading two boxes.
 - Hover and press: a pressed button scales to 97% on the spring and comes back.

@@ -1,7 +1,7 @@
 ---
 number: 0042
 title: Failures of the desktop app's turn tools don't split out of their step group
-status: accepted
+status: superseded by 0043
 date: 2026-11-27
 decided-by: "@Dyqmin"
 affects: [docs/architecture/read-model.md]

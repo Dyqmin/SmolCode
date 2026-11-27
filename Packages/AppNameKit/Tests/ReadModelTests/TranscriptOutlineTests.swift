@@ -8,8 +8,8 @@ private func url(_ scenario: String, _ cwd: String) -> URL {
     Fixtures.transcript(cwd: manifest.cwds[cwd]!, session: manifest.sessions[scenario]!)
 }
 
-private func outline(_ u: URL, unsupported: Bool = false) throws -> [TranscriptRow] {
-    var b = TranscriptOutlineBuilder(includeUnsupported: unsupported)
+private func outline(_ u: URL, unsupported: Bool = false, splitErrors: Bool = false) throws -> [TranscriptRow] {
+    var b = TranscriptOutlineBuilder(includeUnsupported: unsupported, splitErrors: splitErrors)
     try TranscriptFileReader(fileURL: u).extendOutline(&b)
     return b.rows
 }
@@ -40,8 +40,17 @@ struct TranscriptOutlineTests {
         #expect(runs.flatMap { $0 }.allSatisfy { $0.resultOffset != nil })
     }
 
-    @Test func errorsNeverCollapse() throws {
+    @Test func failingStepsStayInTheirGroupLikeTheDesktopApp() throws {
         let rows = try outline(url("errors", "repoB"))
+        let runs = rows.compactMap { r -> (steps: [ToolStep], hasError: Bool)? in
+            if case .toolRun(let s, let e) = r { (s, e) } else { nil }
+        }
+        #expect(runs.allSatisfy { !$0.hasError })
+        #expect(runs.contains { $0.steps.count > 1 && $0.steps.contains(where: \.isError) })
+    }
+
+    @Test func debugSplitPutsEachFailureInItsOwnExpandedGroup() throws {
+        let rows = try outline(url("errors", "repoB"), splitErrors: true)
         let failing = rows.compactMap { r -> [ToolStep]? in if case .toolRun(let s, true) = r { s } else { nil } }
         #expect(!failing.isEmpty)
         #expect(failing.allSatisfy { $0.count == 1 && $0[0].isError })
@@ -79,7 +88,8 @@ struct TranscriptOutlineTests {
             ToolStep(name: n, toolUseID: nil, callOffset: 0, resultOffset: done ? 1 : nil, isError: error)
         }
         #expect(ToolRunSummary.text(for: [step("Read"), step("Read"), step("Edit"), step("Bash")]) == "Read 2 files, edited a file, ran a command")
-        #expect(ToolRunSummary.text(for: [step("Bash", error: true)]) == "Ran a command ✗")
+        #expect(ToolRunSummary.text(for: [step("Bash", error: true)]) == "Ran a command")
+        #expect(ToolRunSummary.text(for: [step("Bash", error: true)], markFailures: true) == "Ran a command ✗")
         #expect(ToolRunSummary.text(for: [step("Grep", done: false)]) == "Searched the code …")
         // The desktop app's own turn tools are left out; MCP tools read as "tool (server)".
         #expect(ToolRunSummary.text(for: [step("mcp__ccd_turn__update_plan"), step("Skill"), step("Bash")]) == "Ran a skill, ran a command")
@@ -116,7 +126,7 @@ struct TranscriptOutlineTests {
             default: "other"
             }
         }
-        #expect(kinds == ["prompt", "run4", "prose", "run2", "prose", "run1!"])
+        #expect(kinds == ["prompt", "run4", "prose", "run2", "prose", "run1"])  // a failed event stays unmarked (ADR 0043)
         guard case .toolRun(let first, _) = rows[1], case .toolRun(let events, _) = rows[3] else { return }
         #expect(ToolRunSummary.text(for: first) == "Ran a command")
         #expect(ToolRunSummary.text(for: events) == "Finished a background command, got a subagent's report")

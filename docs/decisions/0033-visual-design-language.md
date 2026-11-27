@@ -1,9 +1,9 @@
 ---
 number: 0033
 title: Visual design language (glass chrome, wash content, floating composer)
-status: proposed
+status: accepted
 date: 2026-11-27
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/visual-design.md, docs/architecture/layouts.md, docs/product/principles.md]
 ---
 ## Decision
