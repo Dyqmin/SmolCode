@@ -61,3 +61,22 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
    unverified; it matters for step 20).
 5. **Probe side effect:** the `--no-session-persistence` probes left one empty project folder under
    `~/.claude/projects` (as cli-facts says they do). It was removed with `claude purge` (dry run first).
+
+## Steps 8–9: Processes (built early, no UI dependency)
+
+1. **⚠️ Needs a decision: the audit can't see the Marker on system binaries.** On macOS 27.2.1,
+   `KERN_PROCARGS2` (and `ps -E`) return no environment for processes running SIP-protected binaries
+   (`/bin/sh`, `/bin/bash`, `/bin/sleep`, `/usr/bin/perl`). The same binary copied elsewhere shows it. So
+   shells and tools started by `claude`'s Bash tool are invisible to the audit; `claude`, `node` and
+   Homebrew tools are visible. Killing the process group still covers them while a Session is alive. What
+   slips through: a system binary that leaves the group *and* outlives it. Options: accept it (documented
+   in process-lifecycle.md), or add a parent/group-based fallback, which conflicts with "never touch
+   unmarked processes" (ADR 0010). Tests run the fake `claude` on copies of bash/sleep to stay visible.
+2. **The Ledger is `ledger.json`** (atomic writes), not `ledger.sqlite`. No ADR covered the format.
+3. **A leaked process is killed by pid**, with its start time re-checked before each signal, not by
+   process group: a leak's group may contain unmarked processes.
+4. **New policy: when a group leader exits on its own, anything left in its group, and marked processes of
+   that Session outside it, are shut down.** It follows "no process outlives its purpose"; please confirm.
+5. **`reapOnLaunch()` doesn't run the audit itself.** The app calls `reapOnLaunch()` and then `audit()`.
+   `audit(scope:)` takes a filter so parallel tests can't kill each other's processes.
+6. Process listing uses `KERN_PROC_UID`, and start-time matching uses a 1 ms tolerance (`Date` through JSON).

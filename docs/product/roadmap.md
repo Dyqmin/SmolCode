@@ -67,8 +67,8 @@ is accounted for.
 
 | # | Work | Module | Done when |
 |---|---|---|---|
-| 8 | Spawn wrapper (`posix_spawn` + SETPGROUP), Marker, Ledger, SIGTERM → SIGKILL shutdown | Processes | Tests with a fake `claude` script that forks grandchildren |
-| 9 | Audit (`sysctl` + `KERN_PROCARGS2`) and reaper on launch with a start-time check | Processes | A crash test leaves no orphans |
+| 8 ✅ | Spawn wrapper (`posix_spawn` + SETPGROUP), Marker, Ledger, SIGTERM → SIGKILL shutdown | Processes | Tests with a fake `claude` script that forks grandchildren |
+| 9 ✅ | Audit (`sysctl` + `KERN_PROCARGS2`) and reaper on launch with a start-time check | Processes | A crash test leaves no orphans |
 | 10 | `HeadlessRunner`: stream-json in/out, `--session-id` for new Sessions, one process across turns, interrupt, `RunnerState` from stream events | Runners | Tests against recorded streams |
 | 11 | In-flight rows: streaming deltas rendered ephemerally, replaced by the JSONL entry with the same `uuid`; anchored scroll | AppUI | Never renders twice (fixture test) |
 | 12 | Native composer (Mac text field) as the main input, Enter sends, Esc interrupts | AppUI | Spell check and dictation work; send/interrupt UI tests |
