@@ -97,13 +97,32 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
 
 ## Transcript display
 
-- `NSTableView` with cell reuse via `NSViewRepresentable`. Rows are built from entries decoded on demand
-  around the visible range, not for the whole file.
-- Tool-call runs collapse into one step. Errors never collapse. Tool results are collapsed and laid out only
-  when expanded. Large results offloaded to `<session>/tool-results/*.txt` load only on expand.
+- **Outline from metadata, content on demand.** `TranscriptOutlineBuilder` (ReadModel) streams the file's
+  metadata once (`forEachMetadata`, nothing accumulated) into `TranscriptRow`s: prompt, assistant message
+  (grouped by `message.id`), tool run, compaction marker, compact summary, and unsupported (debug view only).
+  Rows hold only line offsets and block kinds. It's incremental: as the file grows, only new bytes are read.
+  A file shorter than the outline's offset is rebuilt.
+- Metadata includes each line's block kinds (`BlockHead`: type, tool name, tool-use ID, error flag) but never
+  their payloads; tool-result text (often whole files) isn't decoded at this level.
+- `TranscriptModel` (AppUI) decodes a row's lines with `entry(at:)` only when the row is shown, and keeps
+  the last 200 decoded rows (LRU).
+- `NSTableView` with reused cells, each hosting a SwiftUI row. Heights are measured at the column width for
+  decoded rows; undecoded rows use an estimate that's corrected when they appear. Expanding a row runs
+  `noteHeightOfRows(withIndexesChanged:)` inside an `NSAnimationContext` timed by the spring (instant under
+  Reduce Motion).
+- Tool-call runs collapse into one step with a summary ("Read 2 files · edited 1 file · ran 1 command ✓").
+  Agent prose ends a run. **A failing step is split out into its own run, which is always expanded** (errors
+  never collapse). Tool results are laid out only when expanded (errors start expanded).
+- Markdown via `swift-markdown`: paragraphs, headings, code blocks, lists, quotes and inline styles.
 - Compaction: a `system/compact_boundary` entry renders as a marker (trigger, pre-tokens). The following
   `isCompactSummary` user entry is collapsed.
-- Subagent transcripts (`<session>/subagents/*.jsonl`) are read only when the user expands that step.
+- Not in M1a yet: tool results offloaded to `<session>/tool-results/*.txt`, and subagent transcripts
+  (`<session>/subagents/*.jsonl`) on expand.
+
+**Memory finding (2026-11-27):** scanning a file without an autorelease pool per chunk kept ~38 MB of
+autoreleased Foundation objects alive for a 34 MB transcript. `LineScanner` drains a pool per 64 KB chunk.
+With that, opening this machine's largest transcript (34 MB, 2,112 decoded lines, 543 rows) leaves the
+app at 40 MB `phys_footprint` (Release).
 
 ## Catch-up card
 

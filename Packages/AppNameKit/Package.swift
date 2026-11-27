@@ -14,6 +14,8 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift", from: "7.12.0"),
         .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.99.4"),
+        // Markdown for transcript rows (roadmap step 5).
+        .package(url: "https://github.com/swiftlang/swift-markdown", from: "0.8.0"),
     ],
     // Each module folder has a CLAUDE.md for agents; it is excluded from the build.
     targets: [
@@ -52,6 +54,7 @@ let package = Package(
         .target(name: "AppUI", dependencies: [
             "AppCore", "ReadModel", "SessionIndex", "Processes", "Runners",
             "CommandSystem", "Layouts", "Diagnostics",
+            .product(name: "Markdown", package: "swift-markdown"),
         ], exclude: ["CLAUDE.md"]),
 
         // Synthetic fixtures from scripts/make-fixtures, shared by test targets.

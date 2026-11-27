@@ -79,6 +79,8 @@ public struct EntryMetadata: Sendable, Equatable {
     public var promptSource: String?
     public var lastPrompt: String?
     public var relocatedCwd: String?
+    /// Kinds of the line's content blocks (assistant blocks, user tool results), without their payload.
+    public var blocks: [BlockHead] = []
 
     /// A prompt the user typed: a `user` entry that's not meta, not a tool result and not a compact summary.
     public var isRealPrompt: Bool {
@@ -86,6 +88,14 @@ public struct EntryMetadata: Sendable, Equatable {
     }
 
     public var endOffset: ByteOffset { offset + ByteOffset(length) }
+}
+
+/// A content block's kind, tool name and tool-use ID, without the payload. Enough to group and summarize.
+public struct BlockHead: Sendable, Equatable {
+    public var type: String
+    public var toolName: String?
+    public var toolUseID: String?
+    public var isError: Bool
 }
 
 /// One content block of an assistant message.

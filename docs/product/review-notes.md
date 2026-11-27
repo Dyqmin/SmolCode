@@ -95,3 +95,17 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
    cap. Step 22 makes it a test.
 6. **The window title shows "SmolCode"**, the Xcode target's product name, not `AppIdentity.name`. Renaming
    the product is part of choosing the final name.
+
+## Step 5: Transcript
+
+1. **Not done in step 5:** tool results offloaded to `tool-results/*.txt` (shown as whatever the JSONL holds),
+   and subagent transcripts on expand. Both need a fixture check of how the JSONL points at them.
+2. **Row heights are measured, not automatic.** `usesAutomaticRowHeights` with `NSHostingView` gave wrong
+   heights for wrapped text (rows overlapped). Rows not yet decoded use a 44 pt estimate, so the scroller can
+   adjust slightly while scrolling up through an unseen part.
+3. **Tool result text is capped** at 20,000 characters and 40 lines per step in the row.
+4. **Thinking blocks** show as a collapsed "Thinking" disclosure when they have text (most are empty in the
+   corpus).
+5. **A debug launch argument `-openSession <id>`** opens a Session at launch. It's used for screenshots and
+   memory checks; harmless in production.
+6. The memory finding (autorelease pools in the scanner) also lowered the cold-index peak; step 22 measures it.

@@ -66,7 +66,10 @@ public struct LineScanner: Sendable {
                 guard position < end else { break }
                 want = Int(min(UInt64(chunkSize), end - position))
             }
-            guard let chunk = try handle.read(upToCount: want), !chunk.isEmpty else { break }
+            // Each chunk in its own autorelease pool: Foundation reads and decoding autorelease objects, and
+            // without a drain they pile up for the whole scan (measured: +38 MB on a 34 MB transcript).
+            let more = try autoreleasepool { () throws -> Bool in
+            guard let chunk = try handle.read(upToCount: want), !chunk.isEmpty else { return false }
             let chunkStart = position
             position += UInt64(chunk.count)
 
@@ -113,7 +116,9 @@ public struct LineScanner: Sendable {
                     }
                 }
             }
-            if !keepGoing { break }
+            return keepGoing
+            }
+            if !more { break }
         }
         return consumed
     }

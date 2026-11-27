@@ -59,7 +59,7 @@ is accounted for.
 | 2 ✅ | GRDB schema and migrations, session scan, incremental update, rewrite detection, tail read for titles, FTS5 prompts, FSEvents watcher with dirty marking | SessionIndex | Index test over fixtures; warm launch only stats files |
 | 3 ✅ | Component registry, Layout schema v1, default Layout JSON, hot reload, theme tokens, the spring with the Reduce Motion path | Layouts, AppUI | The app shell renders from JSON; a bad Layout shows a placeholder, not a crash |
 | 4 ✅ | Workspaces: model, auto-assignment by cwd, Unsorted, `relocated` handling, sidebar, Workspace switcher (first Picker use) | SessionIndex, AppUI | Assignment tests (ancestor match, ambiguity → Unsorted, manual sticks) |
-| 5 | Transcript: `NSTableView` with reuse, grouping by `message.id`, collapsed tool runs (errors never collapse), Markdown, compaction markers, unsupported rows in the debug view | AppUI | Scrolling a 34 MB transcript stays within budget |
+| 5 ✅ | Transcript: `NSTableView` with reuse, grouping by `message.id`, collapsed tool runs (errors never collapse), Markdown, compaction markers, unsupported rows in the debug view | AppUI | Scrolling a 34 MB transcript stays within budget |
 | 6 | Catch-up card and `lastSeenOffset` | ReadModel, AppUI | Deterministic output on fixtures |
 | 7 | Live tail of terminal-started Sessions; "working" state from JSONL activity plus `~/.claude/sessions/*.json` | ReadModel, AppUI | A Session running in Terminal.app updates live |
 

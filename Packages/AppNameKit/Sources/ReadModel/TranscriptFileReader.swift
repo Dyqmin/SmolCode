@@ -50,6 +50,25 @@ public struct TranscriptFileReader: TranscriptReading {
         return result
     }
 
+    /// Streaming metadata decode: `body` sees each entry and nothing is accumulated, so memory stays flat
+    /// for any file size. Returns the offset past the last complete line.
+    @discardableResult
+    public func forEachMetadata(
+        from offset: ByteOffset = 0, upTo end: ByteOffset? = nil,
+        _ body: (EntryMetadata) throws -> Void, unsupported: (UnsupportedLine) -> Void = { _ in }
+    ) throws -> ByteOffset {
+        let decoder = EntryDecoder()
+        var scanner = LineScanner(fileURL: fileURL, chunkSize: chunkSize)
+        return try scanner.scan(from: offset, upTo: end, skip: Self.skipForMetadata) { line in
+            guard line.bytes != nil else { return true }
+            switch decoder.metadata(line) {
+            case .decoded(let m): try body(m)
+            case .unsupported(let u): unsupported(u)
+            }
+            return true
+        }
+    }
+
     /// Head read for indexing: metadata from the start up to and including the first real prompt
     /// (the first line is usually `session-owner`, not a prompt; cli-facts.md).
     public func readHead() throws -> ReadResult<EntryMetadata> {

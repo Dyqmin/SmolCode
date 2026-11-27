@@ -39,6 +39,8 @@ public final class AppModel {
     public var unsortedExpanded = false { didSet { observeUnsorted() } }
     public private(set) var selectedSession: SessionRecord?
     public private(set) var selectedSessionID: SessionID?
+    /// The open transcript (nil when nothing is selected).
+    private(set) var transcript: TranscriptModel?
     public private(set) var indexing = false
     public private(set) var lastIndexError: String?
 
@@ -78,6 +80,8 @@ public final class AppModel {
         }
         watcher?.start()
         Task { await indexInBackground() }
+        // Debugging and memory tests: `-openSession <id>` opens a Session at launch.
+        if let id = defaults.string(forKey: "openSession") { select(SessionID(id)) }
     }
 
     // MARK: Observation
@@ -113,7 +117,13 @@ public final class AppModel {
         }
         let observation = ValueObservation.tracking { db in try SessionRecord.fetchOne(db, key: id.rawValue) }.removeDuplicates()
         selectionObservation = observation.start(in: store.db, scheduling: .async(onQueue: .main)) { _ in } onChange: { [weak self] record in
-            MainActor.assumeIsolated { self?.selectedSession = record }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.selectedSession = record
+                if let record, let transcript = self.transcript, transcript.sessionID.rawValue == record.id {
+                    Task { await transcript.refresh(size: record.size) }
+                }
+            }
         }
     }
 
@@ -147,8 +157,14 @@ public final class AppModel {
     public func select(_ id: SessionID?) {
         guard id != selectedSessionID else { return }
         selectedSessionID = id
+        transcript = nil
         observeSelection()
         guard let id else { return }
+        if let path = try? store.session(id)?.path {
+            let t = TranscriptModel(sessionID: id, fileURL: URL(fileURLWithPath: path))
+            transcript = t
+            Task { await t.refresh() }
+        }
         Task { _ = try? await indexer.consume(id) }
     }
 

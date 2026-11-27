@@ -44,7 +44,7 @@ public enum DefaultComponents {
     public static func makeRegistry() -> ComponentRegistry {
         let r = ComponentRegistry()
         r.register(.sessionList, title: "Sessions") { _ in SessionListView() }
-        r.register(.transcript, title: "Transcript") { _ in TranscriptPlaceholderView() }
+        r.register(.transcript, title: "Transcript") { _ in TranscriptView() }
         r.register(.terminal, title: "Terminal") { _ in
             ContentUnavailableView("No terminal", systemImage: "terminal",
                                    description: Text("Open the Session in the terminal to start one."))

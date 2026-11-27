@@ -221,19 +221,6 @@ struct WorkspaceEditor: View {
     }
 }
 
-/// Stand-in for the transcript (step 5).
-struct TranscriptPlaceholderView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        if let s = model.selectedSession {
-            ContentUnavailableView(s.displayName, systemImage: "text.bubble", description: Text(s.cwd ?? ""))
-        } else {
-            ContentUnavailableView("Select a Session", systemImage: "sidebar.left")
-        }
-    }
-}
-
 /// Diagnostics: Layout source and errors, index status. Grows in step 21.
 struct DebugPanelView: View {
     @Environment(AppModel.self) private var model

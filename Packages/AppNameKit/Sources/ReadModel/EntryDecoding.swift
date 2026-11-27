@@ -94,7 +94,7 @@ struct RawEnvelope: Decodable {
             }
         case "user", "assistant":
             if let m = try? c.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey("message")) {
-                message = RawMessage(m, full: full || type == "user")
+                message = RawMessage(m, full: full, promptText: type == "user")
             }
         default: break
         }
@@ -107,12 +107,27 @@ struct RawMessage {
     var usage: Usage?
     var text: String?            // string content
     var blocks: [RawBlock]?      // block content
+    var heads: [BlockHead]?      // block kinds only (metadata level)
 
-    init(_ c: KeyedDecodingContainer<AnyKey>, full: Bool) {
+    init(_ c: KeyedDecodingContainer<AnyKey>, full: Bool, promptText: Bool) {
         id = c.lenient(AnyKey("id"))
         model = c.lenient(AnyKey("model"))
         if let u: RawUsage = c.lenient(AnyKey("usage")) { usage = u.usage }
-        guard full else { return }
+        guard full else {
+            // Metadata level: a user prompt's text (string or text blocks), but never tool-result payloads,
+            // which can be whole files.
+            if promptText, let s: String = c.lenient(AnyKey("content")) {
+                text = s
+                return
+            }
+            let raw: [RawBlockHead]? = c.lenient(AnyKey("content"))
+            heads = raw?.map(\.head)
+            if promptText, let raw, !raw.contains(where: { $0.head.type == "tool_result" }) {
+                let texts = raw.compactMap(\.text)
+                if !texts.isEmpty { text = texts.joined(separator: "\n") }
+            }
+            return
+        }
         if let s: String = c.lenient(AnyKey("content")) { text = s }
         else { blocks = c.lenient(AnyKey("content")) }
     }
@@ -163,6 +178,23 @@ struct RawBlock: Decodable {
             }
         default: break
         }
+    }
+}
+
+/// The kind of a content block without its payload (text, thinking, tool input).
+struct RawBlockHead: Decodable {
+    var head: BlockHead
+    /// Text of a `text` block (user prompts made of blocks).
+    var text: String?
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: AnyKey.self)
+        let type: String? = c.lenient(AnyKey("type"))
+        if type == "text" { text = c.lenient(AnyKey("text")) }
+        head = BlockHead(
+            type: type ?? "",
+            toolName: type == "tool_use" ? c.lenient(AnyKey("name")) : nil,
+            toolUseID: type == "tool_use" ? c.lenient(AnyKey("id")) : (type == "tool_result" ? c.lenient(AnyKey("tool_use_id")) : nil),
+            isError: type == "tool_result" ? (c.lenient(AnyKey("is_error")) ?? false) : false)
     }
 }
 
@@ -245,7 +277,15 @@ struct EntryDecoder {
 
         var promptText: String?
         var isToolResult = false
+        var heads = raw.message?.heads ?? []
+        if heads.isEmpty, let blocks = raw.message?.blocks {
+            heads = blocks.map {
+                BlockHead(type: $0.type ?? "", toolName: $0.name, toolUseID: $0.type == "tool_use" ? $0.id : $0.toolUseID,
+                          isError: $0.isError ?? false)
+            }
+        }
         if type == "user", let msg = raw.message {
+            isToolResult = heads.contains { $0.type == "tool_result" }
             if let s = msg.text { promptText = s }
             else if let blocks = msg.blocks {
                 isToolResult = blocks.contains { $0.type == "tool_result" }
@@ -261,6 +301,7 @@ struct EntryDecoder {
             isCompactSummary: raw.isCompactSummary ?? false,
             messageID: type == "assistant" ? raw.message?.id : nil, model: raw.message?.model,
             usage: raw.message?.usage, title: title, promptText: promptText, isToolResult: isToolResult,
-            promptSource: raw.promptSource, lastPrompt: raw.lastPrompt, relocatedCwd: raw.relocatedCwd)
+            promptSource: raw.promptSource, lastPrompt: raw.lastPrompt, relocatedCwd: raw.relocatedCwd,
+            blocks: heads)
     }
 }
