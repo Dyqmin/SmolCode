@@ -177,6 +177,38 @@ extension SessionIndexStore {
         try reassignSessions()
     }
 
+    // MARK: Custom Sections (M2 step 29)
+
+    /// Adds a custom Section at the end of a Workspace. Sessions only get into it by a manual move.
+    @discardableResult
+    public func createSection(named name: String, in workspaceId: Int64) throws -> SectionRecord {
+        try db.write { db in
+            let order = try Int.fetchOne(db, sql: "SELECT COALESCE(MAX(sortOrder) + 1, 0) FROM section WHERE workspaceId = ?",
+                                         arguments: [workspaceId]) ?? 0
+            var section = SectionRecord(id: nil, workspaceId: workspaceId, name: name, kind: .custom, repoPath: nil, sortOrder: order)
+            try section.insert(db)
+            return section
+        }
+    }
+
+    /// Renames any Section (a repo Section keeps its repo; only the label changes).
+    public func renameSection(_ id: Int64, to name: String) throws {
+        try db.write { try $0.execute(sql: "UPDATE section SET name = ? WHERE id = ?", arguments: [name, id]) }
+    }
+
+    /// Deletes a custom Section. Its Sessions lose their manual assignment and are sorted automatically
+    /// again. Repo Sections go away by removing the repo from the Workspace instead.
+    public func deleteSection(_ id: Int64) throws {
+        let ids = try db.write { db -> [String] in
+            guard let section = try SectionRecord.fetchOne(db, key: id), section.kind == .custom else { return [] }
+            let moved = try String.fetchAll(db, sql: "SELECT sessionId FROM session_assignment WHERE sectionId = ?", arguments: [id])
+            try SessionAssignmentRecord.filter(Column("sectionId") == id).deleteAll(db)
+            try section.delete(db)
+            return moved
+        }
+        if !ids.isEmpty { try reassignSessions(ids: ids) }
+    }
+
     /// A manual move. It sticks: auto-assignment never overrides it.
     public func moveSession(_ id: SessionID, toSection sectionId: Int64) throws {
         try db.write { db in

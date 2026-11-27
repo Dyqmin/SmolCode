@@ -15,8 +15,12 @@ session_assignment(sessionId, workspaceId, sectionId, manual BOOL)
 ```
 
 - A Workspace holds a list of repo folders and can span several repos.
-- Sections default to one per repo (`kind = repo`). Users can add custom Sections and drag Sessions between
-  them (M2). A manual move sets `manual = 1` and is never overridden automatically.
+- Sections default to one per repo (`kind = repo`). Users can add custom Sections (`kind = custom`, no
+  repo) and drag Sessions between Sections (M2 step 29: drop on a Section's header or any row in it; the
+  row context menu's "Move to" does the same from the keyboard). A manual move sets `manual = 1` and is
+  never overridden automatically.
+- Any Section can be renamed. Deleting a custom Section drops its manual assignments, so its Sessions are
+  sorted automatically again (`deleteSection`); a repo Section goes away by removing its repo.
 - New Sessions pick their repo from the Workspace's repos. The chosen repo is the cwd.
 
 ## Auto-assignment

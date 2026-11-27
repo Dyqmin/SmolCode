@@ -64,6 +64,33 @@ struct WorkspaceStoreTests {
         #expect(try store.assignment(of: SessionID(m.sessions["unknown"]!)) == nil)
     }
 
+    @Test func customSectionHoldsMovedSessionsUntilDeleted() async throws {
+        let (_, indexer) = try await indexed()
+        let store = indexer.store
+        let client = try store.createWorkspace(name: "Client X", repos: [m.cwds["repoA"]!])
+        let repoSection = try #require(try store.sections(of: client.id!).first)
+        let review = try store.createSection(named: "To review", in: client.id!)
+        #expect(review.kind == .custom && review.repoPath == nil)
+        #expect(try store.sections(of: client.id!).map(\.name) == ["repo-a", "To review"])
+
+        let basic = SessionID(m.sessions["basic"]!)
+        try store.moveSession(basic, toSection: review.id!)
+        // Re-running auto-assignment doesn't undo a drag.
+        try store.reassignSessions()
+        #expect(try store.assignment(of: basic)?.sectionId == review.id)
+
+        try store.renameSection(review.id!, to: "Review")
+        #expect(try store.sections(of: client.id!).last?.name == "Review")
+
+        // Deleting it sends its Sessions back to automatic sorting.
+        try store.deleteSection(review.id!)
+        let back = try #require(try store.assignment(of: basic))
+        #expect(back.sectionId == repoSection.id && !back.manual)
+        // A repo Section can't be deleted this way.
+        try store.deleteSection(repoSection.id!)
+        #expect(try store.sections(of: client.id!).count == 1)
+    }
+
     @Test func relocatedSessionFollowsItsNewCwd() async throws {
         let (_, indexer) = try await indexed()
         let store = indexer.store

@@ -14,11 +14,20 @@ struct SessionListView: View {
         @Bindable var model = model
         List(selection: Binding(get: { model.selectedSessionID }, set: { model.select($0) })) {
             ForEach(model.sidebar.sections) { section in
-                Section(section.record.name) {
-                    ForEach(model.ordered(section.sessions)) { SessionRow(session: $0) }
-                    if section.sessions.isEmpty {
-                        Text("No Sessions yet").font(.caption).foregroundStyle(.tertiary)
+                Section {
+                    ForEach(model.ordered(section.sessions)) { session in
+                        SessionRow(session: session)
+                            .draggable(session.id)
+                            .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
                     }
+                    if section.sessions.isEmpty {
+                        Text(section.record.kind == .custom ? "Drag Sessions here" : "No Sessions yet")
+                            .font(.caption).foregroundStyle(.tertiary)
+                            .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
+                    }
+                } header: {
+                    SectionHeader(section: section.record)
+                        .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
                 }
             }
             if model.sidebar.workspaces.isEmpty {
@@ -347,5 +356,42 @@ struct DebugSnapshot {
         s.lastAudit = services.lastAudit.map { a in services.lastAuditAt.map { "\(a) · \($0.formatted(date: .omitted, time: .shortened))" } ?? a }
         s.executable = services.executable?.path
         return s
+    }
+}
+
+/// A Section's header: its name, a drop target for dragged Sessions, and a menu to add, rename or delete
+/// Sections (M2 step 29).
+struct SectionHeader: View {
+    @Environment(AppModel.self) private var model
+    let section: SectionRecord
+    @State private var renaming = false
+    @State private var creating = false
+    @State private var name = ""
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if section.kind == .custom { Image(systemName: "folder.badge.person.crop").foregroundStyle(.tertiary) }
+            Text(section.name)
+        }
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button("New Section…") { name = ""; creating = true }
+            Button("Rename “\(section.name)”…") { name = section.name; renaming = true }
+            if section.kind == .custom {
+                Divider()
+                Button("Delete “\(section.name)”", role: .destructive) { model.deleteSection(section.id!) }
+                    .help("Its Sessions go back to automatic sorting")
+            }
+        }
+        .alert("New Section", isPresented: $creating) {
+            TextField("Name", text: $name)
+            Button("Create") { model.createSection(named: name) }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Drag Sessions into it. They stay there until you move them or delete the Section.") }
+        .alert("Rename Section", isPresented: $renaming) {
+            TextField("Name", text: $name)
+            Button("Rename") { model.renameSection(section.id!, to: name) }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        }
     }
 }

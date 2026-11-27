@@ -639,6 +639,26 @@ public final class AppModel {
         try? store.resetAssignment(id)
     }
 
+    /// Sessions dropped on a Section (drag and drop in the sidebar): manual moves.
+    func drop(_ ids: [String], onto section: Int64) -> Bool {
+        for id in ids { moveSession(SessionID(id), toSection: section) }
+        return !ids.isEmpty
+    }
+
+    func createSection(named name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty, let ws = currentWorkspaceID else { return }
+        _ = try? store.createSection(named: trimmed, in: ws)
+    }
+
+    func renameSection(_ id: Int64, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        try? store.renameSection(id, to: trimmed)
+    }
+
+    func deleteSection(_ id: Int64) { try? store.deleteSection(id) }
+
     /// Entries for the Workspace switcher (the first Picker use).
     func workspacePickerEntries() -> [PickerEntry] {
         sidebar.workspaces.map { ws in

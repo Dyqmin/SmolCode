@@ -294,3 +294,5 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 3. **Step 25:** the diff view has no line numbers (an Edit records the snippet, not its position) and shows a
    `Write` as the whole new content. Jumping from a diff back into the transcript isn't built yet.
 4. **Step 26:** see ADR 0034. A memory check of highlighting moves to step 33 with the other M2 memory tests.
+5. **Step 29:** drag and drop uses SwiftUI's `draggable` / `dropDestination` with the Session ID as text. It's
+   covered by store tests and checked by eye, but a real drag wasn't automated (no UI test driver).
