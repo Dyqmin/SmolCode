@@ -75,6 +75,8 @@ final class SessionRuntime {
     var unreviewed = false
 
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
+    /// Called with each init event (the command registry learns the real built-in list from it).
+    @ObservationIgnored var onInit: ((SystemInit) -> Void)?
     @ObservationIgnored private var promptRowsAtSend = 0
 
     var capabilities: StrategyCapabilities { runner.capabilities }
@@ -156,6 +158,7 @@ final class SessionRuntime {
         switch e {
         case .initialized(let info):
             initInfo = info
+            onInit?(info)
         case .streamEvent(let ev):
             guard ev.parentToolUseID == nil, let id = ev.apiMessageID else { return }  // subagent streams stay hidden
             var msg = inFlight.first { $0.id == id } ?? InFlightMessage(id: id)

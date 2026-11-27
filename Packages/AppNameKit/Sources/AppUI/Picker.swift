@@ -137,6 +137,20 @@ public struct PickerView: View {
                 .onKeyPress(.escape) { onClose(); return .handled }
                 .accessibilityLabel(model.placeholder)
             Divider()
+            PickerListView(model: model)
+        }
+        .frame(width: 380, height: 320)
+        .onAppear { focused = true }
+    }
+}
+
+/// The Picker's ranked list on its own, for callers that drive the query from their own field (the `/`
+/// Picker filters on the composer's text).
+public struct PickerListView: View {
+    @Bindable var model: PickerModel
+    public init(model: PickerModel) { self.model = model }
+
+    public var body: some View {
             ScrollViewReader { proxy in
                 List(Array(model.rows.enumerated()), id: \.element.id) { index, row in
                     PickerRow(entry: row, highlighted: index == model.highlighted)
@@ -154,9 +168,6 @@ public struct PickerView: View {
             .overlay {
                 if model.rows.isEmpty { Text("No matches").foregroundStyle(.secondary) }
             }
-        }
-        .frame(width: 380, height: 320)
-        .onAppear { focused = true }
     }
 }
 

@@ -84,6 +84,11 @@ public final class EmbeddedTerminalRunner: SessionRunner {
 
     // MARK: - SessionRunner
 
+    /// A prompt for the TUI to run once it's ready, passed as the positional prompt argument
+    /// (`claude --resume <id> "/doctor"`), so it never lands in a startup dialog (the folder trust prompt).
+    /// Used once, by the next `start`. Unverified that every built-in runs this way (review notes, step 20).
+    public var initialPrompt: String?
+
     public func start(_ launch: SessionLaunch, cwd: URL) async throws {
         let session = launch.sessionID
         guard connection == nil else { throw RunnerError.alreadyRunning(sessionID ?? session) }
@@ -96,8 +101,10 @@ public final class EmbeddedTerminalRunner: SessionRunner {
         attentionCenter?.subscribe(session) { [weak self] event, attention in
             self?.hookEvent(event, attention: attention)
         }
+        let initial = initialPrompt.map { [$0] } ?? []
+        initialPrompt = nil
         let command = TerminalCommand(launch: launch, cwd: cwd, hookSettings: attentionCenter?.hookSettings?.json,
-                                      columns: bridge.columns, rows: bridge.rows)
+                                      columns: bridge.columns, rows: bridge.rows, extraArguments: initial)
         let connection: any TerminalConnection
         do {
             connection = try await launcher.launch(command)

@@ -1,5 +1,6 @@
 import AppCore
 import AppKit
+import CommandSystem
 import Layouts
 import Runners
 import SwiftUI
@@ -11,66 +12,154 @@ struct ComposerView: View {
     @Environment(\.theme) private var theme
     @State private var text = ""
     @State private var height: CGFloat = 22
+    /// The accepted command, shown as a Chip left of the text view (commands.md, "The Chip").
+    @State private var chip: CommandEntry?
+    @State private var pickerDismissed = false
+    @State private var picker: PickerModel?
 
     var body: some View {
-        if let id = model.selectedSessionID {
+        if let id = model.selectedSessionID, !(model.showsTerminal && model.terminal(for: id)?.isProcessRunning == true) {
             let runtime = model.runtime(for: id)
-            let viewOnly = runtime == nil && model.activity.isRunning(id)
+            let viewOnly = runtime == nil && model.activity.isRunning(id) && model.terminal(for: id) == nil
             VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                if let failure = runtime?.failure ?? model.processStatus.flatMap({ $0.hasPrefix("Couldn't") ? $0 : nil }) {
+                if let failure = runtime?.failure {
                     Label(failure, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.red)
                 }
                 if viewOnly {
                     Label("Running in another terminal. This Session is view-only here until it stops.", systemImage: "eye")
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
-                    HStack(alignment: .bottom, spacing: theme.spacing.s) {
-                        ComposerTextView(text: $text, height: $height, placeholder: placeholder(runtime),
-                                         onSubmit: submit, onEscape: { Task { await model.interrupt() } })
-                            .frame(height: min(max(height, 22), 180))
-                        if runtime?.isTurnActive == true {
-                            Button { Task { await model.interrupt() } } label: { Image(systemName: "stop.fill") }
-                                .help("Stop this turn (Esc)").accessibilityLabel("Stop")
+                    field(runtime)
+                        .overlay(alignment: .bottomLeading) {
+                            if pickerOpen, let picker {
+                                PickerListView(model: picker)
+                                    .frame(width: 420, height: min(CGFloat(picker.rows.count) * 44 + 8, 280))
+                                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
+                                    .offset(y: -(min(height, 180) + 28))
+                                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
+                            }
                         }
-                        Button(action: submit) { Image(systemName: "arrow.up") }
-                            .keyboardShortcut(.return, modifiers: .command)
-                            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                            .help("Send (Return)").accessibilityLabel("Send")
-                    }
-                    .padding(theme.spacing.s)
-                    .background(.background, in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
                 }
             }
             .padding(.horizontal, theme.spacing.m)
             .padding(.bottom, theme.spacing.m)
             .padding(.top, theme.spacing.xs)
+            .onChange(of: text) { _, new in textChanged(new) }
+            .onAppear { makePicker() }
+        }
+    }
+
+    private func field(_ runtime: SessionRuntime?) -> some View {
+        HStack(alignment: .bottom, spacing: theme.spacing.s) {
+            if let chip {
+                Text("/" + chip.name)
+                    .font(.callout.weight(.medium))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Color.accentColor.opacity(0.18), in: Capsule())
+                    .accessibilityLabel("Command \(chip.name)")
+                    .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
+            }
+            ComposerTextView(text: $text, height: $height, placeholder: placeholder(runtime), onKey: handleKey)
+                .frame(height: min(max(height, 22), 180))
+            if runtime?.isTurnActive == true {
+                Button { Task { await model.interrupt() } } label: { Image(systemName: "stop.fill") }
+                    .help("Stop this turn (Esc)").accessibilityLabel("Stop")
+            }
+            Button(action: submit) { Image(systemName: "arrow.up") }
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .help("Send (Return)").accessibilityLabel("Send")
+        }
+        .padding(theme.spacing.s)
+        .background(.background, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.quaternary))
+    }
+
+    private var pickerOpen: Bool {
+        chip == nil && SlashCommandRules.query(for: text, dismissed: pickerDismissed) != nil && !(picker?.rows.isEmpty ?? true)
+    }
+
+    private func makePicker() {
+        guard picker == nil else { return }
+        let commands = model.commands
+        picker = PickerModel(placeholder: "Commands", source: { commands.pickerEntries() }, recency: { commands.recency }) { entry in
+            accept(entry.id)
         }
     }
 
     private func placeholder(_ runtime: SessionRuntime?) -> String {
+        if let chip, text.isEmpty { return chip.argumentHint ?? chip.summary ?? "" }
         switch runtime?.state {
-        case .running?: "Claude is working… Esc stops"
-        case .awaitingApproval?: "Claude is waiting for you"
-        default: "Message Claude"
+        case .running?: return "Claude is working… Esc stops"
+        case .awaitingApproval?: return "Claude is waiting for you"
+        default: return "Message Claude, or / for commands"
+        }
+    }
+
+    private func textChanged(_ new: String) {
+        if pickerDismissed, !SlashCommandRules.dismissalStillApplies(to: new) { pickerDismissed = false }
+        if let q = SlashCommandRules.query(for: new, dismissed: pickerDismissed) {
+            picker?.refresh()
+            picker?.query = q
+        }
+    }
+
+    private func accept(_ entryID: String) {
+        guard let entry = model.commands.entry(id: entryID) else { return }
+        model.motion.animate { chip = entry }
+        text = ""
+    }
+
+    /// Layered keys: with the Picker open, arrows move, Return/Tab accept, Esc closes it. Otherwise Return
+    /// sends, Esc interrupts, and Backspace in an empty field turns the Chip back into text.
+    private func handleKey(_ key: ComposerKey) -> Bool {
+        if pickerOpen, let picker {
+            switch key {
+            case .up: picker.move(-1); return true
+            case .down: picker.move(1); return true
+            case .enter, .tab: picker.chooseHighlighted(); return true
+            case .escape: pickerDismissed = true; return true
+            case .backspaceOnEmpty: return false
+            }
+        }
+        switch key {
+        case .enter: submit(); return true
+        case .escape: Task { await model.interrupt() }; return true
+        case .backspaceOnEmpty:
+            guard let chip else { return false }
+            model.motion.animate { self.chip = nil }
+            text = "/" + chip.name
+            pickerDismissed = true
+            return true
+        default: return false
         }
     }
 
     private func submit() {
-        let prompt = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !prompt.isEmpty else { return }
+        let args = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let chip {
+            self.chip = nil
+            text = ""
+            Task { await model.run(chip, args: args) }
+            return
+        }
+        guard !args.isEmpty else { return }
         text = ""
-        Task { await model.send(prompt) }
+        pickerDismissed = false
+        Task { await model.sendTyped(args) }
     }
 }
+
+enum ComposerKey { case up, down, enter, tab, escape, backspaceOnEmpty }
 
 /// `NSTextView` in a scroll view, growing with its content.
 struct ComposerTextView: NSViewRepresentable {
     @Binding var text: String
     @Binding var height: CGFloat
     var placeholder: String
-    var onSubmit: () -> Void
-    var onEscape: () -> Void
+    /// Returns true when the key was handled (layered keys live in ComposerView).
+    var onKey: (ComposerKey) -> Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -89,8 +178,7 @@ struct ComposerTextView: NSViewRepresentable {
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
         textView.textContainer?.widthTracksTextView = true
-        textView.onSubmit = onSubmit
-        textView.onEscape = onEscape
+        textView.onKey = onKey
         textView.placeholder = placeholder
         textView.setAccessibilityLabel("Message")
 
@@ -108,8 +196,7 @@ struct ComposerTextView: NSViewRepresentable {
         context.coordinator.parent = self
         guard let tv = context.coordinator.textView else { return }
         if tv.string != text { tv.string = text; context.coordinator.measure() }
-        tv.onSubmit = onSubmit
-        tv.onEscape = onEscape
+        tv.onKey = onKey
         if tv.placeholder != placeholder { tv.placeholder = placeholder; tv.needsDisplay = true }
     }
 
@@ -135,20 +222,24 @@ struct ComposerTextView: NSViewRepresentable {
 }
 
 final class SubmittingTextView: NSTextView {
-    var onSubmit: (() -> Void)?
-    var onEscape: (() -> Void)?
+    var onKey: ((ComposerKey) -> Bool)?
     var placeholder = ""
 
     override func keyDown(with event: NSEvent) {
-        let returnKey = event.keyCode == 36 || event.keyCode == 76
-        if returnKey, !event.modifierFlags.contains(.shift), !event.modifierFlags.contains(.option), !hasMarkedText() {
-            onSubmit?()
-            return
+        guard !hasMarkedText() else { return super.keyDown(with: event) }  // input methods first
+        let mods = event.modifierFlags.intersection([.shift, .option, .command, .control])
+        let key: ComposerKey? = switch event.keyCode {
+        case 36 where mods.isEmpty: .enter
+        case 76 where mods.isEmpty: .enter
+        case 48 where mods.isEmpty: .tab
+        case 53: .escape
+        case 126 where mods.isEmpty: .up
+        case 125 where mods.isEmpty: .down
+        case 51 where string.isEmpty: .backspaceOnEmpty
+        default: nil
         }
-        if event.keyCode == 53, !hasMarkedText() {  // Esc
-            onEscape?()
-            return
-        }
+        if let key, onKey?(key) == true { return }
+        // Unhandled Tab/arrows keep their text-view meaning; Return without a handler inserts a newline.
         super.keyDown(with: event)
     }
 

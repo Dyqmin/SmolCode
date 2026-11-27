@@ -207,3 +207,19 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
    only (what principles.md asks for).
 7. A new `sessionHeader` component is in the default Layout (state text in the header, as principles.md
    requires).
+
+## Steps 19 and 20: `/` Picker, Chip, built-ins
+
+1. **Docs disagreed:** commands.md said every built-in starts as `terminalFallback`; the roadmap says the
+   init event's `slash_commands` run headless. Built as the roadmap says; commands.md is updated.
+2. **⚠️ Unverified:** a terminal fallback passes the command as the TUI's positional prompt
+   (`claude --resume <id> "/doctor"`). That the TUI runs a positional *slash command* wasn't probed (it
+   needs a trusted folder or an isolated config dir with the first-run flow). If it doesn't, the fallback
+   would send `/doctor` as a message. The terminal is visible, so a failure is visible too.
+3. **An unknown `/word`** typed without a Chip goes to the terminal fallback (commands.md); `/path/like/this`
+   stays a literal prompt.
+4. **Morph animations are simple** (scale + fade with the spring) instead of `glassEffectID` morphs between
+   the typed `/rev` and the Chip. Worth a polish pass.
+5. **Verified by driving the real app** (System Events typing): `/re` opens the Picker above the composer with
+   source/scope labels; Return makes a `/recap` Chip with the summary as placeholder.
+6. The Chip's argument hint falls back to the command's summary when there's no `argument-hint`.

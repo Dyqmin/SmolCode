@@ -20,10 +20,15 @@ Every command is a `CommandEntry` with: `name` (no slash; plugin commands are `p
 
 - Skills and custom commands run as `.prompt("/name args")`: the CLI expands them itself, in the TUI and in
   `-p` (verified, see [cli-facts](cli-facts.md)).
-- **Every built-in CLI command starts as `terminalFallback`.** It runs only when the Session is idle: the
-  Session switches to the terminal Strategy (between turns, visibly), and the command runs there. Port
-  built-ins to native handlers one at a time (the porting list is in
-  [requirements](../product/requirements.md)).
+- **Built-ins in `slash_commands` run headless (`.prompt("/name")`); every other built-in is
+  `terminalFallback`** (roadmap step 20, ADR 0027). Without a learned init event (no headless turn yet), all
+  seed built-ins are `terminalFallback`. A fallback runs only when the Session is idle: the Session
+  switches to the terminal Strategy (between turns, visibly), and the command is passed to the TUI as its
+  **positional prompt** (`claude --resume <id> "/doctor"`), so it can't land in the folder-trust dialog. If
+  the TUI is already running and idle, the command is typed into it instead. Port built-ins to native
+  handlers one at a time (the porting list is in [requirements](../product/requirements.md)).
+- `BuiltInCommands.entries(learned:fileBased:)` builds the layer; the learned lists are kept in the app's
+  defaults (`builtInsLearned`, with the CLI version) so the Picker is right before any process runs.
 - Don't hard-code the built-in list tightly. Ship a small seed list, and in headless mode learn the real
   one from the `system/init` event: `slash_commands` minus `skills` are the built-ins usable headless, and
   `terminal_slash_commands` are the TUI-only ones. An unknown `/x` in headless mode goes to the fallback.
@@ -80,8 +85,11 @@ Used for commands, prompt history (M2), Workspace switching, and breadcrumb segm
   user types a space without choosing. Users paste paths like `/Users/…`.
 - Layered keys: with the Picker open, Esc closes it and Enter accepts. Otherwise Esc interrupts the Session
   and Enter sends.
-- Ranking: recently used first, then fuzzy match. Rows show the source (skill/command/plugin) and the scope
-  (project/user).
+- Ranking: recently used first, then fuzzy match. Rows show the source (skill/command/plugin, built-in,
+  "built-in · terminal" for fallbacks) and the scope (project/user).
+- M1 implementation: `SlashCommandRules` (open/close rules), `PickerListView` over the composer, keys from
+  the `NSTextView` (`ComposerKey`). A typed `/name args` without a Chip is routed the same way when `name`
+  is in the registry; an unknown `/word` (no further `/`) goes to the terminal fallback.
 
 ## The Chip
 

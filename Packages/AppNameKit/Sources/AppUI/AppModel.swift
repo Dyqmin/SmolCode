@@ -1,5 +1,6 @@
 import AppCore
 import AppKit
+import CommandSystem
 import Darwin
 import Foundation
 @preconcurrency import UserNotifications
@@ -37,6 +38,7 @@ public final class AppModel {
     public let toggles = ToggleState()
     public let motion = MotionSettings()
     let activity = ActivityMonitor()
+    let commands = CommandsModel()
 
     public private(set) var sidebar = SidebarSnapshot()
     /// Only filled while the Unsorted group is expanded (memory follows what's visible).
@@ -119,7 +121,12 @@ public final class AppModel {
         sidebarObservation = observation.start(in: store.db, scheduling: .async(onQueue: .main)) { [weak self] error in
             MainActor.assumeIsolated { self?.lastIndexError = String(describing: error) }
         } onChange: { [weak self] snapshot in
-            MainActor.assumeIsolated { self?.sidebar = snapshot }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.sidebar = snapshot
+                let repos = snapshot.sections.compactMap(\.record.repoPath).map { URL(fileURLWithPath: $0) }
+                self.commands.setRepos(repos)
+            }
         }
     }
 
@@ -248,6 +255,58 @@ public final class AppModel {
         await selectedRuntime?.interrupt()
     }
 
+    /// Runs a command typed in the composer: `.prompt` handlers go to the headless Runner as `/name args`
+    /// (the CLI expands skills and custom commands itself); `.terminalFallback` runs it in the terminal,
+    /// between turns only (ADR 0014).
+    func run(_ entry: CommandEntry, args: String) async {
+        commands.noteUsed(entry)
+        let line = "/" + entry.name + (args.isEmpty ? "" : " " + args)
+        switch entry.handler {
+        case .prompt: await send(line)
+        case .terminalFallback: await runInTerminal(line)
+        case .intent, .nativeView: processStatus = "Couldn't run /\(entry.name): not available yet."
+        }
+    }
+
+    /// Sends text that may start with `/name`: a known fallback command goes to the terminal; an unknown
+    /// `/word` (no further slash, so not a path) goes to the terminal too (commands.md); anything else is a prompt.
+    func sendTyped(_ text: String) async {
+        if text.hasPrefix("/") {
+            let token = String(text.dropFirst().prefix { !$0.isWhitespace })
+            let args = String(text.dropFirst(token.count + 1)).trimmingCharacters(in: .whitespaces)
+            if let entry = commands.entry(named: token) {
+                await run(entry, args: args)
+                return
+            }
+            if !token.isEmpty, !token.contains("/") {
+                await runInTerminal(text)
+                return
+            }
+        }
+        await send(text)
+    }
+
+    /// Terminal fallback: switches the Session to the terminal (between turns) and runs `line` there.
+    func runInTerminal(_ line: String) async {
+        guard let id = selectedSessionID else { return }
+        if runtimes[id]?.isTurnActive == true {
+            processStatus = "Couldn't run \(line): wait for the turn to finish, or stop it."
+            return
+        }
+        if let runner = terminals[id], runner.isProcessRunning {
+            motion.animate { toggles.select(1, in: "mainSurface") }
+            do { try await runner.send(line) } catch { processStatus = "Couldn't run \(line) in the terminal: \(error)" }
+            return
+        }
+        if let executable = services.executable, terminals[id] == nil {
+            terminals[id] = EmbeddedTerminalRunner(
+                launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable),
+                lock: services.locks, attentionCenter: terminalCenter)
+        }
+        terminals[id]?.initialPrompt = line
+        await openInTerminal()
+    }
+
     private func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {
         if let rt = runtimes[id], rt.runner.isProcessRunning { return rt }
         guard let executable = services.executable else { throw LaunchError.claudeNotFound }
@@ -269,6 +328,7 @@ public final class AppModel {
             launcher: SupervisedHeadlessLauncher(supervisor: services.supervisor, executable: executable),
             lock: services.locks)
         let rt = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: cwd, runner: runner)
+        rt.onInit = { [weak self] info in self?.commands.learn(from: info) }
         runtimes[id] = rt
         try await services.pool.start(runner, launch, cwd: cwd)
         return rt
