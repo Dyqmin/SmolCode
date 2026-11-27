@@ -29,6 +29,8 @@ the CLI version it was checked against. Check a fact there before relying on it,
 - `Packages/AppNameKit/` — all code, one module per subsystem. Each module folder has a short `CLAUDE.md`
   pointing to its architecture doc. Modules depend downward only (see `docs/architecture/overview.md`).
 - `scripts/check-docs` — the docs validator (`--fix` regenerates `docs/decisions/INDEX.md`).
+- `scripts/make-fixtures` — regenerates the synthetic test fixtures (`Packages/AppNameKit/Tests/Fixtures`).
+  Never put real transcripts in the repo; extend the generator instead.
 
 ## Build and test
 ```sh

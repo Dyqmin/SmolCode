@@ -54,12 +54,16 @@ let package = Package(
             "CommandSystem", "Layouts", "Diagnostics",
         ], exclude: ["CLAUDE.md"]),
 
+        // Synthetic fixtures from scripts/make-fixtures, shared by test targets.
+        .target(name: "TestFixtures", path: "Tests/Fixtures", exclude: ["README.md"],
+                resources: [.copy("Resources")]),
+
         .testTarget(name: "AppCoreTests", dependencies: ["AppCore"]),
-        .testTarget(name: "ReadModelTests", dependencies: ["ReadModel"]),
-        .testTarget(name: "SessionIndexTests", dependencies: ["SessionIndex"]),
+        .testTarget(name: "ReadModelTests", dependencies: ["ReadModel", "TestFixtures"]),
+        .testTarget(name: "SessionIndexTests", dependencies: ["SessionIndex", "TestFixtures"]),
         .testTarget(name: "ProcessesTests", dependencies: ["Processes"]),
-        .testTarget(name: "RunnersTests", dependencies: ["Runners"]),
-        .testTarget(name: "CommandSystemTests", dependencies: ["CommandSystem"]),
+        .testTarget(name: "RunnersTests", dependencies: ["Runners", "TestFixtures"]),
+        .testTarget(name: "CommandSystemTests", dependencies: ["CommandSystem", "TestFixtures"]),
         .testTarget(name: "LayoutsTests", dependencies: ["Layouts"]),
         // XCTMemoryMetric tests (memory budget, ADR 0012). XCTest, not Swift Testing.
         .testTarget(name: "MemoryTests", dependencies: ["AppUI", "Diagnostics"]),

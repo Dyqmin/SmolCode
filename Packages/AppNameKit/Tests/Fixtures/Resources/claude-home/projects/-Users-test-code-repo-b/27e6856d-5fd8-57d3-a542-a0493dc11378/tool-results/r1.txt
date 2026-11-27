@@ -1,0 +1,3 @@
+Option one: os_log
+Option two: swift-log
+Option three: print

@@ -45,10 +45,11 @@ is accounted for.
 - ✅ Hook spike for terminal Sessions: `PermissionRequest` fires immediately, `Notification` 5–10 s later
   (ADR 0029 supersedes 0025).
 - ✅ Empty-window baseline: 29 MB `phys_footprint`. Caps are in [principles](principles.md).
-- Build the fixture corpus: synthetic JSONL files covering every entry type in
-  [cli-facts](../architecture/cli-facts.md), split assistant messages, compaction, a partial trailing line, a
-  rewritten file, and a 50 MB file. Also recorded stream-json sessions for headless tests. No real user
-  transcripts in the repo.
+- ✅ Fixture corpus: `scripts/make-fixtures` generates a synthetic `~/.claude` tree (every entry type, split
+  assistant messages, compaction, relocation, errors, unknown and malformed lines, a partial last line, a
+  rewritten file, subagents, the sessions registry, commands/skills/plugins) and headless stream recordings,
+  exposed to tests by the `TestFixtures` target. `--large <path>` writes a ~50 MB transcript on demand. No real
+  user data.
 
 ### M1a: viewer (zero processes)
 

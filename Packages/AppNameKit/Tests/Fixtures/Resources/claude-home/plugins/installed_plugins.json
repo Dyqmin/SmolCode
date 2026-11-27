@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "plugins": {
+    "linter@example-market": [
+      {
+        "scope": "user",
+        "installPath": "<HOME>/plugins/cache/example-market/linter/1.2.0",
+        "version": "1.2.0",
+        "installedAt": "2026-11-01T00:00:00.000Z"
+      }
+    ]
+  }
+}

@@ -1,0 +1,459 @@
+#!/usr/bin/env python3
+"""Generate the synthetic test fixtures: a fake ~/.claude tree plus headless stream recordings.
+
+Everything here is invented, modeled on the formats in docs/architecture/cli-facts.md (CLI 2.1.332).
+No real user data. Output is deterministic (fixed UUIDs and timestamps), so re-running it gives no diff.
+
+Usage:
+  scripts/make-fixtures                 # (re)write Packages/AppNameKit/Tests/Fixtures/Resources
+  scripts/make-fixtures --large PATH    # write a ~50 MB transcript to PATH (not committed; for perf tests)
+"""
+import json
+import os
+import shutil
+import sys
+import uuid
+from datetime import datetime, timedelta, timezone
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, 'Packages/AppNameKit/Tests/Fixtures/Resources')
+HOME = os.path.join(OUT, 'claude-home')
+VERSION = '2.1.332'
+NS = uuid.UUID('6f1c2a5e-0000-4000-8000-000000000000')
+T0 = datetime(2026, 11, 20, 9, 0, 0, tzinfo=timezone.utc)
+
+
+def uid(*parts):
+    return str(uuid.uuid5(NS, '/'.join(map(str, parts))))
+
+
+def encode(cwd):
+    return ''.join(c if c.isalnum() else '-' for c in cwd)
+
+
+class Transcript:
+    """Builds one session's JSONL lines with a running parent chain and clock."""
+
+    def __init__(self, session, cwd, entrypoint='cli', branch='main'):
+        self.sid, self.cwd, self.entrypoint, self.branch = session, cwd, entrypoint, branch
+        self.lines, self.parent, self.t, self.n = [], None, T0, 0
+
+    def tick(self, seconds=1):
+        self.t += timedelta(seconds=seconds)
+        return self.t.strftime('%Y-%m-%dT%H:%M:%S.000Z')
+
+    def raw(self, obj):
+        self.lines.append(json.dumps(obj, separators=(',', ':')))
+
+    def env(self, type_, **extra):
+        self.n += 1
+        u = uid(self.sid, self.n)
+        obj = {'parentUuid': self.parent, 'isSidechain': False, 'type': type_, 'uuid': u, 'timestamp': self.tick(),
+               'userType': 'external', 'entrypoint': self.entrypoint, 'cwd': self.cwd, 'sessionId': self.sid,
+               'version': VERSION, 'gitBranch': self.branch}
+        obj.update(extra)
+        self.raw(obj)
+        self.parent = u
+        return u
+
+    def owner(self):
+        self.raw({'type': 'session-owner', 'accountUuid': uid('account'), 'organizationUuid': uid('org'), 'sessionId': self.sid})
+
+    def prompt(self, text):
+        self.raw({'type': 'queue-operation', 'operation': 'enqueue', 'timestamp': self.tick(0), 'sessionId': self.sid, 'content': text})
+        u = self.env('user', message={'role': 'user', 'content': text}, promptId=uid(self.sid, 'prompt', self.n),
+                     promptSource='typed', origin={'kind': 'human'}, permissionMode='default')
+        self.env('attachment', attachment={'type': 'environment', 'content': 'synthetic environment block'})
+        self.api_request()
+        self.raw({'type': 'last-prompt', 'lastPrompt': text[:100], 'leafUuid': u, 'sessionId': self.sid})
+        return u
+
+    def api_request(self):
+        # Heavy lines the reader must skip by prefix. Padded so they're visibly large.
+        h = uid(self.sid, 'blob', self.n)
+        self.raw({'type': 'api-request-shape', 'sessionId': self.sid, 'shapeHash': h, 'timestamp': self.tick(0), 'version': VERSION,
+                  'shape': {'system': 'x' * 2000}})
+        self.raw({'type': 'api-request-blob', 'sessionId': self.sid, 'hash': h, 'message': {'role': 'user', 'content': [{'type': 'text', 'text': 'y' * 4000}]}})
+        self.raw({'type': 'api-request', 'sessionId': self.sid, 'id': h, 'timestamp': self.tick(0), 'version': VERSION, 'querySource': 'repl_main_thread',
+                  'shapeHash': h, 'params': {}, 'keep': [], 'tail': [], 'cacheControl': {}, 'requestDigest': h})
+
+    def usage(self, cache_create=0, ttl='5m', cache_read=0, out=50):
+        return {'input_tokens': 3, 'cache_creation_input_tokens': cache_create, 'cache_read_input_tokens': cache_read,
+                'output_tokens': out, 'service_tier': 'standard', 'speed': 'standard', 'inference_geo': 'global',
+                'cache_creation': {'ephemeral_5m_input_tokens': cache_create if ttl == '5m' else 0,
+                                   'ephemeral_1h_input_tokens': cache_create if ttl == '1h' else 0}}
+
+    def assistant(self, blocks, model='claude-sonnet-5-5', **usage):
+        """One API message written as one line per content block, sharing message.id (as the CLI does)."""
+        mid = 'msg_' + uid(self.sid, 'msg', self.n).replace('-', '')[:24]
+        rid = 'req_' + uid(self.sid, 'req', self.n).replace('-', '')[:24]
+        out = []
+        for i, block in enumerate(blocks):
+            msg = {'model': model, 'id': mid, 'type': 'message', 'role': 'assistant', 'content': [block],
+                   'stop_reason': None, 'stop_sequence': None, 'usage': self.usage(**usage)}
+            out.append(self.env('assistant', message=msg, requestId=rid, apiBlockIndex=i, effort='medium'))
+        return out
+
+    def tool_result(self, tool_use_id, content, is_error=False):
+        block = {'type': 'tool_result', 'tool_use_id': tool_use_id, 'content': content}
+        if is_error:
+            block['is_error'] = True
+        return self.env('user', message={'role': 'user', 'content': [block]}, toolUseResult={'stdout': content} if not is_error else 'Error: ' + content)
+
+    def system(self, subtype, **extra):
+        return self.env('system', subtype=subtype, level='info', isMeta=False, **extra)
+
+    def meta(self, type_, **fields):
+        self.raw({'type': type_, 'sessionId': self.sid, **fields})
+
+    def write(self, path, trailing_newline=True):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w') as f:
+            f.write('\n'.join(self.lines) + ('\n' if trailing_newline else ''))
+
+
+def tool_use(name, inp, key):
+    return {'type': 'tool_use', 'id': 'toolu_' + uid('tool', key).replace('-', '')[:24], 'name': name, 'input': inp}
+
+
+# ---------------------------------------------------------------- transcripts
+
+REPO_A = '/Users/test/code/repo-a'
+REPO_B = '/Users/test/code/repo-b'
+REPO_A_SUB = REPO_A + '/packages/web'
+OTHER = '/Users/test/scratch/notes.v2'
+
+
+def basic():
+    """A normal session: every common entry type, a split assistant message, metadata appended late."""
+    sid = uid('session', 'basic')
+    t = Transcript(sid, REPO_A)
+    t.owner()
+    t.meta('mode', mode='normal')
+    t.prompt('Fix the failing auth test in src/auth.ts')
+    edit = tool_use('Edit', {'file_path': REPO_A + '/src/auth.ts', 'old_string': 'a', 'new_string': 'b'}, 'basic-edit')
+    bash = tool_use('Bash', {'command': 'npm test', 'description': 'Run the test suite'}, 'basic-bash')
+    read = tool_use('Read', {'file_path': REPO_A + '/src/auth.ts'}, 'basic-read')
+    t.assistant([{'type': 'thinking', 'thinking': '', 'signature': 'sig'}, {'type': 'text', 'text': 'Let me look at the test.'}, read],
+                cache_create=12000, ttl='1h')
+    t.tool_result(read['id'], 'export function login() {}')
+    t.assistant([edit], cache_read=12000)
+    t.tool_result(edit['id'], 'The file has been updated.')
+    t.assistant([bash], cache_read=12500)
+    t.tool_result(bash['id'], 'Tests: 42 passed, 0 failed')
+    t.assistant([{'type': 'text', 'text': 'Fixed: the token check compared the wrong field. All 42 tests pass.'}], cache_read=13000, out=80)
+    t.system('turn_duration', durationMs=41000, messageCount=8)
+    t.meta('ai-title', aiTitle='Fix failing auth test')
+    t.meta('file-history-snapshot', messageId=uid(sid, 'fh'), snapshot={'trackedFileBackups': {}}, isSnapshotUpdate=False)
+    t.meta('permission-mode', permissionMode='default')
+    t.meta('tools-used', tools=['Read', 'Edit', 'Bash'])
+    t.meta('pr-link', prNumber=17, prUrl='https://github.com/example/repo-a/pull/17', prRepository='example/repo-a', timestamp=t.tick())
+    t.meta('custom-title', customTitle='auth test fix')
+    t.meta('agent-name', agentName='auth-fixer')
+    t.meta('cost-state', totalCostUSD=0.42, totalAPIDuration=30000, totalAPIDurationWithoutRetries=30000, totalToolDuration=9000,
+           totalLinesAdded=3, totalLinesRemoved=1, totalDuration=41000, startTime=1795000000000,
+           modelUsage={'claude-sonnet-5-5': {'inputTokens': 12, 'outputTokens': 230, 'cacheReadInputTokens': 37500,
+                                             'cacheCreationInputTokens': 12000, 'cacheCreationEphemeral5mInputTokens': 0,
+                                             'cacheCreationEphemeral1hInputTokens': 12000, 'costUSD': 0.42}},
+           hasUnknownModelCost=False)
+    return sid, REPO_A, t
+
+
+def compaction():
+    """Auto-compaction: compact_boundary with logicalParentUuid, then an isCompactSummary user line."""
+    sid = uid('session', 'compaction')
+    t = Transcript(sid, REPO_A)
+    t.owner()
+    t.prompt('Refactor the payment module')
+    t.assistant([{'type': 'text', 'text': 'Working on it.'}], cache_create=5000)
+    before = t.parent
+    t.parent = None
+    boundary = t.system('compact_boundary', content='Conversation compacted', logicalParentUuid=before,
+                        compactMetadata={'trigger': 'auto', 'preTokens': 216474, 'durationMs': 60886,
+                                         'preservedSegment': {'headUuid': before, 'anchorUuid': before, 'tailUuid': before}})
+    t.env('user', message={'role': 'user', 'content': 'This session is being continued from a previous conversation. Summary: payment refactor in progress.'},
+          isCompactSummary=True, isVisibleInTranscriptOnly=True)
+    t.prompt('Continue')
+    t.assistant([{'type': 'text', 'text': 'Continuing with the payment module.'}], cache_create=3000, ttl='5m')
+    return sid, REPO_A, t, boundary
+
+
+def relocated():
+    """The session started in repo-a/packages/web, then moved to repo-b (relocated entry, cwd changes)."""
+    sid = uid('session', 'relocated')
+    t = Transcript(sid, REPO_A_SUB)
+    t.owner()
+    t.prompt('Set up the web package')
+    t.assistant([{'type': 'text', 'text': 'Done.'}])
+    t.meta('relocated', relocatedCwd=REPO_B)
+    t.cwd = REPO_B
+    t.prompt('Now do the same in repo-b')
+    t.assistant([{'type': 'text', 'text': 'Done in repo-b.'}])
+    return sid, REPO_A_SUB, t
+
+
+def errors():
+    """Errors that must never collapse: failing command, denied tool, API error message."""
+    sid = uid('session', 'errors')
+    t = Transcript(sid, REPO_B)
+    t.owner()
+    t.prompt('Deploy to staging')
+    bash = tool_use('Bash', {'command': 'npm run deploy', 'description': 'Deploy'}, 'err-bash')
+    t.assistant([bash])
+    t.tool_result(bash['id'], 'Error: exit code 1\nmissing STAGING_TOKEN', is_error=True)
+    write = tool_use('Write', {'file_path': REPO_B + '/.env', 'content': 'X=1'}, 'err-write')
+    t.assistant([write])
+    t.tool_result(write['id'], "Permission to use Write has been denied.", is_error=True)
+    t.env('assistant', message={'model': '<synthetic>', 'id': 'msg_err', 'type': 'message', 'role': 'assistant',
+                                'content': [{'type': 'text', 'text': 'API Error: 529 overloaded'}], 'usage': t.usage()},
+          isApiErrorMessage=True)
+    return sid, REPO_B, t
+
+
+def mixed_strategies():
+    """One Session run headless (sdk-cli), then in the terminal (cli), then headless again."""
+    sid = uid('session', 'mixed')
+    t = Transcript(sid, REPO_B, entrypoint='sdk-cli')
+    t.owner()
+    t.prompt('Summarize the README')
+    t.assistant([{'type': 'text', 'text': 'It describes a CLI tool.'}], model='claude-haiku-5-5')
+    t.entrypoint = 'cli'
+    t.prompt('/doctor')
+    t.assistant([{'type': 'text', 'text': 'Everything looks healthy.'}], model='claude-haiku-5-5')
+    t.entrypoint = 'sdk-cli'
+    t.prompt('Thanks')
+    t.assistant([{'type': 'text', 'text': 'You are welcome.'}], model='claude-haiku-5-5')
+    return sid, REPO_B, t
+
+
+def unknown_and_malformed():
+    """Lenient decoding: unknown types, unknown fields, and one malformed line."""
+    sid = uid('session', 'unknown')
+    t = Transcript(sid, OTHER)
+    t.owner()
+    t.prompt('hello')
+    t.raw({'type': 'hologram-projection', 'sessionId': sid, 'beams': 3})
+    t.env('assistant', message={'model': 'claude-sonnet-5-5', 'id': 'msg_unknown', 'type': 'message', 'role': 'assistant',
+                                'content': [{'type': 'mystery_block', 'payload': 1}, ], 'usage': t.usage()}, futureField={'x': 1})
+    t.lines.append('{"type":"user","truncated')  # malformed line, must become .unsupported, not a failure
+    t.assistant([{'type': 'text', 'text': 'Hi!'}])
+    return sid, OTHER, t
+
+
+def partial_tail():
+    """The CLI is mid-write: the last line has no trailing newline and must not be consumed yet."""
+    sid = uid('session', 'partial')
+    t = Transcript(sid, REPO_A)
+    t.owner()
+    t.prompt('Count to three')
+    t.assistant([{'type': 'text', 'text': '1, 2, 3'}])
+    t.lines.append('{"parentUuid":"%s","type":"assistant","message":{"content":[{"type":"text","text":"and fo' % t.parent)
+    return sid, REPO_A, t
+
+
+def rewritten():
+    """Two versions of one file: 'after' is shorter than 'before' (rewrite detection)."""
+    sid = uid('session', 'rewritten')
+    before = Transcript(sid, REPO_A)
+    before.owner()
+    for i in range(5):
+        before.prompt(f'Step {i}')
+        before.assistant([{'type': 'text', 'text': f'Did step {i}.'}])
+    after = Transcript(sid, REPO_A)
+    after.owner()
+    after.prompt('Step 0')
+    after.assistant([{'type': 'text', 'text': 'Did step 0.'}])
+    return sid, before, after
+
+
+def with_subagent():
+    """A session with a subagent transcript, an offloaded tool result and custom-title.json."""
+    sid = uid('session', 'subagent')
+    t = Transcript(sid, REPO_B)
+    t.owner()
+    t.prompt('Research the logging options')
+    task = tool_use('Agent', {'description': 'Research logging', 'prompt': 'Find logging libs', 'subagent_type': 'Explore'}, 'sub-task')
+    t.assistant([task])
+    t.tool_result(task['id'], 'Found three options. Full output saved to tool-results/r1.txt')
+    t.assistant([{'type': 'text', 'text': 'Recommend option two.'}])
+    sub = Transcript(sid, REPO_B)
+    sub.env('user', message={'role': 'user', 'content': 'Find logging libs'}, isSidechain=True)
+    sub.assistant([{'type': 'text', 'text': 'Option one, two, three.'}], model='claude-haiku-5-5')
+    return sid, REPO_B, t, sub
+
+
+# ---------------------------------------------------------------- streams (headless recordings)
+
+def stream_turn():
+    """A headless turn with --include-partial-messages: init, deltas, per-block assistant lines, tool, result."""
+    sid = uid('session', 'stream')
+    mid = 'msg_stream01'
+    tu = tool_use('Bash', {'command': 'echo hi', 'description': 'Print hi'}, 'stream-bash')
+    lines = [
+        {'type': 'system', 'subtype': 'init', 'session_id': sid, 'uuid': uid(sid, 'init'), 'cwd': REPO_A, 'model': 'claude-haiku-5-5',
+         'permissionMode': 'default', 'apiKeySource': 'none', 'claude_code_version': VERSION,
+         'slash_commands': ['compact', 'context', 'model', 'clear', 'usage', 'review-feedback', 'zebra-skill'],
+         'skills': ['zebra-skill'], 'terminal_slash_commands': ['doctor', 'color', 'focus', 'reload-plugins'],
+         'tools': ['Bash', 'Read', 'Edit', 'Write'], 'mcp_servers': [], 'plugins': [], 'agents': ['general-purpose']},
+        {'type': 'system', 'subtype': 'status', 'status': 'requesting', 'session_id': sid, 'uuid': uid(sid, 'status')},
+        {'type': 'stream_event', 'event': {'type': 'message_start', 'message': {'id': mid, 'role': 'assistant', 'content': [], 'usage': {}}},
+         'session_id': sid, 'parent_tool_use_id': None, 'uuid': uid(sid, 'se1'), 'api_message_id': mid},
+        {'type': 'stream_event', 'event': {'type': 'content_block_start', 'index': 0, 'content_block': {'type': 'text', 'text': ''}},
+         'session_id': sid, 'parent_tool_use_id': None, 'uuid': uid(sid, 'se2'), 'api_message_id': mid},
+        {'type': 'stream_event', 'event': {'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'text_delta', 'text': 'Running '}},
+         'session_id': sid, 'parent_tool_use_id': None, 'uuid': uid(sid, 'se3'), 'api_message_id': mid},
+        {'type': 'stream_event', 'event': {'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'text_delta', 'text': 'it now.'}},
+         'session_id': sid, 'parent_tool_use_id': None, 'uuid': uid(sid, 'se4'), 'api_message_id': mid},
+        {'type': 'assistant', 'message': {'id': mid, 'model': 'claude-haiku-5-5', 'role': 'assistant', 'content': [{'type': 'text', 'text': 'Running it now.'}]},
+         'session_id': sid, 'parent_tool_use_id': None, 'uuid': uid(sid, 'a1')},
+        {'type': 'stream_event', 'event': {'type': 'content_block_stop', 'index': 0}, 'session_id': sid, 'uuid': uid(sid, 'se5'), 'api_message_id': mid},
+        {'type': 'assistant', 'message': {'id': mid, 'model': 'claude-haiku-5-5', 'role': 'assistant', 'content': [tu]},
+         'session_id': sid, 'parent_tool_use_id': None, 'uuid': uid(sid, 'a2')},
+        {'type': 'stream_event', 'event': {'type': 'message_stop'}, 'session_id': sid, 'uuid': uid(sid, 'se6'), 'api_message_id': mid},
+        {'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': tu['id'], 'content': 'hi'}]},
+         'session_id': sid, 'parent_tool_use_id': None, 'uuid': uid(sid, 'u1')},
+        {'type': 'rate_limit_event', 'rate_limit_info': {'status': 'allowed', 'rateLimitType': 'five_hour', 'overageStatus': 'allowed', 'isUsingOverage': False,
+                                                         'unifiedWindows': {'five_hour': {'utilization': 0.07, 'status': 'allowed'},
+                                                                            'seven_day': {'utilization': 0.06, 'status': 'allowed'}}},
+         'session_id': sid, 'uuid': uid(sid, 'rl')},
+        {'type': 'result', 'subtype': 'success', 'is_error': False, 'result': 'Running it now.', 'session_id': sid, 'uuid': uid(sid, 'res'),
+         'stop_reason': 'end_turn', 'num_turns': 2, 'total_cost_usd': 0.0052,
+         'usage': {'input_tokens': 4, 'output_tokens': 60, 'cache_read_input_tokens': 30000, 'cache_creation_input_tokens': 0},
+         'model_usage_since_last_result': {'claude-haiku-5-5': {'contextWindow': 1000000, 'maxOutputTokens': 128000}}},
+    ]
+    return lines
+
+
+def stream_control():
+    """Control channel: approval, AskUserQuestion, ExitPlanMode, interrupt; app replies interleaved (direction field)."""
+    sid = uid('session', 'control')
+    def cr(rid, req): return {'direction': 'in', 'line': {'type': 'control_request', 'request_id': rid, 'request': req}}
+    def resp(rid, body): return {'direction': 'out', 'line': {'type': 'control_response', 'response': {'subtype': 'success', 'request_id': rid, 'response': body}}}
+    write_in = {'file_path': REPO_A + '/hello.txt', 'content': 'hi\n'}
+    questions = [{'question': 'Which color do you prefer?', 'header': 'Color', 'multiSelect': False,
+                  'options': [{'label': 'Red', 'description': 'Warm'}, {'label': 'Blue', 'description': 'Cool'}]}]
+    return [
+        cr('r1', {'subtype': 'can_use_tool', 'tool_name': 'Write', 'display_name': 'Write', 'input': write_in, 'description': 'hello.txt',
+                  'permission_suggestions': [{'type': 'setMode', 'mode': 'acceptEdits', 'destination': 'session'}], 'tool_use_id': 'toolu_w1'}),
+        resp('r1', {'behavior': 'allow', 'updatedInput': write_in}),
+        cr('r2', {'subtype': 'can_use_tool', 'tool_name': 'Bash', 'display_name': 'Bash', 'input': {'command': 'rm -rf build', 'description': 'Clean build'},
+                  'description': 'Clean build', 'permission_suggestions': [], 'tool_use_id': 'toolu_b1'}),
+        resp('r2', {'behavior': 'deny', 'message': 'Denied by user'}),
+        cr('r3', {'subtype': 'can_use_tool', 'tool_name': 'AskUserQuestion', 'display_name': 'AskUserQuestion', 'input': {'questions': questions},
+                  'tool_use_id': 'toolu_q1', 'requires_user_interaction': True}),
+        resp('r3', {'behavior': 'allow', 'updatedInput': {'questions': questions, 'answers': {'Which color do you prefer?': 'Blue'}}}),
+        cr('r4', {'subtype': 'can_use_tool', 'tool_name': 'ExitPlanMode', 'display_name': 'ExitPlanMode',
+                  'input': {'plan': '# Plan\n1. Write hello.txt', 'planFilePath': '/Users/test/.claude/plans/plan-x.md'},
+                  'tool_use_id': 'toolu_p1', 'requires_user_interaction': True}),
+        resp('r4', {'behavior': 'allow', 'updatedInput': {'plan': '# Plan\n1. Write hello.txt'}}),
+        {'direction': 'out', 'line': {'type': 'control_request', 'request_id': 'int-1', 'request': {'subtype': 'interrupt'}}},
+        {'direction': 'in', 'line': {'type': 'control_response', 'response': {'subtype': 'success', 'request_id': 'int-1', 'response': {'still_queued': []}}}},
+        {'direction': 'in', 'line': {'type': 'result', 'subtype': 'success', 'is_error': False, 'stop_reason': None, 'session_id': sid, 'uuid': uid(sid, 'res')}},
+    ]
+
+
+# ---------------------------------------------------------------- discovery tree
+
+def discovery():
+    w = lambda rel, text: (os.makedirs(os.path.dirname(os.path.join(HOME, rel)), exist_ok=True), open(os.path.join(HOME, rel), 'w').write(text))
+    w('commands/review-feedback.md', 'Find the open PR for the current branch using `gh pr view`.\n\nNo front matter: the first line is the description.\n')
+    w('commands/git/ship.md', '---\ndescription: Commit and push\nargument-hint: <message>\n---\nCommit with message $ARGUMENTS and push.\n')
+    w('skills/zebra-skill/SKILL.md', '---\nname: zebra-skill\ndescription: Probe skill for tests.\nargument-hint: [topic]\n---\nReply ZEBRA.\n')
+    w('skills/hidden-skill/SKILL.md', '---\nname: hidden-skill\ndescription: Only the model may use this.\nuser-invocable: false\n---\nBody.\n')
+    plugin = 'plugins/cache/example-market/linter/1.2.0'
+    w(plugin + '/.claude-plugin/plugin.json', json.dumps({'name': 'linter', 'version': '1.2.0', 'description': 'Lint helpers'}, indent=2) + '\n')
+    w(plugin + '/commands/lint.md', '---\ndescription: Run the linter\n---\nRun the linter on $ARGUMENTS.\n')
+    w(plugin + '/skills/fix-lint/SKILL.md', '---\nname: fix-lint\ndescription: Fix lint errors.\n---\nFix them.\n')
+    # An old cached version that is NOT installed: discovery must ignore it.
+    w('plugins/cache/example-market/linter/1.1.0/commands/old-lint.md', '---\ndescription: Stale version\n---\nOld.\n')
+    w('plugins/installed_plugins.json', json.dumps({'version': 2, 'plugins': {'linter@example-market': [
+        {'scope': 'user', 'installPath': '<HOME>/' + plugin, 'version': '1.2.0', 'installedAt': '2026-11-01T00:00:00.000Z'}]}}, indent=2) + '\n')
+    w('history.jsonl', ''.join(json.dumps({'display': p, 'pastedContents': {}, 'timestamp': 1795000000000 + i * 60000, 'project': REPO_A,
+                                            'sessionId': uid('session', 'basic')}) + '\n' for i, p in enumerate(['Fix the failing auth test in src/auth.ts', '/review-feedback'])))
+    # Live-session registry: one live-looking entry, one stale (pid that won't exist).
+    w('sessions/4242.json', json.dumps({'pid': 4242, 'sessionId': uid('session', 'mixed'), 'cwd': REPO_B, 'startedAt': 1795000000000,
+                                        'procStart': 'Fri Nov 20 09:00:00 2026', 'version': VERSION, 'kind': 'interactive', 'entrypoint': 'cli',
+                                        'name': 'repo-b-1', 'status': 'busy', 'updatedAt': 1795000100000, 'statusUpdatedAt': 1795000100000}) + '\n')
+    w('sessions/99999.json', json.dumps({'pid': 99999, 'sessionId': uid('session', 'basic'), 'cwd': REPO_A, 'startedAt': 1794000000000,
+                                         'kind': 'interactive', 'entrypoint': 'sdk-cli', 'status': 'idle'}) + '\n')
+    # Project-scope commands and skills live in the repo, not in ~/.claude.
+    repo = os.path.join(OUT, 'repos/repo-a/.claude')
+    os.makedirs(repo + '/commands', exist_ok=True)
+    os.makedirs(repo + '/skills/deploy-check', exist_ok=True)
+    open(repo + '/commands/release.md', 'w').write('---\ndescription: Cut a release\nargument-hint: <version>\n---\nRelease $ARGUMENTS.\n')
+    open(repo + '/skills/deploy-check/SKILL.md', 'w').write('---\nname: deploy-check\ndescription: Check deploy readiness.\n---\nCheck.\n')
+
+
+# ---------------------------------------------------------------- main
+
+def project_file(cwd, sid):
+    return os.path.join(HOME, 'projects', encode(cwd), sid + '.jsonl')
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == '--large':
+        return large(sys.argv[2])
+    shutil.rmtree(OUT, ignore_errors=True)
+    os.makedirs(OUT)
+    manifest = {}
+
+    sid, cwd, t = basic(); t.write(project_file(cwd, sid)); manifest['basic'] = sid
+    sid, cwd, t, _ = compaction(); t.write(project_file(cwd, sid)); manifest['compaction'] = sid
+    sid, cwd, t = relocated(); t.write(project_file(cwd, sid)); manifest['relocated'] = sid
+    sid, cwd, t = errors(); t.write(project_file(cwd, sid)); manifest['errors'] = sid
+    sid, cwd, t = mixed_strategies(); t.write(project_file(cwd, sid)); manifest['mixed'] = sid
+    sid, cwd, t = unknown_and_malformed(); t.write(project_file(cwd, sid)); manifest['unknown'] = sid
+    sid, cwd, t = partial_tail(); t.write(project_file(cwd, sid), trailing_newline=False); manifest['partial'] = sid
+    sid, cwd, t, sub = with_subagent()
+    t.write(project_file(cwd, sid)); manifest['subagent'] = sid
+    folder = os.path.join(HOME, 'projects', encode(cwd), sid)
+    sub.write(os.path.join(folder, 'subagents', 'agent-' + uid('agent', 1)[:8] + '.jsonl'))
+    os.makedirs(os.path.join(folder, 'tool-results'), exist_ok=True)
+    open(os.path.join(folder, 'tool-results', 'r1.txt'), 'w').write('Option one: os_log\nOption two: swift-log\nOption three: print\n')
+    open(os.path.join(folder, 'custom-title.json'), 'w').write(json.dumps({'customTitle': 'Logging research'}) + '\n')
+    os.makedirs(os.path.join(HOME, 'projects', encode(cwd), 'memory'), exist_ok=True)
+    open(os.path.join(HOME, 'projects', encode(cwd), 'memory', '.keep'), 'w').close()
+    # An empty project folder, as --no-session-persistence leaves behind.
+    os.makedirs(os.path.join(HOME, 'projects', encode('/Users/test/empty'), 'memory'), exist_ok=True)
+    open(os.path.join(HOME, 'projects', encode('/Users/test/empty'), 'memory', '.keep'), 'w').close()
+
+    sid, before, after = rewritten()
+    before.write(os.path.join(OUT, 'rewrite', 'before.jsonl')); after.write(os.path.join(OUT, 'rewrite', 'after.jsonl'))
+    manifest['rewritten'] = sid
+
+    os.makedirs(os.path.join(OUT, 'streams'))
+    with open(os.path.join(OUT, 'streams', 'headless-turn.jsonl'), 'w') as f:
+        f.writelines(json.dumps(l, separators=(',', ':')) + '\n' for l in stream_turn())
+    with open(os.path.join(OUT, 'streams', 'control-channel.jsonl'), 'w') as f:
+        f.writelines(json.dumps(l, separators=(',', ':')) + '\n' for l in stream_control())
+
+    discovery()
+    with open(os.path.join(OUT, 'manifest.json'), 'w') as f:
+        json.dump({'cliVersion': VERSION, 'homePlaceholder': '<HOME>', 'sessions': manifest,
+                   'cwds': {'repoA': REPO_A, 'repoASub': REPO_A_SUB, 'repoB': REPO_B, 'other': OTHER}}, f, indent=2)
+        f.write('\n')
+    count = sum(len(files) for _, _, files in os.walk(OUT))
+    print(f'make-fixtures: wrote {count} files to {os.path.relpath(OUT, ROOT)}')
+
+
+def large(path):
+    """~50 MB transcript: many turns with tool calls and heavy api-request lines (perf and memory tests)."""
+    sid = uid('session', 'large')
+    t = Transcript(sid, REPO_A)
+    t.owner()
+    i = 0
+    with open(path, 'w') as f:
+        while f.tell() < 50 * 1024 * 1024:
+            t.lines = []
+            t.prompt(f'Turn {i}: refactor module {i}')
+            tu = tool_use('Read', {'file_path': f'{REPO_A}/src/m{i}.ts'}, f'large-{i}')
+            t.assistant([{'type': 'text', 'text': 'Reading. ' * 20}, tu])
+            t.tool_result(tu['id'], 'line\n' * 400)
+            t.assistant([{'type': 'text', 'text': f'Refactored module {i}. ' * 30}])
+            f.write('\n'.join(t.lines) + '\n')
+            i += 1
+    print(f'make-fixtures: wrote {os.path.getsize(path) / 1e6:.1f} MB, {i} turns, to {path}')
+
+
+if __name__ == '__main__':
+    main()

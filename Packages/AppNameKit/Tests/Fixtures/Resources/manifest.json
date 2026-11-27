@@ -1,0 +1,21 @@
+{
+  "cliVersion": "2.1.332",
+  "homePlaceholder": "<HOME>",
+  "sessions": {
+    "basic": "49ffd81a-0875-55ab-b2d0-4ef7bf742e2b",
+    "compaction": "ea21c201-1800-5720-beab-7c8c72653021",
+    "relocated": "25db6232-816a-5a9a-b6df-f80a46a27690",
+    "errors": "9b759b2b-09cd-5511-bfea-1aff6c739514",
+    "mixed": "bf81b4cd-6670-5ba8-8c3c-89f8943b9707",
+    "unknown": "25527863-020a-534d-8810-023d0ab01c5c",
+    "partial": "03cdaf58-7b3b-5bb3-84ea-88088de0ff97",
+    "subagent": "27e6856d-5fd8-57d3-a542-a0493dc11378",
+    "rewritten": "7b8a381c-9d29-51e2-8a54-ea485d4323e2"
+  },
+  "cwds": {
+    "repoA": "/Users/test/code/repo-a",
+    "repoASub": "/Users/test/code/repo-a/packages/web",
+    "repoB": "/Users/test/code/repo-b",
+    "other": "/Users/test/scratch/notes.v2"
+  }
+}

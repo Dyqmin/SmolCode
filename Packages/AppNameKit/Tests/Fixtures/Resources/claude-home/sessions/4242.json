@@ -1,0 +1,1 @@
+{"pid": 4242, "sessionId": "bf81b4cd-6670-5ba8-8c3c-89f8943b9707", "cwd": "/Users/test/code/repo-b", "startedAt": 1795000000000, "procStart": "Fri Nov 20 09:00:00 2026", "version": "2.1.332", "kind": "interactive", "entrypoint": "cli", "name": "repo-b-1", "status": "busy", "updatedAt": 1795000100000, "statusUpdatedAt": 1795000100000}
