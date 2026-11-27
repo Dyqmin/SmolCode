@@ -65,7 +65,7 @@ let package = Package(
         .testTarget(name: "ReadModelTests", dependencies: ["ReadModel", "TestFixtures"]),
         .testTarget(name: "SessionIndexTests", dependencies: ["SessionIndex", "TestFixtures"]),
         .testTarget(name: "ProcessesTests", dependencies: ["Processes"]),
-        .testTarget(name: "RunnersTests", dependencies: ["Runners", "TestFixtures"]),
+        .testTarget(name: "RunnersTests", dependencies: ["Runners", "Processes", "TestFixtures"]),
         .testTarget(name: "CommandSystemTests", dependencies: ["CommandSystem", "TestFixtures"]),
         .testTarget(name: "LayoutsTests", dependencies: ["Layouts"]),
         .testTarget(name: "AppUITests", dependencies: ["AppUI", "SessionIndex", "TestFixtures"]),

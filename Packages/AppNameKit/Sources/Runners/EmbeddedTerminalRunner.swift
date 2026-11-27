@@ -10,6 +10,9 @@ import SwiftTerm
 public final class EmbeddedTerminalRunner: SessionRunner {
     public let capabilities: StrategyCapabilities = .embeddedTerminal
     public let state: AsyncStream<RunnerState>
+    public private(set) var currentState: RunnerState = .exited(status: nil)
+    public private(set) var lastActivity: ContinuousClock.Instant = .now
+    public private(set) var sessionID: SessionID?
     private let stateContinuation: AsyncStream<RunnerState>.Continuation
 
     /// Created lazily, owned for the Runner's lifetime, handed to SwiftUI by `NSViewRepresentable`.
@@ -19,8 +22,8 @@ public final class EmbeddedTerminalRunner: SessionRunner {
         (state, stateContinuation) = AsyncStream.makeStream(of: RunnerState.self)
     }
 
-    public func start(sessionID: String?, cwd: URL) async throws { throw RunnerError.notImplemented }
+    public func start(_ launch: SessionLaunch, cwd: URL) async throws { throw RunnerError.notImplemented }
     public func send(_ prompt: String) async throws { throw RunnerError.notImplemented }
-    public func interrupt() {}
-    public func shutdown() { stateContinuation.finish() }
+    public func interrupt() async throws {}
+    public func shutdown() async {}
 }

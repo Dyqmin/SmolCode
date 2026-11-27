@@ -1,20 +1,236 @@
 import AppCore
 import Foundation
+import Processes
+import Synchronization
+
+/// Resumes a continuation once; later calls are ignored.
+private final class ResumeOnce: Sendable {
+    private let continuation: Mutex<CheckedContinuation<Void, Never>?>
+    init(_ continuation: CheckedContinuation<Void, Never>) { self.continuation = Mutex(continuation) }
+    func resume() { continuation.withLock { c in defer { c = nil }; return c }?.resume() }
+}
 
 /// Headless Strategy, the default (ADR 0027): `claude -p` with stream-json behind the native composer.
 /// Stream events become ephemeral in-flight rows, replaced by the JSONL entry with the same `uuid`.
+///
+/// One process serves many turns with stdin left open. Approvals, questions and plans arrive as
+/// `control_request`s and are answered with `respond(to:with:)`; interrupts are the `interrupt` control
+/// message, never SIGINT (ADR 0028).
+///
+/// `RunnerState` is derived from the stream: `running` from `send` (or any turn output) until `result`;
+/// `awaitingApproval` while a `can_use_tool` request is pending; `idle` after `result`; `exited` when the
+/// process ends.
 @MainActor
 public final class HeadlessRunner: SessionRunner {
     public let capabilities: StrategyCapabilities = [.streamingDeltas, .nativeApprovals, .nativeComposer]
-    public let state: AsyncStream<RunnerState>
-    private let stateContinuation: AsyncStream<RunnerState>.Continuation
 
-    public init() {
+    /// State changes, deduplicated. One consumer.
+    public let state: AsyncStream<RunnerState>
+    /// Every decoded stdout line, in order. One consumer (the in-flight rows, step 11).
+    public let events: AsyncStream<HeadlessEvent>
+
+    public private(set) var currentState: RunnerState = .exited(status: nil)
+    public private(set) var lastActivity: ContinuousClock.Instant
+    public private(set) var sessionID: SessionID?
+    /// The latest `system/init` (headless slash commands, model, cwd, CLI version).
+    public private(set) var initInfo: SystemInit?
+    /// `can_use_tool` requests waiting for `respond(to:with:)`, oldest first.
+    public private(set) var pendingRequests: [ToolPermissionRequest] = []
+    /// Why the last process ended unexpectedly (for example the hidden flag being rejected). Set before
+    /// `state` reports `exited`. Cleared by `start`.
+    public private(set) var failure: HeadlessFailure?
+
+    private let stateContinuation: AsyncStream<RunnerState>.Continuation
+    private let eventContinuation: AsyncStream<HeadlessEvent>.Continuation
+    private let launcher: any HeadlessLaunching
+    private let lock: any SessionLocking
+    private let now: @Sendable () -> ContinuousClock.Instant
+    private let makeRequestID: @Sendable () -> String
+    private let stdinCloseGrace: Duration
+
+    private var connection: (any HeadlessConnection)?
+    private var lease: SessionLease?
+    private var launch: SessionLaunch?
+    private var sentPrompt = false
+    private var sawOutput = false
+    private var shuttingDown = false
+    private var readTask: Task<Void, Never>?
+    /// Increments per spawn so a late exit of an old process can't touch the new one.
+    private var generation = 0
+
+    public init(launcher: any HeadlessLaunching, lock: any SessionLocking,
+                now: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
+                makeRequestID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
+                stdinCloseGrace: Duration = .seconds(2)) {
+        self.launcher = launcher
+        self.lock = lock
+        self.now = now
+        self.makeRequestID = makeRequestID
+        self.stdinCloseGrace = stdinCloseGrace
+        lastActivity = now()
         (state, stateContinuation) = AsyncStream.makeStream(of: RunnerState.self)
+        (events, eventContinuation) = AsyncStream.makeStream(of: HeadlessEvent.self)
     }
 
-    public func start(sessionID: String?, cwd: URL) async throws { throw RunnerError.notImplemented }
-    public func send(_ prompt: String) async throws { throw RunnerError.notImplemented }
-    public func interrupt() {}
-    public func shutdown() { stateContinuation.finish() }
+    isolated deinit {
+        readTask?.cancel()
+        stateContinuation.finish()
+        eventContinuation.finish()
+    }
+
+    /// What to pass to `start` to continue this Session after the process ended: `--resume` once a prompt
+    /// was sent (the JSONL exists), otherwise the original launch (a `--session-id` with no JSONL yet).
+    public var nextLaunch: SessionLaunch? {
+        guard let launch else { return nil }
+        if sentPrompt, case .new(let id) = launch { return .resume(id) }
+        return launch
+    }
+
+    public var isProcessRunning: Bool { connection != nil }
+
+    // MARK: - SessionRunner
+
+    public func start(_ launch: SessionLaunch, cwd: URL) async throws {
+        let session = launch.sessionID
+        guard connection == nil else { throw RunnerError.alreadyRunning(sessionID ?? session) }
+        let lease: SessionLease
+        switch try lock.acquire(session) {
+        case .acquired(let l): lease = l
+        case .viewOnly(let reason): throw RunnerError.sessionLocked(session, reason)
+        }
+        let connection: any HeadlessConnection
+        do {
+            connection = try await launcher.launch(HeadlessCommand(launch: launch, cwd: cwd))
+        } catch {
+            lease.release()
+            throw error
+        }
+        generation += 1
+        self.connection = connection
+        self.lease = lease
+        self.launch = launch
+        if case .resume = launch { sentPrompt = true }
+        sessionID = session
+        failure = nil
+        sawOutput = false
+        shuttingDown = false
+        pendingRequests = []
+        touch()
+        setState(.idle)
+        let generation = generation
+        readTask = Task { [weak self] in
+            for await line in connection.stdoutLines {
+                self?.receive(line, generation: generation)
+            }
+            let exit = await connection.waitForExit()
+            self?.processExited(exit, generation: generation)
+        }
+    }
+
+    /// Sends a prompt: `{"type":"user","message":{"role":"user","content":"…"}}`.
+    public func send(_ prompt: String) async throws {
+        try await write(.userMessage(prompt))
+        sentPrompt = true
+        if currentState == .idle { setState(.running) }
+    }
+
+    /// Answers a pending `can_use_tool` request (approval, AskUserQuestion, ExitPlanMode).
+    public func respond(to requestID: String, with decision: PermissionDecision) async throws {
+        guard pendingRequests.contains(where: { $0.requestID == requestID }) else {
+            throw RunnerError.unknownRequest(requestID)
+        }
+        try await write(.permissionResponse(requestID: requestID, decision))
+        pendingRequests.removeAll { $0.requestID == requestID }
+        if pendingRequests.isEmpty, currentState == .awaitingApproval { setState(.running) }
+    }
+
+    /// The `interrupt` control message. The turn ends with a `result`; the process stays alive.
+    public func interrupt() async throws {
+        try await write(.interrupt(requestID: makeRequestID()))
+    }
+
+    /// Closes stdin (the CLI exits once stdin closes), waits `stdinCloseGrace`, then stops the process
+    /// group (SIGTERM → SIGKILL). Releases the Session lock after the exit is confirmed.
+    public func shutdown() async {
+        guard let connection else { return }
+        shuttingDown = true
+        await connection.closeInput()
+        // Give the CLI `stdinCloseGrace` to exit on its own (a task group would wait for the slower child).
+        let grace = stdinCloseGrace
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let once = ResumeOnce(continuation)
+            Task { _ = await connection.waitForExit(); once.resume() }
+            Task { try? await Task.sleep(for: grace); once.resume() }
+        }
+        // Then stop the group: SIGTERM → SIGKILL if still running; after a clean exit this stops anything
+        // left in the group and confirms the Ledger cleanup.
+        await connection.terminate()
+        let exit = await connection.waitForExit()
+        await readTask?.value
+        processExited(exit, generation: generation)
+    }
+
+    // MARK: - Stream
+
+    private func write(_ input: HeadlessInput) async throws {
+        guard let connection else { throw RunnerError.notRunning(failure) }
+        try await connection.write(try input.encodedLine())
+        touch()
+    }
+
+    private func receive(_ line: String, generation: Int) {
+        guard generation == self.generation, !line.isEmpty else { return }
+        sawOutput = true
+        touch()
+        let event = HeadlessEvent(line: line)
+        apply(event)
+        eventContinuation.yield(event)
+    }
+
+    private func apply(_ event: HeadlessEvent) {
+        switch event {
+        case .initialized(let info):
+            initInfo = info
+            markTurnActivity()
+        case .status, .streamEvent, .assistant, .user:
+            markTurnActivity()
+        case .controlRequest(let request):
+            guard case .canUseTool(let permission) = request.body else { return }
+            pendingRequests.append(permission)
+            setState(.awaitingApproval)
+        case .result:
+            pendingRequests = []
+            setState(.idle)
+        case .controlResponse, .rateLimit, .permissionDenied, .unsupported:
+            break
+        }
+    }
+
+    /// Output of a turn while idle means a turn is running (for example a queued prompt).
+    private func markTurnActivity() {
+        if currentState == .idle { setState(.running) }
+    }
+
+    private func processExited(_ exit: HeadlessExit, generation: Int) {
+        guard generation == self.generation, connection != nil else { return }
+        // A process we stopped before it said anything isn't a failure, unless it rejected a flag.
+        failure = HeadlessFailure.classify(exit, sawOutput: sawOutput)
+        if shuttingDown, case .exitedBeforeOutput = failure { failure = nil }
+        connection = nil
+        readTask = nil
+        lease?.release()
+        lease = nil
+        pendingRequests = []
+        touch()
+        let code: Int32? = if case .exited(let c) = exit.status { c } else { nil }
+        setState(.exited(status: code))
+    }
+
+    private func setState(_ new: RunnerState) {
+        guard new != currentState else { return }
+        currentState = new
+        stateContinuation.yield(new)
+    }
+
+    private func touch() { lastActivity = now() }
 }

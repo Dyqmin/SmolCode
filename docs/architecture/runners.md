@@ -13,17 +13,26 @@ Module: `Runners`. ADRs: [0006](../decisions/0006-pluggable-runner-strategies.md
 @MainActor
 public protocol SessionRunner: AnyObject {
     var capabilities: StrategyCapabilities { get }
-    var state: AsyncStream<RunnerState> { get }  // idle, running, awaitingApproval, exited
-    func start(sessionID: String?, cwd: URL) async throws
+    var state: AsyncStream<RunnerState> { get }  // idle, running, awaitingApproval, exited; one consumer (the UI)
+    var currentState: RunnerState { get }         // the same, pulled (RunnerPool reads this)
+    var lastActivity: ContinuousClock.Instant { get }
+    var sessionID: SessionID? { get }
+    func start(_ launch: SessionLaunch, cwd: URL) async throws  // .new(id) → --session-id, .resume(id) → --resume
     func send(_ prompt: String) async throws
-    func interrupt()                              // stop the current turn (headless: control message; terminal: SIGINT)
-    func shutdown()                               // kill the whole process group
+    func interrupt() async throws                 // stop the current turn (headless: control message; terminal: SIGINT)
+    func shutdown() async                         // stop the whole process group, release the Session lock
 }
 ```
 
 `@MainActor` was added for Swift 6 strict concurrency: the UI drives Runners, and the terminal Strategy
 owns an AppKit view. `StrategyCapabilities` and `RunnerState` live in `AppCore` so the UI can depend on them
 without importing `Runners`' internals.
+
+Changes in step 10/14: `start` takes a `SessionLaunch` instead of an optional ID string, so the caller
+(not the Runner) chooses a new Session's ID; `interrupt` and `shutdown` are `async` (writing the control
+message, waiting for the exit); `currentState`, `lastActivity` and `sessionID` were added so `RunnerPool` can
+apply the policy without consuming `state`, which has one consumer. A Runner is reusable: after its process
+ends, `start` may be called again.
 
 **The UI adapts to `capabilities`, never to the concrete type.** No `if runner is EmbeddedTerminalRunner`
 anywhere in UI code.
@@ -73,38 +82,89 @@ We don't parse the TUI, so `RunnerState` comes from other signals:
 
 ## Headless Strategy (M1, default)
 
+Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `HeadlessCommand`,
+`HeadlessLaunching`/`HeadlessConnection` (the process seam), `SupervisedHeadlessLauncher` (spawns through
+`ProcessSupervisor`: process group, Marker, Ledger, scrubbed environment).
+
+- **Command:** `claude -p --input-format stream-json --output-format stream-json --verbose
+  --include-partial-messages --permission-prompt-tool stdio` plus `--session-id <id>` (new) or
+  `--resume <id>`, cwd = the Session's cwd. stdin stays open: one process serves many turns.
+- **stdin:** a prompt is `{"type":"user","message":{"role":"user","content":"…"}}`; replies and interrupts
+  are control messages (below). One JSON object per line.
+- **stdout → `HeadlessEvent`**, decoded leniently (unknown `type`/`subtype` or bad JSON → `.unsupported`):
+  `system/init` (`SystemInit`: `slash_commands`, `terminal_slash_commands`, `session_id`, model, cwd,
+  `claude_code_version`), `system/status`, `system/permission_denied`, `stream_event` (text, thinking and
+  tool-input deltas keyed by `api_message_id`), `assistant`/`user` (with `uuid`, raw `message`),
+  `control_request` (`can_use_tool` → `ToolPermissionRequest`), `control_response`, `rate_limit_event`
+  (kept raw), `result`. `HeadlessRunner.events` publishes every line in order (one consumer: the in-flight
+  rows of step 11); `initInfo` keeps the latest init.
+- **`RunnerState` from the stream:** `idle` once spawned; `running` from `send` (or from any turn output
+  while idle, e.g. a queued prompt) until `result`; `awaitingApproval` while a `can_use_tool` is pending
+  (`pendingRequests`); `idle` after `result` (which also clears pending requests); `exited(status:)` when
+  the process ends.
 - Stream events render as **ephemeral in-flight state**, replaced by the persisted JSONL entry when it lands.
   Match by `uuid` (stream `uuid` == JSONL `uuid`, verified) and by `message.id` for `stream_event` deltas
   (`api_message_id`). Never render twice. The JSONL gets an API message's lines only once the whole message
   is done, so an in-flight row can last for a full message (thinking + text + tool call).
 - **One control channel (ADR 0028).** Approvals, AskUserQuestion and plan approval arrive as
   `control_request {subtype: "can_use_tool"}` (requires `--permission-prompt-tool stdio`). The app answers
-  with a `control_response` (allow with `updatedInput`, or deny with a message). Questions are answered via
-  `updatedInput.answers`. All three render as inline cards in the "needs you" flow. Formats are in
-  [cli-facts](cli-facts.md).
-- The flag is **hidden from `--help`** in 2.1.332 but used by the official Agent SDK. Probe it at startup;
-  fall back to a PreToolUse hook if it's ever rejected.
-- **Interrupt = the `interrupt` control message.** Never SIGINT a headless process: it exits.
-- One process serves several turns while stdin stays open (verified); it exits when stdin closes.
+  with `respond(to: requestID, with: PermissionDecision)`: `.allow(updatedInput:)` (`.allow(request)` keeps
+  the input unchanged), `.deny(message:)`, or `.answer(request, answers:)` for AskUserQuestion (allow with
+  `updatedInput.answers`). All three render as inline cards in the "needs you" flow (step 13). Formats are
+  in [cli-facts](cli-facts.md).
+- **Interrupt = the `interrupt` control message** (`interrupt()`). Never SIGINT a headless process: it
+  exits. The CLI acknowledges with a `control_response`, then ends the turn with a `result`.
+- **Hidden flag check.** `--permission-prompt-tool` is **hidden from `--help`** in 2.1.332 but used by the
+  official Agent SDK. If the process exits before any stdout with `error: unknown option
+  '--permission-prompt-tool'`, the Runner reports `HeadlessFailure.permissionPromptToolRejected` in
+  `failure` (set before `state` turns `exited`), and `send` throws `RunnerError.notRunning(failure)`. There
+  is **no silent fallback**: the PreToolUse-hook fallback of ADR 0028 is not built, and switching to it
+  would be a deliberate decision. Other early exits are `unknownOption` or `exitedBeforeOutput`.
+- **Shutdown:** close stdin (the CLI exits once stdin closes), wait up to 2 s, then `ProcessSupervisor.stop`
+  (SIGTERM → SIGKILL on the group; after a clean exit it only confirms the cleanup), then release the lock.
+- **Restart:** `nextLaunch` is `.resume(id)` once a prompt was sent, otherwise the original launch (a new
+  Session with no prompt has no JSONL yet, so `--resume` would fail).
 - The `system/init` event tells us which slash commands work headless (see [commands](commands.md)).
 - In headless mode, "show terminal" means switching Strategy (stop headless, take the lock, start interactive
   `claude --resume <id>`), with a launching state.
-- Per-Session MCP: `--mcp-config <json>` + `--strict-mcp-config` (both verified).
+- Per-Session MCP: `--mcp-config <json>` + `--strict-mcp-config` (both verified); `HeadlessCommand`
+  takes `extraArguments` for these later.
+- Tests replay the recorded fixture streams through an in-memory connection and a fake `claude` shell
+  script; the real `claude` is never spawned.
 
 ## Session lock
 
-Never let two processes run the same Session.
+Never let two processes run the same Session. Code: `SessionLocking`, `FileSessionLock`,
+`LiveSessionRegistry`. `HeadlessRunner.start` takes the lock before spawning and releases it once the
+process has exited.
 
 1. A lockfile per Session in `~/Library/Application Support/AppName/locks/<session-id>.lock`, held with
-   `flock` while the Runner is alive. Another app instance can't take it, and the kernel releases it on
-   crash.
-2. A live-process check: scan `~/.claude/sessions/*.json` for an entry with the same `sessionId` whose `pid`
-   is alive and whose start time matches. Both interactive and headless processes register there, so this
-   catches `claude` running in a plain terminal or in another tool. (A `sysctl`
-   process scan is the fallback if the registry format changes.)
+   `flock(LOCK_EX | LOCK_NB)` while the Runner's process lives (`SessionLease`). Another app instance can't
+   take it, and the kernel releases it on crash. Session IDs with anything but letters, digits, `-` and `_`
+   are refused.
+2. A live-process check, read-only: scan `~/.claude/sessions/<pid>.json` for an entry with the same
+   `sessionId` whose `pid` is alive and whose start time matches (`procStart`, UTC, whole seconds, against
+   the kernel's start time; `startedAt` if `procStart` is missing). Stale files stay behind after a crash,
+   so the start time check matters. Both interactive and headless processes register there, so this
+   catches `claude` running in a plain terminal or in another tool. The sibling `*.key` files are never
+   opened. (A `sysctl` process scan is the fallback if the registry format changes.)
 
-If the Session is locked elsewhere, the UI shows "running in another terminal" and stays view-only (the
-live tail keeps working).
+`acquire` returns `SessionLockResult`: `.acquired(SessionLease)` or `.viewOnly(ViewOnlyReason)`
+(`.lockedByAnotherInstance` or `.runningElsewhere(LiveSession)`); the Runner turns view-only into
+`RunnerError.sessionLocked`. The UI then shows "running in another terminal" and stays view-only (the live
+tail keeps working).
+
+## Idle timeout and concurrency limit
+
+Code: `RunnerPolicy` (pure; snapshots and the current time are passed in) and `RunnerPool` (`@MainActor`,
+holds the Runners, injected clock). Rules in [process-lifecycle](process-lifecycle.md) and ADR 0011.
+
+- `RunnerPool.sweep()` stops Runners that are `idle` and inactive for `idleTimeout` (default 5 min);
+  `runSweeps(every:)` calls it periodically.
+- `RunnerPool.start` asks `RunnerPolicy.admit`: below `maxRunning` (default 4) it starts; at the limit it
+  first shuts down the least recently used `idle` Runner(s); if every running Session is busy (running a
+  turn or awaiting approval) it throws `RunnerPoolError.atCapacity(busy:)` so the UI can ask the user
+  (`exceedingLimit: true` starts anyway). A busy Session is never stopped by the policy.
 
 ## Billing
 

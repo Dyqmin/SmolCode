@@ -1,0 +1,121 @@
+import AppCore
+import Foundation
+
+/// Idle timeout and concurrency limit (ADR 0011, docs/architecture/process-lifecycle.md). Pure: callers
+/// pass snapshots and the current time, so tests use any instant they like.
+///
+/// A Session that is running a turn or awaiting approval is never chosen.
+public struct RunnerPolicy: Sendable, Equatable {
+    /// Stop a Runner idle for this long. Resuming is cheap (`--resume`).
+    public var idleTimeout: Duration
+    /// At most this many Sessions with a live process.
+    public var maxRunning: Int
+
+    public init(idleTimeout: Duration = .seconds(5 * 60), maxRunning: Int = 4) {
+        self.idleTimeout = idleTimeout
+        self.maxRunning = max(1, maxRunning)
+    }
+
+    /// What the policy needs to know about one Runner.
+    public struct Snapshot: Sendable, Equatable {
+        public var session: SessionID
+        public var state: RunnerState
+        public var lastActivity: ContinuousClock.Instant
+
+        public init(session: SessionID, state: RunnerState, lastActivity: ContinuousClock.Instant) {
+            self.session = session
+            self.state = state
+            self.lastActivity = lastActivity
+        }
+
+        var hasProcess: Bool { if case .exited = state { false } else { true } }
+    }
+
+    public enum Admission: Sendable, Equatable {
+        case admit
+        /// Stop these idle Sessions (least recently used first), then start.
+        case evict([SessionID])
+        /// Every running Session is busy: ask the user. Nothing busy is stopped silently.
+        case atCapacity(busy: [SessionID])
+    }
+
+    /// Idle Runners whose last activity is at least `idleTimeout` ago.
+    public func idleTimedOut(_ runners: [Snapshot], now: ContinuousClock.Instant) -> [SessionID] {
+        runners.filter { $0.state == .idle && now - $0.lastActivity >= idleTimeout }.map(\.session)
+    }
+
+    /// Whether `session` may start, given the other Runners.
+    public func admit(_ session: SessionID, among runners: [Snapshot]) -> Admission {
+        let others = runners.filter { $0.session != session && $0.hasProcess }
+        let excess = others.count - (maxRunning - 1)
+        guard excess > 0 else { return .admit }
+        let idle = others.filter { $0.state == .idle }.sorted { $0.lastActivity < $1.lastActivity }
+        guard idle.count >= excess else { return .atCapacity(busy: others.filter { $0.state != .idle }.map(\.session)) }
+        return .evict(idle.prefix(excess).map(\.session))
+    }
+}
+
+public enum RunnerPoolError: Error, Sendable, Equatable {
+    /// All `maxRunning` Sessions are busy. The UI asks the user (stop one, or start anyway).
+    case atCapacity(busy: [SessionID])
+}
+
+/// Holds the app's Runners and applies `RunnerPolicy`: evicts the LRU idle Runner when starting one more,
+/// and stops idle Runners on `sweep()`. The clock is injected.
+@MainActor
+public final class RunnerPool {
+    public var policy: RunnerPolicy
+    public private(set) var runners: [SessionID: any SessionRunner] = [:]
+    private let now: @Sendable () -> ContinuousClock.Instant
+
+    public init(policy: RunnerPolicy = RunnerPolicy(),
+                now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }) {
+        self.policy = policy
+        self.now = now
+    }
+
+    public func runner(for session: SessionID) -> (any SessionRunner)? { runners[session] }
+
+    /// Starts `runner` for `launch`, first stopping LRU idle Runners if the limit is reached. Throws
+    /// `RunnerPoolError.atCapacity` if every running Session is busy, unless `exceedingLimit`.
+    public func start(_ runner: any SessionRunner, _ launch: SessionLaunch, cwd: URL,
+                      exceedingLimit: Bool = false) async throws {
+        let session = launch.sessionID
+        switch policy.admit(session, among: snapshots()) {
+        case .admit: break
+        case .evict(let victims):
+            for victim in victims { await runners[victim]?.shutdown() }
+        case .atCapacity(let busy):
+            if !exceedingLimit { throw RunnerPoolError.atCapacity(busy: busy) }
+        }
+        runners[session] = runner
+        try await runner.start(launch, cwd: cwd)
+    }
+
+    /// Stops Runners idle for `policy.idleTimeout`. Returns the stopped Sessions.
+    @discardableResult
+    public func sweep() async -> [SessionID] {
+        let expired = policy.idleTimedOut(snapshots(), now: now())
+        for session in expired { await runners[session]?.shutdown() }
+        return expired
+    }
+
+    /// Calls `sweep()` every `interval` until the task is cancelled.
+    public func runSweeps(every interval: Duration = .seconds(30)) async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: interval)
+            await sweep()
+        }
+    }
+
+    public func remove(_ session: SessionID) { runners[session] = nil }
+
+    public func shutdownAll() async {
+        for runner in runners.values { await runner.shutdown() }
+    }
+
+    private func snapshots() -> [RunnerPolicy.Snapshot] {
+        runners.map { RunnerPolicy.Snapshot(session: $0.key, state: $0.value.currentState,
+                                            lastActivity: $0.value.lastActivity) }
+    }
+}

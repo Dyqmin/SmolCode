@@ -1,0 +1,164 @@
+import AppCore
+import Darwin
+import Foundation
+import Processes
+import TestFixtures
+import Testing
+@testable import Runners
+
+// MARK: - Session lock
+
+@Test func secondAcquirerIsViewOnlyUntilReleased() throws {
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let id = SessionID(UUID().uuidString.lowercased())
+    let a = try makeLock(dir), b = try makeLock(dir)
+    guard case .acquired(let lease) = try a.acquire(id) else { Issue.record("first acquire failed"); return }
+    guard case .viewOnly(.lockedByAnotherInstance) = try b.acquire(id) else { Issue.record("second got it"); return }
+    // A different Session is independent.
+    guard case .acquired(let other) = try b.acquire(SessionID(UUID().uuidString)) else { Issue.record(); return }
+    other.release()
+    lease.release()
+    guard case .acquired(let again) = try b.acquire(id) else { Issue.record("not released"); return }
+    again.release()
+}
+
+@Test func lockRejectsPathLikeSessionIDs() throws {
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    #expect(throws: SessionLockError.self) { try makeLock(dir).acquire(SessionID("../x")) }
+}
+
+@Test func staleRegistryEntriesDontBlock() throws {
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    // Fixture registry: pid 4242 with a 2026-11-20 start time, pid 99999 without one. Neither is a live
+    // process with that start time here.
+    let registry = LiveSessionRegistry(directory: Fixtures.claudeHome.appending(path: "sessions"))
+    #expect(Set(registry.entries().map(\.pid)) == [4242, 99999])
+    let lock = FileSessionLock(locksDirectory: dir.appending(path: "locks"), registry: registry)
+    for entry in registry.entries() {
+        if entry.pid == 99999 { #expect(ProcessTable.info(pid: 99999) == nil) } // the fixture assumes this
+        guard case .acquired(let lease) = try lock.acquire(entry.sessionID) else {
+            Issue.record("stale entry \(entry.pid) blocked"); continue
+        }
+        lease.release()
+    }
+}
+
+@Test func liveRegistryEntryMakesTheSessionViewOnly() throws {
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let sessions = dir.appending(path: "sessions")
+    try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+    let me = getpid()
+    let start = try #require(ProcessTable.info(pid: me)).startTime
+    let live = SessionID(UUID().uuidString.lowercased())
+    let reused = SessionID(UUID().uuidString.lowercased())
+    func write(_ name: String, _ session: SessionID, procStart: Date) throws {
+        let entry: JSONValue = ["pid": .number(Double(me)), "sessionId": .string(session.rawValue),
+                                "procStart": .string(LiveSessionRegistry.formatProcStart(procStart)),
+                                "kind": "interactive", "entrypoint": "cli", "status": "busy", "name": "t"]
+        try Data(try encode(entry).utf8).write(to: sessions.appending(path: name))
+    }
+    try write("\(me).json", live, procStart: start)
+    // Same pid, other start time: a reused pid, so the file is stale.
+    try write("1.json", reused, procStart: start.addingTimeInterval(-3600))
+    // Key files hold secrets and must never be read; an unreadable one proves it isn't opened.
+    let key = sessions.appending(path: "\(me).abc.key")
+    try Data("secret".utf8).write(to: key)
+    chmod(key.path, 0)
+
+    let lock = FileSessionLock(locksDirectory: dir.appending(path: "locks"),
+                               registry: LiveSessionRegistry(directory: sessions))
+    guard case .viewOnly(.runningElsewhere(let owner)) = try lock.acquire(live) else {
+        Issue.record("live entry not detected"); return
+    }
+    #expect(owner.pid == me && owner.entrypoint == "cli" && owner.status == "busy")
+    guard case .acquired(let lease) = try lock.acquire(reused) else { Issue.record("reused pid blocked"); return }
+    lease.release()
+    // View-only must not leave the flock held.
+    let noRegistry = FileSessionLock(locksDirectory: dir.appending(path: "locks"),
+                                     registry: LiveSessionRegistry(directory: dir.appending(path: "none")))
+    guard case .acquired(let l2) = try noRegistry.acquire(live) else { Issue.record("flock leaked"); return }
+    l2.release()
+}
+
+@Test func procStartIsUTC() throws {
+    let date = try #require(LiveSessionRegistry.parseProcStart("Thu Nov 26 23:28:10 2026"))
+    #expect(date == Date(timeIntervalSince1970: 1_795_735_690))
+    #expect(LiveSessionRegistry.parseProcStart("Fri Nov  6 09:00:00 2026") != nil)
+    #expect(LiveSessionRegistry.parseProcStart("garbage") == nil)
+}
+
+// MARK: - Policy
+
+@Test func idleTimeoutStopsOnlyIdleRunners() {
+    let t0 = ContinuousClock.now
+    let policy = RunnerPolicy()
+    let runners = [
+        RunnerPolicy.Snapshot(session: SessionID("idle-old"), state: .idle, lastActivity: t0),
+        RunnerPolicy.Snapshot(session: SessionID("idle-new"), state: .idle, lastActivity: t0 + .seconds(200)),
+        RunnerPolicy.Snapshot(session: SessionID("running"), state: .running, lastActivity: t0),
+        RunnerPolicy.Snapshot(session: SessionID("approval"), state: .awaitingApproval, lastActivity: t0),
+        RunnerPolicy.Snapshot(session: SessionID("exited"), state: .exited(status: 0), lastActivity: t0),
+    ]
+    #expect(policy.idleTimedOut(runners, now: t0 + .seconds(299)).isEmpty)
+    #expect(policy.idleTimedOut(runners, now: t0 + .seconds(300)) == [SessionID("idle-old")])
+    #expect(policy.idleTimedOut(runners, now: t0 + .seconds(500)) == [SessionID("idle-old"), SessionID("idle-new")])
+}
+
+@Test func concurrencyLimitEvictsTheLeastRecentlyUsedIdleRunner() {
+    let t0 = ContinuousClock.now
+    let policy = RunnerPolicy(maxRunning: 4)
+    func snap(_ s: String, _ state: RunnerState, _ t: Int) -> RunnerPolicy.Snapshot {
+        RunnerPolicy.Snapshot(session: SessionID(s), state: state, lastActivity: t0 + .seconds(t))
+    }
+    let three = [snap("a", .idle, 5), snap("b", .running, 1), snap("c", .idle, 2)]
+    #expect(policy.admit(SessionID("new"), among: three) == .admit)
+    let four = three + [snap("d", .awaitingApproval, 0), snap("gone", .exited(status: 0), 0)]
+    #expect(policy.admit(SessionID("new"), among: four) == .evict([SessionID("c")]))
+    // Restarting a Session already counted doesn't evict anything.
+    #expect(policy.admit(SessionID("a"), among: four) == .admit)
+    let busy = [snap("a", .running, 0), snap("b", .running, 1), snap("c", .awaitingApproval, 2), snap("d", .running, 3)]
+    #expect(policy.admit(SessionID("new"), among: busy)
+            == .atCapacity(busy: ["a", "b", "c", "d"].map(SessionID.init)))
+    // A lowered limit: stops idle ones oldest first, but never busy ones; if that can't make room, ask.
+    #expect(RunnerPolicy(maxRunning: 3).admit(SessionID("new"), among: four) == .evict([SessionID("c"), SessionID("a")]))
+    #expect(RunnerPolicy(maxRunning: 2).admit(SessionID("new"), among: four)
+            == .atCapacity(busy: [SessionID("b"), SessionID("d")]))
+}
+
+@MainActor
+@Test func poolAppliesThePolicyWithAnInjectedClock() async throws {
+    let clock = TestClock()
+    let pool = RunnerPool(policy: RunnerPolicy(idleTimeout: .seconds(300), maxRunning: 2), now: { clock.now })
+    let cwd = URL(fileURLWithPath: "/tmp")
+    let a = FakeRunner(clock: clock), b = FakeRunner(clock: clock), c = FakeRunner(clock: clock)
+    try await pool.start(a, .resume(SessionID("a")), cwd: cwd)
+    clock.advance(.seconds(10))
+    try await pool.start(b, .resume(SessionID("b")), cwd: cwd)
+    clock.advance(.seconds(10))
+
+    // At the limit: the LRU idle runner (a) is stopped.
+    try await pool.start(c, .resume(SessionID("c")), cwd: cwd)
+    #expect(a.shutdownCount == 1 && b.shutdownCount == 0)
+
+    // Both busy: starting another asks the user instead of stopping one.
+    try await b.send("x"); try await c.send("y")
+    let d = FakeRunner(clock: clock)
+    await #expect(throws: RunnerPoolError.atCapacity(busy: [SessionID("b"), SessionID("c")].sorted { $0.rawValue < $1.rawValue })) {
+        do { try await pool.start(d, .resume(SessionID("d")), cwd: cwd) } catch let RunnerPoolError.atCapacity(busy) {
+            throw RunnerPoolError.atCapacity(busy: busy.sorted { $0.rawValue < $1.rawValue })
+        }
+    }
+    #expect(d.currentState == .exited(status: nil))
+
+    // Idle timeout: only idle runners past 5 minutes are stopped.
+    c.currentState = .idle
+    clock.advance(.seconds(299))
+    #expect(await pool.sweep().isEmpty)
+    clock.advance(.seconds(1))
+    #expect(await pool.sweep() == [SessionID("c")])
+    #expect(b.shutdownCount == 0 && c.shutdownCount == 1)
+}

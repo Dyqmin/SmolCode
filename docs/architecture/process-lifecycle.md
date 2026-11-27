@@ -87,11 +87,16 @@ run one audit (`reapOnLaunch()` then `audit()`).
 
 ## Idle timeout
 
+Code: `RunnerPolicy.idleTimedOut` applied by `RunnerPool.sweep()` (module Runners, see
+[runners](runners.md)).
+
 A Session whose Runner has been idle (no turn in progress, no terminal input) for a few minutes (default 5,
 configurable) is shut down. Resuming is cheap (`--resume`) and doesn't affect the server-side prompt cache.
 The Cache ring shows warmth independently of process state.
 
 ## Concurrency limit
+
+Code: `RunnerPolicy.admit` applied by `RunnerPool.start` (`RunnerPoolError.atCapacity` when all are busy).
 
 At most N running Sessions (default 4, configurable). Starting one more stops the **least recently used
 idle** Session. If all N are busy, the user is asked; nothing busy is ever killed silently.

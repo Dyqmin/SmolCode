@@ -42,6 +42,11 @@ Status legend: ✅ holds · ⚠️ holds with a caveat · ❌ does not hold · �
 invalid `--max-budget-usd 0` is reported before `unknown option`). To probe whether a flag exists, do a real
 run.
 
+**Unknown flag** ✅ (2.1.332, 2026-11-27, `claude -p … --permission-prompt-toolx stdio --no-session-persistence`
+with a scrubbed environment): the CLI prints `error: unknown option '--permission-prompt-toolx'` to
+**stderr**, nothing to stdout, and exits with status **1** at once, before any model call. No project folder
+was created. The headless Runner relies on this to detect a removed `--permission-prompt-tool`.
+
 ## Headless control channel (stream-json) ✅
 
 Verified 2026-11-27 against 2.1.332 with Haiku runs (`--no-session-persistence`). Used by ADR 0028.
@@ -247,6 +252,12 @@ There is one file per running interactive `claude` process. Fields: `pid`, `sess
 - **Headless processes register too:** `kind: "interactive"` (sic), `entrypoint: "sdk-cli"`,
   `status: "busy"` while a turn runs. The interactive TUI registers with `entrypoint: "cli"`. The entry is
   removed on exit.
+- **`procStart` is the process start time in UTC**, `ps lstart` style with whole seconds
+  (`"Thu Nov 26 23:28:10 2026"`); it matched `ps -o lstart` (local time, CET) shifted by the UTC offset for
+  both live entries checked (2026-11-27, 2.1.328 and 2.1.332). `startedAt` (ms) is when the CLI registered,
+  ~3 s after the process started. The session lock compares `procStart` with the kernel start time
+  (± 1 s). Entries also carry fields not listed above (`peerProtocol`, `peerFeatures`, `pidDomain`,
+  `nameSource`, …); readers must ignore unknown fields.
 - Observed `status` values: `idle`, `busy`. Strings like `waiting`, `needs_input` and `blocked` occur in the
   binary, but nobody has seen them in this file (❔).
 - Uses: a second check for the session lock (another process owns this session ID), and the **working**

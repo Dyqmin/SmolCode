@@ -3,23 +3,55 @@ import Foundation
 
 /// One Strategy for running a Session. The UI adapts to `capabilities`, never to the concrete type.
 /// MainActor-isolated because the UI drives it and the terminal Strategy owns an AppKit view.
+///
+/// A Runner is reusable: after its process exits (idle timeout, shutdown, crash) `start` may be called
+/// again, normally with `nextLaunch`. See docs/architecture/runners.md.
 @MainActor
 public protocol SessionRunner: AnyObject {
     var capabilities: StrategyCapabilities { get }
-    var state: AsyncStream<RunnerState> { get }  // idle, running, awaitingApproval, exited
-    func start(sessionID: String?, cwd: URL) async throws
+    /// Every state change (idle, running, awaitingApproval, exited). One consumer (the UI); the pool reads
+    /// `currentState` instead.
+    var state: AsyncStream<RunnerState> { get }
+    var currentState: RunnerState { get }
+    /// Last start, send, reply or CLI output. Drives the idle timeout and the LRU choice (`RunnerPolicy`).
+    var lastActivity: ContinuousClock.Instant { get }
+    /// The Session this Runner runs, once started.
+    var sessionID: SessionID? { get }
+
+    /// Takes the Session lock, then spawns. Throws `RunnerError.sessionLocked` if the Session is view-only.
+    func start(_ launch: SessionLaunch, cwd: URL) async throws
     func send(_ prompt: String) async throws
-    func interrupt()                              // stop the current turn (headless: control message; terminal: SIGINT)
-    func shutdown()                               // kill the whole process group
+    /// Stops the current turn (headless: the `interrupt` control message; terminal: SIGINT). The process
+    /// stays alive.
+    func interrupt() async throws
+    /// Stops the process (its whole group) and releases the Session lock.
+    func shutdown() async
 }
 
-public enum RunnerError: Error, Sendable {
+/// How a Runner starts its Session.
+public enum SessionLaunch: Sendable, Hashable {
+    /// A new Session with an ID chosen by the app (`--session-id`), so the JSONL path, Ledger entry and
+    /// Marker are known before the process starts.
+    case new(SessionID)
+    /// An existing Session (`--resume <id>`).
+    case resume(SessionID)
+
+    /// A new Session with a fresh lowercase UUID (the form the CLI uses).
+    public static func newSession() -> SessionLaunch { .new(SessionID(UUID().uuidString.lowercased())) }
+
+    public var sessionID: SessionID {
+        switch self { case .new(let id), .resume(let id): id }
+    }
+}
+
+public enum RunnerError: Error, Sendable, Equatable {
     case notImplemented
-    case sessionLocked(SessionID)
-}
-
-/// Never let two processes run the same Session (docs/architecture/runners.md).
-public protocol SessionLocking: Sendable {
-    func acquire(_ session: SessionID) async throws
-    func release(_ session: SessionID) async
+    /// Another process owns the Session: it opens view-only.
+    case sessionLocked(SessionID, ViewOnlyReason)
+    /// `start` while a process is already running.
+    case alreadyRunning(SessionID)
+    /// `send`, `respond` or `interrupt` without a running process. Carries the reason it ended, if known.
+    case notRunning(HeadlessFailure?)
+    /// `respond(to:)` for a request that isn't pending (already answered, or the turn ended).
+    case unknownRequest(String)
 }
