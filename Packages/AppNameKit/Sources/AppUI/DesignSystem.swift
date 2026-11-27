@@ -66,8 +66,7 @@ struct WindowSurface: ViewModifier {
                 .preferredColorScheme(.dark)
                 .containerBackground(for: .window) {
                     ZStack {
-                        Rectangle().fill(.ultraThinMaterial)
-                        Rectangle().fill(.black.opacity(0.9))
+                        Color.black
                         Rectangle().fill(LinearGradient(colors: [.white.opacity(0.06), .clear],
                                                         startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35)))
                     }
