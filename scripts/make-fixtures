@@ -7,6 +7,9 @@ No real user data. Output is deterministic (fixed UUIDs and timestamps), so re-r
 Usage:
   scripts/make-fixtures                 # (re)write Packages/AppNameKit/Tests/Fixtures/Resources
   scripts/make-fixtures --large PATH    # write a ~50 MB transcript to PATH (not committed; for perf tests)
+  scripts/make-fixtures --projects DIR [N]
+                                        # write N (default 150) small Sessions over 6 repos into DIR, a fake
+                                        # ~/.claude/projects (not committed; for memory tests)
 """
 import json
 import os
@@ -413,6 +416,8 @@ def project_file(cwd, sid):
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == '--large':
         return large(sys.argv[2])
+    if len(sys.argv) in (3, 4) and sys.argv[1] == '--projects':
+        return many_projects(sys.argv[2], int(sys.argv[3]) if len(sys.argv) == 4 else 150)
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(OUT)
     manifest = {}
@@ -473,6 +478,32 @@ def large(path):
             f.write('\n'.join(t.lines) + '\n')
             i += 1
     print(f'make-fixtures: wrote {os.path.getsize(path) / 1e6:.1f} MB, {i} turns, to {path}')
+
+
+MANY_REPOS = [f'/Users/test/code/many-{n}' for n in range(6)]
+
+
+def many_projects(root, count):
+    """`count` small Sessions spread over MANY_REPOS (memory tests: launch and Workspace switching)."""
+    total = 0
+    for i in range(count):
+        sid = uid('session', 'many', i)
+        cwd = MANY_REPOS[i % len(MANY_REPOS)]
+        t = Transcript(sid, cwd)
+        t.t = T0 + timedelta(minutes=17 * i)
+        t.owner()
+        for turn in range(3 + i % 6):
+            t.prompt(f'Session {i}, turn {turn}: update module {turn} of {cwd.rsplit("/", 1)[1]}')
+            tu = tool_use('Bash', {'command': f'npm test -- m{turn}', 'description': 'Run the tests'}, f'many-{i}-{turn}')
+            t.assistant([{'type': 'text', 'text': 'Running the tests first. ' * 4}, tu], cache_read=1000 * turn)
+            t.tool_result(tu['id'], f'Tests: {turn + 10} passed\n' * 20)
+            t.assistant([{'type': 'text', 'text': f'Updated module {turn}. ' * 12}], cache_read=1000 * turn + 500)
+            t.system('turn_duration', durationMs=12000, messageCount=4)
+        t.meta('ai-title', aiTitle=f'Synthetic Session {i}')
+        path = os.path.join(root, encode(cwd), sid + '.jsonl')
+        t.write(path)
+        total += os.path.getsize(path)
+    print(f'make-fixtures: wrote {count} Sessions, {total / 1e6:.1f} MB, to {root}')
 
 
 if __name__ == '__main__':

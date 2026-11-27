@@ -72,7 +72,9 @@ let package = Package(
         .testTarget(name: "LayoutsTests", dependencies: ["Layouts"]),
         .testTarget(name: "AppUITests", dependencies: ["AppUI", "SessionIndex", "TestFixtures"]),
         // XCTMemoryMetric tests (memory budget, ADR 0012). XCTest, not Swift Testing.
-        .testTarget(name: "MemoryTests", dependencies: ["AppUI", "Diagnostics"]),
+        .testTarget(name: "MemoryTests", dependencies: [
+            "AppUI", "AppCore", "Diagnostics", "Processes", "ReadModel", "SessionIndex",
+        ]),
     ],
     swiftLanguageModes: [.v6]
 )

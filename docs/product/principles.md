@@ -61,6 +61,14 @@ These rules are binding. A change to them needs an ADR.
   Re-measure the baseline when the minimum macOS or a major dependency changes, and update this table in
   the same change.
 - Measure **physical footprint** (`phys_footprint` via `task_info`), not RSS.
+- **How the tests apply the caps** (`MemoryTests`, step 22): a test host has its own baseline, so they check
+  the growth over it against the cap minus the 29 MB baseline (launch ≤ 11 MB, normal use ≤ 51 MB). Launch
+  and huge-transcript scenarios run in a fresh child `xctest` process (a warmed process reuses freed malloc
+  pages and hides most of the cost); leak checks run in-process after a warm-up and also bound live malloc
+  bytes. They drive `AppModel` without a window, so SwiftUI view state isn't included. Measured 2026-11-27
+  (Debug, 150 Sessions + a 50 MB transcript): warm launch +3.0 MB, plus the 50 MB transcript +6.5 MB, leak
+  checks < 0.5 MB, and a cold first launch +31 MB, almost all freed memory held in libmalloc's large cache
+  (+4 MB with `MallocLargeCache=0`).
 - Memory grows with what's **visible**, not with transcript length.
 - `claude` processes are **monitored, not capped**: every spawn and exit is recorded, and the debug view shows
   each process group's age and footprint.
