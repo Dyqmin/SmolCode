@@ -34,11 +34,12 @@ is accounted for.
   0026 (subscription only), 0027 (headless main, native composer, terminal second).
 - Headless checks (ADR 0027), each recorded in [cli-facts](../architecture/cli-facts.md):
   - Billing: comparable turns in headless and terminal, compared on the account's usage page.
-  - One `-p` process with stdin kept open serves several turns; SIGINT interrupts a turn cleanly.
-  - Approvals: `--permission-prompt-tool` with an MCP tool provided by the app, and the PreToolUse hook
-    fallback.
-  - How `-p` handles AskUserQuestion and plan mode.
+  - ✅ One `-p` process with stdin kept open serves several turns. Interrupt uses the control message
+    (SIGINT kills the process). ADR 0028.
+  - ✅ Approvals, AskUserQuestion and plan mode over the control channel (`--permission-prompt-tool stdio`).
+    ADR 0028.
   - When each JSONL line is written relative to the stream (for replacing in-flight rows).
+  - `--resume` in headless, then an interactive resume of the same Session (Strategy switching).
 - Spike for ADR 0025 (terminal Sessions): inject a `Notification` hook via `--settings` into an interactive
   session and confirm that it fires on a permission prompt and can reach the app.
 - Measure the empty-window baseline `phys_footprint` and write the budget numbers into
@@ -69,7 +70,7 @@ is accounted for.
 | 10 | `HeadlessRunner`: stream-json in/out, `--session-id` for new Sessions, one process across turns, interrupt, `RunnerState` from stream events | Runners | Tests against recorded streams |
 | 11 | In-flight rows: streaming deltas rendered ephemerally, replaced by the JSONL entry with the same `uuid`; anchored scroll | AppUI | Never renders twice (fixture test) |
 | 12 | Native composer (Mac text field) as the main input, Enter sends, Esc interrupts | AppUI | Spell check and dictation work; send/interrupt UI tests |
-| 13 | Native approvals: the app's permission MCP tool (or PreToolUse hook), inline cards (once / this session / always) showing the command, files and reason | Runners, AppUI | An approval round trip works without a modal |
+| 13 | Native approvals, questions and plan approval over the control channel (ADR 0028): inline cards (once / this session / always) showing the command, files and reason; AskUserQuestion answers; ExitPlanMode | Runners, AppUI | Each round trip works without a modal |
 | 14 | Session lock (`flock` + sessions registry check), idle timeout (5 min), concurrency limit (4, LRU idle) | Runners | Policy tests with an injected clock; a Session running in a terminal opens view-only |
 | 15 | Attention states: dots (shape + color), tooltip, header, accessibility label, stable ordering, next-needs-you shortcut, badge and notification for "needs you" only; billing-path label per Session | AppUI | VoiceOver reads the state; nothing pulses |
 

@@ -4,7 +4,8 @@ Module: `Runners`. ADRs: [0006](../decisions/0006-pluggable-runner-strategies.md
 [0007](../decisions/0007-embedded-terminal-strategy.md), [0008](../decisions/0008-headless-strategy-stream-json.md),
 [0009](../decisions/0009-no-hidden-pty-strategy.md), [0023](../decisions/0023-billing-classification.md),
 [0025](../decisions/0025-needs-you-signal-terminal-strategy.md), [0026](../decisions/0026-subscription-users-only.md),
-[0027](../decisions/0027-headless-main-strategy-native-composer.md).
+[0027](../decisions/0027-headless-main-strategy-native-composer.md),
+[0028](../decisions/0028-headless-control-channel.md).
 
 ## The protocol
 
@@ -15,7 +16,7 @@ public protocol SessionRunner: AnyObject {
     var state: AsyncStream<RunnerState> { get }  // idle, running, awaitingApproval, exited
     func start(sessionID: String?, cwd: URL) async throws
     func send(_ prompt: String) async throws
-    func interrupt()                              // SIGINT to the process group
+    func interrupt()                              // stop the current turn (headless: control message; terminal: SIGINT)
     func shutdown()                               // kill the whole process group
 }
 ```
@@ -31,7 +32,7 @@ anywhere in UI code.
 
 | Strategy | Milestone | Command line | Capabilities |
 |---|---|---|---|
-| Headless | M1, **default; behind the native composer** | `claude -p --resume <id> --input-format stream-json --output-format stream-json --verbose [--include-partial-messages] [--permission-prompt-tool …]` | `streamingDeltas`, `nativeApprovals`, `nativeComposer` |
+| Headless | M1, **default; behind the native composer** | `claude -p --resume <id> --input-format stream-json --output-format stream-json --verbose [--include-partial-messages] --permission-prompt-tool stdio` | `streamingDeltas`, `nativeApprovals`, `nativeComposer` |
 | Embedded terminal | M1, second Strategy (TUI-only built-ins, escape hatch) | `claude --resume <id>`, or `claude --session-id <new-uuid>` for a new Session, in a PTY | `embeddedTerminal` |
 
 - **No hidden-PTY Strategy** (driving the TUI with synthetic keystrokes behind a native UI). Rejected as
@@ -53,7 +54,8 @@ anywhere in UI code.
 - Keys: app shortcuts are ⌘-based. When the terminal has focus, every Ctrl/Esc key goes to the TUI.
 - `send(_:)` writes text plus Return into the PTY, only for `terminalFallback` commands and only when the
   Session is idle and the terminal is visible. The composer never types into a hidden terminal (ADR 0009).
-- `interrupt()` sends SIGINT to the process group. (Esc in the TUI is the user's own path.)
+- `interrupt()` sends SIGINT to the process group (terminal Strategy only; headless uses the control message,
+  ADR 0028). (Esc in the TUI is the user's own path.)
 - For a view-only Session, opening the terminal **spawns the process on demand**, with an obvious
   launching state.
 
@@ -72,10 +74,15 @@ We don't parse the TUI, so `RunnerState` comes from other signals:
 - Stream events render as **ephemeral in-flight state**, replaced by the persisted JSONL entry when it lands.
   Match by `uuid` (stream `uuid` == JSONL `uuid`, verified) and by `message.id` for `stream_event` deltas
   (`api_message_id`). Never render twice.
-- Approvals go through `--permission-prompt-tool` (an MCP tool our app provides) or a PreToolUse hook. Note:
-  `--permission-prompt-tool` is **hidden from `--help`** in 2.1.332 (still accepted). Probe it at startup and
-  fall back to the hook if it's gone.
-- The process exits when stdin closes. Keep stdin open across turns for one process per active Session.
+- **One control channel (ADR 0028).** Approvals, AskUserQuestion and plan approval arrive as
+  `control_request {subtype: "can_use_tool"}` (requires `--permission-prompt-tool stdio`). The app answers
+  with a `control_response` (allow with `updatedInput`, or deny with a message). Questions are answered via
+  `updatedInput.answers`. All three render as inline cards in the "needs you" flow. Formats are in
+  [cli-facts](cli-facts.md).
+- The flag is **hidden from `--help`** in 2.1.332 but used by the official Agent SDK. Probe it at startup;
+  fall back to a PreToolUse hook if it's ever rejected.
+- **Interrupt = the `interrupt` control message.** Never SIGINT a headless process: it exits.
+- One process serves several turns while stdin stays open (verified); it exits when stdin closes.
 - The `system/init` event tells us which slash commands work headless (see [commands](commands.md)).
 - In headless mode, "show terminal" means switching Strategy (stop headless, take the lock, start interactive
   `claude --resume <id>`), with a launching state.

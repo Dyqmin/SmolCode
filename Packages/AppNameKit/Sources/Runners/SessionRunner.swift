@@ -9,7 +9,7 @@ public protocol SessionRunner: AnyObject {
     var state: AsyncStream<RunnerState> { get }  // idle, running, awaitingApproval, exited
     func start(sessionID: String?, cwd: URL) async throws
     func send(_ prompt: String) async throws
-    func interrupt()                              // SIGINT to the process group
+    func interrupt()                              // stop the current turn (headless: control message; terminal: SIGINT)
     func shutdown()                               // kill the whole process group
 }
 

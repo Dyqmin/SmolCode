@@ -28,7 +28,7 @@ Status legend: ✅ holds · ⚠️ holds with a caveat · ❌ does not hold · �
 | `--verbose` | ✅ | |
 | `--include-partial-messages` | ✅ | Emits `stream_event` lines that wrap raw API events (`message_start`, `content_block_delta`, …). |
 | `--replay-user-messages` | ✅ | Echoes stdin user messages back, with their `uuid`. Useful for matching. |
-| `--permission-prompt-tool <mcp tool>` | ⚠️ | **Accepted but hidden from `--help`** in 2.1.332. Related visible flag: `--permission-prompts host\|none` ("host" = the SDK host or `--permission-prompt-tool`). Hidden flags can disappear without notice, so the headless strategy must detect this. |
+| `--permission-prompt-tool <mcp tool \| stdio>` | ⚠️ | **Accepted but hidden from `--help`** in 2.1.332. The value `stdio` routes approvals over the stream-json control channel (verified, see below); the official Agent SDK uses it. Related visible flag: `--permission-prompts host\|none` ("host" = the SDK host or `--permission-prompt-tool`). Hidden flags can disappear without notice, so the headless strategy must detect this. |
 | `--mcp-config <configs...>` | ✅ | JSON files or inline JSON strings. |
 | `--strict-mcp-config` | ✅ | Only servers from `--mcp-config` load. |
 | `--model <model>` | ✅ | Aliases `fable`, `opus`, `sonnet`, `haiku`, or full names. |
@@ -41,6 +41,44 @@ Status legend: ✅ holds · ⚠️ holds with a caveat · ❌ does not hold · �
 `claude --help` doesn't distinguish unknown flags from known ones before validating option values (an
 invalid `--max-budget-usd 0` is reported before `unknown option`). To probe whether a flag exists, do a real
 run.
+
+## Headless control channel (stream-json) ✅
+
+Verified 2026-11-27 against 2.1.332 with Haiku runs (`--no-session-persistence`). Used by ADR 0028.
+
+- **Multi-turn:** one `-p` process with stdin left open serves several turns. Each turn starts with a new
+  `system/init` (same `session_id`) and ends with a `result`.
+- **Interrupt:** stdin line `{"type":"control_request","request_id":"…","request":{"subtype":"interrupt"}}`
+  → `control_response` (`still_queued: []`), then a `result` for the aborted turn. **The process stays
+  alive** and the next turn works.
+- **SIGINT** (idle or mid-turn) makes the process emit a `result` and **exit (status 0)**. It's not an
+  interrupt in `-p`.
+- **Approvals need `--permission-prompt-tool stdio`.** Without it, tools that need permission are denied
+  automatically (`{"type":"system","subtype":"permission_denied","tool_name","tool_use_id","message"}`).
+  With it, the CLI sends and waits for:
+  ```
+  {"type":"control_request","request_id":"…","request":{"subtype":"can_use_tool","tool_name":"Write",
+   "display_name":"Write","input":{…},"description":"hello.txt",
+   "permission_suggestions":[{"type":"setMode","mode":"acceptEdits","destination":"session"}],
+   "tool_use_id":"toolu_…"}}
+  ```
+  Reply on stdin:
+  `{"type":"control_response","response":{"subtype":"success","request_id":"…","response":{"behavior":"allow","updatedInput":{…}}}}`
+  or `{"behavior":"deny","message":"…"}`. The deny message becomes the tool result (`is_error: true`).
+- The request carries **no "reason" field**. The agent's reason is the assistant text before the `tool_use`
+  (and `input.description` for Bash).
+- **AskUserQuestion** arrives as `can_use_tool` with `requires_user_interaction: true` and
+  `input.questions[]` (`question`, `header`, `options[{label, description}]`, `multiSelect`). Answer by
+  allowing with `updatedInput.answers = {"<question>": "<answer>"}`. Allowing without `answers` →
+  "The user did not answer the questions."
+- **Plan mode** (`--permission-mode plan`): approval is a `can_use_tool` for `ExitPlanMode` (`input.plan`,
+  `input.planFilePath`, `requires_user_interaction: true`). Allowing it switches the mode to `default`
+  (`system/status` with `permissionMode`). Side effects: the CLI writes the plan to `~/.claude/plans/*.md`,
+  and planning ran on Sonnet although `--model haiku` was given (the CLI picks the plan-mode model itself).
+- Other events seen: `system/status` (`status: "requesting"`, `permissionMode`), `system/thinking_tokens`
+  (estimated thinking progress), `rate_limit_event`.
+- Not verified yet (needs persisted sessions): when JSONL lines are written relative to the stream, and
+  `--resume` in `-p` followed by an interactive resume of the same Session.
 
 ## Slash commands and skills in `-p` ✅
 
