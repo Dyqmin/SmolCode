@@ -18,6 +18,10 @@ public struct AppPaths: Sendable {
 
     public var indexDatabase: URL { support.appending(path: "index.sqlite") }
     public var layouts: URL { support.appending(path: "Layouts") }
+    /// The CLI's own config file (`~/.claude.json`), read for MCP server definitions. Never written.
+    public var claudeJSON: URL {
+        claudeProjects.deletingLastPathComponent().deletingLastPathComponent().appending(path: ".claude.json")
+    }
     /// Always in the standard support folder, even for test paths: the audit is machine-wide (by Marker),
     /// so every copy of the app, tests included, competes for the same lock.
     public var instanceLock: URL { AppPaths.standardSupport.appending(path: "instance.lock") }
@@ -80,6 +84,8 @@ public final class AppModel {
     var changes: [FileChange]?
     /// The file the Changes view scrolls to when it opens.
     var changesFocus: String?
+    /// Bumped when a Session's MCP choice changes (the toolbar menu re-reads it).
+    var mcpVersion = 0
     /// Another copy of the app holds the instance lock. This copy never reaps or audits.
     public private(set) var otherInstanceRunning = false
     @ObservationIgnored private var instanceLock: InstanceLock?
@@ -373,6 +379,7 @@ public final class AppModel {
                 launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable),
                 lock: services.locks, attentionCenter: terminalCenter)
         }
+        terminals[id]?.launchArguments = { [weak self] in self?.mcpArguments(for: $0) ?? [] }
         terminals[id]?.initialPrompt = line
         await openInTerminal()
     }
@@ -397,6 +404,7 @@ public final class AppModel {
         let runner = runtimes[id]?.runner ?? HeadlessRunner(
             launcher: SupervisedHeadlessLauncher(supervisor: services.supervisor, executable: executable),
             lock: services.locks)
+        runner.launchArguments = { [weak self] in self?.mcpArguments(for: $0) ?? [] }
         let rt = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: cwd, runner: runner)
         rt.onInit = { [weak self] info in self?.commands.learn(from: info) }
         rt.onResult = { [weak self] result in self?.learnContextWindows(result.contextWindows) }
@@ -470,6 +478,7 @@ public final class AppModel {
         let runner = terminals[id] ?? EmbeddedTerminalRunner(
             launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable),
             lock: services.locks, attentionCenter: terminalCenter)
+        runner.launchArguments = { [weak self] in self?.mcpArguments(for: $0) ?? [] }
         terminals[id] = runner
         let launch: SessionLaunch = jsonlExists(id) ? .resume(id) : (runner.nextLaunch ?? .new(id))
         do {
@@ -901,4 +910,48 @@ extension AppModel {
     }
 
     func keepLeftBehind() { motion.animate { leftBehind = nil } }
+}
+
+// MARK: Per-Session MCP (M2 step 31)
+
+extension AppModel {
+    func mcpFolder(_ id: SessionID) -> URL? {
+        newSessions[id] ?? runtimes[id]?.cwd ?? (try? store.session(id)?.cwd).flatMap { $0 }.map { URL(fileURLWithPath: $0) }
+    }
+
+    /// Servers the CLI would load for this Session's folder (user, local and project scope).
+    func mcpServers(for id: SessionID) -> [MCPServer] {
+        guard let folder = mcpFolder(id) else { return [] }
+        return MCPDiscovery.servers(claudeJSON: paths.claudeJSON, folder: folder)
+    }
+
+    func mcpSelection(for id: SessionID) -> MCPSelection {
+        _ = mcpVersion
+        guard let json = try? store.mcpSelectionJSON(id),
+              let sel = try? JSONDecoder().decode(MCPSelection.self, from: Data(json.utf8)) else { return .all }
+        return sel
+    }
+
+    /// The flags for the next spawn of this Session.
+    func mcpArguments(for id: SessionID) -> [String] {
+        let selection = mcpSelection(for: id)
+        return selection == .all ? [] : selection.arguments(servers: mcpServers(for: id))
+    }
+
+    /// Whether a change waits for the next start (a process is running a turn, or a terminal is open).
+    func mcpChangeIsPending(_ id: SessionID) -> Bool {
+        runtimes[id]?.runner.isProcessRunning == true || terminals[id]?.isProcessRunning == true
+    }
+
+    /// Saves the choice. An idle headless process is stopped so the next turn starts with it; a busy one
+    /// or an open terminal keeps running and picks it up on its next start.
+    func setMCPSelection(_ selection: MCPSelection, for id: SessionID) async {
+        let json = selection == .all ? nil : (try? JSONEncoder().encode(selection)).map { String(decoding: $0, as: UTF8.self) }
+        try? store.setMCPSelectionJSON(json, for: id)
+        mcpVersion += 1
+        if let rt = runtimes[id], rt.runner.isProcessRunning, rt.runner.currentState == .idle {
+            await rt.runner.shutdown()
+            services.pool.remove(id)
+        }
+    }
 }

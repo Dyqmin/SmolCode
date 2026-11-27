@@ -43,6 +43,9 @@ public final class EmbeddedTerminalRunner: SessionRunner {
     private var pumpTask: Task<Void, Never>?
     private var generation = 0
 
+    /// Extra flags for each spawn, asked for again on every start (per-Session MCP).
+    public var launchArguments: @MainActor (SessionID) -> [String] = { _ in [] }
+
     public init(launcher: any TerminalLaunching, lock: any SessionLocking,
                 attentionCenter: TerminalAttentionCenter? = nil,
                 now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }) {
@@ -101,7 +104,8 @@ public final class EmbeddedTerminalRunner: SessionRunner {
         attentionCenter?.subscribe(session) { [weak self] event, attention in
             self?.hookEvent(event, attention: attention)
         }
-        let initial = initialPrompt.map { [$0] } ?? []
+        // Flags first (they end with a non-variadic flag), then the positional initial prompt.
+        let initial = launchArguments(session) + (initialPrompt.map { [$0] } ?? [])
         initialPrompt = nil
         let command = TerminalCommand(launch: launch, cwd: cwd, hookSettings: attentionCenter?.hookSettings?.json,
                                       columns: bridge.columns, rows: bridge.rows, extraArguments: initial)

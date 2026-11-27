@@ -133,7 +133,7 @@ highlighting, and the first native ports of built-ins (`/context`, `/usage`, `/m
 
 | # | Work | Module | Done when |
 |---|---|---|---|
-| 31 | Per-Session MCP: `--mcp-config` + `--strict-mcp-config` from a chosen set of servers | Runners, AppUI | Probe-verified with `--no-session-persistence` |
+| 31 ✅ | Per-Session MCP: `--mcp-config` + `--strict-mcp-config` from a chosen set of servers | Runners, AppUI | Probe-verified with `--no-session-persistence` |
 | 32 | Native built-ins: `/model` and `/compact` as intents, `/context` and `/usage` as native views | CommandSystem, Runners, AppUI | Each works headless; facts recorded in cli-facts |
 | 33 | Memory tests for the diff view, highlighting and the meters | MemoryTests | Within the caps |
 

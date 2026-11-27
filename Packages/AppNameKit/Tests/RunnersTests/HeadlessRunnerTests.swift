@@ -298,3 +298,20 @@ import Testing
     #expect(HeadlessFailure.classify(HeadlessExit(status: .exited(code: 0), stderr: ""), sawOutput: false) == nil)
     #expect(HeadlessFailure.classify(HeadlessExit(status: .signaled(signal: 15), stderr: ""), sawOutput: false) == nil)
 }
+
+@MainActor
+@Test func launchArgumentsAreAskedForOnEveryStart() async throws {
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let launcher = InMemoryLauncher()
+    let runner = HeadlessRunner(launcher: launcher, lock: try makeLock(dir))
+    var flags = ["--strict-mcp-config"]
+    runner.launchArguments = { _ in flags }
+    let id = SessionID("2425ce01-42e8-5690-a780-adbc8f6f0492")
+    try await runner.start(.new(id), cwd: dir)
+    #expect(launcher.launched.last?.arguments.suffix(1) == ["--strict-mcp-config"])
+    await runner.shutdown()
+    flags = []
+    try await runner.start(.new(id), cwd: dir)
+    #expect(launcher.launched.last?.arguments.contains("--strict-mcp-config") == false)
+}

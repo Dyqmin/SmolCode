@@ -258,6 +258,21 @@ The bootstrap assumption was "read the first lines for metadata". That holds onl
   (1,000,000 for haiku-5-5 in the probe). The JSONL doesn't record it, so the app keeps a model → window
   table and fills it from stream results when it sees them.
 
+### MCP servers ✅
+
+Checked 2026-11-27 against 2.1.332 (probes with `--no-session-persistence`, purged afterwards).
+
+- Where servers are defined: `~/.claude.json` → `mcpServers` (user scope) and `projects[<folder>].mcpServers`
+  (local scope); `<folder or ancestor>/.mcp.json` → `mcpServers` (project scope), filtered by that folder's
+  `disabledMcpjsonServers`; plugins' `.mcp.json` (definitions use `${CLAUDE_PLUGIN_ROOT}`).
+- The headless `system/init` event lists them in `mcp_servers` with a `status` (`needs-auth`, `failed`,
+  `connected`, …). On this machine the default run listed 9 plugin servers and no claude.ai connectors.
+- `--mcp-config '<inline json>' --strict-mcp-config`: only the inline servers load (an empty
+  `{"mcpServers":{}}` gave `mcp_servers: []`, one inline stdio server gave just that one). Plugin servers
+  are dropped too.
+- `--mcp-config` is variadic: put a flag right after its value (the app uses `--strict-mcp-config`) so it
+  can't swallow a positional prompt.
+
 ### Compaction ✅
 
 - `system` with `subtype: "compact_boundary"` and `content: "Conversation compacted"`. `parentUuid: null`,

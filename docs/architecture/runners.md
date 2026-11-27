@@ -184,8 +184,14 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
 - The `system/init` event tells us which slash commands work headless (see [commands](commands.md)).
 - In headless mode, "show terminal" means switching Strategy (stop headless, take the lock, start interactive
   `claude --resume <id>`), with a launching state.
-- Per-Session MCP: `--mcp-config <json>` + `--strict-mcp-config` (both verified); `HeadlessCommand`
-  takes `extraArguments` for these later.
+- Per-Session MCP (M2 step 31): each Runner has a `launchArguments` provider, asked on every start.
+  The app answers with the Session's `MCPSelection` (stored in `session_mcp`, migration
+  `v4-session-mcp`): `all` adds nothing; `none` or `only([names])` add `--mcp-config <inline json>
+  --strict-mcp-config` built from the servers `MCPDiscovery` reads (user, local, project scope; read-only).
+  The config goes inline, so no file holds secrets at rest; it's visible to the same user's `ps`, like
+  any argument. Plugin servers can't be passed (their paths need the CLI's expansion), so they load only
+  with `all`. Changing the choice stops an idle headless process (the next turn restarts with it); a
+  busy one or an open terminal picks it up on its next start. The toolbar's MCP menu (`MCPMenu`) sets it.
 - Tests replay the recorded fixture streams through an in-memory connection and a fake `claude` shell
   script; the real `claude` is never spawned.
 

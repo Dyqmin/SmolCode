@@ -296,3 +296,7 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 4. **Step 26:** see ADR 0034. A memory check of highlighting moves to step 33 with the other M2 memory tests.
 5. **Step 29:** drag and drop uses SwiftUI's `draggable` / `dropDestination` with the Session ID as text. It's
    covered by store tests and checked by eye, but a real drag wasn't automated (no UI test driver).
+6. **Step 31 (`claude -p` report):** strict MCP mode drops plugin servers, and plugin definitions can't be
+   passed through `--mcp-config` (they rely on `${CLAUDE_PLUGIN_ROOT}`), so choosing specific servers
+   always leaves plugin servers out. Headless runs on this machine listed no claude.ai connectors even by
+   default. The inline config can contain tokens and is visible to the same user's `ps`.

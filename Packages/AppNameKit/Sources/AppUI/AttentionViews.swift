@@ -146,6 +146,7 @@ struct SessionHeaderView: View {
             ToolbarItem(placement: .navigation) { BreadcrumbView() }
                 .sharedBackgroundVisibility(.hidden)
             if let id {
+                ToolbarItem(placement: .primaryAction) { MCPMenu(id: id) }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         if model.showsChanges { model.closeChanges() } else { model.showChanges() }

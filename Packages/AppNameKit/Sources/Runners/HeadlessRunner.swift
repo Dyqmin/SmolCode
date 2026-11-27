@@ -39,6 +39,9 @@ public final class HeadlessRunner: SessionRunner {
     /// Why the last process ended unexpectedly (for example the hidden flag being rejected). Set before
     /// `state` reports `exited`. Cleared by `start`.
     public private(set) var failure: HeadlessFailure?
+    /// Extra flags for each spawn, asked for again on every start (per-Session MCP can change between
+    /// starts). Appended after the fixed flags.
+    public var launchArguments: @MainActor (SessionID) -> [String] = { _ in [] }
 
     private let stateContinuation: AsyncStream<RunnerState>.Continuation
     private let eventContinuation: AsyncStream<HeadlessEvent>.Continuation
@@ -100,7 +103,8 @@ public final class HeadlessRunner: SessionRunner {
         }
         let connection: any HeadlessConnection
         do {
-            connection = try await launcher.launch(HeadlessCommand(launch: launch, cwd: cwd))
+            connection = try await launcher.launch(HeadlessCommand(launch: launch, cwd: cwd,
+                                                                   extraArguments: launchArguments(launch.sessionID)))
         } catch {
             lease.release()
             throw error
