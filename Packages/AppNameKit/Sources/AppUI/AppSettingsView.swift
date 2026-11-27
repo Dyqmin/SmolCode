@@ -6,6 +6,7 @@ public struct AppSettingsView: View {
     @AppStorage("terminalByDefault") private var terminalByDefault = false
     @AppStorage("surfaceStyle") private var surface: SurfaceStyle = .ink
     @AppStorage(StatusItem.storageKey) private var statusItems = StatusItem.defaultValue
+    @AppStorage(SessionCardsView.shownKey) private var cardsShown = true
 
     public init() {}
 
@@ -20,15 +21,16 @@ public struct AppSettingsView: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Section {
+                Toggle("Show cards beside the transcript", isOn: $cardsShown)
                 ForEach(StatusItem.allCases) { item in
                     Toggle(item.settingTitle, isOn: Binding(
                         get: { StatusItem.shown(statusItems).contains(item) },
                         set: { statusItems = StatusItem.toggled(item, on: $0, in: statusItems) }))
                 }
             } header: {
-                Text("Next to the composer")
+                Text("Session and usage cards")
             } footer: {
-                Text("Plan limits update after each reply the app runs. Click 5h or Week to read them now (no API call). Click Context for the breakdown.")
+                Text("The cards show when the window is wide enough to keep them beside the transcript. Plan limits update after each reply the app runs; click 5h or Week to read them now (no API call). Click Context for the breakdown.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

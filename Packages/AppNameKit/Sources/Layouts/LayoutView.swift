@@ -61,8 +61,8 @@ public struct LayoutView: View {
                 }
             }
             .animation(theme.spring.animation(reduceMotion: motion.reduceMotion), value: index)
-        case .overlay(let base, let top, let bottom):
-            OverlayContainer(base: child(base), top: top.map(child), bottom: bottom.map(child))
+        case .overlay(let base, let top, let bottom, let trailing):
+            OverlayContainer(base: child(base), top: top.map(child), bottom: bottom.map(child), trailing: trailing.map(child))
         case .invalid(let reason):
             LayoutPlaceholder(message: reason)
         }
@@ -79,6 +79,7 @@ struct OverlayContainer: View {
     let base: LayoutView
     let top: LayoutView?
     let bottom: LayoutView?
+    var trailing: LayoutView? = nil
     @State private var insets = FloatingInsets()
 
     var body: some View {
@@ -90,6 +91,11 @@ struct OverlayContainer: View {
             .overlay(alignment: .bottom) {
                 bottom?.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { insets.bottom = $0 }
             }
+            .overlay(alignment: .topTrailing) {
+                // Beside the readable column, under the top children; it decides itself whether it fits.
+                trailing?.environment(\.floatingInsets, insets)
+            }
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { insets.safeTop = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { insets.width = $0 }
     }
 }

@@ -43,6 +43,9 @@
           },
           "bottom": {
             "component": "composer"
+          },
+          "trailing": {
+            "component": "sessionCards"
           }
         }
       }

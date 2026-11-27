@@ -151,6 +151,8 @@ public struct FloatingInsets: Sendable, Equatable {
     public var bottom: CGFloat = 0
     /// The toolbar's height above the component.
     public var safeTop: CGFloat = 0
+    /// The overlay's width (the `trailing` child hides when it doesn't fit beside the readable column).
+    public var width: CGFloat = 0
     public init(top: CGFloat = 0, bottom: CGFloat = 0, safeTop: CGFloat = 0) {
         self.top = top
         self.bottom = bottom

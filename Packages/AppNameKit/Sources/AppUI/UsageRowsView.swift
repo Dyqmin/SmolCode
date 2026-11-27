@@ -42,9 +42,9 @@ enum StatusItem: String, CaseIterable, Identifiable {
     }
 }
 
-/// The status strip's readouts, one line (ADR 0055, 0056). Static: values change in steps when a reply lands or
-/// a minute passes, never animated (principles.md).
-struct StatusStripView: View {
+/// The Usage card's readouts, one per row (ADR 0057). Static: values change in steps when a reply lands or a
+/// minute passes, never animated (principles.md).
+struct UsageRowsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @AppStorage(StatusItem.storageKey) private var stored = StatusItem.defaultValue
@@ -53,13 +53,12 @@ struct StatusStripView: View {
         let items = StatusItem.shown(stored)
         if !items.isEmpty {
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 10) {
                     ForEach(items) { item in row(item, now: context.date) }
                 }
             }
-            .font(.system(size: 11))
+            .font(.system(size: 12))
             .monospacedDigit()
-            .fixedSize()
         }
     }
 
@@ -77,52 +76,30 @@ struct StatusStripView: View {
     }
 }
 
-/// The panel under the text bar: as wide as the text bar, flush with the window's bottom edge, rounded only at
-/// the top (ADR 0056). A new Session's folder chip on the left, the readouts on the right.
-struct StatusPanel: View {
-    let showsFolderChip: SessionID?
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(spacing: theme.spacing.s) {
-            if let id = showsFolderChip { FolderChip(id: id) }
-            Spacer(minLength: 0)
-            StatusStripView()
-        }
-        .padding(.horizontal, 14)
-        .padding(.top, 6).padding(.bottom, 8)
-        .frame(maxWidth: .infinity)
-        .floatingGlass(theme, in: UnevenRoundedRectangle(topLeadingRadius: theme.radius.large, bottomLeadingRadius: 0,
-                                                         bottomTrailingRadius: 0, topTrailingRadius: theme.radius.large,
-                                                         style: .continuous))
-    }
-
-    /// Shown when it has something: readouts chosen in Settings, or a folder chip.
-    static func isShown(stored: String, folderChip: Bool) -> Bool { folderChip || !StatusItem.shown(stored).isEmpty }
-}
-
-/// One readout on a line: "Context 17% ▬".
+/// One readout: "Context        17%" over a bar as wide as the card.
 struct StatusRowContent: View {
     let label: String
     let fraction: Double?
     let value: String
     var warn = false
-    static let barWidth: CGFloat = 28
 
     var body: some View {
-        HStack(spacing: 5) {
-            Text(label).foregroundStyle(.secondary)
-            Text(value).fontWeight(.medium).foregroundStyle(warn ? Color(nsColor: .systemOrange) : .primary)
-            ZStack(alignment: .leading) {
-                Capsule(style: .continuous).fill(Color.primary.opacity(0.15))
-                if let fraction {
-                    Capsule(style: .continuous).fill(warn ? Color(nsColor: .systemOrange) : Color.primary.opacity(0.6))
-                        .frame(width: max(Self.barWidth * min(fraction, 1), 2))
-                }
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Text(label).foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                Text(value).fontWeight(.medium).foregroundStyle(warn ? Color(nsColor: .systemOrange) : .primary)
             }
-            .frame(width: Self.barWidth, height: 3)
+            .lineLimit(1)
+            Capsule(style: .continuous).fill(Color.primary.opacity(0.12))
+                .overlay(alignment: .leading) {
+                    if let fraction {
+                        Capsule(style: .continuous).fill(warn ? Color(nsColor: .systemOrange) : Color.primary.opacity(0.6))
+                            .scaleEffect(x: max(min(fraction, 1), 0.02), anchor: .leading)
+                    }
+                }
+                .frame(height: 3)
         }
-        .lineLimit(1)
     }
 }
 
@@ -143,7 +120,7 @@ struct ContextStatusRow: View {
         .help(ContextMeterBar.help(usage))
         .accessibilityLabel("Context")
         .accessibilityValue(ContextMeterBar.help(usage))
-        .popover(isPresented: $open, arrowEdge: .top) { ContextPopover(usage: usage, close: { open = false }) }
+        .popover(isPresented: $open, arrowEdge: .leading) { ContextPopover(usage: usage, close: { open = false }) }
     }
 }
 

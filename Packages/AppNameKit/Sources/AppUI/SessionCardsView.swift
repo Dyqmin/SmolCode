@@ -1,0 +1,130 @@
+import AppCore
+import Layouts
+import ReadModel
+import SwiftUI
+
+/// Cards beside the transcript (ADR 0057): where the Session runs (folder, branch, model) and usage. They
+/// float on the same glass as the composer, in the margin right of the readable column, and hide when the
+/// window is too narrow to keep them clear of it.
+struct SessionCardsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    @Environment(\.floatingInsets) private var insets
+    @AppStorage(SessionCardsView.shownKey) private var shown = true
+    @AppStorage(StatusItem.storageKey) private var stored = StatusItem.defaultValue
+
+    static let shownKey = "sessionCardsShown"
+    static let width: CGFloat = 240
+    static let margin: CGFloat = 16
+
+    /// Room for the readable column (with its side margins) and a card column on each side, so the centered
+    /// column never moves and the cards never cover it.
+    static func fits(width: CGFloat, readableWidth: CGFloat) -> Bool {
+        width >= readableWidth + 48 + 2 * (Self.width + Self.margin)
+    }
+
+    var body: some View {
+        if shown, model.selectedSessionID != nil, Self.fits(width: insets.width, readableWidth: theme.readableWidth) {
+            VStack(alignment: .leading, spacing: 12) {
+                SessionInfoCard()
+                if !StatusItem.shown(stored).isEmpty {
+                    Card(title: "Usage") { UsageRowsView() }
+                }
+            }
+            .frame(width: Self.width)
+            .padding(.top, insets.safeTop + 12)
+            .padding(.trailing, Self.margin)
+        }
+    }
+}
+
+/// A floating card: an optional small title over its rows.
+struct Card<Content: View>: View {
+    var title: String?
+    @ViewBuilder var content: () -> Content
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let title {
+                Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+            }
+            content()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .floatingGlass(theme)
+    }
+}
+
+/// Folder, branch and model of the selected Session.
+struct SessionInfoCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let rows = model.sessionFacts
+        if !rows.isEmpty {
+            Card {
+                VStack(alignment: .leading, spacing: 9) {
+                    ForEach(rows, id: \.icon) { row in
+                        Label {
+                            Text(row.text).lineLimit(1).truncationMode(.middle)
+                        } icon: {
+                            Image(systemName: row.icon).foregroundStyle(.secondary).frame(width: 16)
+                        }
+                        .font(.system(size: 13))
+                        .help(row.help)
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct SessionFact: Equatable {
+    var icon: String
+    var text: String
+    var help: String
+}
+
+extension AppModel {
+    /// The Session card's rows: folder, branch, model. Read from the index and the app's own choices.
+    var sessionFacts: [SessionFact] {
+        guard let id = selectedSessionID else { return [] }
+        var facts: [SessionFact] = []
+        let record = selectedSession
+        let folder = record?.cwd ?? drafts[id]?.folder?.path ?? newSessions[id]?.path
+        if let folder {
+            let scratch = isScratchFolder(folder)
+            facts.append(SessionFact(icon: "folder", text: scratch ? Self.noFolderSectionName : URL(fileURLWithPath: folder).lastPathComponent,
+                                     help: (folder as NSString).abbreviatingWithTildeInPath))
+        } else if drafts[id] != nil {
+            facts.append(SessionFact(icon: "folder", text: Self.noFolderSectionName, help: "Starts in a scratch folder of its own"))
+        }
+        if let branch = record?.gitBranch, !branch.isEmpty, branch != "HEAD" {
+            facts.append(SessionFact(icon: "arrow.triangle.branch", text: branch, help: "Git branch at the last reply"))
+        }
+        if let raw = sessionModel(id) ?? record?.model, !raw.isEmpty, raw != "<synthetic>" {
+            facts.append(SessionFact(icon: "cpu", text: ModelName.display(raw), help: raw))
+        }
+        return facts
+    }
+}
+
+/// "claude-opus-5-5" → "Opus 5.5", "claude-sonnet-5-5[1m]" → "Sonnet 5.5 (1M)"; aliases ("opus") → "Opus".
+enum ModelName {
+    static func display(_ id: String) -> String {
+        var base = id
+        var suffix = ""
+        if let bracket = id.firstIndex(of: "[") {
+            base = String(id[..<bracket])
+            suffix = " (" + id[bracket...].dropFirst().dropLast().uppercased() + ")"
+        }
+        var parts = base.split(separator: "-").map(String.init)
+        if parts.first == "claude" { parts.removeFirst() }
+        guard let name = parts.first else { return id }
+        let version = parts.dropFirst().prefix { $0.allSatisfy(\.isNumber) && $0.count <= 2 }
+        let title = name.prefix(1).uppercased() + name.dropFirst()
+        return (version.isEmpty ? title : title + " " + version.joined(separator: ".")) + suffix
+    }
+}

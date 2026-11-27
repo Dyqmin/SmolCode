@@ -1,7 +1,7 @@
 ---
 number: 0056
 title: The status strip is a panel as wide as the text bar, flush with the window's bottom edge
-status: accepted
+status: superseded by 0057
 date: 2026-11-27
 decided-by: "@Dyqmin"
 affects: [docs/architecture/read-model.md]

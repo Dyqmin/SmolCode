@@ -104,10 +104,11 @@ The dialog that finds a Session by name, folder, branch, Section or prompt text,
 Unsorted or everywhere, with a preview of its transcript. Opening one in another Workspace switches to it;
 opening an Unsorted one imports it into a Section (ADR 0050). Code: `SessionSearchView`, `SessionSearchModel`. ADR 0046.
 
-## Status strip
+## Session cards
 
-Small readouts to the right of the composer's text bar, chosen in Settings: Context, the five-hour and
-weekly plan limits, and the prompt cache's time left. Code: `StatusStripView`, `StatusItem`. ADR 0051.
+Floating cards beside the transcript: the Session card (folder, branch, model) and the Usage card (Context,
+the five-hour and weekly plan limits, the prompt cache's time left; chosen in Settings). Code:
+`SessionCardsView`, `UsageRowsView`, `StatusItem`. ADR 0051, 0057.
 
 ## Strategy
 

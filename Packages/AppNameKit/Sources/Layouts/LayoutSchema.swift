@@ -21,6 +21,8 @@ public struct ComponentID: Sendable, Hashable, Codable, RawRepresentable, Expres
     public static let composer: ComponentID = "composer"
     public static let catchUpCard: ComponentID = "catchUpCard"
     public static let contextMeter: ComponentID = "contextMeter"
+    /// Cards beside the transcript: the Session's folder, branch and model, and usage (ADR 0057).
+    public static let sessionCards: ComponentID = "sessionCards"
     public static let diffView: ComponentID = "diffView"
     public static let breadcrumb: ComponentID = "breadcrumb"
     public static let debugPanel: ComponentID = "debugPanel"
@@ -48,12 +50,13 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
     case stack(axis: Axis, children: [LayoutNode])
     case sidebar(sidebar: LayoutNode, detail: LayoutNode)
     case toggle(id: String, children: [LayoutNode])
-    case overlay(base: LayoutNode, top: LayoutNode?, bottom: LayoutNode?)
+    /// `trailing` floats at the top-trailing corner, beside the readable column (ADR 0057).
+    case overlay(base: LayoutNode, top: LayoutNode?, bottom: LayoutNode?, trailing: LayoutNode? = nil)
     case invalid(reason: String)
 
     public static let kinds = ["split", "stack", "sidebar", "toggle", "overlay"]
 
-    private enum Key: String, CodingKey { case component, params, kind, axis, children, sidebar, detail, id, base, top, bottom }
+    private enum Key: String, CodingKey { case component, params, kind, axis, children, sidebar, detail, id, base, top, bottom, trailing }
 
     public init(from decoder: any Decoder) throws {
         guard let c = try? decoder.container(keyedBy: Key.self) else {
@@ -79,7 +82,8 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
         case "overlay":
             self = .overlay(base: (try? c.decode(LayoutNode.self, forKey: .base)) ?? .invalid(reason: "base is missing"),
                             top: try? c.decode(LayoutNode.self, forKey: .top),
-                            bottom: try? c.decode(LayoutNode.self, forKey: .bottom))
+                            bottom: try? c.decode(LayoutNode.self, forKey: .bottom),
+                            trailing: try? c.decode(LayoutNode.self, forKey: .trailing))
         default:
             self = .invalid(reason: "unknown node kind \"\(kind)\"")
         }
@@ -99,9 +103,10 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
             try c.encode("sidebar", forKey: .kind); try c.encode(sidebar, forKey: .sidebar); try c.encode(detail, forKey: .detail)
         case .toggle(let id, let children):
             try c.encode("toggle", forKey: .kind); try c.encode(id, forKey: .id); try c.encode(children, forKey: .children)
-        case .overlay(let base, let top, let bottom):
+        case .overlay(let base, let top, let bottom, let trailing):
             try c.encode("overlay", forKey: .kind); try c.encode(base, forKey: .base)
             try c.encodeIfPresent(top, forKey: .top); try c.encodeIfPresent(bottom, forKey: .bottom)
+            try c.encodeIfPresent(trailing, forKey: .trailing)
         case .invalid(let reason):
             try c.encode("invalid", forKey: .kind); try c.encode(reason, forKey: .id)
         }
@@ -113,7 +118,8 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
         case .component(let id, _): [id]
         case .split(_, let children), .stack(_, let children), .toggle(_, let children): children.flatMap(\.componentIDs)
         case .sidebar(let s, let d): s.componentIDs + d.componentIDs
-        case .overlay(let base, let top, let bottom): (top?.componentIDs ?? []) + base.componentIDs + (bottom?.componentIDs ?? [])
+        case .overlay(let base, let top, let bottom, let trailing):
+            (top?.componentIDs ?? []) + base.componentIDs + (bottom?.componentIDs ?? []) + (trailing?.componentIDs ?? [])
         case .invalid: []
         }
     }

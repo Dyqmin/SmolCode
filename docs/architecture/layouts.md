@@ -47,7 +47,7 @@ from the Layout file.
 {"kind": "split" | "stack", "axis": "horizontal" | "vertical", "children": [<node>…]}
 {"kind": "sidebar", "sidebar": <node>, "detail": <node>}         // NavigationSplitView
 {"kind": "toggle", "id": "mainSurface", "children": [<node>…]}   // one surface, content switches
-{"kind": "overlay", "base": <node>, "top": <node>, "bottom": <node>}  // top/bottom float over base
+{"kind": "overlay", "base": <node>, "top": <node>, "bottom": <node>, "trailing": <node>}  // float over base
 ```
 
 - Code: `LayoutFile`, `LayoutNode` (Layouts). Decoding is lenient **per node**: an unknown `kind` or a
@@ -63,8 +63,11 @@ from the Layout file.
   from the `floatingInsets` environment value (plus any top safe area as `safeTop`, 0 under the top bar)
   and insets its scrolling content by it; the transcript does, so it scrolls under the Catch-up card and the
   composer. Added to schema v1 without a version bump: older files still decode, and an older app shows an
-  unknown `overlay` as a placeholder. The default Layout is `stack(vertical: [topBar, sidebar → overlay(top:
-  [sessionHeader, catchUpCard], base: toggle[transcript, terminal, diffView], bottom: composer)])`.
+  unknown `overlay` as a placeholder. `trailing` (ADR 0057) floats at the top-trailing corner without
+  insetting the base; it reads the overlay's width from `floatingInsets.width` and hides itself when it
+  would cover the centered column. The default Layout is `stack(vertical: [topBar, sidebar → overlay(top:
+  [sessionHeader, catchUpCard], base: toggle[transcript, terminal, diffView], bottom: composer, trailing:
+  sessionCards)])`.
 - Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the top bar's
   toggle flips it; ADR 0041).
 
