@@ -32,7 +32,7 @@ Status legend: ✅ holds · ⚠️ holds with a caveat · ❌ does not hold · �
 | `--mcp-config <configs...>` | ✅ | JSON files or inline JSON strings. |
 | `--strict-mcp-config` | ✅ | Only servers from `--mcp-config` load. |
 | `--model <model>` | ✅ | Aliases `fable`, `opus`, `sonnet`, `haiku`, or full names. |
-| `--settings <file-or-json>` | ✅ (exists) | Extra settings layered on top. One way to inject per-spawn hooks; see ADR 0025. |
+| `--settings <file-or-json>` | ✅ | Extra settings layered on top. Injects per-spawn hooks (verified, ADR 0029). |
 | `--setting-sources user,project,local` | ✅ (exists) | |
 | `--permission-mode` | ✅ (exists) | Choices: `acceptEdits`, `auto`, `bypassPermissions`, `manual`, `dontAsk`, `plan`. |
 | `--no-session-persistence` | ✅ | `-p` only. No JSONL is written. Used for probes and never for real sessions. |

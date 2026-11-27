@@ -44,7 +44,7 @@ Features by area. **M1** = Milestone 1, **M2** = Milestone 2, **later** = deferr
 - M1: Session lock (lockfile plus a live-process check).
 - M1: Process groups, Marker, Ledger, audit, reaper on launch, idle timeout, concurrency limit (default
   4, configurable; at the limit, stop the least recently used idle Session).
-- M1: "Needs you" detection for terminal Sessions (ADR 0025: hooks injected via `--settings`).
+- M1: "Needs you" detection for terminal Sessions (ADR 0029: a `PermissionRequest` hook injected via `--settings`).
 - M2: Per-session MCP (`--mcp-config` + `--strict-mcp-config`).
 
 ## Attention
