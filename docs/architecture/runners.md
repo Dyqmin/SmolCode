@@ -58,6 +58,8 @@ anywhere in UI code.
   ADR 0028). (Esc in the TUI is the user's own path.)
 - For a view-only Session, opening the terminal **spawns the process on demand**, with an obvious
   launching state.
+- The TUI shows its **folder trust dialog** in folders never trusted interactively (headless skips it). The
+  user answers it in the embedded terminal. The app doesn't answer it for them.
 
 ### State for terminal Sessions
 
@@ -73,7 +75,8 @@ We don't parse the TUI, so `RunnerState` comes from other signals:
 
 - Stream events render as **ephemeral in-flight state**, replaced by the persisted JSONL entry when it lands.
   Match by `uuid` (stream `uuid` == JSONL `uuid`, verified) and by `message.id` for `stream_event` deltas
-  (`api_message_id`). Never render twice.
+  (`api_message_id`). Never render twice. The JSONL gets an API message's lines only once the whole message
+  is done, so an in-flight row can last for a full message (thinking + text + tool call).
 - **One control channel (ADR 0028).** Approvals, AskUserQuestion and plan approval arrive as
   `control_request {subtype: "can_use_tool"}` (requires `--permission-prompt-tool stdio`). The app answers
   with a `control_response` (allow with `updatedInput`, or deny with a message). Questions are answered via
@@ -96,7 +99,8 @@ Never let two processes run the same Session.
    `flock` while the Runner is alive. Another app instance can't take it, and the kernel releases it on
    crash.
 2. A live-process check: scan `~/.claude/sessions/*.json` for an entry with the same `sessionId` whose `pid`
-   is alive and whose start time matches. This catches `claude` running in a plain terminal. (A `sysctl`
+   is alive and whose start time matches. Both interactive and headless processes register there, so this
+   catches `claude` running in a plain terminal or in another tool. (A `sysctl`
    process scan is the fallback if the registry format changes.)
 
 If the Session is locked elsewhere, the UI shows "running in another terminal" and stays view-only (the

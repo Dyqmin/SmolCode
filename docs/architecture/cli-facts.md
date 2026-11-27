@@ -77,8 +77,41 @@ Verified 2026-11-27 against 2.1.332 with Haiku runs (`--no-session-persistence`)
   and planning ran on Sonnet although `--model haiku` was given (the CLI picks the plan-mode model itself).
 - Other events seen: `system/status` (`status: "requesting"`, `permissionMode`), `system/thinking_tokens`
   (estimated thinking progress), `rate_limit_event`.
-- Not verified yet (needs persisted sessions): when JSONL lines are written relative to the stream, and
-  `--resume` in `-p` followed by an interactive resume of the same Session.
+
+## Persistence timing and Strategy switching ✅
+
+Verified 2026-11-27 against 2.1.332 with persisted probe sessions (purged afterwards with `claude purge`).
+
+- **The user prompt is written to the JSONL before the API call.** `tool_result` user lines land ~0.1 s
+  after the matching stream line.
+- **Assistant lines are written only when the whole API message is finished**: all its blocks (thinking,
+  text, tool_use) at once, ~0.1 s after the stream's `message_stop`. The stream emits each block's
+  `assistant` line as soon as that block ends. So an in-flight row may have to bridge a whole API message.
+  `uuid`s matched in every case.
+- **Switching Strategies on one Session works both ways:** headless (`--session-id`) → interactive
+  `claude --resume <id>` in a PTY → headless `--resume <id>`. Each side sees the full history.
+- **`entrypoint` is per line:** within that one Session the terminal turn was `cli` and the headless turns
+  were `sdk-cli`. A per-turn billing label is possible.
+- **The interactive TUI shows a folder trust dialog** in folders not trusted yet (default choice: "No,
+  exit"; choosing it exits the process). `-p` skips the dialog, so a folder used only headless can still hit
+  it the first time it's opened in the terminal Strategy. Trust is stored in `~/.claude.json`
+  (`projects[<path>]`).
+- **Inherited Claude Code env vars change behavior.** A `claude` started from inside another Claude Code
+  session inherits `CLAUDECODE`, `CLAUDE_CODE_*` (`CHILD_SESSION`, `SESSION_ID`, `ENTRYPOINT`,
+  `MESSAGING_SOCKET`, `MESSAGING_TOKEN`, …), `CLAUDE_PID`, `CLAUDE_EFFORT`, `AI_AGENT`. With
+  `CLAUDE_CODE_CHILD_SESSION` the interactive TUI shows "Transcript saving is off" and doesn't register in
+  `~/.claude/sessions`. **The spawn wrapper strips all of these.**
+- `--no-session-persistence` writes no transcript but **still creates the project folder** with an empty
+  `memory/`.
+- `claude purge [--dry-run] <path>` removes a folder's transcripts, its `~/.claude.json` entry and its
+  `history.jsonl` lines. That's how probes clean up.
+
+## Billing probe (inconclusive) ❔
+
+2026-11-27: four Sonnet headless turns (~32k output tokens, $0.34 at list price per `total_cost_usd`) left
+the `rate_limit_event` five-hour utilization at 0.07 and seven-day at 0.06, with `isUsingOverage: false`
+throughout. Either that load is under 1 % of the window (the field has 0.01 resolution) or headless isn't
+counted there. A usage-page check by the account owner is the remaining evidence (ADR 0023/0027).
 
 ## Slash commands and skills in `-p` ✅
 
@@ -197,6 +230,9 @@ There is one file per running interactive `claude` process. Fields: `pid`, `sess
 (ms), `procStart`, `version`, `kind` (`interactive`), `entrypoint`, `name`, `status`, `updatedAt`,
 `statusUpdatedAt`, `messagingSocketPath`.
 
+- **Headless processes register too:** `kind: "interactive"` (sic), `entrypoint: "sdk-cli"`,
+  `status: "busy"` while a turn runs. The interactive TUI registers with `entrypoint: "cli"`. The entry is
+  removed on exit.
 - Observed `status` values: `idle`, `busy`. Strings like `waiting`, `needs_input` and `blocked` occur in the
   binary, but nobody has seen them in this file (❔).
 - Uses: a second check for the session lock (another process owns this session ID), and the **working**

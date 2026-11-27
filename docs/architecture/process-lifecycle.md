@@ -15,6 +15,10 @@ outlives its purpose**, including after a crash of the app.
   leader. Closing the PTY master sends SIGHUP.
 - stdin is always connected (a pipe or the PTY, otherwise `/dev/null`). In text mode `claude -p` waits 3 s for
   stdin data that never comes (see [cli-facts](cli-facts.md)).
+- **Scrub the environment:** remove every inherited `CLAUDECODE`, `CLAUDE_CODE_*`, `CLAUDE_PID`,
+  `CLAUDE_EFFORT` and `AI_AGENT` variable before spawning. If the app was launched from inside a Claude Code
+  session (common during development), they disable transcript saving and registry entries in the child
+  (see [cli-facts](cli-facts.md)). Then add the Marker.
 - Resolve the `claude` executable once (the login shell's `PATH`, then `~/.local/bin/claude`) and record its
   version in diagnostics.
 - **Marker:** every spawn sets `APPNAME_SESSION=<session-id>` (`AppIdentity.sessionMarkerEnvironmentKey`).

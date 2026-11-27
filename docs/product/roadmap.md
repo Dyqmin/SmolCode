@@ -33,13 +33,15 @@ is accounted for.
 - Decided: ADR 0022 (macOS 26), 0024 (module layout), 0025 (needs-you via hooks for terminal Sessions),
   0026 (subscription only), 0027 (headless main, native composer, terminal second).
 - Headless checks (ADR 0027), each recorded in [cli-facts](../architecture/cli-facts.md):
-  - Billing: comparable turns in headless and terminal, compared on the account's usage page.
+  - Billing: ❔ a $0.34 headless burst didn't move the plan's 5-hour utilization (0.07) and never used
+    overage. Remaining: the account owner checks the usage page for any extra-usage charge.
   - ✅ One `-p` process with stdin kept open serves several turns. Interrupt uses the control message
     (SIGINT kills the process). ADR 0028.
   - ✅ Approvals, AskUserQuestion and plan mode over the control channel (`--permission-prompt-tool stdio`).
     ADR 0028.
-  - When each JSONL line is written relative to the stream (for replacing in-flight rows).
-  - `--resume` in headless, then an interactive resume of the same Session (Strategy switching).
+  - ✅ JSONL timing: assistant lines land when the whole API message is done; prompts and tool results
+    right away.
+  - ✅ Strategy switching headless → terminal → headless on one Session, with a per-turn `entrypoint`.
 - Spike for ADR 0025 (terminal Sessions): inject a `Notification` hook via `--settings` into an interactive
   session and confirm that it fires on a permission prompt and can reach the app.
 - Measure the empty-window baseline `phys_footprint` and write the budget numbers into
