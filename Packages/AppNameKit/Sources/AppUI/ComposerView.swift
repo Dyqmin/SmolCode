@@ -43,7 +43,7 @@ struct ComposerView: View {
                         // The status strip sits outside the text bar, on its right (ADR 0051).
                         HStack(alignment: .bottom, spacing: theme.spacing.m) {
                             field(runtime).glassEffectID("composer", in: glass)
-                            StatusStripView().padding(.bottom, 5)
+                            StatusStripView()
                         }
                             // The Picker floats above the field (its bottom 8 pt over the field's top), so opening
                             // it doesn't change the composer's height or move the transcript.

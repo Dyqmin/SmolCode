@@ -45,6 +45,7 @@ enum StatusItem: String, CaseIterable, Identifiable {
 /// steps when a reply lands or a minute passes, never animated (principles.md).
 struct StatusStripView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
     @AppStorage(StatusItem.storageKey) private var stored = StatusItem.defaultValue
 
     var body: some View {
@@ -59,6 +60,9 @@ struct StatusStripView: View {
             .monospacedDigit()
             .foregroundStyle(.secondary)
             .fixedSize()
+            // Its own glass, like the text bar: the transcript scrolls under the composer.
+            .padding(.horizontal, 10).padding(.vertical, 7)
+            .floatingGlass(theme)
         }
     }
 
@@ -85,7 +89,7 @@ struct StatusRowContent: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Text(label).frame(width: 40, alignment: .leading)
+            Text(label).lineLimit(1).frame(width: 44, alignment: .leading)
             ZStack(alignment: .leading) {
                 Capsule(style: .continuous).fill(Color.primary.opacity(0.12))
                 if let fraction {

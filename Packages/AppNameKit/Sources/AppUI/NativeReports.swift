@@ -47,7 +47,9 @@ struct ContextReportView: View {
             if let threshold = report["autoCompactThreshold"]?.doubleValue, report["isAutoCompactEnabled"]?.boolValue == true {
                 Text("Auto-compacts at \(ContextMeterBar.compact(Int(threshold))) tokens.").font(.callout).foregroundStyle(.secondary)
             }
-            Text("From Claude Code's own count for this Session's process.").font(.caption).foregroundStyle(.tertiary)
+            Text("From Claude Code's own count for this app's process of the Session. Another app (the desktop app, a terminal) loads other tools and MCP servers, so its split differs; the total is the same conversation.")
+                .font(.caption).foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(24)
         .frame(width: 480)
