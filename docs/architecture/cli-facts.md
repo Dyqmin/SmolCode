@@ -309,6 +309,12 @@ Checked 2026-11-27 against 2.1.332 (probe with `--no-session-persistence`, plus 
 app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and a `rate_limit_event` with
 `five_hour`/`seven_day` utilization. Official docs (summarized in ADR 0023) say `-p` still draws from subscription limits, because the planned separate pool was paused. `rate_limit_event` and `isUsingOverage` are undocumented. Headless is the default anyway (ADR 0027); step 0 confirms billing on the usage page.
 
+- **`entrypoint` is inherited by child runs** ⚠️ (seen in real data, CLI 2.1.x, 2026-11-27): 1,102 `claude -p`
+  runs started by a Claude session from inside its scratchpad (cwd `/private/tmp/claude-501/<folder>/<parent
+  session id>/scratchpad/…`) are all labelled `claude-desktop`, like the parent. So `entrypoint` can't tell
+  automated runs from the user's own Sessions. The cwd can: they run in a temp folder. Many of them hold
+  only the prompt (the run was stopped before a reply).
+
 ## Live sessions: `~/.claude/sessions/<pid>.json` ✅ (new)
 
 There is one file per running interactive `claude` process. Fields: `pid`, `sessionId`, `cwd`, `startedAt`
