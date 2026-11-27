@@ -61,9 +61,8 @@ public final class AppModel {
     let commands = CommandsModel()
 
     public private(set) var sidebar = SidebarSnapshot()
-    /// Only filled while the Unsorted group is expanded (memory follows what's visible).
-    public private(set) var unsorted: [SessionSummary] = []
-    public var unsortedExpanded = false { didSet { observeUnsorted() } }
+    /// Session search, when open, and which Sessions it starts with (ADR 0046).
+    var sessionSearch: SessionSearchScope?
     /// Fork families the user collapsed in the sidebar (expanded is the default, ADR 0039).
     public private(set) var forksCollapsed: Set<SessionID> = []
 
@@ -135,7 +134,6 @@ public final class AppModel {
     @ObservationIgnored private(set) var workspaceRecency: [String: Date] = [:]
     @ObservationIgnored private var watcher: ProjectsWatcher?
     @ObservationIgnored private var sidebarObservation: AnyDatabaseCancellable?
-    @ObservationIgnored private var unsortedObservation: AnyDatabaseCancellable?
     @ObservationIgnored private var selectionObservation: AnyDatabaseCancellable?
     @ObservationIgnored private let defaults = UserDefaults.standard
     static let unsortedLimit = 300
@@ -202,19 +200,6 @@ public final class AppModel {
                 let repos = snapshot.sections.compactMap(\.record.repoPath).map { URL(fileURLWithPath: $0) }
                 self.commands.setRepos(repos)
             }
-        }
-    }
-
-    private func observeUnsorted() {
-        guard unsortedExpanded else {
-            unsortedObservation = nil
-            unsorted = []
-            return
-        }
-        let observation = ValueObservation.tracking { db in try SessionIndexStore.unsorted(db, limit: Self.unsortedLimit) }
-            .removeDuplicates()
-        unsortedObservation = observation.start(in: store.db, scheduling: .async(onQueue: .main)) { _ in } onChange: { [weak self] rows in
-            MainActor.assumeIsolated { self?.unsorted = rows }
         }
     }
 
@@ -582,7 +567,7 @@ public final class AppModel {
 
     /// Jumps to the next Session that needs you (⌘J), in sidebar order, wrapping around.
     func selectNextNeedsYou() {
-        let order = sidebar.sections.flatMap { ordered($0.sessions) }.map(\.sessionID) + ordered(unsorted).map(\.sessionID)
+        let order = sidebar.sections.flatMap { ordered($0.sessions) }.map(\.sessionID)
         let needing = Set(needsYou)
         guard !needing.isEmpty else { return }
         let ordered = order.filter(needing.contains) + needing.filter { !order.contains($0) }.sorted { $0.rawValue < $1.rawValue }
@@ -621,7 +606,7 @@ public final class AppModel {
         frozenOrder = [:]
         nextTop = 0
         var i = 0
-        for s in sidebar.sections.flatMap(\.sessions) + unsorted { frozenOrder[s.id] = i; i += 1 }
+        for s in sidebar.sections.flatMap(\.sessions) { frozenOrder[s.id] = i; i += 1 }
         sortGeneration += 1
     }
 
@@ -885,9 +870,10 @@ extension AppModel {
         select(first.sessionID)
     }
 
-    /// Sessions of the selected Session's Section (or of Unsorted), in sidebar order.
+    /// Sessions of the selected Session's Section (or the most recent Unsorted ones), in sidebar order.
     func sessionPickerEntries() -> [PickerEntry] {
-        let sessions = selectedSection.map { ordered($0.sessions) } ?? ordered(unsorted)
+        let sessions = selectedSection.map { ordered($0.sessions) }
+            ?? ordered((try? store.db.read { try SessionIndexStore.unsorted($0, limit: Self.unsortedLimit) }) ?? [])
         return sessions.map { s in
             PickerEntry(id: s.id, title: s.displayName,
                         subtitle: s.firstPrompt.map { String($0.prefix(120)) },

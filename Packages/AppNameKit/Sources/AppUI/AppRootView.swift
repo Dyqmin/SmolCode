@@ -41,6 +41,9 @@ public struct AppRootView: View {
                         }
                     }
                     .sheet(isPresented: $model.showModelPicker) { ModelPickerSheet().environment(model) }
+                    .sheet(item: $model.sessionSearch) { scope in
+                        SessionSearchView(search: SessionSearchModel(app: model, scope: scope)).environment(model)
+                    }
                     .focusedSceneValue(\.appModel, model)
                     .environment(model)
                     .environment(model.toggles)
@@ -130,8 +133,14 @@ public struct AppCommands: Commands {
             Button("Switch Workspace…") { model?.showWorkspaceSwitcher = true }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(model == nil)
+            Button("Import Session…") { model?.sessionSearch = .unsorted }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(model?.currentWorkspaceID == nil)
         }
         CommandMenu("Go") {
+            Button("Find Session…") { model?.sessionSearch = .workspace }
+                .keyboardShortcut("k", modifiers: .command).disabled(model == nil)
+            Divider()
             Button("Jump to Workspace…") { model?.openBreadcrumb(.workspace) }
                 .keyboardShortcut("1", modifiers: .control).disabled(model == nil)
             Button("Jump to Section…") { model?.openBreadcrumb(.section) }

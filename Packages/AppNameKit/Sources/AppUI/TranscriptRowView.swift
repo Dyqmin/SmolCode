@@ -16,6 +16,8 @@ struct TranscriptRowView: View {
     var openChange: (String) -> Void = { _ in }
     /// Starts a fork that keeps the conversation up to this reply (ADR 0039).
     var forkFromHere: () -> Void = {}
+    /// Off in previews (Session search): no hover button, no "Fork from here" action.
+    var allowsFork = true
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
@@ -40,7 +42,7 @@ struct TranscriptRowView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
-                .accessibilityAction(named: "Fork from here", forkFromHere)
+                .accessibilityAction(named: "Fork from here") { if allowsFork { forkFromHere() } }
                 .overlay(alignment: .topTrailing) {
                     // Floating over the row's trailing edge on hover, so it never changes the row's height
                     // (right-click belongs to the selectable text).
@@ -52,7 +54,8 @@ struct TranscriptRowView: View {
                         .controlSize(.small)
                         .help("Fork from here: a new Session that keeps the conversation up to this reply")
                         .accessibilityHidden(true)  // VoiceOver uses the row's "Fork from here" action
-                        .opacity(hovering ? 1 : 0)
+                        .opacity(hovering && allowsFork ? 1 : 0)
+                        .allowsHitTesting(allowsFork)
                 }
                 // After the overlay, so moving onto the button still counts as hovering the reply.
                 .onHover { hovering = $0 }

@@ -54,6 +54,11 @@ struct RunStoreTests {
         #expect(unsorted.contains { $0.id == parent })
         #expect(snap.unsortedCount == unsorted.count)
 
+        // Session search lists every Session but Automated runs, with its assignment (ADR 0046).
+        let searchable = try await store.db.read { try SessionIndexStore.searchableSessions($0) }
+        #expect(!searchable.contains { $0.id == run || $0.id == orphan })
+        #expect(searchable.contains { $0.id == parent && $0.workspaceId == nil && $0.summary.path != nil })
+
         let history = try store.recentPrompts(limit: 500).map(\.text)
         #expect(!history.contains("repeated by a run") && !history.contains("orphan prompt"))
         #expect(try store.searchPrompts("repeated").isEmpty)

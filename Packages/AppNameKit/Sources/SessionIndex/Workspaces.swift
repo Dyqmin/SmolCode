@@ -304,15 +304,32 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
     /// The first user line's uuid: shared by a Session and its forks (ADR 0039).
     public var rootUuid: String?
     public var bornAt: Date?
+    /// The transcript file and branch (Session search's preview and filter).
+    public var path: String? = nil
+    public var gitBranch: String? = nil
 
     public var sessionID: SessionID { SessionID(id) }
     public var displayName: String { title ?? firstPrompt ?? id }
 
     static let selectSQL = """
         SELECT s.id, s.title, substr(s.firstPrompt, 1, 160) AS firstPrompt, s.cwd, s.lastActivityAt,
-               s.entrypointsSeen, s.dirty, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt
+               s.entrypointsSeen, s.dirty, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
+               s.path, s.gitBranch
         FROM session s
         """
+}
+
+/// A Session as Session search lists it: its summary and its assignment (nil: Unsorted).
+public struct SearchableSession: Sendable, Equatable, Identifiable {
+    public var summary: SessionSummary
+    public var workspaceId: Int64?
+    public var sectionId: Int64?
+    public var id: String { summary.id }
+    public init(summary: SessionSummary, workspaceId: Int64?, sectionId: Int64?) {
+        self.summary = summary
+        self.workspaceId = workspaceId
+        self.sectionId = sectionId
+    }
 }
 
 /// Everything the sidebar shows for one Workspace.
@@ -359,6 +376,28 @@ extension SessionIndexStore {
     }
 
     /// Unsorted Sessions, newest first. Fetched only while the Unsorted group is expanded.
+    /// Every Session Session search can find (Automated runs excluded), most recent first, with where it's
+    /// assigned (ADR 0046).
+    public static func searchableSessions(_ db: Database, limit: Int = 20_000) throws -> [SearchableSession] {
+        let rows = try Row.fetchAll(db, sql: """
+            SELECT s.id, s.title, substr(s.firstPrompt, 1, 300) AS firstPrompt, s.cwd, s.lastActivityAt,
+                   s.entrypointsSeen, s.dirty, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
+                   s.path, s.gitBranch, a.workspaceId AS assignedWorkspaceId, a.sectionId AS assignedSectionId
+            FROM session s LEFT JOIN session_assignment a ON a.sessionId = s.id
+            WHERE s.isRun = 0
+            ORDER BY s.lastActivityAt DESC, s.id LIMIT ?
+            """, arguments: [limit])
+        return try rows.map {
+            SearchableSession(summary: try SessionSummary(row: $0), workspaceId: $0["assignedWorkspaceId"],
+                              sectionId: $0["assignedSectionId"])
+        }
+    }
+
+    /// Every Section of every Workspace (Session search labels rows with their Section).
+    public static func allSections(_ db: Database) throws -> [SectionRecord] {
+        try SectionRecord.order(Column("workspaceId"), Column("sortOrder")).fetchAll(db)
+    }
+
     public static func unsorted(_ db: Database, limit: Int) throws -> [SessionSummary] {
         try SessionSummary.fetchAll(db, sql: SessionSummary.selectSQL + """
              WHERE s.isRun = 0 AND s.id NOT IN (SELECT sessionId FROM session_assignment)

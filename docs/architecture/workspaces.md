@@ -53,9 +53,9 @@ Implementation (SessionIndex, migration `v2-workspaces`):
   the Picker with that segment's siblings.
 - Sessions needing attention in *other* Workspaces show as a small count on the first breadcrumb segment
   (M1: on the Workspace switcher).
-- M1 sidebar: one `Section` per repo Section of the current Workspace, then the collapsible **Unsorted**
-  group. Unsorted rows are fetched only while it's expanded (the 300 most recent), so memory follows what's
-  visible. Rows come from `SessionSummary` (prompt text cut to 160 characters in SQL).
+- Sidebar: one `Section` per Section of the current Workspace. Unsorted isn't listed (ADR 0046): an
+  **Import Session… N** button at the sidebar's foot opens Session search on Unsorted. Rows come from
+  `SessionSummary` (prompt text cut to 160 characters in SQL).
 - The Workspace switcher is the Picker in a popover from the toolbar (⇧⌘O). It ranks recently used
   Workspaces first and also matches repo paths. "New Workspace…" and "Edit …" open a sheet with the name, repo
   folders and suggestions (the most used cwds among Unsorted Sessions).
@@ -72,7 +72,7 @@ Code: `BreadcrumbView` (AppUI), drawn in the toolbar by the `sessionHeader` comp
 
 - `Workspace › Section › Session`. Each segment opens the Picker: the Workspace switcher (⌃1 or ⇧⌘O),
   the current Workspace's Sections (⌃2; choosing one opens its most recent Session), and the Sessions of the
-  current Section, or of Unsorted (⌃3). The commands live in the Go menu.
+  current Section, or the 300 most recent Unsorted ones (⌃3). The commands live in the Go menu.
 - The Workspace segment shows how many Sessions need you in other Workspaces.
 - The sidebar no longer has its own Workspace button; the Workspace editor sheet is model state
   (`workspaceEditor`), opened from the switcher or the empty sidebar.
@@ -85,6 +85,20 @@ When the user switches Workspace and the one they left still has idle Runners (p
 progress), a floating banner says how many and offers **Stop Them** or **Keep**. Nothing stops without the
 yes; a Runner whose turn started in the meantime is skipped. Busy Runners are never offered. The idle
 timeout still applies either way.
+
+## Session search (ADR 0046)
+
+Code: `SessionSearchView`, `SessionSearchModel`, `SessionSearchRanking` (AppUI);
+`SessionIndexStore.searchableSessions` (every Session but Automated runs, with its assignment).
+
+- Opens with ⌘K or the top bar's magnifier (This Workspace), and ⇧⌘I or the sidebar's Import button
+  (Unsorted). Scopes: This Workspace, Unsorted, All.
+- Ranking: fuzzy, word by word, over name, folder, branch and Section label (names count most); then
+  Sessions whose prompts match the full-text search, showing the matching prompt.
+- The preview reads the highlighted Session's JSONL into a `TranscriptModel` and shows its last 40 rows,
+  without the fork button.
+- Open switches Workspace when needed. Import is `moveSession` (manual) into a Section of the current
+  Workspace, or `addRepo` with the Session's folder.
 
 ## Automated runs (ADR 0038)
 

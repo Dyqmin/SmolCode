@@ -91,11 +91,23 @@ and drag Sessions between them.
 One Claude Code conversation, identified by its session ID, with one JSONL transcript. A Session can be
 running (it has a process) or not. Viewing one doesn't require a process.
 
+## Session search
+
+The dialog that finds a Session by name, folder, branch, Section or prompt text, in this Workspace, in
+Unsorted or everywhere, with a preview of its transcript. Opening one in another Workspace switches to it;
+it also imports Unsorted Sessions into a Section. Code: `SessionSearchView`, `SessionSearchModel`. ADR 0046.
+
 ## Strategy
 
 A way of running `claude` for a Session: **embedded terminal** (interactive `claude` in a PTY) or
 **headless** (`-p` with stream-json). It's chosen per Session and can be switched between turns. A Runner
 implements a Strategy.
+
+## Unsorted
+
+The Sessions in no Section: their folder is in no Workspace, or in several. Not listed in the sidebar; they're
+imported through Session search (ADR 0046). Unsorted is the absence of an assignment, shared by all
+Workspaces.
 
 ## Workspace
 

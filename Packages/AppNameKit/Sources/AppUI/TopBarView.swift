@@ -29,6 +29,9 @@ struct TopBarView: View {
             BreadcrumbView().padding(.leading, 8)
             Spacer(minLength: 12)
             if let id = model.selectedSessionID { SessionActions(id: id) }
+            Button { model.sessionSearch = .workspace } label: { Label("Find Session", systemImage: "magnifyingglass") }
+                .help("Find a Session, here or in any Workspace (⌘K)")
+                .barControl()
         }
         .padding(.trailing, 10)
         .frame(height: Self.height)

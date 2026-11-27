@@ -42,26 +42,30 @@ struct SessionListView: View {
                     .padding(.vertical, 4)
                 }
             }
-            Section(isExpanded: $model.unsortedExpanded) {
-                ForEach(ForkFamilies.group(model.ordered(model.unsorted)), id: \.session.sessionID) { family in
-                    FamilyRows(family: family, sectionID: nil)
-                }
-                if model.sidebar.unsortedCount > model.unsorted.count, model.unsortedExpanded {
-                    Text("Showing the \(model.unsorted.count) most recent").font(.caption).foregroundStyle(.tertiary)
-                }
-            } header: {
-                // Same shape as a Section header, so both line up (a Label gets its own icon column).
-                HStack(spacing: 4) {
-                    Image(systemName: "tray").foregroundStyle(.tertiary)
-                    Text("Unsorted (\(model.sidebar.unsortedCount))")
-                }
-            }
         }
         .listStyle(.sidebar)
         // A fresh list per Workspace: reusing the outline's rows across a switch left headers and rows at
         // stale positions and indents.
         .id(model.currentWorkspaceID)
         .scrollContentBackground(theme.surface == .ink ? .hidden : .automatic)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // Unsorted isn't listed (ADR 0046): Session search imports from it, with a preview.
+            if model.sidebar.unsortedCount > 0, model.currentWorkspaceID != nil {
+                Button { model.sessionSearch = .unsorted } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.and.arrow.down")
+                        Text("Import Session…")
+                        Spacer(minLength: 4)
+                        Text("\(model.sidebar.unsortedCount)").font(.caption).monospacedDigit().foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 6)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(BarButtonStyle())
+                .help("Add a Session from Unsorted to this Workspace (⇧⌘I)")
+                .padding(.horizontal, 10).padding(.bottom, 10)
+            }
+        }
         .overlay {
             if model.indexing && model.sidebar.unsortedCount == 0 && model.sidebar.sections.isEmpty {
                 ProgressView("Indexing…")
