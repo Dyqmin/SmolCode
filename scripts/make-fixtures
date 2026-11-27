@@ -368,6 +368,26 @@ def discovery():
     w('plugins/cache/example-market/linter/1.1.0/commands/old-lint.md', '---\ndescription: Stale version\n---\nOld.\n')
     w('plugins/installed_plugins.json', json.dumps({'version': 2, 'plugins': {'linter@example-market': [
         {'scope': 'user', 'installPath': '<HOME>/' + plugin, 'version': '1.2.0', 'installedAt': '2026-11-01T00:00:00.000Z'}]}}, indent=2) + '\n')
+    # Front matter variants: quoted values, a folded block scalar, nested maps, no description.
+    w('commands/quoted.md', '---\ndescription: "Quoted: with a colon"\nargument-hint: \'[file]\'\ndisable-model-invocation: true\n---\nBody.\n')
+    w('commands/folded.md', '---\ndescription: >\n  Folded over\n  two lines.\nmetadata:\n  owner: test\n---\nBody.\n')
+    w('commands/no-description.md', '---\nargument-hint: <x>\n---\n\n  First body line.  \nSecond line.\n')
+    # Same name as the project command in repo-a: project scope wins.
+    w('commands/release.md', '---\ndescription: User-scope release\n---\nUser release.\n')
+    # Same name as a user skill: the skill wins (verified, cli-facts).
+    w('commands/zebra-skill.md', '---\ndescription: Shadowed by the skill\n---\nShadowed.\n')
+    # A skill is named after its folder; the front matter name is ignored (verified, cli-facts).
+    w('skills/folder-name/SKILL.md', '---\nname: front-matter-name\ndescription: Named after its folder.\n---\nBody.\n')
+    # Skills nested deeper than skills/<name>/SKILL.md are not loaded (verified, cli-facts).
+    w('skills/group/nested/SKILL.md', '---\nname: nested\ndescription: Never loaded.\n---\nBody.\n')
+    # Account-synced skills: skills/synced/<bucket>/<name>/SKILL.md, the same skill in two buckets.
+    w('skills/synced/bucket-1/manifest.json', json.dumps({'lastUpdated': 0, 'skills': []}) + '\n')
+    w('skills/synced/bucket-1/synced-skill/SKILL.md', '---\nname: synced-skill\ndescription: Synced from the account.\n---\nBody.\n')
+    w('skills/synced/bucket-2/synced-skill/SKILL.md', '---\nname: synced-skill\ndescription: Synced from the account.\n---\nBody.\n')
+    # Account-synced plugin. The layout (synced/<bucket>/<plugin>/) is assumed, not verified (cli-facts).
+    w('plugins/synced/bucket-1/.marketplaces.json', json.dumps({'rows': []}) + '\n')
+    w('plugins/synced/bucket-1/helper/.claude-plugin/plugin.json', json.dumps({'name': 'helper', 'version': '0.1.0'}, indent=2) + '\n')
+    w('plugins/synced/bucket-1/helper/commands/assist.md', '---\ndescription: Synced plugin command\n---\nAssist.\n')
     w('history.jsonl', ''.join(json.dumps({'display': p, 'pastedContents': {}, 'timestamp': 1795000000000 + i * 60000, 'project': REPO_A,
                                             'sessionId': uid('session', 'basic')}) + '\n' for i, p in enumerate(['Fix the failing auth test in src/auth.ts', '/review-feedback'])))
     # Live-session registry: one live-looking entry, one stale (pid that won't exist).

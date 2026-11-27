@@ -30,21 +30,42 @@ Every command is a `CommandEntry` with: `name` (no slash; plugin commands are `p
 
 ## Discovery (day one, no process)
 
-Pure file reading, re-run on FSEvents in these folders:
+Pure file reading (`CommandDiscovery.discover(DiscoveryRoots)`), re-run by `CommandDiscoveryWatcher` on
+FSEvents in these folders. The roots (`claudeHome`, the Workspace's `repos`) are injected; the default is
+`CLAUDE_CONFIG_DIR` or `~/.claude`. Files are opened read-only, at most 64 KB each.
 
-| Source | Location | Scope |
-|---|---|---|
-| Custom commands | `~/.claude/commands/**/*.md` | user |
-| Custom commands | `<repo>/.claude/commands/**/*.md` for each repo in the active Workspace | project |
-| Skills | `~/.claude/skills/<name>/SKILL.md` | user |
-| Skills | `<repo>/.claude/skills/<name>/SKILL.md` | project |
-| Plugins | `installPath` of each entry in `~/.claude/plugins/installed_plugins.json` → `commands/`, `skills/` | per entry `scope` |
+| Source | Location | Scope | Invoked as |
+|---|---|---|---|
+| Custom commands | `~/.claude/commands/**/*.md` | user | `name`; subfolders become namespaces: `git/ship.md` → `git:ship` |
+| Custom commands | `<repo>/.claude/commands/**/*.md` for each repo in the active Workspace | project | same |
+| Skills | `~/.claude/skills/<name>/SKILL.md` (one level only; the folder name is the name) | user | `<name>` |
+| Skills | `<repo>/.claude/skills/<name>/SKILL.md` | project | `<name>` |
+| Synced skills | `~/.claude/skills/synced/<bucket>/<name>/SKILL.md`, deduped across buckets | user | `anthropic-skills:<name>` |
+| Plugins | `installPath` of each entry in `~/.claude/plugins/installed_plugins.json` → `commands/`, `skills/` | per entry `scope`; entries with a `projectPath` outside the Workspace are skipped | `<plugin>:<name>`, `<plugin>` from `.claude-plugin/plugin.json`, else the key before `@` |
+| Synced plugins | `~/.claude/plugins/synced/<bucket>/<plugin>/` (layout assumed, see cli-facts) | user | `<plugin>:<name>` |
 
-Front matter is parsed leniently: `name`, `description`, `argument-hint`, `user-invocable`,
-`disable-model-invocation`. A command without front matter takes its first body line as the description.
-Skills with `user-invocable: false` are hidden from the Picker. Only the `installPath` named in
-`installed_plugins.json` is read, never other cached versions. Name conflicts: project beats user; both
-appear with their scope label if they differ in source.
+Front matter is parsed leniently (`FrontMatter`): top-level `key: value` pairs, quoted strings, `>` and `|`
+block scalars; nested maps and lists are skipped; anything else is ignored, never an error. Fields used:
+`description`, `argument-hint`, `user-invocable`, `disable-model-invocation` (`name` is not used for the
+command name, as in the CLI). Without a `description` the first non-empty body line is the summary.
+Skills with `user-invocable: false` stay in the registry with `userInvocable == false` and are left out of
+`CommandRegistry.pickerEntries`. Only the `installPath` named in `installed_plugins.json` is read, never
+other cached versions. Discovered entries get the handler `.prompt("/name")`; the Chip appends the args.
+
+The watcher watches the nearest existing ancestor of each folder (so folders created later count), ignores
+events outside them (transcripts, `.claude/worktrees`, `settings*.json`, `plugins/data`), and hands the fresh
+result to a callback after FSEvents' coalescing window.
+
+### Name conflicts (`CommandResolution`)
+
+The registry holds entries in layers (`.discovered`, `.builtIns`, `.registered`, later mods), each replaced
+as a whole, and resolves them together:
+
+- Custom commands, skills and plugin entries share **one namespace**, as in the CLI: per name, project beats
+  user, then skill beats custom command (verified) beats plugin (a guess; only `x:y` subfolder commands can
+  collide with plugin `x`). Among exact ties (two repos, two synced buckets) the first found wins.
+- Entries from other sources (built-in, app, mod) are kept beside them: both appear, labeled by source.
+  `entry(named:)` prefers the file-based one.
 
 ## The Picker
 

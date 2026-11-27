@@ -266,6 +266,19 @@ There is one file per running interactive `claude` process. Fields: `pid`, `sess
 - `~/.claude/skills/synced` and `~/.claude/plugins/synced` hold account-synced items. ❔ Whether they load like
   local ones isn't verified. Discovery should treat them as sources and dedupe by name.
 - `user-invocable: false` skills shouldn't appear in the Picker.
+- Checked in 2.1.332 with `-p --no-session-persistence` in a scratch repo (init `slash_commands`, and runs):
+  - ✅ Commands in subfolders are namespaced with `:` per folder: `commands/git/ship.md` → `/git:ship`,
+    `commands/git/deep/inner.md` → `/git:deep:inner`. `/git:ship` expands in `-p`.
+  - ✅ A skill's command name is its folder name; a different front matter `name` is ignored.
+  - ✅ Only `skills/<name>/SKILL.md` loads; `skills/group/nested/SKILL.md` does not.
+  - ✅ `user-invocable: false` skills are absent from both `slash_commands` and `skills`.
+  - ✅ A project skill and a project command with the same name give one entry; `/name` runs the skill.
+  - ⚠️ Synced skills (`skills/synced/<bucket>/<name>/SKILL.md`) are listed as `anthropic-skills:<name>`
+    (a constant prefix in the CLI binary), once even when two buckets hold the same skill.
+  - ❔ `plugins/synced/<bucket>/` held only `.marketplaces.json` on this machine, so how synced plugins are
+    laid out isn't known. Discovery assumes `<bucket>/<plugin>/` with the normal plugin layout.
+  - ❔ Which wins between a user and a project item of the same name (needs a user-scope probe that writes
+    under `~/.claude`, not done). Discovery uses project over user, as decided in commands.md.
 
 ## Prompt history: `~/.claude/history.jsonl` ✅
 

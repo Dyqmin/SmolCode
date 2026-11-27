@@ -9,7 +9,7 @@ generator and re-run it (the output is deterministic).
 | `claude-home/projects/…/*.jsonl` | Transcripts. `basic`: every common entry type, an assistant message split across lines (same `message.id`), titles appended late. `compaction`: `compact_boundary` + `isCompactSummary`. `relocated`: cwd change. `errors`: failed command, denied tool, API error. `mixed`: headless (`sdk-cli`) and terminal (`cli`) turns in one Session. `unknown`: unknown types and fields, one malformed line. `partial`: last line without a newline. `subagent`: `subagents/`, `tool-results/`, `custom-title.json`. |
 | `claude-home/projects/-Users-test-empty/` | A folder with no transcripts, as `--no-session-persistence` leaves behind. |
 | `claude-home/sessions/*.json` | Live-session registry: one entry, one stale pid. |
-| `claude-home/commands`, `skills`, `plugins` | Discovery: with and without front matter, `user-invocable: false`, an installed plugin plus a stale cached version that must be ignored. `installPath` uses the `<HOME>` placeholder. |
+| `claude-home/commands`, `skills`, `plugins` | Discovery: with and without front matter, quoted and folded values, a subfolder command, `user-invocable: false`, a skill named differently in front matter, a nested skill that must be ignored, user/project and skill/command name conflicts, synced skills in two buckets, a synced plugin, an installed plugin plus a stale cached version that must be ignored. `installPath` uses the `<HOME>` placeholder, which stands for `claude-home` itself; tests copy the tree and substitute it. |
 | `claude-home/history.jsonl` | The CLI's prompt history. |
 | `repos/repo-a/.claude` | Project-scope command and skill. |
 | `rewrite/before.jsonl`, `after.jsonl` | Rewrite detection (the file shrinks). |
