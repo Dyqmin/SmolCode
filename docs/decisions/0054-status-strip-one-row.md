@@ -1,7 +1,7 @@
 ---
 number: 0054
 title: The status strip is one row, as tall as the text bar
-status: accepted
+status: superseded by 0055
 date: 2026-11-27
 decided-by: "@Dyqmin"
 affects: [docs/architecture/read-model.md]

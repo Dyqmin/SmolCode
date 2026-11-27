@@ -40,11 +40,7 @@ struct ComposerView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .floatingGlass(theme)
                     } else {
-                        // The status strip sits outside the text bar, on its right (ADR 0051).
-                        HStack(alignment: .bottom, spacing: theme.spacing.m) {
-                            field(runtime).glassEffectID("composer", in: glass)
-                            StatusStripView()
-                        }
+                        field(runtime).glassEffectID("composer", in: glass)
                             // The Picker floats above the field (its bottom 8 pt over the field's top), so opening
                             // it doesn't change the composer's height or move the transcript.
                             .overlay(alignment: .topLeading) {
@@ -67,7 +63,12 @@ struct ComposerView: View {
                                         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
                                 }
                             }
-                        if model.drafts[id] != nil { FolderChip(id: id).padding(.leading, 6) }
+                        // Under the text bar: the folder chip on the left, the status strip on the right (ADR 0055).
+                        HStack(alignment: .center, spacing: theme.spacing.s) {
+                            if model.drafts[id] != nil { FolderChip(id: id).padding(.leading, 6) }
+                            Spacer(minLength: 0)
+                            StatusStripView()
+                        }
                     }
                 }
             }
