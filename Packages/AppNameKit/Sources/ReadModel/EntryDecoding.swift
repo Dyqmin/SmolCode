@@ -1,0 +1,266 @@
+import AppCore
+import Foundation
+
+/// Entry types the CLI writes as of 2.1.332 (cli-facts.md, "JSONL entries"). Anything else is unsupported.
+enum KnownEntryType {
+    static let skippedAlways: Set<String> = ["api-request", "api-request-blob", "api-request-shape"]
+    static let skippedForMetadata: Set<String> = skippedAlways.union(["attachment", "file-history-snapshot", "file-history-delta"])
+    static let known: Set<String> = skippedForMetadata.union([
+        "user", "assistant", "system", "attachment", "last-prompt", "session-owner", "custom-title", "ai-title",
+        "agent-name", "queue-operation", "mode", "permission-mode", "pr-link", "cost-state", "tools-used",
+        "relocated", "atis-latch", "isolation-latch", "frame-link",
+    ])
+
+    static func isKnown(_ type: String) -> Bool {
+        known.contains(type) || type.hasPrefix("artifact-")
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// Decodes a field if present and of the right type; anything else is nil, never an error.
+    func lenient<T: Decodable>(_ key: Key) -> T? {
+        (try? decodeIfPresent(T.self, forKey: key)) ?? nil
+    }
+}
+
+struct AnyKey: CodingKey {
+    var stringValue: String
+    var intValue: Int? { nil }
+    init(_ s: String) { stringValue = s }
+    init?(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { nil }
+}
+
+/// Shared by both decode levels. Only requested keys are materialized, so unknown or heavy fields cost little.
+struct RawEnvelope: Decodable {
+    var type: String?
+    var subtype: String?
+    var uuid: String?
+    var parentUuid: String?
+    var logicalParentUuid: String?
+    var timestamp: String?
+    var sessionId: String?
+    var cwd: String?
+    var gitBranch: String?
+    var entrypoint: String?
+    var version: String?
+    var isSidechain: Bool?
+    var isMeta: Bool?
+    var isCompactSummary: Bool?
+    var promptSource: String?
+    var customTitle: String?
+    var aiTitle: String?
+    var agentName: String?
+    var lastPrompt: String?
+    var relocatedCwd: String?
+    var message: RawMessage?
+    var systemContent: String?
+    var compactMetadata: RawCompact?
+    var attachmentKind: String?
+
+    /// Set by the decoder's userInfo: decode content blocks (full) or only prompt text (metadata).
+    static let fullKey = CodingUserInfoKey(rawValue: "full")!
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: AnyKey.self)
+        let full = decoder.userInfo[Self.fullKey] as? Bool ?? false
+        type = c.lenient(AnyKey("type"))
+        subtype = c.lenient(AnyKey("subtype"))
+        uuid = c.lenient(AnyKey("uuid"))
+        parentUuid = c.lenient(AnyKey("parentUuid"))
+        logicalParentUuid = c.lenient(AnyKey("logicalParentUuid"))
+        timestamp = c.lenient(AnyKey("timestamp"))
+        sessionId = c.lenient(AnyKey("sessionId"))
+        cwd = c.lenient(AnyKey("cwd"))
+        gitBranch = c.lenient(AnyKey("gitBranch"))
+        entrypoint = c.lenient(AnyKey("entrypoint"))
+        version = c.lenient(AnyKey("version"))
+        isSidechain = c.lenient(AnyKey("isSidechain"))
+        isMeta = c.lenient(AnyKey("isMeta"))
+        isCompactSummary = c.lenient(AnyKey("isCompactSummary"))
+        promptSource = c.lenient(AnyKey("promptSource"))
+        switch type {
+        case "custom-title": customTitle = c.lenient(AnyKey("customTitle"))
+        case "ai-title": aiTitle = c.lenient(AnyKey("aiTitle"))
+        case "agent-name": agentName = c.lenient(AnyKey("agentName"))
+        case "last-prompt": lastPrompt = c.lenient(AnyKey("lastPrompt"))
+        case "relocated": relocatedCwd = c.lenient(AnyKey("relocatedCwd"))
+        case "system":
+            systemContent = c.lenient(AnyKey("content"))
+            compactMetadata = c.lenient(AnyKey("compactMetadata"))
+        case "attachment":
+            if full, let a = try? c.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey("attachment")) {
+                attachmentKind = a.lenient(AnyKey("type"))
+            }
+        case "user", "assistant":
+            if let m = try? c.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey("message")) {
+                message = RawMessage(m, full: full || type == "user")
+            }
+        default: break
+        }
+    }
+}
+
+struct RawMessage {
+    var id: String?
+    var model: String?
+    var usage: Usage?
+    var text: String?            // string content
+    var blocks: [RawBlock]?      // block content
+
+    init(_ c: KeyedDecodingContainer<AnyKey>, full: Bool) {
+        id = c.lenient(AnyKey("id"))
+        model = c.lenient(AnyKey("model"))
+        if let u: RawUsage = c.lenient(AnyKey("usage")) { usage = u.usage }
+        guard full else { return }
+        if let s: String = c.lenient(AnyKey("content")) { text = s }
+        else { blocks = c.lenient(AnyKey("content")) }
+    }
+}
+
+struct RawUsage: Decodable {
+    var usage: Usage
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: AnyKey.self)
+        let cc = try? c.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey("cache_creation"))
+        usage = Usage(
+            inputTokens: c.lenient(AnyKey("input_tokens")) ?? 0,
+            outputTokens: c.lenient(AnyKey("output_tokens")) ?? 0,
+            cacheReadInputTokens: c.lenient(AnyKey("cache_read_input_tokens")) ?? 0,
+            cacheCreationInputTokens: c.lenient(AnyKey("cache_creation_input_tokens")) ?? 0,
+            cacheCreation5mTokens: cc?.lenient(AnyKey("ephemeral_5m_input_tokens")) ?? 0,
+            cacheCreation1hTokens: cc?.lenient(AnyKey("ephemeral_1h_input_tokens")) ?? 0)
+    }
+}
+
+struct RawBlock: Decodable {
+    var type: String?
+    var text: String?
+    var thinking: String?
+    var id: String?
+    var name: String?
+    var input: JSONValue?
+    var toolUseID: String?
+    var resultText: String?
+    var isError: Bool?
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: AnyKey.self)
+        type = c.lenient(AnyKey("type"))
+        switch type {
+        case "text": text = c.lenient(AnyKey("text"))
+        case "thinking": thinking = c.lenient(AnyKey("thinking"))
+        case "tool_use":
+            id = c.lenient(AnyKey("id"))
+            name = c.lenient(AnyKey("name"))
+            input = c.lenient(AnyKey("input"))
+        case "tool_result":
+            toolUseID = c.lenient(AnyKey("tool_use_id"))
+            isError = c.lenient(AnyKey("is_error"))
+            if let s: String = c.lenient(AnyKey("content")) { resultText = s }
+            else if let inner: [RawBlock] = c.lenient(AnyKey("content")) {
+                resultText = inner.compactMap(\.text).joined(separator: "\n")
+            }
+        default: break
+        }
+    }
+}
+
+struct RawCompact: Decodable {
+    var trigger: String?
+    var preTokens: Int?
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: AnyKey.self)
+        trigger = c.lenient(AnyKey("trigger"))
+        preTokens = c.lenient(AnyKey("preTokens"))
+    }
+}
+
+/// Turns line bytes into metadata or entries. Never throws: what it can't read becomes unsupported.
+struct EntryDecoder {
+    private let metadataDecoder = JSONDecoder()
+    private let fullDecoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.userInfo[RawEnvelope.fullKey] = true
+        return d
+    }()
+
+    static func parseDate(_ s: String?) -> Date? {
+        guard let s else { return nil }
+        return (try? Date(s, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)))
+            ?? (try? Date(s, strategy: .iso8601))
+    }
+
+    enum Outcome<T> { case decoded(T), unsupported(UnsupportedLine) }
+
+    func metadata(_ line: Line) -> Outcome<EntryMetadata> {
+        guard let bytes = line.bytes, let raw = try? metadataDecoder.decode(RawEnvelope.self, from: bytes),
+              let type = raw.type, KnownEntryType.isKnown(type)
+        else { return .unsupported(UnsupportedLine(offset: line.offset, length: line.length, type: line.type)) }
+        return .decoded(Self.makeMetadata(raw, type: type, line: line))
+    }
+
+    func entry(_ line: Line) -> TranscriptEntry {
+        guard let bytes = line.bytes, let raw = try? fullDecoder.decode(RawEnvelope.self, from: bytes),
+              let type = raw.type, KnownEntryType.isKnown(type)
+        else { return .unsupported(UnsupportedLine(offset: line.offset, length: line.length, type: line.type)) }
+        let m = Self.makeMetadata(raw, type: type, line: line)
+        switch type {
+        case "user":
+            if let blocks = raw.message?.blocks, blocks.contains(where: { $0.type == "tool_result" }) {
+                return .toolResults(m, blocks.filter { $0.type == "tool_result" }.map {
+                    ToolResult(toolUseID: $0.toolUseID ?? "", text: $0.resultText ?? "", isError: $0.isError ?? false)
+                })
+            }
+            if let text = m.promptText { return .userPrompt(m, text: text) }
+            return .event(m)
+        case "assistant":
+            let blocks = (raw.message?.blocks ?? []).map { b -> ContentBlock in
+                switch b.type {
+                case "text": .text(b.text ?? "")
+                case "thinking": .thinking(b.thinking ?? "")
+                case "tool_use": .toolUse(id: b.id ?? "", name: b.name ?? "", input: b.input ?? .null)
+                default: .unsupported(type: b.type)
+                }
+            }
+            return .assistant(m, blocks)
+        case "system":
+            let compact = raw.compactMetadata.map {
+                CompactInfo(trigger: $0.trigger, preTokens: $0.preTokens, logicalParentUuid: raw.logicalParentUuid)
+            }
+            return .system(m, SystemEvent(subtype: raw.subtype, content: raw.systemContent, compact: compact))
+        case "attachment":
+            return .attachment(m, kind: raw.attachmentKind)
+        default:
+            if let title = m.title { return .title(m, title) }
+            return .event(m)
+        }
+    }
+
+    private static func makeMetadata(_ raw: RawEnvelope, type: String, line: Line) -> EntryMetadata {
+        var title: SessionTitle?
+        if let t = raw.customTitle { title = SessionTitle(source: .custom, text: t) }
+        else if let t = raw.aiTitle { title = SessionTitle(source: .ai, text: t) }
+        else if let t = raw.agentName { title = SessionTitle(source: .agentName, text: t) }
+
+        var promptText: String?
+        var isToolResult = false
+        if type == "user", let msg = raw.message {
+            if let s = msg.text { promptText = s }
+            else if let blocks = msg.blocks {
+                isToolResult = blocks.contains { $0.type == "tool_result" }
+                let texts = blocks.compactMap(\.text)
+                if !isToolResult, !texts.isEmpty { promptText = texts.joined(separator: "\n") }
+            }
+        }
+        return EntryMetadata(
+            offset: line.offset, length: line.length, type: type, subtype: raw.subtype, uuid: raw.uuid,
+            parentUuid: raw.parentUuid, timestamp: parseDate(raw.timestamp), sessionID: raw.sessionId,
+            cwd: raw.cwd, gitBranch: raw.gitBranch, entrypoint: raw.entrypoint, version: raw.version,
+            isSidechain: raw.isSidechain ?? false, isMeta: raw.isMeta ?? false,
+            isCompactSummary: raw.isCompactSummary ?? false,
+            messageID: type == "assistant" ? raw.message?.id : nil, model: raw.message?.model,
+            usage: raw.message?.usage, title: title, promptText: promptText, isToolResult: isToolResult,
+            promptSource: raw.promptSource, lastPrompt: raw.lastPrompt, relocatedCwd: raw.relocatedCwd)
+    }
+}

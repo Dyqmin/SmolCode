@@ -57,7 +57,7 @@ All code lives in the local Swift package `Packages/AppNameKit`
 
 | Module | Responsibility | Depends on | Doc |
 |---|---|---|---|
-| `AppCore` | Shared value types: `SessionID`, `AttentionState`, `StrategyCapabilities`, `RunnerState`, `AppIdentity` | — | this file |
+| `AppCore` | Shared value types: `SessionID`, `AttentionState`, `StrategyCapabilities`, `RunnerState`, `JSONValue`, `AppIdentity` | — | this file |
 | `ReadModel` | JSONL reading, lenient decoding, offsets, rewrite detection | AppCore | [read-model](read-model.md) |
 | `SessionIndex` | GRDB schema, incremental indexing, FTS5, Workspaces/Sections | AppCore, ReadModel, GRDB | [read-model](read-model.md), [workspaces](workspaces.md) |
 | `Processes` | `posix_spawn`/`forkpty` wrapper, process groups, Marker, Ledger, audit, reaper | AppCore | [process-lifecycle](process-lifecycle.md) |

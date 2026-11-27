@@ -1,7 +1,7 @@
 # Roadmap
 
-Status: **Milestone 1 planned, not started** (2026-11-27). Requirements per area are in
-[requirements](requirements.md).
+Status: **Milestone 1 in progress** (2026-11-27). Requirements per area are in
+[requirements](requirements.md). Deviations found while building are collected in [review notes](review-notes.md).
 
 ## Milestone 1: viewer, terminal Runner, lifecycle
 
@@ -55,7 +55,7 @@ is accounted for.
 
 | # | Work | Module | Done when |
 |---|---|---|---|
-| 1 | Streaming line reader: offsets, partial last line, `api-request*` prefix skip, metadata vs full decode, lenient `TranscriptEntry` | ReadModel | Fixture tests pass; a 50 MB file reads in bounded memory |
+| 1 ✅ | Streaming line reader: offsets, partial last line, `api-request*` prefix skip, metadata vs full decode, lenient `TranscriptEntry` | ReadModel | Fixture tests pass; a 50 MB file reads in bounded memory |
 | 2 | GRDB schema and migrations, session scan, incremental update, rewrite detection, tail read for titles, FTS5 prompts, FSEvents watcher with dirty marking | SessionIndex | Index test over fixtures; warm launch only stats files |
 | 3 | Component registry, Layout schema v1, default Layout JSON, hot reload, theme tokens, the spring with the Reduce Motion path | Layouts, AppUI | The app shell renders from JSON; a bad Layout shows a placeholder, not a crash |
 | 4 | Workspaces: model, auto-assignment by cwd, Unsorted, `relocated` handling, sidebar, Workspace switcher (first Picker use) | SessionIndex, AppUI | Assignment tests (ancestor match, ambiguity → Unsorted, manual sticks) |

@@ -9,8 +9,10 @@ File format facts: [cli-facts](cli-facts.md).
 
 1. Never write anything under `~/.claude`. Open files read-only.
 2. Never decode the folder name to get a cwd (the encoding is lossy). Use the entries' `cwd` field.
-3. Unknown data is not an error. An unknown `type`, an unknown field or a malformed line becomes
-   `TranscriptEntry.unsupported(type:raw:)`, which the debug view shows.
+3. Unknown data is not an error. An unknown `type` or a malformed line becomes
+   `TranscriptEntry.unsupported(UnsupportedLine)` (offset, length, sniffed type), which the debug view shows.
+   The raw bytes are read on demand (`rawLine(at:)`), never kept in memory. Unknown fields are ignored, and
+   an unknown content block becomes `ContentBlock.unsupported`.
 4. Memory scales with what's on screen, not with file size.
 
 ## Reading a file
@@ -21,8 +23,12 @@ File format facts: [cli-facts](cli-facts.md).
   about 30 % of bytes and can be 2 MB each. Check the `"type":"…"` prefix of a line before decoding it, and
   skip these without allocating a JSON tree. The same goes for most `attachment` lines when only metadata is
   needed.
+- **Type sniffing.** `LineSniffer` finds the top-level `"type"` in a line's first 1 KB without decoding it
+  (it tracks nesting and strings, so it works when `type` isn't the first key).
 - **Two decode levels.** *Metadata decode* (type, uuid, parentUuid, timestamp, cwd, message.id, usage,
   title fields, prompt text) for indexing. *Full decode* (content blocks) only for rows being displayed.
+  Code: `TranscriptFileReader.readMetadata(from:upTo:)` (also skips attachment and file-history lines) and
+  `readEntries(from:upTo:)`. `entry(at:)` decodes a single row on demand.
 - **Grouping.** One API message spans several `assistant` lines that share `message.id` (one per content
   block, `apiBlockIndex`). Display groups by `message.id`. Identity, matching and dedupe use `uuid`.
 

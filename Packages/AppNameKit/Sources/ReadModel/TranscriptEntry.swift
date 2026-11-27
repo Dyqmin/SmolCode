@@ -1,7 +1,5 @@
 import AppCore
-
-/// Byte position in a session's JSONL file. JSONL is append-only in practice; see read-model.md.
-public typealias ByteOffset = UInt64
+import Foundation
 
 /// Per-session file bookkeeping kept by the index.
 public struct TranscriptFileState: Sendable, Equatable {
@@ -18,15 +16,164 @@ public struct TranscriptFileState: Sendable, Equatable {
     }
 }
 
-/// One decoded JSONL line. Decoding is lenient: anything unknown becomes `.unsupported`,
-/// never a failure. The raw bytes are kept for the debug view.
-public enum TranscriptEntry: Sendable {
-    case unsupported(type: String?, raw: String)
-    // Known cases (user prompt, assistant block, tool result, compaction boundary, title, …)
-    // arrive with Milestone 1. Field facts: docs/architecture/cli-facts.md.
+/// Where a Session's name came from. The latest title entry of any source wins (read-model.md).
+public enum TitleSource: String, Sendable, Codable {
+    case custom = "custom-title"
+    case ai = "ai-title"
+    case agentName = "agent-name"
 }
 
-/// Reads new bytes of one transcript from an offset. Implementations must never write to ~/.claude.
+public struct SessionTitle: Sendable, Equatable {
+    public var source: TitleSource
+    public var text: String
+}
+
+/// Token usage of one API message (`assistant.message.usage`).
+public struct Usage: Sendable, Equatable, Codable {
+    public var inputTokens: Int
+    public var outputTokens: Int
+    public var cacheReadInputTokens: Int
+    public var cacheCreationInputTokens: Int
+    public var cacheCreation5mTokens: Int
+    public var cacheCreation1hTokens: Int
+
+    /// The cache TTL of this message's cache write, if it wrote any (feeds the Cache ring).
+    public var cacheWriteTTL: CacheTTL? {
+        if cacheCreation1hTokens > 0 { return .oneHour }
+        if cacheCreation5mTokens > 0 { return .fiveMinutes }
+        return nil
+    }
+}
+
+public enum CacheTTL: String, Sendable, Codable {
+    case fiveMinutes = "5m"
+    case oneHour = "1h"
+}
+
+/// Metadata decode of one line: the envelope plus the few fields the index needs.
+/// Content blocks are not decoded at this level.
+public struct EntryMetadata: Sendable, Equatable {
+    public var offset: ByteOffset
+    public var length: Int
+    public var type: String
+    public var subtype: String?
+    public var uuid: String?
+    public var parentUuid: String?
+    public var timestamp: Date?
+    public var sessionID: String?
+    public var cwd: String?
+    public var gitBranch: String?
+    public var entrypoint: String?
+    public var version: String?
+    public var isSidechain: Bool
+    public var isMeta: Bool
+    public var isCompactSummary: Bool
+    /// `message.id` of an assistant line. Display groups by this; identity uses `uuid`.
+    public var messageID: String?
+    public var model: String?
+    public var usage: Usage?
+    public var title: SessionTitle?
+    /// Text of a `user` line whose content is a string or text blocks (not tool results).
+    public var promptText: String?
+    public var isToolResult: Bool
+    public var promptSource: String?
+    public var lastPrompt: String?
+    public var relocatedCwd: String?
+
+    /// A prompt the user typed: a `user` entry that's not meta, not a tool result and not a compact summary.
+    public var isRealPrompt: Bool {
+        type == "user" && !isMeta && !isToolResult && !isCompactSummary && promptText != nil
+    }
+
+    public var endOffset: ByteOffset { offset + ByteOffset(length) }
+}
+
+/// One content block of an assistant message.
+public enum ContentBlock: Sendable, Equatable {
+    case text(String)
+    case thinking(String)
+    case toolUse(id: String, name: String, input: JSONValue)
+    case unsupported(type: String?)
+}
+
+/// One `tool_result` block of a user line.
+public struct ToolResult: Sendable, Equatable {
+    public var toolUseID: String
+    public var text: String
+    public var isError: Bool
+}
+
+/// A `system` line.
+public struct SystemEvent: Sendable, Equatable {
+    public var subtype: String?
+    public var content: String?
+    public var compact: CompactInfo?
+}
+
+/// `compactMetadata` of a `system/compact_boundary` line.
+public struct CompactInfo: Sendable, Equatable {
+    public var trigger: String?
+    public var preTokens: Int?
+    public var logicalParentUuid: String?
+}
+
+/// A line that couldn't be understood: an unknown `type`, a malformed line, or a line without a type.
+/// The raw bytes stay in the file; the debug view reads them on demand (`TranscriptFileReader.rawLine(at:)`).
+public struct UnsupportedLine: Sendable, Equatable {
+    public var offset: ByteOffset
+    public var length: Int
+    public var type: String?
+}
+
+/// One fully decoded JSONL line. Decoding is lenient: anything unknown becomes `.unsupported`, never a
+/// failure. Field facts: docs/architecture/cli-facts.md.
+public enum TranscriptEntry: Sendable, Equatable {
+    case userPrompt(EntryMetadata, text: String)
+    case toolResults(EntryMetadata, [ToolResult])
+    case assistant(EntryMetadata, [ContentBlock])
+    case system(EntryMetadata, SystemEvent)
+    case attachment(EntryMetadata, kind: String?)
+    case title(EntryMetadata, SessionTitle)
+    /// A known type with no row of its own (session-owner, mode, cost-state, pr-link, last-prompt, …).
+    case event(EntryMetadata)
+    case unsupported(UnsupportedLine)
+
+    public var metadata: EntryMetadata? {
+        switch self {
+        case .userPrompt(let m, _), .toolResults(let m, _), .assistant(let m, _), .system(let m, _),
+             .attachment(let m, _), .title(let m, _), .event(let m):
+            m
+        case .unsupported:
+            nil
+        }
+    }
+
+    public var offset: ByteOffset {
+        switch self {
+        case .unsupported(let u): u.offset
+        default: metadata!.offset
+        }
+    }
+}
+
+/// The result of reading a range of a transcript.
+public struct ReadResult<Item: Sendable>: Sendable {
+    public var items: [Item]
+    /// Offset just past the last complete line. A trailing partial line is not consumed.
+    public var newOffset: ByteOffset
+    /// Lines that couldn't be understood (for the `unsupported_entry` table and the debug view).
+    public var unsupported: [UnsupportedLine]
+    /// Lines skipped by type without decoding (`api-request*`, and attachments at the metadata level).
+    public var skippedCount: Int
+    /// Most bytes held for one line during the read. Bounded by the largest *decoded* line, never by a
+    /// skipped one.
+    public var peakLineBufferBytes: Int = 0
+}
+
+/// Reads one transcript from an offset. Implementations must never write to ~/.claude.
 public protocol TranscriptReading: Sendable {
-    func read(from offset: ByteOffset) async throws -> (entries: [TranscriptEntry], newOffset: ByteOffset)
+    /// Metadata decode, for indexing. Skips `api-request*` and attachment lines without decoding them.
+    func readMetadata(from offset: ByteOffset, upTo end: ByteOffset?) throws -> ReadResult<EntryMetadata>
+    /// Full decode, for rows being displayed. Skips `api-request*` lines without decoding them.
+    func readEntries(from offset: ByteOffset, upTo end: ByteOffset?) throws -> ReadResult<TranscriptEntry>
 }
