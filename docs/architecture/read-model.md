@@ -76,6 +76,10 @@ unsupported_entry(sessionId → session, offset, type)              -- debug vie
 workspace / workspace_repo / section / session_assignment         -- see workspaces.md
 ```
 
+Later migrations add `session.lastResponseAt` (`v3-last-response`), `session_mcp` (`v4-session-mcp`) and
+`session.isRun` / `session.runParentId` (`v5-runs`: Automated runs, ADR 0036, classified from the cwd by
+`RunClassifier` whenever the cwd is set or relocated).
+
 The index is derived and safe to delete, except for the Workspace tables and `lastSeenOffset`, which only
 exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.
 

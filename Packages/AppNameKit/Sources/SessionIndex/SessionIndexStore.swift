@@ -94,6 +94,21 @@ public final class SessionIndexStore: Sendable {
                 t.column("selection", .text).notNull()
             }
         }
+        m.registerMigration("v5-runs") { db in
+            try db.alter(table: "session") { t in
+                t.add(column: "isRun", .boolean).notNull().defaults(to: false)
+                t.add(column: "runParentId", .text)
+            }
+            try db.create(index: "session_runParent", on: "session", columns: ["runParentId"])
+            // Classify existing rows from their stored cwd (ADR 0036).
+            for row in try Row.fetchAll(db, sql: "SELECT id, cwd FROM session WHERE cwd IS NOT NULL") {
+                let id: String = row["id"]
+                let run = RunClassifier.classify(cwd: row["cwd"])
+                guard run.isRun else { continue }
+                try db.execute(sql: "UPDATE session SET isRun = 1, runParentId = ? WHERE id = ?",
+                               arguments: [run.parentId == id ? nil : run.parentId, id])
+            }
+        }
         return m
     }
 }
@@ -121,7 +136,7 @@ extension SessionIndexStore {
             try PromptHit.fetchAll(db, sql: """
                 SELECT prompt.sessionId, prompt.uuid, prompt.timestamp, prompt.cwd, prompt.text
                 FROM prompt JOIN prompt_fts ON prompt_fts.rowid = prompt.rowid
-                WHERE prompt_fts MATCH ? \(Self.cwdFilter(cwdPrefix)) ORDER BY rank LIMIT ?
+                WHERE prompt_fts MATCH ? \(Self.cwdFilter(cwdPrefix)) \(Self.notRuns) ORDER BY rank LIMIT ?
                 """, arguments: StatementArguments([pattern] + Self.cwdArguments(cwdPrefix) + [limit]))
         }
     }
@@ -131,11 +146,14 @@ extension SessionIndexStore {
         try db.read { db in
             try PromptHit.fetchAll(db, sql: """
                 SELECT sessionId, uuid, MAX(timestamp) AS timestamp, cwd, text FROM prompt
-                WHERE 1 \(Self.cwdFilter(cwdPrefix))
+                WHERE 1 \(Self.cwdFilter(cwdPrefix)) \(Self.notRuns)
                 GROUP BY text ORDER BY timestamp DESC LIMIT ?
                 """, arguments: StatementArguments(Self.cwdArguments(cwdPrefix) + [limit]))
         }
     }
+
+    /// Automated runs repeat the user's prompts many times over (ADR 0036); history leaves them out.
+    private static let notRuns = "AND prompt.sessionId NOT IN (SELECT id FROM session WHERE isRun = 1)"
 
     private static func cwdFilter(_ prefix: String?) -> String {
         prefix == nil ? "" : "AND (prompt.cwd = ? OR prompt.cwd LIKE ? ESCAPE '\\')"

@@ -600,7 +600,22 @@ def showcase(root):
         t.system('turn_duration', durationMs=48000, messageCount=12)
         t.meta('ai-title', aiTitle=title)
         t.write(os.path.join(root, encode(cwd), sid + '.jsonl'))
-    print(f'make-fixtures: wrote {len(specs)} showcase Sessions to {root}')
+    # Automated runs (ADR 0036): `claude -p` started by "Flaky checkout test" from its scratchpad, repeating
+    # its prompt; some stopped before a reply. Plus two runs in a temp folder that names no Session.
+    parent = uid('showcase', 2)
+    runs = [(f'/private/tmp/claude-501/{encode(SHOWCASE_REPOS[0])}/{parent}/scratchpad/trigger-wt', n) for n in range(4)]
+    runs += [('/private/tmp/eval-checkout', n) for n in (4, 5)]
+    for cwd, n in runs:
+        sid = uid('showcase-run', n)
+        t = Transcript(sid, cwd, branch='main')
+        t.t = now - timedelta(minutes=200 + n * 3)
+        t.owner()
+        t.prompt('checkout.spec.ts fails about one run in five on CI. Investigate.')
+        if n % 2 == 0:
+            t.assistant([{'type': 'text', 'text': f'Run {n + 1}: the sandbox API rate-limits parallel test runs.'}],
+                        cache_create=9000, ttl='5m')
+        t.write(os.path.join(root, encode(cwd), sid + '.jsonl'))
+    print(f'make-fixtures: wrote {len(specs)} showcase Sessions and {len(runs)} automated runs to {root}')
 
 
 if __name__ == '__main__':

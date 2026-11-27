@@ -115,6 +115,7 @@ Code: `SessionIndexStore.recentPrompts` / `searchPrompts(_:cwdPrefix:)`, `AppMod
   collapsed); typing searches with FTS5 (every word as a prefix).
 - Scope: the selected Session's project (its Section repo, else its cwd, subfolders included) or all
   projects.
+- Prompts from Automated runs are left out: runs repeat the user's prompts many times over (ADR 0036).
 - Return opens the Session the prompt was typed in. Tab puts the prompt back in the composer; a leading
   `/name` that's a known command becomes its Chip again, with the rest as its arguments
   (`SlashCommandRules.split`, the reverse of `serialize`). Esc closes.

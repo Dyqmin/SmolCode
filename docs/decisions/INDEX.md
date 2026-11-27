@@ -37,3 +37,4 @@
 - [0033](0033-visual-design-language.md) — Visual design language (glass chrome, wash content, floating composer) — proposed
 - [0034](0034-tree-sitter-highlighting-module.md) — Syntax highlighting in a Highlighting module with a starter set of tree-sitter grammars — proposed
 - [0035](0035-ink-surface-style.md) — Ink surface style (dark slab window, ink glass), selectable — accepted
+- [0036](0036-automated-runs-fold-under-parent.md) — Automated runs fold under the Session that started them — accepted

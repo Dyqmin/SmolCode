@@ -282,7 +282,7 @@ extension SessionIndexStore {
         try db.read { db in
             try Row.fetchAll(db, sql: """
                 SELECT cwd, COUNT(*) AS n FROM session
-                WHERE cwd IS NOT NULL AND id NOT IN (SELECT sessionId FROM session_assignment)
+                WHERE cwd IS NOT NULL AND isRun = 0 AND id NOT IN (SELECT sessionId FROM session_assignment)
                 GROUP BY cwd ORDER BY n DESC LIMIT ?
                 """, arguments: [limit]).map { (path: $0["cwd"], sessions: $0["n"]) }
         }
@@ -301,13 +301,16 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
     public var cacheTTL: String?
     public var lastResponseAt: Date?
     public var lastUsageJSON: String?
+    /// Automated runs this Session started (ADR 0036). They're listed under it, not in the sidebar.
+    public var runCount: Int
 
     public var sessionID: SessionID { SessionID(id) }
     public var displayName: String { title ?? firstPrompt ?? id }
 
     static let selectSQL = """
         SELECT s.id, s.title, substr(s.firstPrompt, 1, 160) AS firstPrompt, s.cwd, s.lastActivityAt,
-               s.entrypointsSeen, s.dirty, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON
+               s.entrypointsSeen, s.dirty, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON,
+               (SELECT COUNT(*) FROM session r WHERE r.runParentId = s.id AND r.isRun = 1) AS runCount
         FROM session s
         """
 }
@@ -323,6 +326,8 @@ public struct SidebarSnapshot: Sendable, Equatable {
     public var workspaceId: Int64?
     public var sections: [Section] = []
     public var unsortedCount = 0
+    /// Automated runs whose parent Session isn't indexed (shown in the Temporary group).
+    public var orphanRunCount = 0
     /// Session counts per Workspace (for the switcher).
     public var sessionCounts: [Int64: Int] = [:]
 
@@ -336,16 +341,18 @@ extension SessionIndexStore {
         snap.workspaces = try WorkspaceRecord.order(Column("sortOrder"), Column("id")).fetchAll(db)
         let ws = workspaceId.flatMap { id in snap.workspaces.contains { $0.id == id } ? id : nil } ?? snap.workspaces.first?.id
         snap.workspaceId = ws
-        snap.unsortedCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM session WHERE id NOT IN (SELECT sessionId FROM session_assignment)") ?? 0
+        snap.unsortedCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM session WHERE isRun = 0 AND id NOT IN (SELECT sessionId FROM session_assignment)") ?? 0
+        snap.orphanRunCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM session WHERE \(Self.orphanRun)") ?? 0
         for row in try Row.fetchAll(db, sql: """
-            SELECT a.workspaceId, COUNT(*) AS n FROM session_assignment a JOIN session s ON s.id = a.sessionId GROUP BY a.workspaceId
+            SELECT a.workspaceId, COUNT(*) AS n FROM session_assignment a JOIN session s ON s.id = a.sessionId
+            WHERE s.isRun = 0 GROUP BY a.workspaceId
             """) {
             snap.sessionCounts[row["workspaceId"]] = row["n"]
         }
         guard let ws else { return snap }
         let sections = try SectionRecord.filter(Column("workspaceId") == ws).order(Column("sortOrder"), Column("id")).fetchAll(db)
         let summaries = try SessionSummary.fetchAll(db, sql: SessionSummary.selectSQL + """
-             JOIN session_assignment a ON a.sessionId = s.id WHERE a.workspaceId = ? ORDER BY s.lastActivityAt DESC, s.id
+             JOIN session_assignment a ON a.sessionId = s.id WHERE a.workspaceId = ? AND s.isRun = 0 ORDER BY s.lastActivityAt DESC, s.id
             """, arguments: [ws])
         let sectionOf = try Row.fetchAll(db, sql: "SELECT sessionId, sectionId FROM session_assignment WHERE workspaceId = ?", arguments: [ws])
             .reduce(into: [String: Int64]()) { $0[$1["sessionId"]] = $1["sectionId"] }
@@ -357,7 +364,26 @@ extension SessionIndexStore {
     /// Unsorted Sessions, newest first. Fetched only while the Unsorted group is expanded.
     public static func unsorted(_ db: Database, limit: Int) throws -> [SessionSummary] {
         try SessionSummary.fetchAll(db, sql: SessionSummary.selectSQL + """
-             WHERE s.id NOT IN (SELECT sessionId FROM session_assignment) ORDER BY s.lastActivityAt DESC, s.id LIMIT ?
+             WHERE s.isRun = 0 AND s.id NOT IN (SELECT sessionId FROM session_assignment)
+             ORDER BY s.lastActivityAt DESC, s.id LIMIT ?
+            """, arguments: [limit])
+    }
+
+    /// A run whose parent isn't an indexed Session (or names none).
+    static let orphanRun = "isRun = 1 AND (runParentId IS NULL OR runParentId NOT IN (SELECT id FROM session))"
+
+    /// The automated runs a Session started, newest first (ADR 0036). Fetched only while they're expanded.
+    public static func runs(of parent: SessionID, _ db: Database, limit: Int) throws -> [SessionSummary] {
+        try SessionSummary.fetchAll(db, sql: SessionSummary.selectSQL + """
+             WHERE s.isRun = 1 AND s.runParentId = ? ORDER BY s.lastActivityAt DESC, s.id LIMIT ?
+            """, arguments: [parent.rawValue, limit])
+    }
+
+    /// Runs without a known parent (the Temporary group), newest first.
+    public static func orphanRuns(_ db: Database, limit: Int) throws -> [SessionSummary] {
+        try SessionSummary.fetchAll(db, sql: SessionSummary.selectSQL + """
+             WHERE s.isRun = 1 AND (s.runParentId IS NULL OR s.runParentId NOT IN (SELECT id FROM session))
+             ORDER BY s.lastActivityAt DESC, s.id LIMIT ?
             """, arguments: [limit])
     }
 }

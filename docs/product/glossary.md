@@ -9,6 +9,13 @@ How much a Session needs the user. One of four values: **needs you**, **working*
 reviewed**, **idle**. Only "needs you" interrupts. Shown as a static dot (color plus shape). Code:
 `AttentionState`.
 
+## Automated run
+
+A Session another Session started without the user, recognised by a cwd inside a temp folder (typically
+`claude -p` from a Claude session's scratchpad). It's listed under the Session that started it (its
+parent, named by a Session ID in the cwd), or in the **Temporary** group when there's no known parent, and
+never in Sections, Unsorted or prompt history. Code: `isRun`, `runParentId`, `RunClassifier`. ADR 0036.
+
 ## Cache ring
 
 A thin ring around a Session's Attention state dot that shows the *estimated* prompt-cache warmth: the time

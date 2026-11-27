@@ -37,6 +37,11 @@ public struct SessionRecord: Codable, Sendable, Equatable, FetchableRecord, Pers
     public var lastResponseAt: Date?
     /// Set when a `relocated` entry changed the cwd (Workspace assignment re-runs).
     public var relocated: Bool
+    /// An automated run: a Session whose cwd is inside a temp folder, typically `claude -p` started by
+    /// another Session from its scratchpad (ADR 0036). Kept out of Sections, Unsorted and prompt history.
+    public var isRun: Bool = false
+    /// The Session that started this run, when the cwd names one (a Session ID as a path component).
+    public var runParentId: String?
 
     public var sessionID: SessionID { SessionID(id) }
     public var url: URL { URL(fileURLWithPath: path) }

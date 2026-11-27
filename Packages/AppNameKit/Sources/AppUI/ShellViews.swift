@@ -19,9 +19,10 @@ struct SessionListView: View {
                     // Rows are identified by `sessionID`, the selection's type: List ignores a `.tag` whose
                     // type differs from the ForEach identity, and clicks then select nothing (macOS 27.2).
                     ForEach(model.ordered(section.sessions), id: \.sessionID) { session in
-                        SessionRow(session: session)
-                            .draggable(session.id)
-                            .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
+                        SessionEntry(session: session) { row in
+                            row.draggable(session.id)
+                                .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
+                        }
                     }
                     if section.sessions.isEmpty {
                         Text(section.record.kind == .custom ? "Drag Sessions here" : "No Sessions yet")
@@ -45,12 +46,20 @@ struct SessionListView: View {
                 }
             }
             Section(isExpanded: $model.unsortedExpanded) {
-                ForEach(model.ordered(model.unsorted), id: \.sessionID) { SessionRow(session: $0) }
+                ForEach(model.ordered(model.unsorted), id: \.sessionID) { SessionEntry(session: $0) }
                 if model.sidebar.unsortedCount > model.unsorted.count, model.unsortedExpanded {
                     Text("Showing the \(model.unsorted.count) most recent").font(.caption).foregroundStyle(.tertiary)
                 }
             } header: {
                 Label("Unsorted (\(model.sidebar.unsortedCount))", systemImage: "tray")
+            }
+            if model.sidebar.orphanRunCount > 0 {
+                Section(isExpanded: $model.temporaryExpanded) {
+                    ForEach(model.orphanRuns, id: \.sessionID) { SessionRow(session: $0, isRun: true) }
+                } header: {
+                    Label("Temporary (\(model.sidebar.orphanRunCount))", systemImage: "clock.arrow.circlepath")
+                        .help("Automated runs in temp folders whose parent Session isn't known")
+                }
             }
         }
         .listStyle(.sidebar)
@@ -84,9 +93,44 @@ struct SessionListView: View {
     }
 }
 
+/// A sidebar Session plus, when it started automated runs, a disclosure listing them (ADR 0036).
+/// `decorate` adds modifiers to the Session's own row (drag and drop), not to its runs.
+struct SessionEntry<Decorated: View>: View {
+    @Environment(AppModel.self) private var model
+    var session: SessionSummary
+    var decorate: (SessionRow) -> Decorated
+
+    init(session: SessionSummary, decorate: @escaping (SessionRow) -> Decorated) {
+        self.session = session
+        self.decorate = decorate
+    }
+
+    var body: some View {
+        if session.runCount > 0 {
+            DisclosureGroup(isExpanded: Binding(get: { model.runsExpanded.contains(session.sessionID) },
+                                                set: { model.setRunsExpanded(session.sessionID, $0) })) {
+                ForEach(model.runs[session.sessionID] ?? [], id: \.sessionID) { SessionRow(session: $0, isRun: true) }
+                if session.runCount > (model.runs[session.sessionID]?.count ?? 0), model.runsExpanded.contains(session.sessionID) {
+                    Text("Showing the \(model.runs[session.sessionID]?.count ?? 0) most recent").font(.caption).foregroundStyle(.tertiary)
+                }
+            } label: {
+                decorate(SessionRow(session: session))
+            }
+        } else {
+            decorate(SessionRow(session: session))
+        }
+    }
+}
+
+extension SessionEntry where Decorated == SessionRow {
+    init(session: SessionSummary) { self.init(session: session) { $0 } }
+}
+
 struct SessionRow: View {
     @Environment(AppModel.self) private var model
     var session: SessionSummary
+    /// An automated run listed under its parent (ADR 0036): it can't be moved into a Section.
+    var isRun = false
 
     var body: some View {
         let state = model.attention(of: session.sessionID)
@@ -97,6 +141,11 @@ struct SessionRow: View {
                 usage: session.lastUsageJSON.flatMap { try? JSONDecoder().decode(Usage.self, from: Data($0.utf8)) }))
             Text(session.displayName).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 4)
+            if session.runCount > 0 {
+                Label("\(session.runCount)", systemImage: "square.stack")
+                    .labelStyle(.titleAndIcon).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    .help("\(session.runCount) automated runs this Session started")
+            }
             if let last = session.lastActivityAt {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     Text(RelativeTime.short(last, now: context.date))
@@ -107,16 +156,18 @@ struct SessionRow: View {
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(session.displayName), \(state.label)")
+        .accessibilityLabel("\(session.displayName), \(state.label)\(session.runCount > 0 ? ", \(session.runCount) automated runs" : "")")
         .tag(Optional(session.sessionID))
         .contextMenu {
-            Menu("Move to") {
-                ForEach(model.sidebar.sections) { section in
-                    Button(section.record.name) { model.moveSession(session.sessionID, toSection: section.id) }
+            if !isRun {
+                Menu("Move to") {
+                    ForEach(model.sidebar.sections) { section in
+                        Button(section.record.name) { model.moveSession(session.sessionID, toSection: section.id) }
+                    }
                 }
+                Button("Sort Automatically") { model.resetAssignment(session.sessionID) }
+                Divider()
             }
-            Button("Sort Automatically") { model.resetAssignment(session.sessionID) }
-            Divider()
             Button("Re-sort by Recent Activity") { model.resort() }
         }
     }

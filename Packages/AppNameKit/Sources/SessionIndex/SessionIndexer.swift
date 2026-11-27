@@ -244,8 +244,8 @@ public actor SessionIndexer {
 
     /// Folds one metadata entry into a Session row. Order matters: later entries win.
     static func apply(_ m: EntryMetadata, to r: inout SessionRecord) {
-        if r.cwd == nil, let cwd = m.cwd { r.cwd = cwd }
-        if let moved = m.relocatedCwd { r.cwd = moved; r.relocated = true }
+        if r.cwd == nil, let cwd = m.cwd { r.cwd = cwd; RunClassifier.apply(to: &r) }
+        if let moved = m.relocatedCwd { r.cwd = moved; r.relocated = true; RunClassifier.apply(to: &r) }
         if let ts = m.timestamp {
             if r.createdAt == nil || ts < r.createdAt! { r.createdAt = ts }
             if r.lastActivityAt == nil || ts > r.lastActivityAt! { r.lastActivityAt = ts }
