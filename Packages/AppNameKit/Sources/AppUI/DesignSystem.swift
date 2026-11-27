@@ -66,9 +66,10 @@ struct WindowSurface: ViewModifier {
                 .preferredColorScheme(.dark)
                 .containerBackground(for: .window) {
                     ZStack {
-                        Color.black
-                        Rectangle().fill(LinearGradient(colors: [.white.opacity(0.06), .clear],
-                                                        startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35)))
+                        Rectangle().fill(.ultraThinMaterial)
+                        // Pure black at the top, letting a little of the desktop through towards the bottom.
+                        Rectangle().fill(LinearGradient(colors: [.black, .black.opacity(0.7)],
+                                                        startPoint: .top, endPoint: .bottom))
                     }
                     .ignoresSafeArea()
                 }
