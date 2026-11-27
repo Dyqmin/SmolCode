@@ -52,8 +52,8 @@ private struct FloatingGlass: ViewModifier {
     }
 }
 
-/// The window's own surface. `ink`: always dark, a near-black slab over a blur of the desktop, faintly lit
-/// from the top edge (visual-design.md, "Surfaces").
+/// The window's own surface. `ink`: always dark, a slab over a blur of the desktop, pure black at the top and
+/// fading to 70% black at the bottom (visual-design.md, "Surfaces").
 struct WindowSurface: ViewModifier {
     let surface: SurfaceStyle
 
