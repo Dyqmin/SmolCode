@@ -12,6 +12,8 @@ struct TranscriptRowView: View {
     let openSteps: Set<Int>
     let toggle: () -> Void
     let toggleStep: (Int) -> Void
+    /// Opens a changed file in the Changes view.
+    var openChange: (String) -> Void = { _ in }
 
     var body: some View {
         Group {
@@ -38,7 +40,7 @@ struct TranscriptRowView: View {
                            tint: hasError ? .red : .secondary, expanded: expanded || hasError, toggle: hasError ? {} : toggle) {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(steps.indices, id: \.self) { i in
-                            StepView(step: steps[i], open: openSteps.contains(i) != steps[i].isError) { toggleStep(i) }
+                            StepView(step: steps[i], open: openSteps.contains(i) != steps[i].isError, openChange: openChange) { toggleStep(i) }
                         }
                     }
                     .padding(12)
@@ -126,6 +128,7 @@ struct StepView: View {
     let step: RowContent.StepContent
     /// Errors start open; a toggle flips that.
     let open: Bool
+    var openChange: (String) -> Void = { _ in }
     let toggle: () -> Void
 
     var body: some View {
@@ -135,6 +138,10 @@ struct StepView: View {
                 Text(step.detail).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary).lineLimit(2)
                 if step.isError { Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).accessibilityLabel("failed") }
                 Spacer(minLength: 0)
+                if let file = step.changedFile, !step.isError {
+                    Button("Show diff") { openChange(file) }
+                        .buttonStyle(.plain).font(.caption).foregroundStyle(Color.accentColor)
+                }
                 if step.result != nil {
                     Button(open ? "Hide result" : "Show result", action: toggle)
                         .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)

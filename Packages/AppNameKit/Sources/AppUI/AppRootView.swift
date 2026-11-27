@@ -84,6 +84,7 @@ public enum DefaultComponents {
         r.register(.catchUpCard, title: "Catch-up card") { _ in CatchUpCardView() }
         r.register(.debugPanel, title: "Debug") { _ in DebugPanelView() }
         r.register(.contextMeter, title: "Context meter") { _ in ContextMeterView() }
+        r.register(.diffView, title: "Changes") { _ in DiffView() }
         return r
     }
 }

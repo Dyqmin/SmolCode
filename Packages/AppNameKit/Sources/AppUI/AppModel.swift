@@ -76,6 +76,10 @@ public final class AppModel {
     private(set) var processStatus: String?
     /// Bumped when a context window is learned, so the context meter re-reads the table.
     var contextWindowsVersion = 0
+    /// The selected Session's changed files, loaded when the Changes view opens.
+    var changes: [FileChange]?
+    /// The file the Changes view scrolls to when it opens.
+    var changesFocus: String?
     /// Another copy of the app holds the instance lock. This copy never reaps or audits.
     public private(set) var otherInstanceRunning = false
     @ObservationIgnored private var instanceLock: InstanceLock?
@@ -238,6 +242,7 @@ public final class AppModel {
         transcript?.stopWatching()
         transcript = nil
         catchUp = nil
+        changes = nil
         observeSelection()
         guard let id else { return }
         guard let record = try? store.session(id) else {
@@ -713,5 +718,36 @@ extension AppModel {
         } ?? []
         return ContextUsage(tokens: ContextUsage.tokens(of: usage), window: window, windowIsAssumed: assumed,
                             compactions: compactions)
+    }
+}
+
+// MARK: Changes (the diff view, M2 step 25)
+
+extension AppModel {
+    static let changesSurface = 2
+
+    var showsChanges: Bool { toggles.selected("mainSurface") == Self.changesSurface }
+
+    /// Shows the Session's changed files on the main surface, scrolled to `path` if given. Read-only.
+    func showChanges(focus path: String? = nil) {
+        changesFocus = path
+        motion.animate { toggles.select(Self.changesSurface, in: "mainSurface") }
+        Task { await loadChanges() }
+    }
+
+    /// Back to the transcript (or the terminal, if its process is running).
+    func closeChanges() {
+        let terminalRunning = selectedSessionID.flatMap { terminals[$0]?.isProcessRunning } == true
+        motion.animate { toggles.select(terminalRunning ? 1 : 0, in: "mainSurface") }
+    }
+
+    /// Reads the changes off the main actor; re-run when the transcript grows while they're shown.
+    func loadChanges() async {
+        guard let id = selectedSessionID, let url = selectedSession?.url ?? transcript?.fileURL else { changes = []; return }
+        let found = await Task.detached(priority: .userInitiated) {
+            (try? FileChanges.read(TranscriptFileReader(fileURL: url))) ?? []
+        }.value
+        guard selectedSessionID == id else { return }
+        changes = found
     }
 }

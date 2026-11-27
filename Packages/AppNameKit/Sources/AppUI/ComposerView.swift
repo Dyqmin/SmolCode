@@ -202,7 +202,9 @@ struct ComposerTextView: NSViewRepresentable {
         let scroll = NSScrollView()
         scroll.documentView = textView
         scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
+        // A scroller only once the text outgrows the field's 180 pt cap (measure() switches it); a legacy
+        // scroller would otherwise show a knob in a one-line field.
+        scroll.hasVerticalScroller = false
         scroll.autohidesScrollers = true
         context.coordinator.textView = textView
         DispatchQueue.main.async { textView.window?.makeFirstResponder(textView) }
@@ -234,6 +236,7 @@ struct ComposerTextView: NSViewRepresentable {
             lm.ensureLayout(for: tc)
             let h = lm.usedRect(for: tc).height + tv.textContainerInset.height * 2
             if abs(h - parent.height) > 0.5 { parent.height = h }
+            tv.enclosingScrollView?.hasVerticalScroller = h > 180
         }
     }
 }

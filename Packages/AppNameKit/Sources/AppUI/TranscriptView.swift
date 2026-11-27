@@ -17,7 +17,7 @@ struct TranscriptView: View {
             // re-runs updateNSView whenever either changes.
             TranscriptTable(transcript: transcript, generation: transcript.generation, tail: tail(runtime),
                             runtime: runtime, theme: .default, reduceMotion: model.motion.reduceMotion,
-                            insets: insets) { offset in
+                            insets: insets, onOpenChange: { model.showChanges(focus: $0) }) { offset in
                 model.markSeen(transcript.sessionID, upTo: offset)
             }
             .onChange(of: transcript.generation) { runtime?.reconcile(with: transcript.rows) }
@@ -49,6 +49,7 @@ struct TranscriptTable: NSViewRepresentable {
     let theme: Theme
     let reduceMotion: Bool
     let insets: FloatingInsets
+    let onOpenChange: (String) -> Void
     /// Called when the end of the transcript is visible in the key window.
     let onSeenEnd: (ByteOffset) -> Void
 
@@ -80,6 +81,7 @@ struct TranscriptTable: NSViewRepresentable {
         context.coordinator.insets = insets
         context.coordinator.table = table
         context.coordinator.onSeenEnd = onSeenEnd
+        context.coordinator.onOpenChange = onOpenChange
         context.coordinator.reload(scrollToEnd: true)
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.scrolled),
@@ -121,6 +123,7 @@ struct TranscriptTable: NSViewRepresentable {
         var theme = Theme.default
         var reduceMotion = false
         var insets = FloatingInsets()
+        var onOpenChange: (String) -> Void = { _ in }
         var tail: [TailRow] = []
         weak var runtime: SessionRuntime?
         /// Measured heights at `measuredWidth`, keyed by row id and its expansion state.
@@ -140,7 +143,8 @@ struct TranscriptTable: NSViewRepresentable {
             TranscriptRowView(row: r, content: transcript.content(for: r), expanded: transcript.expanded.contains(r.id),
                               openSteps: transcript.toggledSteps[r.id] ?? [],
                               toggle: { [weak self] in self?.toggle(r) { $0.toggle(r) } },
-                              toggleStep: { [weak self] i in self?.toggle(r) { $0.toggleStep(r, i) } })
+                              toggleStep: { [weak self] i in self?.toggle(r) { $0.toggleStep(r, i) } },
+                              openChange: { [weak self] path in self?.onOpenChange(path) })
                 .readableColumn(theme)
                 .id(r.id)
         }

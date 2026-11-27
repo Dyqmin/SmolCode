@@ -33,8 +33,7 @@ struct CatchUpCardView: View {
                 if !card.filesChanged.isEmpty || !card.commands.isEmpty {
                     HStack(alignment: .top, spacing: theme.spacing.l) {
                         if !card.filesChanged.isEmpty {
-                            list(title: "\(card.filesChanged.count) file\(card.filesChanged.count == 1 ? "" : "s") changed",
-                                 items: card.filesChanged.map { (URL(fileURLWithPath: $0).lastPathComponent, nil as Bool?) }, status: false)
+                            files(card.filesChanged)
                         }
                         if !card.commands.isEmpty {
                             // Failures first: they're what needs attention.
@@ -55,6 +54,28 @@ struct CatchUpCardView: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Since you last looked")
         }
+    }
+
+    /// Changed files open the Changes view at that file.
+    private func files(_ paths: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("\(paths.count) file\(paths.count == 1 ? "" : "s") changed").font(.caption).foregroundStyle(.secondary)
+            ForEach(Array(paths.prefix(Self.listLimit)), id: \.self) { path in
+                Button { model.showChanges(focus: path) } label: {
+                    Text(URL(fileURLWithPath: path).lastPathComponent)
+                        .font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                        .underline(false)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .help("Show the changes to \(path)")
+            }
+            if paths.count > Self.listLimit {
+                Button("and \(paths.count - Self.listLimit) more") { model.showChanges() }
+                    .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func list(title: String, items: [(String, Bool?)], status: Bool) -> some View {

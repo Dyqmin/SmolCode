@@ -18,7 +18,8 @@
         "id": "mainSurface",
         "children": [
           { "component": "transcript" },
-          { "component": "terminal" }
+          { "component": "terminal" },
+          { "component": "diffView" }
         ]
       },
       "bottom": { "component": "composer" }

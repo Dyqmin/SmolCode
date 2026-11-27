@@ -20,6 +20,8 @@ enum RowContent: Sendable, Equatable {
         var detail: String
         var result: String?
         var isError: Bool
+        /// Set for Edit / MultiEdit / Write: the step can open its file in the Changes view.
+        var changedFile: String? = nil
     }
 }
 
@@ -198,16 +200,19 @@ final class TranscriptModel {
         case .toolRun(let steps, let hasError):
             let contents = steps.map { step -> RowContent.StepContent in
                 var detail = ""
+                var changedFile: String?
                 if case .assistant(_, let blocks)? = entry(step.callOffset) {
-                    for case .toolUse(let id, _, let input) in blocks where id == step.toolUseID || step.toolUseID == nil {
+                    for case .toolUse(let id, let name, let input) in blocks where id == step.toolUseID || step.toolUseID == nil {
                         detail = stepDetail(step.name, input)
+                        if FileChanges.editToolNames.contains(name) { changedFile = input["file_path"]?.stringValue }
                     }
                 }
                 var result: String?
                 if let r = step.resultOffset, case .toolResults(_, let results)? = entry(r) {
                     result = results.first { $0.toolUseID == step.toolUseID }?.text ?? results.first?.text
                 }
-                return .init(name: step.name, detail: detail, result: result.map { String($0.prefix(20_000)) }, isError: step.isError)
+                return .init(name: step.name, detail: detail, result: result.map { String($0.prefix(20_000)) }, isError: step.isError,
+                             changedFile: changedFile)
             }
             return .toolRun(summary: ToolRunSummary.text(for: steps), steps: contents, hasError: hasError)
         case .compaction(let o, _, _):

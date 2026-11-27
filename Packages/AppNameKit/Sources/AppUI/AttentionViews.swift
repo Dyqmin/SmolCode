@@ -140,6 +140,14 @@ struct SessionHeaderView: View {
         .toolbar {
             if let id {
                 ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        if model.showsChanges { model.closeChanges() } else { model.showChanges() }
+                    } label: {
+                        Label(model.showsChanges ? "Back to Transcript" : "Changes", systemImage: "plus.forwardslash.minus")
+                    }
+                    .help(model.showsChanges ? "Back to the transcript (Esc)" : "Files this Session changed")
+                }
+                ToolbarItem(placement: .primaryAction) {
                     if model.launchingTerminal == id {
                         ProgressView().controlSize(.small)
                     } else if model.showsTerminal {

@@ -63,7 +63,7 @@ from the Layout file.
   scrolling content by it; the transcript does, so it scrolls under the toolbar, the Catch-up card and the
   composer. Added to schema v1 without a version bump: older files still decode, and an older app shows an
   unknown `overlay` as a placeholder. The default Layout is `sidebar` → `overlay(top: [sessionHeader,
-  catchUpCard], base: toggle[transcript, terminal], bottom: composer)`.
+  catchUpCard], base: toggle[transcript, terminal, diffView], bottom: composer)`.
 
 ## Theme tokens
 

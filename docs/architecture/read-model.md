@@ -158,6 +158,21 @@ Code: `CacheWarmth` (ReadModel), `CacheRingDot` (AppUI, around the dot in sideba
   cold. The tooltip says it's an estimate and gives the hit ratio of the last call
   (cache read / tokens in context).
 
+## Changes (diff view, M2 step 25)
+
+Code: `FileChanges`, `FileChange`, `FileEdit`, `LineDiff` (ReadModel), `DiffView` (AppUI, component `diffView`,
+the third child of the `mainSurface` toggle).
+
+- Built from the transcript alone: a metadata pass finds main-thread assistant lines with `Edit`,
+  `MultiEdit` or `Write` calls and failed tool results; only those lines are fully decoded.
+- One `FileEdit` per change, grouped by file in first-seen order. Edits are a line diff of `old_string` →
+  `new_string` (`CollectionDifference`), so they have no line numbers. A `Write` shows its whole content as
+  added (the earlier content isn't in the JSONL; `file-history-*` could add it later). A failed call is
+  shown, marked "not applied", and not counted.
+- Opened from the toolbar ("Changes"), from an edit step's "Show diff", and from file names in the
+  Catch-up card (scrolled to that file). Loaded when it opens and reloaded while visible as the transcript
+  grows.
+
 ## Live tail
 
 FSEvents on `~/.claude/projects` (file-level events, coalesced) covers Sessions running in our Runners and
