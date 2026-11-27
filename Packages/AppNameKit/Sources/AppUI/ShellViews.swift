@@ -50,34 +50,21 @@ struct SessionListView: View {
                     Text("Showing the \(model.unsorted.count) most recent").font(.caption).foregroundStyle(.tertiary)
                 }
             } header: {
-                Label("Unsorted (\(model.sidebar.unsortedCount))", systemImage: "tray")
+                // Same shape as a Section header, so both line up (a Label gets its own icon column).
+                HStack(spacing: 4) {
+                    Image(systemName: "tray").foregroundStyle(.tertiary)
+                    Text("Unsorted (\(model.sidebar.unsortedCount))")
+                }
             }
         }
         .listStyle(.sidebar)
+        // A fresh list per Workspace: reusing the outline's rows across a switch left headers and rows at
+        // stale positions and indents.
+        .id(model.currentWorkspaceID)
         .scrollContentBackground(theme.surface == .ink ? .hidden : .automatic)
         .overlay {
             if model.indexing && model.sidebar.unsortedCount == 0 && model.sidebar.sections.isEmpty {
                 ProgressView("Indexing…")
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    let repos = model.currentWorkspaceID.flatMap { try? model.store.repos(of: $0) } ?? []
-                    ForEach(repos, id: \.self) { repo in
-                        Button(URL(fileURLWithPath: repo).lastPathComponent) { model.newSession(in: URL(fileURLWithPath: repo)) }
-                    }
-                    if !repos.isEmpty { Divider() }
-                    Button("Choose Folder…") {
-                        let panel = NSOpenPanel()
-                        panel.canChooseDirectories = true
-                        panel.canChooseFiles = false
-                        if panel.runModal() == .OK, let url = panel.url { model.newSession(in: url) }
-                    }
-                } label: {
-                    Label("New Session", systemImage: "square.and.pencil")
-                }
-                .help("New Session")
             }
         }
         .sheet(item: $model.workspaceEditor) { mode in WorkspaceEditor(mode: mode) }

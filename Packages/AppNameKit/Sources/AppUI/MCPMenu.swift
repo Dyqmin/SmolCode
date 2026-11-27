@@ -2,7 +2,7 @@ import AppCore
 import Runners
 import SwiftUI
 
-/// Per-Session MCP (M2 step 31): a toolbar menu choosing which configured servers the Session runs with.
+/// Per-Session MCP (M2 step 31): a top bar menu choosing which configured servers the Session runs with.
 /// "All" adds no flags (plugin servers included); anything else runs with `--strict-mcp-config`.
 struct MCPMenu: View {
     @Environment(AppModel.self) private var model
@@ -28,6 +28,7 @@ struct MCPMenu: View {
                                               : "Applies to this Session only. Plugin servers load only with “All”.")
         } label: {
             Label("MCP Servers", systemImage: selection == .all ? "puzzlepiece.extension" : "puzzlepiece.extension.fill")
+                .labelStyle(.iconOnly)
         }
         .help(help(selection))
     }

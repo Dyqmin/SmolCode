@@ -18,7 +18,8 @@ Native building blocks, each registered under a stable `ComponentID`:
 | `diffView` | Changes made in the Session (M2) |
 | `breadcrumb` | The jump bar (M2) |
 | `debugPanel` | Diagnostics |
-| `sessionHeader` | Session name and subtitle (Attention state, repo, branch, billing path) in the window toolbar, the Strategy switch as a toolbar button |
+| `sessionHeader` | Sets the window title; floats banners (left-behind Sessions, launch problems) over the transcript |
+| `topBar` | The full-width top bar (ADR 0041): sidebar toggle, New Session, the jump bar and Session state on one line, MCP / Changes / Terminal |
 
 A component declares its ID, the parameters it accepts (decoded leniently) and its SwiftUI or AppKit view
 factory. Components get their data from the shared environment (index, selected Session, Runners), never
@@ -59,11 +60,13 @@ from the Layout file.
   (for example "Open in terminal").
 - `overlay` ([ADR 0033](../decisions/0033-visual-design-language.md)): `top` and `bottom` are optional and
   size to their content; `base` fills the space and runs under them. The base reads how much is covered
-  from the `floatingInsets` environment value (plus the toolbar's height as `safeTop`) and insets its
-  scrolling content by it; the transcript does, so it scrolls under the toolbar, the Catch-up card and the
+  from the `floatingInsets` environment value (plus any top safe area as `safeTop`, 0 under the top bar)
+  and insets its scrolling content by it; the transcript does, so it scrolls under the Catch-up card and the
   composer. Added to schema v1 without a version bump: older files still decode, and an older app shows an
-  unknown `overlay` as a placeholder. The default Layout is `sidebar` → `overlay(top: [sessionHeader,
-  catchUpCard], base: toggle[transcript, terminal, diffView], bottom: composer)`.
+  unknown `overlay` as a placeholder. The default Layout is `stack(vertical: [topBar, sidebar → overlay(top:
+  [sessionHeader, catchUpCard], base: toggle[transcript, terminal, diffView], bottom: composer)])`.
+- Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the top bar's
+  toggle flips it; ADR 0041).
 
 ## Theme tokens
 

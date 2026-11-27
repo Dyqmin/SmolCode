@@ -1,28 +1,51 @@
 {
   "schemaVersion": 1,
   "root": {
-    "kind": "sidebar",
-    "sidebar": { "component": "sessionList" },
-    "detail": {
-      "kind": "overlay",
-      "top": {
-        "kind": "stack",
-        "axis": "vertical",
-        "children": [
-          { "component": "sessionHeader" },
-          { "component": "catchUpCard" }
-        ]
+    "kind": "stack",
+    "axis": "vertical",
+    "children": [
+      {
+        "component": "topBar"
       },
-      "base": {
-        "kind": "toggle",
-        "id": "mainSurface",
-        "children": [
-          { "component": "transcript" },
-          { "component": "terminal" },
-          { "component": "diffView" }
-        ]
-      },
-      "bottom": { "component": "composer" }
-    }
+      {
+        "kind": "sidebar",
+        "sidebar": {
+          "component": "sessionList"
+        },
+        "detail": {
+          "kind": "overlay",
+          "top": {
+            "kind": "stack",
+            "axis": "vertical",
+            "children": [
+              {
+                "component": "sessionHeader"
+              },
+              {
+                "component": "catchUpCard"
+              }
+            ]
+          },
+          "base": {
+            "kind": "toggle",
+            "id": "mainSurface",
+            "children": [
+              {
+                "component": "transcript"
+              },
+              {
+                "component": "terminal"
+              },
+              {
+                "component": "diffView"
+              }
+            ]
+          },
+          "bottom": {
+            "component": "composer"
+          }
+        }
+      }
+    ]
   }
 }

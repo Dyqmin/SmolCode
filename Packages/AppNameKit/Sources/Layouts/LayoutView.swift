@@ -5,6 +5,8 @@ import SwiftUI
 @MainActor @Observable
 public final class ToggleState {
     public var selection: [String: Int] = [:]
+    /// Whether a `sidebar` container shows its sidebar (the top bar's toggle flips it).
+    public var sidebarVisible = true
     public init() {}
 
     public func selected(_ id: String) -> Int { selection[id] ?? 0 }
@@ -41,8 +43,11 @@ public struct LayoutView: View {
                 VStack(spacing: 0) { ForEach(children.indices, id: \.self) { child(children[$0]) } }
             }
         case .sidebar(let sidebar, let detail):
-            NavigationSplitView {
+            NavigationSplitView(columnVisibility: Binding(
+                get: { toggles.sidebarVisible ? .all : .detailOnly },
+                set: { toggles.sidebarVisible = $0 != .detailOnly })) {
                 child(sidebar).navigationSplitViewColumnWidth(min: 220, ideal: 280)
+                    .toolbar(removing: .sidebarToggle)  // the top bar has its own (ADR 0041)
             } detail: {
                 child(detail)
             }

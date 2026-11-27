@@ -28,6 +28,9 @@ public struct AppRootView: View {
             } else if let model {
                 @Bindable var model = model
                 LayoutView(node: model.layouts.layout.root, registry: registry)
+                    // The title bar is hidden (ADR 0041): the Layout starts at the window's top edge, under
+                    // the traffic lights, and the top bar makes room for them.
+                    .ignoresSafeArea(.container, edges: .top)
                     .inspector(isPresented: $model.showDebug) {
                         DebugPanelView().inspectorColumnWidth(min: 280, ideal: 340)
                     }
@@ -96,6 +99,7 @@ public enum DefaultComponents {
         r.register(.transcript, title: "Transcript") { _ in TranscriptView() }
         r.register(.terminal, title: "Terminal") { _ in TerminalPane() }
         r.register(.sessionHeader, title: "Session header") { _ in SessionHeaderView() }
+        r.register(.topBar, title: "Top bar") { _ in TopBarView() }
         r.register(.composer, title: "Composer") { _ in ComposerView() }
         r.register(.catchUpCard, title: "Catch-up card") { _ in CatchUpCardView() }
         r.register(.debugPanel, title: "Debug") { _ in DebugPanelView() }

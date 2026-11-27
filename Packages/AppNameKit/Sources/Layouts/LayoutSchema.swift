@@ -25,6 +25,7 @@ public struct ComponentID: Sendable, Hashable, Codable, RawRepresentable, Expres
     public static let breadcrumb: ComponentID = "breadcrumb"
     public static let debugPanel: ComponentID = "debugPanel"
     public static let sessionHeader: ComponentID = "sessionHeader"
+    public static let topBar: ComponentID = "topBar"
 }
 
 public enum Axis: String, Sendable, Codable, CaseIterable { case horizontal, vertical }

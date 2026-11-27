@@ -25,8 +25,8 @@ Three kinds, and nothing else:
 
 | Surface | Used for | Look |
 |---|---|---|
-| **Window** | sidebar, transcript, terminal | system: system backgrounds; ink: the slab. Content runs under the toolbar and composer |
-| **Glass** | floating chrome: toolbar, composer, Picker, Catch-up card | Liquid Glass (`glassEffect`), regular variant |
+| **Window** | sidebar, transcript, terminal | system: system backgrounds; ink: the slab. Content runs under the composer |
+| **Glass** | floating chrome: composer, Picker, Catch-up card | Liquid Glass (`glassEffect`), regular variant |
 | **Wash** | things inside content: your prompts, code, tool results, approval cards, buttons | flat fill, `primary` at 6–10% opacity, no stroke |
 
 - Glass is only for things that float above content. Content never gets glass, and glass never gets a
@@ -39,8 +39,9 @@ Three kinds, and nothing else:
 
 ## Layout
 
-- The window opens at 1180 × 760 (minimum 720 × 440), toolbar style unified.
-- The transcript fills the detail column edge to edge and scrolls **under** the toolbar and the composer
+- The window opens at 1180 × 760 (minimum 720 × 440). The system title bar is hidden; the app's top bar
+  spans the full width (ADR 0041).
+- The transcript fills the detail column edge to edge and scrolls **under** the composer
   (scroll edge effect from the system). The floating parts come from the Layout's `overlay` node
   ([layouts](../architecture/layouts.md)).
 - Transcript content sits in a **readable column**: at most 680 pt wide, centered, 24 pt side margins (ADR 0040).
@@ -72,10 +73,12 @@ against the desktop app; everything else uses the system text styles.
 
 ## Components
 
-- **Toolbar:** the jump bar `Workspace › Section › Session` (plain text segments with a hover wash, no
-  glass capsule), with the Attention state, branch and billing path on a second line. The Workspace
-  segment carries the count of Sessions that need you elsewhere. Changes and the transcript/terminal
-  toggle are toolbar buttons. The window title is still set for the Window menu. The header row is gone.
+- **Top bar** (ADR 0041): full width, 32 pt, opaque, hairline below. Sidebar toggle and New Session, then
+  the jump bar `Workspace › Section › Session` on one line (plain text segments with a hover wash), then
+  the Attention state, branch and billing path in `tertiary`. The Workspace segment carries the count of
+  Sessions that need you elsewhere. MCP, Changes and the transcript/terminal toggle on the trailing edge.
+  All controls are small plain icons with a hover wash, no glass. The window title is still set for the
+  Window menu.
 - **Sidebar:** one line per Session: Attention dot, title, and the time since its last activity on the
   trailing edge (`.caption`, `secondary`, monospaced digits). The repo isn't repeated: the Section says it.
 - **Your prompt:** a wash bubble (radius 14) on the trailing side, at most 85% of the column. No "You"

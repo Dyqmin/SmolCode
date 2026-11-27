@@ -42,3 +42,4 @@
 - [0038](0038-automated-runs-hidden.md) — Automated runs are hidden — accepted
 - [0039](0039-forks.md) — Forks are grouped under the original and can be started from a Session or a reply — accepted
 - [0040](0040-reading-typography.md) — Transcript typography sized for reading, like the desktop app — accepted
+- [0041](0041-full-width-top-bar.md) — A full-width top bar drawn by the app replaces the window toolbar — accepted

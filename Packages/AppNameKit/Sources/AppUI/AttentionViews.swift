@@ -114,9 +114,9 @@ enum BillingPath {
     }
 }
 
-/// The Session header, drawn in the window's toolbar (visual-design.md): the Session name is the window
-/// title, its Attention state, repo, branch and billing path the subtitle, and the transcript/terminal
-/// switch is a toolbar button. In place it only shows launch problems, floating over the transcript.
+/// The Session header: the Session name is the window title; the jump bar and the Session's actions are in
+/// the top bar (`TopBarView`, ADR 0041). In place it only shows banners and launch problems, floating over
+/// the transcript.
 struct SessionHeaderView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -138,41 +138,8 @@ struct SessionHeaderView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        // The window title stays set (Window menu, Mission Control); the toolbar shows the jump bar instead.
+        // The window title stays set (Window menu, Mission Control); the top bar shows the jump bar instead.
         .navigationTitle(id == nil ? (model.currentWorkspace?.name ?? AppIdentity.name) : (record?.displayName ?? "New Session"))
-        .toolbar(removing: .title)
-        .toolbar {
-            // No glass capsule behind the jump bar: like the system title, it's text on the toolbar.
-            ToolbarItem(placement: .navigation) { BreadcrumbView() }
-                .sharedBackgroundVisibility(.hidden)
-            if let id {
-                ToolbarItem(placement: .primaryAction) { MCPMenu(id: id) }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        if model.showsChanges { model.closeChanges() } else { model.showChanges() }
-                    } label: {
-                        Label(model.showsChanges ? "Back to Transcript" : "Changes", systemImage: "plus.forwardslash.minus")
-                    }
-                    .help(model.showsChanges ? "Back to the transcript (Esc)" : "Files this Session changed")
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    if model.launchingTerminal == id {
-                        ProgressView().controlSize(.small)
-                    } else if model.showsTerminal {
-                        Button { Task { await model.closeTerminal() } } label: {
-                            Label("Back to Native", systemImage: "text.bubble")
-                        }
-                        .help("Stop the terminal and continue in the native composer (⌘T)")
-                    } else {
-                        Button { Task { await model.openInTerminal() } } label: {
-                            Label("Open in Terminal", systemImage: "apple.terminal")
-                        }
-                        .help("Continue this Session in the terminal (⌘T). Switching happens between turns.")
-                        .disabled(model.runtime(for: id)?.isTurnActive == true)
-                    }
-                }
-            }
-        }
     }
 
 }

@@ -2,7 +2,7 @@ import AppCore
 import Layouts
 import SwiftUI
 
-/// The jump bar in the toolbar: `Workspace › Section › Session`, with the Session's state on a second line.
+/// The jump bar in the top bar: `Workspace › Section › Session`, then the Session's state, on one line.
 /// Every segment opens the one Picker (⌃1, ⌃2, ⌃3); the Workspace segment carries the count of Sessions
 /// that need you in other Workspaces (requirements, Workspaces).
 struct BreadcrumbView: View {
@@ -10,9 +10,8 @@ struct BreadcrumbView: View {
 
     var body: some View {
         @Bindable var model = model
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 2) {
-                Segment(title: model.currentWorkspace?.name ?? "Workspaces", symbol: "square.stack.3d.up",
+        HStack(spacing: 2) {
+                Segment(title: model.currentWorkspace?.name ?? "Workspaces", symbol: nil,
                         badge: model.needsYouElsewhere, help: "Switch Workspace (⌃1, ⇧⌘O)") {
                     model.showWorkspaceSwitcher = true
                 }
@@ -22,7 +21,7 @@ struct BreadcrumbView: View {
                 if model.selectedSessionID != nil {
                     chevron
                     Segment(title: model.selectedSection?.record.name ?? "Unsorted",
-                            symbol: model.selectedSection == nil ? "tray" : "folder", help: "Jump to a Section (⌃2)") {
+                            symbol: model.selectedSection == nil ? "tray" : nil, help: "Jump to a Section (⌃2)") {
                         model.breadcrumbPicker = .section
                     }
                     .popover(isPresented: binding(.section), arrowEdge: .bottom) {
@@ -43,12 +42,13 @@ struct BreadcrumbView: View {
                         } close: { model.breadcrumbPicker = nil }
                     }
                 }
-            }
-            if let id = model.selectedSessionID {
-                Text(subtitle(id)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    .padding(.leading, 8)
-            }
+                if let id = model.selectedSessionID {
+                    Text(subtitle(id)).font(.system(size: 12)).foregroundStyle(.tertiary).lineLimit(1)
+                        .padding(.leading, 8)
+                        .layoutPriority(-1)  // the names keep their room; the state truncates first
+                }
         }
+        .font(.system(size: 13))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Jump bar")
     }
@@ -84,8 +84,9 @@ private struct Segment: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
-                if let symbol { Image(systemName: symbol).foregroundStyle(.secondary) }
-                Text(title).fontWeight(bold ? .semibold : .regular).lineLimit(1).truncationMode(.tail)
+                if let symbol { Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(.tertiary) }
+                Text(title).fontWeight(bold ? .medium : .regular).foregroundStyle(bold ? .primary : .secondary)
+                    .lineLimit(1).truncationMode(.tail)
                 if badge > 0 {
                     Text("\(badge)").font(.caption2.bold()).monospacedDigit()
                         .padding(.horizontal, 5).padding(.vertical, 1)
@@ -94,7 +95,7 @@ private struct Segment: View {
                         .accessibilityLabel("\(badge) need you in other Workspaces")
                 }
             }
-            .padding(.horizontal, 6).padding(.vertical, 3)
+            .padding(.horizontal, 6).padding(.vertical, 4)
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(hovering ? 0.08 : 0)))
             .contentShape(Rectangle())
         }
