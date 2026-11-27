@@ -172,3 +172,21 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
 7. **Footprint with the 34 MB transcript open is now 60 MB** (was 40; cap 80): the launch-time audit reads
    every process's arguments. Step 22 measures it properly.
 8. Streaming text renders as plain text and becomes Markdown when the JSONL row replaces it.
+
+## Step 16: terminal Strategy (forkpty, EmbeddedTerminalRunner, needs-you hooks)
+
+1. **⚠️ ADR 0030 is `proposed` and needs your decision:** a fifth injected hook, `UserPromptSubmit`. It marks
+   a terminal turn as working, clears "needs you" after a denial (a denial fires no `PostToolUse`), and
+   switches `nextLaunch` to `--resume`. README Part 3 still lists four hooks until you accept it.
+2. **Unverified TUI hook assumptions (❔ in cli-facts; no interactive `claude` was run):** `PostToolUse`
+   after an approved tool; what fires on a denial; whether a late `Notification` still fires after a quick
+   answer; whether a user's `disableAllHooks` / managed-hooks-only policy also drops `--settings` hooks (then
+   terminal Sessions get no "needs you"); how the TUI reacts to SIGINT on its group (`interrupt()`).
+3. **The hook forwarder is `/bin/sh -c '… | /usr/bin/nc -U -w 2 <sock>'`** to
+   `~/Library/Application Support/AppName/hooks.sock` (0600). Attribution uses the Marker, not the payload's
+   `session_id` (which `/clear` changes).
+4. **Key routing uses a local `NSEvent` monitor** (SwiftTerm's key methods aren't `open`). Option types
+   characters (`optionAsMetaKey = false`) so Polish letters work; please confirm.
+5. **Scrollback cap 2,000 lines**, silent bell, only http(s) links open.
+6. The PTY child execs via `posix_spawn(SETEXEC)` after `forkpty` (keeps the fd and signal rules).
+   A second app instance can't bind the hook socket; it should fall back to no hooks and say so (step 17).
