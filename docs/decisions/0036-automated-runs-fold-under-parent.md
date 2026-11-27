@@ -1,7 +1,7 @@
 ---
 number: 0036
 title: Automated runs fold under the Session that started them
-status: accepted
+status: superseded by 0038
 date: 2026-11-27
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/glossary.md, docs/architecture/read-model.md, docs/architecture/workspaces.md, docs/architecture/commands.md]

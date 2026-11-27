@@ -38,7 +38,7 @@ struct RunStoreTests {
         return id
     }
 
-    @Test func runsFoldUnderTheirParentAndStayOutOfTheSidebarAndHistory() async throws {
+    @Test func runsAreHiddenFromTheSidebarAndHistory() async throws {
         let copy = try ProjectsCopy()
         let parent = m.sessions["basic"]!
         let run = try writeRun(in: copy, cwd: "/private/tmp/claude-501/-x/\(parent)/scratchpad/wt", prompt: "repeated by a run")
@@ -51,14 +51,8 @@ struct RunStoreTests {
         let snap = try await store.db.read { try SessionIndexStore.sidebar($0, workspaceId: nil) }
         let unsorted = try await store.db.read { try SessionIndexStore.unsorted($0, limit: 500) }
         #expect(!unsorted.contains { $0.id == run || $0.id == orphan })
+        #expect(unsorted.contains { $0.id == parent })
         #expect(snap.unsortedCount == unsorted.count)
-        #expect(unsorted.first { $0.id == parent }?.runCount == 1)
-        #expect(snap.orphanRunCount == 1)
-
-        let runs = try await store.db.read { try SessionIndexStore.runs(of: SessionID(parent), $0, limit: 10) }
-        #expect(runs.map(\.id) == [run])
-        let orphans = try await store.db.read { try SessionIndexStore.orphanRuns($0, limit: 10) }
-        #expect(orphans.map(\.id) == [orphan])
 
         let history = try store.recentPrompts(limit: 500).map(\.text)
         #expect(!history.contains("repeated by a run") && !history.contains("orphan prompt"))

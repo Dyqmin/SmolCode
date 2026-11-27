@@ -86,13 +86,9 @@ progress), a floating banner says how many and offers **Stop Them** or **Keep**.
 yes; a Runner whose turn started in the meantime is skipped. Busy Runners are never offered. The idle
 timeout still applies either way.
 
-## Automated runs (ADR 0036)
+## Automated runs (ADR 0038)
 
-Code: `RunClassifier` and `SessionIndexStore.runs(of:)` / `orphanRuns` (SessionIndex), `SessionEntry` (AppUI).
+Code: `RunClassifier` (SessionIndex).
 
-- A Session whose cwd is in a temp folder is an Automated run. It's never assigned, never in a Section or
-  Unsorted, and doesn't count in Unsorted or Workspace counts.
-- Its parent (a Session ID in the cwd) shows a run count and a disclosure listing its runs, newest first,
-  fetched only while expanded (at most 300). Runs without a known parent are in the collapsed **Temporary**
-  group below Unsorted.
-- Selecting a run expands its parent; the jump bar shows the parent's Section. Runs have no "Move to".
+- A Session whose cwd is in a temp folder is an Automated run. It's never assigned and never shown: not in a
+  Section or Unsorted, and not in Unsorted or Workspace counts.

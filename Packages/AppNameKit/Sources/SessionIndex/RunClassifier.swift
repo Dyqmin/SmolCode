@@ -1,6 +1,6 @@
 import Foundation
 
-/// Spots automated runs (ADR 0036): Sessions whose cwd is inside a temp folder. Claude sessions start
+/// Spots automated runs (ADR 0038, hidden): Sessions whose cwd is inside a temp folder. Claude sessions start
 /// `claude -p` from their scratchpad (`/tmp/claude-<uid>/<project folder>/<session id>/scratchpad/…`), and those
 /// runs inherit the parent's `entrypoint`, so the folder is the only reliable sign (cli-facts, "Entrypoint").
 /// Pure, so it's tested without a database.

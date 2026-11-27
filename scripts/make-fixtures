@@ -617,8 +617,8 @@ def showcase(root):
         t.system('turn_duration', durationMs=48000, messageCount=12)
         t.meta('ai-title', aiTitle=title)
         t.write(os.path.join(root, encode(cwd), sid + '.jsonl'))
-    # Automated runs (ADR 0036): `claude -p` started by "Flaky checkout test" from its scratchpad, repeating
-    # its prompt; some stopped before a reply. Plus two runs in a temp folder that names no Session.
+    # Automated runs (ADR 0038, hidden): `claude -p` started by "Flaky checkout test" from its scratchpad,
+    # repeating its prompt; some stopped before a reply. Plus two runs in a temp folder that names no Session.
     parent = uid('showcase', 2)
     runs = [(f'/private/tmp/claude-501/{encode(SHOWCASE_REPOS[0])}/{parent}/scratchpad/trigger-wt', n) for n in range(4)]
     runs += [('/private/tmp/eval-checkout', n) for n in (4, 5)]

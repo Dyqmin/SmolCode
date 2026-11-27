@@ -160,7 +160,7 @@ extension SessionIndexStore {
         }
     }
 
-    /// Automated runs repeat the user's prompts many times over (ADR 0036); history leaves them out.
+    /// Automated runs repeat the user's prompts many times over (ADR 0038); history leaves them out.
     private static let notRuns = "AND prompt.sessionId NOT IN (SELECT id FROM session WHERE isRun = 1)"
 
     private static func cwdFilter(_ prefix: String?) -> String {

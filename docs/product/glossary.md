@@ -12,9 +12,8 @@ reviewed**, **idle**. Only "needs you" interrupts. Shown as a static dot (color 
 ## Automated run
 
 A Session another Session started without the user, recognised by a cwd inside a temp folder (typically
-`claude -p` from a Claude session's scratchpad). It's listed under the Session that started it (its
-parent, named by a Session ID in the cwd), or in the **Temporary** group when there's no known parent, and
-never in Sections, Unsorted or prompt history. Code: `isRun`, `runParentId`, `RunClassifier`. ADR 0036.
+`claude -p` from a Claude session's scratchpad). Hidden everywhere: never in Sections, Unsorted or prompt
+history. Code: `isRun`, `RunClassifier`. ADR 0038.
 
 ## Cache ring
 

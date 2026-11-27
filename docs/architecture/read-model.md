@@ -77,7 +77,7 @@ workspace / workspace_repo / section / session_assignment         -- see workspa
 ```
 
 Later migrations add `session.lastResponseAt` (`v3-last-response`), `session_mcp` (`v4-session-mcp`) and
-`session.isRun` / `session.runParentId` (`v5-runs`: Automated runs, ADR 0036, classified from the cwd by
+`session.isRun` / `session.runParentId` (`v5-runs`: Automated runs, hidden by ADR 0038, classified from the cwd by
 `RunClassifier` whenever the cwd is set or relocated).
 
 The index is derived and safe to delete, except for the Workspace tables and `lastSeenOffset`, which only

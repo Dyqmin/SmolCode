@@ -64,14 +64,6 @@ public final class AppModel {
     /// Only filled while the Unsorted group is expanded (memory follows what's visible).
     public private(set) var unsorted: [SessionSummary] = []
     public var unsortedExpanded = false { didSet { observeUnsorted() } }
-    /// Automated runs (ADR 0036): listed under their parent Session while it's expanded.
-    public private(set) var runs: [SessionID: [SessionSummary]] = [:]
-    public private(set) var runsExpanded: Set<SessionID> = []
-    /// The parent of the selected Session when it's an automated run.
-    public private(set) var selectedRunParent: SessionID?
-    /// Runs without a known parent, in the Temporary group.
-    public private(set) var orphanRuns: [SessionSummary] = []
-    public var temporaryExpanded = false { didSet { observeOrphanRuns() } }
     public private(set) var selectedSession: SessionRecord?
     public private(set) var selectedSessionID: SessionID?
     /// The open transcript (nil when nothing is selected).
@@ -135,8 +127,6 @@ public final class AppModel {
     @ObservationIgnored private var watcher: ProjectsWatcher?
     @ObservationIgnored private var sidebarObservation: AnyDatabaseCancellable?
     @ObservationIgnored private var unsortedObservation: AnyDatabaseCancellable?
-    @ObservationIgnored private var runObservations: [SessionID: AnyDatabaseCancellable] = [:]
-    @ObservationIgnored private var orphanRunObservation: AnyDatabaseCancellable?
     @ObservationIgnored private var selectionObservation: AnyDatabaseCancellable?
     @ObservationIgnored private let defaults = UserDefaults.standard
     static let unsortedLimit = 300
@@ -219,36 +209,6 @@ public final class AppModel {
         }
     }
 
-    /// Shows or hides the automated runs under `parent`. Rows are fetched only while expanded.
-    public func setRunsExpanded(_ parent: SessionID, _ expanded: Bool) {
-        guard expanded != runsExpanded.contains(parent) else { return }
-        guard expanded else {
-            runsExpanded.remove(parent)
-            runObservations[parent] = nil
-            runs[parent] = nil
-            return
-        }
-        runsExpanded.insert(parent)
-        let observation = ValueObservation.tracking { db in try SessionIndexStore.runs(of: parent, db, limit: Self.unsortedLimit) }
-            .removeDuplicates()
-        runObservations[parent] = observation.start(in: store.db, scheduling: .async(onQueue: .main)) { _ in } onChange: { [weak self] rows in
-            MainActor.assumeIsolated { self?.runs[parent] = rows }
-        }
-    }
-
-    private func observeOrphanRuns() {
-        guard temporaryExpanded else {
-            orphanRunObservation = nil
-            orphanRuns = []
-            return
-        }
-        let observation = ValueObservation.tracking { db in try SessionIndexStore.orphanRuns(db, limit: Self.unsortedLimit) }
-            .removeDuplicates()
-        orphanRunObservation = observation.start(in: store.db, scheduling: .async(onQueue: .main)) { _ in } onChange: { [weak self] rows in
-            MainActor.assumeIsolated { self?.orphanRuns = rows }
-        }
-    }
-
     private func observeSelection() {
         guard let id = selectedSessionID else {
             selectionObservation = nil
@@ -303,7 +263,6 @@ public final class AppModel {
         transcript = nil
         catchUp = nil
         changes = nil
-        selectedRunParent = nil
         observeSelection()
         guard let id else { return }
         guard let record = try? store.session(id) else {
@@ -315,10 +274,6 @@ public final class AppModel {
                 observeSelection()
             }
             return
-        }
-        if record.isRun, let parent = record.runParentId.map(SessionID.init) {
-            selectedRunParent = parent
-            setRunsExpanded(parent, true)  // so the selected run is visible under its parent
         }
         let url = URL(fileURLWithPath: record.path)
         let t = TranscriptModel(sessionID: id, fileURL: url)
@@ -859,9 +814,7 @@ enum BreadcrumbSegment: String, Identifiable {
 extension AppModel {
     /// The Section holding the selected Session (nil for Unsorted or a new Session).
     var selectedSection: SidebarSnapshot.Section? {
-        guard let selected = selectedSessionID else { return nil }
-        // An automated run sits in no Section; the jump bar shows its parent's (ADR 0036).
-        let id = selectedRunParent ?? selected
+        guard let id = selectedSessionID else { return nil }
         return sidebar.sections.first { $0.sessions.contains { $0.sessionID == id } }
     }
 
