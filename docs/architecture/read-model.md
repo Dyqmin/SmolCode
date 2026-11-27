@@ -156,17 +156,28 @@ The card is built once when the Session opens and stays until "Done", which mark
 
 ## Context meter (M2 step 23)
 
-Code: `ContextUsage`, `ContextWindows` (ReadModel), `ContextMeterView` (AppUI, component `contextMeter`, also
-drawn in the composer).
+Code: `ContextUsage`, `ContextWindows` (ReadModel), `ContextMeterView` (AppUI, component `contextMeter`), and
+the Context row of the Status strip (`StatusStripView`, ADR 0051) to the right of the composer, whose popover
+offers the `/context` breakdown.
 
 - Tokens in context = `input_tokens + cache_read_input_tokens + cache_creation_input_tokens` of the last
   main-thread assistant line (stored in `session.lastUsageJSON`). Sidechain lines and `<synthetic>` lines
   (zero usage) are skipped by the indexer.
 - The window: a `[1m]` model suffix means 1M; else a window learned from a headless `result` event
-  (`model_usage_since_last_result[model].contextWindow`, kept in the app's defaults by model id); else
-  200k, marked "assumed" in the tooltip.
+  (`model_usage_since_last_result[model].contextWindow`, kept in the app's defaults by model id); else the
+  observed windows of known models (opus-5-5, haiku-5-5: 1M); else 200k, marked "assumed". A context above
+  the window found means 1M, also "assumed".
 - Markers: a tick at each `compact_boundary`'s `preTokens`. The bar turns orange from 85%.
 - It changes only when a reply lands in the JSONL; it has no animation of its own.
+
+## Status strip (ADR 0051)
+
+Code: `StatusStripView`, `StatusItem` (AppUI), `PlanLimits` (Runners).
+
+- Rows chosen in Settings (`statusItems` in the app's defaults): Context, 5h, Week, Cache.
+- 5h and Week come from the latest headless `rate_limit_event` (`AppModel.planLimits`, saved as `planLimits`).
+  A window whose `resetsAt` has passed shows "–".
+- Cache is `CacheWarmth` of the selected Session, as minutes left.
 
 ## Cache ring (M2 step 24)
 

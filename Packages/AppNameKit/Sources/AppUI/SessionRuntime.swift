@@ -103,6 +103,8 @@ final class SessionRuntime {
     /// Called with the text of a `<synthetic>` assistant message: the CLI's own reply to a local command
     /// (`/usage`, `/context`, `/model`), which makes no API call.
     @ObservationIgnored var onSyntheticText: ((String) -> Void)?
+    /// Called with each `rate_limit_event` payload (the plan's five-hour and weekly use).
+    @ObservationIgnored var onRateLimit: ((JSONValue) -> Void)?
     @ObservationIgnored private var promptRowsAtSend = 0
 
     var capabilities: StrategyCapabilities { runner.capabilities }
@@ -211,6 +213,8 @@ final class SessionRuntime {
             if case .canUseTool(let tool) = req.body, !pendingRequests.contains(where: { $0.requestID == tool.requestID }) {
                 pendingRequests.append(tool)
             }
+        case .rateLimit(let info):
+            onRateLimit?(info)
         case .result(let r):
             lastResult = r
             onResult?(r)

@@ -1,0 +1,209 @@
+import ReadModel
+import Runners
+import SwiftUI
+
+/// One thing the status strip next to the composer can show (ADR 0051). Which ones is a setting.
+enum StatusItem: String, CaseIterable, Identifiable {
+    case context, fiveHour, weekly, cache
+    var id: String { rawValue }
+
+    /// The setting's key: the shown items, comma-separated, in `allCases` order.
+    static let storageKey = "statusItems"
+    static let defaultValue = "context,fiveHour,weekly"
+
+    static func shown(_ stored: String) -> [StatusItem] {
+        let set = Set(stored.split(separator: ",").map(String.init))
+        return allCases.filter { set.contains($0.rawValue) }
+    }
+
+    static func toggled(_ item: StatusItem, on: Bool, in stored: String) -> String {
+        var set = Set(shown(stored))
+        if on { set.insert(item) } else { set.remove(item) }
+        return allCases.filter(set.contains).map(\.rawValue).joined(separator: ",")
+    }
+
+    var settingTitle: String {
+        switch self {
+        case .context: "Context used by the Session"
+        case .fiveHour: "Five-hour plan limit"
+        case .weekly: "Weekly plan limit"
+        case .cache: "Prompt cache time left"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .context: "Context"
+        case .fiveHour: "5h"
+        case .weekly: "Week"
+        case .cache: "Cache"
+        }
+    }
+}
+
+/// The status strip: small readouts to the right of the composer, one per row. Static: values change in
+/// steps when a reply lands or a minute passes, never animated (principles.md).
+struct StatusStripView: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(StatusItem.storageKey) private var stored = StatusItem.defaultValue
+
+    var body: some View {
+        let items = StatusItem.shown(stored)
+        if !items.isEmpty {
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(items) { item in row(item, now: context.date) }
+                }
+            }
+            .font(.caption2)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .fixedSize()
+        }
+    }
+
+    @ViewBuilder private func row(_ item: StatusItem, now: Date) -> some View {
+        switch item {
+        case .context:
+            if let usage = model.contextUsage { ContextStatusRow(usage: usage) }
+        case .fiveHour:
+            LimitRow(item: item, window: model.planLimits?.fiveHour, observedAt: model.planLimits?.observedAt, now: now)
+        case .weekly:
+            LimitRow(item: item, window: model.planLimits?.weekly, observedAt: model.planLimits?.observedAt, now: now)
+        case .cache:
+            CacheRow(warmth: model.selectedCacheWarmth, now: now)
+        }
+    }
+}
+
+/// A row: label, a short bar, the value.
+struct StatusRowContent: View {
+    let label: String
+    let fraction: Double?
+    let value: String
+    var warn = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(label).frame(width: 40, alignment: .leading)
+            ZStack(alignment: .leading) {
+                Capsule(style: .continuous).fill(Color.primary.opacity(0.12))
+                if let fraction {
+                    Capsule(style: .continuous).fill(warn ? Color(nsColor: .systemOrange) : Color.secondary)
+                        .frame(width: max(36 * min(fraction, 1), 2))
+                }
+            }
+            .frame(width: 36, height: 3)
+            Text(value).frame(width: 34, alignment: .trailing)
+        }
+    }
+}
+
+/// Context, with a popover: the numbers the JSONL gives, and the CLI's breakdown on request.
+struct ContextStatusRow: View {
+    @Environment(AppModel.self) private var model
+    let usage: ContextUsage
+    @State private var open = false
+
+    var body: some View {
+        Button { open.toggle() } label: {
+            StatusRowContent(label: StatusItem.context.label, fraction: usage.fraction,
+                             value: usage.fraction.formatted(.percent.precision(.fractionLength(0))),
+                             warn: usage.fraction >= 0.85)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(ContextMeterBar.help(usage))
+        .accessibilityLabel("Context")
+        .accessibilityValue(ContextMeterBar.help(usage))
+        .popover(isPresented: $open, arrowEdge: .top) { ContextPopover(usage: usage, close: { open = false }) }
+    }
+}
+
+struct ContextPopover: View {
+    @Environment(AppModel.self) private var model
+    let usage: ContextUsage
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("\(usage.fraction.formatted(.percent.precision(.fractionLength(0)))) of context used")
+                .font(.headline)
+            ContextMeterBar(usage: usage, width: 220)
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
+                GridRow { Text("In context").foregroundStyle(.secondary); Text(usage.tokens.formatted()) }
+                GridRow {
+                    Text("Window").foregroundStyle(.secondary)
+                    Text(usage.window.formatted() + (usage.windowIsAssumed ? " (assumed)" : ""))
+                }
+                if !usage.compactions.isEmpty {
+                    GridRow {
+                        Text("Compacted").foregroundStyle(.secondary)
+                        Text(usage.compactions.map(ContextMeterBar.compact).joined(separator: ", "))
+                    }
+                }
+            }
+            .font(.callout).monospacedDigit()
+            Divider()
+            Button("Show Breakdown") {
+                close()
+                Task { await model.showContextReport() }
+            }
+            .help("What fills the context: messages, tools, MCP servers, memory files. Starts the Session's process if it isn't running; no API call.")
+        }
+        .padding(14)
+        .frame(width: 260)
+    }
+}
+
+/// A plan limit, as of the last headless turn the app ran (the only source; cli-facts, "Plan limits").
+struct LimitRow: View {
+    let item: StatusItem
+    let window: PlanLimits.Window?
+    let observedAt: Date?
+    let now: Date
+
+    var body: some View {
+        let fresh = window.flatMap { $0.resetsAt > now ? $0 : nil }
+        StatusRowContent(label: item.label, fraction: fresh?.utilization,
+                         value: fresh.map { $0.utilization.formatted(.percent.precision(.fractionLength(0))) } ?? "–",
+                         warn: (fresh?.utilization ?? 0) >= 0.8)
+            .help(help(fresh))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(item == .fiveHour ? "Five-hour limit" : "Weekly limit")
+            .accessibilityValue(help(fresh))
+    }
+
+    private func help(_ fresh: PlanLimits.Window?) -> String {
+        let name = item == .fiveHour ? "Five-hour limit" : "Weekly limit"
+        guard let window else { return "\(name): shown after the app's first headless turn (the CLI reports it then)." }
+        guard let fresh else {
+            return "\(name): reset \(window.resetsAt.formatted(date: .omitted, time: .shortened)). Updated by the next headless turn."
+        }
+        let resets = fresh.resetsAt.formatted(date: item == .weekly ? .abbreviated : .omitted, time: .shortened)
+        let asOf = observedAt.map { date -> String in
+            let rel = RelativeTime.short(date, now: now)
+            return " As of \(rel == "now" ? "just now" : rel + " ago"), from the last headless turn."
+        } ?? ""
+        return "\(name): \(Int((fresh.utilization * 100).rounded()))% used, resets \(resets).\(asOf)"
+    }
+}
+
+/// How long the selected Session's prompt cache stays warm (an estimate, like the Cache ring).
+struct CacheRow: View {
+    let warmth: CacheWarmth?
+    let now: Date
+
+    var body: some View {
+        let left = warmth.map { max(0, $0.ttlSeconds - now.timeIntervalSince($0.lastResponse)) } ?? 0
+        let value = left <= 0 ? "cold" : left >= 60 ? "\(Int((left / 60).rounded(.up)))m" : "<1m"
+        StatusRowContent(label: StatusItem.cache.label, fraction: warmth.map { $0.remaining(at: now) }, value: warmth == nil ? "–" : value)
+            .help(warmth.map { w in
+                left > 0 ? "Prompt cache warm for about \(value) more of \(w.ttl == .oneHour ? "1 h" : "5 min") (an estimate). A reply now reuses it."
+                    : "Prompt cache cold (an estimate): the next reply re-reads the whole context."
+            } ?? "No reply yet in this Session.")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Cache")
+            .accessibilityValue(value)
+    }
+}

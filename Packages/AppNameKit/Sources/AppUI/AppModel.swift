@@ -94,6 +94,9 @@ public final class AppModel {
     private(set) var processStatus: String?
     /// Bumped when a context window is learned, so the context meter re-reads the table.
     var contextWindowsVersion = 0
+    /// The plan's latest limits, from any headless turn (account-wide; kept across launches).
+    var planLimits: PlanLimits? = UserDefaults.standard.data(forKey: "planLimits")
+        .flatMap { try? JSONDecoder().decode(PlanLimits.self, from: $0) }
     /// The selected Session's changed files, loaded when the Changes view opens.
     var changes: [FileChange]?
     /// The file the Changes view scrolls to when it opens.
@@ -565,6 +568,7 @@ public final class AppModel {
         rt.onInit = { [weak self] info in self?.commands.learn(from: info) }
         rt.onResult = { [weak self] result in self?.learnContextWindows(result.contextWindows) }
         rt.onSyntheticText = { [weak self] text in self?.syntheticText(text) }
+        rt.onRateLimit = { [weak self] info in self?.learnPlanLimits(info) }
         runtimes[id] = rt
         try await services.pool.start(runner, launch, cwd: cwd)
         return rt
@@ -899,6 +903,19 @@ extension AppModel {
         for (model, window) in windows where window > 0 { all[model] = window }
         UserDefaults.standard.set(all, forKey: "contextWindows")
         contextWindowsVersion += 1
+    }
+
+    /// The selected Session's prompt-cache estimate (the status strip's Cache row).
+    var selectedCacheWarmth: CacheWarmth? {
+        guard let r = selectedSession else { return nil }
+        return CacheWarmth.from(ttl: r.cacheTTL, lastResponse: r.lastResponseAt,
+                                usage: r.lastUsageJSON.flatMap { try? JSONDecoder().decode(Usage.self, from: Data($0.utf8)) })
+    }
+
+    func learnPlanLimits(_ info: JSONValue) {
+        guard let limits = PlanLimits(rateLimitInfo: info) else { return }
+        planLimits = limits
+        UserDefaults.standard.set(try? JSONEncoder().encode(limits), forKey: "planLimits")
     }
 
     /// The selected Session's context use, from the index (last usage, model) and the open transcript's

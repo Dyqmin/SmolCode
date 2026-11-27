@@ -154,6 +154,17 @@ interactive probe):
 - How the TUI reacts to SIGINT sent to its process group (`interrupt()`): interrupting the turn, or exiting.
   In raw mode a typed Ctrl-C arrives as a key, not a signal.
 
+## Plan limits ✅
+
+Checked 2026-11-27 against 2.1.332 (`claude -p --model haiku --no-session-persistence`, stream-json):
+
+- Each headless turn emits `{"type":"rate_limit_event","rate_limit_info":{…}}` with `status`, `resetsAt`,
+  `rateLimitType`, `overageStatus`, `overageResetsAt`, `isUsingOverage` and `unifiedWindows.five_hour` /
+  `unifiedWindows.seven_day`, each `{utilization, resetsAt, status}`: utilization 0…1 with two decimals,
+  `resetsAt` in epoch seconds. Undocumented (ADR 0045).
+- Nothing in the JSONL records plan limits, so the app only learns them from headless turns it runs (ADR
+  0051).
+
 ## Billing probe (inconclusive) ❔
 
 2026-11-27: four Sonnet headless turns (~32k output tokens, $0.34 at list price per `total_cost_usd`) left

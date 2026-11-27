@@ -27,6 +27,8 @@ Features by area. **M1** = Milestone 1, **M2** = Milestone 2, **later** = deferr
 - M2: Syntax highlighting via tree-sitter (SwiftTreeSitter). No JavaScriptCore-based highlighters.
 - M2: Diff view as a primary output, from `file-history-*` entries and tool inputs.
 - M2: Context meter per Session. Cache ring with hit ratio (cache-read tokens / input tokens).
+- M2: Status strip beside the composer, configurable: context (with a breakdown), plan limits, cache time
+  left (ADR 0051).
 - M1: Streaming text with an anchored scroll that appends without reflowing existing content
   (headless Strategy).
 

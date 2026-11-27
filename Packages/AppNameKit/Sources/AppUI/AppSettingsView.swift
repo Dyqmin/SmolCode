@@ -5,6 +5,7 @@ import SwiftUI
 public struct AppSettingsView: View {
     @AppStorage("terminalByDefault") private var terminalByDefault = false
     @AppStorage("surfaceStyle") private var surface: SurfaceStyle = .ink
+    @AppStorage(StatusItem.storageKey) private var statusItems = StatusItem.defaultValue
 
     public init() {}
 
@@ -18,6 +19,19 @@ public struct AppSettingsView: View {
             Text("Headless (claude -p) with the native composer is the default. Turn this on if headless usage stops drawing from your subscription, or if you prefer the terminal. Each Session can still switch between turns.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            Section {
+                ForEach(StatusItem.allCases) { item in
+                    Toggle(item.settingTitle, isOn: Binding(
+                        get: { StatusItem.shown(statusItems).contains(item) },
+                        set: { statusItems = StatusItem.toggled(item, on: $0, in: statusItems) }))
+                }
+            } header: {
+                Text("Next to the composer")
+            } footer: {
+                Text("Plan limits come from the CLI during headless turns the app runs, so they update after each reply and may be behind use elsewhere. Click Context for the breakdown.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .formStyle(.grouped)
         .frame(width: 460)
