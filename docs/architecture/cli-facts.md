@@ -323,6 +323,9 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
   `origin.kind: "human"` line (seen: "Linked sessions now (status, not an instruction): …", 11 lines). It's
   for the model; the desktop app doesn't show it. We strip these spans from prompt text (`SystemReminders`);
   a line with nothing else is not a prompt.
+- **Desktop "No folder" Sessions** (real data, 2026-11-27): the desktop app runs them in a scratch folder
+  under `~/Library/Application Support/Claude/scratch-workspaces/<id>/…`, so the transcript's `cwd` is that
+  folder. Ours use `<app support>/Scratch/<date>-<id>` (ADR 0047).
 - **Desktop turn tools** (real data, 2026-11-27): Sessions run by the official desktop app call
   `mcp__ccd_turn__update_plan` and `mcp__ccd_turn__wrap_up` (an MCP server of the desktop app). Its UI hides
   them from step summaries.

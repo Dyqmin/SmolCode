@@ -29,6 +29,9 @@ public struct SectionRecord: Codable, Sendable, Equatable, Identifiable, Fetchab
     public var kind: Kind
     public var repoPath: String?
     public var sortOrder: Int
+    /// The folder new Sessions started from this Section's + preselect: the last one used there, else the
+    /// repo (ADR 0047).
+    public var defaultFolder: String? = nil
 
     public mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 }
@@ -214,12 +217,43 @@ extension SessionIndexStore {
         try db.write { db in
             guard let section = try SectionRecord.fetchOne(db, key: sectionId) else { return }
             try SessionAssignmentRecord(sessionId: id.rawValue, workspaceId: section.workspaceId, sectionId: sectionId, manual: true).upsert(db)
+            try db.execute(sql: "DELETE FROM session_removal WHERE sessionId = ? AND workspaceId = ?",
+                           arguments: [id.rawValue, section.workspaceId])
         }
     }
 
-    /// Clears a manual move so auto-assignment applies again.
+    /// Takes a Session out of a Workspace for good: it goes back to Unsorted (or to another Workspace that has
+    /// its repo), and auto-assignment never puts it back in this one. Moving it into a Section undoes it.
+    public func removeSession(_ id: SessionID, fromWorkspace workspaceId: Int64) throws {
+        try db.write { db in
+            try db.execute(sql: "INSERT OR IGNORE INTO session_removal (sessionId, workspaceId) VALUES (?, ?)",
+                           arguments: [id.rawValue, workspaceId])
+            try db.execute(sql: "DELETE FROM session_assignment WHERE sessionId = ? AND workspaceId = ?",
+                           arguments: [id.rawValue, workspaceId])
+        }
+        try reassignSessions(ids: [id.rawValue])
+    }
+
+    /// The folder new Sessions from this Section's + start in (nil: No folder).
+    public func setDefaultFolder(_ path: String?, ofSection sectionId: Int64) throws {
+        try db.write { try $0.execute(sql: "UPDATE section SET defaultFolder = ? WHERE id = ?", arguments: [path, sectionId]) }
+    }
+
+    /// The custom Section named `name` in a Workspace, created at the end if missing ("No folder").
+    public func customSection(named name: String, in workspaceId: Int64) throws -> SectionRecord {
+        if let existing = try db.read({ try SectionRecord.filter(Column("workspaceId") == workspaceId && Column("kind") == "custom"
+                                                                && Column("name") == name).fetchOne($0) }) {
+            return existing
+        }
+        return try createSection(named: name, in: workspaceId)
+    }
+
+    /// Clears a manual move (and any removal from a Workspace) so auto-assignment applies again.
     public func resetAssignment(_ id: SessionID) throws {
-        _ = try db.write { try SessionAssignmentRecord.deleteOne($0, key: id.rawValue) }
+        try db.write { db in
+            _ = try SessionAssignmentRecord.deleteOne(db, key: id.rawValue)
+            try db.execute(sql: "DELETE FROM session_removal WHERE sessionId = ?", arguments: [id.rawValue])
+        }
         try reassignSessions(ids: [id.rawValue])
     }
 
@@ -236,6 +270,9 @@ extension SessionIndexStore {
                 """).map { WorkspaceMatcher.Repo(workspaceId: $0["workspaceId"], sectionId: $0["sectionId"], path: $0["path"]) }
             let matcher = WorkspaceMatcher(repos: repos)
             let existing = try SessionAssignmentRecord.fetchAll(db).reduce(into: [String: SessionAssignmentRecord]()) { $0[$1.sessionId] = $1 }
+            let removed = Set(try Row.fetchAll(db, sql: "SELECT sessionId, workspaceId FROM session_removal").map {
+                "\($0["sessionId"] as String)|\($0["workspaceId"] as Int64)"
+            })
             var sql = "SELECT id, cwd FROM session"
             var args: StatementArguments = []
             if let ids {
@@ -247,7 +284,9 @@ extension SessionIndexStore {
                 let id: String = row["id"]
                 let old = existing[id]
                 if old?.manual == true { continue }
-                switch matcher.assign(cwd: row["cwd"]) {
+                var assignment = matcher.assign(cwd: row["cwd"])
+                if case .section(let ws, _) = assignment, removed.contains("\(id)|\(ws)") { assignment = .unsorted }
+                switch assignment {
                 case .unsorted:
                     if old != nil { try SessionAssignmentRecord.deleteOne(db, key: id); changed += 1 }
                 case .section(let ws, let section):
@@ -278,6 +317,16 @@ extension SessionIndexStore {
     }
 
     /// The most used cwds among Unsorted Sessions: suggestions when creating a Workspace.
+    /// Folders of the most recently active Sessions, newest first (the composer's folder chip).
+    public func recentFolders(limit: Int = 20, excluding prefix: String? = nil) throws -> [String] {
+        try db.read { db in
+            try String.fetchAll(db, sql: """
+                SELECT cwd FROM session WHERE cwd IS NOT NULL AND isRun = 0 AND (? IS NULL OR cwd NOT LIKE ? || '%')
+                GROUP BY cwd ORDER BY MAX(lastActivityAt) DESC LIMIT ?
+                """, arguments: [prefix, prefix, limit])
+        }
+    }
+
     public func suggestedRepos(limit: Int = 12) throws -> [(path: String, sessions: Int)] {
         try db.read { db in
             try Row.fetchAll(db, sql: """

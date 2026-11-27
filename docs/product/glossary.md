@@ -65,6 +65,11 @@ spawn; an entry is removed on confirmed exit. Used by the reaper and the audit. 
 The environment variable `APPNAME_SESSION=<session-id>` set on every process the app spawns. Children
 inherit it, so the audit can find leaked processes even after they've been reparented.
 
+## No folder
+
+A new Session started without a folder: at its first prompt it gets a scratch folder of its own in the app's
+support folder, and it's filed in the Section "No folder". ADR 0047.
+
 ## Picker
 
 The single searchable-list component anchored to the composer, with a pluggable data source and actions.
@@ -83,8 +88,9 @@ The object that runs one Session using one Strategy: it starts, sends, interrupt
 
 ## Section
 
-A group of Sessions inside a Workspace. By default there's one per repo; users can create custom Sections
-and drag Sessions between them.
+A space for Sessions inside a Workspace, not a folder. A Section made for a repo sorts that repo's Sessions
+into it automatically; users can create custom Sections and drag Sessions between them. Its + starts a
+Session there, with the folder it used last preselected. ADR 0047.
 
 ## Session
 

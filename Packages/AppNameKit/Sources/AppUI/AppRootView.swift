@@ -125,7 +125,7 @@ public struct AppCommands: Commands {
 
     public var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Session…") { model?.newSessionInteractive() }
+            Button("New Session") { model?.newSessionFromTopBar() }
                 .keyboardShortcut("n", modifiers: .command)
                 .disabled(model == nil)
         }

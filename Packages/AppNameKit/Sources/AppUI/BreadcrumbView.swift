@@ -20,8 +20,9 @@ struct BreadcrumbView: View {
                 }
                 if model.selectedSessionID != nil {
                     chevron
-                    Segment(title: model.selectedSection?.record.name ?? "Unsorted",
-                            symbol: model.selectedSection == nil ? "tray" : nil, help: "Jump to a Section (⌃2)") {
+                    let draftSection = model.selectedSessionID.flatMap(model.draftSectionName)
+                    Segment(title: model.selectedSection?.record.name ?? draftSection ?? "Unsorted",
+                            symbol: model.selectedSection == nil && draftSection == nil ? "tray" : nil, help: "Jump to a Section (⌃2)") {
                         model.breadcrumbPicker = .section
                     }
                     .popover(isPresented: binding(.section), arrowEdge: .bottom) {

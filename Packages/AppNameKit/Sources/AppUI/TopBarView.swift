@@ -88,27 +88,13 @@ private struct SessionActions: View {
     }
 }
 
-/// New Session in one of the Workspace's repos, or in a chosen folder.
+/// New Session: opens the composer with the folder picked last; the folder can change there (ADR 0047).
 private struct NewSessionMenu: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Menu {
-            let repos = model.currentWorkspaceID.flatMap { try? model.store.repos(of: $0) } ?? []
-            ForEach(repos, id: \.self) { repo in
-                Button(URL(fileURLWithPath: repo).lastPathComponent) { model.newSession(in: URL(fileURLWithPath: repo)) }
-            }
-            if !repos.isEmpty { Divider() }
-            Button("Choose Folder…") {
-                let panel = NSOpenPanel()
-                panel.canChooseDirectories = true
-                panel.canChooseFiles = false
-                if panel.runModal() == .OK, let url = panel.url { model.newSession(in: url) }
-            }
-        } label: {
-            Label("New Session", systemImage: "square.and.pencil").labelStyle(.iconOnly)
-        }
-        .help("New Session")
+        Button { model.newSessionFromTopBar() } label: { Label("New Session", systemImage: "square.and.pencil") }
+            .help("New Session (⌘N)")
     }
 }
 

@@ -13,6 +13,7 @@ struct SessionListView: View {
 
     var body: some View {
         @Bindable var model = model
+        VStack(spacing: 0) {
         List(selection: Binding(get: { model.selectedSessionID }, set: { model.select($0) })) {
             ForEach(model.sidebar.sections) { section in
                 Section {
@@ -48,30 +49,34 @@ struct SessionListView: View {
         // stale positions and indents.
         .id(model.currentWorkspaceID)
         .scrollContentBackground(theme.surface == .ink ? .hidden : .automatic)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            // Unsorted isn't listed (ADR 0046): Session search imports from it, with a preview.
-            if model.sidebar.unsortedCount > 0, model.currentWorkspaceID != nil {
-                Button { model.sessionSearch = .unsorted } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "square.and.arrow.down")
-                        Text("Import Session…")
-                        Spacer(minLength: 4)
-                        Text("\(model.sidebar.unsortedCount)").font(.caption).monospacedDigit().foregroundStyle(.tertiary)
-                    }
-                    .padding(.horizontal, 8).padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(BarButtonStyle())
-                .help("Add a Session from Unsorted to this Workspace (⇧⌘I)")
-                .padding(.horizontal, 10).padding(.bottom, 10)
-            }
-        }
         .overlay {
             if model.indexing && model.sidebar.unsortedCount == 0 && model.sidebar.sections.isEmpty {
                 ProgressView("Indexing…")
             }
         }
+        importFooter
+        }
         .sheet(item: $model.workspaceEditor) { mode in WorkspaceEditor(mode: mode) }
+    }
+
+    /// Unsorted isn't listed (ADR 0046): Session search imports from it, with a preview. Below the list, not
+    /// over it, so the last row never sits under the button.
+    @ViewBuilder private var importFooter: some View {
+        if model.sidebar.unsortedCount > 0, model.currentWorkspaceID != nil {
+            Button { model.sessionSearch = .unsorted } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "square.and.arrow.down")
+                    Text("Import Session…")
+                    Spacer(minLength: 4)
+                    Text("\(model.sidebar.unsortedCount)").font(.caption).monospacedDigit().foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 8).padding(.vertical, 6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(BarButtonStyle())
+            .help("Add a Session from Unsorted to this Workspace (⇧⌘I)")
+            .padding(.horizontal, 10).padding(.bottom, 10)
+        }
     }
 }
 
@@ -153,6 +158,10 @@ struct SessionRow: View {
                 }
             }
             Button("Sort Automatically") { model.resetAssignment(session.sessionID) }
+            if let ws = model.currentWorkspace {
+                Button("Remove from “\(ws.name)”") { model.removeFromWorkspace(session.sessionID) }
+                    .help("It goes back to Unsorted and stays out of this Workspace until you move it into a Section")
+            }
             Divider()
             Button("Re-sort by Recent Activity") { model.resort() }
         }
@@ -273,8 +282,12 @@ struct WorkspaceEditor: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
-        if panel.runModal() == .OK {
-            for url in panel.urls where !repos.contains(url.path) { repos.append(url.path) }
+        // Not modal (see FolderPicker): a modal panel from inside a SwiftUI action could leave the app spinning.
+        panel.begin { response in
+            guard response == .OK else { return }
+            MainActor.assumeIsolated {
+                for url in panel.urls where !repos.contains(url.path) { repos.append(url.path) }
+            }
         }
     }
 
@@ -416,10 +429,21 @@ struct SectionHeader: View {
     @State private var creating = false
     @State private var name = ""
 
+    private var plusHelp: String {
+        guard let folder = section.defaultFolder ?? section.repoPath else { return "New Session in “\(section.name)”" }
+        return "New Session in “\(section.name)”, in \(URL(fileURLWithPath: folder).lastPathComponent)"
+    }
+
     var body: some View {
         HStack(spacing: 4) {
-            if section.kind == .custom { Image(systemName: "folder.badge.person.crop").foregroundStyle(.tertiary) }
             Text(section.name)
+            Spacer(minLength: 4)
+            Button { model.newSession(inSection: section) } label: {
+                Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
+            }
+            .buttonStyle(BarButtonStyle())
+            .help(plusHelp)
+            .accessibilityLabel("New Session in \(section.name)")
         }
         .contentShape(Rectangle())
         .contextMenu {

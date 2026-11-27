@@ -63,6 +63,7 @@ struct ComposerView: View {
                                         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
                                 }
                             }
+                        if model.drafts[id] != nil { FolderChip(id: id).padding(.leading, 6) }
                     }
                 }
             }
@@ -339,5 +340,79 @@ struct HistoryPanel: View {
                 .font(.caption2).foregroundStyle(.tertiary).padding(.bottom, 8)
         }
         .onAppear { if project == nil { allProjects = true } }
+    }
+}
+
+/// A new Session's folder, changeable until the first prompt (ADR 0047): No folder, recent folders (with
+/// search) or any folder. Like the desktop app's folder menu under the composer.
+struct FolderChip: View {
+    @Environment(AppModel.self) private var model
+    let id: SessionID
+    @State private var open = false
+
+    var body: some View {
+        let folder = model.drafts[id]?.folder
+        Button { open = true } label: {
+            HStack(spacing: 5) {
+                Image(systemName: folder == nil ? "folder.badge.questionmark" : "folder")
+                Text(folder?.lastPathComponent ?? "No folder")
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+            }
+            .padding(.horizontal, 6)
+        }
+        .buttonStyle(BarButtonStyle())
+        .help(folder.map { "Works in \($0.path)" } ?? "No folder: Claude works in a scratch folder of its own")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            FolderPicker(model: model, id: id) { open = false }
+        }
+    }
+}
+
+private struct FolderPicker: View {
+    let model: AppModel
+    let id: SessionID
+    let close: () -> Void
+    @State private var picker: PickerModel?
+
+    static let noFolder = "\u{1}none"
+    static let openFolder = "\u{1}open"
+
+    var body: some View {
+        Group { if let picker { PickerView(model: picker, onClose: close).frame(width: 340, height: 320) } }
+            .onAppear {
+                picker = PickerModel(placeholder: "Search folders", source: { entries() }, recency: { [:] }) { entry in
+                    close()
+                    switch entry.id {
+                    case Self.noFolder: model.setDraftFolder(nil, for: id)
+                    case Self.openFolder:
+                        // Not modal, and after the popover is gone: a modal panel run from inside a SwiftUI
+                        // action could leave the app spinning (the freeze reported on 2026-11-27).
+                        DispatchQueue.main.async {
+                            let panel = NSOpenPanel()
+                            panel.canChooseDirectories = true
+                            panel.canChooseFiles = false
+                            panel.prompt = "Choose"
+                            panel.begin { response in
+                                guard response == .OK, let url = panel.url else { return }
+                                MainActor.assumeIsolated { model.setDraftFolder(url, for: id) }
+                            }
+                        }
+                    default: model.setDraftFolder(URL(fileURLWithPath: entry.id), for: id)
+                    }
+                }
+            }
+    }
+
+    @MainActor private func entries() -> [PickerEntry] {
+        let current = model.drafts[id]?.folder?.path
+        var list = [PickerEntry(id: Self.noFolder, title: "No folder", subtitle: "A scratch folder of its own",
+                                symbol: current == nil ? "checkmark" : "folder.badge.questionmark")]
+        list += model.folderChoices().map { path in
+            PickerEntry(id: path, title: URL(fileURLWithPath: path).lastPathComponent,
+                        subtitle: (path as NSString).abbreviatingWithTildeInPath,
+                        symbol: path == current ? "checkmark" : "folder", keywords: path)
+        }
+        list.append(PickerEntry(id: Self.openFolder, title: "Open Folder…", symbol: "folder.badge.plus", keywords: "open browse"))
+        return list
     }
 }

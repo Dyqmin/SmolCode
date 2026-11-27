@@ -64,18 +64,29 @@ public enum MCPDiscovery {
         // Same precedence as the CLI: local over project over user.
         add(project?["mcpServers"], .local)
         let disabled = Set((project?["disabledMcpjsonServers"]?.arrayValue ?? []).compactMap(\.stringValue))
-        var dir = folder.standardizedFileURL
-        while true {
-            let file = dir.appending(path: ".mcp.json")
+        for dir in ancestors(of: path) {
+            let file = URL(fileURLWithPath: dir).appending(path: ".mcp.json")
             if let data = try? Data(contentsOf: file), let json = try? JSONDecoder().decode(JSONValue.self, from: data) {
                 add(json["mcpServers"], .project, skipping: disabled)
                 break
             }
-            let parent = dir.deletingLastPathComponent()
-            if parent.path == dir.path { break }
-            dir = parent
         }
         add(root?["mcpServers"], .user)
+        return out
+    }
+
+    /// `path` and its parents up to `/`, as plain absolute paths. Always finite: walking `URL`s with
+    /// `deletingLastPathComponent()` once looped forever on a folder URL from the open panel (memory grew
+    /// by hundreds of MB a second, 2026-11-27).
+    static func ancestors(of path: String) -> [String] {
+        var components = (path as NSString).standardizingPath.split(separator: "/").map(String.init)
+        guard path.hasPrefix("/") else { return [] }
+        var out: [String] = []
+        while true {
+            out.append("/" + components.joined(separator: "/"))
+            if components.isEmpty || out.count > 256 { break }
+            components.removeLast()
+        }
         return out
     }
 }

@@ -10,8 +10,9 @@ Module: `SessionIndex` (model and assignment), with the sidebar and breadcrumb i
 ```
 workspace(id, name, sortOrder)
 workspace_repo(workspaceId, path)                  -- repo folders, absolute, standardized
-section(id, workspaceId, name, kind, repoPath?, sortOrder)   -- kind: repo | custom
+section(id, workspaceId, name, kind, repoPath?, sortOrder, defaultFolder?)   -- kind: repo | custom
 session_assignment(sessionId, workspaceId, sectionId, manual BOOL)
+session_removal(sessionId, workspaceId)            -- "Remove from Workspace": never auto-assigned back
 ```
 
 - A Workspace holds a list of repo folders and can span several repos.
@@ -21,7 +22,15 @@ session_assignment(sessionId, workspaceId, sectionId, manual BOOL)
   never overridden automatically.
 - Any Section can be renamed. Deleting a custom Section drops its manual assignments, so its Sessions are
   sorted automatically again (`deleteSection`); a repo Section goes away by removing its repo.
-- New Sessions pick their repo from the Workspace's repos. The chosen repo is the cwd.
+- New Sessions (ADR 0047): the top bar's + preselects the folder picked last; a Section's + preselects the
+  Section's `defaultFolder` (else its repo). The composer's folder chip changes it until the first prompt
+  (No folder, recent folders, Open Folder…). At the first prompt (`AppModel.commitDraft`) No folder gets a
+  scratch folder under the app's support folder; the Session is filed by a manual move: into the Section
+  it was started from (which remembers the folder), else the folder's Section (the folder is added as a
+  repo when no Section has it), else the custom Section "No folder".
+- "Remove from “Workspace”" (row menu) deletes the assignment and records a `session_removal`;
+  `reassignSessions` skips that Workspace for it. A manual move into that Workspace, or Sort Automatically,
+  clears it.
 
 ## Auto-assignment
 

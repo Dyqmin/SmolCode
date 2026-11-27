@@ -136,6 +136,17 @@ public final class SessionIndexStore: Sendable {
             try db.execute(sql: "DELETE FROM unsupported_entry")
             try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL")
         }
+        m.registerMigration("v9-section-folders") { db in
+            // A Section remembers the folder its last new Session used (ADR 0047).
+            try db.alter(table: "section") { t in t.add(column: "defaultFolder", .text) }
+            // Sessions the user removed from a Workspace: auto-assignment never puts them back there. User data,
+            // so no foreign key to `session` (like `session_assignment`).
+            try db.create(table: "session_removal") { t in
+                t.column("sessionId", .text).notNull()
+                t.column("workspaceId", .integer).notNull().references("workspace", onDelete: .cascade)
+                t.primaryKey(["sessionId", "workspaceId"])
+            }
+        }
         return m
     }
 }

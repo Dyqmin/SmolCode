@@ -18,6 +18,8 @@ public struct AppPaths: Sendable {
 
     public var indexDatabase: URL { support.appending(path: "index.sqlite") }
     public var layouts: URL { support.appending(path: "Layouts") }
+    /// Working folders of No-folder Sessions, one per Session (ADR 0047).
+    public var scratch: URL { support.appending(path: "Scratch") }
     /// The CLI's own config file (`~/.claude.json`), read for MCP server definitions. Never written.
     public var claudeJSON: URL {
         claudeProjects.deletingLastPathComponent().deletingLastPathComponent().appending(path: ".claude.json")
@@ -82,6 +84,8 @@ public final class AppModel {
     private(set) var runtimes: [SessionID: SessionRuntime] = [:]
     /// New Sessions chosen in the UI that have no JSONL yet: their cwd.
     private(set) var newSessions: [SessionID: URL] = [:]
+    /// New Sessions before their first prompt: folder and Section can still change (ADR 0047).
+    private(set) var drafts: [SessionID: NewSessionDraft] = [:]
     /// New Sessions that start as a fork (ADR 0039): the parent and, for "Fork from Here", the message to cut
     /// after. The fork is created by the first prompt, like any new Session.
     private(set) var pendingForks: [SessionID: (from: SessionID, at: String?)] = [:]
@@ -94,6 +98,7 @@ public final class AppModel {
     var changesFocus: String?
     /// Bumped when a Session's MCP choice changes (the toolbar menu re-reads it).
     var mcpVersion = 0
+    @ObservationIgnored private var mcpServerCache: [String: (at: Date, servers: [MCPServer])] = [:]
     /// The model Picker (`/model` with no argument).
     var showModelPicker = false
     /// A native view for a built-in (`/context`, `/usage`), shown as a sheet.
@@ -262,9 +267,8 @@ public final class AppModel {
         observeSelection()
         guard let id else { return }
         guard let record = try? store.session(id) else {
-            if let cwd = newSessions[id] {  // a new Session: its JSONL appears with the first prompt
-                let t = TranscriptModel(sessionID: id, fileURL: Self.transcriptURL(projects: paths.claudeProjects, cwd: cwd, id: id))
-                transcript = t
+            if newSessions[id] != nil || drafts[id] != nil {  // a new Session: its JSONL appears with the first prompt
+                transcript = TranscriptModel(sessionID: id, fileURL: draftTranscriptURL(id))
             } else {
                 selectedSessionID = nil  // unknown ID (not indexed, not new): nothing to show
                 observeSelection()
@@ -296,9 +300,121 @@ public final class AppModel {
 
     /// Starts a new Session in `cwd`. Nothing runs until the first prompt is sent.
     func newSession(in cwd: URL) {
-        let launch = SessionLaunch.newSession()
-        newSessions[launch.sessionID] = cwd
-        select(launch.sessionID)
+        startNewSession(folder: cwd)
+    }
+
+    // MARK: New Sessions and their folders (ADR 0047)
+
+    /// Opens a new Session in the composer. Its folder (nil: No folder) and Section stay a draft, changeable in
+    /// the composer, until the first prompt is sent.
+    func startNewSession(folder: URL?, section: Int64? = nil) {
+        let id = SessionLaunch.newSession().sessionID
+        drafts[id] = NewSessionDraft(folder: folder, sectionID: section)
+        if let folder { newSessions[id] = folder }
+        select(id)
+    }
+
+    /// The top bar's + and ⌘N: preselects the folder picked last.
+    func newSessionFromTopBar() {
+        startNewSession(folder: lastPickedFolder)
+    }
+
+    /// A Section's +: the Section's remembered folder, else its repo; the Session files into that Section.
+    func newSession(inSection section: SectionRecord) {
+        startNewSession(folder: (section.defaultFolder ?? section.repoPath).map { URL(fileURLWithPath: $0) }, section: section.id)
+    }
+
+    /// Changes a draft's folder (the composer's folder chip). The transcript path follows the folder.
+    func setDraftFolder(_ folder: URL?, for id: SessionID) {
+        guard drafts[id] != nil else { return }
+        drafts[id]?.folder = folder
+        newSessions[id] = folder
+        lastPickedFolder = folder
+        if let folder { rememberFolder(folder) }
+        if selectedSessionID == id { transcript = TranscriptModel(sessionID: id, fileURL: draftTranscriptURL(id)) }
+    }
+
+    /// Where a draft's transcript will appear (a path that doesn't exist yet for No folder).
+    private func draftTranscriptURL(_ id: SessionID) -> URL {
+        newSessions[id].map { Self.transcriptURL(projects: paths.claudeProjects, cwd: $0, id: id) }
+            ?? paths.support.appending(path: "Drafts/\(id.rawValue).jsonl")
+    }
+
+    /// Fixes a draft before its first launch: No folder gets its own scratch folder (in the app's support
+    /// folder, never under ~/.claude), and the Session is filed: into the Section it was started from, else into
+    /// the folder's Section (created when missing), else into "No folder".
+    func commitDraft(_ id: SessionID) {
+        guard let draft = drafts.removeValue(forKey: id) else { return }
+        let cwd: URL
+        if let folder = draft.folder {
+            cwd = folder
+        } else {
+            cwd = paths.scratch.appending(path: "\(Date().formatted(.iso8601.year().month().day()))-\(id.rawValue.prefix(8))")
+            try? FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
+        }
+        newSessions[id] = cwd
+        if selectedSessionID == id, draft.folder == nil {
+            transcript = TranscriptModel(sessionID: id, fileURL: Self.transcriptURL(projects: paths.claudeProjects, cwd: cwd, id: id))
+        }
+        lastPickedFolder = draft.folder
+        if let folder = draft.folder { rememberFolder(folder) }
+        guard let ws = activeWorkspaceID else { return }
+        if let section = draft.sectionID {
+            moveSession(id, toSection: section)
+            try? store.setDefaultFolder(draft.folder.map { PathNormalizer.normalize($0.path) }, ofSection: section)
+        } else if let folder = draft.folder {
+            let path = PathNormalizer.normalize(folder.path)
+            if (try? store.sections(of: ws).first(where: { $0.repoPath == path })) == nil { try? store.addRepo(path, to: ws) }
+            if let section = try? store.sections(of: ws).first(where: { $0.repoPath == path }), let sid = section.id {
+                moveSession(id, toSection: sid)
+            }
+        } else if let section = try? store.customSection(named: Self.noFolderSectionName, in: ws), let sid = section.id {
+            moveSession(id, toSection: sid)
+        }
+    }
+
+    static let noFolderSectionName = "No folder"
+
+    /// Where a draft will be filed, for the jump bar: its Section, the folder's Section (made at the first
+    /// prompt if missing) or No folder.
+    func draftSectionName(_ id: SessionID) -> String? {
+        guard let draft = drafts[id] else { return nil }
+        if let sid = draft.sectionID { return sidebar.sections.first { $0.id == sid }?.record.name }
+        guard let folder = draft.folder else { return Self.noFolderSectionName }
+        let path = PathNormalizer.normalize(folder.path)
+        return sidebar.sections.first { $0.record.repoPath == path }?.record.name ?? folder.lastPathComponent
+    }
+
+    /// The Workspace the user is in: the one just switched to, before its sidebar snapshot arrives.
+    var activeWorkspaceID: Int64? { requestedWorkspaceID ?? currentWorkspaceID }
+
+    /// The folder the top bar's + preselects: the one picked last (nil: No folder).
+    private(set) var lastPickedFolder: URL? {
+        get { defaults.string(forKey: "lastPickedFolder").flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) } }
+        set { defaults.set(newValue?.path ?? "", forKey: "lastPickedFolder") }
+    }
+
+    private func rememberFolder(_ folder: URL) {
+        var list = defaults.stringArray(forKey: "recentFolders") ?? []
+        list.removeAll { $0 == folder.path }
+        list.insert(folder.path, at: 0)
+        defaults.set(Array(list.prefix(12)), forKey: "recentFolders")
+    }
+
+    /// Folders for the composer's folder chip: picked recently, then the Workspace's repos, then folders of
+    /// recent Sessions. Scratch folders of No-folder Sessions are left out.
+    func folderChoices() -> [String] {
+        var seen = Set<String>()
+        let workspaceRepos = currentWorkspaceID.flatMap { try? store.repos(of: $0) } ?? []
+        let recent = (try? store.recentFolders(limit: 20, excluding: paths.scratch.path)) ?? []
+        return ((defaults.stringArray(forKey: "recentFolders") ?? []) + workspaceRepos + recent)
+            .filter { !$0.hasPrefix(paths.scratch.path) && seen.insert($0).inserted }
+    }
+
+    /// Takes a Session out of the current Workspace (it goes back to Unsorted, ADR 0047).
+    func removeFromWorkspace(_ id: SessionID) {
+        guard let ws = activeWorkspaceID else { return }
+        try? store.removeSession(id, fromWorkspace: ws)
     }
 
     /// Starts a fork of `parent` in the composer (ADR 0039). `message` (an assistant line's uuid) forks from
@@ -330,18 +446,6 @@ public final class AppModel {
     /// The parent of a fork that hasn't sent its first prompt yet.
     func pendingFork(_ id: SessionID) -> (parent: SessionID, at: String?)? {
         pendingForks[id].map { ($0.from, $0.at) }
-    }
-
-    /// ⌘N: the Workspace's repo if there's exactly one, otherwise ask for a folder.
-    func newSessionInteractive() {
-        let repos = currentWorkspaceID.flatMap { try? store.repos(of: $0) } ?? []
-        if repos.count == 1 { newSession(in: URL(fileURLWithPath: repos[0])); return }
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.message = "Choose the folder for the new Session"
-        if let first = repos.first { panel.directoryURL = URL(fileURLWithPath: first) }
-        if panel.runModal() == .OK, let url = panel.url { newSession(in: url) }
     }
 
     func runtime(for id: SessionID?) -> SessionRuntime? { id.flatMap { runtimes[$0] } }
@@ -424,6 +528,7 @@ public final class AppModel {
     private func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {
         if let rt = runtimes[id], rt.runner.isProcessRunning { return rt }
         guard let executable = services.executable else { throw LaunchError.claudeNotFound }
+        commitDraft(id)
         let cwd: URL
         let launch: SessionLaunch
         if let rt = runtimes[id], let next = rt.runner.nextLaunch {
@@ -499,6 +604,7 @@ public final class AppModel {
 
     /// "Open in terminal": stops the headless process (between turns only) and runs the TUI on the same Session.
     func openInTerminal() async {
+        if let id = selectedSessionID { commitDraft(id) }
         guard let id = selectedSessionID, let cwd = cwd(of: id) else { return }
         if let rt = runtimes[id], rt.isTurnActive {
             processStatus = "Couldn't switch: a turn is running. Stop it or wait for it to finish."
@@ -960,10 +1066,15 @@ extension AppModel {
         newSessions[id] ?? runtimes[id]?.cwd ?? (try? store.session(id)?.cwd).flatMap { $0 }.map { URL(fileURLWithPath: $0) }
     }
 
-    /// Servers the CLI would load for this Session's folder (user, local and project scope).
+    /// Servers the CLI would load for this Session's folder (user, local and project scope). Cached for a few
+    /// seconds per folder: the top bar's MCP menu asks on every redraw, and ~/.claude.json can be large.
     func mcpServers(for id: SessionID) -> [MCPServer] {
         guard let folder = mcpFolder(id) else { return [] }
-        return MCPDiscovery.servers(claudeJSON: paths.claudeJSON, folder: folder)
+        let key = folder.standardizedFileURL.path
+        if let hit = mcpServerCache[key], Date().timeIntervalSince(hit.at) < 5 { return hit.servers }
+        let servers = MCPDiscovery.servers(claudeJSON: paths.claudeJSON, folder: folder)
+        mcpServerCache[key] = (Date(), servers)
+        return servers
     }
 
     func mcpSelection(for id: SessionID) -> MCPSelection {
@@ -1060,4 +1171,12 @@ extension AppModel {
         awaitingUsage = false
         nativeReport = .usage(text)
     }
+}
+
+/// A new Session before its first prompt (ADR 0047).
+struct NewSessionDraft: Equatable {
+    /// nil: No folder (a scratch folder is made at the first prompt).
+    var folder: URL?
+    /// The Section it was started from (its +), if any.
+    var sectionID: Int64?
 }

@@ -56,4 +56,17 @@ struct MCPServersTests {
         let stored = try JSONEncoder().encode(MCPSelection.only(["a"]))
         #expect(try JSONDecoder().decode(MCPSelection.self, from: stored) == .only(["a"]))
     }
+
+    @Test func ancestorWalkAlwaysEndsAtTheRoot() {
+        #expect(MCPDiscovery.ancestors(of: "/Users/x/proj") == ["/Users/x/proj", "/Users/x", "/Users", "/"])
+        #expect(MCPDiscovery.ancestors(of: "/") == ["/"])
+        #expect(MCPDiscovery.ancestors(of: "/a/b/../c/") == ["/a/c", "/a", "/"])
+        #expect(MCPDiscovery.ancestors(of: "relative/path").isEmpty)
+        // Whatever URL form the open panel hands over, discovery returns.
+        let folders = [URL(fileURLWithPath: "/"), URL(fileURLWithPath: "projects", relativeTo: URL(fileURLWithPath: "/Users/x/")),
+                       URL(string: "file:///Users/x/projects/")!, URL(fileURLWithPath: "")]
+        for folder in folders {
+            _ = MCPDiscovery.servers(claudeJSON: URL(fileURLWithPath: "/nonexistent/.claude.json"), folder: folder)
+        }
+    }
 }

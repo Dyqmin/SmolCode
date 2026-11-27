@@ -48,3 +48,4 @@
 - [0044](0044-spring-slight-overshoot.md) — One spring motion token with a slight overshoot, morph-not-pop, Reduce Motion stops all motion — accepted
 - [0045](0045-undocumented-cli-features-accepted.md) — Rely on the undocumented claude -p features we use, and accept their risk — accepted
 - [0046](0046-session-search-replaces-unsorted-group.md) — Session search, with a preview, replaces the Unsorted group in the sidebar — accepted
+- [0047](0047-new-sessions-pick-folders-like-desktop.md) — New Sessions choose their folder in the composer and file into Sections like the desktop app — accepted

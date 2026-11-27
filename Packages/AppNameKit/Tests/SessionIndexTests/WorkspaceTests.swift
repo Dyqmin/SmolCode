@@ -157,4 +157,24 @@ struct WorkspaceStoreTests {
         let suggestions = try indexer.store.suggestedRepos()
         #expect(suggestions.contains { $0.path == m.cwds["repoB"] })
     }
+
+    @Test func removedSessionsStayOutOfTheWorkspaceUntilMovedBack() async throws {
+        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: Fixtures.claudeHome.appending(path: "projects"))
+        try await indexer.scan()
+        let store = indexer.store
+        let ws = try store.createWorkspace(name: "Client X", repos: [m.cwds["repoA"]!])
+        let id = SessionID(m.sessions["basic"]!)
+        let section = try #require(try store.assignment(of: id)).sectionId
+
+        try store.removeSession(id, fromWorkspace: ws.id!)
+        #expect(try store.assignment(of: id) == nil)
+        try store.reassignSessions()
+        #expect(try store.assignment(of: id) == nil)  // auto-assignment doesn't put it back
+
+        try store.moveSession(id, toSection: section)
+        #expect(try store.assignment(of: id)?.sectionId == section)
+        try store.removeSession(id, fromWorkspace: ws.id!)
+        try store.resetAssignment(id)  // "Sort Automatically" clears the removal too
+        #expect(try store.assignment(of: id)?.sectionId == section)
+    }
 }
