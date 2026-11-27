@@ -4,7 +4,7 @@ import Processes
 import Synchronization
 
 /// Resumes a continuation once; later calls are ignored.
-private final class ResumeOnce: Sendable {
+final class ResumeOnce: Sendable {
     private let continuation: Mutex<CheckedContinuation<Void, Never>?>
     init(_ continuation: CheckedContinuation<Void, Never>) { self.continuation = Mutex(continuation) }
     func resume() { continuation.withLock { c in defer { c = nil }; return c }?.resume() }

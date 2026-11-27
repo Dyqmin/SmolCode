@@ -24,14 +24,14 @@ public struct SpawnRequest: Sendable {
     }
 }
 
-/// How the child's standard streams are connected.
-///
-/// Step 16 adds a `.pty(...)` case (`forkpty`, terminal Strategy); `PosixSpawner.spawn` switches on this,
-/// and `ProcessIO` grows the matching `.pty(master:)` case. Everything else (Ledger, shutdown, audit) is
-/// shared.
+/// How the child's standard streams are connected. `PosixSpawner.spawn` switches on this; everything else
+/// (Ledger, shutdown, audit) is shared.
 public enum SpawnIO: Sendable, Hashable {
     /// stdout and stderr are pipes; stdin is a pipe or `/dev/null`. Never left unconnected.
     case pipes(stdin: StandardInput)
+    /// A pseudo-terminal of this size (`forkpty`, terminal Strategy). stdin, stdout and stderr are the PTY;
+    /// the child is a session leader (so its own process group) with the PTY as controlling terminal.
+    case pty(columns: UInt16, rows: UInt16)
 }
 
 public enum StandardInput: Sendable, Hashable {
@@ -43,6 +43,8 @@ public enum StandardInput: Sendable, Hashable {
 public enum ProcessIO: Sendable {
     /// `stdin` is nil when the child was given `/dev/null`.
     case pipes(stdin: FileHandle?, stdout: FileHandle, stderr: FileHandle)
+    /// The PTY master: read the child's output, write its input, resize it. Closing it sends SIGHUP.
+    case pty(master: PseudoTerminal)
 }
 
 /// How a process ended (the `waitpid` status).
@@ -72,7 +74,7 @@ public struct LedgerEntry: Sendable, Codable, Hashable {
     }
 }
 
-/// Spawns a process in its own process group (`posix_spawn` + `POSIX_SPAWN_SETPGROUP`; `forkpty` later for
+/// Spawns a process in its own process group (`posix_spawn` + `POSIX_SPAWN_SETPGROUP`, or `forkpty` for
 /// the terminal Strategy). Doesn't touch the Ledger; `ProcessSupervisor` does.
 public protocol ProcessSpawning: Sendable {
     func spawn(_ request: SpawnRequest) throws -> SpawnedProcess

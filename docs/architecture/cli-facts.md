@@ -137,6 +137,22 @@ purged afterwards). Used by ADR 0029.
   permission"`). After approval: `Stop` (`last_assistant_message`, `stop_hook_active`, `background_tasks`).
 - `UserPromptSubmit` carries the typed `prompt`.
 
+Not verified yet ❔ (the terminal Strategy's hook handling, step 16, assumes these; re-check in the next
+interactive probe):
+
+- `PostToolUse` fires after an approved prompt's tool ran (the probe recorded `Stop` after approval; the
+  `PostToolUse` line wasn't noted). It is what clears "needs you".
+- What fires when the user **denies** a prompt (no `PostToolUse` expected; whether `Stop` fires). The app
+  clears "needs you" on the next `UserPromptSubmit` or `Stop` (ADR 0030).
+- Whether `Notification` (`permission_prompt`) still fires when the prompt was answered within 5–10 s. The
+  app ignores it in a turn that already had a `PermissionRequest`.
+- Which shell runs hook commands (`/bin/sh` or the user's shell). The injected command wraps itself in
+  `/bin/sh -c '…'` so it works either way.
+- Whether `disableAllHooks` / managed-hooks-only policies in the user's settings also suppress hooks passed
+  with `--settings`. If so, terminal Sessions get no "needs you" signal.
+- How the TUI reacts to SIGINT sent to its process group (`interrupt()`): interrupting the turn, or exiting.
+  In raw mode a typed Ctrl-C arrives as a key, not a signal.
+
 ## Billing probe (inconclusive) ❔
 
 2026-11-27: four Sonnet headless turns (~32k output tokens, $0.34 at list price per `total_cost_usd`) left

@@ -10,16 +10,26 @@ outlives its purpose**, including after a crash of the app.
 ## Spawning
 
 Code: `PosixSpawner` (`ProcessSpawning`) spawns; `ProcessSupervisor` (an actor) owns the Ledger, shutdown,
-audit and reaper on top of it. `SpawnRequest.io` (`SpawnIO`) selects how the streams are connected; the
-terminal Strategy (step 16) adds a `.pty` case there, handled with `forkpty` in the same spawner, and a
-matching `ProcessIO.pty` case. Everything after the spawn is shared.
+audit and reaper on top of it. `SpawnRequest.io` (`SpawnIO`) selects how the streams are connected:
+`.pipes(stdin:)` (headless) or `.pty(columns:rows:)` (terminal Strategy), which gives `ProcessIO.pty(master:)`.
+Everything after the spawn (Ledger, shutdown, audit) is shared.
 
 - Headless: `posix_spawn` with `POSIX_SPAWN_SETPGROUP` and pgid 0, so each Session is its own process
   group. Foundation's `Process` doesn't expose this cleanly, so `Processes` has a thin wrapper. It also sets
   `POSIX_SPAWN_CLOEXEC_DEFAULT` (the child inherits only fds 0–2), default dispositions for every signal and
   an empty signal mask, and the working directory via `posix_spawn_file_actions_addchdir`.
 - Terminal: `forkpty`. The child calls `setsid`, which makes `claude` a session leader and process group
-  leader. Closing the PTY master sends SIGHUP.
+  leader (pgid == pid, like the headless path), with the PTY as controlling terminal and stdin/stdout/stderr.
+  The child then execs with `posix_spawn(POSIX_SPAWN_SETEXEC)`, so the same rules apply as for headless:
+  `CLOEXEC_DEFAULT` (only fds 0–2 survive), default signal dispositions, an empty mask, `addchdir`. No
+  `SETPGROUP` (a session leader can't change group). All C strings and spawn attributes are built before the
+  fork; the child makes only the exec call. The child can't report an exec failure, so the spawner checks the
+  executable (`X_OK`) and the working directory first; a late failure exits 127.
+- The PTY master (`PseudoTerminal`) is non-blocking and close-on-exec, and owns its descriptor: `write`,
+  `resize(columns:rows:)` (`TIOCSWINSZ`, the kernel sends SIGWINCH), `windowSize`, `foregroundProcessGroup`
+  and `close()` are thread-safe. `startReading` reads on a dispatch source; the descriptor is closed only
+  after the source is cancelled (by `close()` or when the child side hangs up, EIO), so a closed descriptor
+  number is never reused under a pending read or write. Closing the master sends SIGHUP.
 - stdin is always connected (a pipe or the PTY, otherwise `/dev/null`). In text mode `claude -p` waits 3 s for
   stdin data that never comes (see [cli-facts](cli-facts.md)). stdout and stderr are pipes.
 - **Scrub the environment:** remove every inherited `CLAUDECODE`, `CLAUDE_CODE_*`, `CLAUDE_PID`,
@@ -53,7 +63,8 @@ reads as empty; the audit still finds those processes by Marker.
 When the group leader exits on its own, steps 1–5 run for whatever is left in its group: children never
 outlive the Session's `claude`.
 
-For the terminal Strategy, closing the PTY master first (SIGHUP) is step 0.
+For the terminal Strategy, closing the PTY master first (SIGHUP) is step 0, followed by up to 1 s for the
+exit (`SupervisedTerminalLauncher.hangUpGrace`) before step 1.
 
 ## Audit
 

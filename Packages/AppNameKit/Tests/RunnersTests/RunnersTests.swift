@@ -4,8 +4,11 @@ import Testing
 @testable import Runners
 
 @MainActor
-@Test func terminalRunnerAdvertisesOnlyTheTerminalCapability() {
-    #expect(EmbeddedTerminalRunner().capabilities == .embeddedTerminal)
+@Test func terminalRunnerAdvertisesOnlyTheTerminalCapability() throws {
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let runner = EmbeddedTerminalRunner(launcher: InMemoryTerminalLauncher(), lock: try makeLock(dir))
+    #expect(runner.capabilities == .embeddedTerminal)
 }
 
 @MainActor
