@@ -51,3 +51,4 @@
 - [0047](0047-new-sessions-pick-folders-like-desktop.md) — New Sessions choose their folder in the composer and file into Sections like the desktop app — accepted
 - [0048](0048-import-files-like-a-new-session.md) — Importing a Session files it like a new Session; Session search marks forks — accepted
 - [0049](0049-workspaces-hold-only-chosen-sessions.md) — A Workspace holds only Sessions started in the app or imported; any Section can be deleted — accepted
+- [0050](0050-opening-imports-unsorted.md) — Opening an Unsorted Session from Session search imports it — accepted

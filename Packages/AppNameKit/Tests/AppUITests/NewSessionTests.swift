@@ -112,6 +112,23 @@ struct NewSessionTests {
         #expect(section.name == "tool" && section.kind == .repo)
     }
 
+    /// ADR 0050: opening an Unsorted Session from search puts it in this Workspace, so the sidebar shows it.
+    @Test func openingAnUnsortedSessionImportsIt() async throws {
+        let (model, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let m = Fixtures.manifest
+        let ws = try model.createWorkspace(name: "W", repos: [m.cwds["repoA"]!])
+        model.switchWorkspace(ws.id!)
+        let search = SessionSearchModel(app: model, scope: .unsorted)
+        let basic = try #require(search.sessions.first { $0.summary.sessionID == SessionID(m.sessions["basic"]!) })
+        #expect(basic.workspaceId == nil)
+
+        search.open(basic)
+        let filed = try #require(try model.store.assignment(of: basic.summary.sessionID))
+        #expect(filed.workspaceId == ws.id)
+        #expect(model.selectedSessionID == basic.summary.sessionID && model.sessionSearch == nil)
+    }
+
     /// ADR 0049: a fork made here joins its parent's Section; one made elsewhere isn't pulled in.
     @Test func aForkMadeHereJoinsItsParentsSection() async throws {
         let (model, support) = try await makeModel()

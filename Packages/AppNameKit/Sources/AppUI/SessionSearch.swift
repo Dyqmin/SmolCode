@@ -80,7 +80,7 @@ final class SessionSearchModel {
     var highlighted: String?
 
     @ObservationIgnored let app: AppModel
-    @ObservationIgnored private var sessions: [SearchableSession] = []
+    @ObservationIgnored private(set) var sessions: [SearchableSession] = []
     @ObservationIgnored private(set) var sections: [Int64: SectionRecord] = [:]
     @ObservationIgnored private var workspaceNames: [Int64: String] = [:]
     /// Fork → its original, across all Sessions (ADR 0039), to mark forks in the list and preview.
@@ -163,13 +163,13 @@ final class SessionSearchModel {
 
     func importLabel(_ target: ImportTarget) -> String {
         switch target {
-        case .section(let section): "Add to “\(section.name)”"
-        case .newFolderSection(let path): "Add to New Section “\(URL(fileURLWithPath: path).lastPathComponent)”"
-        case .noFolder: "Add to “\(AppModel.noFolderSectionName)”"
+        case .section(let section): "Open in “\(section.name)”"
+        case .newFolderSection(let path): "Open in New Section “\(URL(fileURLWithPath: path).lastPathComponent)”"
+        case .noFolder: "Open in “\(AppModel.noFolderSectionName)”"
         }
     }
 
-    /// Imports into the default target (⌘↩, the button's main action).
+    /// Imports into the default target (opening an Unsorted Session, the button's main action).
     func importDefault(_ s: SearchableSession) {
         switch importTarget(for: s) {
         case .section(let section): add(s, to: section)
@@ -181,8 +181,10 @@ final class SessionSearchModel {
         }
     }
 
-    /// Opens the Session; one in another Workspace switches the sidebar to that Workspace first.
+    /// Opens the Session; one in another Workspace switches the sidebar to that Workspace first. An Unsorted
+    /// one is imported into this Workspace first, so it's in the sidebar like every open Session (ADR 0050).
     func open(_ s: SearchableSession) {
+        if s.workspaceId == nil, app.activeWorkspaceID != nil { importDefault(s); return }
         if let ws = s.workspaceId, ws != app.currentWorkspaceID { app.switchWorkspace(ws) }
         app.select(s.summary.sessionID)
         app.sessionSearch = nil
@@ -195,8 +197,8 @@ final class SessionSearchModel {
         open(SearchableSession(summary: s.summary, workspaceId: section.workspaceId, sectionId: id))
     }
 
-    /// Import a whole folder: it becomes a repo of this Workspace (a Section named after it), so its Sessions
-    /// sort into it automatically; this one is moved there too, in case other Workspaces share the folder.
+    /// Import into a new Section for the Session's folder: the folder becomes a repo of this Workspace (ADR
+    /// 0049: its other Sessions stay Unsorted).
     func addFolder(of s: SearchableSession) {
         guard let cwd = s.summary.cwd.map(PathNormalizer.normalize), let ws = app.activeWorkspaceID else { return }
         try? app.store.addRepo(cwd, to: ws)
@@ -242,11 +244,7 @@ struct SessionSearchView: View {
                     .onKeyPress(.escape) { model.sessionSearch = nil; return .handled }
                     .onKeyPress(.return, phases: .down) { press in
                         guard let r = search.highlightedResult else { return .ignored }
-                        if press.modifiers.contains(.command), r.session.workspaceId == nil, model.activeWorkspaceID != nil {
-                            search.importDefault(r.session)
-                        } else {
-                            search.open(r.session)
-                        }
+                        search.open(r.session)
                         return .handled
                     }
             }
@@ -352,9 +350,12 @@ private struct SessionPreview: View {
                 Text(s.summary.displayName).font(.system(size: 17, weight: .semibold)).lineLimit(2)
                 Text(details(s)).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
                 HStack(spacing: 8) {
-                    Button("Open") { search.open(s) }.buttonStyle(.washProminent)
-                        .help("Open this Session (↩)")
-                    if s.workspaceId == nil { addMenu(s) }
+                    if s.workspaceId == nil, search.app.activeWorkspaceID != nil {
+                        addMenu(s)
+                    } else {
+                        Button("Open") { search.open(s) }.buttonStyle(.washProminent)
+                            .help("Open this Session (↩)")
+                    }
                 }
                 .padding(.top, 4)
             }
@@ -393,12 +394,12 @@ private struct SessionPreview: View {
             let target = search.importTarget(for: s)
             Menu {
                 ForEach(search.targetSections) { section in
-                    Button("Add to “\(section.name)”") { search.add(s, to: section) }
+                    Button("Open in “\(section.name)”") { search.add(s, to: section) }
                 }
                 if case .newFolderSection = target {} else if let cwd = s.summary.cwd, !search.app.isScratchFolder(cwd) {
                     Divider()
-                    Button("Add Folder “\(URL(fileURLWithPath: cwd).lastPathComponent)” to This Workspace") { search.addFolder(of: s) }
-                        .help("Every Session in that folder is sorted into this Workspace from now on")
+                    Button("Open in New Section “\(URL(fileURLWithPath: cwd).lastPathComponent)”") { search.addFolder(of: s) }
+                        .help("The folder gets its own Section in this Workspace; its other Sessions stay out")
                 }
             } label: {
                 Text(search.importLabel(target))
@@ -406,8 +407,9 @@ private struct SessionPreview: View {
                 search.importDefault(s)
             }
             .menuStyle(.button)
+            .buttonStyle(.washProminent)
             .fixedSize()
-            .help("Import into this Workspace (⌘↩)")
+            .help("Opening a Session adds it to this Workspace (↩). The menu picks another Section.")
         }
     }
 

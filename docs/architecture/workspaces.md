@@ -94,10 +94,11 @@ Code: `SessionSearchView`, `SessionSearchModel`, `SessionSearchRanking` (AppUI);
   Sessions whose prompts match the full-text search, showing the matching prompt.
 - The preview reads the highlighted Session's JSONL into a `TranscriptModel` and shows its last 40 rows,
   without the fork button.
-- Open switches Workspace when needed. Import is `moveSession` (manual) into a Section of the current
-  Workspace, or `addRepo` with the Session's folder. The default (⌘↩) follows the new-Session rule (ADR 0048,
+- Open switches Workspace when needed. Opening an Unsorted Session imports it first (ADR 0050), so the open
+  Session is always in the sidebar. Import is `moveSession` into a Section of the current Workspace, or
+  `addRepo` with the Session's folder. The default follows the new-Session rule (ADR 0048,
   `SessionSearchModel.importTarget`): the folder's repo Section, else "No folder" for scratch folders, else
-  a new Section for the folder.
+  a new Section for the folder. The preview's button names it ("Open in “…”"); its menu picks another Section.
 - Forks carry a branch symbol and "fork" in the list, and "fork of “…”" in the preview (`originalOf`, from
   `ForkFamilies` over all Sessions).
 

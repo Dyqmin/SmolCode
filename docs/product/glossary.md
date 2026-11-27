@@ -102,7 +102,7 @@ running (it has a process) or not. Viewing one doesn't require a process.
 
 The dialog that finds a Session by name, folder, branch, Section or prompt text, in this Workspace, in
 Unsorted or everywhere, with a preview of its transcript. Opening one in another Workspace switches to it;
-it also imports Unsorted Sessions into a Section. Code: `SessionSearchView`, `SessionSearchModel`. ADR 0046.
+opening an Unsorted one imports it into a Section (ADR 0050). Code: `SessionSearchView`, `SessionSearchModel`. ADR 0046.
 
 ## Strategy
 
