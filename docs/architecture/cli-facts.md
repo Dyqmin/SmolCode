@@ -36,7 +36,7 @@ Status legend: ✅ holds · ⚠️ holds with a caveat · ❌ does not hold · �
 | `--settings <file-or-json>` | ✅ | Extra settings layered on top. Injects per-spawn hooks (verified, ADR 0029). |
 | `--setting-sources user,project,local` | ✅ (exists) | |
 | `--permission-mode` | ✅ (exists) | Choices: `acceptEdits`, `auto`, `bypassPermissions`, `manual`, `dontAsk`, `plan`. |
-| `--no-session-persistence` | ✅ | `-p` only. No JSONL is written. Used for probes and never for real sessions. |
+| `--no-session-persistence` | ✅ | `-p` only. No JSONL is written, but 2.1.332 still creates `~/.claude/projects/<encoded cwd>/memory/` (empty), so probes are purged afterwards (`claude purge --dry-run <cwd>`, then `-y`). Used for probes and never for real sessions. |
 | `--bg`, `claude agents/attach/stop` | ✅ (exists) | The CLI's own background sessions. These carry no Marker, so the audit never touches them. |
 
 `claude --help` doesn't distinguish unknown flags from known ones before validating option values (an
