@@ -24,6 +24,15 @@ extension View {
         return modifier(FloatingGlass(surface: theme.surface, shape: shape))
     }
 
+    /// Chrome that floats *over* content and must read at a glance (alerts, the command Picker, prompt
+    /// history). In `ink` it's an opaque raised panel, a step lighter than the window, with a visible edge and
+    /// a soft shadow: translucent glass over the transcript blurred the text behind into its own. `system`
+    /// keeps the native glass.
+    func raisedPanel(_ theme: Theme) -> some View {
+        let shape = RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
+        return modifier(RaisedPanel(surface: theme.surface, shape: shape))
+    }
+
     /// The same glass in another shape (the status panel's top-rounded slab at the window's bottom edge).
     func floatingGlass<S: InsettableShape>(_ theme: Theme, in shape: S) -> some View {
         modifier(FloatingGlass(surface: theme.surface, shape: shape))
@@ -38,6 +47,50 @@ extension View {
     }
 }
 
+private struct RaisedPanel<S: InsettableShape>: ViewModifier {
+    let surface: SurfaceStyle
+    let shape: S
+
+    func body(content: Content) -> some View {
+        switch surface {
+        case .system:
+            content.glassEffect(.regular, in: shape)
+        case .ink:
+            content
+                .background(shape.fill(Ink.raised))
+                .overlay(shape.strokeBorder(Ink.raisedEdge, lineWidth: 1).allowsHitTesting(false))
+                .shadow(color: .black.opacity(0.55), radius: 18, y: 8)
+        }
+    }
+}
+
+/// Ink surface colors (visual-design.md). The window is near-black; raised panels sit a visible step above.
+enum Ink {
+    static let raised = Color(white: 0.115)
+    static let raisedEdge = Color.white.opacity(0.13)
+}
+
+/// A dismiss ×: a small round button that is visible on any surface.
+struct DismissButton: View {
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.primary.opacity(hover ? 0.95 : 0.7))
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(Color.primary.opacity(hover ? 0.16 : 0.09)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help("Dismiss")
+        .accessibilityLabel("Dismiss")
+    }
+}
+
 private struct FloatingGlass<S: InsettableShape>: ViewModifier {
     let surface: SurfaceStyle
     let shape: S
@@ -49,8 +102,8 @@ private struct FloatingGlass<S: InsettableShape>: ViewModifier {
         case .ink:
             content
                 .overlay {
-                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.04)],
-                                                      startPoint: .top, endPoint: .bottom), lineWidth: 0.5)
+                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.18), .white.opacity(0.08)],
+                                                      startPoint: .top, endPoint: .bottom), lineWidth: 1)
                         .allowsHitTesting(false)
                 }
                 .glassEffect(.regular.tint(.black.opacity(0.75)), in: shape)

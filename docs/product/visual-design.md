@@ -13,24 +13,27 @@ button family, a 4 pt grid, and containers that make room before their content a
 `Theme.surface` picks how the window and glass are drawn ([ADR 0035](../decisions/0035-ink-surface-style.md);
 Settings › Appearance):
 
-- **Ink** (default): always dark. The window is a slab, pure black through the top third, then fading to 40% black at the bottom over a thin blur of the desktop. Floating glass is tinted black 75% and gets a 0.5 pt hairline,
-  white 16% at the top to 4% at the bottom. The sidebar keeps the system sidebar material (a lighter panel).
+- **Ink** (default): always dark. The window is a slab, pure black through the top third, then fading to 40% black at the bottom over a thin blur of the desktop. Floating glass is tinted black 75% and gets a 1 pt edge,
+  white 18% at the top to 8% at the bottom (ADR 0063). The sidebar keeps the system sidebar material (a lighter panel).
 - **System**: system backgrounds, clear glass, no stroke, light and dark from the system.
 
 The rules below hold for both, except where they say "system".
 
 ## Surfaces
 
-Three kinds, and nothing else:
+Four kinds, and nothing else:
 
 | Surface | Used for | Look |
 |---|---|---|
 | **Window** | sidebar, transcript, terminal | system: system backgrounds; ink: the slab. Content runs under the composer |
 | **Glass** | floating chrome: composer, Picker, Catch-up card | Liquid Glass (`glassEffect`), regular variant |
+| **Raised** | chrome over the transcript that must read at a glance: alerts, the command Picker, prompt history, the undo pill (ADR 0063) | ink: opaque white 11.5%, 1 pt edge white 13%, soft shadow; system: glass |
 | **Wash** | things inside content: your prompts, code, tool results, approval cards, buttons | flat fill, `primary` at 6–10% opacity, no stroke |
 
 - Glass is only for things that float above content. Content never gets glass, and glass never gets a
-  shadow of its own (nor a stroke, in system; ink adds only the hairline). Code: `floatingGlass(theme)`.
+  shadow of its own (nor a stroke, in system; ink adds only the edge). Code: `floatingGlass(theme)`.
+- Raised panels (`raisedPanel(theme)`) are the exception that has a shadow, in ink only. Their × is a
+  `DismissButton` (22 pt circle with a faint fill).
 - A wash surface gets a tint only when it carries an Attention state: approval cards use the "needs you"
   color at 8% with a 1 pt stroke at 35%; errors use red the same way.
 - Every corner is continuous (`.continuous`). Radii: **6** (inline code, tool rows, small buttons),

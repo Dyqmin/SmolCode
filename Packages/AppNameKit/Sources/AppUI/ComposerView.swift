@@ -33,7 +33,7 @@ struct ComposerView: View {
                         Label(failure, systemImage: "exclamationmark.triangle.fill")
                             .labelStyle(TintedIconLabelStyle(tint: .red)).font(.callout)
                             .padding(.horizontal, 14).padding(.vertical, 8)
-                            .floatingGlass(theme)
+                            .raisedPanel(theme)
                     }
                     if viewOnly {
                         Label("Running in another terminal. This Session is view-only here until it stops.", systemImage: "eye")
@@ -52,14 +52,14 @@ struct ComposerView: View {
                                         self.history = nil
                                     }
                                     .frame(width: 540, height: 340)
-                                    .floatingGlass(theme)
+                                    .raisedPanel(theme)
                                     .offset(y: -(340 + 8))
                                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
                                 } else if pickerOpen, let picker {
                                     let h = min(CGFloat(picker.rows.count) * 44 + 16, 300)
                                     PickerListView(model: picker)
                                         .frame(width: 460, height: h)
-                                        .floatingGlass(theme)
+                                        .raisedPanel(theme)
                                         .glassEffectID("picker", in: glass)
                                         .offset(y: -(h + 8))
                                         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))

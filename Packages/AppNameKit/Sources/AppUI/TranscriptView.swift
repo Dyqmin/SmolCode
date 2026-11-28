@@ -480,6 +480,7 @@ final class HostingCell: NSTableCellView {
 struct RewindConfirmation: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.floatingInsets) private var insets
+    @Environment(\.theme) private var theme
 
     func body(content: Content) -> some View {
         @Bindable var model = model
@@ -501,12 +502,11 @@ struct RewindConfirmation: ViewModifier {
                 if let id = model.selectedSessionID, model.pendingRewinds[id] != nil {
                     HStack(spacing: 10) {
                         Label("Rewound. Your next message continues from here.", systemImage: "arrow.counterclockwise")
-                            .font(.callout).foregroundStyle(.secondary)
-                        Button("Undo") { model.undoRewind(id) }
-                            .buttonStyle(.plain).font(.callout.weight(.medium)).foregroundStyle(Color.accentColor)
+                            .font(.callout)
+                        Button("Undo") { model.undoRewind(id) }.buttonStyle(.wash)
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 7)
-                    .glassEffect(.regular, in: .capsule)
+                    .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 7)
+                    .raisedPanel(theme)
                     .padding(.bottom, insets.bottom + 10)
                     .accessibilityElement(children: .combine)
                     .accessibilityAction(named: "Undo rewind") { model.undoRewind(id) }

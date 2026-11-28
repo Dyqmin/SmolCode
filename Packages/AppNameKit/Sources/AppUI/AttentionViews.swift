@@ -133,15 +133,10 @@ struct SessionHeaderView: View {
                     Label(note, systemImage: "exclamationmark.triangle.fill")
                         .labelStyle(TintedIconLabelStyle(tint: .red))
                         .font(.callout)
-                    Button { model.dismissProcessStatus() } label: {
-                        Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Dismiss")
-                    .accessibilityLabel("Dismiss")
+                    DismissButton { model.dismissProcessStatus() }
                 }
-                .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 8)
-                    .floatingGlass(theme)
+                .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
+                    .raisedPanel(theme)
                     .padding(.top, theme.spacing.s)
             }
         }
@@ -194,7 +189,7 @@ struct LeftBehindBanner: View {
             Button("Stop Them") { Task { await model.stopLeftBehind() } }.buttonStyle(.washProminent)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .floatingGlass(theme)
+        .raisedPanel(theme)
         .readableColumn(theme)
         .padding(.top, theme.spacing.s)
         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
