@@ -279,7 +279,13 @@ struct ComposerTextView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let tv = context.coordinator.textView else { return }
-        if tv.string != text { tv.string = text; context.coordinator.measure() }
+        if tv.string != text {
+            tv.string = text
+            // Text set from outside (dictation, a prefill, history): measure after this update. Changing the
+            // height binding during `updateNSView` is dropped by SwiftUI, which left the field one line tall.
+            let coordinator = context.coordinator
+            DispatchQueue.main.async { coordinator.measure() }
+        }
         tv.onKey = onKey
         if tv.placeholder != placeholder { tv.placeholder = placeholder; tv.needsDisplay = true }
     }
