@@ -69,13 +69,16 @@ let package = Package(
             .product(name: "TreeSitterSwift", package: "tree-sitter-swift"),
         ], exclude: ["CLAUDE.md"], resources: [.copy("Resources/queries"), .copy("Resources/QUERIES-LICENSES.txt")]),
 
+        // A new Session's branch: current branch, branch list, switch, worktrees.
+        .target(name: "Git", exclude: ["CLAUDE.md"]),
+
         // Memory footprint, process view.
         .target(name: "Diagnostics", dependencies: ["AppCore", "Processes"], exclude: ["CLAUDE.md"]),
 
         // App shell and components. The only module the app target imports.
         .target(name: "AppUI", dependencies: [
             "AppCore", "ReadModel", "SessionIndex", "Processes", "Runners",
-            "CommandSystem", "Layouts", "Diagnostics", "Highlighting",
+            "CommandSystem", "Layouts", "Diagnostics", "Highlighting", "Git",
             .product(name: "Markdown", package: "swift-markdown"),
         ], exclude: ["CLAUDE.md"]),
 
@@ -93,6 +96,7 @@ let package = Package(
         .testTarget(name: "CommandSystemTests", dependencies: ["CommandSystem", "TestFixtures"]),
         .testTarget(name: "LayoutsTests", dependencies: ["Layouts"]),
         .testTarget(name: "HighlightingTests", dependencies: ["Highlighting"]),
+        .testTarget(name: "GitTests", dependencies: ["Git"]),
         .testTarget(name: "AppUITests", dependencies: ["AppUI", "SessionIndex", "TestFixtures"]),
         // XCTMemoryMetric tests (memory budget, ADR 0012). XCTest, not Swift Testing.
         .testTarget(name: "MemoryTests", dependencies: [

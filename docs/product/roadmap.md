@@ -143,7 +143,8 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
 ## Later (deferred, ADR 0021)
 
 - Task queue
-- One-click worktrees
+- One-click worktrees (partly done: a new Session can start in a new worktree, ADR 0060; cleanup and
+  worktrees for existing Sessions remain)
 - Per-repo done-checks
 - Automations
 - 24/7 server

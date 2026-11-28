@@ -26,6 +26,13 @@ session_assignment(sessionId, workspaceId, sectionId, manual BOOL)   -- manual i
   scratch folder under the app's support folder; the Session is filed by a manual move: into the Section
   it was started from (which remembers the folder), else the folder's Section (the folder is added as a
   repo when no Section has it), else the custom Section "No folder".
+- A new Session's branch and model (ADR 0060): beside the folder chip, a branch chip (git folders only; the
+  checked-out branch read from `HEAD`) and a model chip. The model is stored as the Session's at the first
+  prompt and passed as `--model`; the last pick is the next default. The branch applies at the first prompt
+  (`AppModel.checkOutDraft`, before `commitDraft`): `git switch` in the folder (refused with tracked changes or
+  while another of our Sessions runs in the repo; the prompt returns to the composer), or with **New
+  worktree** a `git worktree add` on a new branch `appname/<id prefix>` under `<support>/Worktrees/`. The
+  worktree is the cwd; the Session files under the repo's Section. Worktrees aren't removed yet.
 - "Remove from “Workspace”" (row menu) deletes the assignment: the Session is Unsorted until imported.
 
 ## Membership (ADR 0049)

@@ -139,3 +139,8 @@ A diagram or widget the agent drew with the desktop app's `visualize` tool, show
 A user-defined sandbox (for example "Client X" or "Side projects") that holds a list of repo folders and the
 Sessions started in the app or imported into it (ADR 0049). It can span several repos. It's not "Project" (that collides with `~/.claude/projects`),
 not "Context" (the context window), and not "Space" (macOS Spaces).
+
+## Worktree
+
+A git worktree the app makes for a new Session (New worktree in the branch chip): a second checkout on a new
+branch, in the app's support folder, so the Session doesn't touch the folder's own branch. ADR 0060.

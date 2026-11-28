@@ -332,3 +332,15 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    while the Changes view showed (or deltas that trailed the JSONL line) left stale raw text at the end; tail
    rows weren't re-measured when the table was rebuilt; every reload dropped all measured heights, so an edit
    or rewind made rows jump (heights are now kept per row and line count).
+
+## New Session branch and model (ADR 0060, 2026-11-28)
+
+1. **Branch and model chips** under a new Session's composer, beside the folder chip. Tested with throwaway
+   repos (worktree, refused switch, model stored); not clicked through in the app yet.
+2. **Worktrees live in the app's support folder** (`Worktrees/<repo>-<id>`), on a new branch
+   `appname/<id prefix>`, not inside the repo like `claude --worktree`. Please confirm the place and the
+   branch name.
+3. **Switching in place is refused** with tracked changes or while another of our Sessions runs in the repo.
+   Sessions run from another terminal or an editor aren't detected.
+4. **Not done:** removing worktrees, copying untracked local files (`.env`, `settings.local.json`) into them,
+   and a model chip for existing Sessions (`/model` covers it).

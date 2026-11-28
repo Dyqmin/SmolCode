@@ -65,6 +65,7 @@ All code lives in the local Swift package `Packages/AppNameKit`
 | `CommandSystem` | Command registry, discovery of commands, skills and plugins | AppCore | [commands](commands.md) |
 | `Layouts` | Component registry, Layout files, theme tokens, the spring | AppCore | [layouts](layouts.md) |
 | `Diagnostics` | Physical footprint, process view data | AppCore, Processes | [process-lifecycle](process-lifecycle.md) |
+| `Git` | A new Session's branch: `HEAD` read from files, branch list, switch, worktrees (`git` as a short process, ADR 0060) | — | [workspaces](workspaces.md) |
 | `Highlighting` | tree-sitter highlighting: language detection, highlight spans (ADR 0034) | SwiftTreeSitter, grammars | [visual-design](../product/visual-design.md) |
 | `AppUI` | App shell, components, view models, Picker, Chip | all of the above | [layouts](layouts.md), [commands](commands.md) |
 

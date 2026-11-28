@@ -1,0 +1,96 @@
+import Foundation
+
+/// A git repository (or worktree) that holds a folder. Reading the current branch reads files only; listing,
+/// switching and adding worktrees run `git` once (ADR 0060).
+public struct GitRepo: Sendable, Equatable {
+    /// The working tree's top folder.
+    public let root: URL
+    /// The folder `HEAD` lives in: `<root>/.git`, or a worktree's own folder under the main repo's `.git`.
+    let gitDir: URL
+
+    /// The repository holding `folder`, found by walking up to a `.git` folder or file. Nil outside git.
+    public static func find(containing folder: URL) -> GitRepo? {
+        var dir = folder.standardizedFileURL
+        let fm = FileManager.default
+        while true {
+            let dotGit = dir.appending(path: ".git")
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: dotGit.path, isDirectory: &isDir) {
+                if isDir.boolValue { return GitRepo(root: dir, gitDir: dotGit) }
+                // A worktree or submodule: `.git` is a file with `gitdir: <path>`.
+                if let text = try? String(contentsOf: dotGit, encoding: .utf8),
+                   let line = text.split(separator: "\n").first, line.hasPrefix("gitdir: ") {
+                    let path = String(line.dropFirst("gitdir: ".count))
+                    let gitDir = path.hasPrefix("/") ? URL(fileURLWithPath: path) : dir.appending(path: path)
+                    return GitRepo(root: dir, gitDir: gitDir.standardizedFileURL)
+                }
+                return nil
+            }
+            if dir.pathComponents.count <= 1 { return nil }  // `/`: its parent is `/..`, not itself
+            dir = dir.deletingLastPathComponent().standardizedFileURL
+        }
+    }
+
+    /// The checked-out branch, read from `HEAD`. Nil when detached.
+    public var currentBranch: String? {
+        guard let head = try? String(contentsOf: gitDir.appending(path: "HEAD"), encoding: .utf8) else { return nil }
+        let line = head.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard line.hasPrefix("ref: refs/heads/") else { return nil }
+        return String(line.dropFirst("ref: refs/heads/".count))
+    }
+
+    /// Local branches, most recently committed first.
+    public func branches() async throws -> [String] {
+        try await git("for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads")
+            .split(separator: "\n").map(String.init)
+    }
+
+    /// Whether tracked files have changes (staged or not). Untracked files don't count: a switch keeps them.
+    public func hasTrackedChanges() async throws -> Bool {
+        try await !git("status", "--porcelain", "--untracked-files=no").isEmpty
+    }
+
+    /// `git switch <branch>`.
+    public func switchBranch(_ branch: String) async throws {
+        _ = try await git("switch", "--no-guess", branch)
+    }
+
+    /// Adds a worktree at `path` on a new branch `newBranch` made from `base`.
+    public func addWorktree(at path: URL, newBranch: String, from base: String) async throws {
+        try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+        _ = try await git("worktree", "add", "-b", newBranch, path.path, base)
+    }
+
+    public struct Failure: Error, CustomStringConvertible, Sendable {
+        public let message: String
+        public var description: String { message }
+    }
+
+    /// Runs `git -C <root> <args>` and returns its standard output. A non-zero exit throws git's error text.
+    @discardableResult
+    func git(_ args: String...) async throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        process.arguments = ["-C", root.path] + args
+        var env = ProcessInfo.processInfo.environment
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        env["GIT_OPTIONAL_LOCKS"] = "0"  // `status` mustn't take the index lock from an editor or another git
+        process.environment = env
+        let out = Pipe(), err = Pipe()
+        process.standardOutput = out
+        process.standardError = err
+        process.standardInput = FileHandle.nullDevice
+        try process.run()
+        // Read both pipes while git runs: a full pipe would otherwise block it from exiting.
+        async let outData = Task.detached { out.fileHandleForReading.readDataToEndOfFile() }.value
+        async let errData = Task.detached { err.fileHandleForReading.readDataToEndOfFile() }.value
+        let (stdout, stderr) = await (outData, errData)
+        let status = await Task.detached { process.waitUntilExit(); return process.terminationStatus }.value
+        let output = String(decoding: stdout, as: UTF8.self)
+        guard status == 0 else {
+            let text = String(decoding: stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            throw Failure(message: text.isEmpty ? "git \(args.first ?? "") exited with \(status)" : text)
+        }
+        return output.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}

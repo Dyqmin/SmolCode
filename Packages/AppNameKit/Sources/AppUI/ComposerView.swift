@@ -1,6 +1,7 @@
 import AppCore
 import AppKit
 import CommandSystem
+import Git
 import Layouts
 import Runners
 import SwiftUI
@@ -63,7 +64,15 @@ struct ComposerView: View {
                                         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
                                 }
                             }
-                        if model.drafts[id] != nil { FolderChip(id: id).padding(.leading, 6) }
+                        if let draft = model.drafts[id] {
+                            HStack(spacing: 2) {
+                                FolderChip(id: id)
+                                if draft.repo != nil { BranchChip(id: id) }
+                                Spacer(minLength: 0)
+                                ModelChip(id: id)
+                            }
+                            .padding(.horizontal, 6)
+                        }
                     }
                 }
             }
@@ -422,5 +431,142 @@ private struct FolderPicker: View {
         }
         list.append(PickerEntry(id: Self.openFolder, title: "Open Folder…", symbol: "folder.badge.plus", keywords: "open browse"))
         return list
+    }
+}
+
+/// A new Session's branch (ADR 0060): stay on the checked-out branch, switch the folder to another, or work
+/// in a new worktree made from it. Applied at the first prompt. Shown only when the folder is in git.
+struct BranchChip: View {
+    @Environment(AppModel.self) private var model
+    let id: SessionID
+    @State private var open = false
+
+    var body: some View {
+        let draft = model.drafts[id]
+        let branch = draft?.branch ?? draft?.repo?.currentBranch ?? "Detached"
+        let worktree = draft?.worktree == true
+        Button { open = true } label: {
+            HStack(spacing: 5) {
+                Image(systemName: worktree ? "square.split.bottomrightquarter" : "arrow.triangle.branch")
+                Text(worktree ? "\(branch) · New worktree" : branch).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+            }
+            .padding(.horizontal, 6)
+        }
+        .buttonStyle(BarButtonStyle())
+        .help(worktree ? "Claude works in a new worktree made from \(branch); the folder stays as it is"
+                       : "The branch Claude works on. Another branch is checked out at the first message.")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            BranchPicker(model: model, id: id) { open = false }
+        }
+    }
+}
+
+private struct BranchPicker: View {
+    let model: AppModel
+    let id: SessionID
+    let close: () -> Void
+    @State private var picker: PickerModel?
+    @State private var worktree = false
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Toggle(isOn: $worktree) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("New worktree")
+                    Text("Work on a copy; the folder stays on its branch").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .toggleStyle(.switch).controlSize(.small)
+            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
+            .onChange(of: worktree) { _, on in
+                let draft = model.drafts[id]
+                model.setDraftBranch(draft?.branch ?? draft?.repo?.currentBranch, worktree: on, for: id)
+                picker?.refresh()
+            }
+            if let failure {
+                Text(failure).font(.callout).foregroundStyle(.secondary).padding(14)
+                Spacer(minLength: 0)
+            } else if let picker {
+                PickerView(model: picker, onClose: close)
+            } else {
+                ProgressView().controlSize(.small).frame(maxHeight: .infinity)
+            }
+        }
+        .frame(width: 340, height: 320)
+        .task {
+            worktree = model.drafts[id]?.worktree ?? false
+            guard let repo = model.drafts[id]?.repo else { return }
+            do {
+                let branches = try await repo.branches()
+                picker = PickerModel(placeholder: "Search branches", source: { entries(branches) }, recency: { [:] }) { entry in
+                    close()
+                    model.setDraftBranch(entry.id, worktree: model.drafts[id]?.worktree ?? false, for: id)
+                }
+            } catch {
+                failure = "Couldn't list branches: \(error)"
+            }
+        }
+    }
+
+    @MainActor private func entries(_ branches: [String]) -> [PickerEntry] {
+        let draft = model.drafts[id]
+        let head = draft?.repo?.currentBranch
+        let chosen = draft?.branch ?? head
+        return branches.map { name in
+            PickerEntry(id: name, title: name, detail: name == head ? "checked out" : nil,
+                        symbol: name == chosen ? "checkmark" : "arrow.triangle.branch", keywords: name)
+        }
+    }
+}
+
+/// A new Session's model (ADR 0060), passed as `--model` from the first launch. The last pick is the next new
+/// Session's default. After the first prompt, `/model` changes it.
+struct ModelChip: View {
+    @Environment(AppModel.self) private var model
+    let id: SessionID
+    @State private var open = false
+
+    var body: some View {
+        let name = model.drafts[id]?.model
+        Button { open = true } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "cpu")
+                Text(name.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "Default model").lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+            }
+            .padding(.horizontal, 6)
+        }
+        .buttonStyle(BarButtonStyle())
+        .help("The model this Session starts with")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            ModelPicker(model: model, id: id) { open = false }
+        }
+    }
+}
+
+private struct ModelPicker: View {
+    let model: AppModel
+    let id: SessionID
+    let close: () -> Void
+    @State private var picker: PickerModel?
+
+    var body: some View {
+        Group { if let picker { PickerView(model: picker, onClose: close).frame(width: 320, height: 300) } }
+            .onAppear {
+                picker = PickerModel(placeholder: "Search models", source: { entries() }, recency: { [:] }) { entry in
+                    close()
+                    model.setDraftModel(entry.id, for: id)
+                }
+            }
+    }
+
+    @MainActor private func entries() -> [PickerEntry] {
+        let current = model.drafts[id]?.model ?? "default"
+        return AppModel.modelChoices.map {
+            PickerEntry(id: $0.name, title: $0.name, subtitle: $0.summary,
+                        symbol: $0.name == current ? "checkmark" : "cpu", keywords: $0.summary)
+        }
     }
 }

@@ -4,6 +4,7 @@ import CommandSystem
 import Darwin
 import Foundation
 @preconcurrency import UserNotifications
+import Git
 import GRDB
 import Layouts
 import Processes
@@ -20,6 +21,8 @@ public struct AppPaths: Sendable {
     public var layouts: URL { support.appending(path: "Layouts") }
     /// Working folders of No-folder Sessions, one per Session (ADR 0047).
     public var scratch: URL { support.appending(path: "Scratch") }
+    /// Worktrees made for new Sessions (ADR 0060), never inside the user's repo.
+    public var worktrees: URL { support.appending(path: "Worktrees") }
     /// The CLI's own config file (`~/.claude.json`), read for MCP server definitions. Never written.
     public var claudeJSON: URL {
         claudeProjects.deletingLastPathComponent().deletingLastPathComponent().appending(path: ".claude.json")
@@ -327,7 +330,8 @@ public final class AppModel {
     /// the composer, until the first prompt is sent.
     func startNewSession(folder: URL?, section: Int64? = nil) {
         let id = SessionLaunch.newSession().sessionID
-        drafts[id] = NewSessionDraft(folder: folder, sectionID: section)
+        drafts[id] = NewSessionDraft(folder: folder, sectionID: section, model: newSessionModel,
+                                     repo: folder.flatMap(GitRepo.find(containing:)))
         if let folder { newSessions[id] = folder }
         select(id)
     }
@@ -346,6 +350,9 @@ public final class AppModel {
     func setDraftFolder(_ folder: URL?, for id: SessionID) {
         guard drafts[id] != nil else { return }
         drafts[id]?.folder = folder
+        drafts[id]?.repo = folder.flatMap(GitRepo.find(containing:))
+        drafts[id]?.branch = nil
+        drafts[id]?.worktree = false
         newSessions[id] = folder
         lastPickedFolder = folder
         if let folder { rememberFolder(folder) }
@@ -366,13 +373,14 @@ public final class AppModel {
         guard let draft = drafts.removeValue(forKey: id) else { return }
         let cwd: URL
         if let folder = draft.folder {
-            cwd = folder
+            cwd = draft.worktreePath ?? folder
         } else {
             cwd = paths.scratch.appending(path: "\(Date().formatted(.iso8601.year().month().day()))-\(id.rawValue.prefix(8))")
             try? FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
         }
         newSessions[id] = cwd
-        if selectedSessionID == id, draft.folder == nil {
+        if let model = draft.model { storeSessionModel(model, for: id) }
+        if selectedSessionID == id, draft.folder == nil || draft.worktreePath != nil {
             transcript = TranscriptModel(sessionID: id, fileURL: Self.transcriptURL(projects: paths.claudeProjects, cwd: cwd, id: id))
         }
         lastPickedFolder = draft.folder
@@ -597,6 +605,9 @@ public final class AppModel {
         do {
             let rt = try await ensureRuntime(id)
             await rt.send(prompt, promptRows: promptRows)
+        } catch let error as DraftCheckoutError {
+            processStatus = error.description
+            composerPrefill = prompt  // nothing was sent; the prompt goes back to the composer
         } catch {
             processStatus = "Couldn't start claude: \(error)"
         }
@@ -666,6 +677,7 @@ public final class AppModel {
     private func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {
         if let rt = runtimes[id], rt.runner.isProcessRunning { return rt }
         guard let executable = services.executable else { throw LaunchError.claudeNotFound }
+        try await checkOutDraft(id)
         commitDraft(id)
         let cwd: URL
         let launch: SessionLaunch
@@ -747,7 +759,10 @@ public final class AppModel {
 
     /// "Open in terminal": stops the headless process (between turns only) and runs the TUI on the same Session.
     func openInTerminal() async {
-        if let id = selectedSessionID { commitDraft(id) }
+        if let id = selectedSessionID {
+            do { try await checkOutDraft(id) } catch { processStatus = "\(error)"; return }
+            commitDraft(id)
+        }
         guard let id = selectedSessionID, let cwd = cwd(of: id) else { return }
         if let rt = runtimes[id], rt.isTurnActive {
             processStatus = "Couldn't switch: a turn is running. Stop it or wait for it to finish."
@@ -1311,6 +1326,12 @@ extension AppModel {
         (UserDefaults.standard.dictionary(forKey: "sessionModels") as? [String: String])?[id.rawValue]
     }
 
+    func storeSessionModel(_ name: String, for id: SessionID) {
+        var all = (UserDefaults.standard.dictionary(forKey: "sessionModels") as? [String: String]) ?? [:]
+        all[id.rawValue] = name == "default" ? nil : name
+        UserDefaults.standard.set(all, forKey: "sessionModels")
+    }
+
     /// Flags for each spawn: the Session's model, then its MCP choice.
     func launchArguments(for id: SessionID) -> [String] {
         let model = sessionModel(id).map { ["--model", $0] } ?? []
@@ -1319,9 +1340,7 @@ extension AppModel {
 
     func switchModel(to name: String) async {
         guard let id = selectedSessionID else { return }
-        var all = (UserDefaults.standard.dictionary(forKey: "sessionModels") as? [String: String]) ?? [:]
-        all[id.rawValue] = name == "default" ? nil : name
-        UserDefaults.standard.set(all, forKey: "sessionModels")
+        storeSessionModel(name, for: id)
         // A running process switches now; otherwise `--model` applies when it starts.
         guard let rt = runtimes[id], rt.runner.isProcessRunning else { return }
         do { try await rt.runner.setModel(name) } catch { processStatus = "Couldn't switch the model: \(error)" }
@@ -1360,4 +1379,97 @@ struct NewSessionDraft: Equatable {
     var folder: URL?
     /// The Section it was started from (its +), if any.
     var sectionID: Int64?
+    /// The model for `--model`; nil: the account's default (ADR 0060).
+    var model: String?
+    /// The folder's git repository, found when the folder is chosen. Nil outside git.
+    var repo: GitRepo?
+    /// The branch to work on; nil: whatever is checked out.
+    var branch: String?
+    /// Work in a new worktree made from the branch instead of switching the folder.
+    var worktree = false
+    /// The worktree made at the first prompt; the Session's cwd.
+    var worktreePath: URL?
+}
+
+/// Why a new Session's branch couldn't be set up. Nothing was sent; the prompt goes back to the composer.
+enum DraftCheckoutError: Error, CustomStringConvertible {
+    case uncommitted(branch: String, folder: String)
+    case busy(branch: String, folder: String)
+    case detached
+    case git(String, Error)
+
+    var description: String {
+        switch self {
+        case let .uncommitted(branch, folder):
+            "Couldn't switch \(folder) to \(branch): it has uncommitted changes. Commit or stash them, or choose New worktree."
+        case let .busy(branch, folder):
+            "Couldn't switch \(folder) to \(branch): another Session is running in it. Choose New worktree, or wait for it to stop."
+        case .detached: "Couldn't make a worktree: no branch is checked out. Choose a branch first."
+        case let .git(what, error): "\(what): \(error)"
+        }
+    }
+}
+
+// MARK: A new Session's model and branch (ADR 0060)
+
+extension AppModel {
+    /// The model new Sessions start with: the one picked last for a new Session (nil: the default).
+    var newSessionModel: String? { defaults.string(forKey: "newSessionModel") }
+
+    func setDraftModel(_ name: String, for id: SessionID) {
+        guard drafts[id] != nil else { return }
+        let model = name == "default" ? nil : name
+        drafts[id]?.model = model
+        defaults.set(model, forKey: "newSessionModel")
+    }
+
+    /// Picks the branch (nil: keep what's checked out) and whether it gets its own worktree. Applied at the
+    /// first prompt (`checkOutDraft`).
+    func setDraftBranch(_ branch: String?, worktree: Bool, for id: SessionID) {
+        guard let draft = drafts[id] else { return }
+        drafts[id]?.branch = branch == draft.repo?.currentBranch && !worktree ? nil : branch
+        drafts[id]?.worktree = worktree
+    }
+
+    /// Applies a draft's branch choice before its first launch: a worktree on a new branch made from the
+    /// chosen one (the folder untouched), or `git switch` in the folder, refused with uncommitted changes or
+    /// while another Session of ours runs there. Throws before anything is launched or filed.
+    func checkOutDraft(_ id: SessionID) async throws {
+        guard let draft = drafts[id], draft.worktreePath == nil, let folder = draft.folder, let repo = draft.repo else { return }
+        let current = repo.currentBranch
+        if draft.worktree {
+            guard let base = draft.branch ?? current else { throw DraftCheckoutError.detached }
+            let short = id.rawValue.prefix(8).lowercased()
+            let path = paths.worktrees.appending(path: "\(repo.root.lastPathComponent)-\(short)")
+            do {
+                try await repo.addWorktree(at: path, newBranch: "\(AppIdentity.name.lowercased())/\(short)", from: base)
+            } catch {
+                throw DraftCheckoutError.git("Couldn't make a worktree from \(base)", error)
+            }
+            drafts[id]?.worktreePath = path
+            return
+        }
+        guard let branch = draft.branch, branch != current else { return }
+        let name = folder.lastPathComponent
+        if sessionRunning(in: repo.root, except: id) { throw DraftCheckoutError.busy(branch: branch, folder: name) }
+        do {
+            if try await repo.hasTrackedChanges() { throw DraftCheckoutError.uncommitted(branch: branch, folder: name) }
+            try await repo.switchBranch(branch)
+        } catch let error as DraftCheckoutError {
+            throw error
+        } catch {
+            throw DraftCheckoutError.git("Couldn't switch \(name) to \(branch)", error)
+        }
+    }
+
+    /// Whether one of our Sessions has a process in `root` or below (headless or terminal).
+    private func sessionRunning(in root: URL, except id: SessionID) -> Bool {
+        let prefix = root.standardizedFileURL.path
+        let running = runtimes.filter { $0.value.runner.isProcessRunning }.map(\.key)
+            + terminals.filter { $0.value.isProcessRunning }.map(\.key)
+        return running.contains { other in
+            guard other != id, let path = cwd(of: other)?.standardizedFileURL.path else { return false }
+            return path == prefix || path.hasPrefix(prefix + "/")
+        }
+    }
 }
