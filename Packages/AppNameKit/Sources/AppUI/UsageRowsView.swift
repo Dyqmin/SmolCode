@@ -86,7 +86,7 @@ struct StatusRowContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                Text(label).foregroundStyle(.secondary)
+                Text(label).foregroundStyle(Color.cardLabel)
                 Spacer(minLength: 4)
                 Text(value).fontWeight(.medium).foregroundStyle(warn ? Color(nsColor: .systemOrange) : .primary)
             }
@@ -135,14 +135,14 @@ struct ContextPopover: View {
                 .font(.headline)
             ContextMeterBar(usage: usage, width: 220)
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
-                GridRow { Text("In context").foregroundStyle(.secondary); Text(usage.tokens.formatted()) }
+                GridRow { Text("In context").foregroundStyle(Color.cardLabel); Text(usage.tokens.formatted()) }
                 GridRow {
-                    Text("Window").foregroundStyle(.secondary)
+                    Text("Window").foregroundStyle(Color.cardLabel)
                     Text(usage.window.formatted() + (usage.windowIsAssumed ? " (assumed)" : ""))
                 }
                 if !usage.compactions.isEmpty {
                     GridRow {
-                        Text("Compacted").foregroundStyle(.secondary)
+                        Text("Compacted").foregroundStyle(Color.cardLabel)
                         Text(usage.compactions.map(ContextMeterBar.compact).joined(separator: ", "))
                     }
                 }

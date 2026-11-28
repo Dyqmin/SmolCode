@@ -38,6 +38,11 @@ struct SessionCardsView: View {
     }
 }
 
+extension Color {
+    /// Labels on floating glass cards: `secondary` is too faint on the ink glass (visual-design.md).
+    static let cardLabel = Color.primary.opacity(0.75)
+}
+
 /// A floating card: an optional small title over its rows.
 struct Card<Content: View>: View {
     var title: String?
@@ -47,7 +52,7 @@ struct Card<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let title {
-                Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(Color.cardLabel)
             }
             content()
         }
@@ -70,7 +75,7 @@ struct SessionInfoCard: View {
                         Label {
                             Text(row.text).lineLimit(1).truncationMode(.middle)
                         } icon: {
-                            Image(systemName: row.icon).foregroundStyle(.secondary).frame(width: 16)
+                            Image(systemName: row.icon).foregroundStyle(Color.cardLabel).frame(width: 16)
                         }
                         .font(.system(size: 13))
                         .help(row.help)
