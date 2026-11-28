@@ -3,7 +3,7 @@ number: 0059
 title: Hover actions under messages; Rewind and Edit continue the same Session from an earlier message
 status: proposed
 date: 2026-11-28
-decided-by: Claude (requested by @Dyqmin; probes pending)
+decided-by: Claude (requested by @Dyqmin)
 affects: [docs/product/glossary.md, docs/architecture/read-model.md, docs/architecture/runners.md, docs/architecture/cli-facts.md, docs/product/review-notes.md]
 ---
 ## Decision
@@ -62,6 +62,5 @@ runs or while the Session's terminal is open, and switching to the terminal drop
 ## Risk
 
 `--resume-session-at` without `--fork-session`, `--rewind-files` and the checkpoint variable are undocumented
-and **not probed yet** (the persisted probe they need was blocked; cli-facts "Rewind"). If the CLI forks or
-refuses instead, Rewind and Edit fail visibly ("Couldn't start claude …" / "Couldn't restore code: …"); Fork
-doesn't depend on them.
+(probed 2026-11-28, cli-facts "Rewind"; risk accepted as in ADR 0045). If they change, Rewind and Edit fail
+visibly ("Couldn't start claude …" / "Couldn't restore code: …"); Fork doesn't depend on them.

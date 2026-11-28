@@ -23,8 +23,8 @@ Status legend: ✅ holds · ⚠️ holds with a caveat · ❌ does not hold · �
 | `--session-id <uuid>` | ✅ | Not in the bootstrap prompt. Lets the app **choose the ID of a new session before spawning**, so the JSONL path, Ledger entry and Marker value are known up front. |
 | `--fork-session` | ✅ | With `--resume <id>`: a new Session that starts with a copy of `<id>`'s lines. Combines with `--session-id <uuid>` (the app picks the fork's ID, also in stream-json mode). Probed 2026-11-27, CLI 2.1.332. See "Forks". |
 | `--resume-session-at <message uuid>` | ⚠️ hidden | Not in `--help` (found in the binary; `-p` only; requires `--resume`). With `--fork-session` the fork keeps the history up to and including that message and drops the rest: "fork from here". Probed 2026-11-27, CLI 2.1.332. Undocumented, so it may change without notice (risk accepted, ADR 0045). |
-| `--resume-session-at <uuid>` **without** `--fork-session` | ❔ hidden | Used by Rewind and Edit (ADR 0059): expected to continue the **same** Session from that message, appending a new branch. The binary handles this case (`rewindCut`, `rewindAnchorUuid` in the loader), but it is **not probed**. See "Rewind". |
-| `--rewind-files <user message uuid>` | ❔ hidden | Not in `--help`. Requires `--resume`; "a standalone operation and cannot be used with a prompt". Restores the files changed since that message from the CLI's file checkpoints. Errors (from the binary): "File rewinding is not enabled.", "No file checkpoint found for this message.", "Failed to rewind: …". Not probed. |
+| `--resume-session-at <uuid>` **without** `--fork-session` | ⚠️ hidden | Continues the **same** Session from that message: the new prompt is appended to the same file with `parentUuid = <uuid>`, the model doesn't see the dropped turns, no new file. Works with stream-json input. A later plain `--resume` continues the new branch. Probed 2026-11-28, CLI 2.1.332. Used by Rewind and Edit (ADR 0059). See "Rewind". |
+| `--rewind-files <user message uuid>` | ⚠️ hidden | Not in `--help`. Requires `--resume`; can't take a prompt. With `-p` and checkpointing on: restores the files, prints `Files rewound to state at message <uuid>`, exit 0, and appends one `cost-state` line. Without `CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING`: `Error: File rewinding is not enabled.` on stderr, exit 1. Other errors (binary): "No file checkpoint found for this message.", "Failed to rewind: …". Probed 2026-11-28, CLI 2.1.332. |
 | `-n`, `--name <name>` | ✅ | Display name for a session. |
 | `--input-format stream-json` | ✅ | `-p` only. Input lines look like `{"type":"user","message":{"role":"user","content":"…"}}`. The process exits once stdin closes. |
 | `--output-format stream-json` | ✅ | `-p` only. Requires `--verbose`. |
@@ -375,11 +375,10 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
   automated runs from the user's own Sessions. The cwd can: they run in a temp folder. Many of them hold
   only the prompt (the run was stopped before a reply).
 
-## Rewind ⚠️
+## Rewind ✅
 
-Checked 2026-11-28 against 2.1.332: real data (read-only) and the binary. **The live probes were not run**:
-a persisted probe session (needed to resume one) was blocked by the permission check, and an isolated
-`CLAUDE_CONFIG_DIR` isn't logged in.
+Checked 2026-11-28 against 2.1.332: real data (read-only), the binary, and a persisted Haiku probe session in a
+scratch folder (approved by @Dyqmin, purged afterwards; `claude purge` also removed its `file-history`).
 
 - **How the TUI's rewinds look** ✅ (real data, 1,250 files): the new prompt's `parentUuid` points to the line
   before the rewound prompt (often a `system` line such as `turn_duration`); the old branch stays in the
@@ -398,9 +397,12 @@ a persisted probe session (needed to resume one) was blocked by the permission c
   `error?`, `filesChanged?`, `insertions?`, `deletions?`), `rewind_conversation` (`target_message_uuid`,
   `last_seen_user_message_uuid?`, `allow_target_behind_compaction?`) and `fork_conversation`. The desktop app
   likely uses these. Also a hidden `--resume-drops-turn`.
-- ❔ To probe: (1) `--resume <id> --resume-session-at <uuid>` with a prompt appends to the same file with
-  `parentUuid = <uuid>` and the model doesn't see the dropped turns; (2) `--rewind-files` with the env var
-  restores a file and exits 0; what it prints.
+- **Headless with the variable** ✅ (probe): every prompt gets a `file-history-snapshot` (an empty
+  `trackedFileBackups` until a file was edited; edits add `file-history-delta` lines), so "Rewind
+  Conversation and Code" is offered for every message sent after ADR 0059.
+- **Probe sequence** ✅: three turns (ONE; Write `notes.txt` + TWO; THREE) → `--rewind-files <prompt 2>`
+  restored `notes.txt` → `--resume --resume-session-at <ONE reply>` "list the words so far" answered `ONE`,
+  appended to the same file (old branch kept), and our outline showed only the new branch.
 
 ## Live sessions: `~/.claude/sessions/<pid>.json` ✅ (new)
 

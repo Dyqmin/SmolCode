@@ -311,10 +311,9 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 
 ## Message actions, Rewind and Edit (ADR 0059, 2026-11-28)
 
-1. **Not probed (`claude -p` report).** Rewind and Edit rely on `--resume-session-at` *without*
-   `--fork-session` continuing the same Session, and code restore on `--rewind-files`. Both are hidden and
-   unprobed: the persisted probe was blocked by the permission check. Until probed, treat Rewind and Edit as
-   untested end to end.
+1. **Probed (`claude -p` report).** `--resume-session-at` *without* `--fork-session` continues the same
+   Session (stream-json too) and `--rewind-files` restores files (cli-facts, "Rewind"). Both are hidden flags.
+   The app's own buttons haven't been clicked through yet.
 2. **`claude -p` report: no file checkpoints headless.** `-p` saves none unless
    `CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING` is set (now set by the app). Messages sent headless before this
    change can only rewind the conversation; the dialog says so.
