@@ -129,10 +129,18 @@ struct SessionHeaderView: View {
                 LeftBehindBanner(offer: offer)
             }
             if id != nil, let note = model.processStatus, note.hasPrefix("Couldn't") {
-                Label(note, systemImage: "exclamationmark.triangle.fill")
-                    .labelStyle(TintedIconLabelStyle(tint: .red))
-                    .font(.callout)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
+                HStack(spacing: 10) {
+                    Label(note, systemImage: "exclamationmark.triangle.fill")
+                        .labelStyle(TintedIconLabelStyle(tint: .red))
+                        .font(.callout)
+                    Button { model.dismissProcessStatus() } label: {
+                        Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Dismiss")
+                    .accessibilityLabel("Dismiss")
+                }
+                .padding(.leading, 14).padding(.trailing, 10).padding(.vertical, 8)
                     .floatingGlass(theme)
                     .padding(.top, theme.spacing.s)
             }

@@ -57,6 +57,8 @@ final class TranscriptModel {
     var editingHeightChanged = 0
     /// Reply groups (the rows between two prompts) whose rows the pointer is over: drives the action bar.
     @ObservationIgnored let hover = HoverState()
+    /// Called after the visible rows change (the app reconciles in-flight rows with them).
+    @ObservationIgnored var onRowsChanged: (([TranscriptRow]) -> Void)?
 
     @ObservationIgnored private var builder = TranscriptOutlineBuilder()
     @ObservationIgnored private var cache: [ByteOffset: RowContent] = [:]
@@ -161,8 +163,12 @@ final class TranscriptModel {
             // Only when something changed: evicting on a no-op refresh left the table measuring that row with
             // the estimate while its cell still showed the old content (clipped).
             if let last = rows.last { evict(last.id) }
+            // Rows that changed in place (lines dropped by a branch cut) decode again too.
+            let old = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+            for r in visible where old[r.id].map({ $0 != r }) == true { evict(r.id) }
             rows = visible
             generation += 1
+            onRowsChanged?(rows)
         }
     }
 

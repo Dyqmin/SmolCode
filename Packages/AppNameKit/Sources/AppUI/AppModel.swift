@@ -74,7 +74,15 @@ public final class AppModel {
     public private(set) var selectedSession: SessionRecord?
     public private(set) var selectedSessionID: SessionID?
     /// The open transcript (nil when nothing is selected).
-    private(set) var transcript: TranscriptModel?
+    private(set) var transcript: TranscriptModel? {
+        didSet {
+            // In-flight rows reconcile whenever the outline changes, on screen or not (the Changes view may be
+            // showing when the reply lands; reconciling only from the transcript view left stale rows behind).
+            guard let t = transcript else { return }
+            let id = t.sessionID
+            t.onRowsChanged = { [weak self] rows in self?.runtimes[id]?.reconcile(with: rows) }
+        }
+    }
     /// "Since you last looked", built once when the Session opens (nil when nothing is new).
     private(set) var catchUp: CatchUp?
     public private(set) var indexing = false
@@ -92,6 +100,9 @@ public final class AppModel {
     /// Forks not filed yet: they join the parent's Section once, at the first prompt (ADR 0049).
     private var forksToFile: Set<SessionID> = []
     private(set) var processStatus: String?
+
+    /// Closes the error banner (its ×).
+    func dismissProcessStatus() { processStatus = nil }
     /// Bumped when a context window is learned, so the context meter re-reads the table.
     var contextWindowsVersion = 0
     /// The plan's latest limits, from any headless turn (account-wide; kept across launches).
@@ -512,6 +523,13 @@ public final class AppModel {
             processStatus = "Couldn't rewind: wait for the turn to finish, and switch back from the terminal."
             return false
         }
+        // The idle process goes first: the file rewind is a second `claude` on the same Session, and the
+        // supervisor allows one process per Session (it refused with `alreadyRunning`).
+        if let rt = runtimes[r.session], rt.runner.isProcessRunning {
+            await rt.runner.shutdown()
+            services.pool.remove(r.session)
+        }
+        runtimes[r.session]?.clearInFlight()
         if restoreCode, let uuid = r.promptUUID {
             guard let executable = services.executable else { processStatus = "Couldn't restore code: \(LaunchError.claudeNotFound)"; return false }
             do {
@@ -524,10 +542,7 @@ public final class AppModel {
                 return false
             }
         }
-        if let rt = runtimes[r.session], rt.runner.isProcessRunning {
-            await rt.runner.shutdown()
-            services.pool.remove(r.session)
-        }
+        if processStatus?.hasPrefix("Couldn't restore code") == true { processStatus = nil }
         let hidden = transcript?.sessionID == r.session ? transcript!.rangeHidden(from: r.row) : r.row.firstOffset..<(r.row.firstOffset + 1)
         pendingRewinds[r.session] = PendingRewind(anchor: r.anchor, hidden: hidden, promptText: r.text)
         if transcript?.sessionID == r.session { transcript?.hide(hidden) }

@@ -44,6 +44,11 @@ struct SessionRuntimeTests {
         rt.reconcile(with: rows)
         #expect(rt.inFlight.isEmpty)
         #expect(rt.pendingPrompt == nil)
+
+        // Late stream lines for a message already in the JSONL don't bring its in-flight row back.
+        for l in lines[..<firstAssistant] { conn.emit(l) }
+        await settle()
+        #expect(rt.inFlight.isEmpty)
     }
 
     @Test func approvalRequestsShowAndAnswerOnce() async throws {

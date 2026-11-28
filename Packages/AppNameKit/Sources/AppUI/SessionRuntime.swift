@@ -86,6 +86,9 @@ final class SessionRuntime {
     let runner: HeadlessRunner
     private(set) var state: RunnerState = .idle
     private(set) var inFlight: [InFlightMessage] = []
+    /// Messages already in the JSONL: late stream events for them must not bring an in-flight row back (one
+    /// API message is written as several lines, and deltas can trail the first one).
+    @ObservationIgnored private var persistedIDs: Set<String> = []
     /// A prompt sent but not yet in the JSONL.
     private(set) var pendingPrompt: String?
     private(set) var pendingRequests: [ToolPermissionRequest] = []
@@ -165,6 +168,7 @@ final class SessionRuntime {
             default: break
             }
         }
+        persistedIDs.formUnion(persistedMessages)
         let before = inFlight.count
         inFlight.removeAll { persistedMessages.contains($0.id) || ($0.finished && $0.text.isEmpty && $0.thinking.isEmpty) }
         if inFlight.count != before || pendingPrompt != nil, promptCount > promptRowsAtSend { pendingPrompt = nil }
@@ -224,7 +228,14 @@ final class SessionRuntime {
         }
     }
 
+    /// Drops in-flight rows (a rewind: the process that streamed them is gone, and so is their branch).
+    func clearInFlight() {
+        inFlight = []
+        pendingPrompt = nil
+    }
+
     private func upsert(_ msg: InFlightMessage) {
+        guard !persistedIDs.contains(msg.id) else { return }
         if let i = inFlight.firstIndex(where: { $0.id == msg.id }) { inFlight[i] = msg } else { inFlight.append(msg) }
     }
 

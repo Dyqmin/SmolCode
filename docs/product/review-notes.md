@@ -326,3 +326,9 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 7. Hover was checked in an offscreen render (reply bar), not in the running app (that would have meant moving
    the pointer).
 
+8. **Fixed after @Dyqmin's first try (2026-11-28):** "Rewind Conversation and Code" failed with
+   `alreadyRunning` (the file rewind spawned before the idle process stopped); the error banner had no way to
+   close it (now ×); in-flight rows reconciled only while the transcript was on screen, so a reply that landed
+   while the Changes view showed (or deltas that trailed the JSONL line) left stale raw text at the end; tail
+   rows weren't re-measured when the table was rebuilt; every reload dropped all measured heights, so an edit
+   or rewind made rows jump (heights are now kept per row and line count).

@@ -23,7 +23,7 @@ struct TranscriptView: View {
                             onSendPrompt: { model.composerPrefill = $0 }) { offset in
                 model.markSeen(transcript.sessionID, upTo: offset)
             }
-            .onChange(of: transcript.generation) { runtime?.reconcile(with: transcript.rows) }
+            .onAppear { runtime?.reconcile(with: transcript.rows) }
             .onChange(of: transcript.editText) { transcript.editingHeightChanged += 1 }
             .modifier(RewindConfirmation())
             .overlay {
@@ -182,7 +182,9 @@ struct TranscriptTable: NSViewRepresentable {
         init(transcript: TranscriptModel) { self.transcript = transcript }
 
         private func key(_ r: TranscriptRow) -> String {
-            "\(r.id)|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())|\(transcript.editing == r.id)"
+            // The line count is part of the key: a row only changes by gaining lines (the last row while it
+            // streams in, a tool result arriving), so a reload keeps every other row's measured height.
+            "\(r.id)|\(r.offsets.count)|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())|\(transcript.editing == r.id)"
         }
 
         private func rowView(_ r: TranscriptRow) -> some View {
@@ -217,13 +219,15 @@ struct TranscriptTable: NSViewRepresentable {
                     rewind: canRewind ? { [intents] in intents.rewind(r) } : nil,
                     edit: canRewind ? { [weak self] in
                         t.editText = text()
-                        self?.toggle(r) { $0.editing = r.id }
+                        self?.toggle(r, animated: false) { $0.editing = r.id }
                     } : nil,
-                    cancelEdit: { [weak self] in self?.toggle(r) { $0.editing = nil } },
+                    cancelEdit: { [weak self] in self?.toggle(r, animated: false) { $0.editing = nil } },
                     sendEdit: { [weak self, intents] in
                         let edited = t.editText.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !edited.isEmpty else { return }
-                        self?.toggle(r) { $0.editing = nil }
+                        // No height change here: the row is hidden by the rewind right away, then the edited
+                        // prompt shows as the pending prompt (one change instead of three).
+                        t.editing = nil
                         intents.sendEdit(r, edited)
                     })
             }
@@ -283,7 +287,9 @@ struct TranscriptTable: NSViewRepresentable {
             guard let table else { return }
             heights.removeAll()
             measuredWidth = columnWidth
-            table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<transcript.rows.count))
+            // The tail too: a table rebuilt while the window lays out (back from the Changes view) measured its
+            // tail rows at a provisional width, leaving gaps until something else re-measured them.
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<table.numberOfRows))
         }
 
         var isAtEnd: Bool {
@@ -295,7 +301,9 @@ struct TranscriptTable: NSViewRepresentable {
             guard let table else { return }
             let old = generation
             generation = transcript.generation
-            heights.removeAll()
+            // Heights stay: they're keyed by row and line count (`key`), so unchanged rows don't fall back to the
+            // estimate and jump (an edit or a rewind reloads the whole table).
+            if heights.count > 4 * max(transcript.rows.count, 50) { heights.removeAll() }
             table.reloadData()
             if scrollToEnd || old == -1, table.numberOfRows > 0 {
                 table.scrollRowToVisible(table.numberOfRows - 1)
@@ -406,13 +414,13 @@ struct TranscriptTable: NSViewRepresentable {
             if pinned, table.numberOfRows > 0 { table.scrollRowToVisible(table.numberOfRows - 1) }
         }
 
-        private func toggle(_ row: TranscriptRow, _ change: (TranscriptModel) -> Void) {
+        private func toggle(_ row: TranscriptRow, animated: Bool = true, _ change: (TranscriptModel) -> Void) {
             change(transcript)
             heights.removeValue(forKey: key(row))
             guard let table, let index = transcript.rows.firstIndex(of: row) else { return }
             let indexes = IndexSet(integer: index)
             // Height changes run with the one spring, or instantly under Reduce Motion (layouts.md).
-            if let spring = theme.spring.caAnimation(keyPath: "bounds", reduceMotion: reduceMotion) {
+            if animated, let spring = theme.spring.caAnimation(keyPath: "bounds", reduceMotion: reduceMotion) {
                 NSAnimationContext.runAnimationGroup { ctx in
                     ctx.duration = spring.settlingDuration
                     ctx.allowsImplicitAnimation = true
