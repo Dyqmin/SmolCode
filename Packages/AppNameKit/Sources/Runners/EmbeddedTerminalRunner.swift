@@ -76,7 +76,7 @@ public final class EmbeddedTerminalRunner: SessionRunner {
         guard let launch else { return nil }
         if sawPrompt {
             switch launch {
-            case .new(let id), .fork(let id, _, _): return .resume(id)  // the JSONL exists now
+            case .new(let id), .fork(let id, _, _), .rewind(let id, _): return .resume(id)  // the JSONL exists now
             case .resume: break
             }
         }

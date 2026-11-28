@@ -33,6 +33,8 @@ public struct TerminalCommand: Sendable, Equatable {
         // `--resume-session-at` is `-p` only: the app starts forks from a message headless, and if one ever
         // reaches the terminal the CLI refuses it visibly rather than forking the whole Session.
         case .fork(let id, let from, let at): args = SessionLaunch.forkArguments(id, from: from, at: at)
+        // Rewinds also start headless only; the same refusal applies.
+        case .rewind(let id, let at): args = SessionLaunch.rewindArguments(id, at: at)
         }
         if let hookSettings { args += ["--settings", hookSettings] }
         return args + extraArguments

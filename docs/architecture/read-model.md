@@ -31,6 +31,12 @@ File format facts: [cli-facts](cli-facts.md).
   `readEntries(from:upTo:)`. `entry(at:)` decodes a single row on demand.
 - **Grouping.** One API message spans several `assistant` lines that share `message.id` (one per content
   block, `apiBlockIndex`). Display groups by `message.id`. Identity, matching and dedupe use `uuid`.
+- **Branches.** A rewind or an edit leaves the old branch in the file (cli-facts, "Rewind"). The outline
+  shows only the current one: a user line (not a tool result) whose `parentUuid` isn't the previous main-chain
+  line drops the rows after its parent (`TranscriptOutlineBuilder`, ADR 0059). It keeps a hash of each line's
+  uuid → offset. The index, prompt search and the Catch-up card still see the old branch's prompts.
+- **Pending rewind.** Until the rewound Session's next prompt lands, `TranscriptModel` hides the rows starting
+  in a byte range (from the rewound prompt to what was read); lines appended later show.
 
 ## Offsets
 

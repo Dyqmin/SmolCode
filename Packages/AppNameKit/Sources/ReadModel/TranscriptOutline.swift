@@ -64,6 +64,8 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
 ///   finishing, a subagent's hand-back) join the run instead of breaking it. A failing step stays in its run,
 ///   like the desktop app (ADR 0043); `splitErrors` (a debug setting) splits it out, expanded, instead.
 /// - Sidechain lines, meta prompts and entries with no row (titles, hooks) are skipped.
+/// - Only the current branch is shown: a user line whose `parentUuid` isn't the previous line starts a new branch
+///   (a rewind or an edit, cli-facts "Rewind"), and the rows after its parent are dropped (ADR 0059).
 public struct TranscriptOutlineBuilder: Sendable {
     public private(set) var rows: [TranscriptRow] = []
     /// How far the builder has consumed the file.
@@ -76,6 +78,9 @@ public struct TranscriptOutlineBuilder: Sendable {
     private var openRun: Int?
     /// tool_use ID → (row index, step index), to attach results.
     private var pendingResults: [String: (Int, Int)] = [:]
+    /// The uuid of the last main-chain line, and every main-chain line's offset by uuid hash (branch detection).
+    private var tip: String?
+    private var lineOffsets: [Int: ByteOffset] = [:]
 
     public init(includeUnsupported: Bool = false, splitErrors: Bool = false) {
         self.includeUnsupported = includeUnsupported
@@ -84,6 +89,16 @@ public struct TranscriptOutlineBuilder: Sendable {
 
     public mutating func append(_ m: EntryMetadata) {
         if m.isSidechain { return }
+        if let uuid = m.uuid {
+            // A user line (not a tool result) that doesn't follow the previous line branches off its parent:
+            // the CLI's rewind and edit leave the old branch in the file (cli-facts, "Rewind").
+            if m.type == "user", !m.isToolResult, let parent = m.parentUuid, parent != tip,
+               let cut = lineOffsets[parent.hashValue] {
+                cutAfter(cut)
+            }
+            lineOffsets[uuid.hashValue] = m.offset
+            tip = uuid
+        }
         switch m.type {
         case "user":
             if m.isToolResult {
@@ -203,6 +218,31 @@ public struct TranscriptOutlineBuilder: Sendable {
     }
 
     private mutating func closeRun() { openRun = nil }
+
+    /// Drops everything after the line at `cut` (the old branch): whole rows, and the lines of a row that
+    /// straddles it.
+    private mutating func cutAfter(_ cut: ByteOffset) {
+        var kept: [TranscriptRow] = []
+        for row in rows {
+            guard row.firstOffset <= cut else { break }
+            switch row {
+            case .assistantMessage(let id, let offsets):
+                kept.append(.assistantMessage(messageID: id, offsets: offsets.filter { $0 <= cut }))
+            case .toolRun(var steps, let err):
+                steps = steps.filter { $0.callOffset <= cut }.map { s in
+                    var s = s
+                    if let r = s.resultOffset, r > cut { s.resultOffset = nil; s.isError = false }
+                    return s
+                }
+                kept.append(.toolRun(steps: steps, hasError: err && steps.contains { $0.isError }))
+            default:
+                kept.append(row)
+            }
+        }
+        rows = kept
+        openRun = nil
+        pendingResults = pendingResults.filter { $0.value.0 < rows.count }
+    }
 }
 
 /// The desktop app's built-in `visualize` MCP server (cli-facts, "Visuals"): `read_me` loads its drawing

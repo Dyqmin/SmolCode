@@ -8,16 +8,20 @@ public struct SpawnRequest: Sendable {
     /// Base environment. Inherited Claude Code variables are stripped and the Marker is added at spawn
     /// (see `SpawnEnvironment`).
     public var environment: [String: String]
+    /// Variables the app sets on purpose, added after scrubbing (so `CLAUDE_CODE_*` ones survive).
+    public var addedEnvironment: [String: String]
     public var workingDirectory: URL
     public var session: SessionID
     public var io: SpawnIO
 
     public init(executable: URL, arguments: [String],
                 environment: [String: String] = ProcessInfo.processInfo.environment,
+                addedEnvironment: [String: String] = [:],
                 workingDirectory: URL, session: SessionID, io: SpawnIO = .pipes(stdin: .pipe)) {
         self.executable = executable
         self.arguments = arguments
         self.environment = environment
+        self.addedEnvironment = addedEnvironment
         self.workingDirectory = workingDirectory
         self.session = session
         self.io = io

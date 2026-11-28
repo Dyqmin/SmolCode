@@ -31,6 +31,33 @@ import Testing
     #expect(HeadlessCommand(launch: .fork(SessionID("new"), from: SessionID("abc"), at: "u9"), cwd: cwd).arguments
         == fixed + ["--resume", "abc", "--fork-session", "--session-id", "new", "--resume-session-at", "u9"])
     #expect(SessionLaunch.fork(SessionID("new"), from: SessionID("abc"), at: nil).sessionID == SessionID("new"))
+    // Rewind and edit (ADR 0059): the same Session, continued from an earlier line.
+    #expect(HeadlessCommand(launch: .rewind(SessionID("abc"), at: "u4"), cwd: cwd).arguments
+        == fixed + ["--resume", "abc", "--resume-session-at", "u4"])
+    #expect(HeadlessCommand.environment == ["CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING": "1"])
+    #expect(FileRewind.arguments(session: SessionID("abc"), promptUUID: "p1") == ["-p", "--resume", "abc", "--rewind-files", "p1"])
     let id = SessionLaunch.newSession().sessionID.rawValue
     #expect(UUID(uuidString: id) != nil && id == id.lowercased())
+}
+
+@Test func fileCheckpointLookup() throws {
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let url = dir.appending(path: "s.jsonl")
+    try """
+    {"type":"user","uuid":"p1","message":{"role":"user","content":"hi"}}
+    {"type":"file-history-snapshot","messageId":"p1","snapshot":{"messageId":"p1","trackedFileBackups":{}},"isSnapshotUpdate":false}
+    """.write(to: url, atomically: true, encoding: .utf8)
+    #expect(FileRewind.hasCheckpoint(transcript: url, promptUUID: "p1"))
+    #expect(!FileRewind.hasCheckpoint(transcript: url, promptUUID: "p2"))
+}
+
+@Test @MainActor func aRewindLaunchIsResumedAfterItsPrompt() async throws {
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let runner = HeadlessRunner(launcher: InMemoryLauncher(), lock: try makeLock(dir))
+    try await runner.start(.rewind(SessionID("abc"), at: "u4"), cwd: dir)
+    // Not sent yet: a restart keeps the rewind.
+    #expect(runner.nextLaunch == .rewind(SessionID("abc"), at: "u4"))
+    await runner.shutdown()
 }

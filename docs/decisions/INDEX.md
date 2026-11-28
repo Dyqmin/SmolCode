@@ -60,3 +60,4 @@
 - [0056](0056-status-panel-at-the-bottom-edge.md) — The status strip is a panel as wide as the text bar, flush with the window's bottom edge — superseded by 0057
 - [0057](0057-session-cards.md) — Session and usage cards float beside the transcript — accepted
 - [0058](0058-context-label-shows-the-window.md) — The Context row names the window and opens the breakdown directly — accepted
+- [0059](0059-message-actions-rewind-edit.md) — Hover actions under messages; Rewind and Edit continue the same Session from an earlier message — proposed

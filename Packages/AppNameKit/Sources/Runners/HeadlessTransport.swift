@@ -20,6 +20,10 @@ public struct HeadlessCommand: Sendable, Equatable {
     /// The hidden flag that routes approvals over the control channel (cli-facts, "Flags").
     public static let permissionPromptToolFlag = "--permission-prompt-tool"
 
+    /// Headless runs save file checkpoints, so "Restore code" can rewind them later (`--rewind-files`).
+    /// `-p` saves none without this (cli-facts, "Rewind"; ADR 0059).
+    public static let environment = ["CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING": "1"]
+
     public var arguments: [String] {
         var args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                     "--include-partial-messages", Self.permissionPromptToolFlag, "stdio"]
@@ -27,6 +31,7 @@ public struct HeadlessCommand: Sendable, Equatable {
         case .new(let id): args += ["--session-id", id.rawValue]
         case .resume(let id): args += ["--resume", id.rawValue]
         case .fork(let id, let from, let at): args += SessionLaunch.forkArguments(id, from: from, at: at)
+        case .rewind(let id, let at): args += SessionLaunch.rewindArguments(id, at: at)
         }
         return args + extraArguments
     }
@@ -103,7 +108,7 @@ public struct SupervisedHeadlessLauncher: HeadlessLaunching {
 
     public func launch(_ command: HeadlessCommand) async throws -> any HeadlessConnection {
         let request = SpawnRequest(executable: executable, arguments: command.arguments, environment: environment,
-                                   workingDirectory: command.cwd, session: command.launch.sessionID,
+                                   addedEnvironment: HeadlessCommand.environment, workingDirectory: command.cwd, session: command.launch.sessionID,
                                    io: .pipes(stdin: .pipe))
         let process = try await supervisor.start(request)
         return ProcessHeadlessConnection(process: process, supervisor: supervisor)

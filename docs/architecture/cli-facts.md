@@ -23,6 +23,8 @@ Status legend: ✅ holds · ⚠️ holds with a caveat · ❌ does not hold · �
 | `--session-id <uuid>` | ✅ | Not in the bootstrap prompt. Lets the app **choose the ID of a new session before spawning**, so the JSONL path, Ledger entry and Marker value are known up front. |
 | `--fork-session` | ✅ | With `--resume <id>`: a new Session that starts with a copy of `<id>`'s lines. Combines with `--session-id <uuid>` (the app picks the fork's ID, also in stream-json mode). Probed 2026-11-27, CLI 2.1.332. See "Forks". |
 | `--resume-session-at <message uuid>` | ⚠️ hidden | Not in `--help` (found in the binary; `-p` only; requires `--resume`). With `--fork-session` the fork keeps the history up to and including that message and drops the rest: "fork from here". Probed 2026-11-27, CLI 2.1.332. Undocumented, so it may change without notice (risk accepted, ADR 0045). |
+| `--resume-session-at <uuid>` **without** `--fork-session` | ❔ hidden | Used by Rewind and Edit (ADR 0059): expected to continue the **same** Session from that message, appending a new branch. The binary handles this case (`rewindCut`, `rewindAnchorUuid` in the loader), but it is **not probed**. See "Rewind". |
+| `--rewind-files <user message uuid>` | ❔ hidden | Not in `--help`. Requires `--resume`; "a standalone operation and cannot be used with a prompt". Restores the files changed since that message from the CLI's file checkpoints. Errors (from the binary): "File rewinding is not enabled.", "No file checkpoint found for this message.", "Failed to rewind: …". Not probed. |
 | `-n`, `--name <name>` | ✅ | Display name for a session. |
 | `--input-format stream-json` | ✅ | `-p` only. Input lines look like `{"type":"user","message":{"role":"user","content":"…"}}`. The process exits once stdin closes. |
 | `--output-format stream-json` | ✅ | `-p` only. Requires `--verbose`. |
@@ -372,6 +374,33 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
   session id>/scratchpad/…`) are all labelled `claude-desktop`, like the parent. So `entrypoint` can't tell
   automated runs from the user's own Sessions. The cwd can: they run in a temp folder. Many of them hold
   only the prompt (the run was stopped before a reply).
+
+## Rewind ⚠️
+
+Checked 2026-11-28 against 2.1.332: real data (read-only) and the binary. **The live probes were not run**:
+a persisted probe session (needed to resume one) was blocked by the permission check, and an isolated
+`CLAUDE_CONFIG_DIR` isn't logged in.
+
+- **How the TUI's rewinds look** ✅ (real data, 1,250 files): the new prompt's `parentUuid` points to the line
+  before the rewound prompt (often a `system` line such as `turn_duration`); the old branch stays in the
+  file. 18 such branch points. Every user line that isn't a tool result either follows the previous
+  main-chain line or is such a branch (none of the other kind), so "parent ≠ previous line" identifies a
+  branch. Tool results are excluded: parallel tool calls give siblings too.
+- **File checkpoints in `-p`** ✅ (binary + real data): file history is on by default in the TUI
+  (`fileCheckpointingEnabled`, `CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING`), but in SDK/`-p` mode only with
+  `CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING` set (what the Agent SDK sets for `enableFileCheckpointing`).
+  Real data: 1,189 of 1,190 desktop and 54 of 58 TUI Sessions have `file-history-snapshot` lines; **none of
+  the 5 `sdk-cli` (headless) ones do**. So code can't be restored for messages sent headless before ADR 0059.
+- **Checkpoint lines**: `{"type":"file-history-snapshot","messageId":"<prompt uuid>","snapshot":{"messageId",
+  "trackedFileBackups":{…},"timestamp"},"isSnapshotUpdate":false}`. Backups live under
+  `~/.claude/file-history/<session>/` (written by the CLI).
+- **Control requests** (binary, unprobed): `rewind_files` (`user_message_id`, `dry_run?` → `canRewind`,
+  `error?`, `filesChanged?`, `insertions?`, `deletions?`), `rewind_conversation` (`target_message_uuid`,
+  `last_seen_user_message_uuid?`, `allow_target_behind_compaction?`) and `fork_conversation`. The desktop app
+  likely uses these. Also a hidden `--resume-drops-turn`.
+- ❔ To probe: (1) `--resume <id> --resume-session-at <uuid>` with a prompt appends to the same file with
+  `parentUuid = <uuid>` and the model doesn't see the dropped turns; (2) `--rewind-files` with the env var
+  restores a file and exits 0; what it prints.
 
 ## Live sessions: `~/.claude/sessions/<pid>.json` ✅ (new)
 

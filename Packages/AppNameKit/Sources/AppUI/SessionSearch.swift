@@ -366,7 +366,7 @@ private struct SessionPreview: View {
                     if let transcript {
                         ForEach(transcript.rows.suffix(Self.rowLimit)) { row in
                             TranscriptRowView(row: row, content: transcript.content(for: row), expanded: false, openSteps: [],
-                                              toggle: {}, toggleStep: { _ in }, allowsFork: false)
+                                              toggle: {}, toggleStep: { _ in })
                         }
                     }
                 }

@@ -74,3 +74,72 @@ struct ActivityMonitorTests {
         #expect(!monitor.isWorking(id, now: Date().addingTimeInterval(ActivityMonitor.recentWrite + 1)))
     }
 }
+
+/// Action bars and pending rewinds (ADR 0059).
+@MainActor
+struct TranscriptTurnTests {
+    private func line(_ type: String, _ uuid: String, parent: String?, _ body: String) -> String {
+        let p = parent.map { "\"\($0)\"" } ?? "null"
+        let message = type == "user"
+            ? "{\"role\":\"user\",\"content\":\"\(body)\"}"
+            : "{\"id\":\"msg_\(uuid)\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"\(body)\"}]}"
+        return "{\"parentUuid\":\(p),\"isSidechain\":false,\"type\":\"\(type)\",\"uuid\":\"\(uuid)\",\"timestamp\":\"2026-11-28T09:00:00.000Z\",\"sessionId\":\"s\",\"message\":\(message)}\n"
+    }
+
+    private func model(_ lines: [String]) async throws -> (TranscriptModel, URL) {
+        let u = FileManager.default.temporaryDirectory.appending(path: "turns-\(UUID().uuidString).jsonl")
+        try lines.joined().write(to: u, atomically: true, encoding: .utf8)
+        let m = TranscriptModel(sessionID: SessionID("t"), fileURL: u)
+        await m.refresh()
+        return (m, u)
+    }
+
+    @Test func replyGroupsCopyAndAnchors() async throws {
+        let (m, _) = try await model([
+            line("user", "u1", parent: nil, "one"), line("assistant", "a1", parent: "u1", "ONE"),
+            line("assistant", "a1b", parent: "a1", "more"),
+            line("user", "u2", parent: "a1b", "two"), line("assistant", "a2", parent: "u2", "TWO"),
+        ])
+        // Rows: prompt, reply (one message.id each → two rows), prompt, reply.
+        #expect(m.rows.count == 5)
+        #expect(m.groupEnd(of: 0) == nil)
+        #expect(m.groupEnd(of: 1) == 2 && m.groupEnd(of: 2) == 2)
+        #expect(m.groupEnd(of: 4) == 4)
+        #expect(m.replyText(endingAt: 2) == "ONE\n\nmore")
+        // Forking or rewinding before the second prompt keeps up to the last line before it.
+        #expect(m.anchor(before: 3) == "a1b")
+        #expect(m.anchor(before: 0) == nil)
+        #expect(m.timestamp(of: m.rows[4]) != nil)
+    }
+
+    @Test func aPendingRewindHidesTheRestUntilTheBranchLands() async throws {
+        let (m, u) = try await model([
+            line("user", "u1", parent: nil, "one"), line("assistant", "a1", parent: "u1", "ONE"),
+            line("user", "u2", parent: "a1", "two"), line("assistant", "a2", parent: "u2", "TWO"),
+        ])
+        let range = m.rangeHidden(from: m.rows[2])
+        m.hide(range)
+        #expect(m.rows.count == 2)
+        // The CLI writes the new branch: the new prompt shows, the old rows stay hidden (now by the outline).
+        let h = try FileHandle(forWritingTo: u)
+        try h.seekToEnd()
+        try h.write(contentsOf: Data((line("user", "u3", parent: "a1", "three") + line("assistant", "a3", parent: "u3", "THREE")).utf8))
+        try h.close()
+        await m.refresh()
+        #expect(m.rows.count == 4)
+        #expect(m.promptText(of: m.rows[2]) == "three")
+        m.unhide()
+        #expect(m.rows.count == 4)
+    }
+
+    @Test func undoShowsTheConversationAgain() async throws {
+        let (m, _) = try await model([
+            line("user", "u1", parent: nil, "one"), line("assistant", "a1", parent: "u1", "ONE"),
+            line("user", "u2", parent: "a1", "two"),
+        ])
+        m.hide(m.rangeHidden(from: m.rows[2]))
+        #expect(m.rows.count == 2)
+        m.unhide()
+        #expect(m.rows.count == 3)
+    }
+}

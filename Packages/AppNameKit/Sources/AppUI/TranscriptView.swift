@@ -15,14 +15,17 @@ struct TranscriptView: View {
             let runtime = model.runtime(for: transcript.sessionID)
             // Reading `generation` and the tail here (not in updateNSView, which Observation doesn't track)
             // re-runs updateNSView whenever either changes.
-            TranscriptTable(transcript: transcript, generation: transcript.generation, tail: tail(runtime),
+            TranscriptTable(transcript: transcript, generation: transcript.generation, editingHeight: transcript.editingHeightChanged,
+                            tail: tail(runtime),
                             runtime: runtime, theme: .default, reduceMotion: model.motion.reduceMotion,
                             insets: insets, onOpenChange: { model.showChanges(focus: $0) },
-                            onForkFrom: { model.forkSession(transcript.sessionID, at: $0) },
+                            intents: intents(transcript),
                             onSendPrompt: { model.composerPrefill = $0 }) { offset in
                 model.markSeen(transcript.sessionID, upTo: offset)
             }
             .onChange(of: transcript.generation) { runtime?.reconcile(with: transcript.rows) }
+            .onChange(of: transcript.editText) { transcript.editingHeightChanged += 1 }
+            .modifier(RewindConfirmation())
             .overlay {
                 // A fork that hasn't started yet (ADR 0039): its history arrives with the first prompt.
                 if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, let fork = model.pendingFork(transcript.sessionID) {
@@ -45,6 +48,15 @@ struct TranscriptView: View {
 }
 
 extension TranscriptView {
+    func intents(_ t: TranscriptModel) -> TranscriptIntents {
+        let id = t.sessionID
+        return TranscriptIntents(
+            fork: { at, draft in model.forkSession(id, at: at, draft: draft) },
+            rewind: { row in model.requestRewind(id, before: row) },
+            sendEdit: { row, text in Task { await model.edit(id, prompt: row, text: text) } },
+            canRewind: model.canRewind(id))
+    }
+
     func tail(_ runtime: SessionRuntime?) -> [TailRow] {
         guard let runtime else { return [] }
         var rows: [TailRow] = []
@@ -58,14 +70,16 @@ extension TranscriptView {
 struct TranscriptTable: NSViewRepresentable {
     let transcript: TranscriptModel
     let generation: Int
+    /// Re-measures the prompt being edited when its text wraps differently.
+    let editingHeight: Int
     let tail: [TailRow]
     let runtime: SessionRuntime?
     let theme: Theme
     let reduceMotion: Bool
     let insets: FloatingInsets
     let onOpenChange: (String) -> Void
-    /// "Fork from Here" on a reply: the uuid of the reply's last line.
-    let onForkFrom: (String) -> Void
+    /// What the action bars do (ADR 0059).
+    let intents: TranscriptIntents
     /// A visual's `sendPrompt()` (ADR 0053).
     let onSendPrompt: (String) -> Void
     /// Called when the end of the transcript is visible in the key window.
@@ -100,7 +114,7 @@ struct TranscriptTable: NSViewRepresentable {
         context.coordinator.table = table
         context.coordinator.onSeenEnd = onSeenEnd
         context.coordinator.onOpenChange = onOpenChange
-        context.coordinator.onForkFrom = onForkFrom
+        context.coordinator.intents = intents
         context.coordinator.onSendPrompt = onSendPrompt
         context.coordinator.reload(scrollToEnd: true)
         scroll.contentView.postsBoundsChangedNotifications = true
@@ -127,7 +141,13 @@ struct TranscriptTable: NSViewRepresentable {
         c.reduceMotion = reduceMotion
         c.onSeenEnd = onSeenEnd
         c.runtime = runtime
-        if c.generation != generation {
+        let rewindChanged = c.intents.canRewind != intents.canRewind
+        c.intents = intents
+        if c.editingHeight != editingHeight {
+            c.editingHeight = editingHeight
+            c.remeasureEditing()
+        }
+        if c.generation != generation || rewindChanged {
             c.tail = tail
             c.reload(scrollToEnd: c.isAtEnd)
         } else if c.tail != tail {
@@ -144,7 +164,8 @@ struct TranscriptTable: NSViewRepresentable {
         var reduceMotion = false
         var insets = FloatingInsets()
         var onOpenChange: (String) -> Void = { _ in }
-        var onForkFrom: (String) -> Void = { _ in }
+        var intents = TranscriptIntents()
+        var editingHeight = 0
         var onSendPrompt: (String) -> Void = { _ in }
         var tail: [TailRow] = []
         weak var runtime: SessionRuntime?
@@ -158,7 +179,7 @@ struct TranscriptTable: NSViewRepresentable {
         init(transcript: TranscriptModel) { self.transcript = transcript }
 
         private func key(_ r: TranscriptRow) -> String {
-            "\(r.id)|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())"
+            "\(r.id)|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())|\(transcript.editing == r.id)"
         }
 
         private func rowView(_ r: TranscriptRow) -> some View {
@@ -167,15 +188,67 @@ struct TranscriptTable: NSViewRepresentable {
                               toggle: { [weak self] in self?.toggle(r) { $0.toggle(r) } },
                               toggleStep: { [weak self] i in self?.toggle(r) { $0.toggleStep(r, i) } },
                               openChange: { [weak self] path in self?.onOpenChange(path) },
-                              forkFromHere: { [weak self] in
-                                  guard let self, let uuid = self.transcript.lastUUID(of: r) else { return }
-                                  self.onForkFrom(uuid)
-                              },
+                              actions: actions(for: r),
+                              editing: transcript.editing == r.id ? Binding(get: { [transcript] in transcript.editText },
+                                                                            set: { [transcript] in transcript.editText = $0 }) : nil,
+                              hover: transcript.hover,
                               visualHeight: transcript.visualHeights[r.id],
                               onVisualHeight: { [weak self] h in self?.visualHeightChanged(r, h) },
                               sendPrompt: { [weak self] text in self?.onSendPrompt(text) })
                 .readableColumn(theme)
                 .id(r.id)
+        }
+
+        /// The action bar for a row (ADR 0059): prompts get theirs; every row of a reply group reports hover,
+        /// and the group's last row shows the bar.
+        private func actions(for r: TranscriptRow) -> RowActions? {
+            guard let index = transcript.rows.firstIndex(of: r) else { return nil }
+            let t = transcript
+            if case .prompt = r {
+                let text = { t.promptText(of: r) ?? "" }
+                let canRewind = intents.canRewind && index > 0
+                return RowActions(
+                    kind: .prompt, timestamp: t.timestamp(of: r),
+                    copy: { Self.copy(text()) },
+                    fork: { [intents] in intents.fork(t.anchor(before: index), text()) },
+                    rewind: canRewind ? { [intents] in intents.rewind(r) } : nil,
+                    edit: canRewind ? { [weak self] in
+                        t.editText = text()
+                        self?.toggle(r) { $0.editing = r.id }
+                    } : nil,
+                    cancelEdit: { [weak self] in self?.toggle(r) { $0.editing = nil } },
+                    sendEdit: { [weak self, intents] in
+                        let edited = t.editText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !edited.isEmpty else { return }
+                        self?.toggle(r) { $0.editing = nil }
+                        intents.sendEdit(r, edited)
+                    })
+            }
+            guard let end = transcript.groupEnd(of: index) else { return nil }
+            let last = transcript.rows[end]
+            return RowActions(
+                kind: .reply(group: last.id, showsBar: end == index),
+                timestamp: end == index ? t.timestamp(of: r) : nil,
+                copy: { Self.copy(t.replyText(endingAt: end)) },
+                fork: { [intents] in
+                    guard let uuid = t.lastUUID(of: last) else { return }
+                    intents.fork(uuid, nil)
+                })
+        }
+
+        private static func copy(_ text: String) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
+
+        /// The edited prompt's text wrapped onto more or fewer lines: fix its height without animation.
+        func remeasureEditing() {
+            guard let table, let id = transcript.editing, let index = transcript.rows.firstIndex(where: { $0.id == id }) else { return }
+            heights.removeValue(forKey: key(transcript.rows[index]))
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0
+                table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
+            }
         }
 
         /// Height of the row's SwiftUI view at the column width (wrapping included).
@@ -354,6 +427,19 @@ struct TranscriptTable: NSViewRepresentable {
     }
 }
 
+/// What the transcript's action bars ask the app to do (ADR 0059).
+struct TranscriptIntents {
+    /// A fork keeping the conversation up to a line (nil: none of it, a new Session in the same folder), with
+    /// an optional draft for the composer.
+    var fork: (_ at: String?, _ draft: String?) -> Void = { _, _ in }
+    /// Rewind to before a prompt (asks first).
+    var rewind: (TranscriptRow) -> Void = { _ in }
+    /// Send an edited prompt: rewind to before it, then send the new text.
+    var sendEdit: (TranscriptRow, String) -> Void = { _, _ in }
+    /// Rewind and Edit need the Session idle and headless.
+    var canRewind = false
+}
+
 /// A reusable table cell hosting one SwiftUI row view.
 final class HostingCell: NSTableCellView {
     private let host = NSHostingView(rootView: AnyView(EmptyView()))
@@ -377,3 +463,43 @@ final class HostingCell: NSTableCellView {
     func set<V: View>(_ view: V) { host.rootView = AnyView(view) }
 }
 
+
+/// Asks before a rewind (ADR 0059), and while one waits for its prompt, says so at the end of the transcript
+/// with Undo.
+struct RewindConfirmation: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.floatingInsets) private var insets
+
+    func body(content: Content) -> some View {
+        @Bindable var model = model
+        content
+            .confirmationDialog("Rewind to before this message?", isPresented: Binding(
+                get: { model.rewindRequest != nil }, set: { if !$0 { model.rewindRequest = nil } }),
+                titleVisibility: .visible, presenting: model.rewindRequest) { r in
+                if r.canRestoreCode {
+                    Button("Rewind Conversation and Code") { Task { await model.confirmRewind(r, restoreCode: true) } }
+                }
+                Button("Rewind Conversation") { Task { await model.confirmRewind(r, restoreCode: false) } }
+                Button("Cancel", role: .cancel) {}
+            } message: { r in
+                Text(r.canRestoreCode
+                     ? "The conversation after it is set aside and the message goes back into the text box. “Code” also undoes the file changes Claude made since."
+                     : "The conversation after it is set aside and the message goes back into the text box. Files stay as they are: this Session saved no checkpoint for that message.")
+            }
+            .overlay(alignment: .bottom) {
+                if let id = model.selectedSessionID, model.pendingRewinds[id] != nil {
+                    HStack(spacing: 10) {
+                        Label("Rewound. Your next message continues from here.", systemImage: "arrow.counterclockwise")
+                            .font(.callout).foregroundStyle(.secondary)
+                        Button("Undo") { model.undoRewind(id) }
+                            .buttonStyle(.plain).font(.callout.weight(.medium)).foregroundStyle(Color.accentColor)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(.bottom, insets.bottom + 10)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAction(named: "Undo rewind") { model.undoRewind(id) }
+                }
+            }
+    }
+}

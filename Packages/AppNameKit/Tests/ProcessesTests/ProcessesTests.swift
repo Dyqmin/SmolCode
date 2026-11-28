@@ -24,6 +24,12 @@ import Testing
     #expect(env == ["PATH": "/bin", "CLAUDE_CONFIG_DIR": "/tmp/c", AppIdentity.sessionMarkerEnvironmentKey: "abc"])
 }
 
+@Test func addedEnvironmentSurvivesScrubbing() {
+    let env = SpawnEnvironment.child(of: ["CLAUDE_CODE_X": "1", "PATH": "/bin"], session: SessionID("abc"),
+                                     added: ["CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING": "1"])
+    #expect(env == ["PATH": "/bin", "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING": "1", AppIdentity.sessionMarkerEnvironmentKey: "abc"])
+}
+
 @Test func procArgs2Parsing() throws {
     var buffer: [UInt8] = []
     withUnsafeBytes(of: Int32(2).littleEndian) { buffer += $0 }

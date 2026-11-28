@@ -20,6 +20,8 @@ public protocol SessionRunner: AnyObject {
     func start(_ launch: SessionLaunch, cwd: URL) async throws  // .new(id) → --session-id, .resume(id) → --resume,
                                                   // .fork(id, from:, at:) → --resume <from> --fork-session --session-id <id>
                                                   //   [--resume-session-at <uuid>] (ADR 0039)
+                                                  // .rewind(id, at:) → --resume <id> --resume-session-at <uuid>
+                                                  //   (Rewind and Edit, `-p` only, ADR 0059)
     func send(_ prompt: String) async throws
     func interrupt() async throws                 // stop the current turn (headless: control message; terminal: SIGINT)
     func shutdown() async                         // stop the whole process group, release the Session lock
@@ -280,3 +282,15 @@ article says `claude -p` still draws from subscription limits; the evidence is i
   context menu re-freezes.
 - ⌘J jumps to the next Session that needs you. The Dock badge counts Sessions that need you, and a
   notification is posted only for "needs you" (not when you're already looking at that Session).
+
+## Rewind and file checkpoints (ADR 0059)
+
+- Headless spawns add `CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1` (`HeadlessCommand.environment`), through
+  `SpawnRequest.addedEnvironment`, which is applied after the `CLAUDE_CODE_*` scrub. Without it `-p` saves no
+  file checkpoints (cli-facts, "Rewind").
+- "Rewind Conversation and Code" first runs `FileRewind`: a one-off `claude -p --resume <id> --rewind-files
+  <prompt uuid>` with stdin `/dev/null`, spawned through the supervisor (Marker, Ledger), 30 s timeout. Success
+  is exit 0; otherwise the CLI's `Error: …` line is shown.
+- A pending rewind stops the Session's idle process; the next prompt starts `.rewind`. Until a prompt is sent
+  the Runner keeps `.rewind` as its `nextLaunch`; after that, `.resume`.
+

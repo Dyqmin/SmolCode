@@ -47,6 +47,16 @@ final class TranscriptModel {
     var toggledSteps: [ByteOffset: Set<Int>] = [:]
     /// Heights HTML visuals reported, by row id (ADR 0053). Not observed: the table re-measures the row.
     @ObservationIgnored var visualHeights: [ByteOffset: CGFloat] = [:]
+    /// A rewind waiting for its prompt (ADR 0059): rows whose first line lies in this byte range are hidden. Lines
+    /// the CLI appends later (the new branch) show.
+    private(set) var hiddenRange: Range<ByteOffset>?
+    /// The prompt being edited in place, and its text.
+    var editing: ByteOffset?
+    var editText = ""
+    /// Bumped when the edited text changes, so the table re-measures that row.
+    var editingHeightChanged = 0
+    /// Reply groups (the rows between two prompts) whose rows the pointer is over: drives the action bar.
+    @ObservationIgnored let hover = HoverState()
 
     @ObservationIgnored private var builder = TranscriptOutlineBuilder()
     @ObservationIgnored private var cache: [ByteOffset: RowContent] = [:]
@@ -135,14 +145,112 @@ final class TranscriptModel {
             if case .toolRun(_, true) = row { expanded.insert(row.id) }
         }
         builder = extended
-        if rows != extended.rows {
+        publish()
+    }
+
+    /// The builder's rows minus a pending rewind's hidden range.
+    private func publish() {
+        var visible = builder.rows
+        if let hidden = hiddenRange {
+            visible.removeAll { hidden.contains($0.firstOffset) }
+            // The CLI branched (the new prompt landed): its own outline hides the old rows from now on.
+            if !builder.rows.contains(where: { hidden.contains($0.firstOffset) }) { hiddenRange = nil }
+        }
+        if rows != visible {
             // The last row may have grown (more lines of one message, a tool result): drop its cached content.
             // Only when something changed: evicting on a no-op refresh left the table measuring that row with
             // the estimate while its cell still showed the old content (clipped).
             if let last = rows.last { evict(last.id) }
-            rows = extended.rows
+            rows = visible
             generation += 1
         }
+    }
+
+    /// The range a rewind before `row` hides: the row and everything after it read so far.
+    func rangeHidden(from row: TranscriptRow) -> Range<ByteOffset> {
+        row.firstOffset..<max(builder.readOffset, row.firstOffset + 1)
+    }
+
+    /// Hides the rows starting in `range` (a pending rewind).
+    func hide(_ range: Range<ByteOffset>) {
+        hiddenRange = range
+        publish()
+    }
+
+    /// Shows the hidden rows again (the rewind was undone).
+    func unhide() {
+        hiddenRange = nil
+        publish()
+    }
+
+    // MARK: Turns and their actions (ADR 0059)
+
+    /// Whether a row starts a new turn: a prompt, or a compaction (its own boundary).
+    private static func isBoundary(_ r: TranscriptRow) -> Bool {
+        switch r {
+        case .prompt, .compaction, .compactSummary: true
+        default: false
+        }
+    }
+
+    @ObservationIgnored private var groupsGeneration = -1
+    @ObservationIgnored private var groupEnds: [Int] = []
+
+    /// The index of the last row of the reply group `index` is in (nil for prompts and compactions).
+    func groupEnd(of index: Int) -> Int? {
+        if groupsGeneration != generation {
+            groupsGeneration = generation
+            groupEnds = Array(repeating: -1, count: rows.count)
+            var end = -1
+            for i in rows.indices.reversed() {
+                if Self.isBoundary(rows[i]) { end = -1; continue }
+                if end < 0 { end = i }
+                groupEnds[i] = end
+            }
+        }
+        guard groupEnds.indices.contains(index), groupEnds[index] >= 0 else { return nil }
+        return groupEnds[index]
+    }
+
+    /// The first row of the reply group ending at `end`.
+    func groupStart(of end: Int) -> Int {
+        var i = end
+        while i > 0, !Self.isBoundary(rows[i - 1]) { i -= 1 }
+        return i
+    }
+
+    /// The text of a reply group's prose, as written (Markdown), for Copy.
+    func replyText(endingAt end: Int) -> String {
+        let reader = TranscriptFileReader(fileURL: fileURL)
+        var parts: [String] = []
+        for r in rows[groupStart(of: end)...end] {
+            guard case .assistantMessage(_, let offsets) = r else { continue }
+            for o in offsets {
+                guard case .assistant(_, let blocks)? = try? reader.entry(at: o) else { continue }
+                for case .text(let t) in blocks { parts.append(t) }
+            }
+        }
+        return parts.joined(separator: "\n\n")
+    }
+
+    @ObservationIgnored private var timestamps: [ByteOffset: Date] = [:]
+
+    /// When a row's last line was written (the action bar's "8 hours ago").
+    func timestamp(of row: TranscriptRow) -> Date? {
+        if let t = timestamps[row.id] { return t }
+        guard let last = row.offsets.max(), let t = (try? TranscriptFileReader(fileURL: fileURL).entry(at: last))??.metadata?.timestamp
+        else { return nil }
+        timestamps[row.id] = t
+        return t
+    }
+
+    /// The uuid of the line a fork or rewind before row `index` keeps last: the previous row's last line.
+    func anchor(before index: Int) -> String? {
+        index > 0 ? lastUUID(of: rows[index - 1]) : nil
+    }
+
+    func promptText(of row: TranscriptRow) -> String? {
+        if case .prompt(let text, _) = content(for: row) { text } else { nil }
     }
 
     func setShowUnsupported(_ on: Bool) async {
@@ -197,11 +305,10 @@ final class TranscriptModel {
 
     // MARK: Decoding
 
-    /// The uuid of a reply's last line: where "Fork from Here" cuts (`--resume-session-at`).
+    /// The uuid of a row's last line: where "Fork from Here" cuts (`--resume-session-at`).
     func lastUUID(of row: TranscriptRow) -> String? {
-        guard case .assistantMessage(_, let offsets) = row, let last = offsets.last,
-              case .assistant(let m, _)? = try? TranscriptFileReader(fileURL: fileURL).entry(at: last) else { return nil }
-        return m.uuid
+        guard let last = row.offsets.max() else { return nil }
+        return (try? TranscriptFileReader(fileURL: fileURL).entry(at: last))??.metadata?.uuid
     }
 
     nonisolated static func decode(_ row: TranscriptRow, reader: TranscriptFileReader) -> RowContent {
@@ -293,3 +400,17 @@ final class TranscriptModel {
     }
 }
 
+
+/// Which reply groups the pointer is over. A count per group, so moving between two rows of one group never
+/// flickers whichever of exit and enter comes first.
+@MainActor @Observable
+final class HoverState {
+    private var counts: [ByteOffset: Int] = [:]
+
+    func set(_ group: ByteOffset, _ inside: Bool) {
+        counts[group, default: 0] += inside ? 1 : -1
+        if counts[group]! <= 0 { counts[group] = nil }
+    }
+
+    func contains(_ group: ByteOffset) -> Bool { counts[group] != nil }
+}

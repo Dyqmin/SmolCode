@@ -78,7 +78,11 @@ struct ComposerView: View {
                 text = new
                 model.composerPrefill = nil
             }
-            .onAppear { makePicker() }
+            .onAppear {
+                makePicker()
+                // A prefill set while switching Sessions (a fork from your message) arrives before this view.
+                if let prefill = model.composerPrefill { text = prefill; model.composerPrefill = nil }
+            }
         }
     }
 

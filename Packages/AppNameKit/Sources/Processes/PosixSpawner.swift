@@ -53,7 +53,7 @@ public struct PosixSpawner: ProcessSpawning {
 
         let path = strdup(request.executable.path)
         let cArgv = ([request.executable.path] + request.arguments).map { strdup($0) } + [nil]
-        let cEnv = SpawnEnvironment.child(of: request.environment, session: request.session)
+        let cEnv = SpawnEnvironment.child(of: request.environment, session: request.session, added: request.addedEnvironment)
             .map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer { free(path); (cArgv + cEnv).forEach { free($0) } }
 
@@ -136,7 +136,7 @@ public struct PosixSpawner: ProcessSpawning {
         posix_spawnattr_setsigmask(&attr, &mask)
 
         let argv = [request.executable.path] + request.arguments
-        let env = SpawnEnvironment.child(of: request.environment, session: request.session)
+        let env = SpawnEnvironment.child(of: request.environment, session: request.session, added: request.addedEnvironment)
             .map { "\($0.key)=\($0.value)" }
         let cArgv = argv.map { strdup($0) } + [nil]
         let cEnv = env.map { strdup($0) } + [nil]

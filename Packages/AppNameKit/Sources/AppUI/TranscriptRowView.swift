@@ -14,10 +14,11 @@ struct TranscriptRowView: View {
     let toggleStep: (Int) -> Void
     /// Opens a changed file in the Changes view.
     var openChange: (String) -> Void = { _ in }
-    /// Starts a fork that keeps the conversation up to this reply (ADR 0039).
-    var forkFromHere: () -> Void = {}
-    /// Off in previews (Session search): no hover button, no "Fork from here" action.
-    var allowsFork = true
+    /// The hover action bar under replies and prompts (ADR 0059). Nil in previews (Session search) and tail rows.
+    var actions: RowActions? = nil
+    /// The prompt is being edited in place.
+    var editing: Binding<String>? = nil
+    var hover: HoverState? = nil
     /// A visual's reported height, and where it reports it (ADR 0053).
     var visualHeight: CGFloat? = nil
     var onVisualHeight: (CGFloat) -> Void = { _ in }
@@ -27,10 +28,20 @@ struct TranscriptRowView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 6) {
             switch content {
             case .prompt(let text, _):
-                PromptBubble(text: text)
+                VStack(alignment: .trailing, spacing: 4) {
+                    if let editing, let actions {
+                        PromptEditor(text: editing, cancel: actions.cancelEdit, send: actions.sendEdit)
+                    } else {
+                        PromptBubble(text: text)
+                        if let actions { PromptActionBar(actions: actions, visible: hovering) }
+                    }
+                }
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+                .modifier(PromptAccessibilityActions(actions: actions))
 
             case .assistant(let blocks, let thinking, let unsupported):
                 VStack(alignment: .leading, spacing: theme.type.blockSpacing) {
@@ -46,24 +57,6 @@ struct TranscriptRowView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .accessibilityAction(named: "Fork from here") { if allowsFork { forkFromHere() } }
-                .overlay(alignment: .topTrailing) {
-                    // Floating over the row's trailing edge on hover, so it never changes the row's height
-                    // (right-click belongs to the selectable text).
-                    // Always in the hierarchy, faded in on hover: removing it would drop a click whose
-                    // mouse-down briefly ends the hover.
-                    Button(action: forkFromHere) { Image(systemName: "arrow.triangle.branch") }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .controlSize(.small)
-                        .help("Fork from here: a new Session that keeps the conversation up to this reply")
-                        .accessibilityHidden(true)  // VoiceOver uses the row's "Fork from here" action
-                        .opacity(hovering && allowsFork ? 1 : 0)
-                        .allowsHitTesting(allowsFork)
-                }
-                // After the overlay, so moving onto the button still counts as hovering the reply.
-                .onHover { hovering = $0 }
 
             case .toolRun(let summary, let steps, let hasError):
                 let onlyThinking = steps.allSatisfy { !$0.isToolCall && $0.name == "Thinking" }
@@ -105,7 +98,11 @@ struct TranscriptRowView: View {
             case .missing:
                 Text("This line couldn't be read.").font(.caption).foregroundStyle(.secondary)
             }
+            if let actions, case .reply(_, true) = actions.kind {
+                ReplyActionBar(actions: actions, visible: replyHovered)
+            }
         }
+        .modifier(ReplyHover(actions: actions, hover: hover))
         // Desktop-like rhythm: replies and step groups 8 pt apart each side, a new prompt 28 pt below the turn.
         .padding(.top, isPrompt ? 28 : 8)
         .padding(.bottom, 8)
@@ -113,6 +110,11 @@ struct TranscriptRowView: View {
     }
 
     private var isPrompt: Bool { if case .prompt = content { true } else { false } }
+
+    private var replyHovered: Bool {
+        guard let hover, let actions, case .reply(let group, _) = actions.kind else { return false }
+        return hover.contains(group)
+    }
 
     private func compactionLabel(_ trigger: String?, _ preTokens: Int?) -> String {
         var parts = ["Conversation compacted"]
@@ -218,5 +220,179 @@ struct PromptBubble: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("You: \(text)")
+    }
+}
+
+// MARK: - Action bars (ADR 0059)
+
+/// What the hover bar under a reply or a prompt can do. Built by the transcript table per row.
+struct RowActions {
+    enum Kind {
+        /// A row of the reply group ending at `group`'s last row; `showsBar` on that last row only.
+        case reply(group: ByteOffset, showsBar: Bool)
+        case prompt
+    }
+    var kind: Kind
+    var timestamp: Date?
+    var copy: () -> Void
+    var fork: () -> Void
+    /// Nil when the prompt can't be rewound (the first one: nothing to continue from).
+    var rewind: (() -> Void)? = nil
+    var edit: (() -> Void)? = nil
+    var cancelEdit: () -> Void = {}
+    var sendEdit: () -> Void = {}
+}
+
+/// Every row of a reply group reports hover for the group, so the bar under its last row shows wherever the
+/// pointer is in the reply.
+private struct ReplyHover: ViewModifier {
+    let actions: RowActions?
+    let hover: HoverState?
+
+    func body(content: Content) -> some View {
+        if let hover, let actions, case .reply(let group, _) = actions.kind {
+            content
+                .contentShape(Rectangle())
+                .onHover { hover.set(group, $0) }
+                .modifier(ReplyAccessibilityActions(actions: actions))
+        } else {
+            content
+        }
+    }
+}
+
+private struct ReplyAccessibilityActions: ViewModifier {
+    let actions: RowActions
+    func body(content: Content) -> some View {
+        content
+            .accessibilityAction(named: "Copy reply") { actions.copy() }
+            .accessibilityAction(named: "Fork from here") { actions.fork() }
+    }
+}
+
+private struct PromptAccessibilityActions: ViewModifier {
+    let actions: RowActions?
+    func body(content: Content) -> some View {
+        if let actions {
+            content
+                .accessibilityAction(named: "Copy message") { actions.copy() }
+                .accessibilityAction(named: "Fork from before this message") { actions.fork() }
+                .accessibilityAction(named: "Rewind to before this message") { actions.rewind?() }
+                .accessibilityAction(named: "Edit message") { actions.edit?() }
+        } else {
+            content
+        }
+    }
+}
+
+/// One quiet icon button of an action bar.
+private struct ActionIcon: View {
+    let systemImage: String
+    let help: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12))
+                .foregroundStyle(hovering ? .primary : .secondary)
+                .frame(width: 22, height: 22)
+                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.primary.opacity(hovering ? 0.07 : 0)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .onHover { hovering = $0 }
+        .accessibilityHidden(true)  // VoiceOver uses the row's named actions
+    }
+}
+
+private struct BarTime: View {
+    let date: Date?
+    var body: some View {
+        if let date {
+            Text(date, format: .relative(presentation: .named))
+                .font(.caption).foregroundStyle(.tertiary)
+                .help(date.formatted(date: .abbreviated, time: .shortened))
+        }
+    }
+}
+
+/// Under a reply: Copy, Fork from here, and when it was written. It takes its space whether shown or not, so
+/// hovering never moves the transcript; it fades in (no motion) and stays in the hierarchy, so a click whose
+/// mouse-down briefly ends the hover isn't lost.
+private struct ReplyActionBar: View {
+    let actions: RowActions
+    let visible: Bool
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ActionIcon(systemImage: "doc.on.doc", help: "Copy reply", action: actions.copy)
+            ActionIcon(systemImage: "arrow.triangle.branch", help: "Fork from here: a new Session that keeps the conversation up to this reply", action: actions.fork)
+            BarTime(date: actions.timestamp).padding(.leading, 6)
+        }
+        .padding(.leading, -4)
+        .opacity(visible ? 1 : 0)
+        .allowsHitTesting(visible)
+    }
+}
+
+/// Under your message, trailing: when you sent it, Fork, Rewind, Edit, Copy (the desktop app's order).
+private struct PromptActionBar: View {
+    let actions: RowActions
+    let visible: Bool
+
+    var body: some View {
+        HStack(spacing: 2) {
+            BarTime(date: actions.timestamp).padding(.trailing, 6)
+            ActionIcon(systemImage: "arrow.triangle.branch", help: "Fork: a new Session with the conversation before this message", action: actions.fork)
+            if let rewind = actions.rewind {
+                ActionIcon(systemImage: "arrow.counterclockwise", help: "Rewind to before this message", action: rewind)
+            }
+            if let edit = actions.edit {
+                ActionIcon(systemImage: "pencil", help: "Edit this message and send it again", action: edit)
+            }
+            ActionIcon(systemImage: "doc.on.doc", help: "Copy message", action: actions.copy)
+        }
+        .padding(.trailing, -4)
+        .opacity(visible ? 1 : 0)
+        .allowsHitTesting(visible)
+    }
+}
+
+/// Editing a sent message in place: the bubble becomes a text field. Send rewinds the conversation to before
+/// the message and sends the new text (ADR 0059). Esc cancels.
+private struct PromptEditor: View {
+    @Binding var text: String
+    let cancel: () -> Void
+    let send: () -> Void
+    @FocusState private var focused: Bool
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            TextField("Message", text: $text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: theme.type.prose))
+                .lineLimit(1...14)
+                .focused($focused)
+                .onSubmit(send)
+                .onExitCommand(perform: cancel)
+            HStack(spacing: 8) {
+                Text("The conversation after this message is set aside.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Button("Cancel", action: cancel).controlSize(.small)
+                Button("Send", action: send)
+                    .controlSize(.small)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 11)
+        .wash(radius: 16, opacity: 0.08)
+        .padding(.leading, 72)
+        .onAppear { focused = true }
     }
 }

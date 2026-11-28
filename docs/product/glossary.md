@@ -47,7 +47,14 @@ meter, diff view, …) that a Layout can place. Code: `ComponentRegistry`, `Comp
 A Session that started as a copy of another Session's conversation (all of it, or up to one reply) and then
 went its own way. In the sidebar it's listed under the original. Made by the desktop app, `claude --resume
 <id> --fork-session`, or the app's "Fork Session" and "Fork from Here". Code: `SessionLaunch.fork`,
-`ForkFamilies`, `rootUuid`. ADR 0039.
+`ForkFamilies`, `rootUuid`. ADR 0039. Forks start from a reply or from your message (the hover bars, ADR 0059).
+
+## Rewind
+
+Continuing a Session from before one of your messages: the conversation after it is set aside (it stays in the
+file as an old branch and isn't shown), and optionally the files Claude changed since are restored. **Edit**
+is a Rewind (conversation only) that sends the changed message at once. The same Session continues; a Fork
+makes a new one. Code: `SessionLaunch.rewind`, `FileRewind`, `PendingRewind`. ADR 0059.
 
 ## Layout
 

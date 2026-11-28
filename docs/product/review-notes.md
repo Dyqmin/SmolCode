@@ -308,3 +308,22 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    the test's own fixture (a 5 MB file built as one string). The fixture is now streamed (+16 MB). The
    change set is also decoded in one sequential pass now (`forEachEntry(at:)`) instead of 2,000
    `entry(at:)` calls, each allocating a 64 KB chunk.
+
+## Message actions, Rewind and Edit (ADR 0059, 2026-11-28)
+
+1. **Not probed (`claude -p` report).** Rewind and Edit rely on `--resume-session-at` *without*
+   `--fork-session` continuing the same Session, and code restore on `--rewind-files`. Both are hidden and
+   unprobed: the persisted probe was blocked by the permission check. Until probed, treat Rewind and Edit as
+   untested end to end.
+2. **`claude -p` report: no file checkpoints headless.** `-p` saves none unless
+   `CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING` is set (now set by the app). Messages sent headless before this
+   change can only rewind the conversation; the dialog says so.
+3. Reply groups break only at your prompts and compactions. The desktop app also breaks them at messages
+   from other Sessions ("Received message from …"); here those sit inside the group.
+4. Pin and Read aloud from the desktop bar aren't ported.
+5. The index, prompt search (Ctrl+R) and the Catch-up card still include prompts from rewound branches.
+6. The first message can't be rewound or edited; its Fork starts a new Session in the same folder with the
+   message as a draft.
+7. Hover was checked in an offscreen render (reply bar), not in the running app (that would have meant moving
+   the pointer).
+

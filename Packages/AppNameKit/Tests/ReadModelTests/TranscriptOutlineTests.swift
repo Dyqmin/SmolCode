@@ -224,3 +224,63 @@ struct TranscriptOutlineTests {
         #expect(ToolRunSummary.text(for: steps) == "Ran a command")
     }
 }
+
+/// Rewinds and edits (ADR 0059): the CLI appends the new branch and leaves the old one in the file.
+struct BranchOutlineTests {
+    private func line(_ type: String, _ uuid: String, parent: String?, _ body: String) -> String {
+        let p = parent.map { "\"\($0)\"" } ?? "null"
+        let message = type == "user"
+            ? "{\"role\":\"user\",\"content\":\"\(body)\"}"
+            : "{\"id\":\"msg_\(uuid)\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"\(body)\"}]}"
+        return "{\"parentUuid\":\(p),\"isSidechain\":false,\"type\":\"\(type)\",\"uuid\":\"\(uuid)\",\"timestamp\":\"2026-11-28T09:00:00.000Z\",\"sessionId\":\"s\",\"message\":\(message)}"
+    }
+
+    private func write(_ lines: [String]) throws -> URL {
+        let u = FileManager.default.temporaryDirectory.appending(path: "branch-\(UUID().uuidString).jsonl")
+        try (lines.joined(separator: "\n") + "\n").write(to: u, atomically: true, encoding: .utf8)
+        return u
+    }
+
+    private func texts(_ rows: [TranscriptRow], _ u: URL) -> [String] {
+        let reader = TranscriptFileReader(fileURL: u)
+        return rows.compactMap { r in
+            guard let o = r.offsets.last, let e = try? reader.entry(at: o) else { return nil }
+            switch e {
+            case .userPrompt(_, let t): return t
+            case .assistant(_, let blocks): return blocks.compactMap { if case .text(let t) = $0 { t } else { nil } }.joined()
+            default: return nil
+            }
+        }
+    }
+
+    @Test func aPromptThatBranchesHidesTheOldBranch() throws {
+        let u = try write([
+            line("user", "u1", parent: nil, "one"), line("assistant", "a1", parent: "u1", "ONE"),
+            line("user", "u2", parent: "a1", "two"), line("assistant", "a2", parent: "u2", "TWO"),
+            line("user", "u3", parent: "a1", "three"), line("assistant", "a3", parent: "u3", "THREE"),
+        ])
+        #expect(texts(try outline(u), u) == ["one", "ONE", "three", "THREE"])
+    }
+
+    @Test func theBranchIsFoundWhenTheFileGrowsIncrementally() throws {
+        let first = [line("user", "u1", parent: nil, "one"), line("assistant", "a1", parent: "u1", "ONE"),
+                     line("user", "u2", parent: "a1", "two"), line("assistant", "a2", parent: "u2", "TWO")]
+        let u = try write(first)
+        var b = TranscriptOutlineBuilder()
+        try TranscriptFileReader(fileURL: u).extendOutline(&b)
+        #expect(b.rows.count == 4)
+        let handle = try FileHandle(forWritingTo: u)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data((line("user", "u3", parent: "u1", "edited") + "\n").utf8))
+        try handle.close()
+        try TranscriptFileReader(fileURL: u).extendOutline(&b)
+        // Branching off the first prompt keeps only that prompt (an edit of the second prompt's reply's parent).
+        #expect(texts(b.rows, u) == ["one", "edited"])
+    }
+
+    @Test func aLinearTranscriptIsUnchanged() throws {
+        let u = try write([line("user", "u1", parent: nil, "one"), line("assistant", "a1", parent: "u1", "ONE"),
+                           line("user", "u2", parent: "a1", "two")])
+        #expect(texts(try outline(u), u) == ["one", "ONE", "two"])
+    }
+}

@@ -284,6 +284,7 @@ public final class AppModel {
         let url = URL(fileURLWithPath: record.path)
         let t = TranscriptModel(sessionID: id, fileURL: url)
         transcript = t
+        if let rewind = pendingRewinds[id] { t.hide(rewind.hidden) }
         Task { await t.refresh() }
         t.startWatching()
         // The card covers [lastSeenOffset, end) as of opening, and stays put while the Session is open.
@@ -437,15 +438,116 @@ public final class AppModel {
         try? store.removeSession(id, fromWorkspace: ws)
     }
 
-    /// Starts a fork of `parent` in the composer (ADR 0039). `message` (an assistant line's uuid) forks from
-    /// that reply, dropping what came after it. Nothing runs until the first prompt is sent.
-    func forkSession(_ parent: SessionID, at message: String? = nil) {
+    /// Starts a fork of `parent` in the composer (ADR 0039). `message` (a line's uuid) forks from there,
+    /// dropping what came after it. `draft` goes into the composer (a fork from your message, ADR 0059); with a
+    /// draft and no `message` (your first message) there's nothing to keep, so it's a new Session in the same
+    /// folder. Nothing runs until the first prompt is sent.
+    func forkSession(_ parent: SessionID, at message: String? = nil, draft: String? = nil) {
         guard let cwd = cwd(of: parent) else { processStatus = "Couldn't fork: the Session's folder is unknown."; return }
-        let id = SessionLaunch.newSession().sessionID
-        newSessions[id] = cwd
-        pendingForks[id] = (parent, message)
-        forksToFile.insert(id)
-        select(id)
+        if draft != nil, message == nil {
+            startNewSession(folder: cwd, section: (try? store.assignment(of: parent))??.sectionId)
+        } else {
+            let id = SessionLaunch.newSession().sessionID
+            newSessions[id] = cwd
+            pendingForks[id] = (parent, message)
+            forksToFile.insert(id)
+            select(id)
+        }
+        if let draft { composerPrefill = draft }
+    }
+
+    // MARK: Rewind and edit (ADR 0059)
+
+    /// A rewind waiting for its prompt: the next launch continues from `anchor` (`--resume-session-at`), and
+    /// the transcript hides `hidden` until the CLI writes the new branch.
+    struct PendingRewind: Equatable {
+        var anchor: String
+        var hidden: Range<ByteOffset>
+        var promptText: String
+    }
+
+    private(set) var pendingRewinds: [SessionID: PendingRewind] = [:]
+
+    /// The rewind the user is asked to confirm.
+    struct RewindRequest: Identifiable {
+        let id = UUID()
+        var session: SessionID
+        var row: TranscriptRow
+        var promptUUID: String?
+        var anchor: String
+        var text: String
+        /// The CLI saved a file checkpoint for this message, so code can be restored too.
+        var canRestoreCode: Bool
+    }
+
+    var rewindRequest: RewindRequest?
+
+    /// Rewind and Edit need the Session idle, with its transcript, and not running in the terminal (the flag
+    /// is `-p` only).
+    func canRewind(_ id: SessionID) -> Bool {
+        guard jsonlExists(id), terminals[id]?.isProcessRunning != true else { return false }
+        return runtimes[id]?.isTurnActive != true
+    }
+
+    /// Asks before rewinding to before `row` (a prompt).
+    func requestRewind(_ id: SessionID, before row: TranscriptRow) {
+        guard canRewind(id), let t = transcript, t.sessionID == id, let index = t.rows.firstIndex(of: row),
+              let anchor = t.anchor(before: index), let text = t.promptText(of: row) else {
+            processStatus = "Couldn't rewind: wait for the turn to finish, and switch back from the terminal."
+            return
+        }
+        let uuid: String? = if case .prompt(let u, _) = row { u } else { nil }
+        let url = t.fileURL
+        Task {
+            let restorable = await Task.detached { uuid.map { FileRewind.hasCheckpoint(transcript: url, promptUUID: $0) } ?? false }.value
+            rewindRequest = RewindRequest(session: id, row: row, promptUUID: uuid, anchor: anchor, text: text, canRestoreCode: restorable)
+        }
+    }
+
+    /// Rewinds: optionally restores the files (`--rewind-files`), stops the idle process, hides the rest of the
+    /// conversation and puts the message back in the composer. The CLI writes nothing until the next prompt.
+    @discardableResult
+    func confirmRewind(_ r: RewindRequest, restoreCode: Bool, prefill: Bool = true) async -> Bool {
+        guard canRewind(r.session), let cwd = cwd(of: r.session) else {
+            processStatus = "Couldn't rewind: wait for the turn to finish, and switch back from the terminal."
+            return false
+        }
+        if restoreCode, let uuid = r.promptUUID {
+            guard let executable = services.executable else { processStatus = "Couldn't restore code: \(LaunchError.claudeNotFound)"; return false }
+            do {
+                try await FileRewind.run(session: r.session, promptUUID: uuid, cwd: cwd, supervisor: services.supervisor, executable: executable)
+            } catch FileRewind.Failure.refused(let message) {
+                processStatus = "Couldn't restore code: \(message)"
+                return false
+            } catch {
+                processStatus = "Couldn't restore code: \(error)"
+                return false
+            }
+        }
+        if let rt = runtimes[r.session], rt.runner.isProcessRunning {
+            await rt.runner.shutdown()
+            services.pool.remove(r.session)
+        }
+        let hidden = transcript?.sessionID == r.session ? transcript!.rangeHidden(from: r.row) : r.row.firstOffset..<(r.row.firstOffset + 1)
+        pendingRewinds[r.session] = PendingRewind(anchor: r.anchor, hidden: hidden, promptText: r.text)
+        if transcript?.sessionID == r.session { transcript?.hide(hidden) }
+        if prefill { composerPrefill = r.text }
+        return true
+    }
+
+    /// Undoes a rewind that hasn't been sent: the conversation shows again and continues where it was.
+    /// (Restored files stay restored.)
+    func undoRewind(_ id: SessionID) {
+        guard pendingRewinds.removeValue(forKey: id) != nil else { return }
+        if transcript?.sessionID == id { transcript?.unhide() }
+    }
+
+    /// Sends an edited message: rewinds the conversation (not the code) to before it, then sends the new text.
+    func edit(_ id: SessionID, prompt row: TranscriptRow, text: String) async {
+        guard let t = transcript, t.sessionID == id, let index = t.rows.firstIndex(of: row), let anchor = t.anchor(before: index) else { return }
+        let request = RewindRequest(session: id, row: row, promptUUID: nil, anchor: anchor, text: text, canRestoreCode: false)
+        guard await confirmRewind(request, restoreCode: false, prefill: false) else { return }
+        await send(text)
     }
 
     /// The launch for a new Session's first prompt: a fork if it was started as one.
@@ -552,7 +654,10 @@ public final class AppModel {
         commitDraft(id)
         let cwd: URL
         let launch: SessionLaunch
-        if let rt = runtimes[id], let next = rt.runner.nextLaunch {
+        if let rewind = pendingRewinds[id], let folder = self.cwd(of: id) {
+            cwd = folder
+            launch = .rewind(id, at: rewind.anchor)
+        } else if let rt = runtimes[id], let next = rt.runner.nextLaunch {
             cwd = rt.cwd
             // The terminal may have created the JSONL since: then it's always a resume.
             launch = jsonlExists(id) ? .resume(id) : next
@@ -575,6 +680,7 @@ public final class AppModel {
         rt.onRateLimit = { [weak self] info in self?.learnPlanLimits(info) }
         runtimes[id] = rt
         try await services.pool.start(runner, launch, cwd: cwd)
+        pendingRewinds[id] = nil  // the runner keeps the rewind launch until a prompt is sent
         return rt
     }
 
@@ -633,6 +739,8 @@ public final class AppModel {
             return
         }
         guard let executable = services.executable else { processStatus = "Couldn't start claude: \(LaunchError.claudeNotFound)"; return }
+        // The terminal can't continue from an earlier message (`--resume-session-at` is `-p` only).
+        undoRewind(id)
         motion.animate { toggles.select(1, in: "mainSurface") }
         if terminals[id]?.isProcessRunning == true { return }
         launchingTerminal = id

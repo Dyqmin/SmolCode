@@ -38,6 +38,9 @@ public enum SessionLaunch: Sendable, Hashable {
     /// A fork of `from` under a new ID chosen by the app (`--resume <from> --fork-session --session-id <id>`),
     /// optionally cut after one message (`--resume-session-at`, hidden, `-p` only; cli-facts "Forks").
     case fork(SessionID, from: SessionID, at: String?)
+    /// The same Session, continued from an earlier message (`--resume <id> --resume-session-at <uuid>`): a
+    /// rewind or an edit (ADR 0059). The CLI appends a new branch; the old lines stay in the file.
+    case rewind(SessionID, at: String)
 
     /// A new Session with a fresh lowercase UUID (the form the CLI uses).
     public static func newSession() -> SessionLaunch { .new(SessionID(UUID().uuidString.lowercased())) }
@@ -46,8 +49,12 @@ public enum SessionLaunch: Sendable, Hashable {
         ["--resume", from.rawValue, "--fork-session", "--session-id", id.rawValue] + (at.map { ["--resume-session-at", $0] } ?? [])
     }
 
+    static func rewindArguments(_ id: SessionID, at: String) -> [String] {
+        ["--resume", id.rawValue, "--resume-session-at", at]
+    }
+
     public var sessionID: SessionID {
-        switch self { case .new(let id), .resume(let id), .fork(let id, _, _): id }
+        switch self { case .new(let id), .resume(let id), .fork(let id, _, _), .rewind(let id, _): id }
     }
 }
 

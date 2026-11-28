@@ -14,8 +14,8 @@ public enum SpawnEnvironment {
         strippedNames.contains(name) || strippedPrefixes.contains { name.hasPrefix($0) }
     }
 
-    public static func child(of base: [String: String], session: SessionID) -> [String: String] {
-        var env = base.filter { !isStripped($0.key) }
+    public static func child(of base: [String: String], session: SessionID, added: [String: String] = [:]) -> [String: String] {
+        var env = base.filter { !isStripped($0.key) }.merging(added) { $1 }
         env[AppIdentity.sessionMarkerEnvironmentKey] = session.rawValue
         return env
     }
