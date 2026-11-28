@@ -41,6 +41,7 @@ public struct AppRootView: View {
                         }
                     }
                     .sheet(isPresented: $model.showModelPicker) { ModelPickerSheet().environment(model) }
+                    .sheet(isPresented: $model.showWorktrees) { WorktreesSheet().environment(model) }
                     .sheet(item: $model.sessionSearch) { scope in
                         SessionSearchView(search: SessionSearchModel(app: model, scope: scope)).environment(model)
                     }
@@ -165,6 +166,7 @@ public struct AppCommands: Commands {
             Button("Fork Session") { if let id = model?.selectedSessionID { model?.forkSession(id) } }
                 .disabled(!(model?.canFork(model?.selectedSessionID) ?? false))
             Divider()
+            Button("Worktrees…") { model?.showWorktrees = true }.disabled(model == nil)
             Button("Re-sort by Recent Activity") { model?.resort() }
         }
         CommandGroup(after: .toolbar) {

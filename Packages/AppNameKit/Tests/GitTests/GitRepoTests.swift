@@ -65,3 +65,37 @@ private func sh(_ dir: URL, _ args: [String]) throws {
     let repo = try #require(GitRepo.find(containing: try makeRepo()))
     await #expect(throws: GitRepo.Failure.self) { try await repo.switchBranch("missing") }
 }
+
+@Test func listsTheAppsWorktreesWithTheirStateAndRemovesThem() async throws {
+    let dir = try makeRepo()
+    let repo = try #require(GitRepo.find(containing: dir))
+    let folder = FileManager.default.temporaryDirectory.appending(path: "GitTests-wts-\(UUID().uuidString)")
+    try await repo.addWorktree(at: folder.appending(path: "clean"), newBranch: "app/clean", from: "main")
+    try await repo.addWorktree(at: folder.appending(path: "work"), newBranch: "app/work", from: "main")
+    try FileManager.default.createDirectory(at: folder.appending(path: "orphan"), withIntermediateDirectories: true)
+
+    let list = AppWorktree.list(in: folder)
+    #expect(list.map(\.path.lastPathComponent) == ["clean", "work", "orphan"])
+    let clean = list[0], work = list[1], orphan = list[2]
+    #expect(clean.mainRepo?.resolvingSymlinksInPath() == dir.resolvingSymlinksInPath())
+    #expect(clean.branch == "app/clean")
+    #expect(orphan.mainRepo == nil)
+
+    // A commit only on app/work, and a changed file.
+    let workTree = try #require(GitRepo.find(containing: work.path))
+    try "x\n".write(to: work.path.appending(path: "b.txt"), atomically: true, encoding: .utf8)
+    try await workTree.git("add", "b.txt"); try await workTree.git("commit", "-q", "-m", "b")
+    try "y\n".write(to: work.path.appending(path: "c.txt"), atomically: true, encoding: .utf8)
+    #expect(await work.changedFiles() == 1)
+    #expect(await work.unmergedCommits() == 1)
+    #expect(await clean.changedFiles() == 0)
+    #expect(await clean.unmergedCommits() == 0)
+
+    #expect(try await clean.remove(force: false) == false)       // branch merged: deleted too
+    await #expect(throws: GitRepo.Failure.self) { try await work.remove(force: false) }  // changes: refused
+    #expect(try await work.remove(force: true) == true)          // its commit keeps the branch
+    #expect(try await !repo.branches().contains("app/clean"))
+    #expect(try await repo.branches().contains("app/work"))
+    try await orphan.remove(force: false)
+    #expect(AppWorktree.list(in: folder).isEmpty)
+}

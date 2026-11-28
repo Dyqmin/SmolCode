@@ -342,5 +342,9 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    branch name.
 3. **Switching in place is refused** with tracked changes or while another of our Sessions runs in the repo.
    Sessions run from another terminal or an editor aren't detected.
-4. **Not done:** removing worktrees, copying untracked local files (`.env`, `settings.local.json`) into them,
+4. **Not done:** copying untracked local files (`.env`, `settings.local.json`) into them,
    and a model chip for existing Sessions (`/model` covers it).
+5. **Worktree list** (ADR 0061): Session ▸ Worktrees… lists the app's worktrees from their folder with their
+   Session, changed files and branch-only commits; Remove keeps a branch that has commits of its own.
+   Tested with throwaway repos; not clicked through in the app. Removing a worktree leaves its Session in the
+   sidebar, but the Session can't be continued (its folder is gone).

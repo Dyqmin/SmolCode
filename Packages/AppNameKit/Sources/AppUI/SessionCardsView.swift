@@ -1,6 +1,8 @@
 import AppCore
 import Layouts
 import ReadModel
+import Git
+import SessionIndex
 import SwiftUI
 
 /// Cards beside the transcript (ADR 0057): where the Session runs (folder, branch, model) and usage. They
@@ -101,8 +103,14 @@ extension AppModel {
         let folder = record?.cwd ?? drafts[id]?.folder?.path ?? newSessions[id]?.path
         if let folder {
             let scratch = isScratchFolder(folder)
-            facts.append(SessionFact(icon: "folder", text: scratch ? Self.noFolderSectionName : URL(fileURLWithPath: folder).lastPathComponent,
-                                     help: (folder as NSString).abbreviatingWithTildeInPath))
+            if let worktree = worktree(at: folder) {
+                facts.append(SessionFact(icon: "square.split.bottomrightquarter",
+                                         text: "\(worktree.mainRepo?.lastPathComponent ?? "Worktree") (worktree)",
+                                         help: (folder as NSString).abbreviatingWithTildeInPath))
+            } else {
+                facts.append(SessionFact(icon: "folder", text: scratch ? Self.noFolderSectionName : URL(fileURLWithPath: folder).lastPathComponent,
+                                         help: (folder as NSString).abbreviatingWithTildeInPath))
+            }
         } else if drafts[id] != nil {
             facts.append(SessionFact(icon: "folder", text: Self.noFolderSectionName, help: "Starts in a scratch folder of its own"))
         }
@@ -113,6 +121,15 @@ extension AppModel {
             facts.append(SessionFact(icon: "cpu", text: ModelName.display(raw), help: raw))
         }
         return facts
+    }
+}
+
+extension AppModel {
+    /// The app's worktree at `folder` (one of `Worktrees/`), read from files only.
+    func worktree(at folder: String) -> AppWorktree? {
+        let root = PathNormalizer.normalize(paths.worktrees.path) + "/"
+        guard PathNormalizer.normalize(folder).hasPrefix(root) else { return nil }
+        return AppWorktree.at(URL(fileURLWithPath: folder))
     }
 }
 

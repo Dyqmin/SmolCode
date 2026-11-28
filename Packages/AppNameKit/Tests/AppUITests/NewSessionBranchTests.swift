@@ -95,4 +95,24 @@ struct NewSessionBranchTests {
         #expect(model.drafts[next]?.model == nil)
         model.storeSessionModel("default", for: id)  // don't leave the test's Session in the real defaults
     }
+
+    @Test func theWorktreesListShowsTheSessionAndRemovesTheWorktree() async throws {
+        let (model, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let repo = try makeRepo(in: support)
+        model.startNewSession(folder: repo)
+        let id = try #require(model.selectedSessionID)
+        model.setDraftBranch("main", worktree: true, for: id)
+        try await model.checkOutDraft(id)
+        model.commitDraft(id)
+
+        let rows = await model.worktreeRows()
+        #expect(rows.count == 1)
+        let row = try #require(rows.first)
+        #expect(row.session == id && !row.running && row.changedFiles == 0 && row.unmergedCommits == 0)
+        #expect(model.worktree(at: row.worktree.path.path)?.branch == row.worktree.branch)
+
+        #expect(try await model.removeWorktree(row, force: false) == nil)  // nothing lost: branch deleted too
+        #expect(await model.worktreeRows().isEmpty)
+    }
 }

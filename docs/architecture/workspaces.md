@@ -32,7 +32,11 @@ session_assignment(sessionId, workspaceId, sectionId, manual BOOL)   -- manual i
   (`AppModel.checkOutDraft`, before `commitDraft`): `git switch` in the folder (refused with tracked changes or
   while another of our Sessions runs in the repo; the prompt returns to the composer), or with **New
   worktree** a `git worktree add` on a new branch `appname/<id prefix>` under `<support>/Worktrees/`. The
-  worktree is the cwd; the Session files under the repo's Section. Worktrees aren't removed yet.
+  worktree is the cwd; the Session files under the repo's Section.
+- Worktrees (ADR 0061): Session ▸ Worktrees… lists the `Worktrees/` folder (`AppWorktree.list`, nothing
+  stored), each with its Session (by cwd), changed files and branch-only commits (git runs when the sheet
+  opens). Remove runs `git worktree remove` (with `--force` after asking when files changed), then
+  `git branch -d`, keeping a branch with commits of its own. The Session card shows "<repo> (worktree)".
 - "Remove from “Workspace”" (row menu) deletes the assignment: the Session is Unsorted until imported.
 
 ## Membership (ADR 0049)

@@ -124,6 +124,8 @@ public final class AppModel {
     @ObservationIgnored private var mcpServerCache: [String: (at: Date, servers: [MCPServer])] = [:]
     /// The model Picker (`/model` with no argument).
     var showModelPicker = false
+    /// The Worktrees sheet (Session ▸ Worktrees…, ADR 0061).
+    var showWorktrees = false
     /// A native view for a built-in (`/context`, `/usage`), shown as a sheet.
     var nativeReport: NativeReport?
     /// Set while `/usage` waits for the CLI's synthetic reply.

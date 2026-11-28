@@ -143,4 +143,5 @@ not "Context" (the context window), and not "Space" (macOS Spaces).
 ## Worktree
 
 A git worktree the app makes for a new Session (New worktree in the branch chip): a second checkout on a new
-branch, in the app's support folder, so the Session doesn't touch the folder's own branch. ADR 0060.
+branch, in the app's support folder, so the Session doesn't touch the folder's own branch. ADR 0060. Listed,
+with what removing each would lose, in Session ▸ Worktrees… (ADR 0061).

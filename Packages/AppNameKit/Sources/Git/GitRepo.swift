@@ -64,6 +64,7 @@ public struct GitRepo: Sendable, Equatable {
     public struct Failure: Error, CustomStringConvertible, Sendable {
         public let message: String
         public var description: String { message }
+        public init(message: String) { self.message = message }
     }
 
     /// Runs `git -C <root> <args>` and returns its standard output. A non-zero exit throws git's error text.
