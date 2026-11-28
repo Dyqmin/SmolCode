@@ -69,7 +69,7 @@ against the desktop app; everything else uses the system text styles.
   style; ink is always dark).
 - Attention colors stay as they are (orange, accent, green, tertiary), always paired with the dot's shape.
 - Text hierarchy: `primary` for prose and titles, `secondary` for metadata, `tertiary` for hints.
-- Labels on floating glass cards (Session cards, the context popover) use `Color.cardLabel` (primary at 75%):
+- Labels on floating glass cards (Session cards) use `Color.cardLabel` (primary at 75%):
   `secondary` is too faint to read on the ink glass (@Dyqmin, 2026-11-28).
   Prose is never dimmed to look calm; metadata is.
 

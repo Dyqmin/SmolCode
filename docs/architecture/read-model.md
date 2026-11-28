@@ -159,8 +159,8 @@ The card is built once when the Session opens and stays until "Done", which mark
 ## Context meter (M2 step 23)
 
 Code: `ContextUsage`, `ContextWindows` (ReadModel), `ContextMeterView` (AppUI, component `contextMeter`), and
-the Context row of the Usage card (`UsageRowsView`, ADR 0057) beside the transcript, whose popover
-offers the `/context` breakdown.
+the Context row of the Usage card (`UsageRowsView`, ADR 0057) beside the transcript: "Context 1M" with the
+share used; a click opens the `/context` breakdown (ADR 0058).
 
 - Tokens in context = `input_tokens + cache_read_input_tokens + cache_creation_input_tokens` of the last
   main-thread assistant line (stored in `session.lastUsageJSON`). Sidechain lines and `<synthetic>` lines

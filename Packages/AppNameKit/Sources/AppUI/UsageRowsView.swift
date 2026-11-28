@@ -103,60 +103,25 @@ struct StatusRowContent: View {
     }
 }
 
-/// Context, with a popover: the numbers the JSONL gives, and the CLI's breakdown on request.
+/// Context: "Context 1M" (the model's window) and the share used. A click opens the CLI's full breakdown
+/// (`/context`), starting the Session's process only then; no API call (ADR 0058).
 struct ContextStatusRow: View {
     @Environment(AppModel.self) private var model
     let usage: ContextUsage
-    @State private var open = false
 
     var body: some View {
-        Button { open.toggle() } label: {
-            StatusRowContent(label: StatusItem.context.label, fraction: usage.fraction,
+        let label = "\(StatusItem.context.label) \(ContextMeterBar.compact(usage.window).uppercased())"
+        Button { Task { await model.showContextReport() } } label: {
+            StatusRowContent(label: label, fraction: usage.fraction,
                              value: usage.fraction.formatted(.percent.precision(.fractionLength(0))),
                              warn: usage.fraction >= 0.85)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(ContextMeterBar.help(usage))
-        .accessibilityLabel("Context")
+        .help(ContextMeterBar.help(usage) + ". Click for the breakdown.")
+        .accessibilityLabel("Context, \(label)")
         .accessibilityValue(ContextMeterBar.help(usage))
-        .popover(isPresented: $open, arrowEdge: .leading) { ContextPopover(usage: usage, close: { open = false }) }
-    }
-}
-
-struct ContextPopover: View {
-    @Environment(AppModel.self) private var model
-    let usage: ContextUsage
-    let close: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("\(usage.fraction.formatted(.percent.precision(.fractionLength(0)))) of context used")
-                .font(.headline)
-            ContextMeterBar(usage: usage, width: 220)
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
-                GridRow { Text("In context").foregroundStyle(Color.cardLabel); Text(usage.tokens.formatted()) }
-                GridRow {
-                    Text("Window").foregroundStyle(Color.cardLabel)
-                    Text(usage.window.formatted() + (usage.windowIsAssumed ? " (assumed)" : ""))
-                }
-                if !usage.compactions.isEmpty {
-                    GridRow {
-                        Text("Compacted").foregroundStyle(Color.cardLabel)
-                        Text(usage.compactions.map(ContextMeterBar.compact).joined(separator: ", "))
-                    }
-                }
-            }
-            .font(.callout).monospacedDigit()
-            Divider()
-            Button("Show Breakdown") {
-                close()
-                Task { await model.showContextReport() }
-            }
-            .help("What fills the context: messages, tools, MCP servers, memory files. Starts the Session's process if it isn't running; no API call.")
-        }
-        .padding(14)
-        .frame(width: 260)
+        .accessibilityHint("Shows what fills the context")
     }
 }
 
