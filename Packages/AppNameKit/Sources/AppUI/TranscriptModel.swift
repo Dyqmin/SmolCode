@@ -14,6 +14,8 @@ enum RowContent: Sendable, Equatable {
     case unsupported(type: String?, raw: String)
     /// A `visualize` widget (ADR 0053).
     case visual(title: String, code: String)
+    /// Shell commands from the TUI's `!` (ADR 0068).
+    case shell(runs: [ShellRun])
     case missing
 
     struct StepContent: Sendable, Equatable {
@@ -194,7 +196,7 @@ final class TranscriptModel {
     /// Whether a row starts a new turn: a prompt, or a compaction (its own boundary).
     private static func isBoundary(_ r: TranscriptRow) -> Bool {
         switch r {
-        case .prompt, .compaction, .compactSummary: true
+        case .prompt, .shell, .compaction, .compactSummary: true
         default: false
         }
     }
@@ -320,6 +322,11 @@ final class TranscriptModel {
     nonisolated static func decode(_ row: TranscriptRow, reader: TranscriptFileReader) -> RowContent {
         func entry(_ o: ByteOffset) -> TranscriptEntry? { try? reader.entry(at: o) }
         switch row {
+        case .shell(let offsets):
+            let text = offsets.compactMap { o -> String? in
+                if case .userPrompt(_, let t)? = entry(o) { t } else { nil }
+            }.joined(separator: "\n")
+            return .shell(runs: ShellBlocks.split(text).runs)
         case .prompt(_, let o):
             guard case .userPrompt(let m, let text)? = entry(o) else { return .missing }
             return .prompt(text: text, timestamp: m.timestamp)

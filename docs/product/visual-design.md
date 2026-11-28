@@ -112,6 +112,9 @@ ink is always dark).
 - **Composer:** glass, radius 18, floats at the bottom with 12 pt around it. Send is a filled accent
   circle (the one primary action); Stop is a wash circle. The Picker is glass in the same container and
   grows out of the composer (`glassEffectID`).
+- **Shell mode (ADR 0068):** `!` shows a neutral `!` chip in the composer. Shell cards are wash cards
+  (radius 10): `$ command` in 13 pt monospaced, output 12 pt `secondary`, red tint and "exit N" when it
+  failed. Attached commands are pills above the text bar.
 - **Approval cards:** inline wash cards with the "needs you" tint. Buttons from the wash family; the
   default action (Allow Once, Answer, Approve Plan) is the one filled accent button.
 - **Buttons:** one flat family. A symbol is a circle, a label is a pill, neutral wash by default, accent

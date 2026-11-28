@@ -166,7 +166,7 @@ final class SessionRuntime {
         for row in rows {
             switch row {
             case .assistantMessage(let id, _): persistedMessages.insert(id)
-            case .prompt: promptCount += 1
+            case .prompt, .shell: promptCount += 1
             default: break
             }
         }

@@ -35,6 +35,18 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     case unsupported(offset: ByteOffset, type: String?)
     /// A visual the agent drew with the desktop app's `visualize` tool (ADR 0053): its own row, after the run.
     case visual(offset: ByteOffset, toolUseID: String)
+    /// Shell commands run with the TUI's `!` (its input line, then its output line) or a message that is only
+    /// shell blocks (ADR 0068). Not a prompt: it doesn't count for rewind or forks.
+    case shell(offsets: [ByteOffset])
+
+    /// A message the user sent: a prompt, or a message of only shell blocks (counted alike when matching a sent
+    /// prompt to its row).
+    public var isPromptLike: Bool {
+        switch self {
+        case .prompt, .shell: true
+        default: false
+        }
+    }
 
     /// Stable identity: the offset of the row's first line.
     public var id: ByteOffset { firstOffset }
@@ -42,7 +54,7 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     public var firstOffset: ByteOffset {
         switch self {
         case .prompt(_, let o), .compaction(let o, _, _), .compactSummary(let o), .unsupported(let o, _), .visual(let o, _): o
-        case .assistantMessage(_, let offsets): offsets[0]
+        case .assistantMessage(_, let offsets), .shell(let offsets): offsets[0]
         case .toolRun(let steps, _): steps[0].callOffset
         }
     }
@@ -51,7 +63,7 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     public var offsets: [ByteOffset] {
         switch self {
         case .prompt(_, let o), .compaction(let o, _, _), .compactSummary(let o), .unsupported(let o, _), .visual(let o, _): [o]
-        case .assistantMessage(_, let offsets): offsets
+        case .assistantMessage(_, let offsets), .shell(let offsets): offsets
         case .toolRun(let steps, _): steps.flatMap { [$0.callOffset] + ($0.resultOffset.map { [$0] } ?? []) }
         }
     }
@@ -106,6 +118,14 @@ public struct TranscriptOutlineBuilder: Sendable {
             } else if m.isCompactSummary {
                 closeRun()
                 rows.append(.compactSummary(offset: m.offset))
+            } else if m.isRealPrompt, let text = m.promptText, ShellBlocks.isOnlyShell(text) {
+                closeRun()
+                // The TUI's output line joins its input line.
+                if !text.hasPrefix("<bash-input>"), case .shell(let offsets)? = rows.last {
+                    rows[rows.count - 1] = .shell(offsets: offsets + [m.offset])
+                } else {
+                    rows.append(.shell(offsets: [m.offset]))
+                }
             } else if m.isRealPrompt {
                 closeRun()
                 rows.append(.prompt(uuid: m.uuid, offset: m.offset))

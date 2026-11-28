@@ -101,6 +101,15 @@ Used for commands, prompt history (M2), Workspace switching, and breadcrumb segm
 - Restoring a prompt from history re-creates the Chip if its leading `/name` is in the registry.
 - Motion: the typed `/rev` morphs into the Chip, and the Picker grows from the composer (the theme spring).
 
+## Shell mode (`!`, ADR 0068)
+
+`!` at the start of the composer turns it into shell mode (a `!` chip; Backspace on empty leaves it; the
+slash Picker is off). Return runs the text as a [Shell command](../product/glossary.md#shell-command):
+`ShellCommandRunner.start` (Runners) spawns `$SHELL -l -c` through the supervisor; `AppModel.runShell`
+keeps a `ShellCommand` per Session and streams into it. Finished commands are attached pills
+(`ShellAttachments`); `sendTyped` puts them in front of the prompt with `ShellBlocks.prompt` (slash
+commands never carry them). Programs that need a TTY are turned away (`ShellCommandRunner.needsTerminal`).
+
 ## Prompt history (M2)
 
 Ctrl+R opens the Picker over FTS5 (`prompt_fts`) across all Sessions, filterable by project. Tab inserts

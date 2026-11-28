@@ -69,3 +69,4 @@
 - [0065](0065-palette-shades-and-amber-accent.md) — Ink is drawn in close dark shades with an amber accent of our own; color carries information — proposed
 - [0066](0066-links-blue-code-chips-neutral.md) — Links in replies are a calm blue, and inline code is a neutral rounded chip, like the desktop app — proposed
 - [0067](0067-pulsing-dots-and-sounds.md) — Waiting Attention dots pulse, idle has no dot, and sounds mark "needs you" and "finished" — proposed
+- [0068](0068-shell-mode.md) — Shell mode (`!`) runs commands in the app; their output goes with the next message — proposed

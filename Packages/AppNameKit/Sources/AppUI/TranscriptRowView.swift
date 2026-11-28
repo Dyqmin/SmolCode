@@ -30,11 +30,16 @@ struct TranscriptRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             switch content {
-            case .prompt(let text, _):
+            case .prompt(let full, _):
+                // `!` commands sent with the prompt show as shell cards above it (ADR 0068).
+                let (runs, text) = ShellBlocks.split(full)
                 VStack(alignment: .trailing, spacing: 4) {
+                    ForEach(runs.indices, id: \.self) { i in
+                        ShellRunView(run: runs[i], expanded: expanded, toggle: toggle)
+                    }
                     if let editing, let actions {
                         PromptEditor(text: editing, cancel: actions.cancelEdit, send: actions.sendEdit)
-                    } else {
+                    } else if !text.isEmpty {
                         PromptBubble(text: text)
                         if let actions { PromptActionBar(actions: actions, visible: hovering) }
                     }
@@ -94,6 +99,13 @@ struct TranscriptRowView: View {
 
             case .visual(let title, let code):
                 VisualRow(title: title, code: code, reportedHeight: visualHeight, onHeight: onVisualHeight, sendPrompt: sendPrompt)
+
+            case .shell(let runs):
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(runs.indices, id: \.self) { i in
+                        ShellRunView(run: runs[i], expanded: expanded, toggle: toggle)
+                    }
+                }
 
             case .missing:
                 Text("This line couldn't be read.").font(.caption).foregroundStyle(.secondary)

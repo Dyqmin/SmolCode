@@ -72,6 +72,8 @@ public final class AppModel {
     var sessionSearch: SessionSearchScope?
     /// Fork families the user collapsed in the sidebar (expanded is the default, ADR 0039).
     public private(set) var forksCollapsed: Set<SessionID> = []
+    /// `!` commands per Session, until they go with a prompt (ADR 0068). Kept in memory only.
+    var shellCommands: [SessionID: [ShellCommand]] = [:]
 
     public func setForksExpanded(_ original: SessionID, _ expanded: Bool) {
         if expanded { forksCollapsed.remove(original) } else { forksCollapsed.insert(original) }
@@ -622,7 +624,7 @@ public final class AppModel {
     /// Sends a prompt from the composer: starts (or resumes) the headless process if needed.
     func send(_ prompt: String) async {
         guard let id = selectedSessionID else { return }
-        let promptRows = transcript?.rows.filter { if case .prompt = $0 { true } else { false } }.count ?? 0
+        let promptRows = transcript?.rows.filter(\.isPromptLike).count ?? 0
         do {
             let rt = try await ensureRuntime(id)
             await rt.send(prompt, promptRows: promptRows)
@@ -670,7 +672,8 @@ public final class AppModel {
                 return
             }
         }
-        await send(text)
+        // Finished `!` commands go with the prompt, in the TUI's tags (ADR 0068).
+        await send(takingShell(into: text))
     }
 
     /// Terminal fallback: switches the Session to the terminal (between turns) and runs `line` there.

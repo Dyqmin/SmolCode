@@ -341,8 +341,8 @@ Checked 2026-11-28 against 2.1.332: a TUI transcript read read-only, and probes 
   `user` rows, `isReplay: true`: `<bash-input>cmd</bash-input>` (HTML-escaped), then
   `<bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr><bash-exit-code>N</bash-exit-code>`, only when
   the command ends (no streaming seen). Nothing was written to the transcript folder. Refuses commands over
-  65,536 characters or with control characters; duplicates are dropped silently. Not used by the app (ADR
-  pending).
+  65,536 characters or with control characters; duplicates are dropped silently. Not used by the app: it runs
+  `!` commands itself (ADR 0068).
 
 ### Compaction ✅
 

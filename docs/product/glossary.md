@@ -127,6 +127,12 @@ Floating cards beside the transcript: the Session card (folder, branch, model) a
 the five-hour and weekly plan limits, the prompt cache's time left; chosen in Settings). Code:
 `SessionCardsView`, `UsageRowsView`, `StatusItem`. ADR 0051, 0057.
 
+## Shell command
+
+A command the user typed after `!` in the composer (shell mode). The app runs it in the Session's folder,
+without the model; its output goes with the next message. Code: `ShellCommand`, `ShellCommandRunner`,
+`ShellBlocks`. ADR 0068.
+
 ## Strategy
 
 A way of running `claude` for a Session: **embedded terminal** (interactive `claude` in a PTY) or

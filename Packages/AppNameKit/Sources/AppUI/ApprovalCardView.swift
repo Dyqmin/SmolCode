@@ -9,10 +9,13 @@ enum TailRow: Equatable, Identifiable {
     case prompt(String)
     case message(InFlightMessage)
     case request(ToolPermissionRequest)
+    /// A `!` command not yet sent with a prompt (ADR 0068).
+    case shell(ShellSnapshot)
 
     var id: String {
         switch self {
         case .prompt: "tail-prompt"
+        case .shell(let s): "tail-shell-\(s.id)"
         case .message(let m): "tail-msg-\(m.id)"
         case .request(let r): "tail-req-\(r.requestID)"
         }

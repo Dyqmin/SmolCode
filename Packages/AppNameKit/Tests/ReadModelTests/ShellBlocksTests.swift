@@ -1,0 +1,67 @@
+import Foundation
+import Testing
+@testable import ReadModel
+
+struct ShellBlocksTests {
+    @Test func formatAndSplitRoundTrip() {
+        let runs = [ShellRun(command: "git status", stdout: "clean", stderr: ""),
+                    ShellRun(command: "false", stdout: "", stderr: "boom", exitCode: 1)]
+        let prompt = ShellBlocks.prompt("what now?", after: runs)
+        #expect(prompt.hasPrefix("<bash-input>git status</bash-input>"))
+        #expect(prompt.contains("<bash-exit-code>1</bash-exit-code>"))
+        #expect(!prompt.contains("<bash-exit-code>0"))
+        let (back, rest) = ShellBlocks.split(prompt)
+        #expect(back.map(\.command) == ["git status", "false"])
+        #expect(back[0].stdout == "clean" && back[1].stderr == "boom" && back[1].exitCode == 1)
+        #expect(rest == "what now?")
+        #expect(ShellBlocks.prompt("hi", after: []) == "hi")
+        #expect(ShellBlocks.isOnlyShell(ShellBlocks.prompt("", after: runs)))
+        #expect(!ShellBlocks.isOnlyShell(prompt) && !ShellBlocks.isOnlyShell("plain text"))
+    }
+
+    @Test func theTUIsTwoLinesMakeOneRun() {
+        let input = "<bash-input>echo a &gt; b</bash-input>"
+        let output = "<bash-stdout>a</bash-stdout><bash-stderr></bash-stderr>"
+        #expect(ShellBlocks.isOnlyShell(input) && ShellBlocks.isOnlyShell(output))
+        let runs = ShellBlocks.split(input + "\n" + output).runs
+        #expect(runs == [ShellRun(command: "echo a > b", stdout: "a")])
+        #expect(ShellBlocks.split(output).runs == [ShellRun(command: "", stdout: "a")])
+    }
+
+    @Test func longOutputKeepsItsStartAndEnd() {
+        let s = String(repeating: "a", count: 100) + String(repeating: "b", count: 100)
+        let c = ShellBlocks.clip(s, limit: 60)
+        #expect(c.hasPrefix(String(repeating: "a", count: 40)) && c.hasSuffix(String(repeating: "b", count: 20)))
+        #expect(c.contains("140 characters cut"))
+        #expect(ShellBlocks.clip("short", limit: 60) == "short")
+    }
+
+    @Test func terminalCodesAreStripped() {
+        #expect(ShellBlocks.stripANSI("\u{1B}[1;31mred\u{1B}[0m ok") == "red ok")
+        #expect(ShellBlocks.stripANSI("\u{1B}]8;;https://x\u{07}link\u{1B}]8;;\u{07}") == "link")
+        #expect(ShellBlocks.stripANSI("10%\r50%\r100%\ndone") == "100%\ndone")
+    }
+
+    @Test func outlineMakesShellRowsAndJoinsTheTUIsOutputLine() throws {
+        func line(_ uuid: String, _ parent: String?, _ text: String) -> String {
+            let p = parent.map { "\"\($0)\"" } ?? "null"
+            let content = String(data: try! JSONEncoder().encode(text), encoding: .utf8)!
+            return #"{"type":"user","uuid":"\#(uuid)","parentUuid":\#(p),"sessionId":"s","timestamp":"2026-11-29T10:00:00Z","message":{"role":"user","content":\#(content)}}"#
+        }
+        let lines = [
+            line("u1", nil, "<bash-input>ls</bash-input>"),
+            line("u2", "u1", "<bash-stdout>a\nb</bash-stdout><bash-stderr></bash-stderr>"),
+            line("u3", "u2", ShellBlocks.prompt("look at this", after: [ShellRun(command: "pwd", stdout: "/x")])),
+        ]
+        let url = FileManager.default.temporaryDirectory.appending(path: "shell-\(UUID()).jsonl")
+        try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: url) }
+        var b = TranscriptOutlineBuilder(includeUnsupported: false, splitErrors: false)
+        try TranscriptFileReader(fileURL: url).extendOutline(&b)
+        #expect(b.rows.count == 2)
+        guard case .shell(let offsets) = b.rows.first else { Issue.record("expected a shell row"); return }
+        #expect(offsets.count == 2)
+        guard case .prompt = b.rows.last else { Issue.record("a prompt with shell blocks stays a prompt"); return }
+        let allPromptLike = b.rows.allSatisfy { $0.isPromptLike }; #expect(allPromptLike)
+    }
+}

@@ -16,6 +16,8 @@ struct ComposerView: View {
     @State private var height: CGFloat = 22
     /// The accepted command, shown as a Chip left of the text view (commands.md, "The Chip").
     @State private var chip: CommandEntry?
+    /// `!` typed at the start: Return runs the text as a shell command (ADR 0068).
+    @State private var shellMode = false
     @State private var pickerDismissed = false
     @State private var picker: PickerModel?
     @Namespace private var glass
@@ -42,6 +44,7 @@ struct ComposerView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .floatingGlass(theme)
                     } else {
+                        ShellAttachments()
                         field(runtime).glassEffectID("composer", in: glass)
                             // The Picker floats above the field (its bottom 8 pt over the field's top), so opening
                             // it doesn't change the composer's height or move the transcript.
@@ -104,6 +107,16 @@ struct ComposerView: View {
 
     private func field(_ runtime: SessionRuntime?) -> some View {
         HStack(alignment: .bottom, spacing: theme.spacing.s) {
+            if shellMode {
+                Text("!")
+                    .font(.system(.callout, design: .monospaced).weight(.semibold))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Color.primary.opacity(0.1), in: Capsule(style: .continuous))
+                    .padding(.bottom, 2)
+                    .help("Shell mode: Return runs this in the Session's folder. Backspace leaves it.")
+                    .accessibilityLabel("Shell mode")
+                    .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
+            }
             if let chip {
                 Text("/" + chip.name)
                     .font(.callout.weight(.medium))
@@ -128,15 +141,16 @@ struct ComposerView: View {
             Button(action: submit) { Image(systemName: "arrow.up") }
                 .buttonStyle(.washCircleProminent)
                 .keyboardShortcut(.return, modifiers: .command)
-                .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .help("Send (Return)").accessibilityLabel("Send")
+                .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                          && (shellMode || model.attachedShell.isEmpty))
+                .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
         }
         .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
         .floatingGlass(theme)
     }
 
     private var pickerOpen: Bool {
-        chip == nil && SlashCommandRules.query(for: text, dismissed: pickerDismissed) != nil && !(picker?.rows.isEmpty ?? true)
+        chip == nil && !shellMode && SlashCommandRules.query(for: text, dismissed: pickerDismissed) != nil && !(picker?.rows.isEmpty ?? true)
     }
 
     private func makePicker() {
@@ -149,6 +163,10 @@ struct ComposerView: View {
 
     private func placeholder(_ runtime: SessionRuntime?) -> String {
         if let chip, text.isEmpty { return chip.argumentHint ?? chip.summary ?? "" }
+        if shellMode {
+            let folder = model.selectedSessionID.flatMap(model.shellFolder).map { URL(fileURLWithPath: $0).lastPathComponent }
+            return folder.map { "Run a shell command in \($0)" } ?? "Run a shell command"
+        }
         switch runtime?.state {
         case .running?: return "Claude is working… Esc stops"
         case .awaitingApproval?: return "Claude is waiting for you"
@@ -157,6 +175,11 @@ struct ComposerView: View {
     }
 
     private func textChanged(_ new: String) {
+        if !shellMode, chip == nil, new.hasPrefix("!") {
+            model.motion.animate { shellMode = true }
+            text = String(new.dropFirst())
+            return
+        }
         if pickerDismissed, !SlashCommandRules.dismissalStillApplies(to: new) { pickerDismissed = false }
         if let q = SlashCommandRules.query(for: new, dismissed: pickerDismissed) {
             picker?.refresh()
@@ -212,6 +235,7 @@ struct ComposerView: View {
         case .enter: submit(); return true
         case .escape: Task { await model.interrupt() }; return true
         case .backspaceOnEmpty:
+            if shellMode { model.motion.animate { shellMode = false }; return true }
             guard let chip else { return false }
             model.motion.animate { self.chip = nil }
             text = "/" + chip.name
@@ -229,7 +253,14 @@ struct ComposerView: View {
             Task { await model.run(chip, args: args) }
             return
         }
-        guard !args.isEmpty else { return }
+        if shellMode {
+            guard !args.isEmpty else { return }
+            text = ""
+            model.runShell(args)  // stays in shell mode for the next command; Backspace leaves it
+            return
+        }
+        // Return on an empty field with commands attached sends just them: Claude looks at the output.
+        guard !args.isEmpty || !model.attachedShell.isEmpty else { return }
         text = ""
         pickerDismissed = false
         Task { await model.sendTyped(args) }
@@ -637,6 +668,38 @@ struct MicButton: View {
         case .recording: "Listening… click to stop"
         case .transcribing: "Writing it down…"
         case .downloading(let p): "Downloading the speech model: \(Int(p * 100))%"
+        }
+    }
+}
+
+/// The `!` commands that will go with the next message, as small pills above the text bar (ADR 0068).
+private struct ShellAttachments: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let attached = model.attachedShell
+        if !attached.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(attached) { shell in
+                        HStack(spacing: 4) {
+                            Image(systemName: shell.run.failed ? "xmark.octagon.fill" : "terminal")
+                                .foregroundStyle(shell.run.failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                            Text(shell.command).font(.system(size: 11, design: .monospaced)).lineLimit(1)
+                                .frame(maxWidth: 220, alignment: .leading)
+                            Button { model.removeShell(shell.id) } label: { Image(systemName: "xmark") }
+                                .buttonStyle(.plain).foregroundStyle(.secondary)
+                                .help("Don't send this output").accessibilityLabel("Remove \(shell.command)")
+                        }
+                        .font(.caption)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Color.primary.opacity(0.08), in: Capsule(style: .continuous))
+                    }
+                    Text("goes with your next message").font(.caption).foregroundStyle(.tertiary).fixedSize()
+                }
+                .padding(.horizontal, 6)
+            }
+            .transition(.opacity)
         }
     }
 }

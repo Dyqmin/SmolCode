@@ -14,6 +14,10 @@ audit and reaper on top of it. `SpawnRequest.io` (`SpawnIO`) selects how the str
 `.pipes(stdin:)` (headless) or `.pty(columns:rows:)` (terminal Strategy), which gives `ProcessIO.pty(master:)`.
 Everything after the spawn (Ledger, shutdown, audit) is shared.
 
+Shell commands from the composer (`!`, ADR 0068) use the same path with their own ID (`shell-<uuid>`) and
+`.pipes(stdin: .nullDevice)`: Marker, Ledger, Stop by process group, reaped after a crash. Whatever they
+leave in the background is stopped when they end.
+
 - Headless: `posix_spawn` with `POSIX_SPAWN_SETPGROUP` and pgid 0, so each Session is its own process
   group. Foundation's `Process` doesn't expose this cleanly, so `Processes` has a thin wrapper. It also sets
   `POSIX_SPAWN_CLOEXEC_DEFAULT` (the child inherits only fds 0–2), default dispositions for every signal and

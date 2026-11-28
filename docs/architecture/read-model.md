@@ -159,6 +159,13 @@ autoreleased Foundation objects alive for a 34 MB transcript. `LineScanner` drai
 With that, opening this machine's largest transcript (34 MB, 2,112 decoded lines, 543 rows) leaves the
 app at 40 MB `phys_footprint` (Release).
 
+### Shell rows (ADR 0068)
+
+A user line whose text is only `<bash-input>` / `<bash-stdout>` / `<bash-stderr>` blocks (the TUI's `!`) is a
+`.shell` row, not a prompt; the TUI's output line joins the input line before it. A prompt that starts with
+such blocks (the app's attached commands) stays a `.prompt` row and renders them as shell cards above the
+bubble (`ShellBlocks.split`). Both count as prompts when matching a sent message (`isPromptLike`).
+
 ## Catch-up card
 
 Built when a Session opens by reading `[lastSeenOffset, end)`: files changed (Edit/Write tool inputs),

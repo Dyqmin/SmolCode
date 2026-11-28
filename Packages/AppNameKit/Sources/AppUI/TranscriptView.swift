@@ -70,16 +70,24 @@ extension TranscriptContent {
             fork: { at, draft in model.forkSession(id, at: at, draft: draft) },
             rewind: { row in model.requestRewind(id, before: row) },
             sendEdit: { row, text in Task { await model.edit(id, prompt: row, text: text) } },
-            canRewind: model.canRewind(id))
+            canRewind: model.canRewind(id),
+            stopShell: { model.stopShell($0) },
+            removeShell: { model.removeShell($0) })
     }
 
     func tail(_ runtime: SessionRuntime?) -> [TailRow] {
-        guard let runtime else { return [] }
+        guard let runtime else { return shell }
         var rows: [TailRow] = []
         if let p = runtime.pendingPrompt { rows.append(.prompt(p)) }
         rows += runtime.inFlight.map(TailRow.message)
+        rows += shell
         rows += runtime.pendingRequests.map(TailRow.request)
         return rows
+    }
+
+    /// `!` commands waiting for the next prompt (ADR 0068).
+    var shell: [TailRow] {
+        (model.selectedSessionID.flatMap { model.shellCommands[$0] } ?? []).map { TailRow.shell($0.snapshot) }
     }
 }
 
@@ -387,6 +395,11 @@ struct TranscriptTable: NSViewRepresentable {
                                           expanded: false, openSteps: [], toggle: {}, toggleStep: { _ in }))
             case .message(let m):
                 AnyView(InFlightRowView(message: m))
+            case .shell(let s):
+                AnyView(ShellRunView(run: s.run, running: s.running, note: s.note, attached: true,
+                                     onStop: s.running ? { [weak self] in self?.intents.stopShell(s.id) } : nil,
+                                     onRemove: { [weak self] in self?.intents.removeShell(s.id) })
+                    .padding(.vertical, 6))
             case .request(let r):
                 AnyView(ApprovalCardView(request: r, reason: reason(for: r)) { [weak self] decision in
                     guard let rt = self?.runtime else { return }
@@ -512,6 +525,9 @@ struct TranscriptIntents {
     var sendEdit: (TranscriptRow, String) -> Void = { _, _ in }
     /// Rewind and Edit need the Session idle and headless.
     var canRewind = false
+    /// `!` commands (ADR 0068).
+    var stopShell: (UUID) -> Void = { _ in }
+    var removeShell: (UUID) -> Void = { _ in }
 }
 
 /// A reusable table cell hosting one SwiftUI row view.
