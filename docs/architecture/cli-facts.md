@@ -323,6 +323,18 @@ Checked 2026-11-27 against 2.1.332 (probe with `--no-session-persistence`, plus 
 - `/context`'s text listed claude.ai connector tools (for example Atlassian) under MCP tools, though the
   `init` event's `mcp_servers` didn't list those connectors.
 
+### Shell mode (`!`) is TUI-only ❌
+
+Checked 2026-11-28 against 2.1.332 (probe with `--no-session-persistence`, Haiku, from a scratch folder;
+folder purged).
+
+- In the TUI, `!cmd` runs the command locally with no model turn and writes two `user` lines to the JSONL:
+  `<bash-input>cmd</bash-input>`, then `<bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr>`
+  (entrypoint `cli`). They reach the model as context with the next prompt.
+- Headless (`-p`, stream-json) has no shell mode: a user message `!echo x` is an ordinary prompt. The model
+  chose to run it with its Bash tool and replied (a paid turn, $0.005 on Haiku; in a normal Session Bash
+  would need approval). Reported to @Dyqmin.
+
 ### Compaction ✅
 
 - `system` with `subtype: "compact_boundary"` and `content: "Conversation compacted"`. `parentUuid: null`,
