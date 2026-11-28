@@ -123,6 +123,11 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   decoded rows; undecoded rows use an estimate that's corrected when they appear. Expanding a row runs
   `noteHeightOfRows(withIndexesChanged:)` inside an `NSAnimationContext` timed by the spring (instant under
   Reduce Motion).
+- **Resizing:** heights are measured at the *layout* width, the column capped at the readable column
+  (`readableWidth` + 48), so resizing a window wider than that re-measures nothing. Below it, a live resize
+  re-measures only the visible rows; the rest are re-measured once when the resize ends, keeping the top
+  visible row in place (or the end, if it was showing). The transcript ignores `FloatingInsets.width`, so a
+  resize doesn't re-run its body.
 - **One step group per stretch between agent prose and prompts**, like the official desktop app (ADR 0037).
   Tool calls, thinking-only lines and CLI events (a background task finishing, a subagent's hand-back: user
   lines with a non-`human` `origin.kind`) all join the open group; only agent text and real prompts end it.

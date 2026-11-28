@@ -7,8 +7,21 @@ import SwiftUI
 /// The transcript component: `NSTableView` with cell reuse, rows rendered by SwiftUI inside reused hosting
 /// cells (principles.md, "Native feel"). Only visible rows are decoded.
 struct TranscriptView: View {
-    @Environment(AppModel.self) private var model
     @Environment(\.floatingInsets) private var insets
+
+    var body: some View {
+        // The insets carry the window's width (for the Session cards). The transcript doesn't use it, so it's
+        // dropped here: with it, a live resize re-ran the transcript's body (and its database and disk checks)
+        // and re-applied the scroll insets on every frame.
+        var edges = insets
+        edges.width = 0
+        return TranscriptContent(insets: edges)
+    }
+}
+
+private struct TranscriptContent: View {
+    @Environment(AppModel.self) private var model
+    let insets: FloatingInsets
 
     var body: some View {
         if let transcript = model.transcript {
@@ -50,7 +63,7 @@ struct TranscriptView: View {
     }
 }
 
-extension TranscriptView {
+extension TranscriptContent {
     func intents(_ t: TranscriptModel) -> TranscriptIntents {
         let id = t.sessionID
         return TranscriptIntents(
@@ -115,6 +128,8 @@ struct TranscriptTable: NSViewRepresentable {
         Self.apply(insets, to: scroll)
         context.coordinator.insets = insets
         context.coordinator.table = table
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.liveResizeEnded),
+                                               name: NSWindow.didEndLiveResizeNotification, object: nil)
         context.coordinator.onSeenEnd = onSeenEnd
         context.coordinator.onOpenChange = onOpenChange
         context.coordinator.intents = intents
@@ -266,9 +281,19 @@ struct TranscriptTable: NSViewRepresentable {
 
         private var columnWidth: CGFloat { table?.tableColumns.first?.width ?? 600 }
 
+        /// The width rows actually lay out at: rows sit in the readable column (`readableColumn`: at most
+        /// `readableWidth` plus 24 pt margins), so any column wider than that gives the same heights. Resizing a
+        /// wide window then re-measures nothing.
+        private var layoutWidth: CGFloat { min(columnWidth.rounded(), theme.readableWidth + 48) }
+
+        /// During a live resize only the visible rows are re-measured; the rest keep their old heights until the
+        /// resize ends (`liveResizeEnded`). Re-measuring every row on every frame made resizing lag on long
+        /// transcripts.
+        private var resizePending = false
+
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-            let width = columnWidth
-            if abs(width - measuredWidth) > 0.5 { heights.removeAll(); measuredWidth = width }
+            let width = layoutWidth
+            if abs(width - measuredWidth) > 0.5, !resizePending { heights.removeAll(); measuredWidth = width }
             if row >= transcript.rows.count {
                 let t = tail[row - transcript.rows.count]
                 sizer.rootView = tailView(t)
@@ -285,11 +310,49 @@ struct TranscriptTable: NSViewRepresentable {
 
         func tableViewColumnDidResize(_ notification: Notification) {
             guard let table else { return }
+            let width = layoutWidth
+            if table.inLiveResize || table.window?.inLiveResize == true {
+                guard abs(width - measuredWidth) > 0.5 || resizePending else { return }
+                resizePending = true
+                let visible = table.rows(in: table.visibleRect)
+                let range = IndexSet(integersIn: visible.lowerBound..<min(visible.upperBound + 1, table.numberOfRows))
+                for i in range where i < transcript.rows.count { heights.removeValue(forKey: key(transcript.rows[i])) }
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0
+                    table.noteHeightOfRows(withIndexesChanged: range)
+                }
+                return
+            }
+            remeasureAll(width: width)
+        }
+
+        /// Every row at the new width, keeping what the user reads in place (or the end, if they were there).
+        private func remeasureAll(width: CGFloat) {
+            guard let table else { return }
+            let pinned = isAtEnd
+            let clip = table.enclosingScrollView?.contentView
+            let anchorRow = table.rows(in: table.visibleRect).lowerBound
+            let anchorOffset = anchorRow < table.numberOfRows ? table.rect(ofRow: anchorRow).minY - (clip?.bounds.minY ?? 0) : 0
             heights.removeAll()
-            measuredWidth = columnWidth
+            measuredWidth = width
             // The tail too: a table rebuilt while the window lays out (back from the Changes view) measured its
             // tail rows at a provisional width, leaving gaps until something else re-measured them.
-            table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<table.numberOfRows))
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0
+                table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<table.numberOfRows))
+            }
+            if pinned, table.numberOfRows > 0 {
+                table.scrollRowToVisible(table.numberOfRows - 1)
+            } else if let clip, anchorRow < table.numberOfRows {
+                clip.scroll(to: NSPoint(x: 0, y: table.rect(ofRow: anchorRow).minY - anchorOffset))
+                table.enclosingScrollView?.reflectScrolledClipView(clip)
+            }
+        }
+
+        @objc func liveResizeEnded(_ note: Notification) {
+            guard resizePending, let window = table?.window, note.object as? NSWindow === window else { return }
+            resizePending = false
+            remeasureAll(width: layoutWidth)
         }
 
         var isAtEnd: Bool {
@@ -391,7 +454,7 @@ struct TranscriptTable: NSViewRepresentable {
             cell.set(rowView(r))
             if heights[key(r)] == nil {
                 // It was laid out with the estimate: measure now and fix the height after this pass.
-                heights[key(r)] = max(measure(r, width: columnWidth), 1)
+                heights[key(r)] = max(measure(r, width: layoutWidth), 1)
                 pendingHeightRows.insert(row)
                 DispatchQueue.main.async { [weak self] in self?.flushHeights() }
             }
