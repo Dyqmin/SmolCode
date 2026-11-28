@@ -22,6 +22,11 @@ public enum HeadlessEvent: Sendable, Equatable {
     case controlRequest(ControlRequest)
     /// `control_response` from the CLI (for example to an interrupt).
     case controlResponse(ControlResponse)
+    /// `control_cancel_request`: the CLI withdrew a request it sent (an approval answered on claude.ai or the
+    /// phone through Remote Control, ADR 0064).
+    case controlCancel(requestID: String)
+    /// `system/bridge_state`: the Remote Control link's state (ADR 0064).
+    case bridgeState(BridgeState)
     /// `rate_limit_event`: plan usage. The payload is undocumented, so it's kept raw.
     case rateLimit(JSONValue)
     /// `result`: the turn finished.
@@ -42,6 +47,7 @@ public enum HeadlessEvent: Sendable, Equatable {
             case "init": .initialized(SystemInit(json))
             case "status": .status(SystemStatus(json))
             case "permission_denied": .permissionDenied(PermissionDenied(json))
+            case "bridge_state": .bridgeState(BridgeState(json))
             default: nil
             }
         case "stream_event": StreamEvent(json).map(HeadlessEvent.streamEvent)
@@ -49,6 +55,7 @@ public enum HeadlessEvent: Sendable, Equatable {
         case "user": StreamMessage(json).map(HeadlessEvent.user)
         case "control_request": ControlRequest(json).map(HeadlessEvent.controlRequest)
         case "control_response": ControlResponse(json).map(HeadlessEvent.controlResponse)
+        case "control_cancel_request": json["request_id"]?.stringValue.map { HeadlessEvent.controlCancel(requestID: $0) }
         case "rate_limit_event": .rateLimit(json["rate_limit_info"] ?? .null)
         case "result": .result(TurnResult(json))
         default: nil
@@ -244,6 +251,38 @@ public struct ToolPermissionRequest: Sendable, Equatable, Identifiable {
         permissionSuggestions = request["permission_suggestions"]?.arrayValue ?? []
         toolUseID = request["tool_use_id"]?.stringValue
         requiresUserInteraction = request["requires_user_interaction"]?.boolValue ?? false
+    }
+}
+
+/// `system/bridge_state` (probed 2026-11-28, cli-facts "Remote Control"): `ready` after enabling, `connected`
+/// once the bridge is up (`recovered` after a reconnect), `failed` with `failure_kind` and `detail`.
+public struct BridgeState: Sendable, Equatable {
+    public var state: String
+    public var detail: String?
+    public var failureKind: String?
+
+    public init(state: String, detail: String? = nil, failureKind: String? = nil) {
+        self.state = state
+        self.detail = detail
+        self.failureKind = failureKind
+    }
+
+    init(_ json: JSONValue) {
+        state = json["state"]?.stringValue ?? "unknown"
+        detail = json["detail"]?.stringValue
+        failureKind = json["failure_kind"]?.stringValue
+    }
+}
+
+/// The reply to the `remote_control` control request: where the Session can be opened.
+public struct RemoteControlLink: Sendable, Equatable {
+    public var sessionURL: URL
+    public var bridgeSessionID: String?
+
+    public init?(_ json: JSONValue) {
+        guard let url = json["session_url"]?.stringValue.flatMap(URL.init(string:)) else { return nil }
+        sessionURL = url
+        bridgeSessionID = json["bridge_session_id"]?.stringValue
     }
 }
 

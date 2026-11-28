@@ -360,3 +360,15 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    and is unloaded after 2 quiet minutes (memory budget exception, about 600 MB while loaded).
 4. **Not done:** live text while speaking, a keyboard shortcut (e.g. hold Fn like Wispr Flow), and dictation
    outside the app.
+
+## Remote Control (ADR 0064, 2026-11-28)
+
+1. **Headless Remote Control uses a hidden control request** (`remote_control`), probed on your account
+   with your approval: the link came back in 1.1 s and a prompt ran normally. Hidden means it can change
+   without notice, like `--permission-prompt-tool stdio`.
+2. **Not tried yet:** typing on the phone or claude.ai into a Session, and answering an approval there (the
+   app drops the card on `control_cancel_request`, which the CLI sends; unprobed).
+3. **A Session with Remote Control on never times out** (pinned), so it can hold one of the 4 process slots
+   until turned off.
+4. Prompts from the phone run as turns the app didn't start; they show as they land in the transcript, and
+   the composer stays usable meanwhile.

@@ -113,7 +113,9 @@ Code: `RunnerPolicy.idleTimedOut` applied by `RunnerPool.sweep()` (module Runner
 
 A Session whose Runner has been idle (no turn in progress, no terminal input) for a few minutes (default 5,
 configurable) is shut down. Resuming is cheap (`--resume`) and doesn't affect the server-side prompt cache.
-The Cache ring shows warmth independently of process state.
+The Cache ring shows warmth independently of process state. A Session with Remote Control on is **pinned**
+(`RunnerPool.pinned`): never timed out or evicted while idle, since closing it would end Remote Control
+(ADR 0064).
 
 ## Concurrency limit
 

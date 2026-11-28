@@ -22,7 +22,7 @@ final class ResumeOnce: Sendable {
 /// process ends.
 @MainActor
 public final class HeadlessRunner: SessionRunner {
-    public let capabilities: StrategyCapabilities = [.streamingDeltas, .nativeApprovals, .nativeComposer]
+    public let capabilities: StrategyCapabilities = [.streamingDeltas, .nativeApprovals, .nativeComposer, .remoteControl]
 
     /// State changes, deduplicated. One consumer.
     public let state: AsyncStream<RunnerState>
@@ -174,6 +174,14 @@ public final class HeadlessRunner: SessionRunner {
         _ = try await request("set_model", ["model": .string(model)])
     }
 
+    /// `remote_control` (hidden; probed 2026-11-28, cli-facts "Remote Control"): turns Remote Control on or off
+    /// for this process. On returns the claude.ai link; the link's state then arrives as `bridgeState` events.
+    @discardableResult
+    public func setRemoteControl(_ enabled: Bool) async throws -> RemoteControlLink? {
+        let reply = try await request("remote_control", ["enabled": .bool(enabled)], timeout: .seconds(30))
+        return enabled ? RemoteControlLink(reply) : nil
+    }
+
     /// `get_context_usage`: the CLI's own breakdown of the context (verified, cli-facts).
     public func contextUsage() async throws -> JSONValue {
         try await request("get_context_usage")
@@ -254,7 +262,10 @@ public final class HeadlessRunner: SessionRunner {
                     finishControl(id, .success(r.response ?? .null))
                 }
             }
-        case .rateLimit, .permissionDenied, .unsupported:
+        case .controlCancel(let id):
+            pendingRequests.removeAll { $0.requestID == id }
+            if pendingRequests.isEmpty, currentState == .awaitingApproval { setState(.running) }
+        case .rateLimit, .permissionDenied, .bridgeState, .unsupported:
             break
         }
     }

@@ -65,3 +65,4 @@
 - [0061](0061-worktree-list.md) — The app's worktrees are listed from their folder, with what removing each would lose — proposed
 - [0062](0062-dictation.md) — Dictation in the composer with Parakeet Ultra by default, Apple engines as options, and English-only AI tidying — proposed
 - [0063](0063-raised-panels-over-content.md) — Alerts and Pickers over the transcript are opaque raised panels in Ink, with a visible edge and dismiss button — proposed
+- [0064](0064-remote-control.md) — Remote Control for Sessions, through the hidden headless control request, kept alive while on — proposed

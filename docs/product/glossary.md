@@ -93,6 +93,11 @@ Picker component.
 The JSONL transcripts under `~/.claude/projects`, plus our derived SQLite index. It's the source of all
 displayed state. The app reads it and never writes it.
 
+## Remote Control
+
+Continuing a Session that runs on this Mac from claude.ai/code or the Claude phone app. While it's on, the
+Session's process stays alive (pinned). ADR 0064.
+
 ## Runner
 
 The object that runs one Session using one Strategy: it starts, sends, interrupts and shuts down the

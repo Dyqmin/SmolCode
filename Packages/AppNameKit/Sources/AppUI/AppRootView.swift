@@ -163,6 +163,17 @@ public struct AppCommands: Commands {
             Button("Stop Turn") { Task { await model?.interrupt() } }
                 .keyboardShortcut(".", modifiers: .command)
                 .disabled(model?.selectedRuntime?.isTurnActive != true)
+            Button(model.map { m in m.selectedSessionID.map { m.remoteWanted.contains($0) } ?? false } == true
+                   ? "Turn Off Remote Control" : "Turn On Remote Control") {
+                guard let model, let id = model.selectedSessionID else { return }
+                Task { await model.setRemoteControl(!model.remoteWanted.contains(id), for: id) }
+            }
+            .disabled(!(model?.canUseRemoteControl(model?.selectedSessionID) ?? false))
+            // The card beside the transcript hides in narrow windows; the link stays reachable here.
+            Button("Open Remote Control Link") {
+                if let id = model?.selectedSessionID, let url = model?.remoteLinks[id] { NSWorkspace.shared.open(url) }
+            }
+            .disabled(model?.selectedSessionID.flatMap { model?.remoteLinks[$0] } == nil)
             Button("Fork Session") { if let id = model?.selectedSessionID { model?.forkSession(id) } }
                 .disabled(!(model?.canFork(model?.selectedSessionID) ?? false))
             Divider()

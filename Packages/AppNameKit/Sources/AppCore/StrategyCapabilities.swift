@@ -7,6 +7,8 @@ public struct StrategyCapabilities: OptionSet, Sendable, Hashable {
     public static let nativeApprovals  = Self(rawValue: 1 << 1)
     public static let nativeComposer   = Self(rawValue: 1 << 2)
     public static let embeddedTerminal = Self(rawValue: 1 << 3)
+    /// Remote Control can be turned on for a running process (ADR 0064).
+    public static let remoteControl    = Self(rawValue: 1 << 4)
 }
 
 /// Runner lifecycle as seen by the UI.

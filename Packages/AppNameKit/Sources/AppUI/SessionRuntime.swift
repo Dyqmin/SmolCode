@@ -95,6 +95,8 @@ final class SessionRuntime {
     private(set) var initInfo: SystemInit?
     private(set) var lastResult: TurnResult?
     private(set) var failure: String?
+    /// The Remote Control link's latest state (`bridge_state`); nil while it's off or the process is gone.
+    private(set) var bridge: BridgeState?
     /// Set when a turn ended and the user hasn't looked yet (Attention: done, not reviewed).
     var unreviewed = false
 
@@ -183,6 +185,7 @@ final class SessionRuntime {
         if case .exited = s {
             if let f = runner.failure { failure = Self.describe(f) }
             pendingRequests = []
+            bridge = nil
         }
     }
 
@@ -219,6 +222,11 @@ final class SessionRuntime {
             }
         case .rateLimit(let info):
             onRateLimit?(info)
+        case .bridgeState(let b):
+            bridge = b
+        case .controlCancel(let id):
+            // Answered elsewhere (claude.ai or the phone): the approval card goes away.
+            pendingRequests.removeAll { $0.requestID == id }
         case .result(let r):
             lastResult = r
             onResult?(r)

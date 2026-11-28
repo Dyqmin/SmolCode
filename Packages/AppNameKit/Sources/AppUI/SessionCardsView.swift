@@ -29,6 +29,9 @@ struct SessionCardsView: View {
         if shown, model.selectedSessionID != nil, Self.fits(width: insets.width, readableWidth: theme.readableWidth) {
             VStack(alignment: .leading, spacing: 12) {
                 SessionInfoCard()
+                if let id = model.selectedSessionID, model.remoteWanted.contains(id) {
+                    RemoteControlCard(id: id)
+                }
                 if !StatusItem.shown(stored).isEmpty {
                     Card(title: "Usage") { UsageRowsView() }
                 }

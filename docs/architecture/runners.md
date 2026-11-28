@@ -232,6 +232,18 @@ holds the Runners, injected clock). Rules in [process-lifecycle](process-lifecyc
   first shuts down the least recently used `idle` Runner(s); if every running Session is busy (running a
   turn or awaiting approval) it throws `RunnerPoolError.atCapacity(busy:)` so the UI can ask the user
   (`exceedingLimit: true` starts anyway). A busy Session is never stopped by the policy.
+- Pinned Runners (`RunnerPool.pinned`, Remote Control on) count as busy: never swept or evicted.
+
+## Remote Control (ADR 0064)
+
+- Headless: `HeadlessRunner.setRemoteControl(_:)` sends the hidden `remote_control` control request and
+  returns a `RemoteControlLink` (the claude.ai `session_url`). `bridge_state` lines decode to
+  `HeadlessEvent.bridgeState`, kept as `SessionRuntime.bridge`. The capability is `.remoteControl`.
+- `control_cancel_request` decodes to `HeadlessEvent.controlCancel`: the request (an approval answered on
+  claude.ai or the phone) leaves `pendingRequests`, and the card goes away.
+- `AppModel.remoteWanted` keeps it on across restarts: `ensureRuntime` re-enables it after any start, and the
+  app restarts an idle process it stopped itself (rewind, MCP change). The terminal Strategy gets
+  `--remote-control` while it's on.
 
 ## Billing
 

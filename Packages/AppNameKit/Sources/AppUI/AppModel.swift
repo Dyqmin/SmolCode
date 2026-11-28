@@ -140,6 +140,10 @@ public final class AppModel {
     var showModelPicker = false
     /// The Worktrees sheet (Session ▸ Worktrees…, ADR 0061).
     var showWorktrees = false
+    /// Sessions with Remote Control on (ADR 0064): kept across process restarts until turned off.
+    var remoteWanted: Set<SessionID> = []
+    /// Their claude.ai links, from the `remote_control` reply.
+    var remoteLinks: [SessionID: URL] = [:]
     /// A native view for a built-in (`/context`, `/usage`), shown as a sheet.
     var nativeReport: NativeReport?
     /// Set while `/usage` waits for the CLI's synthetic reply.
@@ -567,6 +571,7 @@ public final class AppModel {
             }
         }
         if processStatus?.hasPrefix("Couldn't restore code") == true { processStatus = nil }
+        restartForRemoteControl(r.session)
         let hidden = transcript?.sessionID == r.session ? transcript!.rangeHidden(from: r.row) : r.row.firstOffset..<(r.row.firstOffset + 1)
         pendingRewinds[r.session] = PendingRewind(anchor: r.anchor, hidden: hidden, promptText: r.text)
         if transcript?.sessionID == r.session { transcript?.hide(hidden) }
@@ -685,7 +690,7 @@ public final class AppModel {
                 launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable),
                 lock: services.locks, attentionCenter: terminalCenter)
         }
-        terminals[id]?.launchArguments = { [weak self] in self?.launchArguments(for: $0) ?? [] }
+        terminals[id]?.launchArguments = { [weak self] in self?.terminalLaunchArguments(for: $0) ?? [] }
         terminals[id]?.initialPrompt = line
         await openInTerminal()
     }
@@ -724,6 +729,9 @@ public final class AppModel {
         runtimes[id] = rt
         try await services.pool.start(runner, launch, cwd: cwd)
         pendingRewinds[id] = nil  // the runner keeps the rewind launch until a prompt is sent
+        // Remote Control lasts as long as the process: a restart (rewind, MCP change, back from the terminal,
+        // a crash) turns it back on.
+        if remoteWanted.contains(id) { await enableRemoteControl(rt) }
         return rt
     }
 
@@ -798,7 +806,7 @@ public final class AppModel {
         let runner = terminals[id] ?? EmbeddedTerminalRunner(
             launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable),
             lock: services.locks, attentionCenter: terminalCenter)
-        runner.launchArguments = { [weak self] in self?.launchArguments(for: $0) ?? [] }
+        runner.launchArguments = { [weak self] in self?.terminalLaunchArguments(for: $0) ?? [] }
         terminals[id] = runner
         let launch: SessionLaunch = jsonlExists(id) ? .resume(id) : (runner.nextLaunch ?? freshLaunch(id))
         do {
@@ -1315,7 +1323,68 @@ extension AppModel {
         if let rt = runtimes[id], rt.runner.isProcessRunning, rt.runner.currentState == .idle {
             await rt.runner.shutdown()
             services.pool.remove(id)
+            restartForRemoteControl(id)
         }
+    }
+}
+
+// MARK: Remote Control (ADR 0064)
+
+extension AppModel {
+    /// Whether the Session can turn Remote Control on: it has a conversation (not a draft) and adapts to the
+    /// Strategy's capabilities (headless has `.remoteControl`; the terminal gets `--remote-control`).
+    func canUseRemoteControl(_ id: SessionID?) -> Bool {
+        guard let id, drafts[id] == nil, services.executable != nil else { return false }
+        return true
+    }
+
+    /// Turns Remote Control on or off. On starts the Session's process if needed and keeps it alive while idle;
+    /// the link appears in the Session card.
+    func setRemoteControl(_ on: Bool, for id: SessionID) async {
+        if on {
+            remoteWanted.insert(id)
+            if let rt = runtimes[id], rt.runner.isProcessRunning {
+                await enableRemoteControl(rt)
+            } else if terminals[id]?.isProcessRunning != true {
+                do { _ = try await ensureRuntime(id) } catch {
+                    remoteWanted.remove(id)
+                    processStatus = "Couldn't turn on Remote Control: \(error)"
+                }
+            }
+            // A running terminal picks it up at its next start (`--remote-control`).
+        } else {
+            remoteWanted.remove(id)
+            remoteLinks[id] = nil
+            services.pool.pinned.remove(id)
+            if let rt = runtimes[id], rt.runner.isProcessRunning {
+                do { try await rt.runner.setRemoteControl(false) } catch {
+                    processStatus = "Couldn't turn off Remote Control: \(error)"
+                }
+            }
+        }
+    }
+
+    func enableRemoteControl(_ rt: SessionRuntime) async {
+        let id = rt.sessionID
+        guard rt.capabilities.contains(.remoteControl) else { return }
+        do {
+            let link = try await rt.runner.setRemoteControl(true)
+            remoteLinks[id] = link?.sessionURL
+            services.pool.pinned.insert(id)
+        } catch {
+            processStatus = "Couldn't turn on Remote Control: \(error)"
+        }
+    }
+
+    /// After the app stopped an idle process for its own reasons, Remote Control comes back right away.
+    func restartForRemoteControl(_ id: SessionID) {
+        guard remoteWanted.contains(id), terminals[id]?.isProcessRunning != true else { return }
+        Task { _ = try? await ensureRuntime(id) }
+    }
+
+    /// The terminal's flags: the headless ones plus `--remote-control` while it's on (the documented TUI flag).
+    func terminalLaunchArguments(for id: SessionID) -> [String] {
+        launchArguments(for: id) + (remoteWanted.contains(id) ? ["--remote-control"] : [])
     }
 }
 

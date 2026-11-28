@@ -40,6 +40,7 @@ Status legend: ✅ holds · ⚠️ holds with a caveat · ❌ does not hold · �
 | `--permission-mode` | ✅ (exists) | Choices: `acceptEdits`, `auto`, `bypassPermissions`, `manual`, `dontAsk`, `plan`. |
 | `--no-session-persistence` | ✅ | `-p` only. No JSONL is written, but 2.1.332 still creates `~/.claude/projects/<encoded cwd>/memory/` (empty), so probes are purged afterwards (`claude purge --dry-run <cwd>`, then `-y`). Used for probes and never for real sessions. |
 | `-w, --worktree [name]`, `--tmux` | ✅ (exists, unused) | The CLI makes a worktree itself and runs there. Not used: the app makes its own worktree so it knows the cwd and transcript path up front (ADR 0060). |
+| `--remote-control [name]` | ✅ (TUI) | Remote Control for an interactive session. Headless uses the hidden `remote_control` control request instead; see "Remote Control" (ADR 0064). |
 | `--bg`, `claude agents/attach/stop` | ✅ (exists) | The CLI's own background sessions. These carry no Marker, so the audit never touches them. |
 
 `claude --help` doesn't distinguish unknown flags from known ones before validating option values (an
@@ -404,6 +405,30 @@ scratch folder (approved by @Dyqmin, purged afterwards; `claude purge` also remo
 - **Probe sequence** ✅: three turns (ONE; Write `notes.txt` + TWO; THREE) → `--rewind-files <prompt 2>`
   restored `notes.txt` → `--resume --resume-session-at <ONE reply>` "list the words so far" answered `ONE`,
   appended to the same file (old branch kept), and our outline showed only the new branch.
+
+## Remote Control ✅
+
+Probed 2026-11-28, CLI 2.1.332, on the real account with @Dyqmin's approval (`claude -p --input-format
+stream-json --output-format stream-json --verbose --no-session-persistence --model haiku` in a scratch
+folder, purged afterwards).
+
+- **Headless supports it through a hidden control request** (not in `--help`; the binary handles it next to
+  the other SDK control requests, through a "headless bridge"):
+  `{"type":"control_request","request_id":"…","request":{"subtype":"remote_control","enabled":true}}`.
+  The reply came in 1.1 s:
+  `{"session_url":"https://claude.ai/code/session_…","connect_url":"https://claude.ai/code?environment=","environment_id":"","bridge_epoch":1,"bridge_session_id":"cse_…"}`.
+  `enabled:false` answers `success` with no body.
+- **Link state** arrives as `{"type":"system","subtype":"bridge_state","state":…}`: `ready` right after
+  enabling, `connected` about a second later (no phone attached yet: it means the bridge is up). The
+  binary also emits `failed` (with `failure_kind`, `detail`), `connecting`, and `connected` with
+  `recovered: true` after a reconnect.
+- Enabling works before any prompt (the `system/init` came after it) and a prompt then runs normally.
+- Not probed: a prompt typed on claude.ai or the phone (expected: the CLI runs the turn itself and writes it to
+  the JSONL), and an approval answered remotely. The binary sends `control_cancel_request` (`request_id`)
+  to withdraw a request it sent; the app now drops that approval card.
+- The TUI's documented flag is `--remote-control [name]` (and `claude remote-control`, a server mode for
+  spawning Sessions from claude.ai). Inside a remote session the request is refused ("Remote Control cannot be
+  enabled from inside a remote session").
 
 ## Live sessions: `~/.claude/sessions/<pid>.json` ✅ (new)
 

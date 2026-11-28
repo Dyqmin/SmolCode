@@ -21,11 +21,14 @@ public struct RunnerPolicy: Sendable, Equatable {
         public var session: SessionID
         public var state: RunnerState
         public var lastActivity: ContinuousClock.Instant
+        /// Kept alive while idle (Remote Control is on, ADR 0064): never timed out or evicted.
+        public var pinned: Bool
 
-        public init(session: SessionID, state: RunnerState, lastActivity: ContinuousClock.Instant) {
+        public init(session: SessionID, state: RunnerState, lastActivity: ContinuousClock.Instant, pinned: Bool = false) {
             self.session = session
             self.state = state
             self.lastActivity = lastActivity
+            self.pinned = pinned
         }
 
         var hasProcess: Bool { if case .exited = state { false } else { true } }
@@ -41,7 +44,7 @@ public struct RunnerPolicy: Sendable, Equatable {
 
     /// Idle Runners whose last activity is at least `idleTimeout` ago.
     public func idleTimedOut(_ runners: [Snapshot], now: ContinuousClock.Instant) -> [SessionID] {
-        runners.filter { $0.state == .idle && now - $0.lastActivity >= idleTimeout }.map(\.session)
+        runners.filter { $0.state == .idle && !$0.pinned && now - $0.lastActivity >= idleTimeout }.map(\.session)
     }
 
     /// Whether `session` may start, given the other Runners.
@@ -49,8 +52,10 @@ public struct RunnerPolicy: Sendable, Equatable {
         let others = runners.filter { $0.session != session && $0.hasProcess }
         let excess = others.count - (maxRunning - 1)
         guard excess > 0 else { return .admit }
-        let idle = others.filter { $0.state == .idle }.sorted { $0.lastActivity < $1.lastActivity }
-        guard idle.count >= excess else { return .atCapacity(busy: others.filter { $0.state != .idle }.map(\.session)) }
+        let idle = others.filter { $0.state == .idle && !$0.pinned }.sorted { $0.lastActivity < $1.lastActivity }
+        guard idle.count >= excess else {
+            return .atCapacity(busy: others.filter { $0.state != .idle || $0.pinned }.map(\.session))
+        }
         return .evict(idle.prefix(excess).map(\.session))
     }
 }
@@ -108,7 +113,10 @@ public final class RunnerPool {
         }
     }
 
-    public func remove(_ session: SessionID) { runners[session] = nil }
+    public func remove(_ session: SessionID) { runners[session] = nil; pinned.remove(session) }
+
+    /// Sessions kept alive while idle (Remote Control on, ADR 0064).
+    public var pinned: Set<SessionID> = []
 
     /// Shuts every Runner down at once (each one's grace period runs in parallel, so quitting takes about
     /// one grace period, not one per Session).
@@ -121,6 +129,6 @@ public final class RunnerPool {
 
     private func snapshots() -> [RunnerPolicy.Snapshot] {
         runners.map { RunnerPolicy.Snapshot(session: $0.key, state: $0.value.currentState,
-                                            lastActivity: $0.value.lastActivity) }
+                                            lastActivity: $0.value.lastActivity, pinned: pinned.contains($0.key)) }
     }
 }
