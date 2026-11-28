@@ -5,32 +5,68 @@ import Runners
 import SessionIndex
 import SwiftUI
 
-/// The Attention state dot: a distinct color *and* a distinct static shape, never color alone, never pulsing
-/// (principles.md). Filled = needs you, ring = working, half = done but not reviewed, hollow = idle.
+/// The Attention state dot (principles.md, "Attention"; ADR 0067): a distinct color *and* shape, never color
+/// alone. Needs you: a filled yellow dot, pulsing fast. Working: a gray ring, pulsing slowly. Done, not reviewed:
+/// a green half-filled dot, still. Idle: nothing, but the space is kept so titles line up. Reduce Motion
+/// stops both pulses.
 struct AttentionDot: View {
     let state: AttentionState
     var size: CGFloat = 9
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let color = ThemeColor.attention(state).color
-        ZStack {
-            switch state {
-            case .needsYou:
-                Circle().fill(color)
-            case .working:
-                Circle().strokeBorder(color, lineWidth: size * 0.22)
-                Circle().fill(color).frame(width: size * 0.3, height: size * 0.3)
-            case .doneUnreviewed:
-                Circle().strokeBorder(color, lineWidth: 1)
-                HalfCircle().fill(color)
-            case .idle:
-                Circle().strokeBorder(color, lineWidth: 1)
+        Group {
+            if let pulse = AttentionPulse(state), !reduceMotion {
+                // One clock for every dot: dots in the same state breathe together, which is calmer.
+                TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                    shape.opacity(pulse.opacity(at: context.date))
+                }
+            } else {
+                shape
             }
         }
         .frame(width: size, height: size)
         .help(state.label)
         .accessibilityElement()
         .accessibilityLabel(state.label)
+    }
+
+    @ViewBuilder private var shape: some View {
+        let color = ThemeColor.attention(state).color
+        switch state {
+        case .needsYou:
+            Circle().fill(color)
+        case .working:
+            Circle().strokeBorder(color, lineWidth: size * 0.22)
+        case .doneUnreviewed:
+            ZStack {
+                Circle().strokeBorder(color, lineWidth: 1)
+                HalfCircle().fill(color)
+            }
+        case .idle:
+            Color.clear
+        }
+    }
+}
+
+/// The pulse of a dot that's waiting on something: a smooth opacity wave (ADR 0067).
+struct AttentionPulse: Equatable {
+    /// Seconds per full cycle.
+    let period: Double
+    let minOpacity: Double
+
+    init?(_ state: AttentionState) {
+        switch state {
+        case .needsYou: period = 1.0; minOpacity = 0.3
+        case .working: period = 2.2; minOpacity = 0.35
+        case .doneUnreviewed, .idle: return nil
+        }
+    }
+
+    func opacity(at date: Date) -> Double {
+        let phase = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period
+        let wave = (1 + cos(phase * 2 * .pi)) / 2  // 1 → 0 → 1
+        return minOpacity + (1 - minOpacity) * wave
     }
 }
 

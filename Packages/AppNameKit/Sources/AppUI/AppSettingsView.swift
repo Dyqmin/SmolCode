@@ -1,6 +1,8 @@
+import AppKit
 import Dictation
 import Layouts
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The Settings window. Values live in the app's own UserDefaults (never in `~/.claude`).
 public struct AppSettingsView: View {
@@ -24,6 +26,15 @@ public struct AppSettingsView: View {
             Text("Headless (claude -p) with the native composer is the default. Turn this on if headless usage stops drawing from your subscription, or if you prefer the terminal. Each Session can still switch between turns.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            Section {
+                ForEach(AttentionSound.allCases) { SoundPicker(sound: $0) }
+            } header: {
+                Text("Sounds")
+            } footer: {
+                Text("Played when a Session starts needing you, or finishes a turn you haven't seen. Choose a macOS sound or any audio file on this Mac.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Section {
                 Toggle("Show cards beside the transcript", isOn: $cardsShown)
                 ForEach(StatusItem.allCases) { item in
@@ -60,5 +71,51 @@ public struct AppSettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 460)
+    }
+}
+
+/// One event's sound: None, a macOS sound, or an audio file; the speaker button plays it.
+private struct SoundPicker: View {
+    let sound: AttentionSound
+    @AppStorage private var stored: String
+    @State private var player = AttentionSoundPlayer()
+    private static let chooseFile = "choose-file"
+
+    init(sound: AttentionSound) {
+        self.sound = sound
+        _stored = AppStorage(wrappedValue: sound.defaultChoice.stored, sound.settingsKey)
+    }
+
+    var body: some View {
+        let choice = SoundChoice(stored: stored)
+        HStack {
+            Picker(sound.title, selection: Binding(
+                get: { stored },
+                set: { new in
+                    if new == Self.chooseFile { pickFile() } else { stored = new; player.play(SoundChoice(stored: new)) }
+                })) {
+                Text("None").tag("")
+                Divider()
+                ForEach(SoundChoice.systemNames, id: \.self) { Text($0).tag(SoundChoice.system($0).stored) }
+                Divider()
+                if case .file = choice { Text(choice.title).tag(stored) }
+                Text("Choose File…").tag(Self.chooseFile)
+            }
+            Button { player.play(choice) } label: { Image(systemName: "speaker.wave.2") }
+                .buttonStyle(.borderless)
+                .disabled(choice == .none)
+                .help("Play")
+                .accessibilityLabel("Play the \(sound.title) sound")
+        }
+    }
+
+    private func pickFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio]
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a sound for “\(sound.title)”"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        stored = SoundChoice.file(url.path).stored
+        player.play(.file(url.path))
     }
 }

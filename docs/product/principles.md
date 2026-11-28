@@ -5,10 +5,12 @@ These rules are binding. A change to them needs an ADR.
 ## Attention
 
 - Four [Attention states](glossary.md#attention-state): **needs you**, **working**, **done but not
-  reviewed**, **idle**. Only "needs you" interrupts (badge, notification).
-- Each state is a dot with a distinct color **and** a distinct static shape: filled (needs you), ring
-  (working), half-filled (done, not reviewed), hollow (idle). Color is never the only signal. **No
-  pulsing.**
+  reviewed**, **idle**. "Needs you" interrupts (badge, notification, sound); finishing plays a quieter
+  sound only (ADR 0067).
+- Each state is a dot with a distinct color **and** a distinct shape: filled yellow (needs you), gray ring
+  (working), half-filled green (done, not reviewed), no dot (idle, the space kept). Color is never the only
+  signal. Only the two waiting states pulse: needs you fast, working slowly (ADR 0067); Reduce Motion
+  stops both.
 - The same state text appears in the hover tooltip, in the session header, and as the accessibility label.
 - A shortcut jumps to the next Session that needs you.
 - Stable positions: nothing reorders while the user is looking. Re-sort only on request, or when a Session
@@ -33,8 +35,8 @@ These rules are binding. A change to them needs an ADR.
 - **Morph, don't pop.** The Picker grows from the composer. Typed `/rev` morphs into the Chip. A collapsed
   step opens space first, then its content settles in. The transcript/terminal toggle is one surface
   changing content.
-- **Motion responds, never performs.** A slight overshoot on the spring (ADR 0044), but no bouncing,
-  shaking or pulsing to get attention.
+- **Motion responds, never performs.** A slight overshoot on the spring (ADR 0044), but no bouncing or
+  shaking. The one exception is the Attention dot's pulse for the waiting states (ADR 0067).
 - **Reduce Motion:** when `accessibilityDisplayShouldReduceMotion` is set, the spring token returns no
   animation. It's one switch for the whole app, tested as a first-class path.
 

@@ -63,12 +63,12 @@ public struct Palette: Sendable, Codable, Equatable {
     public var body = "#D8D8DC"
     /// Ink: headings, brighter than body.
     public var heading = "#F4F4F6"
-    /// Attention: working (running).
-    public var running = "#4CC38A"
-    /// Attention: needs you.
-    public var needsYou = "#F2A93B"
+    /// Attention: working, a slow gray pulse (ADR 0067).
+    public var working = "#8E8E93"
+    /// Attention: needs you, a faster yellow pulse, clearly apart from the amber accent.
+    public var needsYou = "#FFD23F"
     /// Attention: done, not reviewed yet.
-    public var review = "#A48BF5"
+    public var done = "#4CC38A"
     /// Links in replies (ink): a calm blue, not the accent, like the desktop app.
     public var link = "#7AA8EE"
 
@@ -83,8 +83,8 @@ public struct Palette: Sendable, Codable, Equatable {
         window = try v(.window, d.window); sidebar = try v(.sidebar, d.sidebar)
         panel = try v(.panel, d.panel); raised = try v(.raised, d.raised)
         body = try v(.body, d.body); heading = try v(.heading, d.heading)
-        running = try v(.running, d.running); needsYou = try v(.needsYou, d.needsYou)
-        review = try v(.review, d.review); link = try v(.link, d.link)
+        working = try v(.working, d.working); needsYou = try v(.needsYou, d.needsYou)
+        done = try v(.done, d.done); link = try v(.link, d.link)
     }
 
     /// The accent, darker in light appearance.
@@ -125,8 +125,8 @@ public enum ThemeColor: String, Sendable, Codable, CaseIterable {
         case .error: return Color(nsColor: .systemRed)
         case .success: return Color(nsColor: .systemGreen)
         case .needsYou: return p.color(\.needsYou)
-        case .working: return p.color(\.running)
-        case .doneUnreviewed: return p.color(\.review)
+        case .working: return p.color(\.working)
+        case .doneUnreviewed: return p.color(\.done)
         case .idle: return Color(nsColor: .tertiaryLabelColor)
         }
     }

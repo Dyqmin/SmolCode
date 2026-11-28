@@ -904,6 +904,8 @@ public final class AppModel {
 
     @ObservationIgnored private var notified: Set<SessionID> = []
     @ObservationIgnored private var attentionTimer: Timer?
+    @ObservationIgnored private var soundTracker = AttentionSoundTracker()
+    @ObservationIgnored private lazy var soundPlayer = AttentionSoundPlayer()
 
     func startAttentionSignals() {
         attentionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -918,6 +920,12 @@ public final class AppModel {
         notified = needing
         // Notify only when the user isn't already looking at that Session.
         for id in fresh where !(NSApp?.isActive == true && id == selectedSessionID) { notify(id) }
+        let done = Set(attentionCandidates.filter { attention(of: $0) == .doneUnreviewed })
+        let looking = NSApp?.isActive == true ? selectedSessionID : nil
+        if let sound = soundTracker.update(needing: needing, done: done, looking: looking),
+           Bundle.main.bundleIdentifier != nil {  // unit tests run without an app bundle
+            soundPlayer.play(sound)
+        }
     }
 
     private func notify(_ id: SessionID) {
