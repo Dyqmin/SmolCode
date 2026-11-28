@@ -323,17 +323,26 @@ Checked 2026-11-27 against 2.1.332 (probe with `--no-session-persistence`, plus 
 - `/context`'s text listed claude.ai connector tools (for example Atlassian) under MCP tools, though the
   `init` event's `mcp_servers` didn't list those connectors.
 
-### Shell mode (`!`) is TUI-only ❌
+### Shell mode (`!`) ⚠️
 
-Checked 2026-11-28 against 2.1.332 (probe with `--no-session-persistence`, Haiku, from a scratch folder;
-folder purged).
+Checked 2026-11-28 against 2.1.332: a TUI transcript read read-only, and probes from scratch folders
+(`--no-session-persistence`, or an isolated `CLAUDE_CONFIG_DIR`; folders purged).
 
-- In the TUI, `!cmd` runs the command locally with no model turn and writes two `user` lines to the JSONL:
-  `<bash-input>cmd</bash-input>`, then `<bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr>`
-  (entrypoint `cli`). They reach the model as context with the next prompt.
-- Headless (`-p`, stream-json) has no shell mode: a user message `!echo x` is an ordinary prompt. The model
-  chose to run it with its Bash tool and replied (a paid turn, $0.005 on Haiku; in a normal Session Bash
-  would need approval). Reported to @Dyqmin.
+- **TUI:** `!cmd` runs the command locally (no approval), writes two `user` lines,
+  `<bash-input>cmd</bash-input>` then `<bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr>`, and then
+  **starts a turn**: an `api-request` with both blocks went out the same second and the model replied (as the
+  docs' shortcut table says, "have Claude respond to it").
+- **Headless, plain text:** a user message `!echo x` is an ordinary prompt. The model ran it with its Bash
+  tool and replied (a paid turn; Bash would need approval in a normal Session).
+- **Headless, `bash_command` (undocumented, `@internal`):** stdin message
+  `{"type":"bash_command","command":"…","cwd":"…"}` (cwd optional, defaults to the session's). Meant for
+  Claude Code Remote clients with a terminal view. Locally it runs one `/bin/sh -c` "beside the conversation":
+  **the model never sees it**, no turn, no API call (it worked without any login). It answers with two
+  `user` rows, `isReplay: true`: `<bash-input>cmd</bash-input>` (HTML-escaped), then
+  `<bash-stdout>…</bash-stdout><bash-stderr>…</bash-stderr><bash-exit-code>N</bash-exit-code>`, only when
+  the command ends (no streaming seen). Nothing was written to the transcript folder. Refuses commands over
+  65,536 characters or with control characters; duplicates are dropped silently. Not used by the app (ADR
+  pending).
 
 ### Compaction ✅
 
