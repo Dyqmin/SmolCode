@@ -29,9 +29,6 @@ struct SessionCardsView: View {
         if shown, model.selectedSessionID != nil, Self.fits(width: insets.width, readableWidth: theme.readableWidth) {
             VStack(alignment: .leading, spacing: 12) {
                 SessionInfoCard()
-                if let id = model.selectedSessionID, model.remoteWanted.contains(id) {
-                    RemoteControlCard(id: id)
-                }
                 if !StatusItem.shown(stored).isEmpty {
                     Card(title: "Usage") { UsageRowsView() }
                 }
@@ -73,7 +70,9 @@ struct SessionInfoCard: View {
 
     var body: some View {
         let rows = model.sessionFacts
-        if !rows.isEmpty {
+        let id = model.selectedSessionID
+        let remote = model.canUseRemoteControl(id)
+        if !rows.isEmpty || remote {
             Card {
                 VStack(alignment: .leading, spacing: 9) {
                     ForEach(rows, id: \.icon) { row in
@@ -84,6 +83,10 @@ struct SessionInfoCard: View {
                         }
                         .font(.system(size: 13))
                         .help(row.help)
+                    }
+                    if remote, let id {
+                        Divider().padding(.vertical, 2)
+                        RemoteControlSection(id: id)
                     }
                 }
             }

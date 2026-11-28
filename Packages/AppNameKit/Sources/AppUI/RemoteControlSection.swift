@@ -3,23 +3,33 @@ import CoreImage.CIFilterBuiltins
 import Runners
 import SwiftUI
 
-/// Remote Control for the selected Session (ADR 0064): its state, the claude.ai link and a QR code for the
-/// phone. Shown under the Session card while it's on.
-struct RemoteControlCard: View {
+/// Remote Control in the Session card (ADR 0064): a switch, then while it's on its state, the claude.ai
+/// link and a QR code for the phone.
+struct RemoteControlSection: View {
     @Environment(AppModel.self) private var model
     let id: SessionID
     @State private var showQR = false
 
     var body: some View {
-        let link = model.remoteLinks[id]
-        Card(title: "Remote Control") {
-            VStack(alignment: .leading, spacing: 10) {
+        let on = model.remoteWanted.contains(id)
+        VStack(alignment: .leading, spacing: 9) {
+            Toggle(isOn: Binding(get: { on }, set: { new in Task { await model.setRemoteControl(new, for: id) } })) {
                 Label {
-                    Text(status).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                    Text("Remote Control")
                 } icon: {
-                    Circle().fill(color).frame(width: 7, height: 7).frame(width: 16)
+                    Image(systemName: "iphone.radiowaves.left.and.right").foregroundStyle(Color.cardLabel).frame(width: 16)
                 }
-                if let link {
+                .font(.system(size: 13))
+            }
+            .toggleStyle(.switch).controlSize(.mini)
+            .help("Continue this Session from claude.ai or the Claude app on your phone")
+            if on {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Circle().fill(color).frame(width: 7, height: 7).frame(width: 16)
+                    Text(status).font(.system(size: 12)).foregroundStyle(Color.cardLabel)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let link = model.remoteLinks[id] {
                     HStack(spacing: 6) {
                         Button("Open") { NSWorkspace.shared.open(link) }.buttonStyle(.wash)
                         Button("Copy Link") {
@@ -30,11 +40,11 @@ struct RemoteControlCard: View {
                         Button { showQR.toggle() } label: { Image(systemName: "qrcode") }
                             .buttonStyle(.wash)
                             .help("Show a QR code for the Claude app on your phone")
+                            .accessibilityLabel("QR code")
                             .popover(isPresented: $showQR, arrowEdge: .leading) { QRCodeView(url: link).padding(16) }
                     }
+                    .padding(.leading, 24)
                 }
-                Button("Turn Off") { Task { await model.setRemoteControl(false, for: id) } }
-                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.cardLabel)
             }
         }
     }
@@ -45,7 +55,7 @@ struct RemoteControlCard: View {
         if model.terminal(for: id)?.isProcessRunning == true { return "On in the terminal (it shows its own link)" }
         guard model.runtime(for: id)?.runner.isProcessRunning == true else { return "Starting…" }
         switch bridge?.state {
-        case "ready"?, "connected"?: return "On: continue here, on claude.ai or in the Claude app"
+        case "ready"?, "connected"?: return "On: continue on claude.ai or in the Claude app"
         case "failed"?: return "Disconnected" + (bridge?.detail.map { ": \($0)" } ?? "")
         case let other?: return other.prefix(1).uppercased() + other.dropFirst() + "…"
         case nil: return model.remoteLinks[id] == nil ? "Connecting…" : "On"

@@ -8,14 +8,15 @@ affects: [docs/architecture/cli-facts.md, docs/architecture/runners.md, docs/arc
 ---
 ## Decision
 
-**Session ▸ Turn On Remote Control** lets a Session that runs on this Mac be continued from claude.ai/code or
+**A Remote Control switch in the Session card** lets a Session that runs on this Mac be continued from claude.ai/code or
 the Claude phone app, like the desktop app's Remote Control.
 
 - **Headless:** the hidden `remote_control` control request (probed, cli-facts "Remote Control"). Its reply
   gives the claude.ai link; `bridge_state` lines give the link's state.
 - **Terminal:** `--remote-control` on the TUI's launch while it's on (the documented flag).
-- **The Remote Control card** under the Session card shows the state, Open, Copy Link and a QR code for the
-  phone; Session ▸ Open Remote Control Link works when the cards are hidden.
+- **A Remote Control switch in the Session card** (the right-hand card, below folder, branch and model).
+  While it's on, it shows the state, Open, Copy Link and a QR code for the phone. Session ▸ Turn On/Off Remote
+  Control and Open Remote Control Link do the same when the cards are hidden (narrow window).
 - **Kept alive:** a Session with Remote Control on is pinned, never timed out or evicted while idle. The
   app turns it back on after every restart of the process (rewind, MCP change, back from the terminal).
 - **Approvals answered elsewhere:** `control_cancel_request` removes the approval card.
