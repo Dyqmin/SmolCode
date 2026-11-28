@@ -38,7 +38,10 @@ struct TranscriptView: View {
                     }
                 }
             }
-            .id(transcript.sessionID)
+            // Keyed by the model, not the Session: a draft's model is replaced when its folder is fixed (No folder
+            // gets its scratch folder at the first prompt, ADR 0047), and the table's coordinator holds the model
+            // it was made with. Keyed by Session ID, it kept reading the old, empty model.
+            .id(ObjectIdentifier(transcript))
             // Runs under the toolbar and the floating composer; the scroll view insets its content instead.
             .ignoresSafeArea(.container, edges: .top)
         } else {
