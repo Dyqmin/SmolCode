@@ -39,7 +39,7 @@ Five kinds, and nothing else:
   `DismissButton` (22 pt circle with a faint fill).
 - A wash surface gets a tint only when it carries an Attention state: approval cards use the "needs you"
   color at 8% with a 1 pt stroke at 35%; errors use red the same way.
-- Every corner is continuous (`.continuous`). Radii: **6** (inline code, tool rows, small buttons),
+- Every corner is continuous (`.continuous`). Radii: **3.5** (inline code chips), **6** (tool rows, small buttons),
   **10** (code blocks, wash cards), **14** (prompt bubbles), **18** (composer, Catch-up card, Picker).
   Nested shapes are concentric: inner radius = outer radius − padding.
 
@@ -76,12 +76,14 @@ ink is always dark).
 
 - **One accent of our own:** warm amber (`palette.accent` `#E9A23B`, darker `#B86E00` in light appearance),
   never system blue. It's the window's tint: the selected Session (drawn by the sidebar rows at 20%), Send
-  and the one primary action, links, Picker highlights, focus. Code uses `.tint`, not `Color.accentColor`.
+  and the one primary action, Picker highlights, focus. Code uses `.tint`, not `Color.accentColor`.
+- **Links** in replies are a calm blue, underlined, not the accent (`palette.link`; ADR 0066).
 - **Attention dots:** green working, amber needs you, violet done but not reviewed, gray idle, always paired
   with the dot's shape.
 - **Usage bars:** neutral below 60%, amber from 60%, red from 85% (`UsageLevel`); the value takes the
   same color.
-- **Inline code:** a faint accent tint; file paths in blue-gray (`palette.path`), apart from identifiers.
+- **Inline code:** a neutral chip between text and background (`primary` 10%), 3.5 pt corners, no color of
+  its own (`InlineText`; ADR 0066).
 - **Text hierarchy (ink):** body `#D8D8DC` (about 85% white, the window's foreground style), headings
   `#F4F4F6` and larger, `secondary` for metadata, `tertiary` for hints. Labels on Session cards use
   `Color.cardLabel` (primary at 75%). Prose is never dimmed to look calm; metadata is.

@@ -11,13 +11,14 @@ struct PaletteTests {
         #expect(UsageLevel(0.85) == .critical && UsageLevel(1.2) == .critical)
     }
 
-    @Test func inlineCodeTellsPathsFromIdentifiers() {
-        for path in ["AGENTS.md", ".github/copilot-instructions.md", "Sources/AppUI", "~/.claude", "App.swift"] {
-            #expect(MarkdownBlocks.looksLikePath(path), "\(path)")
+    @Test func inlineCodeSpansAreMarkedAndLinksUnderlined() {
+        guard case .paragraph(let s) = MarkdownBlocks.parse("Run `npm test` or see [docs](https://example.com).").first else {
+            Issue.record("not a paragraph"); return
         }
-        for code in ["npm run sync", "foo()", "Theme.default", "selectedSessionID", "--resume", "v1.2", "/", "x.Y"] {
-            #expect(!MarkdownBlocks.looksLikePath(code), "\(code)")
-        }
+        let code = s.runs[\.inlinePresentationIntent].filter { $0.0?.contains(.code) == true }.map { String(s[$0.1].characters) }
+        #expect(code == ["npm test"])
+        let link = s.runs[\.link].first { $0.0 != nil }
+        #expect(link.map { s[$0.1].underlineStyle } == .single)
     }
 
     @Test func paletteDecodesLenientlyAndReadsHex() throws {

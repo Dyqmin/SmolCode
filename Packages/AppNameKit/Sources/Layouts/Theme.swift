@@ -69,8 +69,8 @@ public struct Palette: Sendable, Codable, Equatable {
     public var needsYou = "#F2A93B"
     /// Attention: done, not reviewed yet.
     public var review = "#A48BF5"
-    /// Inline code that names a file path, apart from identifiers.
-    public var path = "#8FB8E8"
+    /// Links in replies (ink): a calm blue, not the accent, like the desktop app.
+    public var link = "#7AA8EE"
 
     public init() {}
 
@@ -84,7 +84,7 @@ public struct Palette: Sendable, Codable, Equatable {
         panel = try v(.panel, d.panel); raised = try v(.raised, d.raised)
         body = try v(.body, d.body); heading = try v(.heading, d.heading)
         running = try v(.running, d.running); needsYou = try v(.needsYou, d.needsYou)
-        review = try v(.review, d.review); path = try v(.path, d.path)
+        review = try v(.review, d.review); link = try v(.link, d.link)
     }
 
     /// The accent, darker in light appearance.

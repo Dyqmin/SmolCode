@@ -26,7 +26,7 @@ struct CatchUpCardView: View {
                         if card.endsWithQuestion {
                             Text("Claude asks").font(.caption.weight(.medium)).foregroundStyle(ThemeColor.needsYou.color)
                         }
-                        Text(MarkdownBlocks.plainSummary(message, preferLast: card.endsWithQuestion)).lineLimit(3).lineSpacing(2)
+                        InlineText(MarkdownBlocks.plainSummary(message, preferLast: card.endsWithQuestion)).lineLimit(3).lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     }
                 }
@@ -67,7 +67,7 @@ struct CatchUpCardView: View {
                         .underline(false)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.tint)
+                .foregroundStyle(theme.surface == .ink ? theme.palette.color(\.link) : Color(nsColor: .linkColor))
                 .help("Show the changes to \(path)")
             }
             if paths.count > Self.listLimit {
