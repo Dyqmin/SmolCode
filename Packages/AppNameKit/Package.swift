@@ -27,6 +27,9 @@ let package = Package(
         .package(url: "https://github.com/tree-sitter/tree-sitter-bash", from: "0.25.1"),
         // Its plain tags lack the generated parser; the "-with-generated-files" tags have it.
         .package(url: "https://github.com/alex-pinkus/tree-sitter-swift", exact: "0.7.4-with-generated-files"),
+        // Parakeet speech-to-text on the Neural Engine (ADR 0062). `traits: []`: speech-to-text only, without its
+        // TTS, diarization and the prebuilt text-normalization binary.
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.3", traits: []),
     ],
     // Each module folder has a CLAUDE.md for agents; it is excluded from the build.
     targets: [
@@ -69,6 +72,11 @@ let package = Package(
             .product(name: "TreeSitterSwift", package: "tree-sitter-swift"),
         ], exclude: ["CLAUDE.md"], resources: [.copy("Resources/queries"), .copy("Resources/QUERIES-LICENSES.txt")]),
 
+        // Speaking into the composer: microphone, speech engines, cleanup (ADR 0062).
+        .target(name: "Dictation", dependencies: [
+            .product(name: "FluidAudio", package: "FluidAudio"),
+        ], exclude: ["CLAUDE.md"]),
+
         // A new Session's branch: current branch, branch list, switch, worktrees.
         .target(name: "Git", exclude: ["CLAUDE.md"]),
 
@@ -78,7 +86,7 @@ let package = Package(
         // App shell and components. The only module the app target imports.
         .target(name: "AppUI", dependencies: [
             "AppCore", "ReadModel", "SessionIndex", "Processes", "Runners",
-            "CommandSystem", "Layouts", "Diagnostics", "Highlighting", "Git",
+            "CommandSystem", "Layouts", "Diagnostics", "Highlighting", "Git", "Dictation",
             .product(name: "Markdown", package: "swift-markdown"),
         ], exclude: ["CLAUDE.md"]),
 
@@ -97,6 +105,7 @@ let package = Package(
         .testTarget(name: "LayoutsTests", dependencies: ["Layouts"]),
         .testTarget(name: "HighlightingTests", dependencies: ["Highlighting"]),
         .testTarget(name: "GitTests", dependencies: ["Git"]),
+        .testTarget(name: "DictationTests", dependencies: ["Dictation"]),
         .testTarget(name: "AppUITests", dependencies: ["AppUI", "SessionIndex", "TestFixtures"]),
         // XCTMemoryMetric tests (memory budget, ADR 0012). XCTest, not Swift Testing.
         .testTarget(name: "MemoryTests", dependencies: [

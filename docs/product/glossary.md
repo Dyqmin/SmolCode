@@ -42,6 +42,11 @@ the text view, not a text attachment. It serializes to `/name args` on send.
 The set of native building blocks (session list, transcript, terminal, composer, Catch-up card, context
 meter, diff view, …) that a Layout can place. Code: `ComponentRegistry`, `ComponentID`.
 
+## Dictation
+
+Speaking into the composer: the mic left of Send records, an engine transcribes on this Mac, the text is
+tidied and waits in the composer. Never sent by itself. ADR 0062.
+
 ## Fork
 
 A Session that started as a copy of another Session's conversation (all of it, or up to one reply) and then

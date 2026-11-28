@@ -63,3 +63,4 @@
 - [0059](0059-message-actions-rewind-edit.md) — Hover actions under messages; Rewind and Edit continue the same Session from an earlier message — proposed
 - [0060](0060-new-session-branch-and-model.md) — A new Session chooses its model and git branch (switch in place or a new worktree) in the composer — proposed
 - [0061](0061-worktree-list.md) — The app's worktrees are listed from their folder, with what removing each would lose — proposed
+- [0062](0062-dictation.md) — Dictation in the composer with Parakeet Ultra by default, Apple engines as options, and English-only AI tidying — proposed

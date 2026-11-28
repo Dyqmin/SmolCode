@@ -348,3 +348,15 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    Session, changed files and branch-only commits; Remove keeps a branch that has commits of its own.
    Tested with throwaway repos; not clicked through in the app. Removing a worktree leaves its Session in the
    sidebar, but the Session can't be continued (its folder is gone).
+
+## Dictation (ADR 0062, 2026-11-28)
+
+1. **Mic left of Send**, click or hold. Probed on `say` voices (no microphone): Apple Dictation PL 0.35 s,
+   EN 0.2 s, one word wrong in each; Parakeet Ultra exact, 1.0–1.5 s in a Debug build. Not tried with a real microphone or a real (accented) voice yet: please compare the three
+   engines in Settings ▸ Dictation.
+2. **Foundation Models tidies English only**; it translated Polish when tried. Its output is dropped when it
+   rephrases (word-keeping check), so English often comes back only rule-cleaned.
+3. **New dependency FluidAudio 0.18.3** (`traits: []`). Parakeet Ultra downloads 595 MB on the first click
+   and is unloaded after 2 quiet minutes (memory budget exception, about 600 MB while loaded).
+4. **Not done:** live text while speaking, a keyboard shortcut (e.g. hold Fn like Wispr Flow), and dictation
+   outside the app.

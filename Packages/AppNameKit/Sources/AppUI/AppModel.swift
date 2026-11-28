@@ -21,6 +21,8 @@ public struct AppPaths: Sendable {
     public var layouts: URL { support.appending(path: "Layouts") }
     /// Working folders of No-folder Sessions, one per Session (ADR 0047).
     public var scratch: URL { support.appending(path: "Scratch") }
+    /// Downloaded speech models (ADR 0062).
+    public var models: URL { support.appending(path: "Models") }
     /// Worktrees made for new Sessions (ADR 0060), never inside the user's repo.
     public var worktrees: URL { support.appending(path: "Worktrees") }
     /// The CLI's own config file (`~/.claude.json`), read for MCP server definitions. Never written.
@@ -113,6 +115,18 @@ public final class AppModel {
         .flatMap { try? JSONDecoder().decode(PlanLimits.self, from: $0) }
     /// Text a visual's `sendPrompt()` puts into the composer (consumed by `ComposerView`).
     var composerPrefill: String?
+    /// Dictated text to add to the composer's text (consumed by `ComposerView`).
+    var composerInsert: String?
+    /// The composer's mic (ADR 0062), made on first use.
+    @ObservationIgnored private var _dictation: DictationModel?
+    var dictation: DictationModel {
+        if let d = _dictation { return d }
+        let d = DictationModel(modelsFolder: paths.models)
+        d.onText = { [weak self] in self?.composerInsert = $0 }
+        d.onError = { [weak self] in self?.processStatus = $0 }
+        _dictation = d
+        return d
+    }
     /// A `/usage` check is running (the status strip's limit rows show "…").
     var refreshingPlanLimits = false
     /// The selected Session's changed files, loaded when the Changes view opens.
