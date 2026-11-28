@@ -116,6 +116,9 @@ struct ComposerView: View {
             }
             ComposerTextView(text: $text, height: $height, placeholder: placeholder(runtime), onKey: handleKey)
                 .frame(height: min(max(height, 22), 180))
+                // One line (22 pt) plus 2 pt above and below matches the 26 pt buttons, so a single line sits
+                // centered in the bottom-aligned row; longer text grows upward with the buttons at the bottom.
+                .padding(.vertical, 2)
             MicButton(dictation: model.dictation)
             if runtime?.isTurnActive == true {
                 Button { Task { await model.interrupt() } } label: { Image(systemName: "stop.fill") }
@@ -605,7 +608,7 @@ struct MicButton: View {
                 ProgressView(value: p).progressViewStyle(.circular).controlSize(.small)
             }
         }
-        .frame(width: 28, height: 28)
+        .frame(width: 26, height: 26)  // the Send button's size
         .contentShape(Circle())
         .background(Circle().fill(.quaternary.opacity(dictation.phase == .idle ? 0.6 : 0)))
         .gesture(DragGesture(minimumDistance: 0)
