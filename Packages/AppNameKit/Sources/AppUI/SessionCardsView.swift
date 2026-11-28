@@ -6,7 +6,7 @@ import SessionIndex
 import SwiftUI
 
 /// Cards beside the transcript (ADR 0057): where the Session runs (folder, branch, model) and usage. They
-/// float on the same glass as the composer, in the margin right of the readable column, and hide when the
+/// are filled panels a shade above the window (ADR 0065), and sit in the margin right of the readable column, and hide when the
 /// window is too narrow to keep them clear of it.
 struct SessionCardsView: View {
     @Environment(AppModel.self) private var model
@@ -41,7 +41,7 @@ struct SessionCardsView: View {
 }
 
 extension Color {
-    /// Labels on floating glass cards: `secondary` is too faint on the ink glass (visual-design.md).
+    /// Labels on Session cards: a step below body text, above `secondary` (visual-design.md).
     static let cardLabel = Color.primary.opacity(0.75)
 }
 
@@ -60,7 +60,7 @@ struct Card<Content: View>: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .floatingGlass(theme)
+        .filledPanel(theme)
     }
 }
 

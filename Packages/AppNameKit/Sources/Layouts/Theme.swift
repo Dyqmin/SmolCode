@@ -1,4 +1,5 @@
 import AppCore
+import AppKit
 import CoreGraphics
 import SwiftUI
 
@@ -43,23 +44,90 @@ public struct Radius: Sendable, Codable, Equatable {
     public init() {}
 }
 
-/// Semantic colors. Everything falls back to system colors and the user's accent color.
+/// The app's own colors (visual-design.md, "Color"; ADR 0065), as hex strings so a Layout or mod can
+/// override them. The accent is used in both surface styles; the shades and text levels in `ink` only.
+public struct Palette: Sendable, Codable, Equatable {
+    /// Warm amber: the selected Session, Send, links, focus, the one primary action.
+    public var accent = "#E9A23B"
+    /// The accent in light mode (system style): darker, so links stay readable on white.
+    public var accentLight = "#B86E00"
+    /// Ink: the main area (transcript, top bar).
+    public var window = "#141416"
+    /// Ink: the sidebar, a step above the window.
+    public var sidebar = "#1A1A1D"
+    /// Ink: filled panels beside the transcript (Session cards).
+    public var panel = "#202024"
+    /// Ink: raised panels over the transcript (alerts, Picker), the lightest shade.
+    public var raised = "#2A2A2F"
+    /// Ink: body text, about 85% white.
+    public var body = "#D8D8DC"
+    /// Ink: headings, brighter than body.
+    public var heading = "#F4F4F6"
+    /// Attention: working (running).
+    public var running = "#4CC38A"
+    /// Attention: needs you.
+    public var needsYou = "#F2A93B"
+    /// Attention: done, not reviewed yet.
+    public var review = "#A48BF5"
+    /// Inline code that names a file path, apart from identifiers.
+    public var path = "#8FB8E8"
+
+    public init() {}
+
+    /// Lenient: colors added later fall back to their defaults.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Palette()
+        func v(_ k: CodingKeys, _ f: String) throws -> String { try c.decodeIfPresent(String.self, forKey: k) ?? f }
+        accent = try v(.accent, d.accent); accentLight = try v(.accentLight, d.accentLight)
+        window = try v(.window, d.window); sidebar = try v(.sidebar, d.sidebar)
+        panel = try v(.panel, d.panel); raised = try v(.raised, d.raised)
+        body = try v(.body, d.body); heading = try v(.heading, d.heading)
+        running = try v(.running, d.running); needsYou = try v(.needsYou, d.needsYou)
+        review = try v(.review, d.review); path = try v(.path, d.path)
+    }
+
+    /// The accent, darker in light appearance.
+    public var accentColor: Color {
+        let dark = NSColor(hex: accent), light = NSColor(hex: accentLight)
+        return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .aqua ? light : dark })
+    }
+
+    public func color(_ hex: KeyPath<Palette, String>) -> Color { Color(nsColor: NSColor(hex: self[keyPath: hex])) }
+}
+
+extension NSColor {
+    /// "#RRGGBB" (or "#RRGGBBAA"); anything unreadable is magenta, so a typo in a Layout file shows.
+    public convenience init(hex: String) {
+        var s = hex.trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("#") { s.removeFirst() }
+        guard s.count == 6 || s.count == 8, let v = UInt64(s, radix: 16) else {
+            self.init(srgbRed: 1, green: 0, blue: 1, alpha: 1); return
+        }
+        let rgba = s.count == 6 ? (v << 8) | 0xFF : v
+        self.init(srgbRed: CGFloat((rgba >> 24) & 0xFF) / 255, green: CGFloat((rgba >> 16) & 0xFF) / 255,
+                  blue: CGFloat((rgba >> 8) & 0xFF) / 255, alpha: CGFloat(rgba & 0xFF) / 255)
+    }
+}
+
+/// Semantic colors: the app's palette for the accent and Attention, system colors for the rest.
 public enum ThemeColor: String, Sendable, Codable, CaseIterable {
     case accent, primaryText, secondaryText, separator, error, success
     case needsYou, working, doneUnreviewed, idle
 
     public var color: Color {
+        let p = Palette()
         switch self {
-        case .accent: .accentColor
-        case .primaryText: .primary
-        case .secondaryText: .secondary
-        case .separator: Color(nsColor: .separatorColor)
-        case .error: Color(nsColor: .systemRed)
-        case .success: Color(nsColor: .systemGreen)
-        case .needsYou: Color(nsColor: .systemOrange)
-        case .working: .accentColor
-        case .doneUnreviewed: Color(nsColor: .systemGreen)
-        case .idle: Color(nsColor: .tertiaryLabelColor)
+        case .accent: return p.accentColor
+        case .primaryText: return .primary
+        case .secondaryText: return .secondary
+        case .separator: return Color(nsColor: .separatorColor)
+        case .error: return Color(nsColor: .systemRed)
+        case .success: return Color(nsColor: .systemGreen)
+        case .needsYou: return p.color(\.needsYou)
+        case .working: return p.color(\.running)
+        case .doneUnreviewed: return p.color(\.review)
+        case .idle: return Color(nsColor: .tertiaryLabelColor)
         }
     }
 
@@ -73,12 +141,12 @@ public enum ThemeColor: String, Sendable, Codable, CaseIterable {
     }
 }
 
-/// How the window and floating chrome are drawn (visual-design.md, "Surfaces"; ADR 0035).
+/// How the window and floating chrome are drawn (visual-design.md, "Surfaces"; ADR 0065).
 public enum SurfaceStyle: String, Sendable, Codable, CaseIterable {
     /// System window backgrounds and clear Liquid Glass; light and dark follow the system.
     case system
-    /// Always dark: the window is an ink slab over a blur of the desktop, floating chrome is ink glass with a
-    /// hairline edge.
+    /// Always dark: the window and sidebar are close dark shades from `Palette`, cards are filled panels, floating
+    /// chrome is ink glass with an edge (ADR 0065).
     case ink
 }
 
@@ -91,15 +159,17 @@ public struct Theme: Sendable, Codable, Equatable {
     public var readableWidth: CGFloat
     public var surface: SurfaceStyle
     public var type: Typography
+    public var palette: Palette
 
     public init(spring: SpringToken, spacing: Spacing = Spacing(), radius: Radius = Radius(), readableWidth: CGFloat = 680,
-                surface: SurfaceStyle = .ink, type: Typography = Typography()) {
+                surface: SurfaceStyle = .ink, type: Typography = Typography(), palette: Palette = Palette()) {
         self.spring = spring
         self.spacing = spacing
         self.radius = radius
         self.readableWidth = readableWidth
         self.surface = surface
         self.type = type
+        self.palette = palette
     }
 
     /// Lenient: tokens added later fall back to their defaults.
@@ -112,6 +182,7 @@ public struct Theme: Sendable, Codable, Equatable {
         readableWidth = try c.decodeIfPresent(CGFloat.self, forKey: .readableWidth) ?? d.readableWidth
         surface = try c.decodeIfPresent(SurfaceStyle.self, forKey: .surface) ?? d.surface
         type = try c.decodeIfPresent(Typography.self, forKey: .type) ?? d.type
+        palette = try c.decodeIfPresent(Palette.self, forKey: .palette) ?? d.palette
     }
 
     /// Slightly underdamped (ζ = 0.8, ADR 0044): a small overshoot, settled in about 0.45 s.

@@ -67,7 +67,7 @@ struct CatchUpCardView: View {
                         .underline(false)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(.tint)
                 .help("Show the changes to \(path)")
             }
             if paths.count > Self.listLimit {

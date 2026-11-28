@@ -58,7 +58,7 @@ public struct AppRootView: View {
         }
         .frame(minWidth: 720, minHeight: 440)
         .environment(\.theme, theme)
-        .modifier(WindowSurface(surface: surface))
+        .modifier(WindowSurface(theme: theme))
         .task {
             if providedModel, let model { model.start(); return }
             guard model == nil else { return }

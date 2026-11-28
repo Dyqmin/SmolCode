@@ -30,7 +30,14 @@ extension View {
     /// keeps the native glass.
     func raisedPanel(_ theme: Theme) -> some View {
         let shape = RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
-        return modifier(RaisedPanel(surface: theme.surface, shape: shape))
+        return modifier(RaisedPanel(theme: theme, shape: shape))
+    }
+
+    /// A filled panel beside content (Session cards). In `ink` it's a flat fill a shade above the window, no
+    /// edge: depth from close shades instead of outlines (ADR 0065). `system` keeps the floating glass.
+    func filledPanel(_ theme: Theme) -> some View {
+        let shape = RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
+        return modifier(FilledPanel(theme: theme, shape: shape))
     }
 
     /// The same glass in another shape (the status panel's top-rounded slab at the window's bottom edge).
@@ -47,27 +54,38 @@ extension View {
     }
 }
 
-private struct RaisedPanel<S: InsettableShape>: ViewModifier {
-    let surface: SurfaceStyle
+private struct FilledPanel<S: InsettableShape>: ViewModifier {
+    let theme: Theme
     let shape: S
 
     func body(content: Content) -> some View {
-        switch surface {
+        switch theme.surface {
+        case .system: content.glassEffect(.regular, in: shape)
+        case .ink: content.background(shape.fill(theme.palette.color(\.panel)))
+        }
+    }
+}
+
+private struct RaisedPanel<S: InsettableShape>: ViewModifier {
+    let theme: Theme
+    let shape: S
+
+    func body(content: Content) -> some View {
+        switch theme.surface {
         case .system:
             content.glassEffect(.regular, in: shape)
         case .ink:
             content
-                .background(shape.fill(Ink.raised))
+                .background(shape.fill(theme.palette.color(\.raised)))
                 .overlay(shape.strokeBorder(Ink.raisedEdge, lineWidth: 1).allowsHitTesting(false))
                 .shadow(color: .black.opacity(0.55), radius: 18, y: 8)
         }
     }
 }
 
-/// Ink surface colors (visual-design.md). The window is near-black; raised panels sit a visible step above.
+/// Ink surface colors (visual-design.md). The shades themselves are in `Theme.palette`.
 enum Ink {
-    static let raised = Color(white: 0.115)
-    static let raisedEdge = Color.white.opacity(0.13)
+    static let raisedEdge = Color.white.opacity(0.10)
 }
 
 /// A dismiss ×: a small round button that is visible on any surface.
@@ -111,28 +129,23 @@ private struct FloatingGlass<S: InsettableShape>: ViewModifier {
     }
 }
 
-/// The window's own surface. `ink`: always dark, a slab over a blur of the desktop, pure black at the top and
-/// fading to 40% black at the bottom (visual-design.md, "Surfaces").
+/// The window's own surface (visual-design.md, "Surfaces"). Both styles take the app's accent as their tint
+/// (selection, links, focus, toggles). `ink`: always dark, an opaque near-black shade (`palette.window`, ADR
+/// 0065), with body text at about 85% white so `.secondary` and `.tertiary` step down from it.
 struct WindowSurface: ViewModifier {
-    let surface: SurfaceStyle
+    let theme: Theme
 
     func body(content: Content) -> some View {
-        switch surface {
+        switch theme.surface {
         case .system:
-            content
+            content.tint(theme.palette.accentColor)
         case .ink:
             content
+                .tint(theme.palette.accentColor)
+                .foregroundStyle(theme.palette.color(\.body))
                 .preferredColorScheme(.dark)
                 .containerBackground(for: .window) {
-                    ZStack {
-                        Rectangle().fill(.ultraThinMaterial)
-                        // Pure black through the top third, then letting more of the desktop through towards the bottom.
-                        Rectangle().fill(LinearGradient(stops: [.init(color: .black, location: 0),
-                                                               .init(color: .black, location: 0.35),
-                                                               .init(color: .black.opacity(0.4), location: 1)],
-                                                        startPoint: .top, endPoint: .bottom))
-                    }
-                    .ignoresSafeArea()
+                    Rectangle().fill(theme.palette.color(\.window)).ignoresSafeArea()
                 }
         }
     }
@@ -144,7 +157,8 @@ struct WashButtonStyle: ButtonStyle {
     enum Shape { case pill, circle }
     var prominent = false
     var shape: Shape = .pill
-    var tint: Color = .accentColor
+    /// nil: the app's accent (the environment's tint).
+    var tint: Color?
 
     func makeBody(configuration: Configuration) -> some View {
         WashButtonBody(configuration: configuration, prominent: prominent, shape: shape, tint: tint)
@@ -162,7 +176,7 @@ private struct WashButtonBody: View {
     let configuration: ButtonStyleConfiguration
     let prominent: Bool
     let shape: WashButtonStyle.Shape
-    let tint: Color
+    let tint: Color?
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.theme) private var theme
@@ -177,7 +191,8 @@ private struct WashButtonBody: View {
             .padding(.vertical, shape == .circle ? 0 : 5)
             .frame(width: shape == .circle ? 26 : nil, height: shape == .circle ? 26 : nil)
             .background {
-                outline.fill(prominent ? AnyShapeStyle(tint.opacity(hovering ? 0.85 : 1))
+                outline.fill(prominent ? (tint.map { AnyShapeStyle($0.opacity(hovering ? 0.85 : 1)) }
+                                          ?? AnyShapeStyle(.tint.opacity(hovering ? 0.85 : 1)))
                                        : AnyShapeStyle(Color.primary.opacity(hovering ? 0.12 : 0.07)))
             }
             .contentShape(outline)

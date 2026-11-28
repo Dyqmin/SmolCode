@@ -107,9 +107,9 @@ struct ComposerView: View {
             if let chip {
                 Text("/" + chip.name)
                     .font(.callout.weight(.medium))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(.tint)
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Color.accentColor.opacity(0.15), in: Capsule(style: .continuous))
+                    .background(.tint.opacity(0.15), in: Capsule(style: .continuous))
                     .padding(.bottom, 2)
                     .accessibilityLabel("Command \(chip.name)")
                     .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))

@@ -42,7 +42,7 @@ These rules are binding. A change to them needs an ADR.
 
 How these rules are drawn (surfaces, radii, type, the button family) is in [visual-design](visual-design.md).
 
-- Sidebar split view, toolbar, SF Symbols, system font, the user's accent color, standard menus, focus rings.
+- Sidebar split view, toolbar, SF Symbols, system font, the app's own accent color (amber, ADR 0065), standard menus, focus rings.
 - App shortcuts are ⌘-based. When the terminal is focused, every Ctrl/Esc key goes to the TUI.
 - SwiftUI for the chrome. `NSTableView` with cell reuse (via `NSViewRepresentable`) for the transcript.
 - Minimum macOS 26 (ADR 0022): Liquid Glass (`glassEffect`, `GlassEffectContainer`) for floating chrome, and `glassEffectID` for morphs.

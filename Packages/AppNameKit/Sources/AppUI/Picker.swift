@@ -182,7 +182,7 @@ public struct PickerListView: View {
                                 .padding(.horizontal, 10).padding(.vertical, 5)
                                 .background {
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(index == model.highlighted ? Color.accentColor.opacity(0.16) : .clear)
+                                        .fill(index == model.highlighted ? AnyShapeStyle(.tint.opacity(0.16)) : AnyShapeStyle(.clear))
                                 }
                                 .id(row.id)
                                 .contentShape(Rectangle())
@@ -209,7 +209,7 @@ private struct PickerRow: View {
     var body: some View {
         HStack(spacing: 8) {
             if let symbol = entry.symbol {
-                Image(systemName: symbol).foregroundStyle(highlighted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+                Image(systemName: symbol).foregroundStyle(highlighted ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                     .frame(width: 18)
             }
             VStack(alignment: .leading, spacing: 1) {

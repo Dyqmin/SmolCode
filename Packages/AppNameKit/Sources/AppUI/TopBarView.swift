@@ -39,7 +39,7 @@ struct TopBarView: View {
         .background {
             // Opaque like the top of the window surface: the split view's glass sidebar reaches up under the
             // bar and must not show through or cover it.
-            (theme.surface == .ink ? Color.black : Color(nsColor: .windowBackgroundColor))
+            (theme.surface == .ink ? theme.palette.color(\.window) : Color(nsColor: .windowBackgroundColor))
                 .ignoresSafeArea()
         }
         .background {

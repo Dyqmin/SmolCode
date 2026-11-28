@@ -14,7 +14,9 @@ struct SessionListView: View {
     var body: some View {
         @Bindable var model = model
         VStack(spacing: 0) {
-        List(selection: Binding(get: { model.selectedSessionID }, set: { model.select($0) })) {
+        // Selection is drawn by the rows in the app's accent (ADR 0065): the List's own highlight always uses the
+        // system accent and ignores `.tint`. Clicks select; the arrow keys move through the visible rows.
+        List {
             ForEach(model.sidebar.sections) { section in
                 Section {
                     // Rows are identified by `sessionID`, the selection's type: List ignores a `.tag` whose
@@ -45,6 +47,15 @@ struct SessionListView: View {
             }
         }
         .listStyle(.sidebar)
+        .onMoveCommand { direction in
+            guard direction == .up || direction == .down else { return }
+            let ids = model.visibleSidebarSessionIDs
+            guard !ids.isEmpty else { return }
+            let current = model.selectedSessionID.flatMap { ids.firstIndex(of: $0) }
+            let next = current.map { direction == .up ? max($0 - 1, 0) : min($0 + 1, ids.count - 1) }
+                ?? (direction == .up ? ids.count - 1 : 0)
+            model.select(ids[next])
+        }
         // A fresh list per Workspace: reusing the outline's rows across a switch left headers and rows at
         // stale positions and indents.
         .id(model.currentWorkspaceID)
@@ -56,6 +67,8 @@ struct SessionListView: View {
         }
         importFooter
         }
+        // Ink: the sidebar is its own shade, a step above the window (ADR 0065).
+        .background { if theme.surface == .ink { theme.palette.color(\.sidebar).ignoresSafeArea() } }
         .sheet(item: $model.workspaceEditor) { mode in WorkspaceEditor(mode: mode) }
     }
 
@@ -93,8 +106,7 @@ struct FamilyRows: View {
             row(family.session, forkCount: 0)
         } else {
             DisclosureGroup(isExpanded: Binding(
-                get: { !model.forksCollapsed.contains(family.session.sessionID)
-                    || family.forks.contains { $0.sessionID == model.selectedSessionID } },
+                get: { model.forksExpanded(family) },
                 set: { model.setForksExpanded(family.session.sessionID, $0) })) {
                 ForEach(family.forks, id: \.sessionID) { row($0, forkCount: 0, isFork: true) }
             } label: {
@@ -113,8 +125,25 @@ struct FamilyRows: View {
     }
 }
 
+extension AppModel {
+    /// A collapsed family opens while one of its forks is selected.
+    func forksExpanded(_ family: SessionFamily) -> Bool {
+        !forksCollapsed.contains(family.session.sessionID) || family.forks.contains { $0.sessionID == selectedSessionID }
+    }
+
+    /// The Sessions the sidebar shows, top to bottom (for the arrow keys).
+    var visibleSidebarSessionIDs: [SessionID] {
+        sidebar.sections.flatMap { section in
+            ForkFamilies.group(ordered(section.sessions)).flatMap { family in
+                [family.session.sessionID] + (forksExpanded(family) ? family.forks.map(\.sessionID) : [])
+            }
+        }
+    }
+}
+
 struct SessionRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
     var session: SessionSummary
     /// Forks listed under this Session (shown as a count), and whether this row is itself a fork.
     var forkCount = 0
@@ -122,6 +151,7 @@ struct SessionRow: View {
 
     var body: some View {
         let state = model.attention(of: session.sessionID)
+        let selected = model.selectedSessionID == session.sessionID
         // One line: dot, title, time since last activity. The Section already names the repo.
         HStack(spacing: 6) {
             CacheRingDot(state: state, warmth: CacheWarmth.from(
@@ -146,9 +176,14 @@ struct SessionRow: View {
             }
         }
         .padding(.vertical, 2)
+        .contentShape(Rectangle())
+        .onTapGesture { model.select(session.sessionID) }
+        .listRowBackground(selected ? RoundedRectangle(cornerRadius: theme.radius.small + 2, style: .continuous)
+            .fill(.tint.opacity(0.2)).padding(.horizontal, 10) : nil)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(session.displayName), \(state.label)\(isFork ? ", fork" : forkCount > 0 ? ", \(forkCount) forks" : "")")
-        .tag(Optional(session.sessionID))
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { model.select(session.sessionID) }
         .contextMenu {
             Button("Fork Session", systemImage: "arrow.triangle.branch") { model.forkSession(session.sessionID) }
             Divider()

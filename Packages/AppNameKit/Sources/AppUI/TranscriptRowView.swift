@@ -180,7 +180,7 @@ struct StepView: View {
                 Spacer(minLength: 0)
                 if let file = step.changedFile, !step.isError {
                     Button("Show diff") { openChange(file) }
-                        .buttonStyle(.plain).font(.caption).foregroundStyle(Color.accentColor)
+                        .buttonStyle(.plain).font(.caption).foregroundStyle(.tint)
                 }
                 if step.result != nil {
                     Button(step.isToolCall ? (open ? "Hide result" : "Show result") : (open ? "Hide" : "Show"), action: toggle)

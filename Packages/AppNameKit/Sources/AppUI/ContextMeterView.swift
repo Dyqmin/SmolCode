@@ -39,7 +39,7 @@ struct ContextMeterBar: View {
     }
 
     /// Near the end of the window the bar turns orange: auto-compaction is coming.
-    private var fill: Color { usage.fraction >= 0.85 ? Color(nsColor: .systemOrange) : .secondary }
+    private var fill: Color { let l = UsageLevel(usage.fraction); return l == .neutral ? .secondary : l.fill }
 
     static func help(_ u: ContextUsage) -> String {
         var s = "\(Int((u.fraction * 100).rounded()))% of context: \(compact(u.tokens)) of \(compact(u.window)) tokens"

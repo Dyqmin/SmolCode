@@ -1,3 +1,4 @@
+import Layouts
 import AppCore
 import ReadModel
 import Runners
@@ -76,25 +77,45 @@ struct UsageRowsView: View {
     }
 }
 
+/// How full a usage bar is, as a color (ADR 0065): neutral at first, amber from 60%, red from 85%.
+enum UsageLevel: Equatable {
+    case neutral, high, critical
+
+    init(_ fraction: Double) {
+        self = fraction >= 0.85 ? .critical : fraction >= 0.6 ? .high : .neutral
+    }
+
+    /// The bar's fill; the value text uses it too once it isn't neutral.
+    var fill: Color {
+        switch self {
+        case .neutral: Color.primary.opacity(0.55)
+        case .high: ThemeColor.needsYou.color
+        case .critical: ThemeColor.error.color
+        }
+    }
+}
+
 /// One readout: "Context        17%" over a bar as wide as the card.
 struct StatusRowContent: View {
     let label: String
     let fraction: Double?
     let value: String
-    var warn = false
+    /// nil: the bar isn't a fill level (the cache's time left) and stays neutral.
+    var level: UsageLevel? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Text(label).foregroundStyle(Color.cardLabel)
                 Spacer(minLength: 4)
-                Text(value).fontWeight(.medium).foregroundStyle(warn ? Color(nsColor: .systemOrange) : .primary)
+                Text(value).fontWeight(.medium)
+                    .foregroundStyle(level.map { $0 == .neutral ? AnyShapeStyle(.primary) : AnyShapeStyle($0.fill) } ?? AnyShapeStyle(.primary))
             }
             .lineLimit(1)
             Capsule(style: .continuous).fill(Color.primary.opacity(0.12))
                 .overlay(alignment: .leading) {
                     if let fraction {
-                        Capsule(style: .continuous).fill(warn ? Color(nsColor: .systemOrange) : Color.primary.opacity(0.6))
+                        Capsule(style: .continuous).fill((level ?? .neutral).fill)
                             .scaleEffect(x: max(min(fraction, 1), 0.02), anchor: .leading)
                     }
                 }
@@ -114,7 +135,7 @@ struct ContextStatusRow: View {
         Button { Task { await model.showContextReport() } } label: {
             StatusRowContent(label: label, fraction: usage.fraction,
                              value: usage.fraction.formatted(.percent.precision(.fractionLength(0))),
-                             warn: usage.fraction >= 0.85)
+                             level: UsageLevel(usage.fraction))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -140,7 +161,7 @@ struct LimitRow: View {
             StatusRowContent(label: item.label, fraction: fresh?.utilization,
                              value: model.refreshingPlanLimits ? "…"
                                 : fresh.map { $0.utilization.formatted(.percent.precision(.fractionLength(0))) } ?? "–",
-                             warn: (fresh?.utilization ?? 0) >= 0.8)
+                             level: UsageLevel(fresh?.utilization ?? 0))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

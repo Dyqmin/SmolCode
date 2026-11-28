@@ -77,7 +77,7 @@ struct ContextReportView: View {
         case "deferred": Color.primary.opacity(0.3)
         default:
             switch c.id {
-            case "messages": .accentColor
+            case "messages": ThemeColor.accent.color
             case "system_prompt": Color(nsColor: .systemPurple)
             case "system_tools": Color(nsColor: .systemTeal)
             case "skills": Color(nsColor: .systemOrange)

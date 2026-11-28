@@ -74,6 +74,17 @@ enum MarkdownBlocks {
         return (preferLast ? paragraphs.last : paragraphs.first) ?? AttributedString(text)
     }
 
+    /// A file path rather than an identifier: has a slash, or ends in a short file extension (`App.swift`),
+    /// and has no spaces or call parentheses.
+    static func looksLikePath(_ code: String) -> Bool {
+        guard !code.isEmpty, !code.contains(" "), !code.contains("("), !code.hasPrefix("-") else { return false }
+        if code.contains("/") { return code.count > 1 }
+        guard let dot = code.lastIndex(of: "."), dot != code.startIndex else { return false }
+        let ext = code[code.index(after: dot)...]
+        return (1...5).contains(ext.count) && ext.allSatisfy { $0.isLetter || $0.isNumber } && ext.contains { $0.isLetter }
+            && ext.lowercased() == ext && !code[..<dot].contains(".")
+    }
+
     /// Walks inline children into one AttributedString.
     static func inline(_ markup: any Markup) -> AttributedString {
         var out = AttributedString()
@@ -89,7 +100,10 @@ enum MarkdownBlocks {
         case let c as InlineCode:
             var s = AttributedString(c.code)
             s.inlinePresentationIntent = .code  // monospaced at the surrounding size
-            s.backgroundColor = Color.primary.opacity(0.07)
+            // Faintly accent-tinted chips (ADR 0065); file paths read apart from identifiers.
+            let palette = Palette()
+            s.backgroundColor = palette.accentColor.opacity(0.13)
+            if looksLikePath(c.code) { s.foregroundColor = palette.color(\.path) }
             return s
         case let e as Emphasis:
             var s = inline(e)
@@ -137,7 +151,8 @@ struct MarkdownView: View {
         case .paragraph(let s):
             Text(s).font(.system(size: type.prose)).lineSpacing(type.proseLineSpacing).fixedSize(horizontal: false, vertical: true)
         case .heading(let level, let s):
-            Text(s).font(.system(size: level <= 2 ? type.prose + 3 : type.prose, weight: .semibold))
+            Text(s).font(.system(size: type.prose + (level == 1 ? 5 : level == 2 ? 3 : 1), weight: .semibold))
+                .foregroundStyle(theme.surface == .ink ? AnyShapeStyle(theme.palette.color(\.heading)) : AnyShapeStyle(.primary))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
         case .code(let language, let code, let highlighted):

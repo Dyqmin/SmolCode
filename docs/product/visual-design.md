@@ -10,24 +10,27 @@ button family, a 4 pt grid, and containers that make room before their content a
 
 ## Surface style
 
-`Theme.surface` picks how the window and glass are drawn ([ADR 0035](../decisions/0035-ink-surface-style.md);
-Settings › Appearance):
+`Theme.surface` picks how the window and glass are drawn ([ADR 0065](../decisions/0065-palette-shades-and-amber-accent.md);
+Settings › Appearance). The colors are in `Theme.palette`:
 
-- **Ink** (default): always dark. The window is a slab, pure black through the top third, then fading to 40% black at the bottom over a thin blur of the desktop. Floating glass is tinted black 75% and gets a 1 pt edge,
-  white 18% at the top to 8% at the bottom (ADR 0063). The sidebar keeps the system sidebar material (a lighter panel).
+- **Ink** (default): always dark, built from a few close shades instead of black and borders. Window
+  `#141416` (opaque), sidebar `#1A1A1D`, Session cards (filled panels) `#202024`, raised panels `#2A2A2F`.
+  The composer's glass is tinted black 75% and gets a 1 pt edge, white 18% at the top to 8% at the bottom
+  (ADR 0063).
 - **System**: system backgrounds, clear glass, no stroke, light and dark from the system.
 
 The rules below hold for both, except where they say "system".
 
 ## Surfaces
 
-Four kinds, and nothing else:
+Five kinds, and nothing else:
 
 | Surface | Used for | Look |
 |---|---|---|
-| **Window** | sidebar, transcript, terminal | system: system backgrounds; ink: the slab. Content runs under the composer |
-| **Glass** | floating chrome: composer, Picker, Catch-up card | Liquid Glass (`glassEffect`), regular variant |
-| **Raised** | chrome over the transcript that must read at a glance: alerts, the command Picker, prompt history, the undo pill (ADR 0063) | ink: opaque white 11.5%, 1 pt edge white 13%, soft shadow; system: glass |
+| **Window** | sidebar, transcript, terminal | system: system backgrounds; ink: `#141416`, the sidebar `#1A1A1D`. Content runs under the composer |
+| **Glass** | floating chrome: composer, Catch-up card | Liquid Glass (`glassEffect`), regular variant |
+| **Panel** | Session cards beside the transcript (ADR 0065) | ink: flat fill `#202024`, no edge (`filledPanel(theme)`); system: glass |
+| **Raised** | chrome over the transcript that must read at a glance: alerts, the command Picker, prompt history, the undo pill (ADR 0063) | ink: opaque `#2A2A2F`, 1 pt edge white 10%, soft shadow; system: glass |
 | **Wash** | things inside content: your prompts, code, tool results, approval cards, buttons | flat fill, `primary` at 6–10% opacity, no stroke |
 
 - Glass is only for things that float above content. Content never gets glass, and glass never gets a
@@ -59,7 +62,7 @@ against the desktop app; everything else uses the system text styles.
 | Role | Style |
 |---|---|
 | Agent prose, prompts, lists | `type.prose` (15 pt), line spacing `type.proseLineSpacing` (+6); blocks `type.blockSpacing` (14) apart |
-| Headings in replies | h1–h2 prose + 3 pt semibold, h3+ prose size semibold |
+| Headings in replies | semibold, h1 prose + 5 pt, h2 + 3, h3+ + 1; ink: `palette.heading`, brighter than body |
 | Step group lines, steps, thinking | `type.secondary` (14 pt), `secondary` |
 | Code blocks | `type.code` (13 pt) monospaced; commands and tool results 12 pt; inline code monospaced at the surrounding size |
 | Sidebar Session title | `.body` |
@@ -68,13 +71,20 @@ against the desktop app; everything else uses the system text styles.
 
 ## Color
 
-- The user's accent color and system semantic colors only. Light and dark come from the system (system
-  style; ink is always dark).
-- Attention colors stay as they are (orange, accent, green, tertiary), always paired with the dot's shape.
-- Text hierarchy: `primary` for prose and titles, `secondary` for metadata, `tertiary` for hints.
-- Labels on floating glass cards (Session cards) use `Color.cardLabel` (primary at 75%):
-  `secondary` is too faint to read on the ink glass (@Dyqmin, 2026-11-28).
-  Prose is never dimmed to look calm; metadata is.
+Color is used where it carries information (ADR 0065). Light and dark come from the system (system style;
+ink is always dark).
+
+- **One accent of our own:** warm amber (`palette.accent` `#E9A23B`, darker `#B86E00` in light appearance),
+  never system blue. It's the window's tint: the selected Session (drawn by the sidebar rows at 20%), Send
+  and the one primary action, links, Picker highlights, focus. Code uses `.tint`, not `Color.accentColor`.
+- **Attention dots:** green working, amber needs you, violet done but not reviewed, gray idle, always paired
+  with the dot's shape.
+- **Usage bars:** neutral below 60%, amber from 60%, red from 85% (`UsageLevel`); the value takes the
+  same color.
+- **Inline code:** a faint accent tint; file paths in blue-gray (`palette.path`), apart from identifiers.
+- **Text hierarchy (ink):** body `#D8D8DC` (about 85% white, the window's foreground style), headings
+  `#F4F4F6` and larger, `secondary` for metadata, `tertiary` for hints. Labels on Session cards use
+  `Color.cardLabel` (primary at 75%). Prose is never dimmed to look calm; metadata is.
 
 ## Components
 

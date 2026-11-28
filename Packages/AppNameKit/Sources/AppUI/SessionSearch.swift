@@ -319,7 +319,7 @@ private struct ResultRow: View {
         .padding(.horizontal, 10).padding(.vertical, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(highlighted ? Color.accentColor.opacity(0.25) : .clear))
+            .fill(highlighted ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear)))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(highlighted ? .isSelected : [])

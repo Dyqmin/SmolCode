@@ -36,7 +36,7 @@
 - [0032](0032-cold-first-launch-memory-exception.md) — The first launch after install may exceed the launch memory cap — accepted
 - [0033](0033-visual-design-language.md) — Visual design language (glass chrome, wash content, floating composer) — accepted
 - [0034](0034-tree-sitter-highlighting-module.md) — Syntax highlighting in a Highlighting module with a starter set of tree-sitter grammars — accepted
-- [0035](0035-ink-surface-style.md) — Ink surface style (dark slab window, ink glass), selectable — accepted
+- [0035](0035-ink-surface-style.md) — Ink surface style (dark slab window, ink glass), selectable — superseded by 0065
 - [0036](0036-automated-runs-fold-under-parent.md) — Automated runs fold under the Session that started them — superseded by 0038
 - [0037](0037-step-groups-like-desktop.md) — One step group per stretch between prose, like the desktop app; CLI events aren't prompts — accepted
 - [0038](0038-automated-runs-hidden.md) — Automated runs are hidden — accepted
@@ -66,3 +66,4 @@
 - [0062](0062-dictation.md) — Dictation in the composer with Parakeet Ultra by default, Apple engines as options, and English-only AI tidying — proposed
 - [0063](0063-raised-panels-over-content.md) — Alerts and Pickers over the transcript are opaque raised panels in Ink, with a visible edge and dismiss button — proposed
 - [0064](0064-remote-control.md) — Remote Control for Sessions, through the hidden headless control request, kept alive while on — proposed
+- [0065](0065-palette-shades-and-amber-accent.md) — Ink is drawn in close dark shades with an amber accent of our own; color carries information — proposed
