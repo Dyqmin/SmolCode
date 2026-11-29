@@ -1,0 +1,228 @@
+import AppCore
+import Foundation
+import GRDB
+import ReadModel
+import Runners
+import SessionIndex
+
+/// A side chat made here that the index hasn't listed yet (ADR 0074).
+struct StartingSideChat: Equatable {
+    var parent: SessionID
+    var question: String
+    /// The parent's row it branched after (its last row when the side chat was asked).
+    var anchorRow: ByteOffset?
+}
+
+/// A side chat as the panel and the transcript markers show it.
+struct SideChatItem: Identifiable, Equatable {
+    var id: SessionID
+    var question: String
+    /// Where it branched in the parent's file (a line offset; the marker goes after the row holding it).
+    var anchor: ByteOffset?
+}
+
+// MARK: Side chats (ADR 0074)
+
+extension AppModel {
+    /// The selected Session's side chats, oldest first: those whose branch point is in its transcript, then
+    /// the ones starting here. Side chats that were opened but never asked anything are left out.
+    var selectedSideChats: [SideChatItem] {
+        guard let parent = selectedSessionID else { return [] }
+        var items = sideChatsOfFamily.compactMap { s -> SideChatItem? in
+            guard let branch = s.sideChatBranchUuid, let offset = sideChatBranchOffsets[branch] else { return nil }
+            return SideChatItem(id: s.sessionID, question: s.question, anchor: offset)
+        }
+        let listed = Set(items.map(\.id))
+        for (id, s) in startingSideChats where s.parent == parent && !listed.contains(id) {
+            items.append(SideChatItem(id: id, question: s.question, anchor: s.anchorRow))
+        }
+        return items
+    }
+
+    /// The side chat open in the panel for the selected Session (nil: a new one).
+    var openSideChat: SessionID? {
+        guard let parent = selectedSessionID, let id = activeSideChat[parent] else { return nil }
+        return selectedSideChats.contains { $0.id == id } ? id : nil
+    }
+
+    /// Side chats can start from a Session whose transcript exists and that runs headless.
+    var canStartSideChat: Bool {
+        guard let id = selectedSessionID else { return false }
+        return canFork(id) && pendingForks[id] == nil && drafts[id] == nil
+    }
+
+    /// ⌘; and the Session menu: shows or hides the panel.
+    func toggleSideChatPanel() {
+        motion.animate { sideChatPanelOpen.toggle() }
+        if sideChatPanelOpen { loadSideTranscript() }
+    }
+
+    /// The panel's +: a new side chat (the field asks the first question).
+    func newSideChat() {
+        guard let parent = selectedSessionID else { return }
+        motion.animate {
+            activeSideChat[parent] = nil
+            sideChatPanelOpen = true
+        }
+        loadSideTranscript()
+    }
+
+    /// Opens a side chat in the panel (a tab, or a marker in the transcript).
+    func showSideChat(_ id: SessionID) {
+        guard let parent = selectedSessionID else { return }
+        motion.animate {
+            activeSideChat[parent] = id
+            sideChatPanelOpen = true
+        }
+        loadSideTranscript()
+    }
+
+    func closeSideChatPanel() {
+        motion.animate { sideChatPanelOpen = false }
+    }
+
+    /// `/btw <question>`: asks in a new side chat; without a question it opens the panel on a new one.
+    func btw(_ question: String) async {
+        let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { newSideChat(); return }
+        guard let parent = selectedSessionID else { return }
+        activeSideChat[parent] = nil
+        await askSideChat(q)
+    }
+
+    /// The panel's field: a follow-up in the open side chat, or the first question of a new one.
+    func askSideChat(_ text: String) async {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let parent = selectedSessionID else { return }
+        if let id = openSideChat {
+            await sendToSideChat(id, text)
+            return
+        }
+        guard canStartSideChat, let cwd = cwd(of: parent) else {
+            processStatus = "Couldn't start a side chat: send a first message in this Session."
+            return
+        }
+        // A fork of the Session as it is now, under an ID chosen here; not filed in a Section (ADR 0074).
+        let id = SessionLaunch.newSession().sessionID
+        newSessions[id] = cwd
+        pendingForks[id] = (parent, nil)
+        sideChatParents[id] = parent
+        // The Session's model: the one chosen here, else the one its replies came from.
+        if let model = sessionModel(parent) ?? (try? store.session(parent))??.model { storeSessionModel(model, for: id) }
+        let anchor = transcript?.sessionID == parent ? transcript?.rows.last?.firstOffset : nil
+        startingSideChats[id] = StartingSideChat(parent: parent, question: text, anchorRow: anchor)
+        motion.animate {
+            activeSideChat[parent] = id
+            sideChatPanelOpen = true
+        }
+        loadSideTranscript()
+        await sendToSideChat(id, SideChatMarker.reminder + text)
+        // The title the desktop app gives side chats, written by the CLI once the process runs.
+        try? await runtimes[id]?.runner.renameSession(SideChatMarker.title(for: text))
+    }
+
+    private func sendToSideChat(_ id: SessionID, _ prompt: String) async {
+        let rows = sideTranscript?.sessionID == id ? sideTranscript?.rows.filter(\.isPromptLike).count ?? 0 : 0
+        do {
+            let rt = try await ensureRuntime(id)
+            await rt.send(prompt, promptRows: rows)
+        } catch {
+            processStatus = "Couldn't start the side chat: \(error)"
+        }
+    }
+
+    func interruptSideChat() async {
+        guard let id = openSideChat else { return }
+        await runtimes[id]?.interrupt()
+    }
+
+    // MARK: Reading
+
+    /// Called when the selection changes: the open side chat follows the Session.
+    func sideChatSelectionChanged() {
+        // Branch points are offsets in one file: another member of the family has its own.
+        sideChatBranchOffsets = [:]
+        let record = selectedSessionID.flatMap { (try? store.session($0)) ?? nil }
+        observeSideChats(root: record?.rootUuid)
+        locateBranches()
+        loadSideTranscript()
+    }
+
+    /// Follows the index's side chats of a fork family (they share the first user line's uuid, ADR 0039).
+    func observeSideChats(root: String?) {
+        guard root != sideChatRoot else { return }
+        sideChatRoot = root
+        sideChatsOfFamily = []
+        sideChatBranchOffsets = [:]
+        guard let root else { sideChatObservation = nil; return }
+        let observation = ValueObservation.tracking { db in try SessionIndexStore.sideChats(db, rootUuid: root) }.removeDuplicates()
+        sideChatObservation = observation.start(in: store.db, scheduling: .async(onQueue: .main)) { _ in } onChange: { [weak self] list in
+            MainActor.assumeIsolated {
+                guard let self, self.sideChatRoot == root else { return }
+                // Side chats started here keep their place until their branch point is found (no flicker).
+                self.sideChatsOfFamily = list
+                self.locateBranches()
+            }
+        }
+    }
+
+    /// Finds where each side chat branched in the selected Session's file (off the main actor). Branch points
+    /// that aren't in this file (a side chat of another fork of the family) get no marker.
+    func locateBranches() {
+        guard let parent = selectedSessionID, let path = (try? store.session(parent))??.path else { return }
+        let wanted = Set(sideChatsOfFamily.compactMap(\.sideChatBranchUuid)).subtracting(sideChatBranchOffsets.keys)
+        guard !wanted.isEmpty else { return }
+        let url = URL(fileURLWithPath: path)
+        Task {
+            let found = await Task.detached(priority: .utility) { SideChatMarker.offsets(of: wanted, in: url) }.value
+            guard self.selectedSessionID == parent else { return }
+            self.sideChatBranchOffsets.merge(found) { $1 }
+            self.loadSideTranscript()
+        }
+    }
+
+    /// The open side chat's transcript, showing only its own conversation (not the lines it copied).
+    func loadSideTranscript() {
+        guard sideChatPanelOpen, let id = openSideChat else {
+            sideTranscript?.stopWatching()
+            sideTranscript = nil
+            sideRecordObservation = nil
+            return
+        }
+        guard sideTranscript?.sessionID != id else { return }
+        sideTranscript?.stopWatching()
+        let url: URL
+        if let path = (try? store.session(id))??.path {
+            url = URL(fileURLWithPath: path)
+        } else if let cwd = newSessions[id] {
+            url = Self.transcriptURL(projects: paths.claudeProjects, cwd: cwd, id: id)
+        } else {
+            sideTranscript = nil
+            return
+        }
+        let t = TranscriptModel(sessionID: id, fileURL: url)
+        t.hiddenBefore = .max  // until its first message is found
+        t.onRowsChanged = { [weak self] rows in self?.runtimes[id]?.reconcile(with: rows) }
+        t.onRead = { [weak t] in
+            guard let t, t.hiddenBefore == .max else { return }
+            Task {
+                guard let offset = await Task.detached(priority: .userInitiated, operation: { SideChatMarker.openingOffset(in: url) }).value else { return }
+                t.hiddenBefore = offset
+            }
+        }
+        sideTranscript = t
+        Task { await t.refresh() }
+        t.startWatching()
+        // A side chat started here has no file yet, so the file watcher can't follow it: its index row does,
+        // like a new Session's (the projects watcher marks it dirty; it's read at once, not when idle, so it's
+        // known as a side chat before the sidebar could list it).
+        let observation = ValueObservation.tracking { db in try SessionRecord.fetchOne(db, key: id.rawValue) }.removeDuplicates()
+        sideRecordObservation = observation.start(in: store.db, scheduling: .async(onQueue: .main)) { _ in } onChange: { [weak self, weak t] record in
+            MainActor.assumeIsolated {
+                guard let self, let t, let record, self.sideTranscript === t else { return }
+                Task { await t.refresh(size: record.size) }
+                if record.dirty { Task { _ = try? await self.indexer.consume(id) } }
+            }
+        }
+    }
+}

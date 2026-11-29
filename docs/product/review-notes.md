@@ -397,3 +397,23 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    accessibility tree walked in full, a table hands over every row (VoiceOver itself asks for visible rows).
 7. **Memory baseline:** a Debug build with one Session open sat at ~150–160 MB before any diff, above the
    ~80 MB target of ADR 0012 (the diff view adds ~50 MB with 8,300 rows expanded). Not investigated yet.
+
+## Side chats (ADR 0074, 2026-11-29)
+
+1. **Forks, not side questions:** chosen with @Dyqmin after comparing both. The headless `side_question`
+   control request (the TUI's `/btw`) works and is recorded in cli-facts, but isn't used.
+2. **A side chat uses its Session's model** (the one chosen here, else the one its replies came from), like
+   the desktop app's did. Not in the brief; it keeps a Haiku Session's side chats on Haiku.
+3. **Smoke test** (scratch build, real transcripts read-only with a scratch index, Haiku): the two desktop
+   side chats of a `metin2-ui` Session are hidden from the sidebar and marked under the reply they branched
+   after; clicking a marker opens it in the panel without its copied history. `/btw` in a test Session made
+   a fork titled "btw: …" that answered from the Session's context; a follow-up and a second side chat from
+   the panel's + worked, and their markers stacked. Fixed on the way: a side chat started here showed only
+   the streaming text (its file didn't exist when the panel opened it; it now follows its index row like a
+   new Session), and the marker cut the question short. Test transcripts purged.
+4. **Not done:** "Add to message" (an answer into the composer) and "Continue as fork" from the earlier
+   proposal: with side chats as forks, they'd need their own decision. Approvals in a side chat show in the
+   panel and make the Session "needs you", but weren't tried. The panel's tabs don't close individually.
+5. **Unrelated fix:** `GitRepo.git` waited with `waitUntilExit()` on a background thread, which sometimes never
+   returned after git exited; `GitTests` hung for hours (orphaned test processes from earlier runs were still
+   there). It now waits for the termination handler. The same call runs in the app (branch chip, worktrees).

@@ -58,6 +58,13 @@ A note on text selected in a proposed plan (the Plan view). Plan comments go wit
 The main surface that shows a plan Claude proposed (`ExitPlanMode`), beside the transcript like the diff
 view, with Reject, Revise…, Accept and Accept and use auto mode. Component `planView`. ADR 0072.
 
+## Side chat
+
+A fork of a Session made to ask something on the side, like the desktop app's Side chat. It knows the
+conversation so far and can use tools, and nothing in it changes the Session. It isn't listed in the sidebar:
+it opens in the Side chat panel beside its Session (⌘;, `/btw`), and a quiet marker in the transcript shows
+where it branched. Code: `SideChatMarker`, `SideChatPanel`. ADR 0074.
+
 ## Dictation
 
 Speaking into the composer: the mic left of Send records, an engine transcribes on this Mac, the text is

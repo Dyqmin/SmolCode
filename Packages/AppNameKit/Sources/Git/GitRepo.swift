@@ -81,12 +81,18 @@ public struct GitRepo: Sendable, Equatable {
         process.standardOutput = out
         process.standardError = err
         process.standardInput = FileHandle.nullDevice
+        // The exit arrives through the termination handler, set before `run()`: `waitUntilExit()` on a
+        // background thread sometimes never returned after git had exited (it hung tests for hours).
+        let exit = AsyncStream<Int32> { c in
+            process.terminationHandler = { c.yield($0.terminationStatus); c.finish() }
+        }
         try process.run()
         // Read both pipes while git runs: a full pipe would otherwise block it from exiting.
         async let outData = Task.detached { out.fileHandleForReading.readDataToEndOfFile() }.value
         async let errData = Task.detached { err.fileHandleForReading.readDataToEndOfFile() }.value
         let (stdout, stderr) = await (outData, errData)
-        let status = await Task.detached { process.waitUntilExit(); return process.terminationStatus }.value
+        var status: Int32 = -1
+        for await code in exit { status = code }
         let output = String(decoding: stdout, as: UTF8.self)
         guard status == 0 else {
             let text = String(decoding: stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)

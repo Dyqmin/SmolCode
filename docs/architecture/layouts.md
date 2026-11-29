@@ -17,6 +17,7 @@ Native building blocks, each registered under a stable `ComponentID`:
 | `contextMeter` | Context-window usage (M2) |
 | `diffView` | Changes made in the Session (M2), with diff comments (ADR 0071) |
 | `planView` | A proposed plan, with comments on selected text and the plan decisions (ADR 0072) |
+| `sideChat` | The Side chat panel: side chats of the selected Session, as tabs, with a field to ask; no width while closed (ADR 0074) |
 | `breadcrumb` | The jump bar (M2) |
 | `debugPanel` | Diagnostics |
 | `sessionHeader` | Sets the window title; floats banners (left-behind Sessions, launch problems) over the transcript |
@@ -66,9 +67,9 @@ from the Layout file.
   composer. Added to schema v1 without a version bump: older files still decode, and an older app shows an
   unknown `overlay` as a placeholder. `trailing` (ADR 0057) floats at the top-trailing corner without
   insetting the base; it reads the overlay's width from `floatingInsets.width` and hides itself when it
-  would cover the centered column. The default Layout is `stack(vertical: [topBar, sidebar → overlay(top:
+  would cover the centered column. The default Layout is `stack(vertical: [topBar, sidebar → stack(horizontal: [overlay(top:
   [sessionHeader, catchUpCard], base: toggle[transcript, terminal, diffView, planView], bottom: composer, trailing:
-  sessionCards)])`.
+  sessionCards), sideChat])])`.
 - Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the top bar's
   toggle flips it; ADR 0041).
 

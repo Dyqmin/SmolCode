@@ -19,6 +19,7 @@ public enum BuiltInCommands {
         ("ide", "Connect an IDE"), ("terminal-setup", "Set up the terminal"), ("init", "Create a CLAUDE.md"),
         ("review", "Review a pull request"), ("security-review", "Security review"), ("import", "Import"),
         ("autocompact", "Toggle auto-compact"), ("plan", "Plan before changing anything"),
+        ("btw", "Ask something on the side"),
     ]
 
     /// Built-ins ported to native handlers (M2 step 32), whatever the init event says. `/compact` runs
@@ -27,6 +28,8 @@ public enum BuiltInCommands {
         "model": .intent(.switchModel),
         // Headless has no `/plan`; the app switches the mode over the control channel (ADR 0072).
         "plan": .intent(.planMode),
+        // A side chat: a fork of the Session, shown in its own panel (ADR 0074).
+        "btw": .intent(.sideChat),
         "context": .nativeView(.context),
         "usage": .nativeView(.usage),
         "compact": .prompt("/compact"),

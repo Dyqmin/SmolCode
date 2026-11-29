@@ -65,3 +65,69 @@ struct ForkIndexTests {
         #expect(own == [forkID])
     }
 }
+
+/// Side chats (ADR 0074): forks whose first own message carries the side chat reminder.
+struct SideChatIndexTests {
+    /// Writes a fork of the "basic" fixture: its copied lines, then `own` lines.
+    private func fork(_ copy: ProjectsCopy, own: [String]) throws -> (parentID: String, forkID: String, lastParentUuid: String) {
+        let parentURL = copy.transcript("basic", cwd: "repoA")
+        let parentID = m.sessions["basic"]!
+        let text = try String(contentsOf: parentURL, encoding: .utf8)
+        let uuids = text.split(separator: "\n").compactMap { line -> String? in
+            (try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])?["uuid"] as? String
+        }
+        let last = try #require(uuids.last)
+        let forkID = UUID().uuidString.lowercased()
+        let copied = text.replacingOccurrences(of: parentID, with: forkID)
+        let lines = own.map { $0.replacingOccurrences(of: "FORK", with: forkID).replacingOccurrences(of: "LAST", with: last) }
+        try Data((copied + lines.joined(separator: "\n") + "\n").utf8)
+            .write(to: parentURL.deletingLastPathComponent().appending(path: "\(forkID).jsonl"))
+        return (parentID, forkID, last)
+    }
+
+    private func index(_ copy: ProjectsCopy) async throws -> SessionIndexStore {
+        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        try await indexer.scan()
+        try await indexer.consumeDirty()
+        return indexer.store
+    }
+
+    @Test func aSideChatIsHiddenFromTheSidebarAndKnowsWhereItBranched() async throws {
+        let copy = try ProjectsCopy()
+        let reminder = "<system-reminder>\\nThe user forked this session at this point to ask something on the side.\\n</system-reminder>\\n\\n\\nbtw what is X?"
+        let (parentID, forkID, last) = try fork(copy, own: [
+            #"{"type":"custom-title","customTitle":"Side chat","sessionId":"FORK"}"#,
+            #"{"parentUuid":"LAST","isSidechain":false,"type":"user","uuid":"side-1","timestamp":"2026-11-29T12:00:00.000Z","cwd":"\#(m.cwds["repoA"]!)","sessionId":"FORK","message":{"role":"user","content":"\#(reminder)"},"promptSource":"sdk","origin":{"kind":"human"}}"#,
+            #"{"type":"custom-title","customTitle":"btw: what is X?","sessionId":"FORK"}"#,
+        ])
+        let store = try await index(copy)
+        let side = try #require(try store.session(SessionID(forkID)))
+        #expect(side.isSideChat)
+        #expect(side.sideChatBranchUuid == last)
+
+        let unsorted = try await store.db.read { try SessionIndexStore.unsorted($0, limit: 500) }
+        #expect(!unsorted.contains { $0.id == forkID })
+        let family = try #require(ForkFamilies.group(unsorted).first { $0.session.id == parentID })
+        #expect(family.forks.isEmpty)
+        let searchable = try await store.db.read { try SessionIndexStore.searchableSessions($0) }
+        #expect(!searchable.contains { $0.id == forkID })
+
+        let root = try #require(side.rootUuid)
+        let chats = try await store.db.read { try SessionIndexStore.sideChats($0, rootUuid: root) }
+        #expect(chats.map(\.id) == [forkID])
+        #expect(chats.first?.question == "what is X?")
+    }
+
+    @Test func anUnusedSideChatIsHiddenAndAPlainForkIsNot() async throws {
+        let copy = try ProjectsCopy()
+        let (_, unused, _) = try fork(copy, own: [#"{"type":"custom-title","customTitle":"Side chat","sessionId":"FORK"}"#])
+        let (_, plain, _) = try fork(copy, own: [
+            #"{"parentUuid":"LAST","isSidechain":false,"type":"user","uuid":"plain-1","timestamp":"2026-11-29T12:00:00.000Z","cwd":"\#(m.cwds["repoA"]!)","sessionId":"FORK","message":{"role":"user","content":"carry on"},"promptSource":"typed","origin":{"kind":"human"}}"#,
+        ])
+        let store = try await index(copy)
+        let u = try #require(try store.session(SessionID(unused)))
+        #expect(u.isSideChat && u.sideChatBranchUuid == nil)
+        let p = try #require(try store.session(SessionID(plain)))
+        #expect(!p.isSideChat)
+    }
+}

@@ -1,3 +1,4 @@
+import AppCore
 import Layouts
 import ReadModel
 import SwiftUI
@@ -26,10 +27,25 @@ struct TranscriptRowView: View {
     var sendPrompt: (String) -> Void = { _ in }
     /// Runs a shell card's command again (ADR 0070). Nil in previews.
     var rerunShell: ((String) -> Void)? = nil
+    /// Side chats that branched after this row (ADR 0074), the one open in the panel, and how to open one.
+    var sideChats: [SideChatItem] = []
+    var openSideChatID: SessionID? = nil
+    var openSideChat: (SessionID) -> Void = { _ in }
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if sideChats.isEmpty {
+            rowBody
+        } else {
+            VStack(spacing: 0) {
+                rowBody
+                SideChatMarkerView(items: sideChats, open: openSideChatID, action: openSideChat)
+            }
+        }
+    }
+
+    private var rowBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             switch content {
             case .prompt(let full, _):

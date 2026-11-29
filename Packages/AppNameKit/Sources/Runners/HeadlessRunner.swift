@@ -180,6 +180,12 @@ public final class HeadlessRunner: SessionRunner {
         _ = try await request("set_permission_mode", ["mode": .string(mode)])
     }
 
+    /// `rename_session` with `source: "host"` (probed 2026-11-29, cli-facts "Side questions"): the CLI writes the
+    /// title as `custom-title` and `agent-name` lines. Side chats get "btw: <question>" this way (ADR 0074).
+    public func renameSession(_ title: String) async throws {
+        _ = try await request("rename_session", ["title": .string(title), "source": .string("host")])
+    }
+
     /// `remote_control` (hidden; probed 2026-11-28, cli-facts "Remote Control"): turns Remote Control on or off
     /// for this process. On returns the claude.ai link; the link's state then arrives as `bridgeState` events.
     @discardableResult

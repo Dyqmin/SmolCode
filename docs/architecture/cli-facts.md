@@ -471,6 +471,11 @@ Probed 2026-11-29, CLI 2.1.332 (headless, Haiku), and read from a desktop Side c
   session from another session … to ask something on the side", which names the parent (`local_<id>`) for
   `SendMessage` and warns that the folder is shared. It has tools, the parent's permission mode (`auto`),
   and ran at effort `low`.
+- **`rename_session`** ✅ (probed 2026-11-29, CLI 2.1.332, headless): `{"subtype":"rename_session","title":"…",
+  "source":"host"}` answers `success`, and the CLI writes `custom-title` and `agent-name` lines with the title.
+  A fork made with `--resume <p> --fork-session --session-id <new>` whose first prompt starts with a side chat
+  reminder answered from the parent's context; its first line's `parentUuid` is the parent's last line (an
+  `attachment` line in the probe), so the branch point is exact.
 - **The desktop app hides side chats from its sidebar** (seen 2026-11-29, desktop app with CLI 2.1.332): they
   aren't listed under their Session like other forks. It marks them in its own store (`~/Library/Application
   Support/Claude/claude-code-sessions/…/local_<id>.json`: `spawnedFrom: {sideSession: true, btw: true,

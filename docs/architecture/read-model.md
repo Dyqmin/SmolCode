@@ -87,7 +87,10 @@ Later migrations add `session.lastResponseAt` (`v3-last-response`), `session_mcp
 `RunClassifier` whenever the cwd is set or relocated), and `session.rootUuid` / `session.bornAt` plus an
 index on `prompt.uuid` (`v7-forks`: fork families, ADR 0039; prompt search keeps one hit per uuid).
 `v8-system-reminders` re-reads every Session once, so stored prompts lose their `<system-reminder>` spans;
-`v10-pasted-content` does the same for `<pasted_content>` tags.
+`v10-pasted-content` does the same for `<pasted_content>` tags. `v12-side-chats` adds `session.isSideChat` and
+`session.sideChatBranchUuid` (ADR 0074: a first message whose system reminder says the Session was forked "to ask
+something on the side", or the desktop app's title "Side chat"); it re-reads only Sessions that share their
+`rootUuid` with another. Side chats are left out of the sidebar, Unsorted and Session search queries.
 
 The index is derived and safe to delete, except for the Workspace tables and `lastSeenOffset`, which only
 exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.

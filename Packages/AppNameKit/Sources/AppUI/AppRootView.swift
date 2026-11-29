@@ -111,6 +111,7 @@ public enum DefaultComponents {
         r.register(.sessionCards, title: "Session cards") { _ in SessionCardsView() }
         r.register(.diffView, title: "Changes") { _ in DiffView() }
         r.register(.planView, title: "Plan") { _ in PlanView() }
+        r.register(.sideChat, title: "Side chat") { _ in SideChatPanel() }
         return r
     }
 }
@@ -177,6 +178,11 @@ public struct AppCommands: Commands {
             .disabled(model?.selectedSessionID.flatMap { model?.remoteLinks[$0] } == nil)
             Button("Fork Session") { if let id = model?.selectedSessionID { model?.forkSession(id) } }
                 .disabled(!(model?.canFork(model?.selectedSessionID) ?? false))
+            Button(model?.sideChatPanelOpen == true ? "Hide Side Chat" : "Show Side Chat") { model?.toggleSideChatPanel() }
+                .keyboardShortcut(";", modifiers: .command)
+                .disabled(model?.selectedSessionID == nil)
+            Button("New Side Chat") { model?.newSideChat() }
+                .disabled(!(model?.canStartSideChat ?? false))
             Divider()
             Button("Worktrees…") { model?.showWorktrees = true }.disabled(model == nil)
             Button("Re-sort by Recent Activity") { model?.resort() }

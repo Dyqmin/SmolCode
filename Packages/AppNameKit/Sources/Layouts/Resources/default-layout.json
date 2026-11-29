@@ -13,43 +13,52 @@
           "component": "sessionList"
         },
         "detail": {
-          "kind": "overlay",
-          "top": {
-            "kind": "stack",
-            "axis": "vertical",
-            "children": [
-              {
-                "component": "sessionHeader"
+          "kind": "stack",
+          "axis": "horizontal",
+          "children": [
+            {
+              "kind": "overlay",
+              "top": {
+                "kind": "stack",
+                "axis": "vertical",
+                "children": [
+                  {
+                    "component": "sessionHeader"
+                  },
+                  {
+                    "component": "catchUpCard"
+                  }
+                ]
               },
-              {
-                "component": "catchUpCard"
+              "base": {
+                "kind": "toggle",
+                "id": "mainSurface",
+                "children": [
+                  {
+                    "component": "transcript"
+                  },
+                  {
+                    "component": "terminal"
+                  },
+                  {
+                    "component": "diffView"
+                  },
+                  {
+                    "component": "planView"
+                  }
+                ]
+              },
+              "bottom": {
+                "component": "composer"
+              },
+              "trailing": {
+                "component": "sessionCards"
               }
-            ]
-          },
-          "base": {
-            "kind": "toggle",
-            "id": "mainSurface",
-            "children": [
-              {
-                "component": "transcript"
-              },
-              {
-                "component": "terminal"
-              },
-              {
-                "component": "diffView"
-              },
-              {
-                "component": "planView"
-              }
-            ]
-          },
-          "bottom": {
-            "component": "composer"
-          },
-          "trailing": {
-            "component": "sessionCards"
-          }
+            },
+            {
+              "component": "sideChat"
+            }
+          ]
         }
       }
     ]

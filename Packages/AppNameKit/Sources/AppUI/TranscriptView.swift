@@ -1,3 +1,4 @@
+import AppCore
 import AppKit
 import Layouts
 import ReadModel
@@ -30,6 +31,7 @@ private struct TranscriptContent: View {
             // re-runs updateNSView whenever either changes.
             TranscriptTable(transcript: transcript, generation: transcript.generation, editingHeight: transcript.editingHeightChanged,
                             tail: tail(runtime),
+                            sideChats: sideChatMarkers(transcript),
                             runtime: runtime, theme: .default, reduceMotion: model.motion.reduceMotion,
                             insets: insets, onOpenChange: { model.showChanges(focus: $0) },
                             intents: intents(transcript),
@@ -78,7 +80,20 @@ extension TranscriptContent {
             askShell: { id in Task { await model.askAboutShell(id) } },
             openPlan: { model.showPlan() },
             planComments: { model.planComments($0).count },
-            decidePlan: { decision, request in Task { await model.decide(decision, on: request) } })
+            decidePlan: { decision, request in Task { await model.decide(decision, on: request) } },
+            openSideChat: { model.showSideChat($0) })
+    }
+
+    /// Side chats under the row they branched after (ADR 0074): the last row starting at or before the branch
+    /// point. The open one is marked.
+    func sideChatMarkers(_ t: TranscriptModel) -> SideChatMarkers {
+        guard t.sessionID == model.selectedSessionID else { return SideChatMarkers() }
+        var byRow: [ByteOffset: [SideChatItem]] = [:]
+        for item in model.selectedSideChats {
+            guard let anchor = item.anchor, let row = t.rows.last(where: { $0.firstOffset <= anchor }) else { continue }
+            byRow[row.id, default: []].append(item)
+        }
+        return SideChatMarkers(byRow: byRow, open: model.sideChatPanelOpen ? model.openSideChat : nil)
     }
 
     func tail(_ runtime: SessionRuntime?) -> [TailRow] {
@@ -97,12 +112,24 @@ extension TranscriptContent {
     }
 }
 
+/// Side chat markers by the row they follow, and the side chat open in the panel (ADR 0074).
+struct SideChatMarkers: Equatable {
+    var byRow: [ByteOffset: [SideChatItem]] = [:]
+    var open: SessionID?
+
+    func signature(of row: ByteOffset) -> String {
+        guard let items = byRow[row] else { return "" }
+        return items.map { $0.id.rawValue + ($0.id == open ? "*" : "") + $0.question }.joined(separator: ",")
+    }
+}
+
 struct TranscriptTable: NSViewRepresentable {
     let transcript: TranscriptModel
     let generation: Int
     /// Re-measures the prompt being edited when its text wraps differently.
     let editingHeight: Int
     let tail: [TailRow]
+    var sideChats = SideChatMarkers()
     let runtime: SessionRuntime?
     let theme: Theme
     let reduceMotion: Bool
@@ -179,6 +206,11 @@ struct TranscriptTable: NSViewRepresentable {
             c.editingHeight = editingHeight
             c.remeasureEditing()
         }
+        if c.sideChats != sideChats {
+            let changed = Set(c.sideChats.byRow.keys).union(sideChats.byRow.keys)
+            c.sideChats = sideChats
+            c.reloadRows(changed)
+        }
         if c.generation != generation || rewindChanged {
             c.tail = tail
             c.reload(scrollToEnd: c.isAtEnd)
@@ -200,6 +232,7 @@ struct TranscriptTable: NSViewRepresentable {
         var editingHeight = 0
         var onSendPrompt: (String) -> Void = { _ in }
         var tail: [TailRow] = []
+        var sideChats = SideChatMarkers()
         weak var runtime: SessionRuntime?
         /// Measured heights at `measuredWidth`, keyed by row id and its expansion state.
         private var heights: [String: CGFloat] = [:]
@@ -213,7 +246,16 @@ struct TranscriptTable: NSViewRepresentable {
         private func key(_ r: TranscriptRow) -> String {
             // The line count is part of the key: a row only changes by gaining lines (the last row while it
             // streams in, a tool result arriving), so a reload keeps every other row's measured height.
-            "\(r.id)|\(r.offsets.count)|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())|\(transcript.editing == r.id)"
+            "\(r.id)|\(r.offsets.count)|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())|\(transcript.editing == r.id)|\(sideChats.signature(of: r.id))"
+        }
+
+        /// Rows whose side chat markers changed: re-measured and redrawn in place.
+        func reloadRows(_ ids: Set<ByteOffset>) {
+            guard let table else { return }
+            let indexes = IndexSet(transcript.rows.indices.filter { ids.contains(transcript.rows[$0].id) })
+            guard !indexes.isEmpty else { return }
+            table.noteHeightOfRows(withIndexesChanged: indexes)
+            table.reloadData(forRowIndexes: indexes, columnIndexes: IndexSet(integer: 0))
         }
 
         private func rowView(_ r: TranscriptRow) -> some View {
@@ -229,7 +271,9 @@ struct TranscriptTable: NSViewRepresentable {
                               visualHeight: transcript.visualHeights[r.id],
                               onVisualHeight: { [weak self] h in self?.visualHeightChanged(r, h) },
                               sendPrompt: { [weak self] text in self?.onSendPrompt(text) },
-                              rerunShell: { [intents] command in intents.rerunShellCommand(command) })
+                              rerunShell: { [intents] command in intents.rerunShellCommand(command) },
+                              sideChats: sideChats.byRow[r.id] ?? [], openSideChatID: sideChats.open,
+                              openSideChat: { [intents] in intents.openSideChat($0) })
                 .readableColumn(theme)
                 .id(r.id)
         }
@@ -548,6 +592,8 @@ struct TranscriptIntents {
     var openPlan: () -> Void = {}
     var planComments: (String) -> Int = { _ in 0 }
     var decidePlan: (PlanDecision, ToolPermissionRequest) -> Void = { _, _ in }
+    /// Side chat markers open their side chat (ADR 0074).
+    var openSideChat: (SessionID) -> Void = { _ in }
 }
 
 /// A reusable table cell hosting one SwiftUI row view.

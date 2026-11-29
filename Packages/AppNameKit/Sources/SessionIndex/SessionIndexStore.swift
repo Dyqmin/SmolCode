@@ -165,6 +165,18 @@ public final class SessionIndexStore: Sendable {
             try db.execute(sql: "DELETE FROM session_assignment WHERE manual = 0")
             try db.drop(table: "session_removal")
         }
+        m.registerMigration("v12-side-chats") { db in
+            // ADR 0074: side chats are forks, hidden from the sidebar. Re-read only Sessions that share their
+            // rootUuid with another (every side chat is a fork); user data is kept, as in v6.
+            try db.alter(table: "session") { t in
+                t.add(column: "isSideChat", .boolean).notNull().defaults(to: false)
+                t.add(column: "sideChatBranchUuid", .text)
+            }
+            let forks = "SELECT id FROM session WHERE rootUuid IN (SELECT rootUuid FROM session WHERE rootUuid IS NOT NULL GROUP BY rootUuid HAVING COUNT(*) > 1)"
+            try db.execute(sql: "DELETE FROM prompt WHERE sessionId IN (\(forks))")
+            try db.execute(sql: "DELETE FROM unsupported_entry WHERE sessionId IN (\(forks))")
+            try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL WHERE id IN (\(forks))")
+        }
         return m
     }
 }

@@ -82,6 +82,20 @@ public final class AppModel {
     var modeBeforePlan: [SessionID: String] = [:]
     /// Comments on a proposed plan, per Session, until it's answered (ADR 0072).
     var planReviews: [SessionID: PlanReview] = [:]
+    /// Side chats (ADR 0074): whether the panel shows, the selected Session's side chats from the index, where
+    /// each branched in its transcript, the open one per Session, and the ones made here that the index hasn't
+    /// listed yet.
+    var sideChatPanelOpen = false
+    var sideChatsOfFamily: [SideChatSummary] = []
+    var sideChatBranchOffsets: [String: ByteOffset] = [:]
+    var activeSideChat: [SessionID: SessionID] = [:]
+    var startingSideChats: [SessionID: StartingSideChat] = [:]
+    /// Which Session each side chat run here belongs to (its "needs you" counts for that Session).
+    var sideChatParents: [SessionID: SessionID] = [:]
+    var sideTranscript: TranscriptModel?
+    @ObservationIgnored var sideChatObservation: AnyDatabaseCancellable?
+    @ObservationIgnored var sideChatRoot: String?
+    @ObservationIgnored var sideRecordObservation: AnyDatabaseCancellable?
     /// Where the next `!` command runs, when a `cd` moved it inside the Session's folder (ADR 0070).
     var shellCwd: [SessionID: String] = [:]
     /// `!` commands typed, newest last, for ↑ in shell mode (ADR 0070). In the app's defaults.
@@ -110,12 +124,12 @@ public final class AppModel {
     /// Headless Runners by Session (only Sessions with a process, or one about to start).
     private(set) var runtimes: [SessionID: SessionRuntime] = [:]
     /// New Sessions chosen in the UI that have no JSONL yet: their cwd.
-    private(set) var newSessions: [SessionID: URL] = [:]
+    var newSessions: [SessionID: URL] = [:]
     /// New Sessions before their first prompt: folder and Section can still change (ADR 0047).
     private(set) var drafts: [SessionID: NewSessionDraft] = [:]
     /// New Sessions that start as a fork (ADR 0039): the parent and, for "Fork from Here", the message to cut
     /// after. The fork is created by the first prompt, like any new Session.
-    private(set) var pendingForks: [SessionID: (from: SessionID, at: String?)] = [:]
+    var pendingForks: [SessionID: (from: SessionID, at: String?)] = [:]
     /// Forks not filed yet: they join the parent's Section once, at the first prompt (ADR 0049).
     private var forksToFile: Set<SessionID> = []
     var processStatus: String?
@@ -275,6 +289,7 @@ public final class AppModel {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.selectedSession = record
+                self.observeSideChats(root: record?.rootUuid)
                 if let record, let transcript = self.transcript, transcript.sessionID.rawValue == record.id {
                     Task { await transcript.refresh(size: record.size) }
                 }
@@ -319,6 +334,7 @@ public final class AppModel {
         catchUp = nil
         changes = nil
         observeSelection()
+        sideChatSelectionChanged()
         guard let id else { return }
         guard let record = try? store.session(id) else {
             if newSessions[id] != nil || drafts[id] != nil {  // a new Session: its JSONL appears with the first prompt
@@ -666,6 +682,7 @@ public final class AppModel {
         case .nativeView(.context): await showContextReport()
         case .nativeView(.usage): await showUsageReport()
         case .intent(.planMode): await planCommand(args: args)
+        case .intent(.sideChat): await btw(args)
         case .intent, .nativeView: processStatus = "Couldn't run /\(entry.name): not available yet."
         }
     }
@@ -712,7 +729,7 @@ public final class AppModel {
         await openInTerminal()
     }
 
-    private func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {
+    func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {
         if let rt = runtimes[id], rt.runner.isProcessRunning { return rt }
         guard let executable = services.executable else { throw LaunchError.claudeNotFound }
         try await checkOutDraft(id)
@@ -855,6 +872,8 @@ public final class AppModel {
         let rt = runtimes[id]
         let hooks = _terminalCenter?.state(of: id) ?? .idle
         if rt?.pendingRequests.isEmpty == false || hooks == .needsYou { return .needsYou }
+        // A side chat run here asks for approval through its Session (ADR 0074): it isn't in the sidebar.
+        if sideChatParents.contains(where: { $0.value == id && runtimes[$0.key]?.pendingRequests.isEmpty == false }) { return .needsYou }
         if rt?.isTurnActive == true || hooks == .working || activity.isWorking(id) { return .working }
         let done = rt?.unreviewed == true || hooks == .doneUnreviewed || activity.finished.contains(id)
         // What the user is looking at in the key window counts as reviewed.

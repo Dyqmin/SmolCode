@@ -289,13 +289,19 @@ struct EntryDecoder {
                           isError: $0.isError ?? false)
             }
         }
+        var opensSideChat = false
         if type == "user", let msg = raw.message {
             isToolResult = heads.contains { $0.type == "tool_result" }
-            if let s = msg.text { promptText = PromptText.clean(s) }
-            else if let blocks = msg.blocks {
+            if let s = msg.text {
+                promptText = PromptText.clean(s)
+                opensSideChat = SideChatMarker.opens(s)
+            } else if let blocks = msg.blocks {
                 isToolResult = blocks.contains { $0.type == "tool_result" }
                 let texts = blocks.compactMap(\.text)
-                if !isToolResult, !texts.isEmpty { promptText = PromptText.clean(texts.joined(separator: "\n")) }
+                if !isToolResult, !texts.isEmpty {
+                    promptText = PromptText.clean(texts.joined(separator: "\n"))
+                    opensSideChat = texts.contains(where: SideChatMarker.opens)
+                }
             }
         }
         return EntryMetadata(
@@ -307,7 +313,56 @@ struct EntryDecoder {
             messageID: type == "assistant" ? raw.message?.id : nil, model: raw.message?.model,
             usage: raw.message?.usage, title: title, promptText: promptText, isToolResult: isToolResult,
             promptSource: raw.promptSource, lastPrompt: raw.lastPrompt, relocatedCwd: raw.relocatedCwd,
-            blocks: heads, originKind: raw.originKind)
+            blocks: heads, originKind: raw.originKind, opensSideChat: opensSideChat)
+    }
+}
+
+/// How a side chat's first message is recognised: a system reminder saying the Session was forked to ask
+/// something on the side. The desktop app writes it (cli-facts, "Side questions"), and so does this app
+/// (`SideChatMarker.reminder`), so both kinds are found the same way (ADR 0074).
+public enum SideChatMarker {
+    static let phrase = "to ask something on the side"
+
+    static func opens(_ text: String) -> Bool {
+        guard let start = text.range(of: SystemReminders.open),
+              let end = text.range(of: SystemReminders.close, range: start.upperBound..<text.endIndex) else { return false }
+        return text[start.upperBound..<end.lowerBound].contains(phrase)
+    }
+
+    /// The reminder this app puts in front of a side chat's first message.
+    public static let reminder = """
+        <system-reminder>
+        The user forked this session at this point \(phrase): answer what they ask here. This is a side chat; \
+        nothing in it goes back to the original session automatically. The working folder is shared with that \
+        session, which may be editing too: don't commit, stash, reset or switch branches unless the user asks.
+        </system-reminder>
+
+
+        """
+
+    /// The offset of a side chat's first message in its own file (rows before it were copied from the original).
+    public static func openingOffset(in url: URL) -> ByteOffset? {
+        (try? TranscriptFileReader(fileURL: url).readMetadata())?.items.first(where: \.opensSideChat)?.offset
+    }
+
+    /// Where lines with these uuids sit in a file (a side chat's branch points in its original).
+    public static func offsets(of uuids: Set<String>, in url: URL) -> [String: ByteOffset] {
+        guard !uuids.isEmpty, let items = try? TranscriptFileReader(fileURL: url).readMetadata().items else { return [:] }
+        var out: [String: ByteOffset] = [:]
+        for m in items { if let u = m.uuid, uuids.contains(u) { out[u] = m.offset } }
+        return out
+    }
+
+    /// The text to show for a prompt the app sent to a side chat: without the reminder.
+    public static func display(_ prompt: String) -> String {
+        prompt.hasPrefix(reminder) ? String(prompt.dropFirst(reminder.count)) : prompt
+    }
+
+    /// The title a side chat gets: "btw: " and its first question, like the desktop app.
+    public static func title(for question: String) -> String {
+        let line = question.split(whereSeparator: \.isNewline).first.map(String.init) ?? question
+        let short = line.count > 80 ? String(line.prefix(79)) + "…" : line
+        return "btw: " + short.trimmingCharacters(in: .whitespaces)
     }
 }
 

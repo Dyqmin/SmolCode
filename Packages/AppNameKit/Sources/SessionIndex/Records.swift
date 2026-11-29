@@ -46,6 +46,12 @@ public struct SessionRecord: Codable, Sendable, Equatable, FetchableRecord, Pers
     public var rootUuid: String?
     /// When the transcript file was created: the oldest Session of a fork family is the original.
     public var bornAt: Date?
+    /// A side chat: a fork made to ask something on the side (ADR 0074). Hidden from the sidebar and Session
+    /// search; shown as a marker in its original's transcript and in the Side chat panel.
+    public var isSideChat: Bool = false
+    /// The parent's line the side chat branched after (`parentUuid` of its first message). Nil for a side chat
+    /// that was opened but never asked anything.
+    public var sideChatBranchUuid: String?
 
     public var sessionID: SessionID { SessionID(id) }
     public var url: URL { URL(fileURLWithPath: path) }

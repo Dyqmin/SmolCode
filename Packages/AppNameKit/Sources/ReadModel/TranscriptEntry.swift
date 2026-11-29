@@ -83,6 +83,9 @@ public struct EntryMetadata: Sendable, Equatable {
     public var blocks: [BlockHead] = []
     /// `origin.kind` of a user line (cli-facts, "user"). `nil` or `human` is the user; anything else is the CLI.
     public var originKind: String? = nil
+    /// A user line whose system reminder says the Session was forked "to ask something on the side": the
+    /// first message of a side chat (cli-facts, "Side questions"; ADR 0074). Its `parentUuid` is where it branched.
+    public var opensSideChat: Bool = false
 
     /// A prompt the user typed: a `user` entry that's not meta, not a tool result, not a compact summary,
     /// and not a message the CLI injected (a background task finishing, a subagent's hand-back, a plugin).

@@ -8,6 +8,8 @@ public enum AppIntent: Sendable, Hashable {
     case switchModel
     /// `/plan`: toggle plan mode (ADR 0072).
     case planMode
+    /// `/btw`: ask in a side chat (ADR 0074).
+    case sideChat
     case openView(ViewID)
 }
 

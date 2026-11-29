@@ -26,6 +26,8 @@ public struct ComponentID: Sendable, Hashable, Codable, RawRepresentable, Expres
     public static let diffView: ComponentID = "diffView"
     /// A proposed plan, with comments on selected text (ADR 0072).
     public static let planView: ComponentID = "planView"
+    /// Side chats beside the Session: forks to ask something on the side (ADR 0074).
+    public static let sideChat: ComponentID = "sideChat"
     public static let breadcrumb: ComponentID = "breadcrumb"
     public static let debugPanel: ComponentID = "debugPanel"
     public static let sessionHeader: ComponentID = "sessionHeader"

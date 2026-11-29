@@ -274,6 +274,33 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
         """
 }
 
+/// A side chat as its original's transcript and the Side chat panel show it (ADR 0074).
+public struct SideChatSummary: Codable, Sendable, Equatable, Identifiable, FetchableRecord {
+    public var id: String
+    public var title: String?
+    /// The original's line it branched after; nil when nothing was asked yet.
+    public var sideChatBranchUuid: String?
+    public var bornAt: Date?
+    public var lastActivityAt: Date?
+    public var cwd: String?
+
+    public var sessionID: SessionID { SessionID(id) }
+    /// The question, without the "btw: " the title starts with.
+    public var question: String {
+        guard let title else { return "Side chat" }
+        return title.hasPrefix("btw: ") ? String(title.dropFirst(5)) : title
+    }
+
+    public init(id: String, title: String?, sideChatBranchUuid: String?, bornAt: Date?, lastActivityAt: Date? = nil, cwd: String? = nil) {
+        self.id = id
+        self.title = title
+        self.sideChatBranchUuid = sideChatBranchUuid
+        self.bornAt = bornAt
+        self.lastActivityAt = lastActivityAt
+        self.cwd = cwd
+    }
+}
+
 /// A Session as Session search lists it: its summary and its assignment (nil: Unsorted).
 public struct SearchableSession: Sendable, Equatable, Identifiable {
     public var summary: SessionSummary
@@ -311,17 +338,17 @@ extension SessionIndexStore {
         snap.workspaces = try WorkspaceRecord.order(Column("sortOrder"), Column("id")).fetchAll(db)
         let ws = workspaceId.flatMap { id in snap.workspaces.contains { $0.id == id } ? id : nil } ?? snap.workspaces.first?.id
         snap.workspaceId = ws
-        snap.unsortedCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM session WHERE isRun = 0 AND id NOT IN (SELECT sessionId FROM session_assignment)") ?? 0
+        snap.unsortedCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM session WHERE isRun = 0 AND isSideChat = 0 AND id NOT IN (SELECT sessionId FROM session_assignment)") ?? 0
         for row in try Row.fetchAll(db, sql: """
             SELECT a.workspaceId, COUNT(*) AS n FROM session_assignment a JOIN session s ON s.id = a.sessionId
-            WHERE s.isRun = 0 GROUP BY a.workspaceId
+            WHERE s.isRun = 0 AND s.isSideChat = 0 GROUP BY a.workspaceId
             """) {
             snap.sessionCounts[row["workspaceId"]] = row["n"]
         }
         guard let ws else { return snap }
         let sections = try SectionRecord.filter(Column("workspaceId") == ws).order(Column("sortOrder"), Column("id")).fetchAll(db)
         let summaries = try SessionSummary.fetchAll(db, sql: SessionSummary.selectSQL + """
-             JOIN session_assignment a ON a.sessionId = s.id WHERE a.workspaceId = ? AND s.isRun = 0 ORDER BY s.lastActivityAt DESC, s.id
+             JOIN session_assignment a ON a.sessionId = s.id WHERE a.workspaceId = ? AND s.isRun = 0 AND s.isSideChat = 0 ORDER BY s.lastActivityAt DESC, s.id
             """, arguments: [ws])
         let sectionOf = try Row.fetchAll(db, sql: "SELECT sessionId, sectionId FROM session_assignment WHERE workspaceId = ?", arguments: [ws])
             .reduce(into: [String: Int64]()) { $0[$1["sessionId"]] = $1["sectionId"] }
@@ -339,13 +366,22 @@ extension SessionIndexStore {
                    s.entrypointsSeen, s.dirty, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
                    s.path, s.gitBranch, a.workspaceId AS assignedWorkspaceId, a.sectionId AS assignedSectionId
             FROM session s LEFT JOIN session_assignment a ON a.sessionId = s.id
-            WHERE s.isRun = 0
+            WHERE s.isRun = 0 AND s.isSideChat = 0
             ORDER BY s.lastActivityAt DESC, s.id LIMIT ?
             """, arguments: [limit])
         return try rows.map {
             SearchableSession(summary: try SessionSummary(row: $0), workspaceId: $0["assignedWorkspaceId"],
                               sectionId: $0["assignedSectionId"])
         }
+    }
+
+    /// The side chats of a fork family (ADR 0074), oldest first: every side chat sharing `rootUuid`, including
+    /// ones opened but never asked anything (no branch point; the panel leaves them out).
+    public static func sideChats(_ db: Database, rootUuid: String) throws -> [SideChatSummary] {
+        try SideChatSummary.fetchAll(db, sql: """
+            SELECT id, title, sideChatBranchUuid, bornAt, lastActivityAt, cwd FROM session
+            WHERE isSideChat = 1 AND rootUuid = ? ORDER BY bornAt, id
+            """, arguments: [rootUuid])
     }
 
     /// Every Section of every Workspace (Session search labels rows with their Section).
@@ -355,7 +391,7 @@ extension SessionIndexStore {
 
     public static func unsorted(_ db: Database, limit: Int) throws -> [SessionSummary] {
         try SessionSummary.fetchAll(db, sql: SessionSummary.selectSQL + """
-             WHERE s.isRun = 0 AND s.id NOT IN (SELECT sessionId FROM session_assignment)
+             WHERE s.isRun = 0 AND s.isSideChat = 0 AND s.id NOT IN (SELECT sessionId FROM session_assignment)
              ORDER BY s.lastActivityAt DESC, s.id LIMIT ?
             """, arguments: [limit])
     }

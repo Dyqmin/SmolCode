@@ -150,11 +150,22 @@ final class TranscriptModel {
         }
         builder = extended
         publish()
+        onRead?()
     }
 
-    /// The builder's rows minus a pending rewind's hidden range.
+    /// Called after each read of the file (a side chat looks for its first message, ADR 0074).
+    @ObservationIgnored var onRead: (() -> Void)?
+
+    /// Rows starting before this offset are hidden: a side chat shows only its own conversation, not the lines
+    /// it copied from its original (ADR 0074).
+    var hiddenBefore: ByteOffset = 0 {
+        didSet { if hiddenBefore != oldValue { publish() } }
+    }
+
+    /// The builder's rows minus a pending rewind's hidden range (and a side chat's copied lines).
     private func publish() {
         var visible = builder.rows
+        if hiddenBefore > 0 { visible.removeAll { $0.firstOffset < hiddenBefore } }
         if let hidden = hiddenRange {
             visible.removeAll { hidden.contains($0.firstOffset) }
             // The CLI branched (the new prompt landed): its own outline hides the old rows from now on.

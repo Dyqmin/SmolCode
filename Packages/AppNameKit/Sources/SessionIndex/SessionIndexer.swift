@@ -263,7 +263,16 @@ public actor SessionIndexer {
             r.firstPrompt = m.promptText
             r.gitBranch = m.gitBranch
         }
-        if let title = m.title { r.title = title.text; r.titleSource = title.source.rawValue }
+        if let title = m.title {
+            r.title = title.text
+            r.titleSource = title.source.rawValue
+            // The desktop app titles a side chat "Side chat" as soon as it's opened (cli-facts).
+            if title.source == .custom, title.text == "Side chat" { r.isSideChat = true }
+        }
+        if m.opensSideChat, r.sideChatBranchUuid == nil {
+            r.isSideChat = true
+            r.sideChatBranchUuid = m.parentUuid
+        }
         if let last = m.lastPrompt { r.lastPrompt = last }
         if let e = m.entrypoint {
             r.entrypoint = e
