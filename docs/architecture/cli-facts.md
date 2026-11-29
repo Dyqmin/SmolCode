@@ -471,6 +471,14 @@ Probed 2026-11-29, CLI 2.1.332 (headless, Haiku), and read from a desktop Side c
   session from another session … to ask something on the side", which names the parent (`local_<id>`) for
   `SendMessage` and warns that the folder is shared. It has tools, the parent's permission mode (`auto`),
   and ran at effort `low`.
+- **The desktop app hides side chats from its sidebar** (seen 2026-11-29, desktop app with CLI 2.1.332): they
+  aren't listed under their Session like other forks. It marks them in its own store (`~/Library/Application
+  Support/Claude/claude-code-sessions/…/local_<id>.json`: `spawnedFrom: {sideSession: true, btw: true,
+  userFork: true, …}`, `forkedFromSessionId`), not in the JSONL. In the JSONL a side chat shows as: the
+  `custom-title` "Side chat" (written when the panel opens, so an unused side chat is a fork file with no
+  turn of its own), then "btw: <first question>", and the first user line's reminder "…forked this session at
+  this point to ask something on the side". The last copied line is the point in the parent where it
+  branched.
 
 ## Rewind ✅
 
