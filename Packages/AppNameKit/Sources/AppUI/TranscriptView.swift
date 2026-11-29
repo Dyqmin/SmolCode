@@ -75,7 +75,10 @@ extension TranscriptContent {
             removeShell: { model.removeShell($0) },
             rerunShell: { model.rerunShell($0) },
             rerunShellCommand: { model.rerunShell(command: $0) },
-            askShell: { id in Task { await model.askAboutShell(id) } })
+            askShell: { id in Task { await model.askAboutShell(id) } },
+            openPlan: { model.showPlan() },
+            planComments: { model.planComments($0).count },
+            decidePlan: { decision, request in Task { await model.decide(decision, on: request) } })
     }
 
     func tail(_ runtime: SessionRuntime?) -> [TailRow] {
@@ -408,10 +411,13 @@ struct TranscriptTable: NSViewRepresentable {
                                      onAsk: s.canRun ? { [weak self] in self?.intents.askShell(s.id) } : nil)
                     .padding(.vertical, 6))
             case .request(let r):
-                AnyView(ApprovalCardView(request: r, reason: reason(for: r)) { [weak self] decision in
+                AnyView(ApprovalCardView(request: r, reason: reason(for: r), respond: { [weak self] decision in
                     guard let rt = self?.runtime else { return }
                     Task { await rt.respond(r, decision) }
-                })
+                }, plan: r.isPlanApproval ? PlanCardActions(
+                    open: { [weak self] in self?.intents.openPlan() },
+                    commentCount: { [weak self] in self?.intents.planComments(r.requestID) ?? 0 },
+                    decide: { [weak self] in self?.intents.decidePlan($0, r) }) : nil))
             }
         }
 
@@ -538,6 +544,10 @@ struct TranscriptIntents {
     var rerunShell: (UUID) -> Void = { _ in }
     var rerunShellCommand: (String) -> Void = { _ in }
     var askShell: (UUID) -> Void = { _ in }
+    /// Proposed plans (ADR 0072).
+    var openPlan: () -> Void = {}
+    var planComments: (String) -> Int = { _ in 0 }
+    var decidePlan: (PlanDecision, ToolPermissionRequest) -> Void = { _, _ in }
 }
 
 /// A reusable table cell hosting one SwiftUI row view.

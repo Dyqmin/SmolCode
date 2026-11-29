@@ -18,13 +18,15 @@ public enum BuiltInCommands {
         ("focus", "Focus mode"), ("reload-plugins", "Reload plugins"), ("login", "Log in"), ("logout", "Log out"),
         ("ide", "Connect an IDE"), ("terminal-setup", "Set up the terminal"), ("init", "Create a CLAUDE.md"),
         ("review", "Review a pull request"), ("security-review", "Security review"), ("import", "Import"),
-        ("autocompact", "Toggle auto-compact"),
+        ("autocompact", "Toggle auto-compact"), ("plan", "Plan before changing anything"),
     ]
 
     /// Built-ins ported to native handlers (M2 step 32), whatever the init event says. `/compact` runs
     /// headless as a prompt (it's in `slash_commands`), so it never needs the terminal.
     public static let native: [String: CommandHandler] = [
         "model": .intent(.switchModel),
+        // Headless has no `/plan`; the app switches the mode over the control channel (ADR 0072).
+        "plan": .intent(.planMode),
         "context": .nativeView(.context),
         "usage": .nativeView(.usage),
         "compact": .prompt("/compact"),

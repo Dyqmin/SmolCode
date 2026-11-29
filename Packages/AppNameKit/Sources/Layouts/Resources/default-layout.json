@@ -38,6 +38,9 @@
               },
               {
                 "component": "diffView"
+              },
+              {
+                "component": "planView"
               }
             ]
           },

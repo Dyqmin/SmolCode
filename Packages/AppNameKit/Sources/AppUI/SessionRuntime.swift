@@ -93,6 +93,8 @@ final class SessionRuntime {
     private(set) var pendingPrompt: String?
     private(set) var pendingRequests: [ToolPermissionRequest] = []
     private(set) var initInfo: SystemInit?
+    /// The permission mode the CLI reports (`system/init`, `system/status`): `plan`, `default`, `auto`, … (ADR 0072).
+    private(set) var permissionMode: String?
     private(set) var lastResult: TurnResult?
     private(set) var failure: String?
     /// The Remote Control link's latest state (`bridge_state`); nil while it's off or the process is gone.
@@ -110,6 +112,8 @@ final class SessionRuntime {
     @ObservationIgnored var onSyntheticText: ((String) -> Void)?
     /// Called with each `rate_limit_event` payload (the plan's five-hour and weekly use).
     @ObservationIgnored var onRateLimit: ((JSONValue) -> Void)?
+    /// Called with each permission mode the CLI reports (ADR 0072).
+    @ObservationIgnored var onPermissionMode: ((String) -> Void)?
     @ObservationIgnored private var promptRowsAtSend = 0
 
     var capabilities: StrategyCapabilities { runner.capabilities }
@@ -186,6 +190,7 @@ final class SessionRuntime {
             if let f = runner.failure { failure = Self.describe(f) }
             pendingRequests = []
             bridge = nil
+            permissionMode = nil
         }
     }
 
@@ -193,7 +198,10 @@ final class SessionRuntime {
         switch e {
         case .initialized(let info):
             initInfo = info
+            if let mode = info.permissionMode { permissionMode = mode; onPermissionMode?(mode) }
             onInit?(info)
+        case .status(let status):
+            if let mode = status.permissionMode { permissionMode = mode; onPermissionMode?(mode) }
         case .streamEvent(let ev):
             guard ev.parentToolUseID == nil, let id = ev.apiMessageID else { return }  // subagent streams stay hidden
             var msg = inFlight.first { $0.id == id } ?? InFlightMessage(id: id)

@@ -372,3 +372,20 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    until turned off.
 4. Prompts from the phone run as turns the app didn't start; they show as they land in the transcript, and
    the composer stays usable meanwhile.
+
+## Diff comments and plan mode (ADR 0071, 0072, 2026-11-29)
+
+1. **The diff stays the Session's own edits**, not the git working tree like the desktop app. Line numbers
+   come from finding each edit's new text in the file now; an edit whose text was changed later shows no
+   numbers. A "working tree" mode would need `git` while viewing; say if you want it.
+2. **"Accept and use auto mode" is unverified:** it sends the mode change inside the allow answer
+   (`updatedPermissions: [setMode auto, session]`) so it lands after the CLI's own switch to `default`.
+   Probing it needs a real plan turn (a model call), so it wasn't run. If the mode ends up `default`, the
+   fallback is a `set_permission_mode` after the next `system/status`.
+3. **Reject** denies with "The user rejected the plan." and interrupts the turn. What the desktop app sends
+   for Reject wasn't in the transcripts (only Revise was).
+4. **Not seen live yet:** the `+` on diff lines and the comment editor, the comment cards above the composer,
+   the Plan view's selection popover, and the Plan mode chip. The plan doesn't open by itself; the card's
+   "Open plan" (and the chip's) opens it, so the transcript doesn't move under you.
+5. **Headless has no `/plan`** (claude -p finding, cli-facts): the app switches modes with the control
+   request instead. It works on 2.1.332 without a model call (end-to-end test, opt-in).

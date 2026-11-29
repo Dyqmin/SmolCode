@@ -48,6 +48,16 @@ A note on one line of the diff view, for Claude. It waits under its line and abo
 with the next message as ``In `path` at line N:`` and the line in a code block. Code: `DiffComment`.
 ADR 0071.
 
+## Plan comment
+
+A note on text selected in a proposed plan (the Plan view). Plan comments go with **Revise**, quoted as
+`On selected text:`, and Claude keeps planning. Code: `PlanComment`. ADR 0072.
+
+## Plan view
+
+The main surface that shows a plan Claude proposed (`ExitPlanMode`), beside the transcript like the diff
+view, with Reject, Revise…, Accept and Accept and use auto mode. Component `planView`. ADR 0072.
+
 ## Dictation
 
 Speaking into the composer: the mic left of Send records, an engine transcribes on this Mac, the text is

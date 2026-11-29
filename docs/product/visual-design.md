@@ -111,6 +111,11 @@ ink is always dark).
   and red line washes at 12%, context lines at 3% primary. The pointer over a line shows a small accent
   `+` over its numbers. Comments and the comment editor are cards (radius 8, 1 pt edge; the editor's edge
   is the accent) indented under their line. Pending comments show as 78 pt cards above the text bar.
+- **Plan (ADR 0072):** the approval card for a plan is short (title, "Open plan" link, the decision row:
+  Reject and Revise… as wash buttons on the leading side, Accept as a wash button and "Accept and use auto
+  mode" as the one prominent button on the trailing side). The Plan view is AppKit text in the transcript's
+  type sizes; commented text gets a 22% accent mark, and "Add a comment" is a native popover under the
+  selection. Plan mode shows as an accent-tinted `Plan mode` capsule above the text bar.
 - **Catch-up card:** glass, radius 18, floats at the top of the transcript. A close button (xmark in a
   wash circle) and Esc dismiss it.
 - **Composer:** glass, radius 18, floats at the bottom with 12 pt around it. Send is a filled accent

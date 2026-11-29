@@ -6,6 +6,8 @@ import Observation
 public enum AppIntent: Sendable, Hashable {
     case newSession
     case switchModel
+    /// `/plan`: toggle plan mode (ADR 0072).
+    case planMode
     case openView(ViewID)
 }
 

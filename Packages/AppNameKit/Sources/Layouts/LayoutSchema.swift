@@ -24,6 +24,8 @@ public struct ComponentID: Sendable, Hashable, Codable, RawRepresentable, Expres
     /// Cards beside the transcript: the Session's folder, branch and model, and usage (ADR 0057).
     public static let sessionCards: ComponentID = "sessionCards"
     public static let diffView: ComponentID = "diffView"
+    /// A proposed plan, with comments on selected text (ADR 0072).
+    public static let planView: ComponentID = "planView"
     public static let breadcrumb: ComponentID = "breadcrumb"
     public static let debugPanel: ComponentID = "debugPanel"
     public static let sessionHeader: ComponentID = "sessionHeader"

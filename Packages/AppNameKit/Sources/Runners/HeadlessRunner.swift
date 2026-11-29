@@ -174,6 +174,12 @@ public final class HeadlessRunner: SessionRunner {
         _ = try await request("set_model", ["model": .string(model)])
     }
 
+    /// `set_permission_mode` (probed 2026-11-29, cli-facts "Plan mode and review comments"): `plan`, `default`,
+    /// `acceptEdits`, `auto`, … The CLI confirms with `system/status` `permissionMode`.
+    public func setPermissionMode(_ mode: String) async throws {
+        _ = try await request("set_permission_mode", ["mode": .string(mode)])
+    }
+
     /// `remote_control` (hidden; probed 2026-11-28, cli-facts "Remote Control"): turns Remote Control on or off
     /// for this process. On returns the claude.ai link; the link's state then arrives as `bridgeState` events.
     @discardableResult

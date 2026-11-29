@@ -76,6 +76,12 @@ public final class AppModel {
     var shellCommands: [SessionID: [ShellCommand]] = [:]
     /// Diff comments per Session, until they go with a prompt (ADR 0071). Kept in memory only.
     var diffComments: [SessionID: [DiffComment]] = [:]
+    /// Sessions that should be in plan mode at their next start (ADR 0072).
+    var planModeWanted: Set<SessionID> = []
+    /// The mode to go back to when plan mode is turned off.
+    var modeBeforePlan: [SessionID: String] = [:]
+    /// Comments on a proposed plan, per Session, until it's answered (ADR 0072).
+    var planReviews: [SessionID: PlanReview] = [:]
     /// Where the next `!` command runs, when a `cd` moved it inside the Session's folder (ADR 0070).
     var shellCwd: [SessionID: String] = [:]
     /// `!` commands typed, newest last, for ↑ in shell mode (ADR 0070). In the app's defaults.
@@ -112,7 +118,7 @@ public final class AppModel {
     private(set) var pendingForks: [SessionID: (from: SessionID, at: String?)] = [:]
     /// Forks not filed yet: they join the parent's Section once, at the first prompt (ADR 0049).
     private var forksToFile: Set<SessionID> = []
-    private(set) var processStatus: String?
+    var processStatus: String?
 
     /// Closes the error banner (its ×).
     func dismissProcessStatus() { processStatus = nil }
@@ -659,6 +665,7 @@ public final class AppModel {
             if args.isEmpty { showModelPicker = true } else { await switchModel(to: args) }
         case .nativeView(.context): await showContextReport()
         case .nativeView(.usage): await showUsageReport()
+        case .intent(.planMode): await planCommand(args: args)
         case .intent, .nativeView: processStatus = "Couldn't run /\(entry.name): not available yet."
         }
     }
@@ -736,6 +743,7 @@ public final class AppModel {
         rt.onResult = { [weak self] result in self?.learnContextWindows(result.contextWindows) }
         rt.onSyntheticText = { [weak self] text in self?.syntheticText(text) }
         rt.onRateLimit = { [weak self] info in self?.learnPlanLimits(info) }
+        rt.onPermissionMode = { [weak self] mode in self?.notePermissionMode(mode, for: id) }
         runtimes[id] = rt
         try await services.pool.start(runner, launch, cwd: cwd)
         pendingRewinds[id] = nil  // the runner keeps the rewind launch until a prompt is sent
@@ -1446,7 +1454,7 @@ extension AppModel {
     /// Flags for each spawn: the Session's model, then its MCP choice.
     func launchArguments(for id: SessionID) -> [String] {
         let model = sessionModel(id).map { ["--model", $0] } ?? []
-        return model + mcpArguments(for: id)
+        return model + permissionArguments(for: id) + mcpArguments(for: id)
     }
 
     func switchModel(to name: String) async {

@@ -146,3 +146,7 @@ Code: `SessionIndexStore.recentPrompts` / `searchPrompts(_:cwdPrefix:)`, `AppMod
 - `/usage` → native view: `/usage` is sent headless and the CLI's synthetic reply (no API call) is shown in
   `UsageReportView`. The exchange is also in the transcript, as the CLI writes it.
 - `/compact` → sent headless as a prompt (it's in the init event's `slash_commands`).
+- `/plan [text]` → intent `.planMode` (ADR 0072). Headless has no `/plan`, so the app toggles the mode:
+  `set_permission_mode` (`plan`, or back to the mode it had) on a running process, else `--permission-mode
+  plan` at the next start (`AppModel.planModeWanted`). With text it enters plan mode and sends the text.
+  The composer's Plan mode chip follows the mode the CLI reports (`SessionRuntime.permissionMode`).

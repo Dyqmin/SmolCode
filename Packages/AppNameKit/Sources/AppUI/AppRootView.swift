@@ -110,6 +110,7 @@ public enum DefaultComponents {
         r.register(.contextMeter, title: "Context meter") { _ in ContextMeterView() }
         r.register(.sessionCards, title: "Session cards") { _ in SessionCardsView() }
         r.register(.diffView, title: "Changes") { _ in DiffView() }
+        r.register(.planView, title: "Plan") { _ in PlanView() }
         return r
     }
 }

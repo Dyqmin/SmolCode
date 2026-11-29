@@ -54,17 +54,18 @@ struct ApprovalCardView: View {
     /// The agent's stated reason: the assistant text just before the request.
     let reason: String?
     let respond: (PermissionDecision) -> Void
+    /// For a proposed plan: open it in the Plan view, its comment count, and the plan decisions (ADR 0072).
+    var plan: PlanCardActions? = nil
     @State private var answers: [String: String] = [:]
     @State private var other: [String: String] = [:]
-    @State private var denyNote = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(title, systemImage: request.isQuestion ? "questionmark.bubble" : request.isPlanApproval ? "list.bullet.clipboard" : "hand.raised")
                 .font(.headline)
                 .labelStyle(TintedIconLabelStyle(tint: ThemeColor.needsYou.color))
-            if request.isQuestion { questions } else if request.isPlanApproval { plan } else { toolDetails }
-            if let reason, !reason.isEmpty, !request.isQuestion {
+            if request.isQuestion { questions } else if request.isPlanApproval { planSummary } else { toolDetails }
+            if let reason, !reason.isEmpty, !request.isQuestion, !request.isPlanApproval {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Reason").font(.caption).foregroundStyle(.secondary)
                     Text(reason).lineLimit(4).font(.callout).fixedSize(horizontal: false, vertical: true)
@@ -82,7 +83,7 @@ struct ApprovalCardView: View {
 
     private var title: String {
         if request.isQuestion { return "Claude has a question" }
-        if request.isPlanApproval { return "Approve the plan?" }
+        if request.isPlanApproval { return "Claude proposed a plan" }
         return "Allow \(request.displayName ?? request.toolName)?"
     }
 
@@ -154,12 +155,12 @@ struct ApprovalCardView: View {
 
     // MARK: ExitPlanMode
 
-    @ViewBuilder private var plan: some View {
-        if let text = request.input["plan"]?.stringValue {
-            ScrollView { MarkdownView(blocks: MarkdownBlocks.parse(text)).frame(maxWidth: .infinity, alignment: .leading) }
-                .frame(maxHeight: 260)
+    @ViewBuilder private var planSummary: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(request.planTitle).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+            Spacer()
+            if let plan { Button("Open plan", action: plan.open).buttonStyle(.link) }
         }
-        TextField("What should change? (sent if you keep planning)", text: $denyNote).textFieldStyle(.roundedBorder)
     }
 
     // MARK: Buttons
@@ -170,12 +171,11 @@ struct ApprovalCardView: View {
                 Button("Answer") { respond(.answer(request, answers: collectedAnswers)) }
                     .buttonStyle(.washProminent).keyboardShortcut(.defaultAction).disabled(collectedAnswers.isEmpty)
                 Button("Skip") { respond(.allow(request)) }.buttonStyle(.wash)
+            } else if request.isPlanApproval, let plan {
+                PlanDecisionBar(commentCount: plan.commentCount(), decide: plan.decide)
             } else if request.isPlanApproval {
-                Button("Approve Plan") { respond(.allow(request)) }.buttonStyle(.washProminent).keyboardShortcut(.defaultAction)
-                Button("Keep Planning") {
-                    respond(.deny(message: denyNote.isEmpty ? "The user wants to keep planning." : denyNote))
-                }
-                .buttonStyle(.wash)
+                Button("Accept") { respond(.allow(request)) }.buttonStyle(.washProminent).keyboardShortcut(.defaultAction)
+                Button("Revise…") { respond(.deny(message: "The user wants to keep planning.")) }.buttonStyle(.wash)
             } else {
                 Button("Allow Once") { respond(.allow(request)) }.buttonStyle(.washProminent).keyboardShortcut(.defaultAction)
                 if request.permissionSuggestions.contains(where: { $0["destination"]?.stringValue == "session" }) {
@@ -225,4 +225,11 @@ struct TintedIconLabelStyle: LabelStyle {
             configuration.title
         }
     }
+}
+
+/// What the approval card needs for a proposed plan (ADR 0072).
+struct PlanCardActions {
+    var open: () -> Void
+    var commentCount: () -> Int
+    var decide: (PlanDecision) -> Void
 }

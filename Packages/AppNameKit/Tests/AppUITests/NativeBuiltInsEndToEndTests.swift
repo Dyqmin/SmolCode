@@ -34,4 +34,33 @@ struct NativeBuiltInsEndToEndTests {
         await model.services.pool.shutdownAll()
         #expect(try await model.services.supervisor.audit { $0 == id }.isEmpty)
     }
+
+    /// `/plan` before the process starts, then off and on while it runs: `--permission-mode plan` at the start,
+    /// then `set_permission_mode` (ADR 0072). No prompt is sent.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["E2E_BUILTINS_CWD"] != nil), .timeLimit(.minutes(2)))
+    func planModeToggles() async throws {
+        let cwd = URL(fileURLWithPath: ProcessInfo.processInfo.environment["E2E_BUILTINS_CWD"]!)
+        let support = FileManager.default.temporaryDirectory.appending(path: "e2e-\(UUID().uuidString)")
+        var paths = AppPaths.standard
+        paths.support = support
+        let model = try AppModel(paths: paths, inMemoryIndex: true)
+        model.newSession(in: cwd)
+        let id = try #require(model.selectedSessionID)
+
+        await model.planCommand(args: "")
+        #expect(model.isPlanMode(id))
+        #expect(model.launchArguments(for: id).contains("plan"))
+        await model.showContextReport()  // starts the process in plan mode
+        await model.planCommand(args: "")
+        #expect(model.processStatus == nil, "\(model.processStatus ?? "")")
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(model.runtime(for: id)?.permissionMode == "default")
+        #expect(!model.isPlanMode(id))
+        await model.planCommand(args: "")
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(model.runtime(for: id)?.permissionMode == "plan")
+
+        await model.services.pool.shutdownAll()
+        #expect(try await model.services.supervisor.audit { $0 == id }.isEmpty)
+    }
 }

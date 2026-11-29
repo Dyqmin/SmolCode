@@ -50,6 +50,7 @@ struct ComposerView: View {
                     } else {
                         ShellAttachments()
                         CommentAttachments()
+                        PlanModeChip()
                         field(runtime).glassEffectID("composer", in: glass)
                             // The Picker floats above the field (its bottom 8 pt over the field's top), so opening
                             // it doesn't change the composer's height or move the transcript.
@@ -774,6 +775,36 @@ private struct CommentAttachments: View {
                 }
                 .padding(.horizontal, 6)
             }
+            .transition(.opacity)
+        }
+    }
+}
+
+/// Shown while the Session is in plan mode (ADR 0072); clicking it leaves plan mode.
+private struct PlanModeChip: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let id = model.selectedSessionID, model.isPlanMode(id) {
+            HStack(spacing: 6) {
+                Button { Task { await model.setPlanMode(false, for: id) } } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "list.bullet.clipboard")
+                        Text("Plan mode")
+                        Image(systemName: "xmark").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Color.accentColor.opacity(0.15), in: Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .help("Claude plans before changing anything. Click to leave plan mode.")
+                .accessibilityLabel("Plan mode on. Leave plan mode")
+                if model.pendingPlanRequest != nil, !model.showsPlan {
+                    Button("Open plan", action: model.showPlan).buttonStyle(.link).font(.caption)
+                }
+            }
+            .padding(.horizontal, 6)
             .transition(.opacity)
         }
     }
