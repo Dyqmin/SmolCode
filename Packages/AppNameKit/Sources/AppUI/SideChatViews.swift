@@ -207,6 +207,8 @@ private struct SideChatField: View {
             TextField(model.openSideChat == nil ? "Ask on the side…" : "Follow up…", text: $text, axis: .vertical)
                 .textFieldStyle(.plain).font(.callout).lineLimit(1...8)
                 .focused($focused)
+                // As tall as the send button, so one line sits centered beside it; more lines grow from there.
+                .frame(minHeight: 26)
                 .onKeyPress(.return, phases: .down) { press in
                     if press.modifiers.contains(.shift) || press.modifiers.contains(.option) { text += "\n" } else { submit() }
                     return .handled
