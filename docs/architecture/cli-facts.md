@@ -447,6 +447,31 @@ Monitor's Memory column), not RSS: RSS is about twice as high because it counts 
   old with a 33 MB transcript, at 479 MB). The idle timeout (ADR 0011) bounds this in the app; the
   memory budget (ADR 0012) covers only the app process: `claude` processes are monitored, not capped.
 
+## Side questions (`/btw`) and the desktop Side chat ✅
+
+Probed 2026-11-29, CLI 2.1.332 (headless, Haiku), and read from a desktop Side chat transcript.
+
+- **`/btw <question>` in the TUI:** "Ask a side question without interrupting Claude". It runs at once, also
+  while a turn is running, and answers in one reply **without tools** (its prompt says so; tool calls it
+  writes as text aren't run). Follow-ups keep their own history in memory (`btwHistory`). Nothing is
+  written to the JSONL. `btw` isn't listed in headless `slash_commands`.
+- **Headless: control request `side_question`** ✅. Send
+  `{"type":"control_request","request_id":"…","request":{"subtype":"side_question","question":"…","history":[{"question":"…","response":"…"}]}}`.
+  The CLI answers `{"type":"system","subtype":"control_request_progress","request_id":"…","status":"started"}`
+  and then `{"type":"control_response","response":{"subtype":"success","request_id":"…","response":{"response":"<text>","synthetic":false}}}`.
+  It works while a turn is running a tool (the answer came first; the turn finished normally). The question
+  sees the conversation so far. `history` carries follow-ups (the app keeps it). **Nothing reaches the
+  JSONL** (checked with a persisted probe, then purged), and the main conversation doesn't know about it
+  (asked afterwards: "No"). The response carries **no usage or cost**. A refusal when too many run at once
+  has the code `side_question_busy`; `synthetic: true` presumably marks the fallback text "(No answer
+  available for this side question…)".
+- **Desktop "Side chat" (⌘;) is a fork, not a side question:** a normal Session file made like the desktop
+  app's forks (copied lines keep the parent's `sessionId`, see "Forks"), with `custom-title` "Side chat",
+  then "btw: <question>". Its first user line starts with a `<system-reminder>` "## The user forked this
+  session from another session … to ask something on the side", which names the parent (`local_<id>`) for
+  `SendMessage` and warns that the folder is shared. It has tools, the parent's permission mode (`auto`),
+  and ran at effort `low`.
+
 ## Rewind ✅
 
 Checked 2026-11-28 against 2.1.332: real data (read-only), the binary, and a persisted Haiku probe session in a
