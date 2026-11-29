@@ -328,7 +328,7 @@ public final class AppModel {
         // A fork from a message needs headless (`--resume-session-at` is `-p` only), so it opens in the composer.
         toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.at == nil) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
                        in: "mainSurface")
-        if let id { _terminalCenter?.markReviewed(id); runtimes[id]?.unreviewed = false; activity.markReviewed(id) }
+        if let id { markReviewed(id) }
         transcript?.stopWatching()
         transcript = nil
         catchUp = nil
@@ -874,8 +874,11 @@ public final class AppModel {
         if rt?.pendingRequests.isEmpty == false || hooks == .needsYou { return .needsYou }
         // A side chat run here asks for approval through its Session (ADR 0074): it isn't in the sidebar.
         if sideChatParents.contains(where: { $0.value == id && runtimes[$0.key]?.pendingRequests.isEmpty == false }) { return .needsYou }
-        if rt?.isTurnActive == true || hooks == .working || activity.isWorking(id) { return .working }
-        let done = rt?.unreviewed == true || hooks == .doneUnreviewed || activity.finished.contains(id)
+        // A process run here says exactly when its turn ends; the CLI keeps appending to the JSONL for a few
+        // seconds after, which the file signals would take for work (and then for a finish).
+        let ownProcess = rt?.runner.isProcessRunning == true
+        if rt?.isTurnActive == true || hooks == .working || (!ownProcess && activity.isWorking(id)) { return .working }
+        let done = rt?.unreviewed == true || hooks == .doneUnreviewed || (!ownProcess && activity.finished.contains(id))
         // What the user is looking at in the key window counts as reviewed.
         if done, !(id == selectedSessionID && NSApp?.isActive == true) { return .doneUnreviewed }
         return .idle
@@ -969,6 +972,15 @@ public final class AppModel {
            Bundle.main.bundleIdentifier != nil {  // unit tests run without an app bundle
             soundPlayer.play(sound)
         }
+        // A turn that ends while you look at its Session is reviewed: it mustn't turn "done" once you look away.
+        if let looking { markReviewed(looking) }
+    }
+
+    /// Clears "done, not reviewed" from every signal (only what changed is written).
+    func markReviewed(_ id: SessionID) {
+        if _terminalCenter?.state(of: id) == .doneUnreviewed { _terminalCenter?.markReviewed(id) }
+        if runtimes[id]?.unreviewed == true { runtimes[id]?.unreviewed = false }
+        activity.markReviewed(id)
     }
 
     private func notify(_ id: SessionID) {

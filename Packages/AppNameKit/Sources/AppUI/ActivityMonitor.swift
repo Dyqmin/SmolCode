@@ -86,5 +86,5 @@ final class ActivityMonitor {
         wasWorking = working
     }
 
-    func markReviewed(_ id: SessionID) { finished.remove(id) }
+    func markReviewed(_ id: SessionID) { if finished.contains(id) { finished.remove(id) } }
 }

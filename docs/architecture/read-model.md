@@ -251,5 +251,9 @@ running queues one more refresh, so no append is lost.
 **Working** (step 7, `ActivityMonitor` in AppUI): a Session is working when its live process in
 `~/.claude/sessions/<pid>.json` reports `status: busy` (pid alive, start time matching), or its transcript
 grew in the last 10 s. The registry folder is watched with FSEvents and re-read every 3 s to drop dead pids.
+These file signals only count for Sessions without a headless process of this app: for those the process
+says exactly when a turn ends, and the CLI keeps appending to the JSONL for a few seconds after it. A turn that
+ends while its Session is selected in the active app counts as reviewed (checked every second), so it doesn't
+turn "done, not reviewed" when you look away.
 Note: in the interactive TUI, a message's prose lands in the JSONL only when its tool call finishes (see
 [cli-facts](cli-facts.md)), so a terminal Session's tail can lag by the duration of a tool call.
