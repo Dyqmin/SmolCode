@@ -152,3 +152,5 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
 - The mod runtime (JavaScriptCore, capability manifest), the shared WKWebView panel, the agent contract
 - Native config editors: `/mcp`, `/hooks`, `/agents`, `/permissions`, `/memory`
 - CLI shortcut mirroring (Shift+Tab, ↑ recall) as remappable bindings
+- Diff view: switch between the Session's own edits and the whole git working tree (ADR 0071, asked
+  2026-11-29)

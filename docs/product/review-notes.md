@@ -377,7 +377,8 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 
 1. **The diff stays the Session's own edits**, not the git working tree like the desktop app. Line numbers
    come from finding each edit's new text in the file now; an edit whose text was changed later shows no
-   numbers. A "working tree" mode would need `git` while viewing; say if you want it.
+   numbers. **Future (asked by @Dyqmin, 2026-11-29):** consider a switch in the diff view between this
+   Session's edits and the whole git working tree (the desktop app's `main → working tree`).
 2. **"Accept and use auto mode" is unverified:** it sends the mode change inside the allow answer
    (`updatedPermissions: [setMode auto, session]`) so it lands after the CLI's own switch to `default`.
    Probing it needs a real plan turn (a model call), so it wasn't run. If the mode ends up `default`, the
