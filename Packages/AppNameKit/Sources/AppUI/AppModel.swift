@@ -113,7 +113,7 @@ public final class AppModel {
             // showing when the reply lands; reconciling only from the transcript view left stale rows behind).
             guard let t = transcript else { return }
             let id = t.sessionID
-            t.onRowsChanged = { [weak self] rows in self?.runtimes[id]?.reconcile(with: rows) }
+            t.onRowsChanged = { [weak self, weak t] rows in self?.runtimes[id]?.reconcile(with: rows, lines: t?.recentMessageLines ?? [:]) }
         }
     }
     /// "Since you last looked", built once when the Session opens (nil when nothing is new).

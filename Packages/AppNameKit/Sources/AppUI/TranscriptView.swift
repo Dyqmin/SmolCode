@@ -100,7 +100,7 @@ extension TranscriptContent {
         guard let runtime else { return shell }
         var rows: [TailRow] = []
         if let p = runtime.pendingPrompt { rows.append(.prompt(p)) }
-        rows += runtime.inFlight.map(TailRow.message)
+        rows += runtime.inFlight.filter { !$0.isEmpty }.map(TailRow.message)
         rows += shell
         rows += runtime.pendingRequests.map(TailRow.request)
         return rows
@@ -194,7 +194,7 @@ struct TranscriptTable: NSViewRepresentable {
             let pinned = c.isAtEnd
             c.insets = insets
             Self.apply(insets, to: scroll)
-            if pinned, let table = c.table, table.numberOfRows > 0 { table.scrollRowToVisible(table.numberOfRows - 1) }
+            if pinned { c.scrollToEnd() }
         }
         c.theme = theme
         c.reduceMotion = reduceMotion
@@ -246,8 +246,13 @@ struct TranscriptTable: NSViewRepresentable {
         private func key(_ r: TranscriptRow) -> String {
             // The line count is part of the key: a row only changes by gaining lines (the last row while it
             // streams in, a tool result arriving), so a reload keeps every other row's measured height.
-            "\(r.id)|\(r.offsets.count)|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())|\(transcript.editing == r.id)|\(sideChats.signature(of: r.id))"
+            "\(r.id)|\(r.offsets.count)|\(hidesBar(r))|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())|\(transcript.editing == r.id)|\(sideChats.signature(of: r.id))"
         }
+
+        /// While a reply streams in, the transcript's last row doesn't show the reply bar: the streaming reply
+        /// keeps that room, and the row that replaces it gets the bar (no jump when it lands).
+        private var tailHasMessage: Bool { tail.contains { if case .message = $0 { true } else { false } } }
+        private func hidesBar(_ r: TranscriptRow) -> Bool { tailHasMessage && transcript.rows.last?.id == r.id }
 
         /// Rows whose side chat markers changed: re-measured and redrawn in place.
         func reloadRows(_ ids: Set<ByteOffset>) {
@@ -308,7 +313,7 @@ struct TranscriptTable: NSViewRepresentable {
             guard let end = transcript.groupEnd(of: index) else { return nil }
             let last = transcript.rows[end]
             return RowActions(
-                kind: .reply(group: last.id, showsBar: end == index),
+                kind: .reply(group: last.id, showsBar: end == index && !hidesBar(r)),
                 timestamp: end == index ? t.timestamp(of: r) : nil,
                 copy: { Self.copy(t.replyText(endingAt: end)) },
                 fork: { [intents] in
@@ -400,8 +405,8 @@ struct TranscriptTable: NSViewRepresentable {
                 ctx.duration = 0
                 table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<table.numberOfRows))
             }
-            if pinned, table.numberOfRows > 0 {
-                table.scrollRowToVisible(table.numberOfRows - 1)
+            if pinned {
+                scrollToEnd()
             } else if let clip, anchorRow < table.numberOfRows {
                 clip.scroll(to: NSPoint(x: 0, y: table.rect(ofRow: anchorRow).minY - anchorOffset))
                 table.enclosingScrollView?.reflectScrolledClipView(clip)
@@ -412,6 +417,18 @@ struct TranscriptTable: NSViewRepresentable {
             guard resizePending, let window = table?.window, note.object as? NSWindow === window else { return }
             resizePending = false
             remeasureAll(width: layoutWidth)
+        }
+
+        /// To the very end of the document. (`scrollRowToVisible` on the last row only brings its top into view
+        /// when it's taller than the viewport: a long reply streaming in stopped following, then jumped at the end.)
+        func scrollToEnd() {
+            guard let table, let scroll = table.enclosingScrollView else { return }
+            let clip = scroll.contentView
+            let insets = scroll.contentInsets
+            let y = max(table.frame.maxY - clip.bounds.height + insets.bottom, -insets.top)
+            guard abs(clip.bounds.minY - y) > 0.5 else { return }
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
+            scroll.reflectScrolledClipView(clip)
         }
 
         var isAtEnd: Bool {
@@ -427,8 +444,8 @@ struct TranscriptTable: NSViewRepresentable {
             // estimate and jump (an edit or a rewind reloads the whole table).
             if heights.count > 4 * max(transcript.rows.count, 50) { heights.removeAll() }
             table.reloadData()
-            if scrollToEnd || old == -1, table.numberOfRows > 0 {
-                table.scrollRowToVisible(table.numberOfRows - 1)
+            if scrollToEnd || old == -1 {
+                self.scrollToEnd()
                 DispatchQueue.main.async { [weak self] in self?.scrolled() }
             }
         }
@@ -442,8 +459,10 @@ struct TranscriptTable: NSViewRepresentable {
         private func tailContent(_ row: TailRow) -> AnyView {
             switch row {
             case .prompt(let text):
+                // With the room of the prompt's hover bar (hidden), like the row that replaces it: no jump.
                 AnyView(TranscriptRowView(row: .prompt(uuid: nil, offset: 0), content: .prompt(text: text, timestamp: nil),
-                                          expanded: false, openSteps: [], toggle: {}, toggleStep: { _ in }))
+                                          expanded: false, openSteps: [], toggle: {}, toggleStep: { _ in },
+                                          actions: RowActions(kind: .prompt, timestamp: nil, copy: {}, fork: {}, placeholder: true)))
             case .message(let m):
                 AnyView(InFlightRowView(message: m))
             case .shell(let s):
@@ -476,9 +495,17 @@ struct TranscriptTable: NSViewRepresentable {
             let pinned = isAtEnd
             let base = transcript.rows.count
             let oldCount = tail.count
+            let hadMessage = tailHasMessage
             tail = new
             if oldCount != new.count {
                 table.noteNumberOfRowsChanged()
+            }
+            // The last row's reply bar shows again (or hides) when a streaming reply comes or goes.
+            if hadMessage != tailHasMessage, let last = transcript.rows.last {
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0
+                    reloadRows([last.id])
+                }
             }
             let range = IndexSet(integersIn: base..<(base + new.count))
             table.reloadData(forRowIndexes: range, columnIndexes: [0])
@@ -487,7 +514,7 @@ struct TranscriptTable: NSViewRepresentable {
                 table.noteHeightOfRows(withIndexesChanged: range)
             }
             // Anchored scroll: stay at the end if the user was there; otherwise don't move what they're reading.
-            if pinned, table.numberOfRows > 0 { table.scrollRowToVisible(table.numberOfRows - 1) }
+            if pinned { scrollToEnd() }
         }
 
 
@@ -509,7 +536,7 @@ struct TranscriptTable: NSViewRepresentable {
                 ctx.duration = 0
                 table.noteHeightOfRows(withIndexesChanged: rows)
             }
-            if pinnedToEnd, table.numberOfRows > 0 { table.scrollRowToVisible(table.numberOfRows - 1) }
+            if pinnedToEnd { scrollToEnd() }
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -544,7 +571,7 @@ struct TranscriptTable: NSViewRepresentable {
                 ctx.duration = 0
                 table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
             }
-            if pinned, table.numberOfRows > 0 { table.scrollRowToVisible(table.numberOfRows - 1) }
+            if pinned { scrollToEnd() }
         }
 
         private func toggle(_ row: TranscriptRow, animated: Bool = true, _ change: (TranscriptModel) -> Void) {

@@ -61,6 +61,8 @@ final class TranscriptModel {
     @ObservationIgnored let hover = HoverState()
     /// Called after the visible rows change (the app reconciles in-flight rows with them).
     @ObservationIgnored var onRowsChanged: (([TranscriptRow]) -> Void)?
+    /// Lines in the file of the last few API messages (`TranscriptOutlineBuilder.recentMessageLines`).
+    var recentMessageLines: [String: Int] { builder.recentMessageLines }
 
     @ObservationIgnored private var builder = TranscriptOutlineBuilder()
     @ObservationIgnored private var cache: [ByteOffset: RowContent] = [:]

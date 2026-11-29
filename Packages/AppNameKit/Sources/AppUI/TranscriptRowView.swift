@@ -60,7 +60,7 @@ struct TranscriptRowView: View {
                         PromptEditor(text: editing, cancel: actions.cancelEdit, send: actions.sendEdit)
                     } else if !text.isEmpty {
                         PromptBubble(text: text)
-                        if let actions { PromptActionBar(actions: actions, visible: hovering) }
+                        if let actions { PromptActionBar(actions: actions, visible: hovering && !actions.placeholder) }
                     }
                 }
                 .contentShape(Rectangle())
@@ -131,7 +131,7 @@ struct TranscriptRowView: View {
                 Text("This line couldn't be read.").font(.caption).foregroundStyle(.secondary)
             }
             if let actions, case .reply(_, true) = actions.kind {
-                ReplyActionBar(actions: actions, visible: replyHovered)
+                ReplyActionBar(actions: actions, visible: replyHovered && !actions.placeholder)
             }
         }
         .modifier(ReplyHover(actions: actions, hover: hover))
@@ -273,6 +273,9 @@ struct RowActions {
     var edit: (() -> Void)? = nil
     var cancelEdit: () -> Void = {}
     var sendEdit: () -> Void = {}
+    /// Only the bar's room, never shown: a row still streaming in or being sent keeps the height of the row
+    /// that replaces it.
+    var placeholder = false
 }
 
 /// Every row of a reply group reports hover for the group, so the bar under its last row shows wherever the

@@ -186,7 +186,7 @@ private struct SideChatContent: View {
         guard let runtime else { return [] }
         var rows: [TailRow] = []
         if let p = runtime.pendingPrompt { rows.append(.prompt(SideChatMarker.display(p))) }
-        rows += runtime.inFlight.map(TailRow.message)
+        rows += runtime.inFlight.filter { !$0.isEmpty }.map(TailRow.message)
         rows += runtime.pendingRequests.map(TailRow.request)
         return rows
     }

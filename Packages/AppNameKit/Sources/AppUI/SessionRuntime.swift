@@ -68,14 +68,54 @@ final class RunnerServices {
     }
 }
 
-/// A row that exists only while a reply streams in (headless). It's replaced by the JSONL row with the same
-/// `message.id` as soon as that lands, so nothing renders twice (ADR 0005, read-model.md).
+/// A row that exists only while a reply streams in (headless). The CLI writes one JSONL line per content block,
+/// in order, as each block ends: a block whose line is in the file is shown by the JSONL row and hidden here, and
+/// the message goes once all its blocks are written. So nothing renders twice, and nothing goes missing between
+/// the thinking line and the text line (ADR 0005, read-model.md).
 struct InFlightMessage: Identifiable, Equatable, Sendable {
+    struct Block: Equatable, Sendable {
+        var kind: String        // text, thinking, tool_use, …
+        var text = ""
+        var tool: String?
+        var stopped = false
+    }
+
     var id: String              // api message id
-    var text = ""
-    var thinking = ""
-    var tools: [String] = []    // tool names, in order
+    /// Content blocks by their index in the message.
+    var blocks: [Int: Block] = [:]
     var finished = false
+    /// Lines of this message already in the JSONL (its first `persistedBlocks` blocks).
+    var persistedBlocks = 0
+
+    /// Blocks not yet in the JSONL, in order.
+    var shown: [(index: Int, block: Block)] {
+        blocks.filter { $0.key >= persistedBlocks }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+    }
+
+    var text: String { joined("text") }
+    var thinking: String { joined("thinking") }
+    var tools: [String] { blocks.sorted { $0.key < $1.key }.compactMap(\.value.tool) }
+
+    /// Every block ended and has its line in the file.
+    var isPersisted: Bool {
+        guard let last = blocks.keys.max() else { return false }
+        return persistedBlocks > last && blocks.values.allSatisfy(\.stopped)
+    }
+
+    /// Nothing to show: no unwritten thinking, text or named tool call (not started yet, or all written).
+    var isEmpty: Bool {
+        shown.allSatisfy { b in
+            switch b.block.kind {
+            case "thinking": false
+            case "text": b.block.text.isEmpty
+            default: b.block.tool == nil
+            }
+        }
+    }
+
+    private func joined(_ kind: String) -> String {
+        blocks.sorted { $0.key < $1.key }.filter { $0.value.kind == kind }.map(\.value.text).joined(separator: "\n\n")
+    }
 }
 
 /// The headless Runner of one Session as the UI sees it: state, in-flight rows, pending approvals.
@@ -86,8 +126,7 @@ final class SessionRuntime {
     let runner: HeadlessRunner
     private(set) var state: RunnerState = .idle
     private(set) var inFlight: [InFlightMessage] = []
-    /// Messages already in the JSONL: late stream events for them must not bring an in-flight row back (one
-    /// API message is written as several lines, and deltas can trail the first one).
+    /// Messages fully in the JSONL: late stream events for them must not bring an in-flight row back.
     @ObservationIgnored private var persistedIDs: Set<String> = []
     /// A prompt sent but not yet in the JSONL.
     private(set) var pendingPrompt: String?
@@ -162,22 +201,45 @@ final class SessionRuntime {
 
     // MARK: Reconciling with the JSONL
 
-    /// Drops in-flight rows whose message is now in the transcript, and the pending prompt once a new prompt
-    /// row appeared. Called whenever the transcript outline changes.
-    func reconcile(with rows: [TranscriptRow]) {
-        var persistedMessages = Set<String>()
+    /// Hides the blocks of in-flight messages whose lines are in the transcript, drops messages that are fully
+    /// there, and the pending prompt once a new prompt row appeared. Called whenever the transcript changes.
+    /// `lines`: lines read per message id (`TranscriptOutlineBuilder.recentMessageLines`); a message with a row
+    /// but no count (an older caller) counts as fully written.
+    func reconcile(with rows: [TranscriptRow], lines: [String: Int] = [:]) {
         var promptCount = 0
+        var rowMessages = Set<String>()
         for row in rows {
             switch row {
-            case .assistantMessage(let id, _): persistedMessages.insert(id)
+            case .assistantMessage(let id, _): rowMessages.insert(id)
             case .prompt, .shell: promptCount += 1
             default: break
             }
         }
-        persistedIDs.formUnion(persistedMessages)
-        let before = inFlight.count
-        inFlight.removeAll { persistedMessages.contains($0.id) || ($0.finished && $0.text.isEmpty && $0.thinking.isEmpty) }
-        if inFlight.count != before || pendingPrompt != nil, promptCount > promptRowsAtSend { pendingPrompt = nil }
+        let before = inFlight
+        for i in inFlight.indices {
+            let id = inFlight[i].id
+            if let n = lines[id] {
+                if inFlight[i].persistedBlocks != n { inFlight[i].persistedBlocks = n }
+            } else if rowMessages.contains(id) {
+                inFlight[i].persistedBlocks = Int.max
+            }
+        }
+        dropDone()
+        if inFlight != before || pendingPrompt != nil, promptCount > promptRowsAtSend { pendingPrompt = nil }
+    }
+
+    /// Drops messages that are fully in the file. Also run on stream events: a block's line can land before the
+    /// stream says the block ended.
+    private func dropDone() {
+        // A later message in the file means the earlier ones are complete, even if a block never got a line.
+        let lastWritten = inFlight.lastIndex { $0.persistedBlocks > 0 }
+        var kept: [InFlightMessage] = []
+        for (i, m) in inFlight.enumerated() {
+            let done = m.persistedBlocks == Int.max || m.isPersisted || (m.finished && m.isEmpty)
+                || (lastWritten.map { i < $0 } ?? false)
+            if done { persistedIDs.insert(m.id) } else { kept.append(m) }
+        }
+        if kept != inFlight { inFlight = kept }
     }
 
     // MARK: Events
@@ -206,11 +268,12 @@ final class SessionRuntime {
             guard ev.parentToolUseID == nil, let id = ev.apiMessageID else { return }  // subagent streams stay hidden
             var msg = inFlight.first { $0.id == id } ?? InFlightMessage(id: id)
             switch ev.kind {
-            case .textDelta(_, let t): msg.text += t
-            case .thinkingDelta(_, let t): msg.thinking += t
-            case .contentBlockStart(_, "tool_use"): break
+            case .contentBlockStart(let i, let type): msg.blocks[i] = .init(kind: type ?? "?")
+            case .textDelta(let i, let t): msg.blocks[i, default: .init(kind: "text")].text += t
+            case .thinkingDelta(let i, let t): msg.blocks[i, default: .init(kind: "thinking")].text += t
+            case .contentBlockStop(let i): msg.blocks[i]?.stopped = true
             case .messageStop: msg.finished = true
-            default: break
+            default: return
             }
             upsert(msg)
         case .assistant(let m):
@@ -219,9 +282,13 @@ final class SessionRuntime {
                 if !text.isEmpty { onSyntheticText?(text) }
             }
             guard m.parentToolUseID == nil, let id = m.messageID else { return }
-            var msg = inFlight.first { $0.id == id } ?? InFlightMessage(id: id)
+            guard var msg = inFlight.first(where: { $0.id == id }) else { return }
+            // Tool names: the stream's block start doesn't carry them; the assistant event does.
             for block in m.contentBlocks where block["type"]?.stringValue == "tool_use" {
-                if let name = block["name"]?.stringValue, !msg.tools.contains(name) { msg.tools.append(name) }
+                guard let name = block["name"]?.stringValue,
+                      let i = msg.blocks.keys.sorted().first(where: { msg.blocks[$0]?.kind == "tool_use" && msg.blocks[$0]?.tool == nil })
+                else { continue }
+                msg.blocks[i]?.tool = name
             }
             upsert(msg)
         case .controlRequest(let req):
@@ -238,7 +305,11 @@ final class SessionRuntime {
         case .result(let r):
             lastResult = r
             onResult?(r)
-            for i in inFlight.indices { inFlight[i].finished = true }
+            for i in inFlight.indices {
+                inFlight[i].finished = true
+                for k in inFlight[i].blocks.keys { inFlight[i].blocks[k]?.stopped = true }
+            }
+            dropDone()
         default:
             break
         }
@@ -253,6 +324,7 @@ final class SessionRuntime {
     private func upsert(_ msg: InFlightMessage) {
         guard !persistedIDs.contains(msg.id) else { return }
         if let i = inFlight.firstIndex(where: { $0.id == msg.id }) { inFlight[i] = msg } else { inFlight.append(msg) }
+        if msg.isPersisted || (msg.finished && msg.isEmpty) { dropDone() }
     }
 
     static func describe(_ f: HeadlessFailure) -> String {

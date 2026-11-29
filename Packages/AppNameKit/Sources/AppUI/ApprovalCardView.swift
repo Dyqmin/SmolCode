@@ -1,5 +1,6 @@
 import AppCore
 import Layouts
+import ReadModel
 import Runners
 import SwiftUI
 
@@ -22,28 +23,47 @@ enum TailRow: Equatable, Identifiable {
     }
 }
 
+/// A reply streaming in: its blocks not yet in the JSONL, drawn with the same views as the rows that replace
+/// them (thinking as a collapsed "Thinking" run, text as Markdown), so the swap changes nothing on screen.
 struct InFlightRowView: View {
     let message: InFlightMessage
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if !message.thinking.isEmpty && message.text.isEmpty {
-                Label("Thinking…", systemImage: "brain").font(.system(size: theme.type.secondary)).foregroundStyle(.secondary)
-            }
-            if !message.text.isEmpty {
-                // Plain text while streaming; Markdown arrives with the JSONL row that replaces this one.
-                Text(message.text).font(.system(size: theme.type.prose)).lineSpacing(theme.type.proseLineSpacing).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-            }
-            if !message.tools.isEmpty {
-                Label(message.tools.joined(separator: ", "), systemImage: "wrench.and.screwdriver")
-                    .font(.system(size: theme.type.secondary)).foregroundStyle(.secondary)
+        let last = message.shown.last { $0.block.kind != "tool_use" }?.index
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(message.shown, id: \.index) { index, block in
+                switch block.kind {
+                case "thinking":
+                    row(.assistantMessage(messageID: message.id, offsets: [0]), last: index == last,
+                        .toolRun(summary: "Thinking", steps: [RowContent.StepContent(isToolCall: false, name: "Thinking", detail: "",
+                                                                    result: block.text.isEmpty ? nil : block.text, isError: false)],
+                                 hasError: false))
+                case "text" where !block.text.isEmpty:
+                    row(.assistantMessage(messageID: message.id, offsets: [0]), last: index == last,
+                        .assistant(blocks: MarkdownBlocks.parse(block.text), thinking: nil, unsupportedBlocks: []))
+                case "tool_use":
+                    if let tool = block.tool {
+                        Label(tool, systemImage: "hammer")
+                            .font(.system(size: theme.type.secondary)).foregroundStyle(.secondary)
+                            .padding(.vertical, 6)
+                    }
+                default:
+                    EmptyView()
+                }
             }
         }
-        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Reply in progress")
+    }
+
+    /// The last block keeps the room of the reply's action bar (hidden, as when not hovered): the reply row
+    /// that replaces it has the bar, so the swap doesn't change the height.
+    private func row(_ row: TranscriptRow, last: Bool, _ content: RowContent) -> some View {
+        TranscriptRowView(row: row, content: content, expanded: false, openSteps: [], toggle: {}, toggleStep: { _ in },
+                          actions: last ? RowActions(kind: .reply(group: row.id, showsBar: true), timestamp: nil,
+                                                     copy: {}, fork: {}, placeholder: true) : nil)
     }
 }
 

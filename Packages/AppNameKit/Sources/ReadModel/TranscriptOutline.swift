@@ -86,6 +86,11 @@ public struct TranscriptOutlineBuilder: Sendable {
     /// Debug: split each failing step out into its own run, marked as failed and always expanded (ADR 0043).
     public var splitErrors: Bool
 
+    /// Lines read so far of the last few API messages (the CLI writes one line per content block, in order, as
+    /// each block ends). The app hides a streaming reply's blocks once their lines are here.
+    public private(set) var recentMessageLines: [String: Int] = [:]
+    private var recentMessageOrder: [String] = []
+
     /// Index in `rows` of the open tool run, if the last row is one.
     private var openRun: Int?
     /// tool_use ID → (row index, step index), to attach results.
@@ -152,6 +157,13 @@ public struct TranscriptOutlineBuilder: Sendable {
     }
 
     private mutating func appendAssistant(_ m: EntryMetadata) {
+        if let id = m.messageID {
+            if recentMessageLines[id] == nil {
+                recentMessageOrder.append(id)
+                if recentMessageOrder.count > 16 { recentMessageLines[recentMessageOrder.removeFirst()] = nil }
+            }
+            recentMessageLines[id, default: 0] += 1
+        }
         let hasText = m.blocks.contains { $0.type == "text" }
         let hasThinking = m.blocks.contains { $0.type == "thinking" }
         let tools = m.blocks.filter { $0.type == "tool_use" }

@@ -165,8 +165,8 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
   the process ends.
 - Stream events render as **ephemeral in-flight state**, replaced by the persisted JSONL entry when it lands.
   Match by `uuid` (stream `uuid` == JSONL `uuid`, verified) and by `message.id` for `stream_event` deltas
-  (`api_message_id`). Never render twice. The JSONL gets an API message's lines only once the whole message
-  is done, so an in-flight row can last for a full message (thinking + text + tool call).
+  (`api_message_id`). Never render twice. The JSONL gets one line per content block, written when that block
+  ends (cli-facts), so an in-flight row hides each block as its line lands and goes once all are written.
 - **One control channel (ADR 0028).** Approvals, AskUserQuestion and plan approval arrive as
   `control_request {subtype: "can_use_tool"}` (requires `--permission-prompt-tool stdio`). The app answers
   with `respond(to: requestID, with: PermissionDecision)`: `.allow(updatedInput:)` (`.allow(request)` keeps
@@ -260,9 +260,16 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 - `SessionRuntime` (AppUI) wraps one `HeadlessRunner`: it consumes `state` and `events`, builds in-flight
   rows from `stream_event` deltas (keyed by `api_message_id`; subagent streams with a `parent_tool_use_id`
   are hidden), and keeps pending `can_use_tool` requests.
-- **Nothing renders twice:** an in-flight row is dropped as soon as the transcript outline has an
-  `assistantMessage` row with the same `message.id` (the stream's `api_message_id` equals it, cli-facts). The
-  prompt just sent shows until a new prompt row appears.
+- **Nothing renders twice, nothing jumps:** an in-flight message keeps its content blocks by index. The
+  outline builder counts the lines read per `message.id` (`recentMessageLines`; the stream's `api_message_id`
+  equals it, cli-facts); blocks whose line is in the file are hidden, and the message is dropped once every
+  block has ended and is written (or a later message has lines). The thinking line lands seconds before the
+  text line, so the text keeps streaming in between. In-flight blocks are drawn with the views of the rows
+  that replace them (thinking as a collapsed "Thinking" run, text as Markdown), and the last one keeps the
+  hidden room of the reply's hover bar, while the transcript's last row hides its own bar; the prompt just
+  sent keeps the room of the prompt's bar. So a swap doesn't change any height. The prompt shows until a new
+  prompt row appears. Following the end scrolls to the document's end (`scrollToEnd`), not to the last row:
+  `scrollRowToVisible` only shows the top of a row taller than the viewport.
 - Process services (`ProcessSupervisor`, `RunnerPool`, `FileSessionLock`) are created on first use. At
   launch the app runs `reapOnLaunch()` then `audit()`; neither spawns anything. `claude` is located on PATH,
   then in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin` (a GUI app doesn't get the
