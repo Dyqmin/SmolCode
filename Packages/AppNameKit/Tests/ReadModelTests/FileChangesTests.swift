@@ -42,4 +42,18 @@ struct FileChangesTests {
         let edits = FileChanges.edits(name: "MultiEdit", id: "t", input: input, offset: 0, failed: false)
         #expect(edits.count == 2 && edits[1].1.replaceAll)
     }
+
+    @Test func editsAreNumberedFromWhereTheNewSnippetSitsNow() throws {
+        let input: JSONValue = ["file_path": "/p/a.js", "old_string": "x\nold\ny", "new_string": "x\nnew1\nnew2\ny"]
+        let edits = FileChanges.edits(name: "Edit", id: "t", input: input, offset: 0, failed: false)
+        let missing: JSONValue = ["file_path": "/p/a.js", "old_string": "gone", "new_string": "not here"]
+        let other = FileChanges.edits(name: "Edit", id: "u", input: missing, offset: 1, failed: false)
+        let change = FileChange(path: "/p/a.js", edits: edits.map(\.1) + other.map(\.1))
+        let numbered = FileChanges.numbered([change]) { _ in "a\nb\nx\nnew1\nnew2\ny\nz\n" }[0]
+        let lines = numbered.edits[0].lines
+        #expect(numbered.edits[0].startLine == 3)
+        #expect(lines.map(\.oldNumber) == [3, 4, nil, nil, 5])
+        #expect(lines.map(\.newNumber) == [3, nil, 4, 5, 6])
+        #expect(numbered.edits[1].startLine == nil && numbered.edits[1].lines.allSatisfy { $0.newNumber == nil })
+    }
 }

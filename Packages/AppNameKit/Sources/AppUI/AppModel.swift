@@ -74,6 +74,8 @@ public final class AppModel {
     public private(set) var forksCollapsed: Set<SessionID> = []
     /// `!` commands per Session, until they go with a prompt (ADR 0068). Kept in memory only.
     var shellCommands: [SessionID: [ShellCommand]] = [:]
+    /// Diff comments per Session, until they go with a prompt (ADR 0071). Kept in memory only.
+    var diffComments: [SessionID: [DiffComment]] = [:]
     /// Where the next `!` command runs, when a `cd` moved it inside the Session's folder (ADR 0070).
     var shellCwd: [SessionID: String] = [:]
     /// `!` commands typed, newest last, for ↑ in shell mode (ADR 0070). In the app's defaults.
@@ -676,8 +678,9 @@ public final class AppModel {
                 return
             }
         }
-        // Finished `!` commands go with the prompt, in the TUI's tags (ADR 0068).
-        await send(takingShell(into: text))
+        // Finished `!` commands go with the prompt, in the TUI's tags (ADR 0068); diff comments in the
+        // desktop app's format (ADR 0071).
+        await send(takingShell(into: takingDiffComments(into: text)))
     }
 
     /// Terminal fallback: switches the Session to the terminal (between turns) and runs `line` there.
@@ -748,7 +751,10 @@ public final class AppModel {
         return FileManager.default.fileExists(atPath: Self.transcriptURL(projects: paths.claudeProjects, cwd: cwd, id: id).path)
     }
 
-    private func cwd(of id: SessionID) -> URL? {
+    /// The selected Session's folder, when known.
+    var selectedSessionFolder: URL? { selectedSessionID.flatMap(cwd(of:)) }
+
+    func cwd(of id: SessionID) -> URL? {
         if let c = newSessions[id] { return c }
         if let c = runtimes[id]?.cwd { return c }
         return (try? store.session(id)?.cwd).flatMap { $0 }.map { URL(fileURLWithPath: $0) }
@@ -1167,7 +1173,9 @@ extension AppModel {
     func loadChanges() async {
         guard let id = selectedSessionID, let url = selectedSession?.url ?? transcript?.fileURL else { changes = []; return }
         let found = await Task.detached(priority: .userInitiated) {
-            (try? FileChanges.read(TranscriptFileReader(fileURL: url))) ?? []
+            let read = (try? FileChanges.read(TranscriptFileReader(fileURL: url))) ?? []
+            // Line numbers from the files as they are now (the user's project files, ADR 0071).
+            return FileChanges.numbered(read) { try? String(contentsOfFile: $0, encoding: .utf8) }
         }.value
         guard selectedSessionID == id else { return }
         changes = found

@@ -49,6 +49,7 @@ struct ComposerView: View {
                             .floatingGlass(theme)
                     } else {
                         ShellAttachments()
+                        CommentAttachments()
                         field(runtime).glassEffectID("composer", in: glass)
                             // The Picker floats above the field (its bottom 8 pt over the field's top), so opening
                             // it doesn't change the composer's height or move the transcript.
@@ -146,7 +147,7 @@ struct ComposerView: View {
                 .buttonStyle(.washCircleProminent)
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                          && (shellMode || model.attachedShell.isEmpty))
+                          && (shellMode || (model.attachedShell.isEmpty && model.pendingDiffComments.isEmpty)))
                 .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
         }
         .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
@@ -288,7 +289,7 @@ struct ComposerView: View {
             return
         }
         // Return on an empty field with commands attached sends just them: Claude looks at the output.
-        guard !args.isEmpty || !model.attachedShell.isEmpty else { return }
+        guard !args.isEmpty || !model.attachedShell.isEmpty || !model.pendingDiffComments.isEmpty else { return }
         text = ""
         pickerDismissed = false
         Task { await model.sendTyped(args) }
@@ -729,6 +730,47 @@ private struct ShellAttachments: View {
                         .background(Color.primary.opacity(0.08), in: Capsule(style: .continuous))
                     }
                     Text("goes with your next message").font(.caption).foregroundStyle(.tertiary).fixedSize()
+                }
+                .padding(.horizontal, 6)
+            }
+            .transition(.opacity)
+        }
+    }
+}
+
+/// Diff comments that will go with the next message, as small cards above the text bar (ADR 0071).
+private struct CommentAttachments: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let comments = model.pendingDiffComments
+        if !comments.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 6) {
+                    ForEach(comments) { comment in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(alignment: .top, spacing: 4) {
+                                Text(comment.text).font(.caption).lineLimit(3)
+                                    .frame(width: 128, alignment: .topLeading)
+                                Button { model.removeDiffComment(comment.id) } label: { Image(systemName: "xmark") }
+                                    .buttonStyle(.plain).foregroundStyle(.secondary).font(.caption2)
+                                    .help("Don't send this comment").accessibilityLabel("Remove comment")
+                            }
+                            Spacer(minLength: 0)
+                            Text(comment.line.map { "Line \($0)" } ?? "Comment")
+                                .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(Color.primary.opacity(0.08), in: Capsule(style: .continuous))
+                        }
+                        .padding(8)
+                        .frame(height: 78)
+                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+                        .onTapGesture { model.showChanges(focus: comment.anchor) }
+                        .help("\(URL(fileURLWithPath: comment.path).lastPathComponent): \(comment.text)")
+                    }
+                    Text("goes with your next message").font(.caption).foregroundStyle(.tertiary).fixedSize()
+                        .padding(.top, 4)
                 }
                 .padding(.horizontal, 6)
             }

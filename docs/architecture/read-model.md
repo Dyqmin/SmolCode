@@ -222,12 +222,19 @@ the third child of the `mainSurface` toggle).
 - Built from the transcript alone: a metadata pass finds main-thread assistant lines with `Edit`,
   `MultiEdit` or `Write` calls and failed tool results; only those lines are fully decoded.
 - One `FileEdit` per change, grouped by file in first-seen order. Edits are a line diff of `old_string` →
-  `new_string` (`CollectionDifference`), so they have no line numbers. A `Write` shows its whole content as
+  `new_string` (`CollectionDifference`). `FileChanges.numbered` then reads each changed file as it is now
+  and numbers an edit from the first place its `new_string` appears (old and new columns, ADR 0071); an
+  edit whose snippet is gone has no numbers, and a `Write` is numbered from 1. A `Write` shows its whole content as
   added (the earlier content isn't in the JSONL; `file-history-*` could add it later). A failed call is
   shown, marked "not applied", and not counted.
 - Opened from the toolbar ("Changes"), from an edit step's "Show diff", and from file names in the
   Catch-up card (scrolled to that file). Loaded when it opens and reloaded while visible as the transcript
   grows.
+- Drawn as one flat list of rows (`DiffRows`: file header, line, comment, editor, "Show all") in a single
+  `LazyVStack`; highlighting runs per edit off the main thread when one of its rows first shows (ADR 0071).
+- **Diff comments** (ADR 0071): a line's `+` opens an editor under it. Comments wait per Session in memory
+  (`AppModel.diffComments`), show under their line and as cards above the composer, and go in front of the
+  next prompt in the desktop app's format (`ReviewText.prompt`).
 
 ## Live tail
 

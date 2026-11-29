@@ -30,6 +30,9 @@ public struct FileEdit: Sendable, Equatable, Identifiable {
     /// written content as `new`.
     public var oldText: String = ""
     public var newText: String = ""
+    /// Where the snippet sits in the file now (1-based), set by `FileChanges.numbered`; nil when the file no
+    /// longer contains it (ADR 0071).
+    public var startLine: Int?
     public var id: String { toolUseID + "#" + String(offset) }
 }
 
@@ -40,6 +43,9 @@ public struct DiffLine: Sendable, Equatable {
     /// The line's index in the old snippet (removed lines) or the new one (added and context lines), so a
     /// highlighter can color the whole snippets and map them back.
     public var index: Int = 0
+    /// Line numbers in the file before and after the edit (ADR 0071), when the snippet was found.
+    public var oldNumber: Int?
+    public var newNumber: Int?
 
     public init(kind: Kind, text: String, index: Int = 0) {
         self.kind = kind
@@ -82,6 +88,40 @@ public enum FileChanges {
             }
         }
         return order.map { FileChange(path: $0, edits: byPath[$0] ?? []) }
+    }
+
+    /// Numbers each edit's lines from the files' current content (ADR 0071). `content` reads a file (nil when
+    /// it's gone). An edit is numbered from the first place its new snippet appears; a `Write` from line 1.
+    public static func numbered(_ changes: [FileChange], content: (String) -> String?) -> [FileChange] {
+        changes.map { change in
+            guard let text = content(change.path) else { return change }
+            var change = change
+            for i in change.edits.indices where !change.edits[i].failed {
+                let edit = change.edits[i]
+                let start: Int?
+                if edit.kind == .write {
+                    start = 1
+                } else if !edit.newText.isEmpty, let range = text.range(of: edit.newText) {
+                    start = text[..<range.lowerBound].reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
+                } else {
+                    start = nil
+                }
+                guard let start else { continue }
+                change.edits[i].startLine = start
+                var old = start, new = start
+                for j in change.edits[i].lines.indices {
+                    switch change.edits[i].lines[j].kind {
+                    case .removed: change.edits[i].lines[j].oldNumber = old; old += 1
+                    case .added: change.edits[i].lines[j].newNumber = new; new += 1
+                    case .context:
+                        change.edits[i].lines[j].oldNumber = old
+                        change.edits[i].lines[j].newNumber = new
+                        old += 1; new += 1
+                    }
+                }
+            }
+            return change
+        }
     }
 
     static func edits(name: String, id: String, input: JSONValue, offset: ByteOffset, failed: Bool) -> [(String, FileEdit)] {

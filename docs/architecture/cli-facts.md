@@ -94,6 +94,29 @@ Verified 2026-11-27 against 2.1.332 with Haiku runs (`--no-session-persistence`)
 - Other events seen: `system/status` (`status: "requesting"`, `permissionMode`), `system/thinking_tokens`
   (estimated thinking progress), `rate_limit_event`.
 
+## Plan mode and review comments ✅
+
+Checked 2026-11-29 against 2.1.332 (probe: `initialize` and `set_permission_mode` control requests only, no
+prompt, `--no-session-persistence`; it created no project folder) and two desktop app transcripts (2.1.331).
+
+- **No `/plan` headless:** the `initialize` response's `commands` has no `plan` entry (and `slash_commands` in
+  `system/init` neither). `/plan` is a TUI command.
+- **`set_permission_mode`** (`{"subtype":"set_permission_mode","mode":"plan"}`) works on a running headless
+  process: it answers `{"mode":"plan"}` and emits `system/status` with `permissionMode: "plan"`. Back with
+  `mode: "default"` the same way. No model call. The `initialize` response also carries
+  `current_permission_mode`.
+- **Desktop diff comments are plain prompt text.** The next user message is, per comment,
+  ``In `<path relative to cwd>` at line <n>:``, a fenced code block (language tag from the file, for example
+  `javascript`) with the commented line, then the comment; comments are separated by a blank line, and the
+  typed text follows after two blank lines. `promptSource: "sdk"`, `entrypoint: "claude-desktop"`.
+- **Desktop plan comments are the `ExitPlanMode` deny message.** The tool result reads "The user doesn't
+  want to proceed with this tool use. … the user said:" and then, per comment, `On selected text:`, the
+  selection with each line prefixed `> `, and the comment, blocks separated by a blank line. Claude then
+  revised the plan file and called `ExitPlanMode` again. The desktop app's turn tools
+  (`mcp__ccd_turn__update_plan`, `wrap_up`) appear around it but aren't needed for this.
+- The plan session's JSONL has `attachment` entries `plan_mode` (`planFilePath`, `planExists`) and
+  `plan_mode_exit`.
+
 ## Persistence timing and Strategy switching ✅
 
 Verified 2026-11-27 against 2.1.332 with persisted probe sessions (purged afterwards with `claude purge`).

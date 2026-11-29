@@ -42,6 +42,12 @@ the text view, not a text attachment. It serializes to `/name args` on send.
 The set of native building blocks (session list, transcript, terminal, composer, Catch-up card, context
 meter, diff view, …) that a Layout can place. Code: `ComponentRegistry`, `ComponentID`.
 
+## Diff comment
+
+A note on one line of the diff view, for Claude. It waits under its line and above the composer, and goes
+with the next message as ``In `path` at line N:`` and the line in a code block. Code: `DiffComment`.
+ADR 0071.
+
 ## Dictation
 
 Speaking into the composer: the mic left of Send records, an engine transcribes on this Mac, the text is
