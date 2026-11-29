@@ -110,6 +110,11 @@ keeps a `ShellCommand` per Session and streams into it. Finished commands are at
 (`ShellAttachments`); `sendTyped` puts them in front of the prompt with `ShellBlocks.prompt` (slash
 commands never carry them). Programs that need a TTY are turned away (`ShellCommandRunner.needsTerminal`).
 
+ADR 0070 adds: ↑/↓ through `AppModel.shellHistory`; re-run (`rerunShell`); timing on `ShellCommand`;
+"Ask Claude" (`askAboutShell`); the directory a command ends in (`ShellCommandRunner.tracking` writes it to
+a temp file) becomes `AppModel.shellCwd` while it stays inside the Session's folder
+(`shellWorkingFolder`); a command of 10 s or more ending in the background plays the "finished" sound.
+
 ## Prompt history (M2)
 
 Ctrl+R opens the Picker over FTS5 (`prompt_fts`) across all Sessions, filterable by project. Tab inserts

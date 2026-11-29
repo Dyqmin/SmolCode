@@ -114,7 +114,9 @@ ink is always dark).
   grows out of the composer (`glassEffectID`).
 - **Shell mode (ADR 0068):** `!` shows a neutral `!` chip in the composer. Shell cards are wash cards
   (radius 10): `$ command` in 13 pt monospaced, output 12 pt `secondary`, red tint and "exit N" when it
-  failed. Attached commands are pills above the text bar.
+  failed. Attached commands are pills above the text bar. Cards show elapsed time (`.caption`, `tertiary`,
+  monospaced digits) and a ↻ re-run; a failed pending card has one wash button, "Ask Claude why it failed".
+  The text bar types in monospace while in shell mode (ADR 0070).
 - **Approval cards:** inline wash cards with the "needs you" tint. Buttons from the wash family; the
   default action (Allow Once, Answer, Approve Plan) is the one filled accent button.
 - **Buttons:** one flat family. A symbol is a circle, a label is a pill, neutral wash by default, accent

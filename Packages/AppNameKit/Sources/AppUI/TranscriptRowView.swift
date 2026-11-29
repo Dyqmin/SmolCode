@@ -24,6 +24,8 @@ struct TranscriptRowView: View {
     var onVisualHeight: (CGFloat) -> Void = { _ in }
     /// A visual's `sendPrompt()`: the text goes into the composer, not straight to Claude.
     var sendPrompt: (String) -> Void = { _ in }
+    /// Runs a shell card's command again (ADR 0070). Nil in previews.
+    var rerunShell: ((String) -> Void)? = nil
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
@@ -35,7 +37,8 @@ struct TranscriptRowView: View {
                 let (runs, text) = ShellBlocks.split(full)
                 VStack(alignment: .trailing, spacing: 4) {
                     ForEach(runs.indices, id: \.self) { i in
-                        ShellRunView(run: runs[i], expanded: expanded, toggle: toggle)
+                        ShellRunView(run: runs[i], expanded: expanded, toggle: toggle,
+                                     onRerun: runs[i].command.isEmpty ? nil : rerunShell.map { f in { f(runs[i].command) } })
                     }
                     if let editing, let actions {
                         PromptEditor(text: editing, cancel: actions.cancelEdit, send: actions.sendEdit)
@@ -103,7 +106,8 @@ struct TranscriptRowView: View {
             case .shell(let runs):
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(runs.indices, id: \.self) { i in
-                        ShellRunView(run: runs[i], expanded: expanded, toggle: toggle)
+                        ShellRunView(run: runs[i], expanded: expanded, toggle: toggle,
+                                     onRerun: runs[i].command.isEmpty ? nil : rerunShell.map { f in { f(runs[i].command) } })
                     }
                 }
 

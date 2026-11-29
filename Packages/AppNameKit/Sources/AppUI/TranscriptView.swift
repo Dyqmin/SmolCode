@@ -72,7 +72,10 @@ extension TranscriptContent {
             sendEdit: { row, text in Task { await model.edit(id, prompt: row, text: text) } },
             canRewind: model.canRewind(id),
             stopShell: { model.stopShell($0) },
-            removeShell: { model.removeShell($0) })
+            removeShell: { model.removeShell($0) },
+            rerunShell: { model.rerunShell($0) },
+            rerunShellCommand: { model.rerunShell(command: $0) },
+            askShell: { id in Task { await model.askAboutShell(id) } })
     }
 
     func tail(_ runtime: SessionRuntime?) -> [TailRow] {
@@ -222,7 +225,8 @@ struct TranscriptTable: NSViewRepresentable {
                               hover: transcript.hover,
                               visualHeight: transcript.visualHeights[r.id],
                               onVisualHeight: { [weak self] h in self?.visualHeightChanged(r, h) },
-                              sendPrompt: { [weak self] text in self?.onSendPrompt(text) })
+                              sendPrompt: { [weak self] text in self?.onSendPrompt(text) },
+                              rerunShell: { [intents] command in intents.rerunShellCommand(command) })
                 .readableColumn(theme)
                 .id(r.id)
         }
@@ -396,9 +400,12 @@ struct TranscriptTable: NSViewRepresentable {
             case .message(let m):
                 AnyView(InFlightRowView(message: m))
             case .shell(let s):
-                AnyView(ShellRunView(run: s.run, running: s.running, note: s.note, attached: true,
+                AnyView(ShellRunView(run: s.run, running: s.running, note: s.note, attached: s.canRun,
                                      onStop: s.running ? { [weak self] in self?.intents.stopShell(s.id) } : nil,
-                                     onRemove: { [weak self] in self?.intents.removeShell(s.id) })
+                                     onRemove: { [weak self] in self?.intents.removeShell(s.id) },
+                                     startedAt: s.startedAt, duration: s.duration,
+                                     onRerun: s.canRun ? { [weak self] in self?.intents.rerunShell(s.id) } : nil,
+                                     onAsk: s.canRun ? { [weak self] in self?.intents.askShell(s.id) } : nil)
                     .padding(.vertical, 6))
             case .request(let r):
                 AnyView(ApprovalCardView(request: r, reason: reason(for: r)) { [weak self] decision in
@@ -528,6 +535,9 @@ struct TranscriptIntents {
     /// `!` commands (ADR 0068).
     var stopShell: (UUID) -> Void = { _ in }
     var removeShell: (UUID) -> Void = { _ in }
+    var rerunShell: (UUID) -> Void = { _ in }
+    var rerunShellCommand: (String) -> Void = { _ in }
+    var askShell: (UUID) -> Void = { _ in }
 }
 
 /// A reusable table cell hosting one SwiftUI row view.

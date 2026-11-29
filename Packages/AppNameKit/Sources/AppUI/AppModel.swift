@@ -74,6 +74,10 @@ public final class AppModel {
     public private(set) var forksCollapsed: Set<SessionID> = []
     /// `!` commands per Session, until they go with a prompt (ADR 0068). Kept in memory only.
     var shellCommands: [SessionID: [ShellCommand]] = [:]
+    /// Where the next `!` command runs, when a `cd` moved it inside the Session's folder (ADR 0070).
+    var shellCwd: [SessionID: String] = [:]
+    /// `!` commands typed, newest last, for ↑ in shell mode (ADR 0070). In the app's defaults.
+    var shellHistory: [String] = UserDefaults.standard.stringArray(forKey: "shellHistory") ?? []
 
     public func setForksExpanded(_ original: SessionID, _ expanded: Bool) {
         if expanded { forksCollapsed.remove(original) } else { forksCollapsed.insert(original) }
@@ -908,7 +912,7 @@ public final class AppModel {
     @ObservationIgnored private var notified: Set<SessionID> = []
     @ObservationIgnored private var attentionTimer: Timer?
     @ObservationIgnored private var soundTracker = AttentionSoundTracker()
-    @ObservationIgnored private lazy var soundPlayer = AttentionSoundPlayer()
+    @ObservationIgnored lazy var soundPlayer = AttentionSoundPlayer()
 
     func startAttentionSignals() {
         attentionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in

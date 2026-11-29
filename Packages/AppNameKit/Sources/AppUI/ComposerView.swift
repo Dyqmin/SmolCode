@@ -18,6 +18,10 @@ struct ComposerView: View {
     @State private var chip: CommandEntry?
     /// `!` typed at the start: Return runs the text as a shell command (ADR 0068).
     @State private var shellMode = false
+    /// ↑ in shell mode walks back through earlier commands (ADR 0070): how far back, nil when not browsing.
+    @State private var shellHistoryIndex: Int?
+    /// Set while history fills the field, so that change doesn't end browsing.
+    @State private var fillingFromHistory = false
     @State private var pickerDismissed = false
     @State private var picker: PickerModel?
     @Namespace private var glass
@@ -127,7 +131,7 @@ struct ComposerView: View {
                     .accessibilityLabel("Command \(chip.name)")
                     .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
             }
-            ComposerTextView(text: $text, height: $height, placeholder: placeholder(runtime), onKey: handleKey)
+            ComposerTextView(text: $text, height: $height, placeholder: placeholder(runtime), monospaced: shellMode, onKey: handleKey)
                 .frame(height: min(max(height, 22), 180))
                 // One line (22 pt) plus 2 pt above and below matches the 26 pt buttons, so a single line sits
                 // centered in the bottom-aligned row; longer text grows upward with the buttons at the bottom.
@@ -163,9 +167,12 @@ struct ComposerView: View {
 
     private func placeholder(_ runtime: SessionRuntime?) -> String {
         if let chip, text.isEmpty { return chip.argumentHint ?? chip.summary ?? "" }
-        if shellMode {
-            let folder = model.selectedSessionID.flatMap(model.shellFolder).map { URL(fileURLWithPath: $0).lastPathComponent }
-            return folder.map { "Run a shell command in \($0)" } ?? "Run a shell command"
+        if shellMode, let id = model.selectedSessionID {
+            guard let root = model.shellFolder(id) else { return "Run a shell command" }
+            var name = URL(fileURLWithPath: root).lastPathComponent
+            if let here = model.shellWorkingFolder(id),
+               let sub = ShellPaths.relative(here, to: (root as NSString).resolvingSymlinksInPath) { name += "/" + sub }
+            return "Run a shell command in \(name)  ·  ↑ for earlier ones"
         }
         switch runtime?.state {
         case .running?: return "Claude is working… Esc stops"
@@ -175,6 +182,7 @@ struct ComposerView: View {
     }
 
     private func textChanged(_ new: String) {
+        if fillingFromHistory { fillingFromHistory = false } else { shellHistoryIndex = nil }
         if !shellMode, chip == nil, new.hasPrefix("!") {
             model.motion.animate { shellMode = true }
             text = String(new.dropFirst())
@@ -231,6 +239,9 @@ struct ComposerView: View {
             case .backspaceOnEmpty, .history: return false
             }
         }
+        if shellMode, key == .up || key == .down, shellHistoryIndex != nil || (key == .up && text.isEmpty) {
+            return browseShellHistory(back: key == .up)
+        }
         switch key {
         case .enter: submit(); return true
         case .escape: Task { await model.interrupt() }; return true
@@ -245,6 +256,22 @@ struct ComposerView: View {
         }
     }
 
+    /// ↑ shows the previous command, ↓ the next one, past the newest back to an empty field.
+    private func browseShellHistory(back: Bool) -> Bool {
+        let history = model.shellHistory
+        guard !history.isEmpty else { return false }
+        let next = back ? min((shellHistoryIndex ?? -1) + 1, history.count - 1) : (shellHistoryIndex ?? 0) - 1
+        fillingFromHistory = true
+        if next < 0 {
+            shellHistoryIndex = nil
+            text = ""
+        } else {
+            shellHistoryIndex = next
+            text = history[history.count - 1 - next]
+        }
+        return true
+    }
+
     private func submit() {
         let args = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let chip {
@@ -256,6 +283,7 @@ struct ComposerView: View {
         if shellMode {
             guard !args.isEmpty else { return }
             text = ""
+            shellHistoryIndex = nil
             model.runShell(args)  // stays in shell mode for the next command; Backspace leaves it
             return
         }
@@ -274,6 +302,8 @@ struct ComposerTextView: NSViewRepresentable {
     @Binding var text: String
     @Binding var height: CGFloat
     var placeholder: String
+    /// Shell mode types in the monospaced font (ADR 0070).
+    var monospaced = false
     /// Returns true when the key was handled (layered keys live in ComposerView).
     var onKey: (ComposerKey) -> Bool
 
@@ -322,6 +352,9 @@ struct ComposerTextView: NSViewRepresentable {
         }
         tv.onKey = onKey
         if tv.placeholder != placeholder { tv.placeholder = placeholder; tv.needsDisplay = true }
+        let font: NSFont = monospaced ? .monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .body).pointSize, weight: .regular)
+                                      : .preferredFont(forTextStyle: .body)
+        if tv.font != font { tv.font = font; tv.typingAttributes[.font] = font }
     }
 
     @MainActor

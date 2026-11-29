@@ -71,3 +71,4 @@
 - [0067](0067-pulsing-dots-and-sounds.md) — Waiting Attention dots pulse, idle has no dot, and sounds mark "needs you" and "finished" — proposed
 - [0068](0068-shell-mode.md) — Shell mode (`!`) runs commands in the app; their output goes with the next message — proposed
 - [0069](0069-sounds-off-by-default-own-sessions.md) — Attention sounds are off until chosen, and play only for Sessions the app runs — proposed
+- [0070](0070-shell-mode-touches.md) — "Shell mode touches: history, re-run, timing, a monospaced field, Ask Claude, sticky cd, a sound for long commands" — proposed
