@@ -329,3 +329,7 @@ end event), and replays scripted replies picked with `[sim:NAME]` in the prompt 
 pass), and check the trace with `scripts/scroll-trace-check FILE`: it reports content moving down, the
 document shrinking while the end is followed, and the end no longer followed. A run takes seconds and is the
 same every time.
+`scripts/dev/scratch-app` wraps it: `build` (an isolated scratch copy with its own bundle ID), `sim` (seed a fake
+Session and open it), `run "PROMPT" SECONDS TAG` (send it, record window frames and the trace, check it),
+`quit`. Keystrokes go only to the scratch app while it's frontmost (`scripts/dev/key.sh`); screenshots are of
+its window only.

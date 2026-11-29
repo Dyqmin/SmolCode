@@ -1,0 +1,52 @@
+#!/bin/zsh
+# Build and drive an isolated scratch copy of the app (own bundle ID, own support folder; never Dominik's app
+# settings or ~/.claude). Window-only screenshots; keystrokes only while the scratch app is frontmost.
+#
+#   scripts/dev/scratch-app build                       build, copy to $SCRATCH/app, re-sign as …AppName.scratchtest
+#   scripts/dev/scratch-app sim [TURNS]                 seed a fake Session and open it against scripts/fake-claude
+#   scripts/dev/scratch-app run "PROMPT" SECONDS TAG    type PROMPT, send, record frames + scroll trace to $SCRATCH/run-TAG
+#   scripts/dev/scratch-app quit                        quit it and delete its defaults
+# SCRATCH defaults to $TMPDIR/appname-scratch. Tools: win (window IDs), key.sh (safe keystrokes), axtool (AX).
+set -e
+REPO=${0:A:h:h:h}
+SCRATCH=${SCRATCH:-${TMPDIR%/}/appname-scratch}
+BUNDLE=com.dominikdonochpersonalteam.AppName.scratchtest
+mkdir -p $SCRATCH
+tools() {
+  [ -x $SCRATCH/win ] || swiftc -O $REPO/scripts/dev/win.swift -o $SCRATCH/win
+  [ -x $SCRATCH/axtool ] || swiftc -O $REPO/scripts/dev/axtool.swift -o $SCRATCH/axtool
+}
+app_pid() { pgrep -f "$SCRATCH/app/SmolCode.app/Contents/MacOS" | head -1; }
+launch() {
+  open -n $SCRATCH/app/SmolCode.app --args -supportPath $SCRATCH/support -claudeProjectsPath $SCRATCH/sim/projects \
+    -claudeExecutable $SCRATCH/sim/claude -scrollTracePath $SCRATCH/trace.log -openSession $1
+}
+case $1 in
+  build)
+    xcodebuild -project $REPO/SmolCode.xcodeproj -scheme SmolCode -destination 'platform=macOS' -derivedDataPath $SCRATCH/dd build \
+      2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
+    rm -rf $SCRATCH/app && mkdir -p $SCRATCH/app && cp -R $SCRATCH/dd/Build/Products/Debug/SmolCode.app $SCRATCH/app/
+    /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE" $SCRATCH/app/SmolCode.app/Contents/Info.plist
+    codesign --force --deep -s - $SCRATCH/app/SmolCode.app 2>&1 | tail -1 ;;
+  sim)
+    tools; P=$(app_pid); [ -n "$P" ] && kill $P && sleep 1
+    rm -rf $SCRATCH/sim/projects $SCRATCH/support; mkdir -p $SCRATCH/sim $SCRATCH/support $SCRATCH/repo
+    ln -sf $REPO/scripts/fake-claude $SCRATCH/sim/claude
+    ID=$(cd $SCRATCH/repo && $SCRATCH/sim/claude --seed $SCRATCH/repo --turns ${2:-3})
+    # Twice: on a fresh support folder -openSession looks before the first index has finished.
+    launch $ID; sleep 5; kill $(app_pid); sleep 1.5; launch $ID; sleep 5
+    P=$(app_pid); W=$($SCRATCH/win $P | awk '$2>800 && $3>400 {print $1; exit}')
+    echo $P > $SCRATCH/pid; echo $W > $SCRATCH/wid; echo "pid=$P window=$W session=$ID" ;;
+  run)
+    P=$(cat $SCRATCH/pid); W=$(cat $SCRATCH/wid); OUT=$SCRATCH/run-$4; rm -rf $OUT; mkdir -p $OUT
+    $REPO/scripts/dev/key.sh $P text "$2" >/dev/null; sleep 0.3
+    : > $SCRATCH/trace.log
+    $REPO/scripts/dev/key.sh $P code 36 >/dev/null
+    end=$((SECONDS+$3)); i=0
+    while [ $SECONDS -lt $end ]; do i=$((i+1)); screencapture -x -o -l $W $OUT/f$(printf %03d $i).png 2>/dev/null; done
+    cp $SCRATCH/trace.log $OUT/trace.log; echo "frames=$i"
+    $REPO/scripts/scroll-trace-check $OUT/trace.log | tail -5 ;;
+  quit)
+    P=$(app_pid); [ -n "$P" ] && kill $P; defaults delete $BUNDLE 2>/dev/null; true ;;
+  *) sed -n 2,10p $0 ;;
+esac
