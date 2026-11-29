@@ -263,9 +263,13 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 - **Nothing renders twice, nothing jumps:** an in-flight message keeps its content blocks by index. The
   outline builder counts the lines read per `message.id` (`recentMessageLines`; the stream's `api_message_id`
   equals it, cli-facts); blocks whose line is in the file are hidden, and the message is dropped once every
-  block has ended and is written (or a later message has lines). The thinking line lands seconds before the
+  block has ended and is written and the message has ended (`message_stop`; between two blocks every block
+  so far can be written while the next hasn't started), or a later message has lines. While the transcript
+  ends in an open tool run, thinking and tool calls before the message's first text aren't shown live: they
+  join that run when written, without a row of their own (`joinsOpenRun`). The thinking line lands seconds before the
   text line, so the text keeps streaming in between. In-flight blocks are drawn with the views of the rows
-  that replace them (thinking as a collapsed "Thinking" run, text as Markdown), and the last one keeps the
+  that replace them (thinking as a collapsed "Thinking" run, a tool call as its tool run, text as Markdown),
+  and the last one keeps the
   hidden room of the reply's hover bar, while the transcript's last row hides its own bar; the prompt just
   sent keeps the room of the prompt's bar. So a swap doesn't change any height. The prompt shows until a new
   prompt row appears. Following the end scrolls to the document's end (`scrollToEnd`), not to the last row:
@@ -313,3 +317,15 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 - A pending rewind stops the Session's idle process; the next prompt starts `.rewind`. Until a prompt is sent
   the Runner keeps `.rewind` as its `nextLaunch`; after that, `.resume`.
 
+
+## Testing the live transcript without the real CLI
+
+`scripts/fake-claude` stands in for headless `claude -p`: it speaks the same stream-json protocol, writes the
+transcript the way the CLI does (one line per content block as each ends, the line just before the block's
+end event), and replays scripted replies picked with `[sim:NAME]` in the prompt (`thinking`, `plain`,
+`short`, `tools`). It never writes under `~/.claude`. Run the app against it with `-claudeExecutable
+<fake> -claudeProjectsPath <its projects folder>` (`fake-claude --seed CWD` makes a Session to open), add
+`-scrollTracePath FILE` for a trace of the transcript's scroll position (one sample per committed display
+pass), and check the trace with `scripts/scroll-trace-check FILE`: it reports content moving down, the
+document shrinking while the end is followed, and the end no longer followed. A run takes seconds and is the
+same every time.

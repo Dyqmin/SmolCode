@@ -123,7 +123,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
 - `TranscriptModel` (AppUI) decodes a row's lines with `entry(at:)` only when the row is shown, and keeps
   the last 200 decoded rows (LRU).
 - `NSTableView` with reused cells, each hosting a SwiftUI row. Heights are measured at the column width for
-  decoded rows; undecoded rows use an estimate that's corrected when they appear. Expanding a row runs
+  decoded rows; undecoded rows use an estimate that's corrected when they appear. The last 8 rows are always
+  measured for real: new lines land there while you watch, and an estimate shrank the document for a frame. Expanding a row runs
   `noteHeightOfRows(withIndexesChanged:)` inside an `NSAnimationContext` timed by the spring (instant under
   Reduce Motion).
 - **Resizing:** heights are measured at the *layout* width, the column capped at the readable column

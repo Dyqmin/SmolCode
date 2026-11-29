@@ -18,6 +18,16 @@ public struct ToolStep: Sendable, Equatable {
     /// Offset of the user line holding the matching `tool_result`, once it arrived.
     public var resultOffset: ByteOffset?
     public var isError: Bool
+
+    public init(kind: Kind = .tool, name: String, toolUseID: String? = nil, callOffset: ByteOffset, resultOffset: ByteOffset? = nil,
+                isError: Bool = false) {
+        self.kind = kind
+        self.name = name
+        self.toolUseID = toolUseID
+        self.callOffset = callOffset
+        self.resultOffset = resultOffset
+        self.isError = isError
+    }
 }
 
 /// One row of the transcript, built from metadata only. The content is decoded when the row is displayed

@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Reads a transcript scroll trace (the app's `-scrollTracePath FILE`) and reports jumps.
+
+Only the "shown" samples count: the app takes one after each run loop pass that changed something, i.e. the
+state committed to the screen. Reported:
+  DOWN    the last prompt moved down on screen (content jumped down) without a new prompt row
+  SHRINK  the document got shorter while the end was followed (rows replaced by shorter ones; the view moves)
+  LEFT    the end stopped being followed (gap below the end) without the user scrolling
+Usage: scroll-trace-check TRACE [--all]
+"""
+import re
+import sys
+
+
+def parse(path):
+    rows = []
+    for line in open(path, errors="ignore"):
+        line = line.replace("\0", "").strip()
+        m = re.match(r"([\d.]+) (\w+) (.*)", line)
+        if not m:
+            continue
+        d = dict(kv.split("=", 1) for kv in m.group(3).split(" ") if "=" in kv)
+        rows.append((float(m.group(1)), m.group(2), d))
+    return rows
+
+
+def passes(lines):
+    return [l for l in lines if l[1] == "shown"]
+
+
+def main():
+    lines = parse(sys.argv[1])
+    shown = passes(lines)
+    problems = 0
+    prev = None
+    for t, ev, d in shown:
+        if "--all" in sys.argv:
+            print(f"{t:8.3f} {ev:7} rows={d['rows']} tail={d['tail'][:40]:40} doc={d['doc']:>7} gap={d['gap']:>6} promptY={d['promptY']}")
+        if prev:
+            pt, pev, pd = prev
+            notes = []
+            same_prompt = pd.get("prompt") == d.get("prompt")
+            if same_prompt and d["promptY"] != "-" and pd["promptY"] != "-" and float(d["promptY"]) > float(pd["promptY"]) + 0.5:
+                notes.append(f"DOWN {float(d['promptY']) - float(pd['promptY']):+.1f}")
+            if float(d["doc"]) < float(pd["doc"]) - 0.5 and float(pd["gap"]) < 1:
+                notes.append(f"SHRINK {float(d['doc']) - float(pd['doc']):+.1f}")
+            if float(d["gap"]) > 1 and float(pd["gap"]) < 1:
+                notes.append(f"LEFT gap {d['gap']}")
+            if notes:
+                problems += 1
+                print(f"{t:8.3f} {ev:7} {' '.join(notes):24} rows {pd['rows']}->{d['rows']} tail [{pd['tail']}] -> [{d['tail']}]")
+        prev = (t, ev, d)
+    print(f"{len(shown)} display passes, {problems} with a jump")
+    sys.exit(1 if problems else 0)
+
+
+if __name__ == "__main__":
+    main()

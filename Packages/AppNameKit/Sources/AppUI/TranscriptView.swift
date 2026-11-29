@@ -100,7 +100,13 @@ extension TranscriptContent {
         guard let runtime else { return shell }
         var rows: [TailRow] = []
         if let p = runtime.pendingPrompt { rows.append(.prompt(p)) }
-        rows += runtime.inFlight.filter { !$0.isEmpty }.map(TailRow.message)
+        // After a tool run, thinking and tool calls join it (InFlightMessage.joinsOpenRun).
+        let openRun = { if case .toolRun? = model.transcript?.rows.last { true } else { false } }()
+        rows += runtime.inFlight.compactMap { m -> TailRow? in
+            var m = m
+            m.joinsOpenRun = openRun
+            return m.isEmpty ? nil : .message(m)
+        }
         rows += shell
         rows += runtime.pendingRequests.map(TailRow.request)
         return rows
@@ -179,6 +185,11 @@ struct TranscriptTable: NSViewRepresentable {
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.scrolled),
                                                name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        if ScrollTrace.isOn {
+            table.postsFrameChangedNotifications = true
+            NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.tableFrameChanged),
+                                                   name: NSView.frameDidChangeNotification, object: table)
+        }
         return scroll
     }
 
@@ -240,6 +251,8 @@ struct TranscriptTable: NSViewRepresentable {
         private var pendingHeightRows = IndexSet()
         private let sizer = NSHostingController(rootView: AnyView(EmptyView()))
         static let estimatedHeight: CGFloat = 44
+        /// The last rows are always measured for real (never estimated).
+        static let measuredTail = 8
 
         init(transcript: TranscriptModel) { self.transcript = transcript }
 
@@ -365,8 +378,10 @@ struct TranscriptTable: NSViewRepresentable {
             }
             let r = transcript.rows[row]
             if let h = heights[key(r)] { return h }
-            // Undecoded rows get an estimate; the real height is measured when the row is shown.
-            guard transcript.isDecoded(r) else { return Self.estimatedHeight }
+            // Undecoded rows get an estimate; the real height is measured when the row is shown. Not the last
+            // rows: that's where new lines land while you watch, and an estimate there shrinks the document for a
+            // frame (the view jumps, then jumps back when the real height arrives).
+            guard transcript.isDecoded(r) || row >= transcript.rows.count - Self.measuredTail else { return Self.estimatedHeight }
             let h = max(measure(r, width: width), 1)
             heights[key(r)] = h
             return h
@@ -444,6 +459,7 @@ struct TranscriptTable: NSViewRepresentable {
             // estimate and jump (an edit or a rewind reloads the whole table).
             if heights.count > 4 * max(transcript.rows.count, 50) { heights.removeAll() }
             table.reloadData()
+            defer { trace("reload") }
             if scrollToEnd || old == -1 {
                 self.scrollToEnd()
                 DispatchQueue.main.async { [weak self] in self?.scrolled() }
@@ -515,6 +531,7 @@ struct TranscriptTable: NSViewRepresentable {
             }
             // Anchored scroll: stay at the end if the user was there; otherwise don't move what they're reading.
             if pinned { scrollToEnd() }
+            trace("tail")
         }
 
 
@@ -522,7 +539,31 @@ struct TranscriptTable: NSViewRepresentable {
         var onSeenEnd: ((ByteOffset) -> Void)?
 
         /// lastSeenOffset advances only when the end is actually on screen in the key window (read-model.md).
+        @objc func tableFrameChanged() { trace("frame") }
+
+        /// One line of the scroll trace (`-scrollTracePath`, debug): where the end and the last prompt are.
+        private var shownPending = false
+
+        func trace(_ event: String) {
+            guard ScrollTrace.isOn, let table, let scroll = table.enclosingScrollView else { return }
+            // Plus one "shown" sample after this run loop pass: the state that was committed to the screen.
+            if event != "shown", !shownPending {
+                shownPending = true
+                DispatchQueue.main.async { [weak self] in
+                    self?.shownPending = false
+                    self?.trace("shown")
+                }
+            }
+            let clip = scroll.contentView.bounds
+            let gap = table.frame.maxY + scroll.contentInsets.bottom - clip.maxY
+            let lastPrompt = transcript.rows.lastIndex { if case .prompt = $0 { true } else { false } }
+            let promptY = lastPrompt.map { table.rect(ofRow: $0).minY - clip.minY }
+            ScrollTrace.write(event: event, rows: transcript.rows.count, tail: tail.map(\.id), docHeight: table.frame.height,
+                              clipY: clip.minY, gapBelowEnd: gap, lastPrompt: lastPrompt, lastPromptY: promptY)
+        }
+
         @objc func scrolled() {
+            trace("scroll")
             guard isAtEnd, table?.window?.isKeyWindow == true, generation == transcript.generation else { return }
             onSeenEnd?(transcript.readOffset)
         }
@@ -537,6 +578,7 @@ struct TranscriptTable: NSViewRepresentable {
                 table.noteHeightOfRows(withIndexesChanged: rows)
             }
             if pinnedToEnd { scrollToEnd() }
+            trace("heights")
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -684,5 +726,31 @@ struct RewindConfirmation: ViewModifier {
                     .accessibilityAction(named: "Undo rewind") { model.undoRewind(id) }
                 }
             }
+    }
+}
+
+
+/// A debug trace of the transcript's scroll position (`-scrollTracePath FILE`): one line per table update and per
+/// scroll, to find jumps by numbers (where the end is, where the last prompt sits on screen) instead of by eye.
+enum ScrollTrace {
+    nonisolated(unsafe) private static let handle: FileHandle? = {
+        guard let path = UserDefaults.standard.string(forKey: "scrollTracePath") else { return nil }
+        FileManager.default.createFile(atPath: path, contents: nil)
+        let handle = FileHandle(forWritingAtPath: path)
+        handle?.seekToEndOfFile()
+        return handle
+    }()
+    private static let start = Date()
+
+    static var isOn: Bool { handle != nil }
+
+    static func write(event: String, rows: Int, tail: [String], docHeight: CGFloat, clipY: CGFloat, gapBelowEnd: CGFloat,
+                      lastPrompt: Int?, lastPromptY: CGFloat?) {
+        guard let handle else { return }
+        let t = Date().timeIntervalSince(start)
+        let line = String(format: "%.3f %@ rows=%d tail=%@ doc=%.1f clipY=%.1f gap=%.1f prompt=%d promptY=%@\n", t, event, rows,
+                          tail.joined(separator: ","), docHeight, clipY, gapBelowEnd, lastPrompt ?? -1,
+                          lastPromptY.map { String(format: "%.1f", $0) } ?? "-")
+        handle.write(Data(line.utf8))
     }
 }

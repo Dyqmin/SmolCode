@@ -39,6 +39,9 @@ cd Packages/AppNameKit && swift test           # unit tests (Swift Testing) + Me
 xcodebuild -project SmolCode.xcodeproj -scheme SmolCode -destination 'platform=macOS' build   # the app
 scripts/check-docs                              # docs consistency
 ```
+Live transcript behavior (streaming, scrolling) is tested against `scripts/fake-claude`, a scripted stand-in
+for `claude -p`, with the scroll trace and `scripts/scroll-trace-check` (runners.md, "Testing the live
+transcript").
 SwiftTerm ships a build-tool plugin; Xcode asks you to trust it once (Trust & Enable).
 
 ## Rules

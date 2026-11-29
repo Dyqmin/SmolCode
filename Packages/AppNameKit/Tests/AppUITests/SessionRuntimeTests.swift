@@ -61,26 +61,34 @@ struct SessionRuntimeTests {
         conn.emit(ev(#"{"type":"message_start","message":{"id":"msg_t","role":"assistant","content":[],"usage":{}}}"#))
         conn.emit(ev(#"{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}"#))
         conn.emit(ev(#"{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"hmm"}}"#))
+        await settle()
+        #expect(rt.inFlight.first?.shown.map(\.block.kind) == ["thinking"])
+
+        // The thinking line lands (it joins a tool run, not a message row), then the stream says the block ended,
+        // before the text block starts: every block so far is written, but the message isn't over.
+        rt.reconcile(with: [.prompt(uuid: nil, offset: 0), .toolRun(steps: [], hasError: false)], lines: ["msg_t": 1])
         conn.emit(ev(#"{"type":"content_block_stop","index":0}"#))
+        await settle()
+        #expect(rt.inFlight.count == 1)
+
+        // The text streams in: only the text shows.
         conn.emit(ev(#"{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}"#))
         conn.emit(ev(#"{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Hel"}}"#))
-        await settle()
-        #expect(rt.inFlight.first?.shown.map(\.block.kind) == ["thinking", "text"])
-
-        // The thinking line lands (it joins a tool run, not a message row): only the text shows, still streaming.
-        rt.reconcile(with: [.prompt(uuid: nil, offset: 0), .toolRun(steps: [], hasError: false)], lines: ["msg_t": 1])
         conn.emit(ev(#"{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"lo"}}"#))
         await settle()
         let m = try #require(rt.inFlight.first)
         #expect(m.shown.map(\.block.kind) == ["text"])
         #expect(m.shown.first?.block.text == "Hello")
 
-        // The text line lands, then the stream says the block ended: the message goes.
+        // The text line lands, then the stream says the block and the message ended: the message goes.
         let rows: [TranscriptRow] = [.prompt(uuid: nil, offset: 0), .toolRun(steps: [], hasError: false),
                                      .assistantMessage(messageID: "msg_t", offsets: [2])]
         rt.reconcile(with: rows, lines: ["msg_t": 2])
         #expect(rt.inFlight.first?.shown.isEmpty == true)
         conn.emit(ev(#"{"type":"content_block_stop","index":1}"#))
+        await settle()
+        #expect(rt.inFlight.first?.shown.isEmpty == true)
+        conn.emit(ev(#"{"type":"message_stop"}"#))
         await settle()
         #expect(rt.inFlight.isEmpty)
     }

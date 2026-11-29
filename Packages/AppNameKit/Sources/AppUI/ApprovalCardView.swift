@@ -30,7 +30,7 @@ struct InFlightRowView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let last = message.shown.last { $0.block.kind != "tool_use" }?.index
+        let last = message.shown.last?.index
         VStack(alignment: .leading, spacing: 0) {
             ForEach(message.shown, id: \.index) { index, block in
                 switch block.kind {
@@ -43,11 +43,12 @@ struct InFlightRowView: View {
                     row(.assistantMessage(messageID: message.id, offsets: [0]), last: index == last,
                         .assistant(blocks: MarkdownBlocks.parse(block.text), thinking: nil, unsupportedBlocks: []))
                 case "tool_use":
-                    if let tool = block.tool {
-                        Label(tool, systemImage: "hammer")
-                            .font(.system(size: theme.type.secondary)).foregroundStyle(.secondary)
-                            .padding(.vertical, theme.spacing.s)
-                    }
+                    // As the tool run its line starts (collapsed, "…" while it runs).
+                    let name = block.tool ?? "tool"
+                    row(.assistantMessage(messageID: message.id, offsets: [0]), last: index == last,
+                        .toolRun(summary: ToolRunSummary.text(for: [ToolStep(name: name, callOffset: 0)]),
+                                 steps: [RowContent.StepContent(name: name, detail: "", result: nil, isError: false)],
+                                 hasError: false))
                 default:
                     EmptyView()
                 }

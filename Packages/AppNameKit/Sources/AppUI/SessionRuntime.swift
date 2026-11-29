@@ -8,6 +8,10 @@ import Runners
 /// are checked as well. Resolving never spawns anything.
 enum ClaudeExecutable {
     static func locate(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
+        // `-claudeExecutable PATH`: another executable, e.g. `scripts/fake-claude` replaying scripted replies.
+        if let path = UserDefaults.standard.string(forKey: "claudeExecutable"), FileManager.default.isExecutableFile(atPath: path) {
+            return URL(fileURLWithPath: path)
+        }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         var dirs = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
         dirs += ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin"]
@@ -86,19 +90,26 @@ struct InFlightMessage: Identifiable, Equatable, Sendable {
     var finished = false
     /// Lines of this message already in the JSONL (its first `persistedBlocks` blocks).
     var persistedBlocks = 0
+    /// Set by the view: the transcript ends in an open tool run. Thinking and tool calls before the message's
+    /// first text join that run when written, without a row of their own, so they aren't shown here either
+    /// (showing them, then removing them, made the transcript shrink).
+    var joinsOpenRun = false
 
     /// Blocks not yet in the JSONL, in order.
     var shown: [(index: Int, block: Block)] {
-        blocks.filter { $0.key >= persistedBlocks }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+        let firstText = blocks.filter { $0.value.kind == "text" }.keys.min() ?? Int.max
+        return blocks.filter { $0.key >= persistedBlocks && !(joinsOpenRun && $0.key < firstText) }
+            .sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
     }
 
     var text: String { joined("text") }
     var thinking: String { joined("thinking") }
     var tools: [String] { blocks.sorted { $0.key < $1.key }.compactMap(\.value.tool) }
 
-    /// Every block ended and has its line in the file.
+    /// The message ended (`message_stop`) and every block has its line in the file. Not before the end: between
+    /// two blocks, all the blocks so far can be written while the next hasn't started.
     var isPersisted: Bool {
-        guard let last = blocks.keys.max() else { return false }
+        guard finished, let last = blocks.keys.max() else { return false }
         return persistedBlocks > last && blocks.values.allSatisfy(\.stopped)
     }
 

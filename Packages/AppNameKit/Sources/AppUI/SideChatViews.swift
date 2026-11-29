@@ -185,7 +185,13 @@ private struct SideChatContent: View {
         guard let runtime else { return [] }
         var rows: [TailRow] = []
         if let p = runtime.pendingPrompt { rows.append(.prompt(SideChatMarker.display(p))) }
-        rows += runtime.inFlight.filter { !$0.isEmpty }.map(TailRow.message)
+        // After a tool run, thinking and tool calls join it (InFlightMessage.joinsOpenRun).
+        let openRun = { if case .toolRun? = model.sideTranscript?.rows.last { true } else { false } }()
+        rows += runtime.inFlight.compactMap { m -> TailRow? in
+            var m = m
+            m.joinsOpenRun = openRun
+            return m.isEmpty ? nil : .message(m)
+        }
         rows += runtime.pendingRequests.map(TailRow.request)
         return rows
     }
