@@ -159,7 +159,10 @@ struct ApprovalCardView: View {
         HStack(alignment: .firstTextBaseline) {
             Text(request.planTitle).font(.callout).foregroundStyle(.secondary).lineLimit(2)
             Spacer()
-            if let plan { Button("Open plan", action: plan.open).buttonStyle(.link) }
+            if let plan {
+                Button(action: plan.open) { Text("Open plan").foregroundStyle(Color(nsColor: .linkColor)) }
+                    .buttonStyle(.plain).accessibilityAddTraits(.isLink)
+            }
         }
     }
 

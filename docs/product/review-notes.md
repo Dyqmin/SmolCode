@@ -379,14 +379,21 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    come from finding each edit's new text in the file now; an edit whose text was changed later shows no
    numbers. **Future (asked by @Dyqmin, 2026-11-29):** consider a switch in the diff view between this
    Session's edits and the whole git working tree (the desktop app's `main → working tree`).
-2. **"Accept and use auto mode" is unverified:** it sends the mode change inside the allow answer
-   (`updatedPermissions: [setMode auto, session]`) so it lands after the CLI's own switch to `default`.
-   Probing it needs a real plan turn (a model call), so it wasn't run. If the mode ends up `default`, the
-   fallback is a `set_permission_mode` after the next `system/status`.
+2. **"Accept and use auto mode" works** (smoke test, 2026-11-29): the next prompt ran in `auto`.
 3. **Reject** denies with "The user rejected the plan." and interrupts the turn. What the desktop app sends
    for Reject wasn't in the transcripts (only Revise was).
-4. **Not seen live yet:** the `+` on diff lines and the comment editor, the comment cards above the composer,
-   the Plan view's selection popover, and the Plan mode chip. The plan doesn't open by itself; the card's
-   "Open plan" (and the chip's) opens it, so the transcript doesn't move under you.
+4. **Smoke-tested in a scratch build (2026-11-29, Haiku, by Accessibility):** diff comments end to end (the
+   sent prompt matches the desktop format), `/plan`, the Plan mode chip, the plan card, the Plan view,
+   selection → popover → two comments → Revise (Claude revised the plan from both), Accept and use auto
+   mode. Fixed on the way: the comment editor didn't take the keyboard (typing went to the composer and
+   Return sent it as a prompt), comment cards above the composer were see-through, paths in comments
+   weren't relative under `/private/tmp`, the diff view grew to ~870 MB on 8,000 lines (now a table, ADR
+   0073). Not tried: the `+` under a real pointer, Reject.
 5. **Headless has no `/plan`** (claude -p finding, cli-facts): the app switches modes with the control
    request instead. It works on 2.1.332 without a model call (end-to-end test, opt-in).
+6. **Follow-ups seen in the smoke test:** a prompt carrying diff comments shows them as raw text in its
+   bubble (the desktop app draws comment cards); the CLI's plan file in `~/.claude/plans` is listed among
+   changed files; diff lines are no longer text-selectable (Copy Line instead, ADR 0073); with the
+   accessibility tree walked in full, a table hands over every row (VoiceOver itself asks for visible rows).
+7. **Memory baseline:** a Debug build with one Session open sat at ~150–160 MB before any diff, above the
+   ~80 MB target of ADR 0012 (the diff view adds ~50 MB with 8,300 rows expanded). Not investigated yet.

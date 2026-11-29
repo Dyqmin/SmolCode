@@ -742,6 +742,7 @@ private struct ShellAttachments: View {
 /// Diff comments that will go with the next message, as small cards above the text bar (ADR 0071).
 private struct CommentAttachments: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
 
     var body: some View {
         let comments = model.pendingDiffComments
@@ -765,12 +766,14 @@ private struct CommentAttachments: View {
                         }
                         .padding(8)
                         .frame(height: 78)
-                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+                        // Opaque: these float over the transcript or the diff (ADR 0063's raised panels).
+                        .raisedPanel(theme)
                         .onTapGesture { model.showChanges(focus: comment.anchor) }
                         .help("\(URL(fileURLWithPath: comment.path).lastPathComponent): \(comment.text)")
                     }
-                    Text("goes with your next message").font(.caption).foregroundStyle(.tertiary).fixedSize()
+                    Text("goes with your next message").font(.caption).foregroundStyle(.secondary).fixedSize()
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .raisedPanel(theme)
                         .padding(.top, 4)
                 }
                 .padding(.horizontal, 6)
@@ -801,7 +804,8 @@ private struct PlanModeChip: View {
                 .help("Claude plans before changing anything. Click to leave plan mode.")
                 .accessibilityLabel("Plan mode on. Leave plan mode")
                 if model.pendingPlanRequest != nil, !model.showsPlan {
-                    Button("Open plan", action: model.showPlan).buttonStyle(.link).font(.caption)
+                    Button(action: model.showPlan) { Text("Open plan").foregroundStyle(Color(nsColor: .linkColor)) }
+                        .buttonStyle(.plain).font(.caption).accessibilityAddTraits(.isLink)
                 }
             }
             .padding(.horizontal, 6)

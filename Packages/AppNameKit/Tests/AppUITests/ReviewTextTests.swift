@@ -30,6 +30,13 @@ struct ReviewTextTests {
         """)
     }
 
+    @Test func pathsUnderPrivateTmpAreRelative() {
+        let cwd = URL(fileURLWithPath: "/private/tmp/repo")
+        #expect(ReviewText.relative("/private/tmp/repo/a/b.js", to: cwd) == "a/b.js")
+        #expect(ReviewText.relative("/tmp/repo/b.js", to: cwd) == "b.js")
+        #expect(ReviewText.relative("/elsewhere/b.js", to: cwd) == "/elsewhere/b.js")
+    }
+
     @Test func aCommentWithoutALineNumberAndNoTypedText() {
         let c = DiffComment(path: "/elsewhere/a.rb", line: nil, lineText: "x", text: "why?", anchor: "a")
         #expect(ReviewText.prompt("  ", comments: [c], cwd: cwd) == "In `/elsewhere/a.rb`:\n```ruby\nx\n```\nwhy?")

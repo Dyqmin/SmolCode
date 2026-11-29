@@ -72,5 +72,6 @@
 - [0068](0068-shell-mode.md) — Shell mode (`!`) runs commands in the app; their output goes with the next message — proposed
 - [0069](0069-sounds-off-by-default-own-sessions.md) — Attention sounds are off until chosen, and play only for Sessions the app runs — proposed
 - [0070](0070-shell-mode-touches.md) — "Shell mode touches: history, re-run, timing, a monospaced field, Ask Claude, sticky cd, a sound for long commands" — proposed
-- [0071](0071-diff-view-lines-and-comments.md) — The diff view draws every line lazily, numbers lines from the file on disk, and takes comments that go with the next message — proposed
+- [0071](0071-diff-view-lines-and-comments.md) — The diff view draws every line lazily, numbers lines from the file on disk, and takes comments that go with the next message — superseded by 0073
 - [0072](0072-plan-mode-and-plan-comments.md) — /plan switches the Session to plan mode over the control channel; a proposed plan opens beside the transcript and takes comments on selected text — proposed
+- [0073](0073-diff-view-table.md) — The diff view draws lines in a table with computed heights; comments work as in ADR 0071 — proposed

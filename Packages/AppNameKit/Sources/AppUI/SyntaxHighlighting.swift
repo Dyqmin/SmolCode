@@ -63,4 +63,31 @@ enum SyntaxHighlighting {
         if start < whole.endIndex { lines.append(AttributedString(whole[start...])) }
         return lines
     }
+
+    /// The same, as AppKit strings for views that draw text themselves (the diff table, ADR 0071): one
+    /// attributed string per line, colored from the whole snippet's spans.
+    /// `spans` come from `Highlighter.shared.spans` (run off the main thread; they're Sendable, the strings aren't).
+    static func nsLines(_ text: String, spans: [HighlightSpan], font: NSFont) -> [NSAttributedString] {
+        let whole = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.labelColor])
+        do {
+            let length = whole.length
+            for span in spans where NSMaxRange(span.range) <= length {
+                guard let color = SyntaxPalette.table.first(where: { span.name == $0.prefix || span.name.hasPrefix($0.prefix + ".") })?.color
+                else { continue }
+                whole.addAttribute(.foregroundColor, value: color, range: span.range)
+            }
+        }
+        var lines: [NSAttributedString] = []
+        let ns = text as NSString
+        var start = 0
+        while start <= ns.length {
+            let r = ns.range(of: "\n", range: NSRange(location: start, length: ns.length - start))
+            let end = r.location == NSNotFound ? ns.length : r.location
+            if r.location == NSNotFound, start == ns.length { break }
+            lines.append(whole.attributedSubstring(from: NSRange(location: start, length: end - start)))
+            if r.location == NSNotFound { break }
+            start = end + 1
+        }
+        return lines
+    }
 }

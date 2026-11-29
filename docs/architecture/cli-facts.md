@@ -116,6 +116,15 @@ prompt, `--no-session-persistence`; it created no project folder) and two deskto
   (`mcp__ccd_turn__update_plan`, `wrap_up`) appear around it but aren't needed for this.
 - The plan session's JSONL has `attachment` entries `plan_mode` (`planFilePath`, `planExists`) and
   `plan_mode_exit`.
+- ✅ **Headless deny messages arrive verbatim** (checked 2026-11-29 in the app's smoke test, Haiku, 2.1.332):
+  the `ExitPlanMode` tool result is exactly the app's `message`, without the "The user doesn't want to
+  proceed with this tool use… the user said:" wrapper the desktop app's result has. Claude still revised
+  the plan from the comments.
+- ✅ **Accept with a mode:** allowing `ExitPlanMode` with `updatedPermissions: [{"type":"setMode","mode":
+  "auto","destination":"session"}]` leaves the Session in `auto` (the next prompt's JSONL entry has
+  `permissionMode: "auto"`), not the `default` a plain allow switches to.
+- ✅ The plan file the CLI writes in plan mode (`~/.claude/plans/<slug>.md`, a `Write`) shows up among a
+  Session's changed files.
 
 ## Persistence timing and Strategy switching ✅
 

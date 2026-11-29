@@ -250,7 +250,8 @@ struct PlanCommentField: View {
         }
         .padding(12)
         .frame(width: 320)
-        .onAppear { focused = true }
+        // After the row is in the window: focusing in onAppear is too early, and the composer keeps the keys.
+        .task { try? await Task.sleep(for: .milliseconds(120)); focused = true }
     }
 
     private func submit() {

@@ -46,7 +46,7 @@ meter, diff view, …) that a Layout can place. Code: `ComponentRegistry`, `Comp
 
 A note on one line of the diff view, for Claude. It waits under its line and above the composer, and goes
 with the next message as ``In `path` at line N:`` and the line in a code block. Code: `DiffComment`.
-ADR 0071.
+ADR 0071, 0073.
 
 ## Plan comment
 

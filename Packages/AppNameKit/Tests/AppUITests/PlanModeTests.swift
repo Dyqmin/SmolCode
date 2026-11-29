@@ -28,7 +28,7 @@ struct PlanModeTests {
 
     @Test func thePlanTitleIsItsFirstHeading() {
         let r = ToolPermissionRequest(requestID: "r", ["tool_name": "ExitPlanMode",
-                                                     "input": ["plan": "intro\n# Plan: revert one JS line\n## Context"]])
+                                                     "input": ["plan": "intro\n# Plan: revert `one` JS line\n## Context"]])
         #expect(r.isPlanApproval && r.planTitle == "Plan: revert one JS line")
     }
 }

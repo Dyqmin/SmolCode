@@ -48,8 +48,16 @@ enum ReviewText {
     }
 
     static func relative(_ path: String, to cwd: URL?) -> String {
-        guard let base = cwd?.standardizedFileURL.path, path.hasPrefix(base + "/") else { return path }
-        return String(path.dropFirst(base.count + 1))
+        guard let cwd else { return path }
+        // /tmp, /var and /etc are symlinks into /private, and paths come in both forms; compare without it.
+        func plain(_ p: String) -> String {
+            for top in ["/private/tmp", "/private/var", "/private/etc"] where p == top || p.hasPrefix(top + "/") {
+                return String(p.dropFirst("/private".count))
+            }
+            return p
+        }
+        let p = plain(path), base = plain(cwd.path).hasSuffix("/") ? plain(cwd.path) : plain(cwd.path) + "/"
+        return p.hasPrefix(base) ? String(p.dropFirst(base.count)) : path
     }
 
     /// The code fence tag for a file, from its extension.

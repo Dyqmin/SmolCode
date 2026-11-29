@@ -29,7 +29,8 @@ extension ToolPermissionRequest {
     var planTitle: String {
         let lines = planText.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
         let line = lines.first { $0.hasPrefix("#") } ?? lines.first { !$0.isEmpty } ?? "Plan"
-        return line.drop { $0 == "#" }.trimmingCharacters(in: .whitespaces)
+        // Plain text: the card shows it as a title, so Markdown marks go.
+        return line.drop { $0 == "#" }.filter { !"`*_".contains($0) }.trimmingCharacters(in: .whitespaces)
     }
 }
 

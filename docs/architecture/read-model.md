@@ -230,9 +230,11 @@ the third child of the `mainSurface` toggle).
 - Opened from the toolbar ("Changes"), from an edit step's "Show diff", and from file names in the
   Catch-up card (scrolled to that file). Loaded when it opens and reloaded while visible as the transcript
   grows.
-- Drawn as one flat list of rows (`DiffRows`: file header, line, comment, editor, "Show all") in a single
-  `LazyVStack`; highlighting runs per edit off the main thread when one of its rows first shows (ADR 0071).
-- **Diff comments** (ADR 0071): a line's `+` opens an editor under it. Comments wait per Session in memory
+- Drawn as one flat list of rows (`DiffRows`: summary, file header, line, comment, editor, "Show all") in an
+  `NSTableView` (`DiffTable`, ADR 0073). Lines are `DiffLineCell`s with arithmetic heights (monospaced
+  width); other rows are hosted SwiftUI, measured once per width. Highlighting runs per edit off the main
+  thread when one of its lines first shows.
+- **Diff comments** (ADR 0071, 0073): a line's `+` (or its numbers, context menu, or VoiceOver action) opens an editor under it. Comments wait per Session in memory
   (`AppModel.diffComments`), show under their line and as cards above the composer, and go in front of the
   next prompt in the desktop app's format (`ReviewText.prompt`).
 

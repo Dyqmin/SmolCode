@@ -1,7 +1,7 @@
 ---
 number: 0071
 title: The diff view draws every line lazily, numbers lines from the file on disk, and takes comments that go with the next message
-status: proposed
+status: superseded by 0073
 date: 2026-11-29
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/read-model.md, docs/product/glossary.md, docs/product/visual-design.md]
