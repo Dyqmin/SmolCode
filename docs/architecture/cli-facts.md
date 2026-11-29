@@ -430,6 +430,23 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
   automated runs from the user's own Sessions. The cwd can: they run in a temp folder. Many of them hold
   only the prompt (the run was stopped before a reply).
 
+## Process memory ✅
+
+Measured 2026-11-29, CLI 2.1.332, on a headless `claude -p` process with the app's flags, Haiku, and the
+developer's setup (29 MCP servers, 12 plugins, 148 skills). Numbers are the physical footprint (Activity
+Monitor's Memory column), not RSS: RSS is about twice as high because it counts shared pages.
+
+- **A fresh process is ~130–160 MB** (peak ~185 MB): 159 MB idle after start, 138–141 MB after one short
+  turn. About 140 MB of that is Bun's allocator heap (the CLI's parsed bundle and what it loads at
+  start). A bare `bun` process is ~4 MB, so the runtime itself isn't the cost. The binary is 366 MB.
+- **The user's setup adds ~27 MB:** `--strict-mcp-config` saves ~11 MB, `--setting-sources project,local`
+  ~12 MB, `--disable-slash-commands` ~3 MB; all three together give 111 MB (peak 139 MB). Each turns off
+  the user's own features, so the app passes none of them. No MCP server process starts before it's used
+  (no child processes after a turn).
+- **It grows with use:** interactive sessions running for hours or days measured 306–479 MB (one, 10 days
+  old with a 33 MB transcript, at 479 MB). The idle timeout (ADR 0011) bounds this in the app; the
+  memory budget (ADR 0012) covers only the app process: `claude` processes are monitored, not capped.
+
 ## Rewind ✅
 
 Checked 2026-11-28 against 2.1.332: real data (read-only), the binary, and a persisted Haiku probe session in a
