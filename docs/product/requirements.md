@@ -56,7 +56,7 @@ Features by area. **M1** = Milestone 1, **M2** = Milestone 2, **later** = deferr
 - M1: A shortcut to jump to the next Session that needs you.
 - M1: Stable ordering.
 - M1: A Dock badge and a notification for "needs you" only.
-- A sound when a Session needs you or finishes: None, a macOS sound or the user's own file, chosen in Settings (ADR 0067).
+- A sound when a Session the app runs needs you or finishes: None (the default), a macOS sound or the user's own file, chosen in Settings (ADR 0067, 0069).
 
 ## Workspaces ([workspaces](../architecture/workspaces.md))
 

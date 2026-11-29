@@ -31,7 +31,7 @@ public struct AppSettingsView: View {
             } header: {
                 Text("Sounds")
             } footer: {
-                Text("Played when a Session starts needing you, or finishes a turn you haven't seen. Choose a macOS sound or any audio file on this Mac.")
+                Text("Played when a Session this app runs starts needing you, or finishes a turn you haven’t seen. Off until you choose a macOS sound or an audio file on this Mac.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

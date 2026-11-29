@@ -923,9 +923,12 @@ public final class AppModel {
         notified = needing
         // Notify only when the user isn't already looking at that Session.
         for id in fresh where !(NSApp?.isActive == true && id == selectedSessionID) { notify(id) }
-        let done = Set(attentionCandidates.filter { attention(of: $0) == .doneUnreviewed })
+        // Sounds only for Sessions this app runs (ADR 0069): one running in another terminal finishes there,
+        // where the user is watching it.
+        let ours = Set(runtimes.keys).union(terminals.keys)
+        let done = Set(attentionCandidates.filter { ours.contains($0) && attention(of: $0) == .doneUnreviewed })
         let looking = NSApp?.isActive == true ? selectedSessionID : nil
-        if let sound = soundTracker.update(needing: needing, done: done, looking: looking),
+        if let sound = soundTracker.update(needing: needing.intersection(ours), done: done, looking: looking),
            Bundle.main.bundleIdentifier != nil {  // unit tests run without an app bundle
             soundPlayer.play(sound)
         }

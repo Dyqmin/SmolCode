@@ -1,8 +1,8 @@
 import AppCore
 import AppKit
 
-/// An Attention change that can play a sound (ADR 0067). The app ships no sound files: each event plays a
-/// macOS system sound or a file the user picks in Settings.
+/// An Attention change that can play a sound (ADR 0067, 0069). The app ships no sound files: each event plays
+/// a macOS system sound or a file the user picks in Settings. Nothing plays until one is chosen.
 enum AttentionSound: String, CaseIterable, Identifiable {
     /// A Session started needing you.
     case needsYou
@@ -12,7 +12,8 @@ enum AttentionSound: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var settingsKey: String { "sound.\(rawValue)" }
     var title: String { self == .needsYou ? "Needs you" : "Finished" }
-    var defaultChoice: SoundChoice { self == .needsYou ? .system("Glass") : .system("Tink") }
+    /// Off: a default system sound sounded like the "not allowed" alert from an app in the background.
+    var defaultChoice: SoundChoice { .none }
 
     /// The user's choice for this event, from the app's defaults.
     var choice: SoundChoice {

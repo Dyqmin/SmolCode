@@ -45,3 +45,9 @@ struct AttentionSoundTests {
         #expect(SoundChoice.file("/nonexistent/x.mp3").makeSound() == nil)
     }
 }
+
+struct AttentionSoundDefaultsTests {
+    @Test func noSoundUntilOneIsChosen() {
+        for s in AttentionSound.allCases { #expect(s.defaultChoice == .none) }
+    }
+}

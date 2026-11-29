@@ -70,3 +70,4 @@
 - [0066](0066-links-blue-code-chips-neutral.md) — Links in replies are a calm blue, and inline code is a neutral rounded chip, like the desktop app — proposed
 - [0067](0067-pulsing-dots-and-sounds.md) — Waiting Attention dots pulse, idle has no dot, and sounds mark "needs you" and "finished" — proposed
 - [0068](0068-shell-mode.md) — Shell mode (`!`) runs commands in the app; their output goes with the next message — proposed
+- [0069](0069-sounds-off-by-default-own-sessions.md) — Attention sounds are off until chosen, and play only for Sessions the app runs — proposed
