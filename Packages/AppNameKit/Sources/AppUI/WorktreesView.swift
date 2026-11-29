@@ -52,6 +52,7 @@ extension AppModel {
 /// Worktrees the app made for new Sessions: where they are, their Session, what removing would lose.
 /// Opened from Session ▸ Worktrees… (ADR 0061).
 struct WorktreesSheet: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var rows: [WorktreeRow]?
@@ -61,10 +62,10 @@ struct WorktreesSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Worktrees").font(.title3.weight(.semibold)).padding([.horizontal, .top], 20)
+            Text("Worktrees").font(.title3.weight(.semibold)).padding([.horizontal, .top], theme.spacing.l)
             Text("Made for new Sessions in \((model.paths.worktrees.path as NSString).abbreviatingWithTildeInPath). Removing one deletes its folder; its branch goes too unless it has commits of its own.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 12)
+                .padding(.horizontal, theme.spacing.l).padding(.top, theme.spacing.xs).padding(.bottom, theme.spacing.m)
             Divider()
             Group {
                 if let rows, rows.isEmpty {
@@ -79,13 +80,13 @@ struct WorktreesSheet: View {
             .frame(minHeight: 260)
             if let note {
                 Label(note, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
-                    .padding(.horizontal, 20).padding(.top, 10)
+                    .padding(.horizontal, theme.spacing.l).padding(.top, theme.spacing.m)
             }
             HStack {
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
-            .padding(20)
+            .padding(theme.spacing.l)
         }
         .frame(width: 560)
         .task { rows = await model.worktreeRows() }
@@ -103,10 +104,10 @@ struct WorktreesSheet: View {
     }
 
     private func line(_ row: WorktreeRow) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
             Image(systemName: row.worktree.mainRepo == nil ? "exclamationmark.triangle" : "square.split.bottomrightquarter")
                 .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                 Text(heading(row)).lineLimit(1)
                 Text(details(row)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
@@ -125,7 +126,7 @@ struct WorktreesSheet: View {
                 .help(row.running ? "Its Session is running. Stop it first." : "Delete the worktree's folder")
             }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, theme.spacing.xs)
     }
 
     private func heading(_ row: WorktreeRow) -> String {

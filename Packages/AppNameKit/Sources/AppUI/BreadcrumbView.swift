@@ -6,11 +6,12 @@ import SwiftUI
 /// Every segment opens the one Picker (⌃1, ⌃2, ⌃3); the Workspace segment carries the count of Sessions
 /// that need you in other Workspaces (requirements, Workspaces).
 struct BreadcrumbView: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
 
     var body: some View {
         @Bindable var model = model
-        HStack(spacing: 2) {
+        HStack(spacing: theme.spacing.xxs) {
                 Segment(title: model.currentWorkspace?.name ?? "Workspaces", symbol: nil,
                         badge: model.needsYouElsewhere, help: "Switch Workspace (⌃1, ⇧⌘O)") {
                     model.showWorkspaceSwitcher = true
@@ -44,12 +45,12 @@ struct BreadcrumbView: View {
                     }
                 }
                 if let id = model.selectedSessionID {
-                    Text(subtitle(id)).font(.system(size: 12)).foregroundStyle(.tertiary).lineLimit(1)
-                        .padding(.leading, 8)
+                    Text(subtitle(id)).font(.system(size: theme.type.uiSmall)).foregroundStyle(.tertiary).lineLimit(1)
+                        .padding(.leading, theme.spacing.s)
                         .layoutPriority(-1)  // the names keep their room; the state truncates first
                 }
         }
-        .font(.system(size: 13))
+        .font(.system(size: theme.type.ui))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Jump bar")
     }
@@ -74,6 +75,7 @@ struct BreadcrumbView: View {
 
 /// One clickable segment: a plain label with a hover wash, like Xcode's jump bar.
 private struct Segment: View {
+    @Environment(\.theme) private var theme
     let title: String
     let symbol: String?
     var badge = 0
@@ -84,20 +86,20 @@ private struct Segment: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
-                if let symbol { Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(.tertiary) }
+            HStack(spacing: theme.spacing.xs) {
+                if let symbol { Image(systemName: symbol).font(.system(size: theme.type.uiCaption)).foregroundStyle(.tertiary) }
                 Text(title).fontWeight(bold ? .medium : .regular).foregroundStyle(bold ? .primary : .secondary)
                     .lineLimit(1).truncationMode(.tail)
                 if badge > 0 {
                     Text("\(badge)").font(.caption2.bold()).monospacedDigit()
-                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .padding(.horizontal, theme.spacing.xs).padding(.vertical, 1)
                         .background(ThemeColor.needsYou.color, in: Capsule(style: .continuous))
                         .foregroundStyle(.white)
                         .accessibilityLabel("\(badge) need you in other Workspaces")
                 }
             }
-            .padding(.horizontal, 6).padding(.vertical, 4)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(hovering ? 0.08 : 0)))
+            .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
+            .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous).fill(Color.primary.opacity(hovering ? 0.08 : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

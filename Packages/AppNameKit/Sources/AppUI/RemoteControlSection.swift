@@ -6,31 +6,32 @@ import SwiftUI
 /// Remote Control in the Session card (ADR 0064): a switch, then while it's on its state, the claude.ai
 /// link and a QR code for the phone.
 struct RemoteControlSection: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
     let id: SessionID
     @State private var showQR = false
 
     var body: some View {
         let on = model.remoteWanted.contains(id)
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
             Toggle(isOn: Binding(get: { on }, set: { new in Task { await model.setRemoteControl(new, for: id) } })) {
                 Label {
                     Text("Remote Control")
                 } icon: {
                     Image(systemName: "iphone.radiowaves.left.and.right").foregroundStyle(Color.cardLabel).frame(width: 16)
                 }
-                .font(.system(size: 13))
+                .font(.system(size: theme.type.ui))
             }
             .toggleStyle(.switch).controlSize(.mini)
             .help("Continue this Session from claude.ai or the Claude app on your phone")
             if on {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
                     Circle().fill(color).frame(width: 7, height: 7).frame(width: 16)
-                    Text(status).font(.system(size: 12)).foregroundStyle(Color.cardLabel)
+                    Text(status).font(.system(size: theme.type.uiSmall)).foregroundStyle(Color.cardLabel)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let link = model.remoteLinks[id] {
-                    HStack(spacing: 6) {
+                    HStack(spacing: theme.spacing.s) {
                         Button("Open") { NSWorkspace.shared.open(link) }.buttonStyle(.wash)
                         Button("Copy Link") {
                             NSPasteboard.general.clearContents()
@@ -41,9 +42,9 @@ struct RemoteControlSection: View {
                             .buttonStyle(.wash)
                             .help("Show a QR code for the Claude app on your phone")
                             .accessibilityLabel("QR code")
-                            .popover(isPresented: $showQR, arrowEdge: .leading) { QRCodeView(url: link).padding(16) }
+                            .popover(isPresented: $showQR, arrowEdge: .leading) { QRCodeView(url: link).padding(theme.spacing.ml) }
                     }
-                    .padding(.leading, 24)
+                    .padding(.leading, theme.spacing.xl)
                 }
             }
         }
@@ -73,13 +74,14 @@ struct RemoteControlSection: View {
 
 /// A QR code of the link, drawn crisp at any size.
 struct QRCodeView: View {
+    @Environment(\.theme) private var theme
     let url: URL
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: theme.spacing.m) {
             if let image = Self.image(url.absoluteString) {
                 Image(nsImage: image).interpolation(.none).resizable().frame(width: 180, height: 180)
-                    .padding(10).background(Color.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .padding(theme.spacing.m).background(Color.white, in: RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous))
             }
             Text("Scan with your phone's camera").font(.caption).foregroundStyle(.secondary)
         }

@@ -118,7 +118,7 @@ struct CacheRingDot: View {
 struct HalfCircle: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
-        p.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: rect.width / 2,
+        p.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: rect.width / 2,  // raw: half the width
                  startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
         p.closeSubpath()
         return p
@@ -165,13 +165,13 @@ struct SessionHeaderView: View {
                 LeftBehindBanner(offer: offer)
             }
             if id != nil, let note = model.processStatus, note.hasPrefix("Couldn't") {
-                HStack(spacing: 10) {
+                HStack(spacing: theme.spacing.m) {
                     Label(note, systemImage: "exclamationmark.triangle.fill")
                         .labelStyle(TintedIconLabelStyle(tint: .red))
                         .font(.callout)
                     DismissButton { model.dismissProcessStatus() }
                 }
-                .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
+                .padding(.leading, theme.spacing.ml).padding(.trailing, theme.spacing.s).padding(.vertical, theme.spacing.s)
                     .raisedPanel(theme)
                     .padding(.top, theme.spacing.s)
             }
@@ -214,7 +214,7 @@ struct LeftBehindBanner: View {
     let offer: LeftBehind
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: theme.spacing.m) {
             Image(systemName: "moon.zzz").foregroundStyle(.secondary)
             Text(offer.sessions.count == 1
                  ? "1 Session from \(offer.workspaceName) is still running, idle."
@@ -224,7 +224,7 @@ struct LeftBehindBanner: View {
             Button("Keep") { model.keepLeftBehind() }.buttonStyle(.wash)
             Button("Stop Them") { Task { await model.stopLeftBehind() } }.buttonStyle(.washProminent)
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
         .raisedPanel(theme)
         .readableColumn(theme)
         .padding(.top, theme.spacing.s)

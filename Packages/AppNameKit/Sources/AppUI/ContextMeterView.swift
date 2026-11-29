@@ -15,11 +15,12 @@ struct ContextMeterView: View {
 }
 
 struct ContextMeterBar: View {
+    @Environment(\.theme) private var theme
     let usage: ContextUsage
     var width: CGFloat = 44
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: theme.spacing.s) {
             ZStack(alignment: .leading) {
                 Capsule(style: .continuous).fill(Color.primary.opacity(0.12))
                 Capsule(style: .continuous).fill(fill).frame(width: max(width * usage.fraction, 3))

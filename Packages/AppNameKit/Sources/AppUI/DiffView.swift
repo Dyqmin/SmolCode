@@ -41,7 +41,7 @@ struct DiffView: View {
                              AnyView(row(for: r, changes: changes)
                                 .frame(maxWidth: 960, alignment: .leading)
                                 .frame(maxWidth: .infinity)
-                                .padding(.horizontal, 24)
+                                .padding(.horizontal, theme.spacing.xl)
                                 .environment(model)
                                 .environment(\.theme, theme))
                          },
@@ -57,14 +57,14 @@ struct DiffView: View {
             FileHeaderView(change: change, folded: folded.contains(change.path)) {
                 motion { folded.formSymmetricDifference([change.path]) }
             }
-            .padding(.top, 14).padding(.bottom, 6)
+            .padding(.top, theme.spacing.ml).padding(.bottom, theme.spacing.s)
         case .note(let edit):
             EditNoteView(edit: edit)
         case .line:
             EmptyView()  // drawn by DiffTable
         case .showAll(let edit):
             Button("Show all \(edit.lines.count) lines") { motion { _ = expanded.insert(edit.id) } }
-                .buttonStyle(.wash).padding(10)
+                .buttonStyle(.wash).padding(theme.spacing.m)
         case .gap:
             Color.clear.frame(height: 10)
         case .comment(let comment):
@@ -91,7 +91,7 @@ struct DiffView: View {
     private func motion(_ change: () -> Void) { model.motion.animate(theme, change) }
 
     private func summary(_ changes: [FileChange]) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: theme.spacing.s) {
             Text("\(changes.count) file\(changes.count == 1 ? "" : "s") changed").font(.headline)
             DiffCounts(added: changes.reduce(0) { $0 + $1.added }, removed: changes.reduce(0) { $0 + $1.removed })
             Spacer()
@@ -153,11 +153,12 @@ enum DiffRows {
 }
 
 struct DiffCounts: View {
+    @Environment(\.theme) private var theme
     let added: Int
     let removed: Int
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: theme.spacing.s) {
             Text("+\(added)").foregroundStyle(Color(nsColor: .systemGreen))
             Text("−\(removed)").foregroundStyle(Color(nsColor: .systemRed))
         }
@@ -169,13 +170,14 @@ struct DiffCounts: View {
 
 /// A file's name and folder; clicking folds its edits.
 struct FileHeaderView: View {
+    @Environment(\.theme) private var theme
     let change: FileChange
     let folded: Bool
     let toggle: () -> Void
 
     var body: some View {
         Button(action: toggle) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
                 Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     .rotationEffect(.degrees(folded ? -90 : 0))
                 Text(URL(fileURLWithPath: change.path).lastPathComponent).font(.body.weight(.semibold))
@@ -192,6 +194,7 @@ struct FileHeaderView: View {
 }
 
 struct EditNoteView: View {
+    @Environment(\.theme) private var theme
     let edit: FileEdit
 
     static func note(_ edit: FileEdit) -> String? {
@@ -205,78 +208,52 @@ struct EditNoteView: View {
         if let note = Self.note(edit) {
             Label(note, systemImage: edit.failed ? "xmark.octagon.fill" : "info.circle")
                 .font(.caption).foregroundStyle(edit.failed ? Color(nsColor: .systemRed) : .secondary)
-                .padding(.horizontal, 12).padding(.vertical, 4)
+                .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
         }
     }
 }
 
 /// A comment under its line, waiting to go with the next message.
 struct DiffCommentView: View {
+    @Environment(\.theme) private var theme
     let comment: DiffComment
     let remove: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
             HStack {
                 Text([comment.line.map { "Line \($0)" }, "Added to prompt"].compactMap { $0 }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button(action: remove) { Image(systemName: "xmark") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).font(.caption)
-                    .help("Remove this comment").accessibilityLabel("Remove comment")
+                RemoveButton(help: "Remove this comment", accessibilityLabel: "Remove comment", action: remove)
             }
             Text(comment.text).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(12)
+        .padding(theme.spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
-        .padding(.horizontal, 56).padding(.vertical, 8)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+        .padding(.horizontal, theme.spacing.xxl + theme.spacing.xl).padding(.vertical, theme.spacing.s)
     }
 }
 
 /// "Tell Claude what to change": Return adds the comment, Shift-Return starts a new line, Escape cancels.
 struct DiffCommentEditor: View {
+    @Environment(\.theme) private var theme
     let target: DiffCommentTarget
     let add: (String) -> Void
     let cancel: () -> Void
-    @State private var text = ""
-    @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
             Text(target.line.map { "Line \($0)" } ?? "Comment").font(.caption).foregroundStyle(.secondary)
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField("Tell Claude what to change", text: $text, axis: .vertical)
-                    .textFieldStyle(.plain).font(.callout).lineLimit(1...8)
-                    .focused($focused)
-                    .onKeyPress(.return, phases: .down) { press in
-                        if press.modifiers.contains(.shift) || press.modifiers.contains(.option) {
-                            text += "\n"
-                        } else {
-                            submit()
-                        }
-                        return .handled
-                    }
-                    .onExitCommand(perform: cancel)
-                Button(action: submit) { Image(systemName: "arrow.up") }
-                    .buttonStyle(.washCircleProminent).controlSize(.small)
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .help("Add to your next message (Return)").accessibilityLabel("Add comment")
-            }
+            MessageField(placeholder: "Tell Claude what to change", sendHelp: "Add to your next message (Return)",
+                         sendLabel: "Add comment", onCancel: cancel, onSubmit: add)
         }
-        .padding(12)
+        .padding(theme.spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.accentColor.opacity(0.6)))
-        .padding(.horizontal, 56).padding(.vertical, 8)
-        // After the row is in the window: focusing in onAppear is too early, and the composer keeps the keys.
-        .task { try? await Task.sleep(for: .milliseconds(120)); focused = true }
-    }
-
-    private func submit() {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        add(trimmed)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous).strokeBorder(Color.accentColor.opacity(0.6)))
+        .padding(.horizontal, theme.spacing.xxl + theme.spacing.xl).padding(.vertical, theme.spacing.s)
     }
 }

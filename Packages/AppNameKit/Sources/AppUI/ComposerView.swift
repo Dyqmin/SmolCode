@@ -38,13 +38,13 @@ struct ComposerView: View {
                     if let failure = runtime?.failure {
                         Label(failure, systemImage: "exclamationmark.triangle.fill")
                             .labelStyle(TintedIconLabelStyle(tint: .red)).font(.callout)
-                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.s)
                             .raisedPanel(theme)
                     }
                     if viewOnly {
                         Label("Running in another terminal. This Session is view-only here until it stops.", systemImage: "eye")
                             .font(.callout).foregroundStyle(.secondary)
-                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .floatingGlass(theme)
                     } else {
@@ -75,13 +75,13 @@ struct ComposerView: View {
                                 }
                             }
                         if let draft = model.drafts[id] {
-                            HStack(spacing: 2) {
+                            HStack(spacing: theme.spacing.xxs) {
                                 FolderChip(id: id)
                                 if draft.repo != nil { BranchChip(id: id) }
                                 Spacer(minLength: 0)
                                 ModelChip(id: id)
                             }
-                            .padding(.horizontal, 6)
+                            .padding(.horizontal, theme.spacing.s)
                         }
                     }
                 }
@@ -116,9 +116,9 @@ struct ComposerView: View {
             if shellMode {
                 Text("!")
                     .font(.system(.callout, design: .monospaced).weight(.semibold))
-                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
                     .background(Color.primary.opacity(0.1), in: Capsule(style: .continuous))
-                    .padding(.bottom, 2)
+                    .padding(.bottom, theme.spacing.xxs)
                     .help("Shell mode: Return runs this in the Session's folder. Backspace leaves it.")
                     .accessibilityLabel("Shell mode")
                     .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
@@ -127,9 +127,9 @@ struct ComposerView: View {
                 Text("/" + chip.name)
                     .font(.callout.weight(.medium))
                     .foregroundStyle(.tint)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
                     .background(.tint.opacity(0.15), in: Capsule(style: .continuous))
-                    .padding(.bottom, 2)
+                    .padding(.bottom, theme.spacing.xxs)
                     .accessibilityLabel("Command \(chip.name)")
                     .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
             }
@@ -137,7 +137,7 @@ struct ComposerView: View {
                 .frame(height: min(max(height, 22), 180))
                 // One line (22 pt) plus 2 pt above and below matches the 26 pt buttons, so a single line sits
                 // centered in the bottom-aligned row; longer text grows upward with the buttons at the bottom.
-                .padding(.vertical, 2)
+                .padding(.vertical, theme.spacing.xxs)
             MicButton(dictation: model.dictation)
             if runtime?.isTurnActive == true {
                 Button { Task { await model.interrupt() } } label: { Image(systemName: "stop.fill") }
@@ -151,7 +151,7 @@ struct ComposerView: View {
                           && (shellMode || (model.attachedShell.isEmpty && model.pendingDiffComments.isEmpty)))
                 .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
         }
-        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
+        .padding(.leading, theme.spacing.ml).padding(.trailing, theme.spacing.s).padding(.vertical, theme.spacing.s)
         .floatingGlass(theme)
     }
 
@@ -415,6 +415,7 @@ final class SubmittingTextView: NSTextView {
 
 /// Prompt history: a scope switch (this project or all) over the Picker. Tab inserts, Return jumps.
 struct HistoryPanel: View {
+    @Environment(\.theme) private var theme
     @Bindable var model: PickerModel
     @Binding var allProjects: Bool
     let project: String?
@@ -433,11 +434,11 @@ struct HistoryPanel: View {
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 .disabled(project == nil)
             }
-            .padding(.horizontal, 14).padding(.top, 10)
+            .padding(.horizontal, theme.spacing.ml).padding(.top, theme.spacing.m)
             PickerView(model: model, onClose: close)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             Text("Return opens the Session · Tab puts the prompt in the composer · Esc closes")
-                .font(.caption2).foregroundStyle(.tertiary).padding(.bottom, 8)
+                .font(.caption2).foregroundStyle(.tertiary).padding(.bottom, theme.spacing.s)
         }
         .onAppear { if project == nil { allProjects = true } }
     }
@@ -446,6 +447,7 @@ struct HistoryPanel: View {
 /// A new Session's folder, changeable until the first prompt (ADR 0047): No folder, recent folders (with
 /// search) or any folder. Like the desktop app's folder menu under the composer.
 struct FolderChip: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
     let id: SessionID
     @State private var open = false
@@ -453,12 +455,12 @@ struct FolderChip: View {
     var body: some View {
         let folder = model.drafts[id]?.folder
         Button { open = true } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: theme.spacing.xs) {
                 Image(systemName: folder == nil ? "folder.badge.questionmark" : "folder")
                 Text(folder?.lastPathComponent ?? "No folder")
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                Image(systemName: "chevron.down").font(.system(size: theme.type.glyph, weight: .semibold))
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, theme.spacing.s)
         }
         .buttonStyle(BarButtonStyle())
         .help(folder.map { "Works in \($0.path)" } ?? "No folder: Claude works in a scratch folder of its own")
@@ -520,6 +522,7 @@ private struct FolderPicker: View {
 /// A new Session's branch (ADR 0060): stay on the checked-out branch, switch the folder to another, or work
 /// in a new worktree made from it. Applied at the first prompt. Shown only when the folder is in git.
 struct BranchChip: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
     let id: SessionID
     @State private var open = false
@@ -529,12 +532,12 @@ struct BranchChip: View {
         let branch = draft?.branch ?? draft?.repo?.currentBranch ?? "Detached"
         let worktree = draft?.worktree == true
         Button { open = true } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: theme.spacing.xs) {
                 Image(systemName: worktree ? "square.split.bottomrightquarter" : "arrow.triangle.branch")
                 Text(worktree ? "\(branch) · New worktree" : branch).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                Image(systemName: "chevron.down").font(.system(size: theme.type.glyph, weight: .semibold))
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, theme.spacing.s)
         }
         .buttonStyle(BarButtonStyle())
         .help(worktree ? "Claude works in a new worktree made from \(branch); the folder stays as it is"
@@ -546,6 +549,7 @@ struct BranchChip: View {
 }
 
 private struct BranchPicker: View {
+    @Environment(\.theme) private var theme
     let model: AppModel
     let id: SessionID
     let close: () -> Void
@@ -562,14 +566,14 @@ private struct BranchPicker: View {
                 }
             }
             .toggleStyle(.switch).controlSize(.small)
-            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
+            .padding(.horizontal, theme.spacing.ml).padding(.top, theme.spacing.m).padding(.bottom, theme.spacing.xs)
             .onChange(of: worktree) { _, on in
                 let draft = model.drafts[id]
                 model.setDraftBranch(draft?.branch ?? draft?.repo?.currentBranch, worktree: on, for: id)
                 picker?.refresh()
             }
             if let failure {
-                Text(failure).font(.callout).foregroundStyle(.secondary).padding(14)
+                Text(failure).font(.callout).foregroundStyle(.secondary).padding(theme.spacing.ml)
                 Spacer(minLength: 0)
             } else if let picker {
                 PickerView(model: picker, onClose: close)
@@ -607,6 +611,7 @@ private struct BranchPicker: View {
 /// A new Session's model (ADR 0060), passed as `--model` from the first launch. The last pick is the next new
 /// Session's default. After the first prompt, `/model` changes it.
 struct ModelChip: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
     let id: SessionID
     @State private var open = false
@@ -614,12 +619,12 @@ struct ModelChip: View {
     var body: some View {
         let name = model.drafts[id]?.model
         Button { open = true } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: theme.spacing.xs) {
                 Image(systemName: "cpu")
                 Text(name.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "Default model").lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                Image(systemName: "chevron.down").font(.system(size: theme.type.glyph, weight: .semibold))
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, theme.spacing.s)
         }
         .buttonStyle(BarButtonStyle())
         .help("The model this Session starts with")
@@ -657,6 +662,7 @@ private struct ModelPicker: View {
 /// The composer's mic (ADR 0062), left of Send. Click to start and click again to stop, or hold it while
 /// speaking and let go. The text lands in the composer, never sent by itself.
 struct MicButton: View {
+    @Environment(\.theme) private var theme
     let dictation: DictationModel
     @State private var pressedAt: Date?
 
@@ -674,7 +680,7 @@ struct MicButton: View {
                 ProgressView(value: p).progressViewStyle(.circular).controlSize(.small)
             }
         }
-        .frame(width: 26, height: 26)  // the Send button's size
+        .frame(width: theme.controls.send, height: theme.controls.send)  // the Send button's size
         .contentShape(Circle())
         .background(Circle().fill(.quaternary.opacity(dictation.phase == .idle ? 0.6 : 0)))
         .gesture(DragGesture(minimumDistance: 0)
@@ -709,30 +715,31 @@ struct MicButton: View {
 
 /// The `!` commands that will go with the next message, as small pills above the text bar (ADR 0068).
 private struct ShellAttachments: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let attached = model.attachedShell
         if !attached.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: theme.spacing.s) {
                     ForEach(attached) { shell in
-                        HStack(spacing: 4) {
+                        HStack(spacing: theme.spacing.xs) {
                             Image(systemName: shell.run.failed ? "xmark.octagon.fill" : "terminal")
                                 .foregroundStyle(shell.run.failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-                            Text(shell.command).font(.system(size: 11, design: .monospaced)).lineLimit(1)
+                            Text(shell.command).font(.system(size: theme.type.uiCaption, design: .monospaced)).lineLimit(1)
                                 .frame(maxWidth: 220, alignment: .leading)
-                            Button { model.removeShell(shell.id) } label: { Image(systemName: "xmark") }
-                                .buttonStyle(.plain).foregroundStyle(.secondary)
-                                .help("Don't send this output").accessibilityLabel("Remove \(shell.command)")
+                            RemoveButton(help: "Don't send this output", accessibilityLabel: "Remove \(shell.command)") {
+                                model.removeShell(shell.id)
+                            }
                         }
                         .font(.caption)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
                         .background(Color.primary.opacity(0.08), in: Capsule(style: .continuous))
                     }
                     Text("goes with your next message").font(.caption).foregroundStyle(.tertiary).fixedSize()
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, theme.spacing.s)
             }
             .transition(.opacity)
         }
@@ -748,23 +755,23 @@ private struct CommentAttachments: View {
         let comments = model.pendingDiffComments
         if !comments.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 6) {
+                HStack(alignment: .top, spacing: theme.spacing.s) {
                     ForEach(comments) { comment in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(alignment: .top, spacing: 4) {
+                        VStack(alignment: .leading, spacing: theme.spacing.s) {
+                            HStack(alignment: .top, spacing: theme.spacing.xs) {
                                 Text(comment.text).font(.caption).lineLimit(3)
                                     .frame(width: 128, alignment: .topLeading)
-                                Button { model.removeDiffComment(comment.id) } label: { Image(systemName: "xmark") }
-                                    .buttonStyle(.plain).foregroundStyle(.secondary).font(.caption2)
-                                    .help("Don't send this comment").accessibilityLabel("Remove comment")
+                                RemoveButton(help: "Don't send this comment", accessibilityLabel: "Remove comment") {
+                                    model.removeDiffComment(comment.id)
+                                }
                             }
                             Spacer(minLength: 0)
                             Text(comment.line.map { "Line \($0)" } ?? "Comment")
                                 .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
-                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xxs)
                                 .background(Color.primary.opacity(0.08), in: Capsule(style: .continuous))
                         }
-                        .padding(8)
+                        .padding(theme.spacing.s)
                         .frame(height: 78)
                         // Opaque: these float over the transcript or the diff (ADR 0063's raised panels).
                         .raisedPanel(theme)
@@ -772,11 +779,11 @@ private struct CommentAttachments: View {
                         .help("\(URL(fileURLWithPath: comment.path).lastPathComponent): \(comment.text)")
                     }
                     Text("goes with your next message").font(.caption).foregroundStyle(.secondary).fixedSize()
-                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
                         .raisedPanel(theme)
-                        .padding(.top, 4)
+                        .padding(.top, theme.spacing.xs)
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, theme.spacing.s)
             }
             .transition(.opacity)
         }
@@ -785,19 +792,20 @@ private struct CommentAttachments: View {
 
 /// Shown while the Session is in plan mode (ADR 0072); clicking it leaves plan mode.
 private struct PlanModeChip: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
 
     var body: some View {
         if let id = model.selectedSessionID, model.isPlanMode(id) {
-            HStack(spacing: 6) {
+            HStack(spacing: theme.spacing.s) {
                 Button { Task { await model.setPlanMode(false, for: id) } } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: theme.spacing.xs) {
                         Image(systemName: "list.bullet.clipboard")
                         Text("Plan mode")
                         Image(systemName: "xmark").font(.caption2).foregroundStyle(.secondary)
                     }
                     .font(.caption.weight(.medium))
-                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
                     .background(Color.accentColor.opacity(0.15), in: Capsule(style: .continuous))
                 }
                 .buttonStyle(.plain)
@@ -808,7 +816,7 @@ private struct PlanModeChip: View {
                         .buttonStyle(.plain).font(.caption).accessibilityAddTraits(.isLink)
                 }
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, theme.spacing.s)
             .transition(.opacity)
         }
     }

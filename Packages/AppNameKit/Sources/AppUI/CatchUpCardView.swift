@@ -22,7 +22,7 @@ struct CatchUpCardView: View {
                         .accessibilityLabel("Done").accessibilityHint("Marks it as seen")
                 }
                 if let message = card.lastMessage {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: theme.spacing.xs) {
                         if card.endsWithQuestion {
                             Text("Claude asks").font(.caption.weight(.medium)).foregroundStyle(ThemeColor.needsYou.color)
                         }
@@ -45,7 +45,7 @@ struct CatchUpCardView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(theme.spacing.ml)
             .frame(maxWidth: .infinity, alignment: .leading)
             .floatingGlass(theme)
             .readableColumn(theme)
@@ -58,12 +58,12 @@ struct CatchUpCardView: View {
 
     /// Changed files open the Changes view at that file.
     private func files(_ paths: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: theme.spacing.xs) {
             Text("\(paths.count) file\(paths.count == 1 ? "" : "s") changed").font(.caption).foregroundStyle(.secondary)
             ForEach(Array(paths.prefix(Self.listLimit)), id: \.self) { path in
                 Button { model.showChanges(focus: path) } label: {
                     Text(URL(fileURLWithPath: path).lastPathComponent)
-                        .font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                        .font(.system(size: theme.type.uiSmall, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                         .underline(false)
                 }
                 .buttonStyle(.plain)
@@ -79,10 +79,10 @@ struct CatchUpCardView: View {
     }
 
     private func list(title: String, items: [(String, Bool?)], status: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: theme.spacing.xs) {
             Text(title).font(.caption).foregroundStyle(.secondary)
             ForEach(Array(items.prefix(Self.listLimit).enumerated()), id: \.offset) { _, item in
-                HStack(spacing: 4) {
+                HStack(spacing: theme.spacing.xs) {
                     if status {
                         switch item.1 {
                         case true?: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("passed")
@@ -90,7 +90,7 @@ struct CatchUpCardView: View {
                         case nil: Image(systemName: "ellipsis.circle").foregroundStyle(.secondary).accessibilityLabel("no result yet")
                         }
                     }
-                    Text(item.0).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                    Text(item.0).font(.system(size: theme.type.uiSmall, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                 }
             }
             if items.count > Self.listLimit {

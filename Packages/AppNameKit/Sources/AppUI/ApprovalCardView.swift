@@ -46,7 +46,7 @@ struct InFlightRowView: View {
                     if let tool = block.tool {
                         Label(tool, systemImage: "hammer")
                             .font(.system(size: theme.type.secondary)).foregroundStyle(.secondary)
-                            .padding(.vertical, 6)
+                            .padding(.vertical, theme.spacing.s)
                     }
                 default:
                     EmptyView()
@@ -70,6 +70,7 @@ struct InFlightRowView: View {
 /// An inline card for a request that needs the user: a tool approval, a question, or a plan. Never a modal
 /// (principles.md, "Reading and resuming"). Shows what will run, which files it touches, and the reason.
 struct ApprovalCardView: View {
+    @Environment(\.theme) private var theme
     let request: ToolPermissionRequest
     /// The agent's stated reason: the assistant text just before the request.
     let reason: String?
@@ -80,23 +81,23 @@ struct ApprovalCardView: View {
     @State private var other: [String: String] = [:]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: theme.spacing.m) {
             Label(title, systemImage: request.isQuestion ? "questionmark.bubble" : request.isPlanApproval ? "list.bullet.clipboard" : "hand.raised")
                 .font(.headline)
                 .labelStyle(TintedIconLabelStyle(tint: ThemeColor.needsYou.color))
             if request.isQuestion { questions } else if request.isPlanApproval { planSummary } else { toolDetails }
             if let reason, !reason.isEmpty, !request.isQuestion, !request.isPlanApproval {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                     Text("Reason").font(.caption).foregroundStyle(.secondary)
                     Text(reason).lineLimit(4).font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
             }
             buttons
         }
-        .padding(14)
+        .padding(theme.spacing.ml)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .wash(radius: 14, tint: ThemeColor.needsYou.color)
-        .padding(.vertical, 4)
+        .wash(radius: theme.radius.bubble, tint: ThemeColor.needsYou.color)
+        .padding(.vertical, theme.spacing.xs)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Needs you: \(title)")
     }
@@ -135,7 +136,7 @@ struct ApprovalCardView: View {
             let q = qs[i]
             let question = q["question"]?.stringValue ?? ""
             let multi = q["multiSelect"]?.boolValue ?? false
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: theme.spacing.xs) {
                 Text(question).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
                 ForEach((q["options"]?.arrayValue ?? []).indices, id: \.self) { j in
                     let option = (q["options"]?.arrayValue ?? [])[j]
@@ -189,7 +190,7 @@ struct ApprovalCardView: View {
     // MARK: Buttons
 
     @ViewBuilder private var buttons: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: theme.spacing.s) {
             if request.isQuestion {
                 Button("Answer") { respond(.answer(request, answers: collectedAnswers)) }
                     .buttonStyle(.washProminent).keyboardShortcut(.defaultAction).disabled(collectedAnswers.isEmpty)
@@ -224,12 +225,12 @@ struct ApprovalCardView: View {
 
     private func code(_ s: String) -> some View {
         Text(s)
-            .font(.system(size: 12, design: .monospaced))
+            .font(.system(size: theme.type.uiSmall, design: .monospaced))
             .lineLimit(12)
             .textSelection(.enabled)
-            .padding(10)
+            .padding(theme.spacing.m)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .wash(radius: 8, opacity: 0.06)
+            .wash(radius: theme.radius.control, opacity: 0.06)
     }
 
     private func compactJSON(_ v: JSONValue) -> String {
@@ -241,9 +242,10 @@ struct ApprovalCardView: View {
 
 /// A label whose icon carries a color (the Attention color on approval cards); the title stays primary.
 struct TintedIconLabelStyle: LabelStyle {
+    @Environment(\.theme) private var theme
     let tint: Color
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: theme.spacing.s) {
             configuration.icon.foregroundStyle(tint)
             configuration.title
         }

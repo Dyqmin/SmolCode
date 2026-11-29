@@ -46,12 +46,12 @@ struct TranscriptRowView: View {
     }
 
     private var rowBody: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
             switch content {
             case .prompt(let full, _):
                 // `!` commands sent with the prompt show as shell cards above it (ADR 0068).
                 let (runs, text) = ShellBlocks.split(full)
-                VStack(alignment: .trailing, spacing: 4) {
+                VStack(alignment: .trailing, spacing: theme.spacing.xs) {
                     ForEach(runs.indices, id: \.self) { i in
                         ShellRunView(run: runs[i], expanded: expanded, toggle: toggle,
                                      onRerun: runs[i].command.isEmpty ? nil : rerunShell.map { f in { f(runs[i].command) } })
@@ -86,18 +86,18 @@ struct TranscriptRowView: View {
                 let onlyThinking = steps.allSatisfy { !$0.isToolCall && $0.name == "Thinking" }
                 Disclosure(title: summary, systemImage: hasError ? "exclamationmark.triangle.fill" : onlyThinking ? "brain" : "hammer",
                            tint: hasError ? .red : .secondary, expanded: expanded || hasError, toggle: hasError ? {} : toggle) {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: theme.spacing.m) {
                         ForEach(steps.indices, id: \.self) { i in
                             StepView(step: steps[i], open: openSteps.contains(i) != steps[i].isError, openChange: openChange) { toggleStep(i) }
                         }
                     }
-                    .padding(12)
+                    .padding(theme.spacing.m)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .wash(radius: 10, tint: hasError ? .red : nil, opacity: 0.04)
+                    .wash(radius: theme.radius.medium, tint: hasError ? .red : nil, opacity: 0.04)
                 }
 
             case .compaction(let trigger, let preTokens):
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing.s) {
                     VStack { Divider() }
                     Label(compactionLabel(trigger, preTokens), systemImage: "arrow.down.right.and.arrow.up.left")
                         .font(.caption).foregroundStyle(.secondary).fixedSize()
@@ -111,7 +111,7 @@ struct TranscriptRowView: View {
                 }
 
             case .unsupported(let type, let raw):
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: theme.spacing.xs) {
                     Label("Unsupported line “\(type ?? "no type")”", systemImage: "questionmark.square.dashed").font(.caption)
                     Text(raw).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).lineLimit(6).textSelection(.enabled)
                 }
@@ -120,7 +120,7 @@ struct TranscriptRowView: View {
                 VisualRow(title: title, code: code, reportedHeight: visualHeight, onHeight: onVisualHeight, sendPrompt: sendPrompt)
 
             case .shell(let runs):
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: theme.spacing.s) {
                     ForEach(runs.indices, id: \.self) { i in
                         ShellRunView(run: runs[i], expanded: expanded, toggle: toggle,
                                      onRerun: runs[i].command.isEmpty ? nil : rerunShell.map { f in { f(runs[i].command) } })
@@ -136,8 +136,8 @@ struct TranscriptRowView: View {
         }
         .modifier(ReplyHover(actions: actions, hover: hover))
         // Desktop-like rhythm: replies and step groups 8 pt apart each side, a new prompt 28 pt below the turn.
-        .padding(.top, isPrompt ? 28 : 8)
-        .padding(.bottom, 8)
+        .padding(.top, isPrompt ? theme.spacing.l + theme.spacing.s : theme.spacing.s)
+        .padding(.bottom, theme.spacing.s)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -168,27 +168,27 @@ struct Disclosure<Content: View>: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
             Button(action: toggle) {
-                HStack(spacing: 6) {
+                HStack(spacing: theme.spacing.s) {
                     Image(systemName: systemImage).foregroundStyle(tint).frame(width: 16)
                     Text(title).foregroundStyle(tint == .secondary ? .secondary : tint).lineLimit(1)
                     Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
                 .font(.system(size: theme.type.secondary))
-                .padding(.horizontal, 6).padding(.vertical, 3)
+                .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
                 .background {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(hovering ? 0.06 : 0))
+                    RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous).fill(Color.primary.opacity(hovering ? 0.06 : 0))
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
-            .padding(.leading, -6)
+            .padding(.leading, -6)  // raw: optical, the icon's glyph sits on the text edge
             .accessibilityLabel(title)
             .accessibilityValue(expanded ? "expanded" : "collapsed")
-            if expanded { content().padding(.top, 2) }
+            if expanded { content().padding(.top, theme.spacing.xxs) }
         }
     }
 }
@@ -203,8 +203,8 @@ struct StepView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
                 Text(step.name).font(.system(size: theme.type.secondary, weight: .medium))
                 Text(step.detail).font(step.isToolCall ? .system(size: theme.type.code - 1, design: .monospaced) : .system(size: theme.type.secondary))
                     .foregroundStyle(.secondary).lineLimit(2)
@@ -226,9 +226,9 @@ struct StepView: View {
                     .foregroundStyle(step.isError ? .red : .secondary)
                     .lineLimit(40)
                     .textSelection(.enabled)
-                    .padding(8)
+                    .padding(theme.spacing.s)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .wash(radius: 6, opacity: 0.05)
+                    .wash(radius: theme.radius.small, opacity: 0.05)
             }
         }
     }
@@ -247,8 +247,8 @@ struct PromptBubble: View {
                 .lineSpacing(theme.type.proseLineSpacing - 2)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 16).padding(.vertical, 11)
-                .wash(radius: 16, opacity: 0.08)
+                .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
+                .wash(radius: theme.radius.bubble, opacity: 0.08)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("You: \(text)")
@@ -320,28 +320,6 @@ private struct PromptAccessibilityActions: ViewModifier {
     }
 }
 
-/// One quiet icon button of an action bar.
-private struct ActionIcon: View {
-    let systemImage: String
-    let help: String
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 12))
-                .foregroundStyle(hovering ? .primary : .secondary)
-                .frame(width: 22, height: 22)
-                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.primary.opacity(hovering ? 0.07 : 0)))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(help)
-        .onHover { hovering = $0 }
-        .accessibilityHidden(true)  // VoiceOver uses the row's named actions
-    }
-}
 
 private struct BarTime: View {
     let date: Date?
@@ -358,16 +336,17 @@ private struct BarTime: View {
 /// hovering never moves the transcript; it fades in (no motion) and stays in the hierarchy, so a click whose
 /// mouse-down briefly ends the hover isn't lost.
 private struct ReplyActionBar: View {
+    @Environment(\.theme) private var theme
     let actions: RowActions
     let visible: Bool
 
     var body: some View {
-        HStack(spacing: 2) {
-            ActionIcon(systemImage: "doc.on.doc", help: "Copy reply", action: actions.copy)
-            ActionIcon(systemImage: "arrow.triangle.branch", help: "Fork from here: a new Session that keeps the conversation up to this reply", action: actions.fork)
-            BarTime(date: actions.timestamp).padding(.leading, 6)
+        HStack(spacing: theme.spacing.xxs) {
+            IconButton(systemImage: "doc.on.doc", help: "Copy reply", action: actions.copy)
+            IconButton(systemImage: "arrow.triangle.branch", help: "Fork from here: a new Session that keeps the conversation up to this reply", action: actions.fork)
+            BarTime(date: actions.timestamp).padding(.leading, theme.spacing.s)
         }
-        .padding(.leading, -4)
+        .padding(.leading, -theme.spacing.xs)
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible)
     }
@@ -375,22 +354,23 @@ private struct ReplyActionBar: View {
 
 /// Under your message, trailing: when you sent it, Fork, Rewind, Edit, Copy (the desktop app's order).
 private struct PromptActionBar: View {
+    @Environment(\.theme) private var theme
     let actions: RowActions
     let visible: Bool
 
     var body: some View {
-        HStack(spacing: 2) {
-            BarTime(date: actions.timestamp).padding(.trailing, 6)
-            ActionIcon(systemImage: "arrow.triangle.branch", help: "Fork: a new Session with the conversation before this message", action: actions.fork)
+        HStack(spacing: theme.spacing.xxs) {
+            BarTime(date: actions.timestamp).padding(.trailing, theme.spacing.s)
+            IconButton(systemImage: "arrow.triangle.branch", help: "Fork: a new Session with the conversation before this message", action: actions.fork)
             if let rewind = actions.rewind {
-                ActionIcon(systemImage: "arrow.counterclockwise", help: "Rewind to before this message", action: rewind)
+                IconButton(systemImage: "arrow.counterclockwise", help: "Rewind to before this message", action: rewind)
             }
             if let edit = actions.edit {
-                ActionIcon(systemImage: "pencil", help: "Edit this message and send it again", action: edit)
+                IconButton(systemImage: "pencil", help: "Edit this message and send it again", action: edit)
             }
-            ActionIcon(systemImage: "doc.on.doc", help: "Copy message", action: actions.copy)
+            IconButton(systemImage: "doc.on.doc", help: "Copy message", action: actions.copy)
         }
-        .padding(.trailing, -4)
+        .padding(.trailing, -theme.spacing.xs)
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible)
     }
@@ -406,7 +386,7 @@ private struct PromptEditor: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 8) {
+        VStack(alignment: .trailing, spacing: theme.spacing.s) {
             TextField("Message", text: $text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: theme.type.prose))
@@ -414,7 +394,7 @@ private struct PromptEditor: View {
                 .focused($focused)
                 .onSubmit(send)
                 .onExitCommand(perform: cancel)
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing.s) {
                 Text("The conversation after this message is set aside.")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
@@ -425,9 +405,9 @@ private struct PromptEditor: View {
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 11)
-        .wash(radius: 16, opacity: 0.08)
-        .padding(.leading, 72)
+        .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
+        .wash(radius: theme.radius.bubble, opacity: 0.08)
+        .padding(.leading, 72)  // raw: the editor starts where a long prompt bubble does
         .onAppear { focused = true }
     }
 }

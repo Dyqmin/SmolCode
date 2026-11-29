@@ -232,12 +232,12 @@ struct SessionSearchView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 8) {
+        VStack(spacing: theme.spacing.m) {
+            HStack(spacing: theme.spacing.s) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Find a Session by name, folder, branch or anything you asked", text: $search.query)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 15))
+                    .font(.system(size: theme.type.prose))
                     .focused($fieldFocused)
                     .onKeyPress(.downArrow) { search.move(1); return .handled }
                     .onKeyPress(.upArrow) { search.move(-1); return .handled }
@@ -256,13 +256,13 @@ struct SessionSearchView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
         }
-        .padding(14)
+        .padding(theme.spacing.ml)
     }
 
     private var list: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: theme.spacing.xxs) {
                     ForEach(search.results) { r in
                         ResultRow(result: r, location: search.scope == .all ? search.location(r.session) : nil,
                                   forkOf: search.originalOf[r.id], highlighted: r.id == search.highlighted)
@@ -271,7 +271,7 @@ struct SessionSearchView: View {
                             .simultaneousGesture(TapGesture().onEnded { search.highlighted = r.id })
                     }
                 }
-                .padding(8)
+                .padding(theme.spacing.s)
             }
             .overlay {
                 if search.results.isEmpty {
@@ -292,6 +292,7 @@ struct SessionSearchView: View {
 }
 
 private struct ResultRow: View {
+    @Environment(\.theme) private var theme
     let result: SessionSearchResult
     let location: String?
     /// The original, when this Session is a fork.
@@ -300,25 +301,25 @@ private struct ResultRow: View {
 
     var body: some View {
         let s = result.session.summary
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.spacing.xs) {
+            HStack(spacing: theme.spacing.s) {
                 if forkOf != nil {
-                    Image(systemName: "arrow.triangle.branch").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Image(systemName: "arrow.triangle.branch").font(.system(size: theme.type.uiCaption)).foregroundStyle(.secondary)
                         .accessibilityLabel("Fork")
                 }
-                Text(s.displayName).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                Text(s.displayName).font(.system(size: theme.type.ui, weight: .medium)).lineLimit(1)
                 Spacer(minLength: 4)
                 if let t = s.lastActivityAt {
                     Text(RelativeTime.short(t)).font(.caption).monospacedDigit().foregroundStyle(.tertiary)
                 }
             }
             Text(result.matchedPrompt.map { "“\($0.prefix(140))”" } ?? meta(s, forkOf: forkOf))
-                .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                .font(.system(size: theme.type.uiSmall)).foregroundStyle(.secondary).lineLimit(1)
             if let location { Text(location).font(.caption).foregroundStyle(.tertiary).lineLimit(1) }
         }
-        .padding(.horizontal, 10).padding(.vertical, 7)
+        .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.s)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .background(RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous)
             .fill(highlighted ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear)))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -346,10 +347,10 @@ private struct SessionPreview: View {
     var body: some View {
         let s = result.session
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(s.summary.displayName).font(.system(size: 17, weight: .semibold)).lineLimit(2)
-                Text(details(s)).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
-                HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
+                Text(s.summary.displayName).font(.system(size: theme.type.title, weight: .semibold)).lineLimit(2)
+                Text(details(s)).font(.system(size: theme.type.uiSmall)).foregroundStyle(.secondary).lineLimit(2)
+                HStack(spacing: theme.spacing.s) {
                     if s.workspaceId == nil, search.app.activeWorkspaceID != nil {
                         addMenu(s)
                     } else {
@@ -357,9 +358,9 @@ private struct SessionPreview: View {
                             .help("Open this Session (↩)")
                     }
                 }
-                .padding(.top, 4)
+                .padding(.top, theme.spacing.xs)
             }
-            .padding(16)
+            .padding(theme.spacing.ml)
             Divider()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -370,7 +371,7 @@ private struct SessionPreview: View {
                         }
                     }
                 }
-                .padding(.horizontal, 20).padding(.bottom, 16)
+                .padding(.horizontal, theme.spacing.l).padding(.bottom, theme.spacing.ml)
             }
             .defaultScrollAnchor(.bottom)
             .overlay {

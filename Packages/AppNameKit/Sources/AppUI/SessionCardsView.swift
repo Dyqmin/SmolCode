@@ -27,14 +27,14 @@ struct SessionCardsView: View {
 
     var body: some View {
         if shown, model.selectedSessionID != nil, Self.fits(width: insets.width, readableWidth: theme.readableWidth) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: theme.spacing.m) {
                 SessionInfoCard()
                 if !StatusItem.shown(stored).isEmpty {
                     Card(title: "Usage") { UsageRowsView() }
                 }
             }
             .frame(width: Self.width)
-            .padding(.top, insets.safeTop + 12)
+            .padding(.top, insets.safeTop + theme.spacing.m)
             .padding(.trailing, Self.margin)
         }
     }
@@ -52,13 +52,13 @@ struct Card<Content: View>: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: theme.spacing.m) {
             if let title {
-                Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(Color.cardLabel)
+                Text(title).font(.system(size: theme.type.uiCaption, weight: .medium)).foregroundStyle(Color.cardLabel)
             }
             content()
         }
-        .padding(14)
+        .padding(theme.spacing.ml)
         .frame(maxWidth: .infinity, alignment: .leading)
         .filledPanel(theme)
     }
@@ -66,6 +66,7 @@ struct Card<Content: View>: View {
 
 /// Folder, branch and model of the selected Session.
 struct SessionInfoCard: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -74,18 +75,18 @@ struct SessionInfoCard: View {
         let remote = model.canUseRemoteControl(id)
         if !rows.isEmpty || remote {
             Card {
-                VStack(alignment: .leading, spacing: 9) {
+                VStack(alignment: .leading, spacing: theme.spacing.s) {
                     ForEach(rows, id: \.icon) { row in
                         Label {
                             Text(row.text).lineLimit(1).truncationMode(.middle)
                         } icon: {
                             Image(systemName: row.icon).foregroundStyle(Color.cardLabel).frame(width: 16)
                         }
-                        .font(.system(size: 13))
+                        .font(.system(size: theme.type.ui))
                         .help(row.help)
                     }
                     if remote, let id {
-                        Divider().padding(.vertical, 2)
+                        Divider().padding(.vertical, theme.spacing.xxs)
                         RemoteControlSection(id: id)
                     }
                 }

@@ -138,12 +138,12 @@ struct MarkdownView: View {
         case .paragraph(let s):
             InlineText(s).font(.system(size: type.prose)).lineSpacing(type.proseLineSpacing).fixedSize(horizontal: false, vertical: true)
         case .heading(let level, let s):
-            InlineText(s).font(.system(size: type.prose + (level == 1 ? 5 : level == 2 ? 3 : 1), weight: .semibold))
+            InlineText(s).font(.system(size: type.prose + (level == 1 ? 5 : level == 2 ? 3 : 1), weight: .semibold))  // raw: headings step up from prose
                 .foregroundStyle(theme.surface == .ink ? AnyShapeStyle(theme.palette.color(\.heading)) : AnyShapeStyle(.primary))
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 6)
+                .padding(.top, theme.spacing.s)
         case .code(let language, let code, let highlighted):
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
                 if let language, !language.isEmpty {
                     Text(language).font(.caption2.weight(.medium)).foregroundStyle(.tertiary)
                 }
@@ -152,11 +152,11 @@ struct MarkdownView: View {
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(12)
+            .padding(theme.spacing.m)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .wash(radius: 10, opacity: 0.05)
+            .wash(radius: theme.radius.medium, opacity: 0.05)
         case .listItem(let depth, let marker, let s):
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
                 Text(marker).foregroundStyle(.secondary).monospacedDigit()
                 InlineText(s).lineSpacing(type.proseLineSpacing).fixedSize(horizontal: false, vertical: true)
             }
@@ -172,13 +172,13 @@ struct MarkdownView: View {
                     }
                 }
             }
-            .padding(12)
+            .padding(theme.spacing.m)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .wash(radius: 10, opacity: 0.04)
+            .wash(radius: theme.radius.medium, opacity: 0.04)
         case .quote(let s):
             InlineText(s).font(.system(size: type.prose)).lineSpacing(type.proseLineSpacing).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, 12)
+                .padding(.leading, theme.spacing.m)
                 .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }
         case .rule:
             Divider()

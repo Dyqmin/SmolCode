@@ -273,8 +273,8 @@ struct ShellRunView: View {
     static let previewLines = 15
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
                 Text("$").foregroundStyle(.tertiary)
                 Text(run.command.isEmpty ? "shell output" : run.command).lineLimit(3).textSelection(.enabled)
                 Spacer(minLength: 8)
@@ -306,7 +306,7 @@ struct ShellRunView: View {
                     .help("Send this output to Claude with “This failed. Why?”")
             }
         }
-        .padding(12)
+        .padding(theme.spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .wash(radius: theme.radius.medium, tint: run.failed ? .red : nil, opacity: 0.05)
         .accessibilityElement(children: .contain)
@@ -325,7 +325,7 @@ struct ShellRunView: View {
     }
 
     @ViewBuilder private var status: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: theme.spacing.s) {
             if running, let startedAt {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text(Self.elapsed(context.date.timeIntervalSince(startedAt)))

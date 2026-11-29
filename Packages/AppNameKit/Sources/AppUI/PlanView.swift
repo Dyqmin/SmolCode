@@ -28,8 +28,8 @@ struct PlanView: View {
 
     private func content(_ request: ToolPermissionRequest) -> some View {
         let comments = model.planComments(request.requestID)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+        return VStack(alignment: .leading, spacing: theme.spacing.m) {
+            HStack(spacing: theme.spacing.s) {
                 Label("Plan", systemImage: "list.bullet.clipboard").font(.headline)
                 Spacer()
                 Button("Back to Transcript", action: model.closePlan).buttonStyle(.wash).keyboardShortcut(.cancelAction)
@@ -48,9 +48,9 @@ struct PlanView: View {
             }
         }
         .frame(maxWidth: 860, alignment: .leading)
-        .padding(.horizontal, 24)
-        .padding(.top, insets.safeTop + insets.top + 12)
-        .padding(.bottom, insets.bottom + 12)
+        .padding(.horizontal, theme.spacing.xl)
+        .padding(.top, insets.safeTop + insets.top + theme.spacing.m)
+        .padding(.bottom, insets.bottom + theme.spacing.m)
         .frame(maxWidth: .infinity)
         .ignoresSafeArea(.container, edges: .top)
     }
@@ -58,32 +58,31 @@ struct PlanView: View {
 
 /// The comments on a plan, each with its quote, removable.
 struct PlanCommentList: View {
+    @Environment(\.theme) private var theme
     let comments: [PlanComment]
     let remove: (UUID) -> Void
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
                 ForEach(comments) { c in
-                    HStack(alignment: .top, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .top, spacing: theme.spacing.s) {
+                        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                             Text(c.quote).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                .padding(.leading, 6)
+                                .padding(.leading, theme.spacing.s)
                                 .overlay(alignment: .leading) { Rectangle().fill(Color.accentColor.opacity(0.6)).frame(width: 2) }
                             Text(c.text).font(.callout).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 8)
-                        Button { remove(c.id) } label: { Image(systemName: "xmark") }
-                            .buttonStyle(.plain).foregroundStyle(.secondary).font(.caption)
-                            .help("Remove this comment").accessibilityLabel("Remove comment")
+                        RemoveButton(help: "Remove this comment", accessibilityLabel: "Remove comment") { remove(c.id) }
                     }
                 }
             }
-            .padding(10)
+            .padding(theme.spacing.m)
         }
         .frame(maxHeight: 140)
         .fixedSize(horizontal: false, vertical: true)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous))
     }
 }
 
@@ -92,21 +91,20 @@ struct PlanDecisionBar: View {
     let commentCount: Int
     let decide: (PlanDecision) -> Void
     @State private var revising = false
-    @State private var note = ""
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
             if revising {
-                HStack(spacing: 8) {
-                    TextField(commentCount > 0 ? "Anything else? (optional)" : "What should change?", text: $note, axis: .vertical)
-                        .textFieldStyle(.roundedBorder).lineLimit(1...5)
-                        .onSubmit(send)
-                    Button("Send", action: send).buttonStyle(.washProminent)
-                        .disabled(commentCount == 0 && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                HStack(spacing: theme.spacing.s) {
+                    MessageField(placeholder: commentCount > 0 ? "Anything else? (optional)" : "What should change?",
+                                 lineLimit: 1...5, sendHelp: "Send the revision (Return)", allowsEmpty: commentCount > 0,
+                                 onCancel: { revising = false }) { send($0) }
+                        .messageFieldSurface(theme)
                     Button("Cancel") { revising = false }.buttonStyle(.wash)
                 }
             }
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing.s) {
                 Button("Reject") { decide(.reject) }.buttonStyle(.wash)
                     .help("Don't follow this plan; Claude stops and waits")
                 Button(commentCount > 0 ? "Revise with \(commentCount) comment\(commentCount == 1 ? "" : "s")…" : "Revise…") {
@@ -133,12 +131,9 @@ struct PlanDecisionBar: View {
         }
     }
 
-    private func send() {
-        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard commentCount > 0 || !trimmed.isEmpty else { return }
-        decide(.revise(note: trimmed))
+    private func send(_ note: String) {
+        decide(.revise(note: note))
         revising = false
-        note = ""
     }
 }
 
@@ -228,36 +223,16 @@ struct PlanTextView: NSViewRepresentable {
     }
 }
 
-/// "Add a comment": Return adds, Escape closes.
+/// "Add a comment" (a `MessageField`): Return adds, Escape closes.
 struct PlanCommentField: View {
     let done: (String?) -> Void
-    @State private var text = ""
-    @FocusState private var focused: Bool
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        HStack(spacing: 8) {
-            TextField("Add a comment", text: $text, axis: .vertical)
-                .textFieldStyle(.plain).lineLimit(1...6).focused($focused)
-                .onKeyPress(.return, phases: .down) { press in
-                    if press.modifiers.contains(.shift) || press.modifiers.contains(.option) { text += "\n" } else { submit() }
-                    return .handled
-                }
-                .onExitCommand { done(nil) }
-            Button(action: submit) { Image(systemName: "arrow.up") }
-                .buttonStyle(.washCircleProminent).controlSize(.small)
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityLabel("Add comment")
-        }
-        .padding(12)
-        .frame(width: 320)
-        // After the row is in the window: focusing in onAppear is too early, and the composer keeps the keys.
-        .task { try? await Task.sleep(for: .milliseconds(120)); focused = true }
-    }
-
-    private func submit() {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
-        done(t)
+        MessageField(placeholder: "Add a comment", font: .body, lineLimit: 1...6, sendHelp: "Add comment (Return)",
+                     sendLabel: "Add comment", onCancel: { done(nil) }) { done($0) }
+            .padding(theme.spacing.m)
+            .frame(width: 320)
     }
 }
 

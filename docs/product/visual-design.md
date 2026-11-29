@@ -39,8 +39,10 @@ Five kinds, and nothing else:
   `DismissButton` (22 pt circle with a faint fill).
 - A wash surface gets a tint only when it carries an Attention state: approval cards use the "needs you"
   color at 8% with a 1 pt stroke at 35%; errors use red the same way.
-- Every corner is continuous (`.continuous`). Radii: **3.5** (inline code chips), **6** (tool rows, small buttons),
-  **10** (code blocks, wash cards), **14** (prompt bubbles), **18** (composer, Catch-up card, Picker).
+- Every corner is continuous (`.continuous`). Radii (`Radius`): **3.5** (inline code chips), **6** `small` (tool
+  rows, small buttons), **8** `control` (tabs, icon buttons' hover wash, comment cards), **10** `medium` (code
+  blocks, wash cards), **14** `bubble` (prompt bubbles, message fields), **18** `large` (composer, Catch-up card,
+  Picker).
   Nested shapes are concentric: inner radius = outer radius − padding.
 
 ## Layout
@@ -51,13 +53,18 @@ Five kinds, and nothing else:
   (scroll edge effect from the system). The floating parts come from the Layout's `overlay` node
   ([layouts](../architecture/layouts.md)).
 - Transcript content sits in a **readable column**: at most 680 pt wide, centered, 24 pt side margins (ADR 0040).
-- Everything steps on a **4 pt grid** (`Spacing`: 4, 8, 12, 20, 32). Transcript rows are 8 pt apart on each side; a
-  new prompt starts 28 pt below the previous turn (ADR 0040).
+- Everything steps on a **4 pt grid** (`Spacing`: `xxs` 2 for the tightest gaps, `xs` 4, `s` 8, `m` 12, `ml` 16,
+  `l` 20, `xl` 24, `xxl` 32; ADR 0075). Transcript rows are 8 pt apart on each side; a new prompt starts 28 pt
+  (`l + s`) below the previous turn (ADR 0040).
+- **No raw numbers in AppUI** (ADR 0075): padding, stack spacing, radii, font sizes and small control sizes
+  come from `Theme`; a tuned value is a sum of tokens. `DesignTokenTests` checks it; a line that really needs a
+  raw value says why after `// raw:`. Small controls: `controls.icon` 22 pt, `controls.send` 26 pt.
 
 ## Typography
 
 System font only. The transcript reads at the sizes of the `Typography` theme token (ADR 0040), tuned
-against the desktop app; everything else uses the system text styles.
+against the desktop app. Chrome uses the system text styles, or `type.ui` (13), `type.uiSmall` (12),
+`type.uiCaption` (11), `type.glyph` (9, chevrons) and `type.title` (17) where a fixed size is needed (ADR 0075).
 
 | Role | Style |
 |---|---|
@@ -89,6 +96,22 @@ ink is always dark).
   `Color.cardLabel` (primary at 75%). Prose is never dimmed to look calm; metadata is.
 
 ## Components
+
+### Shared components
+
+A control used in more than one place lives in `Components.swift` (surfaces and button styles in
+`DesignSystem.swift`) and is reused, never rebuilt (ADR 0075):
+
+| Component | Use it for |
+|---|---|
+| `MessageField` | Writing to Claude outside the composer: side chats, diff comments, plan comments, Revise. Return sends, Shift-Return adds a line, Escape cancels, stop while busy. `messageFieldSurface(theme)` when it stands alone |
+| `IconButton` | An icon-only action: the reply and prompt action bars, panel headers (+, ×) |
+| `RemoveButton` | The small × in a chip or comment card |
+| `DismissButton` | The × of a raised panel or card (22 pt circle) |
+| `.wash` / `.washProminent` / `.washCircle` / `.washCircleProminent` | Every button with a label or a symbol (`WashButtonStyle`) |
+| `.wash(radius:)`, `floatingGlass`, `raisedPanel`, `filledPanel` | The surfaces (see "Surfaces") |
+
+### Screens
 
 - **Top bar** (ADR 0041): full width, 32 pt, opaque, hairline below. Sidebar toggle and New Session, then
   the jump bar `Workspace › Section › Session` on one line (plain text segments with a hover wash), then

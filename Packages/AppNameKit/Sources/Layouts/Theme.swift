@@ -20,14 +20,37 @@ public struct SpringToken: Sendable, Codable, Equatable {
     public var dampingRatio: CGFloat { damping / (2 * (stiffness * mass).squareRoot()) }
 }
 
-/// Spacing scale in points.
+/// Spacing scale in points: the 4 pt grid, plus 2 pt for the tightest gaps (visual-design.md, "Spacing";
+/// ADR 0075). Padding and stack spacing in AppUI use these, never raw numbers (a unit test checks it). A
+/// tuned value off the scale is a sum of tokens (28 = `l + s`).
 public struct Spacing: Sendable, Codable, Equatable {
+    /// Icon to its badge, lines of a tight stack.
+    public var xxs: CGFloat = 2
+    /// Icon to label, rows of a compact list.
     public var xs: CGFloat = 4
+    /// Between controls; a reply's rows.
     public var s: CGFloat = 8
+    /// Inside cards and fields.
     public var m: CGFloat = 12
+    /// Inside panels; between groups.
+    public var ml: CGFloat = 16
     public var l: CGFloat = 20
-    public var xl: CGFloat = 32
+    public var xl: CGFloat = 24
+    public var xxl: CGFloat = 32
     public init() {}
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Spacing()
+        xxs = try c.decodeIfPresent(CGFloat.self, forKey: .xxs) ?? d.xxs
+        xs = try c.decodeIfPresent(CGFloat.self, forKey: .xs) ?? d.xs
+        s = try c.decodeIfPresent(CGFloat.self, forKey: .s) ?? d.s
+        m = try c.decodeIfPresent(CGFloat.self, forKey: .m) ?? d.m
+        ml = try c.decodeIfPresent(CGFloat.self, forKey: .ml) ?? d.ml
+        l = try c.decodeIfPresent(CGFloat.self, forKey: .l) ?? d.l
+        xl = try c.decodeIfPresent(CGFloat.self, forKey: .xl) ?? d.xl
+        xxl = try c.decodeIfPresent(CGFloat.self, forKey: .xxl) ?? d.xxl
+    }
 }
 
 /// Corner radii (always drawn continuous). Nested shapes are concentric: inner = outer − padding
@@ -35,13 +58,41 @@ public struct Spacing: Sendable, Codable, Equatable {
 public struct Radius: Sendable, Codable, Equatable {
     /// Inline code, tool rows, small buttons.
     public var small: CGFloat = 6
+    /// Tabs, icon buttons' hover wash, comment cards.
+    public var control: CGFloat = 8
     /// Code blocks, wash cards.
     public var medium: CGFloat = 10
-    /// Prompt bubbles.
+    /// Prompt bubbles, message fields.
     public var bubble: CGFloat = 14
     /// Floating glass: composer, Catch-up card, Picker.
     public var large: CGFloat = 18
     public init() {}
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Radius()
+        small = try c.decodeIfPresent(CGFloat.self, forKey: .small) ?? d.small
+        control = try c.decodeIfPresent(CGFloat.self, forKey: .control) ?? d.control
+        medium = try c.decodeIfPresent(CGFloat.self, forKey: .medium) ?? d.medium
+        bubble = try c.decodeIfPresent(CGFloat.self, forKey: .bubble) ?? d.bubble
+        large = try c.decodeIfPresent(CGFloat.self, forKey: .large) ?? d.large
+    }
+}
+
+/// Sizes of the small controls (ADR 0075): icon buttons, the round send button, dismiss buttons.
+public struct ControlMetrics: Sendable, Codable, Equatable {
+    /// Icon buttons (action bars, panel headers) and the dismiss ×.
+    public var icon: CGFloat = 22
+    /// The round send / stop button of a message field.
+    public var send: CGFloat = 26
+    public init() {}
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = ControlMetrics()
+        icon = try c.decodeIfPresent(CGFloat.self, forKey: .icon) ?? d.icon
+        send = try c.decodeIfPresent(CGFloat.self, forKey: .send) ?? d.send
+    }
 }
 
 /// The app's own colors (visual-design.md, "Color"; ADR 0065), as hex strings so a Layout or mod can
@@ -160,9 +211,11 @@ public struct Theme: Sendable, Codable, Equatable {
     public var surface: SurfaceStyle
     public var type: Typography
     public var palette: Palette
+    public var controls: ControlMetrics
 
     public init(spring: SpringToken, spacing: Spacing = Spacing(), radius: Radius = Radius(), readableWidth: CGFloat = 680,
-                surface: SurfaceStyle = .ink, type: Typography = Typography(), palette: Palette = Palette()) {
+                surface: SurfaceStyle = .ink, type: Typography = Typography(), palette: Palette = Palette(),
+                controls: ControlMetrics = ControlMetrics()) {
         self.spring = spring
         self.spacing = spacing
         self.radius = radius
@@ -170,6 +223,7 @@ public struct Theme: Sendable, Codable, Equatable {
         self.surface = surface
         self.type = type
         self.palette = palette
+        self.controls = controls
     }
 
     /// Lenient: tokens added later fall back to their defaults.
@@ -183,6 +237,7 @@ public struct Theme: Sendable, Codable, Equatable {
         surface = try c.decodeIfPresent(SurfaceStyle.self, forKey: .surface) ?? d.surface
         type = try c.decodeIfPresent(Typography.self, forKey: .type) ?? d.type
         palette = try c.decodeIfPresent(Palette.self, forKey: .palette) ?? d.palette
+        controls = try c.decodeIfPresent(ControlMetrics.self, forKey: .controls) ?? d.controls
     }
 
     /// Slightly underdamped (ζ = 0.8, ADR 0044): a small overshoot, settled in about 0.45 s.
@@ -202,6 +257,16 @@ public struct Typography: Sendable, Codable, Equatable {
     public var secondary: CGFloat = 14
     /// Code blocks, commands, paths.
     public var code: CGFloat = 13
+    /// App chrome text: breadcrumbs, cards, list rows (the macOS body size).
+    public var ui: CGFloat = 13
+    /// Secondary chrome text: subtitles, details, monospaced file lists.
+    public var uiSmall: CGFloat = 12
+    /// Card labels, small badges and their glyphs.
+    public var uiCaption: CGFloat = 11
+    /// Disclosure chevrons beside a label.
+    public var glyph: CGFloat = 9
+    /// A title in chrome (the search preview).
+    public var title: CGFloat = 17
     public init() {}
 
     public init(from decoder: any Decoder) throws {
@@ -212,6 +277,11 @@ public struct Typography: Sendable, Codable, Equatable {
         blockSpacing = try c.decodeIfPresent(CGFloat.self, forKey: .blockSpacing) ?? d.blockSpacing
         secondary = try c.decodeIfPresent(CGFloat.self, forKey: .secondary) ?? d.secondary
         code = try c.decodeIfPresent(CGFloat.self, forKey: .code) ?? d.code
+        ui = try c.decodeIfPresent(CGFloat.self, forKey: .ui) ?? d.ui
+        uiSmall = try c.decodeIfPresent(CGFloat.self, forKey: .uiSmall) ?? d.uiSmall
+        uiCaption = try c.decodeIfPresent(CGFloat.self, forKey: .uiCaption) ?? d.uiCaption
+        glyph = try c.decodeIfPresent(CGFloat.self, forKey: .glyph) ?? d.glyph
+        title = try c.decodeIfPresent(CGFloat.self, forKey: .title) ?? d.title
     }
 }
 

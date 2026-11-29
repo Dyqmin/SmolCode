@@ -36,13 +36,13 @@ struct SessionListView: View {
             }
             if model.sidebar.workspaces.isEmpty {
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: theme.spacing.s) {
                         Text("Group your repos into a Workspace to sort Sessions automatically.")
                             .font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("New Workspace…") { model.workspaceEditor = .create }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, theme.spacing.xs)
                 }
             }
         }
@@ -77,18 +77,18 @@ struct SessionListView: View {
     @ViewBuilder private var importFooter: some View {
         if model.sidebar.unsortedCount > 0, model.currentWorkspaceID != nil {
             Button { model.sessionSearch = .unsorted } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: theme.spacing.s) {
                     Image(systemName: "square.and.arrow.down")
                     Text("Import Session…")
                     Spacer(minLength: 4)
                     Text("\(model.sidebar.unsortedCount)").font(.caption).monospacedDigit().foregroundStyle(.tertiary)
                 }
-                .padding(.horizontal, 8).padding(.vertical, 6)
+                .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.s)
                 .contentShape(Rectangle())
             }
             .buttonStyle(BarButtonStyle())
             .help("Add a Session from Unsorted to this Workspace (⇧⌘I)")
-            .padding(.horizontal, 10).padding(.bottom, 10)
+            .padding(.horizontal, theme.spacing.m).padding(.bottom, theme.spacing.m)
         }
     }
 }
@@ -153,14 +153,14 @@ struct SessionRow: View {
         let state = model.attention(of: session.sessionID)
         let selected = model.selectedSessionID == session.sessionID
         // One line: dot, title, time since last activity. The Section already names the repo.
-        HStack(spacing: 6) {
+        HStack(spacing: theme.spacing.s) {
             CacheRingDot(state: state, warmth: CacheWarmth.from(
                 ttl: session.cacheTTL, lastResponse: session.lastResponseAt,
                 usage: session.lastUsageJSON.flatMap { try? JSONDecoder().decode(Usage.self, from: Data($0.utf8)) }))
             Text(session.displayName).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 4)
             if forkCount > 0 || isFork {
-                HStack(spacing: 2) {
+                HStack(spacing: theme.spacing.xxs) {
                     Image(systemName: "arrow.triangle.branch")
                     if forkCount > 0 { Text("\(forkCount)").monospacedDigit() }
                 }
@@ -175,11 +175,11 @@ struct SessionRow: View {
                 .help(last.formatted(date: .abbreviated, time: .shortened))
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, theme.spacing.xxs)
         .contentShape(Rectangle())
         .onTapGesture { model.select(session.sessionID) }
-        .listRowBackground(selected ? RoundedRectangle(cornerRadius: theme.radius.small + 2, style: .continuous)
-            .fill(.tint.opacity(0.2)).padding(.horizontal, 10) : nil)
+        .listRowBackground(selected ? RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous)
+            .fill(.tint.opacity(0.2)).padding(.horizontal, theme.spacing.m) : nil)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(session.displayName), \(state.label)\(isFork ? ", fork" : forkCount > 0 ? ", \(forkCount) forks" : "")")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -204,6 +204,7 @@ struct SessionRow: View {
 
 /// The Workspace switcher: the Picker over Workspaces.
 struct WorkspaceSwitcher: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
     var close: () -> Void
     var edit: (WorkspaceEditor.Mode) -> Void
@@ -229,7 +230,7 @@ struct WorkspaceSwitcher: View {
                     Button("Edit “\(ws.name)”…") { close(); edit(.edit(ws.id!)) }.buttonStyle(.link)
                     Spacer()
                 }
-                .padding(8)
+                .padding(theme.spacing.s)
             }
         }
     }
@@ -237,6 +238,7 @@ struct WorkspaceSwitcher: View {
 
 /// Create or edit a Workspace: a name and its repo folders.
 struct WorkspaceEditor: View {
+    @Environment(\.theme) private var theme
     enum Mode: Identifiable, Hashable {
         case create, edit(Int64)
         var id: String { if case .edit(let i) = self { "edit-\(i)" } else { "create" } }
@@ -251,7 +253,7 @@ struct WorkspaceEditor: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing.m) {
             Text(mode == .create ? "New Workspace" : "Edit Workspace").font(.headline)
             TextField("Name", text: $name, prompt: Text("Client X"))
             Text("Repo folders").font(.subheadline)
@@ -343,6 +345,7 @@ struct WorkspaceEditor: View {
 /// audit, unsupported JSONL rows of the open Session, and Layout and index errors. Refreshes every 2 s while
 /// it's open, and nothing runs while it's closed.
 struct DebugPanelView: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
     @State private var snapshot = DebugSnapshot()
     @State private var unsupported: [UnsupportedEntryRecord] = []
@@ -371,7 +374,7 @@ struct DebugPanelView: View {
             Section("Process groups (\(snapshot.groups.count))") {
                 if snapshot.groups.isEmpty { Text("None running").foregroundStyle(.secondary) }
                 ForEach(snapshot.groups) { g in
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                         Text(g.entry.session.rawValue.prefix(8) + "… · pgid \(g.pgid)").font(.system(.callout, design: .monospaced))
                         Text("\(g.members.count) process\(g.members.count == 1 ? "" : "es") · \(Self.mb(g.footprint)) · \(Self.age(g.age))")
                             .font(.caption).foregroundStyle(.secondary)
@@ -396,7 +399,7 @@ struct DebugPanelView: View {
                     Toggle("Show them in the transcript", isOn: $showUnsupportedRows)
                         .onChange(of: showUnsupportedRows) { _, on in Task { await model.transcript?.setShowUnsupported(on) } }
                     ForEach(unsupported, id: \.offset) { u in
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                             Text("\(u.type ?? "no type") @ \(u.offset)").font(.system(.caption, design: .monospaced))
                             if let text = raw[u.offset] {
                                 Text(text).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary).lineLimit(6).textSelection(.enabled)
@@ -457,6 +460,7 @@ struct DebugSnapshot {
 /// A Section's header: its name, a drop target for dragged Sessions, and a menu to add, rename or delete
 /// Sections (M2 step 29).
 struct SectionHeader: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
     let section: SectionRecord
     @State private var renaming = false
@@ -474,11 +478,11 @@ struct SectionHeader: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: theme.spacing.xs) {
             Text(section.name)
             Spacer(minLength: 4)
             Button { model.newSession(inSection: section) } label: {
-                Image(systemName: "plus").font(.system(size: 11, weight: .semibold))
+                Image(systemName: "plus").font(.system(size: theme.type.uiCaption, weight: .semibold))
             }
             .buttonStyle(BarButtonStyle())
             .help(plusHelp)

@@ -18,16 +18,16 @@ struct SideChatMarkerView: View {
 
     var body: some View {
         // One rule through the first caption; more side chats from the same spot stack under it, centered.
-        VStack(spacing: 3) {
+        VStack(spacing: theme.spacing.xs) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                HStack(spacing: 10) {
+                HStack(spacing: theme.spacing.m) {
                     if index == 0 { rule }
                     caption(item).layoutPriority(1)
                     if index == 0 { rule }
                 }
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, theme.spacing.s)
     }
 
     private func caption(_ item: SideChatItem) -> some View {
@@ -105,32 +105,30 @@ struct SideChatPanel: View {
 
 /// Tabs (one per side chat), + for a new one, and close.
 private struct SideChatHeader: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: theme.spacing.s) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
+                HStack(spacing: theme.spacing.xs) {
                     ForEach(model.selectedSideChats) { item in
                         tab(item)
                     }
                     if model.openSideChat == nil {
                         Label("New side chat", systemImage: SideChatSymbol.name)
                             .font(.callout).lineLimit(1)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .wash(radius: 7, opacity: 0.08)
+                            .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
+                            .wash(radius: theme.radius.control, opacity: 0.08)
                     }
                 }
             }
-            Button { model.newSideChat() } label: { Image(systemName: "plus") }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
-                .help("New side chat").accessibilityLabel("New side chat")
+            IconButton(systemImage: "plus", help: "New side chat", accessibilityLabel: "New side chat") { model.newSideChat() }
                 .disabled(!model.canStartSideChat)
-            Button { model.closeSideChatPanel() } label: { Image(systemName: "xmark") }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
-                .help("Close the side chat panel (⌘;)").accessibilityLabel("Close side chat panel")
+            IconButton(systemImage: "xmark", help: "Close the side chat panel (⌘;)",
+                       accessibilityLabel: "Close side chat panel") { model.closeSideChatPanel() }
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.s)
         .frame(height: 44)
     }
 
@@ -140,9 +138,9 @@ private struct SideChatHeader: View {
             Label(item.question, systemImage: SideChatSymbol.name)
                 .font(.callout).lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: 180, alignment: .leading)
-                .padding(.horizontal, 10).padding(.vertical, 5)
+                .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
                 .foregroundStyle(selected ? .primary : .secondary)
-                .wash(radius: 7, opacity: selected ? 0.08 : 0)
+                .wash(radius: theme.radius.control, opacity: selected ? 0.08 : 0)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -153,6 +151,7 @@ private struct SideChatHeader: View {
 
 /// The open side chat's own conversation, or what a new one is.
 private struct SideChatContent: View {
+    @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -168,7 +167,7 @@ private struct SideChatContent: View {
                     if t.rows.isEmpty, runtime?.pendingPrompt == nil { ProgressView().controlSize(.small) }
                 }
         } else {
-            VStack(spacing: 10) {
+            VStack(spacing: theme.spacing.m) {
                 Image(systemName: SideChatSymbol.name).font(.title2).foregroundStyle(.secondary)
                 Text("Ask on the side").font(.headline)
                 Text("A side chat is a fork of this Session: it knows the conversation so far and can use tools, "
@@ -176,7 +175,7 @@ private struct SideChatContent: View {
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .frame(maxWidth: 300)
             }
-            .padding(24)
+            .padding(theme.spacing.xl)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -192,55 +191,26 @@ private struct SideChatContent: View {
     }
 }
 
-/// "Ask on the side…" for a new side chat, "Follow up…" in an open one. Return sends, Shift-Return starts a
-/// new line; while a reply is coming, the button stops it.
+/// "Ask on the side…" for a new side chat, "Follow up…" in an open one (a `MessageField`); while a reply is
+/// coming, its button stops it.
 private struct SideChatField: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    @State private var text = ""
-    @FocusState private var focused: Bool
-
-    private var busy: Bool { model.runtime(for: model.openSideChat)?.isTurnActive == true }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            TextField(model.openSideChat == nil ? "Ask on the side…" : "Follow up…", text: $text, axis: .vertical)
-                .textFieldStyle(.plain).font(.callout).lineLimit(1...8)
-                .focused($focused)
-                // As tall as the send button, so one line sits centered beside it; more lines grow from there.
-                .frame(minHeight: 26)
-                .onKeyPress(.return, phases: .down) { press in
-                    if press.modifiers.contains(.shift) || press.modifiers.contains(.option) { text += "\n" } else { submit() }
-                    return .handled
-                }
-            if busy {
-                Button { Task { await model.interruptSideChat() } } label: { Image(systemName: "stop.fill") }
-                    .buttonStyle(.washCircleProminent).controlSize(.small)
-                    .help("Stop the reply").accessibilityLabel("Stop")
-            } else {
-                Button(action: submit) { Image(systemName: "arrow.up") }
-                    .buttonStyle(.washCircleProminent).controlSize(.small)
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                              || (model.openSideChat == nil && !model.canStartSideChat))
-                    .help("Send (Return)").accessibilityLabel("Send")
-            }
+        MessageField(placeholder: model.openSideChat == nil ? "Ask on the side…" : "Follow up…",
+                     enabled: model.openSideChat != nil || model.canStartSideChat,
+                     busy: model.runtime(for: model.openSideChat)?.isTurnActive == true,
+                     onStop: { Task { await model.interruptSideChat() } },
+                     focusKey: FocusKey(chat: model.openSideChat, open: model.sideChatPanelOpen)) { q in
+            Task { await model.askSideChat(q) }
         }
-        .padding(10)
-        .wash(radius: 12, opacity: 0.06)
-        .padding(12)
-        .onChange(of: model.openSideChat) { focusSoon() }
-        .onChange(of: model.sideChatPanelOpen) { if model.sideChatPanelOpen { focusSoon() } }
-        .task { focusSoon() }
+        .messageFieldSurface(theme)
+        .padding(theme.spacing.m)
     }
 
-    private func focusSoon() {
-        Task { try? await Task.sleep(for: .milliseconds(120)); focused = true }
-    }
-
-    private func submit() {
-        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty, !busy else { return }
-        text = ""
-        Task { await model.askSideChat(q) }
+    private struct FocusKey: Hashable {
+        var chat: SessionID?
+        var open: Bool
     }
 }

@@ -17,7 +17,7 @@ struct TopBarView: View {
     static let trafficLightsWidth: CGFloat = 72
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: theme.spacing.xxs) {
             Color.clear.frame(width: Self.trafficLightsWidth, height: 1)
             Button { toggles.sidebarVisible.toggle() } label: {
                 Label(toggles.sidebarVisible ? "Hide Sidebar" : "Show Sidebar", systemImage: "sidebar.left")
@@ -26,14 +26,14 @@ struct TopBarView: View {
             .keyboardShortcut("s", modifiers: [.control, .command])
             .barControl()
             NewSessionMenu().barControl()
-            BreadcrumbView().padding(.leading, 8)
+            BreadcrumbView().padding(.leading, theme.spacing.s)
             Spacer(minLength: 12)
             if let id = model.selectedSessionID { SessionActions(id: id) }
             Button { model.sessionSearch = .workspace } label: { Label("Find Session", systemImage: "magnifyingglass") }
                 .help("Find a Session, here or in any Workspace (⌘K)")
                 .barControl()
         }
-        .padding(.trailing, 10)
+        .padding(.trailing, theme.spacing.m)
         .frame(height: Self.height)
         .frame(maxWidth: .infinity)
         .background {
@@ -103,6 +103,7 @@ struct BarButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { BarButtonBody(configuration: configuration) }
 
     private struct BarButtonBody: View {
+        @Environment(\.theme) private var theme
         let configuration: Configuration
         @State private var hovering = false
         @Environment(\.isEnabled) private var enabled
@@ -110,10 +111,10 @@ struct BarButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .labelStyle(.iconOnly)
-                .font(.system(size: 13))
+                .font(.system(size: theme.type.ui))
                 .foregroundStyle(enabled ? .secondary : .quaternary)
                 .frame(minWidth: 28, minHeight: 24)
-                .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
                     .fill(Color.primary.opacity(configuration.isPressed ? 0.14 : hovering && enabled ? 0.08 : 0)))
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }

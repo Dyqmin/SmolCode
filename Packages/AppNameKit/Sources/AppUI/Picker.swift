@@ -168,6 +168,7 @@ public struct PickerView: View {
 /// The Picker's ranked list on its own, for callers that drive the query from their own field (the `/`
 /// Picker filters on the composer's text).
 public struct PickerListView: View {
+    @Environment(\.theme) private var theme
     @Bindable var model: PickerModel
     public init(model: PickerModel) { self.model = model }
 
@@ -179,9 +180,9 @@ public struct PickerListView: View {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
                             PickerRow(entry: row, highlighted: index == model.highlighted)
-                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
                                 .background {
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous)
                                         .fill(index == model.highlighted ? AnyShapeStyle(.tint.opacity(0.16)) : AnyShapeStyle(.clear))
                                 }
                                 .id(row.id)
@@ -189,7 +190,7 @@ public struct PickerListView: View {
                                 .onTapGesture { model.highlighted = index; model.chooseHighlighted() }
                         }
                     }
-                    .padding(8)
+                    .padding(theme.spacing.s)
                 }
                 .scrollIndicators(.never)
                 .onChange(of: model.highlighted) { _, i in
@@ -203,11 +204,12 @@ public struct PickerListView: View {
 }
 
 private struct PickerRow: View {
+    @Environment(\.theme) private var theme
     var entry: PickerEntry
     var highlighted: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: theme.spacing.s) {
             if let symbol = entry.symbol {
                 Image(systemName: symbol).foregroundStyle(highlighted ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                     .frame(width: 18)
@@ -221,7 +223,7 @@ private struct PickerRow: View {
             Spacer(minLength: 8)
             if let detail = entry.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, theme.spacing.xxs)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(highlighted ? .isSelected : [])
     }

@@ -48,7 +48,7 @@ extension View {
     /// Centers content in the transcript's readable column (at most `readableWidth`, 24 pt side margins).
     func readableColumn(_ theme: Theme = .default) -> some View {
         frame(maxWidth: theme.readableWidth, alignment: .leading)
-            .padding(.horizontal, 24)
+            .padding(.horizontal, theme.spacing.xl)
             .frame(maxWidth: .infinity)
             .environment(\.theme, theme)  // rows hosted in the table don't inherit the window's environment
     }
@@ -90,15 +90,16 @@ enum Ink {
 
 /// A dismiss ×: a small round button that is visible on any surface.
 struct DismissButton: View {
+    @Environment(\.theme) private var theme
     let action: () -> Void
     @State private var hover = false
 
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark")
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: theme.type.uiCaption, weight: .bold))
                 .foregroundStyle(.primary.opacity(hover ? 0.95 : 0.7))
-                .frame(width: 22, height: 22)
+                .frame(width: theme.controls.icon, height: theme.controls.icon)
                 .background(Circle().fill(Color.primary.opacity(hover ? 0.16 : 0.09)))
                 .contentShape(Circle())
         }
@@ -185,11 +186,11 @@ private struct WashButtonBody: View {
     var body: some View {
         let outline = shape == .circle ? AnyShape(Circle()) : AnyShape(Capsule(style: .continuous))
         configuration.label
-            .font(shape == .circle ? .system(size: 11, weight: .bold) : .callout.weight(.medium))
+            .font(shape == .circle ? .system(size: theme.type.uiCaption, weight: .bold) : .callout.weight(.medium))
             .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .padding(.horizontal, shape == .circle ? 0 : 12)
-            .padding(.vertical, shape == .circle ? 0 : 5)
-            .frame(width: shape == .circle ? 26 : nil, height: shape == .circle ? 26 : nil)
+            .padding(.horizontal, shape == .circle ? 0 : theme.spacing.m)
+            .padding(.vertical, shape == .circle ? 0 : theme.spacing.xs)
+            .frame(width: shape == .circle ? theme.controls.send : nil, height: shape == .circle ? theme.controls.send : nil)
             .background {
                 outline.fill(prominent ? (tint.map { AnyShapeStyle($0.opacity(hovering ? 0.85 : 1)) }
                                           ?? AnyShapeStyle(.tint.opacity(hovering ? 0.85 : 1)))

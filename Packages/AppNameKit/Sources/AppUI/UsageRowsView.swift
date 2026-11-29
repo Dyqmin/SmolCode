@@ -54,11 +54,11 @@ struct UsageRowsView: View {
         let items = StatusItem.shown(stored)
         if !items.isEmpty {
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: theme.spacing.m) {
                     ForEach(items) { item in row(item, now: context.date) }
                 }
             }
-            .font(.system(size: 12))
+            .font(.system(size: theme.type.uiSmall))
             .monospacedDigit()
         }
     }
@@ -97,6 +97,7 @@ enum UsageLevel: Equatable {
 
 /// One readout: "Context        17%" over a bar as wide as the card.
 struct StatusRowContent: View {
+    @Environment(\.theme) private var theme
     let label: String
     let fraction: Double?
     let value: String
@@ -104,8 +105,8 @@ struct StatusRowContent: View {
     var level: UsageLevel? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.spacing.xs) {
+            HStack(spacing: theme.spacing.s) {
                 Text(label).foregroundStyle(Color.cardLabel)
                 Spacer(minLength: 4)
                 Text(value).fontWeight(.medium)

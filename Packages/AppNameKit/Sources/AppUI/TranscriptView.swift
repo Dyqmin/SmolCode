@@ -472,7 +472,7 @@ struct TranscriptTable: NSViewRepresentable {
                                      startedAt: s.startedAt, duration: s.duration,
                                      onRerun: s.canRun ? { [weak self] in self?.intents.rerunShell(s.id) } : nil,
                                      onAsk: s.canRun ? { [weak self] in self?.intents.askShell(s.id) } : nil)
-                    .padding(.vertical, 6))
+                    .padding(.vertical, theme.spacing.s))
             case .request(let r):
                 AnyView(ApprovalCardView(request: r, reason: reason(for: r), respond: { [weak self] decision in
                     guard let rt = self?.runtime else { return }
@@ -672,14 +672,14 @@ struct RewindConfirmation: ViewModifier {
             }
             .overlay(alignment: .bottom) {
                 if let id = model.selectedSessionID, model.pendingRewinds[id] != nil {
-                    HStack(spacing: 10) {
+                    HStack(spacing: theme.spacing.m) {
                         Label("Rewound. Your next message continues from here.", systemImage: "arrow.counterclockwise")
                             .font(.callout)
                         Button("Undo") { model.undoRewind(id) }.buttonStyle(.wash)
                     }
-                    .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 7)
+                    .padding(.leading, theme.spacing.ml).padding(.trailing, theme.spacing.s).padding(.vertical, theme.spacing.s)
                     .raisedPanel(theme)
-                    .padding(.bottom, insets.bottom + 10)
+                    .padding(.bottom, insets.bottom + theme.spacing.m)
                     .accessibilityElement(children: .combine)
                     .accessibilityAction(named: "Undo rewind") { model.undoRewind(id) }
                 }

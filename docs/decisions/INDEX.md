@@ -76,3 +76,4 @@
 - [0072](0072-plan-mode-and-plan-comments.md) — /plan switches the Session to plan mode over the control channel; a proposed plan opens beside the transcript and takes comments on selected text — proposed
 - [0073](0073-diff-view-table.md) — The diff view draws lines in a table with computed heights; comments work as in ADR 0071 — proposed
 - [0074](0074-side-chats.md) — Side chats are forks shown in a panel beside the Session, hidden from the sidebar and marked in the transcript where they branched — accepted
+- [0075](0075-design-system-tokens-and-components.md) — AppUI uses Theme tokens instead of raw numbers, and shared components instead of copies; a unit test enforces the tokens — accepted

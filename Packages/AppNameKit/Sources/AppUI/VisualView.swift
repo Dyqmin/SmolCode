@@ -17,7 +17,7 @@ struct VisualRow: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
             Label("Made a visual", systemImage: "chart.xyaxis.line")
                 .font(.system(size: theme.type.secondary)).foregroundStyle(.secondary)
                 .help(title)

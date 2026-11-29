@@ -4,6 +4,7 @@ import SwiftUI
 
 /// `/context` as a native view: the CLI's own breakdown (`get_context_usage`) as a bar and a table.
 struct ContextReportView: View {
+    @Environment(\.theme) private var theme
     let report: JSONValue
     @Environment(\.dismiss) private var dismiss
 
@@ -22,7 +23,7 @@ struct ContextReportView: View {
     private var max: Int { Int(report["maxTokens"]?.doubleValue ?? 0) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: theme.spacing.ml) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Context").font(.title3.weight(.semibold))
                 Text(report["model"]?.stringValue ?? "").foregroundStyle(.secondary)
@@ -51,7 +52,7 @@ struct ContextReportView: View {
                 .font(.caption).foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(24)
+        .padding(theme.spacing.xl)
         .frame(width: 480)
     }
 
@@ -91,11 +92,12 @@ struct ContextReportView: View {
 
 /// `/usage` as a native view: the CLI's reply text (plan limits and what used them), as Markdown.
 struct UsageReportView: View {
+    @Environment(\.theme) private var theme
     let text: String
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing.m) {
             HStack {
                 Text("Usage").font(.title3.weight(.semibold))
                 Spacer()
@@ -107,7 +109,7 @@ struct UsageReportView: View {
             }
             Text("From Claude Code (/usage). It makes no API call.").font(.caption).foregroundStyle(.tertiary)
         }
-        .padding(24)
+        .padding(theme.spacing.xl)
         .frame(width: 520, height: 460)
     }
 }
