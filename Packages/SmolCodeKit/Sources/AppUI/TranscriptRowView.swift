@@ -74,7 +74,10 @@ struct TranscriptRowView: View {
                             Text(thinking).font(.system(size: theme.type.secondary)).lineSpacing(4).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    MarkdownView(blocks: blocks)
+                    switch ReplyRenderer.current {
+                    case .appKit: ReplyTextView(blocks: blocks)
+                    case .swiftUI: MarkdownView(blocks: blocks)
+                    }
                     ForEach(unsupported, id: \.self) { type in
                         Label("Unsupported block “\(type)”", systemImage: "questionmark.square.dashed")
                             .font(.caption).foregroundStyle(.secondary)

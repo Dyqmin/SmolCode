@@ -91,7 +91,7 @@ ink is always dark).
 - **Usage bars:** neutral below 60%, amber from 60%, red from 85% (`UsageLevel`); the value takes the
   same color.
 - **Inline code:** a neutral chip between text and background (`primary` 10%), 3.5 pt corners, no color of
-  its own (`InlineText`; ADR 0066).
+  its own (`InlineText`, and `ReplyLayoutManager` in replies; ADR 0066).
 - **Text hierarchy (ink):** body `#D8D8DC` (about 85% white, the window's foreground style), headings
   `#F4F4F6` and larger, `secondary` for metadata, `tertiary` for hints. Labels on Session cards use
   `Color.cardLabel` (primary at 75%). Prose is never dimmed to look calm; metadata is.
@@ -124,7 +124,9 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   trailing edge (`.caption`, `secondary`, monospaced digits). The repo isn't repeated: the Section says it.
 - **Your prompt:** a wash bubble (radius 14) on the trailing side, at most 85% of the column. No "You"
   label (VoiceOver still says it).
-- **Agent prose:** no container. Full weight, full column width.
+- **Agent prose:** no container. Full weight, full column width. A whole reply (prose, lists, code, tables) is
+  one selectable text, so a selection runs across its blocks ([ADR 0082](../decisions/0082-reply-text-in-appkit.md));
+  cards, chips, bars and the code label are drawn behind it by `ReplyLayoutManager`, not selectable.
 - **Tool runs and Thinking:** one quiet `.callout` line with a symbol and a chevron; hover shows a wash
   (radius 6). Expanded steps sit in a wash card. Errors use the red wash and are always open.
 - **Code blocks and tables:** wash (radius 10), 12 pt monospaced, padding 12. Tables render as a grid.

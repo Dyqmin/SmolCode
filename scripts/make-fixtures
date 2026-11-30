@@ -10,6 +10,8 @@ Usage:
   scripts/make-fixtures --projects DIR [N]
                                         # write N (default 150) small Sessions over 6 repos into DIR, a fake
                                         # ~/.claude/projects (not committed; for memory tests)
+  scripts/make-fixtures --markdown DIR [N]  # one Session of N (default 60) replies using every Markdown block
+                                        # (lists, code, tables, quotes, inline code): renderer checks, benchmarks
   scripts/make-fixtures --showcase DIR  # write ~12 realistic-looking Sessions over 3 repos into DIR, a fake
                                         # ~/.claude/projects, timed relative to now (design screenshots)
 """
@@ -421,6 +423,8 @@ def main():
         return large(sys.argv[2])
     if len(sys.argv) == 3 and sys.argv[1] == '--showcase':
         return showcase(sys.argv[2])
+    if len(sys.argv) in (3, 4) and sys.argv[1] == '--markdown':
+        return markdown_session(sys.argv[2], int(sys.argv[3]) if len(sys.argv) == 4 else 60)
     if len(sys.argv) in (3, 4) and sys.argv[1] == '--projects':
         return many_projects(sys.argv[2], int(sys.argv[3]) if len(sys.argv) == 4 else 150)
     shutil.rmtree(OUT, ignore_errors=True)
@@ -527,6 +531,51 @@ const tax = useMemo(() => computeTax(cart.items, cart.region), [cart.items, cart
 ```
 
 All 48 tests pass. The cart page now renders in **4 ms** instead of 31 ms."""
+
+
+MARKDOWN_CWD = '/Users/test/code/markdown-demo'
+
+
+def markdown_reply(i, everything=False):
+    """A reply in the renderer's blocks; varies with i so replies differ in length and shape. The last reply
+    (`everything`) has every block, so it's on screen when the Session opens."""
+    words = ('cache', 'session', 'reply', 'layout', 'selection', 'token', 'render', 'height', 'column', 'stream')
+    def sentence(n, k):
+        return ' '.join(words[(k + j) % len(words)] for j in range(n)).capitalize() + '.'
+    parts = [f'## Step {i + 1}: what changed', '',
+             f'{sentence(14, i)} The fix lives in `ReplyText.swift` and **keeps** the *existing* look. '
+             f'See the [design notes](https://example.com/notes/{i}) for {sentence(9, i + 3).lower()}', '',
+             '- **First point**: ' + sentence(18, i + 1),
+             '- Second point with `inline_code()` and a longer tail. ' + sentence(22, i + 2),
+             '  - Nested detail: ' + sentence(10, i + 4),
+             '- Third point. ' + sentence(8, i + 5), '']
+    if i % 2 == 0 or everything:
+        parts += ['```swift', 'struct Reply {', '    let blocks: [MarkdownBlock]',
+                  f'    func height(at width: CGFloat) -> CGFloat {{ // step {i}',
+                  '        ReplyTextCache.height(document, width: width)', '    }', '}', '```', '']
+    if i % 3 == 0 or everything:
+        parts += ['| File | Change | Lines |', '|---|---|---|',
+                  '| `ReplyText.swift` | new renderer | 420 |', '| `TranscriptRowView.swift` | switch | 4 |',
+                  f'| `MarkdownBlocks.swift` | Hashable | {i + 1} |', '']
+    if i % 4 == 1 or everything:
+        parts += ['> ' + sentence(16, i + 6), '', '---', '']
+    parts += ['1. Ordered one. ' + sentence(12, i + 7), '2. Ordered two.', '',
+              sentence(20, i + 8) + ' ' + sentence(11, i + 9)]
+    return '\n'.join(parts)
+
+
+def markdown_session(root, n):
+    """One Session of n prompt/reply turns, every reply rich Markdown (`--markdown DIR [N]`)."""
+    sid = uid('markdown', n)
+    t = Transcript(sid, MARKDOWN_CWD, branch='main')
+    t.t = datetime.now(timezone.utc) - timedelta(minutes=n * 2 + 5)
+    t.owner()
+    for i in range(n):
+        t.prompt(f'Question {i + 1}: explain the change, with code and a table where it helps.')
+        t.assistant([{'type': 'text', 'text': markdown_reply(i, everything=i == n - 1)}], cache_read=20000 + i * 100, out=400)
+    t.write(os.path.join(root, encode(MARKDOWN_CWD), sid + '.jsonl'))
+    print(f'make-fixtures: wrote a {n}-reply Markdown Session {sid} to {root}')
+    return sid
 
 
 def showcase(root):

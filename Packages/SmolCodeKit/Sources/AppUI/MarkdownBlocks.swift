@@ -6,7 +6,7 @@ import SwiftUI
 
 /// Markdown as a flat list of blocks for transcript rows. Inline content becomes `AttributedString`
 /// (bold, italic, code, links, strikethrough); blocks become separate views.
-enum MarkdownBlock: Equatable, Sendable {
+enum MarkdownBlock: Hashable, Sendable {
     case paragraph(AttributedString)
     case heading(level: Int, AttributedString)
     case code(language: String?, String, highlighted: AttributedString? = nil)
