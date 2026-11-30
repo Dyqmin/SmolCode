@@ -233,6 +233,11 @@ public final class AppModel {
         layouts.startWatching()
         let indexer = indexer
         let store = store
+        activity.ownProcesses = { [weak self] in
+            guard let self else { return [] }
+            return Set(runtimes.filter { $0.value.runner.isProcessRunning }.map(\.key)
+                + terminals.filter { $0.value.isProcessRunning }.map(\.key))
+        }
         activity.start()
         startAttentionSignals()
         watcher = ProjectsWatcher(root: paths.claudeProjects) { [weak self] urls in

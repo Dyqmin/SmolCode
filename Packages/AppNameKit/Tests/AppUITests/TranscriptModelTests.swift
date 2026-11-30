@@ -73,6 +73,31 @@ struct ActivityMonitorTests {
         #expect(monitor.isWorking(id))
         #expect(!monitor.isWorking(id, now: Date().addingTimeInterval(ActivityMonitor.recentWrite + 1)))
     }
+
+    /// The idle timeout stops the app's own process; the CLI appends a few lines while exiting. That isn't
+    /// work elsewhere: no "working" pulse, and no "done, not reviewed" after it.
+    @Test func ownProcessWritesAreNotActivity() {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "reg-\(UUID().uuidString)")
+        let monitor = ActivityMonitor(registry: .init(directory: dir))
+        let id = SessionID("abc")
+        let file = URL(fileURLWithPath: "/p/f/abc.jsonl")
+        var own: Set<SessionID> = [id]
+        monitor.ownProcesses = { own }
+        let t0 = Date()
+        monitor.transcriptsChanged([file], now: t0)
+        #expect(!monitor.isWorking(id, now: t0))
+        // The process exits; its last lines land a moment later.
+        own = []
+        monitor.transcriptsChanged([file], now: t0.addingTimeInterval(1))
+        #expect(!monitor.isWorking(id, now: t0.addingTimeInterval(1)))
+        monitor.noteTransitions(now: t0.addingTimeInterval(2))
+        monitor.noteTransitions(now: t0.addingTimeInterval(30))
+        #expect(!monitor.finished.contains(id))
+        // Long after, a write is someone else's again (a terminal resumed the Session).
+        let later = t0.addingTimeInterval(ActivityMonitor.ownExitGrace + 1)
+        monitor.transcriptsChanged([file], now: later)
+        #expect(monitor.isWorking(id, now: later))
+    }
 }
 
 /// Action bars and pending rewinds (ADR 0059).

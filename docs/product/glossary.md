@@ -6,8 +6,8 @@ identifiers, comments) and UI copy. If a new concept needs a name, add it here f
 ## Attention state
 
 How much a Session needs the user. One of four values: **needs you**, **working**, **done but not
-reviewed**, **idle**. "Needs you" interrupts. Shown as a dot (color plus shape; idle has none) that
-pulses while waiting (ADR 0067). Code: `AttentionState`, `AttentionDot`.
+reviewed**, **idle**. "Needs you" interrupts. Shown as a filled dot (color; idle has none) that
+pulses while waiting (ADR 0067, 0078). Code: `AttentionState`, `AttentionDot`.
 
 ## Automated run
 

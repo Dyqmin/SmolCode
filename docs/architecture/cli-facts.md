@@ -191,7 +191,11 @@ their exact timing and structure; the facts below are what they show.
 - Transcript lines per turn, besides the conversation: `session-owner` (first line, and again after each
   write), `queue-operation` enqueue/dequeue, `file-history-snapshot`, `atis-latch`, `last-prompt`,
   `api-request-shape`/`api-request-blob`/`api-request` before each API call, `tools-used` with a tool
-  result, and `cost-state` only after stdin closes. Attachment types: `environment`, `model`,
+  result, and `cost-state` only after stdin closes. **A process exiting with nothing running still appends**
+  `last-prompt`, `session-owner`, `atis-latch` and `cost-state` (no timestamps): the app's idle-timeout
+  shutdown grows the transcript of a Session that has been quiet for minutes. Anything reading "the file
+  grew" as activity must ignore the app's own processes and their exit (`ActivityMonitor.ownExitGrace`).
+  Seen 2026-11-30, CLI 2.1.332. Attachment types: `environment`, `model`,
   `deferred_tools_delta`, `agent_listing_delta`, `skill_listing`, `date`, `prompt_snapshot` (the whole system
   prompt, with the prompt and again after the reply), `credential_org` (the org UUID) and ⚠️
   **`session_context`, which holds the account's email address in plain text.** Anything that copies

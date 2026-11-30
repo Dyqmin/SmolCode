@@ -16,6 +16,15 @@ final class ActivityMonitor {
     private(set) var tick = 0
 
     static let recentWrite: TimeInterval = 10
+    /// How long after this app's own process was last seen its writes still count as its own: the CLI appends
+    /// `last-prompt`, `session-owner` and `cost-state` lines while exiting (cli-facts.md), and the file event
+    /// can arrive after the exit. Covers the 3 s tick too.
+    static let ownExitGrace: TimeInterval = 8
+
+    /// Sessions whose process this app runs right now (set by AppModel). Their state comes from the process
+    /// itself, which says exactly when a turn runs; their transcript writes aren't activity elsewhere.
+    @ObservationIgnored var ownProcesses: () -> Set<SessionID> = { [] }
+    @ObservationIgnored private var ownSeen: [SessionID: Date] = [:]
 
     @ObservationIgnored private let registry: LiveSessionRegistry
     @ObservationIgnored private var watcher: ProjectsWatcher?
@@ -35,6 +44,7 @@ final class ActivityMonitor {
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.tick += 1
+                self?.noteOwnProcesses()
                 self?.refreshRegistry()
                 self?.noteTransitions()
             }
@@ -56,11 +66,29 @@ final class ActivityMonitor {
     }
 
     /// Called with transcript paths from the projects watcher.
-    func transcriptsChanged(_ urls: [URL]) {
-        let now = Date()
+    func transcriptsChanged(_ urls: [URL], now: Date = Date()) {
+        noteOwnProcesses(now: now)
         for url in urls where url.pathExtension == "jsonl" {
-            lastWrite[SessionID(url.deletingPathExtension().lastPathComponent)] = now
+            let id = SessionID(url.deletingPathExtension().lastPathComponent)
+            if isOwn(id, now: now) { continue }
+            lastWrite[id] = now
         }
+    }
+
+    /// Remembers when each of this app's own processes was last seen, so writes made while it exits stay its own.
+    private func noteOwnProcesses(now: Date = Date()) {
+        for id in ownProcesses() {
+            ownSeen[id] = now
+            // Anything recorded before the app took the Session over is stale now.
+            if lastWrite[id] != nil { lastWrite[id] = nil }
+            if finished.contains(id) { finished.remove(id) }
+        }
+    }
+
+    /// The app runs this Session's process, or did a moment ago.
+    private func isOwn(_ id: SessionID, now: Date) -> Bool {
+        guard let seen = ownSeen[id] else { return false }
+        return now.timeIntervalSince(seen) < Self.ownExitGrace
     }
 
     /// Working: a live process reports `busy`, or the transcript grew in the last few seconds (covers CLIs
@@ -80,7 +108,9 @@ final class ActivityMonitor {
 
     /// Records transitions out of "working" (call on each tick/refresh).
     func noteTransitions(now: Date = Date()) {
-        let working = Set(live.keys.filter { isWorking($0, now: now) } + lastWrite.keys.filter { isWorking($0, now: now) })
+        noteOwnProcesses(now: now)
+        let working = Set((live.keys.filter { isWorking($0, now: now) } + lastWrite.keys.filter { isWorking($0, now: now) })
+            .filter { !isOwn($0, now: now) })
         let stopped = wasWorking.subtracting(working)
         if !stopped.isEmpty { finished.formUnion(stopped) }
         wasWorking = working

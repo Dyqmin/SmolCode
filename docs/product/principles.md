@@ -7,10 +7,10 @@ These rules are binding. A change to them needs an ADR.
 - Four [Attention states](glossary.md#attention-state): **needs you**, **working**, **done but not
   reviewed**, **idle**. "Needs you" interrupts (badge, notification, sound); finishing plays a quieter
   sound only (ADR 0067).
-- Each state is a dot with a distinct color **and** a distinct shape: filled yellow (needs you), gray ring
-  (working), half-filled green (done, not reviewed), no dot (idle, the space kept). Color is never the only
-  signal. Only the two waiting states pulse: needs you fast, working slowly (ADR 0067); Reduce Motion
-  stops both.
+- Each state is a filled dot told apart by color and motion: yellow, pulsing fast (needs you); gray,
+  pulsing slowly (working); green, still (done, not reviewed); no dot (idle, the space kept) (ADR 0067,
+  0078). Only the two waiting states pulse; Reduce Motion stops both, and the dots then differ by color
+  only, so the state is always named in text too (below).
 - The same state text appears in the hover tooltip, in the session header, and as the accessibility label.
 - A shortcut jumps to the next Session that needs you.
 - Stable positions: nothing reorders while the user is looking. Re-sort only on request, or when a Session

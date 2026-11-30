@@ -79,3 +79,4 @@
 - [0075](0075-design-system-tokens-and-components.md) — AppUI uses Theme tokens instead of raw numbers, and shared components instead of copies; a unit test enforces the tokens — accepted
 - [0076](0076-cli-record-replay-simulator.md) — Recordings of real headless turns are the one description of how the CLI behaves; a harness profile, a recorder, a replayer and a drift check work from them — superseded by 0077
 - [0077](0077-recordings-stay-local-schema-is-public.md) — Real recordings stay local; the repo holds a schema and content-free skeletons derived from them — accepted
+- [0078](0078-attention-dots-all-filled.md) — Every Attention dot is a filled dot; states differ by color and motion — accepted

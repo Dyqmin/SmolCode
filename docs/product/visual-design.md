@@ -85,8 +85,9 @@ ink is always dark).
   never system blue. It's the window's tint: the selected Session (drawn by the sidebar rows at 20%), Send
   and the one primary action, Picker highlights, focus. Code uses `.tint`, not `Color.accentColor`.
 - **Links** in replies are a calm blue, underlined, not the accent (`palette.link`; ADR 0066).
-- **Attention dots:** yellow filled, pulsing fast (needs you); gray ring, pulsing slowly (working); green
-  half-filled (done, not reviewed); no dot (idle). Always paired with the dot's shape (ADR 0067).
+- **Attention dots:** all filled. Yellow, pulsing fast (needs you); gray, pulsing slowly (working); green,
+  still (done, not reviewed); no dot (idle) (ADR 0067, 0078). The Cache ring is 16 pt around an 8 pt dot,
+  even sizes so the dot stays centered on 1x displays.
 - **Usage bars:** neutral below 60%, amber from 60%, red from 85% (`UsageLevel`); the value takes the
   same color.
 - **Inline code:** a neutral chip between text and background (`primary` 10%), 3.5 pt corners, no color of

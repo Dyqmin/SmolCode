@@ -5,10 +5,9 @@ import Runners
 import SessionIndex
 import SwiftUI
 
-/// The Attention state dot (principles.md, "Attention"; ADR 0067): a distinct color *and* shape, never color
-/// alone. Needs you: a filled yellow dot, pulsing fast. Working: a gray ring, pulsing slowly. Done, not reviewed:
-/// a green half-filled dot, still. Idle: nothing, but the space is kept so titles line up. Reduce Motion
-/// stops both pulses.
+/// The Attention state dot (principles.md, "Attention"; ADR 0078): one filled dot for every state, told apart
+/// by color and motion. Needs you: yellow, pulsing fast. Working: gray, pulsing slowly. Done, not reviewed:
+/// green, still. Idle: nothing, but the space is kept so titles line up. Reduce Motion stops both pulses.
 struct AttentionDot: View {
     let state: AttentionState
     var size: CGFloat = 9
@@ -32,19 +31,10 @@ struct AttentionDot: View {
     }
 
     @ViewBuilder private var shape: some View {
-        let color = ThemeColor.attention(state).color
-        switch state {
-        case .needsYou:
-            Circle().fill(color)
-        case .working:
-            Circle().strokeBorder(color, lineWidth: size * 0.22)
-        case .doneUnreviewed:
-            ZStack {
-                Circle().strokeBorder(color, lineWidth: 1)
-                HalfCircle().fill(color)
-            }
-        case .idle:
+        if state == .idle {
             Color.clear
+        } else {
+            Circle().fill(ThemeColor.attention(state).color)
         }
     }
 }
@@ -75,7 +65,11 @@ struct AttentionPulse: Equatable {
 struct CacheRingDot: View {
     let state: AttentionState
     let warmth: CacheWarmth?
-    static let size: CGFloat = 15
+    /// Even sizes: the dot sits a whole point from the ring on every side, so it stays centered on 1x displays
+    /// (15 around 8 left a half point that rounding pushed to one side).
+    static let size: CGFloat = 16
+    static let dotSize: CGFloat = 8
+    static let lineWidth: CGFloat = 1.5
 
     var body: some View {
         if let warmth, warmth.isWarm(at: Date()) {
@@ -91,12 +85,13 @@ struct CacheRingDot: View {
     private func ring(_ remaining: Double) -> some View {
         ZStack {
             if remaining > 0 {
-                Circle().stroke(Color.secondary.opacity(0.2), lineWidth: 1.5)
-                Circle().trim(from: 0, to: remaining)
-                    .stroke(Color.secondary, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                // Inset by half the line, so the stroke stays inside the frame instead of straddling its edge.
+                Circle().inset(by: Self.lineWidth / 2).stroke(Color.secondary.opacity(0.2), lineWidth: Self.lineWidth)
+                Circle().inset(by: Self.lineWidth / 2).trim(from: 0, to: remaining)
+                    .stroke(Color.secondary, style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
             }
-            AttentionDot(state: state, size: 8)
+            AttentionDot(state: state, size: Self.dotSize)
         }
         .frame(width: Self.size, height: Self.size)
         .transaction { $0.animation = nil }  // steps, not a drain
@@ -111,17 +106,6 @@ struct CacheRingDot: View {
         var s = "\(state.label). Cache warm, about \(minutes) min left of \(w.ttl == .oneHour ? "1 h" : "5 min") (an estimate)"
         if let hit = w.hitRatio { s += ". \(Int((hit * 100).rounded()))% of the last call came from cache" }
         return s + "."
-    }
-}
-
-/// The left half of a circle.
-struct HalfCircle: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: rect.width / 2,  // raw: half the width
-                 startAngle: .degrees(90), endAngle: .degrees(270), clockwise: false)
-        p.closeSubpath()
-        return p
     }
 }
 

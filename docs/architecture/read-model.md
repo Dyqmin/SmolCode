@@ -252,8 +252,11 @@ running queues one more refresh, so no append is lost.
 **Working** (step 7, `ActivityMonitor` in AppUI): a Session is working when its live process in
 `~/.claude/sessions/<pid>.json` reports `status: busy` (pid alive, start time matching), or its transcript
 grew in the last 10 s. The registry folder is watched with FSEvents and re-read every 3 s to drop dead pids.
-These file signals only count for Sessions without a headless process of this app: for those the process
-says exactly when a turn ends, and the CLI keeps appending to the JSONL for a few seconds after it. A turn that
+These file signals only count for Sessions without a process of this app (headless or embedded terminal):
+for those the process says exactly when a turn ends, and the CLI keeps appending to the JSONL for a few
+seconds after it, and again when it exits (the idle timeout's shutdown appends `cost-state` and friends,
+cli-facts.md). `ActivityMonitor.ownProcesses` names the app's processes; their writes, and writes up to
+`ownExitGrace` (8 s) after one was last seen, are ignored, and they never land in "finished". A turn that
 ends while its Session is selected in the active app counts as reviewed (checked every second), so it doesn't
 turn "done, not reviewed" when you look away.
 Note: in the interactive TUI, a message's prose lands in the JSONL only when its tool call finishes (see
