@@ -162,4 +162,17 @@ struct ReplyTextTests {
         let at = (text.string as NSString).range(of: "b").location
         #expect((text.attribute(.font, at: at, effectiveRange: nil) as? NSFont)?.pointSize == ReplyTextBuilder.inlineCodeSize(style.prose))
     }
+
+    /// Lists sit a gutter in from the paragraph edge per level (ADR 0085), wrapped lines hang under the text.
+    @Test func listsAreIndentedAGutterPerLevel() throws {
+        let text = ReplyTextBuilder.attributed(MarkdownBlocks.parse("Para.\n\n- one\n  - two"), style: style)
+        func indent(_ word: String) throws -> (first: CGFloat, head: CGFloat) {
+            let at = (text.string as NSString).range(of: word).location
+            let p = try #require(text.attribute(.paragraphStyle, at: at, effectiveRange: nil) as? NSParagraphStyle)
+            return (p.firstLineHeadIndent, p.headIndent)
+        }
+        #expect(try indent("Para").first == 0)
+        #expect(try indent("one") == (style.listIndent, style.listIndent))
+        #expect(try indent("two") == (2 * style.listIndent, 2 * style.listIndent))
+    }
 }

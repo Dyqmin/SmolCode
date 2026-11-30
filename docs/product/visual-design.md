@@ -69,6 +69,7 @@ against the desktop app. Chrome uses the system text styles, or `type.ui` (13), 
 | Role | Style |
 |---|---|
 | Agent prose, prompts, lists | `type.prose` (15 pt), line spacing `type.proseLineSpacing` (+6); blocks `type.blockSpacing` (14) apart |
+| Lists in replies | indented a gutter (2 × `spacing.ml`) per level, markers drawn in the gutter, numbers right-aligned (ADR 0085) |
 | Headings in replies | semibold, h1 prose + 5 pt, h2 + 3, h3+ + 1; ink: `palette.heading`, brighter than body |
 | Step group lines, steps, thinking | `type.secondary` (14 pt), `secondary` |
 | Code blocks | `type.code` (13 pt) monospaced; commands and tool results 12 pt; inline code monospaced at 0.9 of the surrounding size in replies (ADR 0084) |

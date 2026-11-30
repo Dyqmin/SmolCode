@@ -26,6 +26,8 @@ struct ReplyTextStyle: Hashable, Sendable {
     var tight: CGFloat
     /// One nesting step of a list, and a quote's indent (`spacing.ml`).
     var indentStep: CGFloat
+    /// How far a list's text sits in from the paragraph edge, per level: the marker's gutter (2 × `spacing.ml`).
+    var listIndent: CGFloat { indentStep * 2 }
     /// Card corners (`radius.medium`) and inline chip corners (3.5, `InlineCodeRenderer`).
     var cardRadius: CGFloat
     var chipRadius: CGFloat
@@ -133,9 +135,8 @@ enum ReplyTextBuilder {
                 let font = NSFont.systemFont(ofSize: s.prose + (level == 1 ? 5 : level == 2 ? 3 : 1), weight: .semibold)
                 append(inline(text, font: font, color: s.headingColor), paragraph(before: index == 0 ? 0 : s.gap), block: index)
             case .listItem(let depth, let marker, let text):
-                let markerFont = markerFont(s)
-                let indent = CGFloat(depth) * s.indentStep
-                let head = indent + ceil((marker as NSString).size(withAttributes: [.font: markerFont]).width) + s.gap
+                // The text is indented a gutter per level; the marker is drawn in the gutter (ADR 0085).
+                let head = CGFloat(depth + 1) * s.listIndent
                 let line = NSMutableAttributedString(attributedString: inline(text, font: body, color: s.bodyColor))
                 if line.length == 0 { line.append(NSAttributedString(string: "\u{200B}", attributes: [.font: body])) }
                 line.addAttribute(.replyListMarker, value: marker, range: NSRange(location: 0, length: 1))
@@ -336,7 +337,10 @@ final class ReplyLayoutManager: NSLayoutManager {
             let glyph = glyphIndexForCharacter(at: range.location)
             let fragment = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
             let baseline = fragment.minY + location(forGlyphAt: glyph).y
-            let x = p.firstLineHeadIndent - style.gap - ceil((marker as NSString).size(withAttributes: [.font: font]).width)
+            // Bullets sit near the start of their gutter; numbers end a gap before the text, so 9. and 10. align.
+            let ordered = marker.hasSuffix(".")
+            let x = ordered ? p.firstLineHeadIndent - style.gap - ceil((marker as NSString).size(withAttributes: [.font: font]).width)
+                            : p.firstLineHeadIndent - style.listIndent + style.gap
             NSAttributedString(string: marker, attributes: [.font: font, .foregroundColor: style.secondaryColor])
                 .draw(at: NSPoint(x: origin.x + x, y: origin.y + baseline - font.ascender))
         }
