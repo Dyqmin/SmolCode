@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Record real headless Claude Code turns as simulator recordings (ADR 0076).
+
+    scripts/record-claude SCENARIO...        record these scenarios (from the profile) into scripts/sim/recordings
+    scripts/record-claude --all              record every scenario in the profile
+    scripts/record-claude --list             list the scenarios
+    options: --out DIR (default scripts/sim/recordings), --profile NAME (default claude-code),
+             --as-app (launch exactly like the app: no --safe-mode, no scenario model/effort; for probes,
+             not for committed recordings)
+
+Each scenario is one real `claude -p` turn (a model call, billed like any headless turn) in a scratch folder
+outside the repo, with a neutral scripted prompt and `--safe-mode` (no CLAUDE.md, skills, plugins, hooks or
+MCP servers of yours). stdin, stdout, stderr and the transcript lines are recorded with their times, the
+scratch path, home folder and user name are scrubbed to /Users/test/..., then `claude purge --dry-run` and
+`claude purge -y` remove what the CLI wrote for that folder. A recording that still holds anything private
+is not written.
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "sim"))
+import recorder  # noqa: E402
+import simlib  # noqa: E402
+
+
+def main():
+    args = sys.argv[1:]
+    opt = lambda name, default: args[args.index(name) + 1] if name in args else default
+    profile = simlib.load_profile(opt("--profile", "claude-code"))
+    out = opt("--out", simlib.RECORDINGS)
+    scenarios = profile["scenarios"]
+    if "--list" in args or not args:
+        for name, s in scenarios.items():
+            print(f"{name:10} {s.get('description', '')}")
+        return
+    skip = {opt("--out", None), opt("--profile", None)}
+    names = list(scenarios) if "--all" in args else [a for a in args if not a.startswith("--") and a not in skip]
+    for name in names:
+        if name not in scenarios:
+            sys.exit(f"unknown scenario {name!r}; --list shows them")
+    failed = []
+    for name in names:
+        scenario = dict(scenarios[name])
+        if "--as-app" in args:
+            scenario["args"] = []
+            profile["launch"]["record_args"] = []
+        header, steps = recorder.record_turn(profile, name, scenario)
+        path = os.path.join(out, name + ".jsonl")
+        tmp = path + ".tmp"
+        simlib.write_recording(tmp, header, steps)
+        problems = simlib.privacy_problems(tmp)
+        if problems:
+            failed.append(name)
+            print(f"  NOT WRITTEN, private data left in {tmp}:\n    " + "\n    ".join(problems[:10]))
+            continue
+        os.replace(tmp, path)
+        kinds = {}
+        for s in steps:
+            kinds[s["kind"]] = kinds.get(s["kind"], 0) + 1
+        print(f"  wrote {os.path.relpath(path)}: {len(steps)} steps {kinds}, {steps[-1]['t'] / 1000:.1f} s")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

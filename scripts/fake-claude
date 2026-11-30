@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""A stand-in for headless `claude -p` that replays scripted replies, for testing the app's live transcript
-(streaming, scrolling, the swap from in-flight rows to JSONL rows) quickly and the same way every time.
+"""A stand-in for headless `claude -p` that replays recordings of real turns (ADR 0076), for testing the app's
+live transcript (streaming, scrolling, the swap from in-flight rows to JSONL rows) quickly and the same way
+every time.
 
-It speaks the stream-json protocol the app uses (cli-facts.md): reads user messages and control requests on
-stdin, writes `system/init`, `stream_event`s, `assistant` events and `result` on stdout, answers every control
-request with success. Like the real CLI it writes the transcript as it goes: the user line when a prompt
-arrives, then one line per content block as each block ends (the thinking line seconds before the text line),
-and a block's line lands just before the stream says the block ended.
+Each prompt replays one recording from scripts/sim/recordings (made by scripts/record-claude, or written by
+hand in the same format): its stdout lines and transcript appends, with the recorded relative timing. IDs,
+uuids, the session, the cwd and timestamps are rewritten for this run as the harness profile
+(scripts/sim/profiles/claude-code.json) says; everything else passes through untouched, events it doesn't
+understand included. Steps where the recorded app wrote to stdin are waited for: an approval waits for the
+app's answer, an interrupt for the app's interrupt. Control requests the recording doesn't have are answered
+with success. An interrupt in a recording that has none plays the end of the `interrupt` recording.
 
 It never touches ~/.claude. Transcripts go to $FAKE_CLAUDE_PROJECTS, else `projects/` next to the executable
 (a symlink to this script works). Launch the app with the same folder:
@@ -17,14 +20,10 @@ Seed a Session with earlier turns (prints its ID):
 
     fake-claude --seed CWD [--turns N]
 
-A prompt picks its scenario with `[sim:NAME]` anywhere in it (default `thinking`):
-    thinking  thinking, then a long Markdown reply
-    plain     a long Markdown reply, no thinking
-    short     a one-line reply
-    tools     text, a Read tool call and its result, then a second message with the answer
-Timing: FAKE_CLAUDE_SPEED (default 1.0; 2 = twice as fast).
+A prompt picks its recording with `[sim:NAME]` anywhere in it (default `thinking`); NAME is a file in the
+recordings folder ($FAKE_CLAUDE_RECORDINGS overrides it). Timing: FAKE_CLAUDE_SPEED (default 1.0; 2 = twice
+as fast).
 """
-import json
 import os
 import queue
 import re
@@ -32,63 +31,27 @@ import sys
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
+from collections import deque
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "sim"))
+import simlib  # noqa: E402
 
 SPEED = float(os.environ.get("FAKE_CLAUDE_SPEED", "1"))
-MODEL = "claude-sonnet-5-5"
-
-REPLY = """## Choosing a sorting algorithm
-
-Start with the **built-in sort**: standard library sorts are well tuned and tested, so only replace them when you have measured a problem.
-
-- **Know your data size.** For tiny arrays, insertion sort is often fastest because its overhead is so low.
-- **Check if the data is nearly sorted.** Insertion sort and Timsort run close to O(n) on such input.
-- **Decide whether you need stability.** If equal elements must keep their order, choose merge sort or Timsort.
-- **Consider memory limits.** Heapsort and quicksort sort in place, while merge sort needs O(n) extra space.
-- **Watch worst-case behavior.** Quicksort can degrade to O(n²) on bad pivots; merge sort and heapsort guarantee O(n log n).
-- **Exploit key structure.** For integers in a small range, counting sort or radix sort can beat comparison sorts.
-- **Think about data location.** Data too large for RAM calls for an external merge sort.
-- **Benchmark with real data.** Theoretical complexity ignores constants, so test on realistic inputs.
-
-```python
-people = [("Ann", 30), ("Bob", 25), ("Cy", 30)]
-people.sort(key=lambda p: p[1])  # stable: equal ages keep their order
-```
-
-**Summary:** use the built-in sort unless measurements say otherwise."""
-
-THINKING = ("The user wants a practical guide. I should cover data size, stability, memory, worst cases and "
-            "special key structures, then give a short example and a one-line summary. ") * 3
-
-SCENARIOS = {
-    "thinking": [[("thinking", THINKING), ("text", REPLY)]],
-    "plain": [[("text", REPLY)]],
-    "short": [[("text", "Done: nothing else to change.")]],
-    "tools": [
-        [("text", "Let me look at the file first."), ("tool_use", "Read")],
-        "TOOL_RESULT",
-        [("thinking", THINKING[:200]), ("text", REPLY)],
-    ],
-}
-
-
-def now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.") + f"{datetime.now(timezone.utc).microsecond // 1000:03d}Z"
-
-
-def sleep(seconds):
-    time.sleep(seconds / SPEED)
+PROFILE = simlib.load_profile(os.environ.get("FAKE_CLAUDE_PROFILE", "claude-code"))
+SIM = PROFILE["simulator"]
+RECORDINGS = os.environ.get("FAKE_CLAUDE_RECORDINGS") or simlib.RECORDINGS
+CHAIN = PROFILE["transcripts"].get("chain", {})
 
 
 def projects_root():
     root = os.environ.get("FAKE_CLAUDE_PROJECTS") or os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), "projects")
-    if "/.claude/" in root + "/":
+    if "/.claude/" in os.path.abspath(root) + "/":
         sys.exit("fake-claude: refusing to write under ~/.claude")
     return root
 
 
-def encoded(cwd):
-    return "".join(c if c.isascii() and c.isalnum() else "-" for c in cwd)
+def arg(args, name):
+    return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None
 
 
 def find_transcript(root, session):
@@ -99,190 +62,302 @@ def find_transcript(root, session):
     return None
 
 
+def load(name):
+    recs = simlib.list_recordings(RECORDINGS)
+    path = recs.get(name) or recs.get(SIM["default"])
+    if not path:
+        sys.exit(f"fake-claude: no recording {name!r} (or {SIM['default']!r}) in {RECORDINGS}")
+    return simlib.read_recording(path)
+
+
+def stdin_kind(obj):
+    k = simlib.kind_of(PROFILE["stdin_kinds"], obj) if obj else None
+    return (k["kind"] if k else None), k
+
+
+def prompt_text(obj):
+    _, k = stdin_kind(obj)
+    return simlib.text_of(simlib.get(obj, k["text"])) if k and "text" in k else ""
+
+
 class Transcript:
-    def __init__(self, path, session, cwd):
-        self.path, self.session, self.cwd = path, session, cwd
-        self.last = None
+    """Appends lines to the session's transcript, keeping the parent chain whole: a line whose parent isn't
+    in the transcript (a fresh recording starts at null) hangs off the last line."""
+
+    def __init__(self, path):
+        self.path, self.last, self.ids = path, None, set()
         os.makedirs(os.path.dirname(path), exist_ok=True)
         if os.path.exists(path):
             for line in open(path):
-                try:
-                    u = json.loads(line).get("uuid")
-                    if u:
-                        self.last = u
-                except ValueError:
-                    pass
+                self.track(simlib.parse(line))
 
-    def append(self, obj):
-        u = str(uuid.uuid4())
-        line = {"parentUuid": self.last, "isSidechain": False, "uuid": u, "timestamp": now(), "cwd": self.cwd,
-                "sessionId": self.session, "version": "fake", "entrypoint": "sdk-cli", **obj}
-        with open(self.path, "a") as f:
-            f.write(json.dumps(line) + "\n")
-        self.last = u
-        return u
+    def track(self, obj):
+        if obj and CHAIN and CHAIN["id"] in obj and CHAIN["parent"] in obj:
+            self.ids.add(obj[CHAIN["id"]])
+            self.last = obj[CHAIN["id"]]
 
-    def user(self, text):
-        return self.append({"type": "user", "message": {"role": "user", "content": text}, "promptSource": "sdk",
-                            "origin": {"kind": "human"}})
-
-    def assistant(self, msg_id, block):
-        return self.append({"type": "assistant", "requestId": "req_fake",
-                            "message": {"id": msg_id, "model": MODEL, "role": "assistant", "content": [block],
-                                        "usage": {"input_tokens": 4, "output_tokens": 40, "cache_read_input_tokens": 20000,
-                                                  "cache_creation_input_tokens": 0}}})
-
-    def tool_result(self, tool_id, text):
-        return self.append({"type": "user", "message": {"role": "user", "content": [
-            {"type": "tool_result", "tool_use_id": tool_id, "content": text}]}})
+    def append(self, obj, path=None):
+        if CHAIN and CHAIN["id"] in obj and CHAIN["parent"] in obj and obj[CHAIN["parent"]] not in self.ids:
+            obj[CHAIN["parent"]] = self.last
+        target = path or self.path
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "a") as f:
+            f.write(simlib.dump(obj) + "\n")
+        if target == self.path:
+            self.track(obj)
 
 
-def out(obj):
-    sys.stdout.write(json.dumps(obj) + "\n")
-    sys.stdout.flush()
-
-
-def seed(cwd, turns):
-    session = str(uuid.uuid4())
-    t = Transcript(os.path.join(projects_root(), encoded(cwd), session + ".jsonl"), session, cwd)
-    for i in range(turns):
-        t.user(f"Question {i + 1}: how should I pick a sorting algorithm?")
-        msg = "msg_seed_" + uuid.uuid4().hex[:12]
-        t.assistant(msg, {"type": "text", "text": REPLY})
-    print(session)
-
-
-def chunks(text):
-    words = re.findall(r"\S+\s*", text)
-    i = 0
-    while i < len(words):
-        n = 2 + (i % 3)
-        yield "".join(words[i:i + n])
-        i += n
-
-
-class Fake:
+class Replayer:
     def __init__(self, args):
-        self.session = self.arg(args, "--session-id") or self.arg(args, "--resume") or str(uuid.uuid4())
+        flags = PROFILE["launch"]["flags"]
+        resumed = arg(args, flags["resume"])
+        self.session = arg(args, flags["session"]) or resumed or str(uuid.uuid4())
         self.cwd = os.getcwd()
         root = projects_root()
-        resumed = self.arg(args, "--resume")
-        path = find_transcript(root, self.session) or os.path.join(root, encoded(self.cwd), self.session + ".jsonl")
-        if resumed and resumed != self.session:  # a fork: copy the original's lines under the new ID
+        path = find_transcript(root, self.session) or simlib.transcript_path(PROFILE, root, self.cwd, self.session)
+        if resumed and resumed != self.session:  # a fork: start with a copy of the original's lines
             src = find_transcript(root, resumed)
             if src and not os.path.exists(path):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, "w") as f:
                     f.write(open(src).read().replace(resumed, self.session))
-        self.t = Transcript(path, self.session, self.cwd)
+        self.t = Transcript(path)
         self.inbox = queue.Queue()
-        self.interrupted = threading.Event()
-        self.started = False
+        self.pending = deque()
+        self.stdin_closed = False
+        self.exit_steps = None
+        self.message_id = None
 
-    @staticmethod
-    def arg(args, name):
-        return args[args.index(name) + 1] if name in args and args.index(name) + 1 < len(args) else None
+    # ---------- input ----------
 
     def read(self):
         for line in sys.stdin:
-            try:
-                msg = json.loads(line)
-            except ValueError:
-                continue
-            if msg.get("type") == "control_request":
-                req = msg.get("request", {})
-                if req.get("subtype") == "interrupt":
-                    self.interrupted.set()
-                out({"type": "control_response", "response": {"subtype": "success", "request_id": msg.get("request_id"),
-                                                               "response": {}}})
-            elif msg.get("type") == "user":
-                self.inbox.put(msg)
+            obj = simlib.parse(line)
+            if obj is not None:
+                self.inbox.put(obj)
         self.inbox.put(None)
 
-    def event(self, msg_id, event):
-        out({"type": "stream_event", "event": event, "session_id": self.session, "parent_tool_use_id": None,
-             "uuid": str(uuid.uuid4()), "api_message_id": msg_id})
+    def out(self, line):
+        sys.stdout.write(line + "\n")
+        sys.stdout.flush()
 
-    def message(self, blocks):
-        msg_id = "msg_fake_" + uuid.uuid4().hex[:12]
-        self.event(msg_id, {"type": "message_start", "message": {"id": msg_id, "role": "assistant", "content": [], "usage": {}}})
-        tool_id = None
-        for index, (kind, payload) in enumerate(blocks):
-            if self.interrupted.is_set():
-                break
-            if kind == "tool_use":
-                tool_id = "toolu_" + uuid.uuid4().hex[:12]
-                block = {"type": "tool_use", "id": tool_id, "name": payload, "input": {"file_path": self.cwd + "/README.md"}}
-                self.event(msg_id, {"type": "content_block_start", "index": index, "content_block": {**block, "input": {}}})
-                sleep(0.3)
+    def incoming(self, obj):
+        """Handles an app message that arrives outside a gate. Returns it if it's an interrupt the turn must
+        act on; queues prompts; answers other control requests with success; ignores the rest."""
+        if obj is None:
+            self.stdin_closed = True
+            return None
+        kind, k = stdin_kind(obj)
+        if kind == "user":
+            self.pending.append(obj)
+        elif kind == "interrupt":
+            return obj
+        elif kind == "control_request":
+            self.out(simlib.dump(simlib.fill(PROFILE["messages"]["control_success"], {"id": simlib.get(obj, k["id"])})))
+        return None
+
+    def wait_until(self, due):
+        while not self.stdin_closed:
+            timeout = due - time.monotonic()
+            if timeout <= 0:
+                return None
+            try:
+                obj = self.inbox.get(timeout=timeout)
+            except queue.Empty:
+                return None
+            hit = self.incoming(obj)
+            if hit is not None:
+                return hit
+        time.sleep(max(0, due - time.monotonic()))
+        return None
+
+    def wait_for(self, gate_kind):
+        """Blocks until the app sends the gate's kind of message. Returns ("gate", obj), ("interrupt", obj) or
+        ("eof", None)."""
+        while True:
+            if self.stdin_closed:
+                return "eof", None
+            obj = self.inbox.get()
+            if obj is None:
+                self.stdin_closed = True
+                return "eof", None
+            kind, _ = stdin_kind(obj)
+            if kind == gate_kind:
+                return "gate", obj
+            hit = self.incoming(obj)
+            if hit is not None:
+                return "interrupt", hit
+
+    # ---------- output ----------
+
+    def emit(self, step, rw):
+        kind, line = step["kind"], step.get("line", "")
+        if kind == "stdout":
+            obj = rw.obj(line)
+            if obj is None:
+                self.out(rw.line(line))
+                return
+            for p in SIM.get("message_id_paths", []):
+                v = simlib.get(obj, p)
+                if isinstance(v, str):
+                    self.message_id = v
+                    break
+            self.out(simlib.dump(obj))
+        elif kind == "stderr":
+            sys.stderr.write(rw.line(line) + "\n")
+        elif kind == "jsonl":
+            obj = rw.obj(line)
+            path = os.path.join(os.path.dirname(self.t.path), rw.value(step["file"])) if step.get("file") else None
+            if obj is None:
+                with open(path or self.t.path, "a") as f:
+                    f.write(rw.line(line) + "\n")
             else:
-                key = "thinking" if kind == "thinking" else "text"
-                self.event(msg_id, {"type": "content_block_start", "index": index, "content_block": {"type": kind, key: ""}})
-                for piece in chunks(payload):
-                    if self.interrupted.is_set():
-                        break
-                    delta = {"type": "thinking_delta", "thinking": piece} if kind == "thinking" else {"type": "text_delta", "text": piece}
-                    self.event(msg_id, {"type": "content_block_delta", "index": index, "delta": delta})
-                    sleep(0.03 if kind == "thinking" else 0.035)
-                block = {"type": kind, key: payload}
-                if kind == "thinking":
-                    block["signature"] = ""
-            # The block's line lands, then the stream says it ended (the order the real CLI shows).
-            self.t.assistant(msg_id, block)
-            sleep(0.01)
-            self.event(msg_id, {"type": "content_block_stop", "index": index})
-            out({"type": "assistant", "message": {"id": msg_id, "model": MODEL, "role": "assistant", "content": [block]},
-                 "session_id": self.session, "parent_tool_use_id": None, "uuid": str(uuid.uuid4())})
-        self.event(msg_id, {"type": "message_delta", "delta": {"stop_reason": "tool_use" if tool_id else "end_turn"}})
-        self.event(msg_id, {"type": "message_stop"})
-        return tool_id
+                self.t.append(obj, path)
 
-    def turn(self, text):
-        if not self.started:
-            out({"type": "system", "subtype": "init", "session_id": self.session, "uuid": str(uuid.uuid4()), "cwd": self.cwd,
-                 "model": MODEL, "permissionMode": "default", "apiKeySource": "none", "claude_code_version": "fake",
-                 "slash_commands": ["compact", "context", "model"], "skills": [], "tools": ["Read"]})
-            self.started = True
-        self.interrupted.clear()
-        m = re.search(r"\[sim:(\w+)\]", text)
-        scenario = SCENARIOS.get(m.group(1) if m else "thinking", SCENARIOS["thinking"])
-        sleep(0.05)
-        self.t.user(text)
-        tool_id = None
-        for step in scenario:
-            if self.interrupted.is_set():
-                break
-            if step == "TOOL_RESULT":
-                sleep(0.4)
-                if tool_id:
-                    self.t.tool_result(tool_id, "# README\n\nA scratch project.")
+    # ---------- turns ----------
+
+    def turn(self, obj):
+        text = prompt_text(obj)
+        m = re.search(r"\[sim:([\w-]+)\]", text)
+        header, steps = load(m.group(1) if m else SIM["default"])
+        rw = simlib.Rewriter(PROFILE, header, steps, self.session, self.cwd)
+        first = next((i for i, s in enumerate(steps) if s["kind"] == "stdin" and stdin_kind(simlib.parse(s["line"]))[0] == "user"), None)
+        if first is None:
+            sys.exit("fake-claude: the recording has no prompt step")
+        rw.add(prompt_text(simlib.parse(steps[first]["line"])), text)
+        self.play(steps[first + 1:], rw, steps[first]["t"])
+
+    def play(self, steps, rw, t_base):
+        wall, i = time.monotonic(), 0
+        while i < len(steps):
+            s = steps[i]
+            kind = s["kind"]
+            if kind == "eof":
+                self.exit_steps = (steps[i + 1:], rw, s["t"])
+                return
+            if kind == "exit":
+                i += 1
                 continue
-            sleep(0.6)  # time to first token
-            tool_id = self.message(step) or tool_id
-        out({"type": "result", "subtype": "success", "is_error": False, "result": "", "session_id": self.session,
-             "uuid": str(uuid.uuid4()), "stop_reason": "end_turn", "num_turns": 1, "total_cost_usd": 0.0,
-             "usage": {"input_tokens": 4, "output_tokens": 60, "cache_read_input_tokens": 20000, "cache_creation_input_tokens": 0},
-             "model_usage_since_last_result": {MODEL: {"contextWindow": 1000000, "maxOutputTokens": 128000}}})
+            if kind == "stdin":
+                recorded = simlib.parse(s["line"])
+                gate, k = stdin_kind(recorded)
+                if gate == "user":
+                    return
+                got, obj = self.wait_for(gate)
+                if got == "eof":
+                    return
+                if got == "interrupt":
+                    if self.interrupt(obj, steps, i, rw):
+                        return
+                    continue
+                if k and "id" in k:
+                    rw.add(simlib.get(recorded, k["id"]), simlib.get(obj, k["id"]))
+                wall, t_base, i = time.monotonic(), s["t"], i + 1
+                continue
+            hit = self.wait_until(wall + (s["t"] - t_base) / 1000 / SPEED)
+            if hit is not None:
+                gate = self.interrupt_gate(steps, i)
+                if gate is None:
+                    self.fallback_interrupt(hit)
+                    return
+                recorded = simlib.parse(steps[gate]["line"])
+                _, k = stdin_kind(recorded)
+                rw.add(simlib.get(recorded, k["id"]), simlib.get(hit, k["id"]))
+                wall, t_base, i = time.monotonic(), steps[gate]["t"], gate + 1
+                continue
+            self.emit(s, rw)
+            i += 1
+
+    def interrupt_gate(self, steps, start):
+        for j in range(start, len(steps)):
+            s = steps[j]
+            if s["kind"] == "eof":
+                return None
+            if s["kind"] == "stdin" and stdin_kind(simlib.parse(s["line"]))[0] == "interrupt":
+                return j
+        return None
+
+    def interrupt(self, obj, steps, i, rw):
+        """An interrupt while waiting at another gate (an approval): jump to the recording's own interrupt if it
+        has one (returns False: keep playing), else play the fallback (returns True: the turn is over)."""
+        gate = self.interrupt_gate(steps, i)
+        if gate is None:
+            self.fallback_interrupt(obj)
+            return True
+        recorded = simlib.parse(steps[gate]["line"])
+        _, k = stdin_kind(recorded)
+        rw.add(simlib.get(recorded, k["id"]), simlib.get(obj, k["id"]))
+        return False
+
+    def fallback_interrupt(self, obj):
+        """Plays what the CLI did after the interrupt in the fallback recording, as the end of this message."""
+        header, steps = load(SIM["interrupt_fallback"])
+        gate = self.interrupt_gate(steps, 0)
+        if gate is None:
+            self.out(simlib.dump(simlib.fill(PROFILE["messages"]["control_success"], {"id": simlib.get(obj, "request_id")})))
+            return
+        rw = simlib.Rewriter(PROFILE, header, steps, self.session, self.cwd)
+        recorded = simlib.parse(steps[gate]["line"])
+        _, k = stdin_kind(recorded)
+        rw.add(simlib.get(recorded, k["id"]), simlib.get(obj, k["id"]))
+        if self.message_id:
+            for s in steps[gate:]:
+                o = simlib.parse(s.get("line"))
+                for p in SIM.get("message_id_paths", []):
+                    v = simlib.get(o, p) if o else simlib.MISSING
+                    if isinstance(v, str):
+                        rw.add(v, self.message_id)
+        self.play(steps[gate + 1:], rw, steps[gate]["t"])
+
+    def finish(self):
+        if self.exit_steps:
+            steps, rw, t_base = self.exit_steps
+            wall = time.monotonic()
+            for s in steps:
+                if s["kind"] == "exit":
+                    continue
+                time.sleep(max(0, wall + (s["t"] - t_base) / 1000 / SPEED - time.monotonic()))
+                self.emit(s, rw)
 
     def run(self):
         threading.Thread(target=self.read, daemon=True).start()
         while True:
-            msg = self.inbox.get()
-            if msg is None:
-                return
-            content = msg.get("message", {}).get("content")
-            text = content if isinstance(content, str) else "".join(b.get("text", "") for b in content or [] if isinstance(b, dict))
-            self.turn(text)
+            if self.pending:
+                self.turn(self.pending.popleft())
+                continue
+            if self.stdin_closed:
+                break
+            self.incoming(self.inbox.get())
+        self.finish()
+
+
+def seed(cwd, turns):
+    """A Session with `turns` earlier turns, from the seed recording's transcript lines. Prints its ID."""
+    session = str(uuid.uuid4())
+    t = Transcript(simlib.transcript_path(PROFILE, projects_root(), cwd, session))
+    for n in range(turns):
+        header, steps = load(SIM["seed"])
+        rw = simlib.Rewriter(PROFILE, header, steps, session, cwd)
+        prompt = next((s for s in steps if s["kind"] == "stdin" and stdin_kind(simlib.parse(s["line"]))[0] == "user"), None)
+        if prompt:
+            rw.add(prompt_text(simlib.parse(prompt["line"])), f"Question {n + 1}: {header.get('prompt', '')}")
+        for s in steps:
+            if s["kind"] == "jsonl":
+                obj = rw.obj(s["line"])
+                if obj is not None and not s.get("file"):
+                    t.append(obj)
+    print(session)
 
 
 def main():
     args = sys.argv[1:]
     if "--seed" in args:
-        seed(Fake.arg(args, "--seed"), int(Fake.arg(args, "--turns") or "3"))
-    elif "--version" in args:
-        print("fake (scripted claude)")
+        seed(arg(args, "--seed"), int(arg(args, "--turns") or "3"))
+    elif "--version" in args or "-v" in args:
+        versions = [simlib.read_recording(p)[0].get("cli_version", "?") for p in simlib.list_recordings(RECORDINGS).values()]
+        print(simlib.fill(PROFILE["version"]["replay_output"], {"version": max(versions) if versions else "?"}))
     else:
-        Fake(args).run()
+        Replayer(args).run()
 
 
 if __name__ == "__main__":

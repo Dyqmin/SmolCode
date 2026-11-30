@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Checks the simulator end to end, without the real CLI: every recording passes the privacy check, and
+scripts/fake-claude replays each one (fast) with the same stdout and transcript lines as recorded, IDs, session
+and cwd rewritten, waiting for the app at approvals and handling interrupts. Also seeds a Session.
+
+    scripts/sim/selftest
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
+import simlib  # noqa: E402
+
+FAKE = os.path.join(os.path.dirname(HERE), "fake-claude")
+PROFILE = simlib.load_profile()
+failures = []
+
+
+def check(cond, msg):
+    if not cond:
+        failures.append(msg)
+        print("  FAIL", msg)
+
+
+def run(prompt, cwd, projects, answer=None, interrupt_after=None, extra_input=None):
+    """Runs one turn; answers approvals (allow) and optionally interrupts after N text deltas."""
+    env = dict(os.environ, FAKE_CLAUDE_PROJECTS=projects, FAKE_CLAUDE_SPEED="20")
+    session = "11111111-2222-4333-8444-555555555555"
+    p = subprocess.Popen([FAKE, "-p", "--session-id", session], cwd=cwd, env=env, stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, text=True)
+    send = lambda o: (p.stdin.write(json.dumps(o) + "\n"), p.stdin.flush())
+    if extra_input:
+        send(extra_input)
+    send(simlib.fill(PROFILE["messages"]["user"], {"text": prompt}))
+    lines, deltas = [], 0
+    deadline = time.monotonic() + 30
+    watchdog = threading.Timer(30, p.kill)
+    watchdog.start()
+    for line in p.stdout:
+        lines.append(line.rstrip("\n"))
+        obj = simlib.parse(line)
+        k = simlib.kind_of(PROFILE["stdout_kinds"], obj) if obj else None
+        kind = k["kind"] if k else None
+        if kind == "approval":
+            send(simlib.fill(PROFILE["messages"]["approval_allow"], {"id": simlib.get(obj, k["id"]), "input": simlib.get(obj, k["input"])}))
+        if kind == "text_delta":
+            deltas += 1
+            if interrupt_after and deltas == interrupt_after:
+                send(simlib.fill(PROFILE["messages"]["interrupt"], {"id": "req_selftest0001"}))
+        if kind == "turn_end" or time.monotonic() > deadline:
+            break
+    watchdog.cancel()
+    try:
+        p.stdin.close()
+    except BrokenPipeError:
+        pass
+    p.wait(timeout=10)
+    path = simlib.transcript_path(PROFILE, projects, os.path.realpath(cwd), session)
+    if not os.path.exists(path):
+        path = simlib.transcript_path(PROFILE, projects, cwd, session)
+    jsonl = [l for l in open(path)] if os.path.exists(path) else []
+    return session, lines, jsonl
+
+
+def main():
+    recs = simlib.list_recordings()
+    check(recs, "no recordings")
+    markers = simlib.private_markers()
+    for name, path in recs.items():
+        for problem in simlib.privacy_problems(path, markers):
+            check(False, f"privacy: {problem}")
+    with tempfile.TemporaryDirectory() as tmp:
+        cwd = os.path.realpath(os.path.join(tmp, "repo"))
+        os.makedirs(cwd)
+        for name, path in recs.items():
+            header, steps = simlib.read_recording(path)
+            projects = os.path.join(tmp, "projects-" + name)
+            prompt = f"[sim:{name}] selftest prompt"
+            # A recording with an interrupt waits for the app's: send it after as many text deltas.
+            interrupt_after = None
+            n = 0
+            for s in steps:
+                o = simlib.parse(s.get("line"))
+                if s["kind"] == "stdout" and o and (simlib.kind_of(PROFILE["stdout_kinds"], o) or {}).get("kind") == "text_delta":
+                    n += 1
+                if s["kind"] == "stdin" and o and (simlib.kind_of(PROFILE["stdin_kinds"], o) or {}).get("kind") == "interrupt":
+                    interrupt_after = n
+                    break
+            session, out, jsonl = run(prompt, cwd, projects, interrupt_after=interrupt_after)
+            want_out = [s for s in steps if s["kind"] == "stdout"]
+            want_jsonl = [s for s in steps if s["kind"] == "jsonl" and not s.get("file")]
+            print(f"{name}: stdout {len(out)}/{len(want_out)}, transcript {len(jsonl)}/{len(want_jsonl)}")
+            check(len(out) == len(want_out), f"{name}: stdout lines {len(out)} != {len(want_out)}")
+            check(len(jsonl) == len(want_jsonl), f"{name}: transcript lines {len(jsonl)} != {len(want_jsonl)}")
+            text = "\n".join(out) + "".join(jsonl)
+            check(header["session"] not in text, f"{name}: recorded session id leaked")
+            check(header["cwd"] not in text, f"{name}: recorded cwd leaked")
+            check(prompt in "".join(jsonl), f"{name}: the prompt text isn't in the transcript")
+            sigs = [simlib.signature(PROFILE, "stdout", simlib.parse(l)) for l in out if simlib.parse(l)]
+            rec_sigs = [simlib.signature(PROFILE, "stdout", simlib.parse(s["line"])) for s in want_out if simlib.parse(s["line"])]
+            check(sigs == rec_sigs, f"{name}: stdout event order differs from the recording")
+            ids = [json.loads(l).get("uuid") for l in jsonl]
+            parents = [json.loads(l).get("parentUuid") for l in jsonl]
+            check(all(p is None or p in ids for p in parents), f"{name}: a transcript line's parent is missing")
+        # An interrupt in a recording without one plays the fallback's end.
+        projects = os.path.join(tmp, "projects-fallback")
+        session, out, jsonl = run("[sim:plain] interrupt me", cwd, projects, interrupt_after=5)
+        kinds = [simlib.kind_of(PROFILE["stdout_kinds"], simlib.parse(l)) for l in out]
+        print(f"fallback interrupt: stdout {len(out)}, transcript {len(jsonl)}")
+        check(any(k and k["kind"] == "control_response" for k in kinds), "fallback interrupt: no control_response")
+        check(kinds and kinds[-1] and kinds[-1]["kind"] == "turn_end", "fallback interrupt: the turn didn't end")
+        # Control requests the recording doesn't have get success.
+        projects = os.path.join(tmp, "projects-control")
+        req = {"type": "control_request", "request_id": "req_selftest0002", "request": {"subtype": "set_permission_mode", "mode": "plan"}}
+        session, out, jsonl = run("[sim:short] hi", cwd, projects, extra_input=req)
+        check(any("req_selftest0002" in l for l in out), "unknown control request wasn't answered")
+        # Seeding.
+        projects = os.path.join(tmp, "projects-seed")
+        env = dict(os.environ, FAKE_CLAUDE_PROJECTS=projects)
+        sid = subprocess.run([FAKE, "--seed", cwd, "--turns", "3"], env=env, capture_output=True, text=True).stdout.strip()
+        path = simlib.transcript_path(PROFILE, projects, cwd, sid)
+        lines = open(path).read().splitlines() if os.path.exists(path) else []
+        print(f"seed: {len(lines)} lines")
+        check(lines and sum('"Question 3:' in l for l in lines) >= 1, "seed: no third question")
+    print("OK" if not failures else f"{len(failures)} failure(s)")
+    sys.exit(1 if failures else 0)
+
+
+if __name__ == "__main__":
+    main()

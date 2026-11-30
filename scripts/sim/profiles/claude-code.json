@@ -1,0 +1,164 @@
+{
+  "harness": "claude-code",
+  "about": "Headless Claude Code (`claude -p`, stream-json over stdio). The only place outside the app that knows Claude's shapes; the recorder, replayer and drift check read everything Claude-specific from here. Facts behind it: docs/architecture/cli-facts.md.",
+  "transport": "stdio-jsonl",
+  "executable": "claude",
+  "version": {"args": ["--version"], "pattern": "^(\\S+)", "replay_output": "{version} (Claude Code simulator)"},
+
+  "launch": {
+    "args": ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+             "--include-partial-messages", "--permission-prompt-tool", "stdio"],
+    "new_session": ["--session-id", "{session}"],
+    "resume": ["--resume", "{session}"],
+    "flags": {"session": "--session-id", "resume": "--resume", "fork": "--fork-session"},
+    "record_args": ["--safe-mode", "--strict-mcp-config"],
+    "env_strip_names": ["CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "AI_AGENT"],
+    "env_strip_prefixes": ["CLAUDE_CODE_"],
+    "env_add": {"CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING": "1"}
+  },
+
+  "transcripts": {
+    "root": "~/.claude/projects",
+    "root_env": {"name": "CLAUDE_CONFIG_DIR", "suffix": "projects"},
+    "path": "{encoded_cwd}/{session}.jsonl",
+    "cwd_encoding": {"keep": "[A-Za-z0-9]", "replace_with": "-"},
+    "chain": {"id": "uuid", "parent": "parentUuid"}
+  },
+
+  "simulator": {
+    "default": "thinking",
+    "seed": "plain",
+    "interrupt_fallback": "interrupt",
+    "message_id_paths": ["api_message_id", "message.id", "event.message.id"]
+  },
+
+  "purge": {"dry_run": ["purge", "--dry-run", "{cwd}"], "run": ["purge", "-y", "{cwd}"]},
+
+  "messages": {
+    "user": {"type": "user", "message": {"role": "user", "content": "{text}"}},
+    "interrupt": {"type": "control_request", "request_id": "{id}", "request": {"subtype": "interrupt"}},
+    "control_success": {"type": "control_response", "response": {"subtype": "success", "request_id": "{id}", "response": {}}},
+    "approval_allow": {"type": "control_response", "response": {"subtype": "success", "request_id": "{id}",
+                       "response": {"behavior": "allow", "updatedInput": "{input}"}}}
+  },
+
+  "stdin_kinds": [
+    {"kind": "user", "where": {"type": "user"}, "text": "message.content"},
+    {"kind": "interrupt", "where": {"type": "control_request", "request.subtype": "interrupt"}, "id": "request_id"},
+    {"kind": "control_request", "where": {"type": "control_request"}, "id": "request_id"},
+    {"kind": "control_response", "where": {"type": "control_response"}, "id": "response.request_id"}
+  ],
+  "stdout_kinds": [
+    {"kind": "turn_end", "where": {"type": "result"}},
+    {"kind": "approval", "where": {"type": "control_request", "request.subtype": "can_use_tool"}, "id": "request_id", "input": "request.input"},
+    {"kind": "control_request", "where": {"type": "control_request"}, "id": "request_id"},
+    {"kind": "control_response", "where": {"type": "control_response"}, "id": "response.request_id"},
+    {"kind": "text_delta", "where": {"type": "stream_event", "event.delta.type": "text_delta"}}
+  ],
+
+  "volatile": {
+    "ids": ["uuid", "parentUuid", "logicalParentUuid", "session_id", "sessionId", "request_id", "requestId", "id",
+            "tool_use_id", "api_message_id", "promptId", "prompt_id", "sourceToolAssistantUUID", "sourceToolUseID",
+            "leafUuid", "messageId", "parent_tool_use_id", "toolUseID", "parentToolUseID"],
+    "id_pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[a-z]+_[A-Za-z0-9]{8,})$",
+    "timestamps": ["timestamp"],
+    "drift_ignore": ["uuid", "parentUuid", "timestamp", "session_id", "sessionId", "request_id", "requestId",
+                     "api_message_id", "promptId", "gitBranch", "version", "claude_code_version", "cwd",
+                     "duration_ms", "duration_api_ms", "total_cost_usd", "fast_mode_state", "rate_limit_info"]
+  },
+
+  "open_maps": ["model_usage_since_last_result", "modelUsage", "usage.iterations", "message.usage.iterations",
+                "input", "request.input", "updatedInput", "toolUseResult", "event.content_block.input",
+                "message.content.[].input", "message.content.[].content", "snapshot", "trackedFileBackups",
+                "plugins", "mcp_servers", "agents", "skills", "permission_denials", "attachment"],
+
+  "redact": [
+    {"where": {"type": "api-request"}, "keep": ["type", "uuid", "parentUuid", "timestamp", "sessionId", "requestId"]},
+    {"where": {"type": "api-request-blob"}, "keep": ["type", "uuid", "parentUuid", "timestamp", "sessionId", "requestId"]},
+    {"where": {"type": "api-request-shape"}, "keep": ["type", "uuid", "parentUuid", "timestamp", "sessionId", "requestId"]},
+    {"where": {"type": "session-owner"}, "set": {"accountUuid": "00000000-0000-4000-8000-000000000001",
+                                                 "organizationUuid": "00000000-0000-4000-8000-000000000002"}},
+    {"where": {"type": "attachment", "attachment.type": ["session_context", "prompt_snapshot", "skill_listing",
+                                                         "agent_listing_delta", "nested_memory", "claude_md"]},
+     "keep_in": {"attachment": ["type"]}, "drop": ["rendered"]},
+    {"where": {"type": "attachment", "attachment.type": "credential_org"},
+     "set": {"attachment.organizationUuid": "00000000-0000-4000-8000-000000000002"}},
+    {"where": {"type": "system", "subtype": "init"},
+     "set": {"slash_commands": ["compact", "context", "model", "clear", "usage", "cost", "init", "review"],
+             "skills": [], "plugins": [], "agents": ["general-purpose", "Explore", "Plan"], "mcp_servers": [],
+             "messaging_socket_path": "/tmp/cc-socks/1.sock"}}
+  ],
+
+  "signature": {
+    "stdin": ["type", "request.subtype"],
+    "stdout": ["type", "subtype", "event.type", "event.delta.type", "event.content_block.type", "request.subtype",
+               "response.subtype", "message.content.0.type"],
+    "jsonl": ["type", "subtype", "attachment.type", "operation", "message.content.0.type"]
+  },
+
+  "scenarios": {
+    "thinking": {
+      "description": "thinking, then a long Markdown reply",
+      "args": ["--model", "sonnet", "--effort", "high"],
+      "prompt": "Think it through carefully first. Then write a practical guide to choosing a sorting algorithm, in Markdown: a level-2 heading, one short intro paragraph, a bulleted list of 8 tips with a bold lead-in each, a short Python code block, and a one-line bold summary. Don't use any tools."
+    },
+    "plain": {
+      "description": "a long Markdown reply, no thinking",
+      "args": ["--model", "sonnet", "--effort", "low"],
+      "prompt": "Answer right away without deliberating. Write a short Markdown guide to naming variables well: a level-2 heading, a bulleted list of 6 tips with a bold lead-in each, a short Python code block, and a one-line bold summary. Don't use any tools."
+    },
+    "short": {
+      "description": "a one-line reply",
+      "args": ["--model", "sonnet", "--effort", "low"],
+      "prompt": "Reply with exactly this sentence and nothing else: Done: nothing else to change."
+    },
+    "tools": {
+      "description": "text, a Read tool call and its result, then a second message with the answer",
+      "args": ["--model", "sonnet", "--effort", "medium"],
+      "files": {"README.md": "# Scratch project\n\nA tiny project used to record simulator scenarios.\n\n- `main.py` prints a greeting.\n- Tests live in `tests/`.\n- Run it with `python3 main.py`.\n"},
+      "prompt": "Say in one short sentence that you'll look at the README first, then read README.md in the current folder with the Read tool, then summarize it as a Markdown list of 3 bullets."
+    },
+    "approval": {
+      "description": "a Write tool call that asks for approval (can_use_tool), answered allow, then a short reply",
+      "args": ["--model", "sonnet", "--effort", "low"],
+      "approve": "allow",
+      "prompt": "Create a file named hello.txt in the current folder containing the single line: hello. Use the Write tool, then confirm in one sentence."
+    },
+    "interrupt": {
+      "description": "a long reply interrupted mid-stream",
+      "args": ["--model", "sonnet", "--effort", "low"],
+      "interrupt_after_text_deltas": 25,
+      "prompt": "Answer right away without deliberating. Write a long Markdown essay (about 800 words, several sections with level-2 headings) on the history of the bicycle. Don't use any tools."
+    }
+  },
+
+  "ordering": [
+    {"name": "the prompt's transcript line lands before the reply starts streaming",
+     "a": {"src": "jsonl", "where": {"type": "user", "message.content": {"is": "string"}}, "key": []},
+     "b": {"src": "stdout", "where": {"type": "stream_event", "event.type": "message_start"}, "key": []}},
+    {"name": "a block's transcript line lands before its content_block_stop",
+     "a": {"src": "jsonl", "where": {"type": "assistant"}, "key": ["message.id", "$nth"]},
+     "b": {"src": "stdout", "where": {"type": "stream_event", "event.type": "content_block_stop"}, "key": ["api_message_id", "event.index"]}},
+    {"name": "a block's transcript line lands before its stdout assistant event",
+     "a": {"src": "jsonl", "where": {"type": "assistant"}, "key": ["message.id", "$nth"]},
+     "b": {"src": "stdout", "where": {"type": "assistant"}, "key": ["message.id", "$nth"]}},
+    {"name": "a block's transcript line lands before its message_stop",
+     "a": {"src": "jsonl", "where": {"type": "assistant"}, "key": ["message.id"]},
+     "b": {"src": "stdout", "where": {"type": "stream_event", "event.type": "message_stop"}, "key": ["api_message_id"]}},
+    {"name": "the thinking line lands before the text line of the same message",
+     "a": {"src": "jsonl", "where": {"type": "assistant", "message.content.0.type": "thinking"}, "key": ["message.id"]},
+     "b": {"src": "jsonl", "where": {"type": "assistant", "message.content.0.type": "text"}, "key": ["message.id"]}},
+    {"name": "a tool result's transcript line lands before its stdout user event",
+     "a": {"src": "jsonl", "where": {"type": "user", "message.content.0.type": "tool_result"}, "key": ["message.content.0.tool_use_id"]},
+     "b": {"src": "stdout", "where": {"type": "user", "message.content.0.type": "tool_result"}, "key": ["message.content.0.tool_use_id"]}},
+    {"name": "an approval request comes before the tool's result line",
+     "a": {"src": "stdout", "where": {"type": "control_request", "request.subtype": "can_use_tool"}, "key": ["request.tool_use_id"]},
+     "b": {"src": "jsonl", "where": {"type": "user", "message.content.0.type": "tool_result"}, "key": ["message.content.0.tool_use_id"]}},
+    {"name": "the interrupt's control_response comes before the turn's result",
+     "a": {"src": "stdout", "where": {"type": "control_response"}, "key": []},
+     "b": {"src": "stdout", "where": {"type": "result"}, "key": []}},
+    {"name": "the last transcript line of the turn lands before the result",
+     "a": {"src": "jsonl", "where": {"type": "assistant"}, "key": [], "pick": "last"},
+     "b": {"src": "stdout", "where": {"type": "result"}, "key": []}}
+  ]
+}
