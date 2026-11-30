@@ -115,7 +115,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
 
 - **Outline from metadata, content on demand.** `TranscriptOutlineBuilder` (ReadModel) streams the file's
   metadata once (`forEachMetadata`, nothing accumulated) into `TranscriptRow`s: prompt, assistant message
-  (grouped by `message.id`), tool run, compaction marker, compact summary, and unsupported (debug view only).
+  (grouped by `message.id`), tool run, compaction marker, compact summary, stopped, and unsupported (debug view
+  only).
   Rows hold only line offsets and block kinds. It's incremental: as the file grows, only new bytes are read.
   A file shorter than the outline's offset is rebuilt.
 - Metadata includes each line's block kinds (`BlockHead`: type, tool name, tool-use ID, error flag) but never
@@ -142,6 +143,13 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   starts open (ADR 0043). The Debug panel's "Split out failing steps" gives each one its own red, always
   expanded group instead. Tool results are laid out only when
   expanded (errors start expanded).
+- **A turn the user stopped reads "Stopped", not as an error** (`Interruption`, ReadModel). The CLI's
+  `[Request interrupted by user]` / `… for tool use]` line (`rowSource: "harness"`) is no prompt
+  (`isInterruptMarker`; it doesn't count for rewind, forks or the index's prompts) but a quiet `stopped` row.
+  A tool result starting "The user doesn't want to proceed with this tool use." is the CLI's text to the
+  model, not a failure: the step shows "Stopped" (it says "stopped while running") or "Declined" (refused
+  before it ran; only what the user said after "the user said:" is shown), never the red CLI text. The
+  outline still marks it `isError`; `TranscriptModel` reads the result text when the row is shown.
 - CLI events are never the user's prompts (`isRealPrompt` requires `origin.kind` missing or `human` and
   `promptSource` other than `system`), so they don't appear as bubbles, titles, prompt history or in the
   Catch-up card's counts. Migration `v6-cli-events-not-prompts` re-reads every Session once to rebuild the

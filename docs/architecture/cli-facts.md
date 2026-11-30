@@ -184,7 +184,10 @@ their exact timing and structure; the facts below are what they show.
   and the tool_result line together ~75 ms after the answer.
 - **Interrupt:** `control_response` (`still_queued: []`) in ~9 ms, then the cut-off `assistant` (stdout and
   JSONL, `stop_reason: null`), a `user` line with text `[Request interrupted by user]` (`rowSource:
-  "harness"`), then `content_block_stop`, `message_delta`, `message_stop`, and `result` with subtype
+  "harness"`; `[Request interrupted by user for tool use]` when a tool was running, after that tool's
+  `tool_result`: `is_error: true`, `toolDenialKind: "user-rejected"`, text "The user doesn't want to proceed
+  with this tool use. … Correction to the text above: this call was stopped while running, not refused before
+  it ran. …"; seen 2026-11-30, 2.1.332), then `content_block_stop`, `message_delta`, `message_stop`, and `result` with subtype
   `error_during_execution`.
 - **Thinking:** thinking deltas arrive in large chunks 1–1.5 s apart, each preceded by
   `system/thinking_tokens`; a `signature_delta` ends the block.

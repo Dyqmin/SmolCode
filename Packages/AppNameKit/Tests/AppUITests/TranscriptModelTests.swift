@@ -168,3 +168,47 @@ struct TranscriptTurnTests {
         #expect(m.rows.count == 3)
     }
 }
+
+/// A turn the user stopped (cli-facts, "Interrupt"): the CLI's rejection text and its `[Request interrupted…]`
+/// line show as a quiet "Stopped", not as a red error and a message the user typed.
+@MainActor
+struct StoppedTurnTests {
+    private let rejection = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed. Correction to the text above: this call was stopped while running, not refused before it ran."
+
+    private func transcript() -> String {
+        let head = #""isSidechain":false,"timestamp":"2026-11-30T11:54:40.000Z","sessionId":"s""#
+        return [
+            #"{"parentUuid":null,"type":"user","uuid":"u1",\#(head),"message":{"role":"user","content":"What's up?"}}"#,
+            #"{"parentUuid":"u1","type":"assistant","uuid":"a1",\#(head),"message":{"id":"msg_1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"git status"}}]}}"#,
+            #"{"parentUuid":"a1","type":"user","uuid":"r1",\#(head),"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"\#(rejection)"}]}}"#,
+            #"{"parentUuid":"r1","type":"user","uuid":"i1","rowSource":"harness",\#(head),"message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}"#,
+        ].joined(separator: "\n") + "\n"
+    }
+
+    @Test func aStoppedToolAndTheInterruptLineReadAsStopped() async throws {
+        let u = FileManager.default.temporaryDirectory.appending(path: "stopped-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: u) }
+        try transcript().write(to: u, atomically: true, encoding: .utf8)
+        let m = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
+        await m.refresh()
+        // Prompt, the run, the stop: the interrupt line is no prompt.
+        #expect(m.rows.count == 3)
+        #expect(m.rows.filter(\.isPromptLike).count == 1)
+        guard case .stopped = m.rows[2] else { Issue.record("last row should be the stop: \(m.rows[2])"); return }
+        guard case .toolRun(_, let steps, _) = m.content(for: m.rows[1]) else { Issue.record("expected a tool run"); return }
+        #expect(steps[0].stop == .stopped)
+        #expect(!steps[0].isError)
+        #expect(steps[0].result == nil)  // the CLI's text to the model stays out of sight
+    }
+
+    @Test func rejectionTextIsRecognised() {
+        #expect(Interruption.toolStop(rejection) == .stopped)
+        #expect(Interruption.toolStop("The user doesn't want to proceed with this tool use. The tool use was rejected.") == .declined(note: nil))
+        #expect(Interruption.toolStop("The user doesn't want to proceed with this tool use. … the user said:\nOn selected text:\n> x\nfix it")
+                == .declined(note: "On selected text:\n> x\nfix it"))
+        #expect(Interruption.toolStop("Exit code 1") == nil)
+        #expect(Interruption.isMarker("[Request interrupted by user]"))
+        #expect(Interruption.isMarker("[Request interrupted by user for tool use]"))
+        #expect(!Interruption.isMarker("[Request interrupted by user] please continue with the other thing instead, thanks a lot"))
+    }
+}

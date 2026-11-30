@@ -48,6 +48,8 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     /// Shell commands run with the TUI's `!` (its input line, then its output line) or a message that is only
     /// shell blocks (ADR 0068). Not a prompt: it doesn't count for rewind or forks.
     case shell(offsets: [ByteOffset])
+    /// The user stopped the turn here (the CLI's `[Request interrupted by user]` line). Not a prompt.
+    case stopped(offset: ByteOffset)
 
     /// A message the user sent: a prompt, or a message of only shell blocks (counted alike when matching a sent
     /// prompt to its row).
@@ -63,7 +65,8 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
 
     public var firstOffset: ByteOffset {
         switch self {
-        case .prompt(_, let o), .compaction(let o, _, _), .compactSummary(let o), .unsupported(let o, _), .visual(let o, _): o
+        case .prompt(_, let o), .compaction(let o, _, _), .compactSummary(let o), .unsupported(let o, _), .visual(let o, _),
+             .stopped(let o): o
         case .assistantMessage(_, let offsets), .shell(let offsets): offsets[0]
         case .toolRun(let steps, _): steps[0].callOffset
         }
@@ -72,7 +75,8 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     /// Every line offset the row needs decoded to render.
     public var offsets: [ByteOffset] {
         switch self {
-        case .prompt(_, let o), .compaction(let o, _, _), .compactSummary(let o), .unsupported(let o, _), .visual(let o, _): [o]
+        case .prompt(_, let o), .compaction(let o, _, _), .compactSummary(let o), .unsupported(let o, _), .visual(let o, _),
+             .stopped(let o): [o]
         case .assistantMessage(_, let offsets), .shell(let offsets): offsets
         case .toolRun(let steps, _): steps.flatMap { [$0.callOffset] + ($0.resultOffset.map { [$0] } ?? []) }
         }
@@ -130,6 +134,9 @@ public struct TranscriptOutlineBuilder: Sendable {
         case "user":
             if m.isToolResult {
                 for head in m.blocks where head.type == "tool_result" { attachResult(head, offset: m.offset) }
+            } else if m.isInterruptMarker {
+                closeRun()
+                rows.append(.stopped(offset: m.offset))
             } else if m.isCompactSummary {
                 closeRun()
                 rows.append(.compactSummary(offset: m.offset))

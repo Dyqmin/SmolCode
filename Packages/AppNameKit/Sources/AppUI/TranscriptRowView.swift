@@ -105,6 +105,13 @@ struct TranscriptRowView: View {
                 }
                 .accessibilityElement(children: .combine)
 
+            case .stopped:
+                Label("Stopped", systemImage: "stop.circle")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help("You stopped this turn.")
+                    .accessibilityLabel("You stopped this turn")
+
             case .compactSummary(let text):
                 Disclosure(title: "Summary of the earlier conversation", systemImage: "text.alignleft", expanded: expanded, toggle: toggle) {
                     Text(text).font(.system(size: theme.type.secondary)).lineSpacing(4).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -209,6 +216,12 @@ struct StepView: View {
                 Text(step.detail).font(step.isToolCall ? .system(size: theme.type.code - 1, design: .monospaced) : .system(size: theme.type.secondary))
                     .foregroundStyle(.secondary).lineLimit(2)
                 if step.isError { Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).accessibilityLabel("failed") }
+                if let stop = step.stop {
+                    Label(stop == .stopped ? "Stopped" : "Declined", systemImage: stop == .stopped ? "stop.circle" : "hand.raised")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize()
+                        .help(stop == .stopped ? "You stopped it while it ran. It may have run in part."
+                                               : "Refused before it ran.")
+                }
                 Spacer(minLength: 0)
                 if let file = step.changedFile, !step.isError {
                     Button("Show diff") { openChange(file) }

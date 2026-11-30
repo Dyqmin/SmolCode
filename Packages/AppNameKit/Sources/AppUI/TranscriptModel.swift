@@ -16,6 +16,8 @@ enum RowContent: Sendable, Equatable {
     case visual(title: String, code: String)
     /// Shell commands from the TUI's `!` (ADR 0068).
     case shell(runs: [ShellRun])
+    /// The user stopped the turn here.
+    case stopped
     case missing
 
     struct StepContent: Sendable, Equatable {
@@ -28,6 +30,8 @@ enum RowContent: Sendable, Equatable {
         var isError: Bool
         /// Set for Edit / MultiEdit / Write: the step can open its file in the Changes view.
         var changedFile: String? = nil
+        /// How a call ended that the user stopped or refused (not a failure): shown instead of the CLI's text.
+        var stop: Interruption.ToolStop? = nil
     }
 }
 
@@ -210,7 +214,7 @@ final class TranscriptModel {
     private static func isBoundary(_ r: TranscriptRow) -> Bool {
         switch r {
         case .prompt, .shell, .compaction, .compactSummary: true
-        default: false
+        default: false  // a stop ends a turn but doesn't start one
         }
     }
 
@@ -395,6 +399,13 @@ final class TranscriptModel {
                 if let r = step.resultOffset, case .toolResults(_, let results)? = entry(r) {
                     result = results.first { $0.toolUseID == step.toolUseID }?.text ?? results.first?.text
                 }
+                // The CLI's rejection text speaks to the model ("STOP what you are doing…"): the user sees a quiet
+                // "Stopped" or "Declined", and only what they said themselves.
+                if step.isError, let r = result, let stop = Interruption.toolStop(r) {
+                    let note: String? = if case .declined(let n) = stop { n } else { nil }
+                    return .init(name: step.name, detail: detail, result: note.map { String($0.prefix(20_000)) }, isError: false,
+                                 changedFile: nil, stop: stop)
+                }
                 return .init(name: step.name, detail: detail, result: result.map { String($0.prefix(20_000)) }, isError: step.isError,
                              changedFile: changedFile)
             }
@@ -412,6 +423,8 @@ final class TranscriptModel {
                 return .visual(title: input["title"]?.stringValue ?? "Visual", code: code)
             }
             return .missing
+        case .stopped:
+            return .stopped
         case .unsupported(let o, let type):
             let raw = (try? reader.rawLine(at: o)).flatMap { $0 }.map { String(decoding: $0.prefix(4000), as: UTF8.self) } ?? ""
             return .unsupported(type: type, raw: raw)

@@ -91,7 +91,12 @@ public struct EntryMetadata: Sendable, Equatable {
     /// and not a message the CLI injected (a background task finishing, a subagent's hand-back, a plugin).
     public var isRealPrompt: Bool {
         type == "user" && !isMeta && !isToolResult && !isCompactSummary && promptText != nil
-            && (originKind == nil || originKind == "human") && promptSource != "system"
+            && (originKind == nil || originKind == "human") && promptSource != "system" && !isInterruptMarker
+    }
+
+    /// The CLI's `[Request interrupted by user]` line after the user stopped a turn: shown as "Stopped".
+    public var isInterruptMarker: Bool {
+        type == "user" && !isToolResult && promptText.map(Interruption.isMarker) == true
     }
 
     /// A user-role line the CLI injected (`origin.kind` other than `human`): shown inside the tool group it
