@@ -122,12 +122,12 @@ running/idle. `TerminalAttentionCenter.markReviewed` turns done, not reviewed in
 
 ### Hook transport
 
-- **One socket per app:** `~/Library/Application Support/AppName/hooks.sock` (`HookListener`, mode 0600).
+- **One socket per app:** `~/Library/Application Support/SmolCode/hooks.sock` (`HookListener`, mode 0600).
   A socket file nobody listens on is replaced; one another instance listens on is refused
   (`HookListenerError.inUse`). Paths must fit `sockaddr_un` (103 bytes) and contain no quotes, `$`, `` ` ``
   or `\`.
 - **Forwarder:** no extra binary. Each hook's command is
-  `/bin/sh -c '{ printf "%s\n" "$APPNAME_SESSION"; /bin/cat; } | /usr/bin/nc -U -w 2 "<socket>" >/dev/null 2>&1; exit 0'`:
+  `/bin/sh -c '{ printf "%s\n" "$SMOLCODE_SESSION"; /bin/cat; } | /usr/bin/nc -U -w 2 "<socket>" >/dev/null 2>&1; exit 0'`:
   the Marker value, a newline, then the hook's stdin JSON. macOS `nc` half-closes on stdin EOF and exits
   once the app closes the connection; `-w 2` bounds it to 2 s if the app hangs, and it fails at once if the
   socket is gone. The hook `timeout` is 5 s. Output is discarded (a hook's stdout could be read as a
@@ -207,7 +207,7 @@ Never let two processes run the same Session. Code: `SessionLocking`, `FileSessi
 `LiveSessionRegistry`. `HeadlessRunner.start` takes the lock before spawning and releases it once the
 process has exited.
 
-1. A lockfile per Session in `~/Library/Application Support/AppName/locks/<session-id>.lock`, held with
+1. A lockfile per Session in `~/Library/Application Support/SmolCode/locks/<session-id>.lock`, held with
    `flock(LOCK_EX | LOCK_NB)` while the Runner's process lives (`SessionLease`). Another app instance can't
    take it, and the kernel releases it on crash. Session IDs with anything but letters, digits, `-` and `_`
    are refused.

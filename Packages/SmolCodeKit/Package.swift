@@ -1,11 +1,11 @@
 // swift-tools-version: 6.2
-// AppNameKit: every module of the app. The Xcode app target links only `AppUI`.
+// SmolCodeKit: every module of the app. The Xcode app target links only `AppUI`.
 // Module map and rules: CLAUDE.md and docs/architecture/overview.md. Module layout: ADR 0024.
 
 import PackageDescription
 
 let package = Package(
-    name: "AppNameKit",
+    name: "SmolCodeKit",
     // Minimum macOS 26 (ADR 0022).
     platforms: [.macOS(.v26)],
     products: [

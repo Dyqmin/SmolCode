@@ -1,7 +1,7 @@
-# AppName
+# SmolCode
 
 A native macOS app (Swift) that wraps the `claude` CLI: a lighter alternative to the Claude Code desktop
-app. `AppName` is a placeholder (the Xcode project and folder use the working name `SmolCode`).
+app. Bundle ID `com.dominikdonoch.SmolCode` (ADR 0080).
 
 ## Docs
 - `docs/product/` — what we build and why. Glossary terms are binding; use them exactly in docs and code.
@@ -26,10 +26,10 @@ the CLI version it was checked against. Check a fact there before relying on it,
 
 ## Code layout
 - `SmolCode/` — the Xcode app target. It only hosts `AppUI`; don't add logic here.
-- `Packages/AppNameKit/` — all code, one module per subsystem. Each module folder has a short `CLAUDE.md`
+- `Packages/SmolCodeKit/` — all code, one module per subsystem. Each module folder has a short `CLAUDE.md`
   pointing to its architecture doc. Modules depend downward only (see `docs/architecture/overview.md`).
 - `scripts/check-docs` — the docs validator (`--fix` regenerates `docs/decisions/INDEX.md`).
-- `scripts/make-fixtures` — regenerates the synthetic test fixtures (`Packages/AppNameKit/Tests/Fixtures`).
+- `scripts/make-fixtures` — regenerates the synthetic test fixtures (`Packages/SmolCodeKit/Tests/Fixtures`).
   Never put real transcripts in the repo; extend the generator instead.
 - `scripts/sim/` — the CLI simulator: the harness profile (the only Claude-specific description outside the
   app), recorder, and `schema/` (committed, content-free schema and skeletons); `scripts/fake-claude` replays,
@@ -39,8 +39,8 @@ the CLI version it was checked against. Check a fact there before relying on it,
 
 ## Build and test
 ```sh
-cd Packages/AppNameKit && swift build          # all modules
-cd Packages/AppNameKit && swift test           # unit tests (Swift Testing) + MemoryTests (XCTest)
+cd Packages/SmolCodeKit && swift build          # all modules
+cd Packages/SmolCodeKit && swift test           # unit tests (Swift Testing) + MemoryTests (XCTest)
 xcodebuild -project SmolCode.xcodeproj -scheme SmolCode -destination 'platform=macOS' build   # the app
 scripts/check-docs                              # docs consistency
 ```
@@ -62,7 +62,7 @@ SwiftTerm ships a build-tool plugin; Xcode asks you to trust it once (Trust & En
 - The UI adapts to `StrategyCapabilities`, never to a concrete Runner type.
 - Decoding the JSONL is lenient: unknown data becomes an "unsupported" entry, never an error.
 - The app name lives only in `AppIdentity` (AppCore), the bundle ID, and the package and folder names.
-  Use `AppIdentity` in code; never hard-code the name or `APPNAME_SESSION`.
+  Use `AppIdentity` in code; never hard-code the name or `SMOLCODE_SESSION`.
 - Headless (`claude -p`) is the main mode (ADR 0027). Any problem found with it (billing, missing features vs
   the TUI, hidden or changed flags, approvals, process lifetime, stream ↔ JSONL mismatches) must be reported to
   Dominik explicitly and recorded in `cli-facts.md`, never silently worked around.

@@ -42,15 +42,16 @@ leave in the background is stopped when they end.
   (see [cli-facts](cli-facts.md)). Then add the Marker. Code: `SpawnEnvironment`.
 - Resolve the `claude` executable once (the login shell's `PATH`, then `~/.local/bin/claude`) and record its
   version in diagnostics.
-- **Marker:** every spawn sets `APPNAME_SESSION=<session-id>` (`AppIdentity.sessionMarkerEnvironmentKey`).
-  Children (MCP servers, tool subprocesses) inherit it, even after being reparented to launchd.
+- **Marker:** every spawn sets `SMOLCODE_SESSION=<session-id>` (`AppIdentity.sessionMarkerEnvironmentKey`).
+  Children (MCP servers, tool subprocesses) inherit it, even after being reparented to launchd. The audit
+  also matches the Marker of earlier builds (`AppIdentity.legacySessionMarkerEnvironmentKeys`, ADR 0080).
 - **Exit observation:** a small dedicated thread per process blocks in `waitpid(pid)` and reaps it
   (`SpawnedProcess.waitForExit()` returns the `ExitStatus`). The start time (`p_starttime`) is read right
   after the spawn, before that thread can reap the child.
 
 ## Ledger
 
-`~/Library/Application Support/AppName/ledger.json` (`FileProcessLedger`; the app passes the folder), a JSON
+`~/Library/Application Support/SmolCode/ledger.json` (`FileProcessLedger`; the app passes the folder), a JSON
 array rewritten atomically on every change. It's tiny (one row per running Session), so it doesn't need
 SQLite. One row per spawn: `(session, pgid, pid, startTime)`. Written **before** `start` returns (so before
 the Runner reports `running`); removed only on **confirmed** exit (the waitpid status). An unreadable file

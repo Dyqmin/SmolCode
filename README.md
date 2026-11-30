@@ -1,7 +1,7 @@
-# AppName
+# SmolCode
 
 A native macOS app for working with Claude Code sessions. It wraps the real `claude` CLI and uses far less
-memory than the official desktop app. `AppName` is a placeholder name.
+memory than the official desktop app.
 
 This page explains **how the app works**: what it reads, how it runs `claude`, and which CLI features it
 depends on. Details and evidence live in [`docs/`](docs/); every CLI fact is in
@@ -180,7 +180,7 @@ command that forwards the hook's JSON to the app over a local socket.
 | `Stop` | The turn ended | done, not reviewed |
 | `Notification` | 5–10 s after a prompt (`permission_prompt`) | backup for "needs you" |
 
-Each hook also sees the app's **marker** variable (`APPNAME_SESSION=<id>`), so the app knows which session
+Each hook also sees the app's **marker** variable (`SMOLCODE_SESSION=<id>`), so the app knows which session
 it belongs to.
 
 One more thing about the terminal: a folder that has only been used headless can show Claude Code's
@@ -194,7 +194,7 @@ never answers it for you.
 | Rule | How |
 |---|---|
 | Each session is its own process group | Stopping a session stops everything it started |
-| Every process carries a marker | `APPNAME_SESSION=<id>`, inherited by child processes |
+| Every process carries a marker | `SMOLCODE_SESSION=<id>`, inherited by child processes |
 | A ledger records every start | Session, process group, pid, start time |
 | Regular audit | Any marked process not in the ledger is a leak: kill it and log it |
 | Cleanup on launch | Leftovers from a crash are killed (start time checked, so a reused pid is never hit) |
@@ -223,7 +223,7 @@ Stopping a process: `SIGTERM` to the group → wait ~2 s → `SIGKILL` if anythi
 | Where | What |
 |---|---|
 | `SmolCode/` | The Xcode app target; only hosts the UI module |
-| `Packages/AppNameKit/` | All code, one module per area (`ReadModel`, `SessionIndex`, `Runners`, `Processes`, …) |
+| `Packages/SmolCodeKit/` | All code, one module per area (`ReadModel`, `SessionIndex`, `Runners`, `Processes`, …) |
 | [`docs/product/`](docs/product/) | What we build and why; [roadmap](docs/product/roadmap.md) |
 | [`docs/architecture/`](docs/architecture/) | How each part works |
 | [`docs/decisions/`](docs/decisions/INDEX.md) | One file per decision (ADR) |
@@ -233,6 +233,6 @@ Stopping a process: `SIGTERM` to the group → wait ~2 s → `SIGKILL` if anythi
 Build and test:
 
 ```sh
-cd Packages/AppNameKit && swift test
+cd Packages/SmolCodeKit && swift test
 xcodebuild -project SmolCode.xcodeproj -scheme SmolCode -destination 'platform=macOS' build
 ```

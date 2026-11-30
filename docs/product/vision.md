@@ -10,7 +10,7 @@ sessions can cost gigabytes of memory, and most of them are only being read.
 
 A native macOS app, written in Swift, that wraps the real `claude` CLI. It's a lighter alternative to the
 official desktop app. It reads the transcripts Claude Code already writes and runs `claude` only while a
-Session is actually being worked on. Working name: `AppName` (placeholder; see CLAUDE.md for renaming).
+Session is actually being worked on. Named SmolCode (ADR 0080).
 
 ## Who it's for
 

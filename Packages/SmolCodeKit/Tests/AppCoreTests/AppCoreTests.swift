@@ -6,6 +6,6 @@ import Testing
     #expect(labels.count == AttentionState.allCases.count)
 }
 
-@Test func markerEnvironmentKeyIsDerivedFromAppName() {
+@Test func markerEnvironmentKeyIsDerivedFromTheName() {
     #expect(AppIdentity.sessionMarkerEnvironmentKey == AppIdentity.name.uppercased() + "_SESSION")
 }

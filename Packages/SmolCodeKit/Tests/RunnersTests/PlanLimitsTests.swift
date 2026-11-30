@@ -92,11 +92,11 @@ struct UsageCheckTests {
         }
     }
 
-    /// The real CLI, only on request (`APPNAME_REAL_CLI=/path/to/claude`): costs nothing, but spawns it.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["APPNAME_REAL_CLI"] != nil))
+    /// The real CLI, only on request (`SMOLCODE_REAL_CLI=/path/to/claude`): costs nothing, but spawns it.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SMOLCODE_REAL_CLI"] != nil))
     func realCLIAnswersWithLimits() async throws {
         let dir = try makeTempDir()
-        let exe = URL(fileURLWithPath: ProcessInfo.processInfo.environment["APPNAME_REAL_CLI"]!)
+        let exe = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SMOLCODE_REAL_CLI"]!)
         let text = try await UsageCheck.run(supervisor: supervisor(dir), executable: exe, cwd: dir.appending(path: "UsageCheck"))
         print("USAGE-CWD", dir.appending(path: "UsageCheck").path)
         let limits = try #require(PlanLimits(usageText: text))

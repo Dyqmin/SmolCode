@@ -60,18 +60,20 @@ public enum ProcessTable {
         withArgsBuffer { environment(pid: pid, buffer: $0) }
     }
 
-    /// Every live process of this user carrying the Marker (`AppIdentity.sessionMarkerEnvironmentKey`).
+    /// Every live process of this user carrying the Marker (`AppIdentity.sessionMarkerEnvironmentKey`, or
+    /// a legacy one from an earlier build: ADR 0080).
     ///
     /// Limitation (macOS 27.2): `KERN_PROCARGS2` returns no environment for processes running a binary from
     /// a SIP-protected system path (`/bin/sh`, `/bin/sleep`, `/usr/bin/perl`, …), so those are never found
     /// here even when they carry the Marker. See docs/architecture/process-lifecycle.md, "Audit".
     public static func markedProcesses() -> [MarkedProcess] {
-        let key = AppIdentity.sessionMarkerEnvironmentKey
+        let keys = AppIdentity.allSessionMarkerEnvironmentKeys
         let me = getpid()
         return withArgsBuffer { buffer in
             userProcesses().compactMap { info in
                 guard info.pid != me, info.pid > 0, !info.isZombie,
-                      let value = environment(pid: info.pid, buffer: buffer)?[key] else { return nil }
+                      let env = environment(pid: info.pid, buffer: buffer),
+                      let value = keys.lazy.compactMap({ env[$0] }).first else { return nil }
                 return MarkedProcess(session: SessionID(value), pid: info.pid, pgid: info.pgid,
                                      startTime: info.startTime)
             }

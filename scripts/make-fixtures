@@ -5,7 +5,7 @@ Everything here is invented, modeled on the formats in docs/architecture/cli-fac
 No real user data. Output is deterministic (fixed UUIDs and timestamps), so re-running it gives no diff.
 
 Usage:
-  scripts/make-fixtures                 # (re)write Packages/AppNameKit/Tests/Fixtures/Resources
+  scripts/make-fixtures                 # (re)write Packages/SmolCodeKit/Tests/Fixtures/Resources
   scripts/make-fixtures --large PATH    # write a ~50 MB transcript to PATH (not committed; for perf tests)
   scripts/make-fixtures --projects DIR [N]
                                         # write N (default 150) small Sessions over 6 repos into DIR, a fake
@@ -22,7 +22,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, 'Packages/AppNameKit/Tests/Fixtures/Resources')
+OUT = os.path.join(ROOT, 'Packages/SmolCodeKit/Tests/Fixtures/Resources')
 HOME = os.path.join(OUT, 'claude-home')
 VERSION = '2.1.332'
 NS = uuid.UUID('6f1c2a5e-0000-4000-8000-000000000000')

@@ -102,7 +102,7 @@ func shortSocketDir() throws -> URL {
 }
 
 @Test func hookSettingsJSONInjectsTheForwarderForEachEvent() throws {
-    let settings = try TerminalHookSettings(socketURL: URL(fileURLWithPath: "/Users/x/Library/Application Support/AppName/hooks.sock"))
+    let settings = try TerminalHookSettings(socketURL: URL(fileURLWithPath: "/Users/x/Library/Application Support/SmolCode/hooks.sock"))
     let json = try JSONDecoder().decode(JSONValue.self, from: Data(settings.json.utf8))
     let hooks = try #require(json["hooks"]?.objectValue)
     #expect(Set(hooks.keys) == ["PermissionRequest", "PostToolUse", "Stop", "Notification", "UserPromptSubmit"])
@@ -114,7 +114,7 @@ func shortSocketDir() throws -> URL {
     }
     #expect(settings.command == """
         /bin/sh -c '{ printf "%s\\n" "$\(AppIdentity.sessionMarkerEnvironmentKey)"; /bin/cat; } | /usr/bin/nc -U -w 2 \
-        "/Users/x/Library/Application Support/AppName/hooks.sock" >/dev/null 2>&1; exit 0'
+        "/Users/x/Library/Application Support/SmolCode/hooks.sock" >/dev/null 2>&1; exit 0'
         """)
     #expect(!settings.json.contains("\n"))
 }

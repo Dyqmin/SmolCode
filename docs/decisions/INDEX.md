@@ -81,3 +81,4 @@
 - [0077](0077-recordings-stay-local-schema-is-public.md) — Real recordings stay local; the repo holds a schema and content-free skeletons derived from them — accepted
 - [0078](0078-attention-dots-all-filled.md) — Every Attention dot is a filled dot; states differ by color and motion — accepted
 - [0079](0079-app-icon-stacked-cards.md) — The app icon is a stack of Session cards with one amber "needs you" badge, authored in Icon Composer — accepted
+- [0080](0080-app-name-smolcode.md) — The app is named SmolCode, bundle ID com.dominikdonoch.SmolCode; data from the placeholder identity is carried over once — accepted

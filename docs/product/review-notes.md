@@ -183,7 +183,7 @@ that's accepted turns into a doc update or an ADR, then gets removed from this l
    answer; whether a user's `disableAllHooks` / managed-hooks-only policy also drops `--settings` hooks (then
    terminal Sessions get no "needs you"); how the TUI reacts to SIGINT on its group (`interrupt()`).
 3. **The hook forwarder is `/bin/sh -c '… | /usr/bin/nc -U -w 2 <sock>'`** to
-   `~/Library/Application Support/AppName/hooks.sock` (0600). Attribution uses the Marker, not the payload's
+   `~/Library/Application Support/SmolCode/hooks.sock` (0600). Attribution uses the Marker, not the payload's
    `session_id` (which `/clear` changes).
 4. **Key routing uses a local `NSEvent` monitor** (SwiftTerm's key methods aren't `open`). Option types
    characters (`optionAsMetaKey = false`) so Polish letters work; please confirm.

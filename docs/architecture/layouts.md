@@ -30,7 +30,7 @@ from the Layout file.
 ## Layout files
 
 - The **default UI is itself a Layout file**: `Layouts/Resources/default-layout.json`, bundled with the app.
-- A user Layout in `~/Library/Application Support/AppName/Layouts/*.json` overrides it. FSEvents on that
+- A user Layout in `~/Library/Application Support/SmolCode/Layouts/*.json` overrides it. FSEvents on that
   folder **hot-reloads** it.
 - The format is a tree of nodes: containers (split, stack, sidebar, tabs/toggle) and component references
   with parameters. It carries a `schemaVersion`.
@@ -56,7 +56,7 @@ from the Layout file.
   malformed node becomes `.invalid(reason:)` and renders as a placeholder; the rest of the tree renders.
   A wrong `schemaVersion` or invalid JSON falls back to the bundled default, with the error in the debug view.
 - `LayoutJSONSchema.make(componentIDs:)` generates the JSON Schema from code (the agent-contract seam).
-- The user file is `<Application Support>/AppName/Layouts/layout.json`. `LayoutStore` watches the folder
+- The user file is `<Application Support>/SmolCode/Layouts/layout.json`. `LayoutStore` watches the folder
   with FSEvents and reloads on any change.
 - Which child a `toggle` shows lives in `ToggleState`, keyed by the toggle `id`; components flip it
   (for example "Open in terminal").

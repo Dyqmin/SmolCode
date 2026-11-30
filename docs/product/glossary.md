@@ -97,8 +97,9 @@ spawn; an entry is removed on confirmed exit. Used by the reaper and the audit. 
 
 ## Marker
 
-The environment variable `APPNAME_SESSION=<session-id>` set on every process the app spawns. Children
-inherit it, so the audit can find leaked processes even after they've been reparented.
+The environment variable `SMOLCODE_SESSION=<session-id>` set on every process the app spawns. Children
+inherit it, so the audit can find leaked processes even after they've been reparented. The audit also
+recognizes the Marker of earlier builds, `APPNAME_SESSION` (ADR 0080).
 
 ## No folder
 

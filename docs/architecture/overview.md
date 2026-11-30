@@ -52,7 +52,7 @@ exception is ephemeral in-flight state in the headless Strategy (stream deltas).
 
 ## Modules
 
-All code lives in the local Swift package `Packages/AppNameKit`
+All code lives in the local Swift package `Packages/SmolCodeKit`
 ([ADR 0024](../decisions/0024-module-layout.md)). The Xcode app target links only `AppUI`.
 
 | Module | Responsibility | Depends on | Doc |
@@ -79,7 +79,13 @@ The dependency rule: modules depend downward only. `ReadModel` and `Processes` n
 |---|---|---|
 | Transcripts | `~/.claude/projects/<encoded-cwd>/<id>.jsonl` | `claude` only |
 | Live-session registry | `~/.claude/sessions/<pid>.json` | `claude` only |
-| Index, Ledger, locks | `~/Library/Application Support/AppName/` | the app |
-| User Layouts and theme | `~/Library/Application Support/AppName/Layouts/` | the user |
+| Index, Ledger, locks | `~/Library/Application Support/SmolCode/` | the app |
+| User Layouts and theme | `~/Library/Application Support/SmolCode/Layouts/` | the user |
+| Settings | UserDefaults, `com.dominikdonoch.SmolCode` | the app |
 
 Nothing under `~/.claude` is ever written by the app. Facts about the CLI: [cli-facts](cli-facts.md).
+
+An earlier build ran under the placeholder identity `AppName`. On launch, before any window or setting is
+read, `LegacyIdentityMigration` (AppUI) moves `Application Support/AppName` to `SmolCode` if the new folder
+doesn't exist yet, and copies the old bundle ID's settings once (existing keys win). The audit also matches
+the old Marker. Old identities are listed in `AppIdentity` (ADR 0080).
