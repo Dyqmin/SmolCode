@@ -17,7 +17,6 @@ struct ReplyTextStyle: Hashable, Sendable {
     var lineSpacing: CGFloat
     var blockSpacing: CGFloat
     var code: CGFloat
-    var secondarySize: CGFloat
     /// Inside padding of code cards and tables (`spacing.m`).
     var cardPadding: CGFloat
     /// Gap between a list marker and its text, above a heading, under a code label (`spacing.s`).
@@ -28,6 +27,10 @@ struct ReplyTextStyle: Hashable, Sendable {
     var indentStep: CGFloat
     /// How far a list's text sits in from the paragraph edge, per level: the marker's gutter (2 × `spacing.ml`).
     var listIndent: CGFloat { indentStep * 2 }
+    /// A table row's padding above and below its text (`spacing.s`, ADR 0087).
+    var tableCellPadding: CGFloat { gap }
+    /// Between wrapped lines in a table cell: half the prose's, so a row reads as one item (ADR 0087).
+    var tableLineSpacing: CGFloat { lineSpacing / 2 }
     /// Card corners (`radius.medium`) and inline chip corners (3.5, `InlineCodeRenderer`).
     var cardRadius: CGFloat
     var chipRadius: CGFloat
@@ -41,7 +44,6 @@ struct ReplyTextStyle: Hashable, Sendable {
         lineSpacing = theme.type.proseLineSpacing
         blockSpacing = theme.type.blockSpacing
         code = theme.type.code
-        secondarySize = theme.type.secondary
         cardPadding = theme.spacing.m
         gap = theme.spacing.s
         tight = theme.spacing.xs
@@ -226,7 +228,9 @@ enum ReplyTextBuilder {
         return text
     }
 
-    /// A table as `NSTextTable` cells: header semibold with a hairline under it, a card behind it all.
+    /// A table as `NSTextTable` cells, like the desktop app's (ADR 0087): prose-sized text, a semibold header,
+    /// a hairline under every row but the last, no card. The first and last columns line up with the text
+    /// around the table; columns are `2 × spacing.m` apart.
     private static func table(header: [AttributedString], rows: [[AttributedString]], style s: ReplyTextStyle) -> NSAttributedString? {
         let columns = max(header.count, rows.map(\.count).max() ?? 0)
         guard columns > 0 else { return nil }
@@ -234,24 +238,24 @@ enum ReplyTextBuilder {
         table.numberOfColumns = columns
         table.layoutAlgorithm = .automaticLayoutAlgorithm
         table.collapsesBorders = true
-        let font = NSFont.systemFont(ofSize: s.secondarySize)
-        let bold = NSFont.systemFont(ofSize: s.secondarySize, weight: .semibold)
+        let font = NSFont.systemFont(ofSize: s.prose)
+        let bold = NSFont.systemFont(ofSize: s.prose, weight: .semibold)
         let out = NSMutableAttributedString()
         let lastRow = rows.count
         for (r, cells) in ([header] + rows).enumerated() {
             for c in 0..<columns {
                 let block = NSTextTableBlock(table: table, startingRow: r, rowSpan: 1, startingColumn: c, columnSpan: 1)
-                // Cells on the card's edge carry its padding: a table's own padding isn't applied.
-                block.setWidth(c == 0 ? s.cardPadding : s.gap, type: .absoluteValueType, for: .padding, edge: .minX)
-                block.setWidth(c == columns - 1 ? s.cardPadding : s.gap, type: .absoluteValueType, for: .padding, edge: .maxX)
-                block.setWidth(r == 0 ? s.cardPadding : s.tight, type: .absoluteValueType, for: .padding, edge: .minY)
-                block.setWidth(r == lastRow ? s.cardPadding : s.tight, type: .absoluteValueType, for: .padding, edge: .maxY)
-                if r == 0 {
+                block.setWidth(c == 0 ? 0 : s.cardPadding, type: .absoluteValueType, for: .padding, edge: .minX)
+                block.setWidth(c == columns - 1 ? 0 : s.cardPadding, type: .absoluteValueType, for: .padding, edge: .maxX)
+                block.setWidth(s.tableCellPadding, type: .absoluteValueType, for: .padding, edge: .minY)
+                block.setWidth(s.tableCellPadding, type: .absoluteValueType, for: .padding, edge: .maxY)
+                if r != lastRow {
                     block.setWidth(1, type: .absoluteValueType, for: .border, edge: .maxY)
-                    block.setBorderColor(s.tertiaryColor, for: .maxY)
+                    block.setBorderColor(s.wash(0.12), for: .maxY)
                 }
                 let p = NSMutableParagraphStyle()
                 p.textBlocks = [block]
+                p.lineSpacing = s.tableLineSpacing
                 let text = cells.indices.contains(c) ? cells[c] : AttributedString()
                 let cell = NSMutableAttributedString(attributedString: inline(text, font: r == 0 ? bold : font, color: s.bodyColor))
                 if !(r == rows.count && c == columns - 1) { cell.append(NSAttributedString(string: "\n")) }
@@ -260,6 +264,20 @@ enum ReplyTextBuilder {
             }
         }
         out.addAttribute(.replyTable, value: true, range: NSRange(location: 0, length: out.length))
+        return out
+    }
+
+    /// Inline code with places to wrap: before a `.` and after a `/` (zero-width spaces, which selection and
+    /// Copy skip), so a long path or call wraps between its parts, not mid-name (ADR 0087).
+    static func codeBreaks(_ code: String) -> String {
+        var out = ""
+        var previous: Character?
+        for ch in code {
+            if ch == ".", let previous, previous != ".", previous != " " { out.append("\u{200B}") }
+            out.append(ch)
+            if ch == "/" { out.append("\u{200B}") }
+            previous = ch
+        }
         return out
     }
 
@@ -293,7 +311,7 @@ enum ReplyTextBuilder {
             if run.strikethroughStyle != nil { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             let thin = NSAttributedString(string: "\u{2009}", attributes: [.font: font, .foregroundColor: color])
             if code { out.append(thin) }
-            out.append(NSAttributedString(string: text, attributes: attrs))
+            out.append(NSAttributedString(string: code ? codeBreaks(text) : text, attributes: attrs))
             if code { out.append(thin) }
         }
         return out
@@ -320,12 +338,6 @@ final class ReplyLayoutManager: NSLayoutManager {
                 NSAttributedString(string: label, attributes: [.font: ReplyTextBuilder.labelFont(style), .foregroundColor: style.tertiaryColor])
                     .draw(at: NSPoint(x: rect.minX + style.cardPadding, y: rect.minY + style.cardPadding))
             }
-        }
-        storage.enumerateAttribute(.replyTable, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-            guard value != nil, NSIntersectionRange(range, chars).length > 0 || NSLocationInRange(chars.location, range) else { return }
-            let rect = tableCard(range, style: style, width: width).offsetBy(dx: origin.x, dy: origin.y)
-            style.wash(0.04).setFill()
-            NSBezierPath(roundedRect: rect, xRadius: style.cardRadius, yRadius: style.cardRadius).fill()
         }
         storage.enumerateAttribute(.replyQuote, in: chars) { value, range, _ in
             guard value != nil else { return }
@@ -433,9 +445,10 @@ final class ReplyLayoutManager: NSLayoutManager {
         return rects
     }
 
-    /// A table's card: its cells' line fragments plus the padding the edge cells carry, full width.
+    /// Where a table sits: its cells' line fragments plus the last row's bottom padding (the fragments carry
+    /// the rest), full width.
     /// (`boundsRect(for:glyphRange:)` returns zero until a view has drawn the table.)
-    func tableCard(_ chars: NSRange, style: ReplyTextStyle, width: CGFloat) -> NSRect {
+    func tableRect(_ chars: NSRange, style: ReplyTextStyle, width: CGFloat) -> NSRect {
         let glyphs = glyphRange(forCharacterRange: chars, actualCharacterRange: nil)
         var top = CGFloat.greatestFiniteMagnitude, bottom: CGFloat = 0
         enumerateLineFragments(forGlyphRange: glyphs) { rect, _, _, _, _ in
@@ -443,7 +456,7 @@ final class ReplyLayoutManager: NSLayoutManager {
             bottom = max(bottom, rect.maxY)
         }
         guard top <= bottom else { return .zero }
-        return NSRect(x: 0, y: top - style.cardPadding, width: width, height: bottom - top + 2 * style.cardPadding)
+        return NSRect(x: 0, y: top, width: width, height: bottom - top + style.tableCellPadding)
     }
 
     private func labelRoom(_ label: String, _ s: ReplyTextStyle) -> CGFloat {

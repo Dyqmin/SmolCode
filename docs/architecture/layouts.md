@@ -78,7 +78,7 @@ from the Layout file.
 `Theme` holds colors (`palette`: `Palette`, the app's accent, Ink shades, text and Attention colors as hex
 strings, ADR 0065; other semantic colors fall back to system colors), spacing (`Spacing`: 2–32 on the 4 pt
 grid, ADR 0075), corner radii (`Radius`: 6, 8, 10, 14, 18, always continuous), the readable column width
-(680), the surface style (`surface`: `ink` or `system`, ADR 0065), the reading and chrome sizes (`type`:
+(728, ADR 0087), the surface style (`surface`: `ink` or `system`, ADR 0065), the reading and chrome sizes (`type`:
 `Typography`, ADRs 0040 and 0075), small control sizes (`controls`, ADR 0075), and the **spring**. Decoding is lenient: a missing token takes its
 default.
 How they're used is in [visual-design](../product/visual-design.md).

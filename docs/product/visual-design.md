@@ -52,7 +52,7 @@ Five kinds, and nothing else:
 - The transcript fills the detail column edge to edge and scrolls **under** the composer
   (scroll edge effect from the system). The floating parts come from the Layout's `overlay` node
   ([layouts](../architecture/layouts.md)).
-- Transcript content sits in a **readable column**: at most 680 pt wide, centered, 24 pt side margins (ADR 0040).
+- Transcript content sits in a **readable column**: at most 728 pt wide (ADR 0087; was 680), centered, 24 pt side margins (ADR 0040).
 - Everything steps on a **4 pt grid** (`Spacing`: `xxs` 2 for the tightest gaps, `xs` 4, `s` 8, `m` 12, `ml` 16,
   `l` 20, `xl` 24, `xxl` 32; ADR 0075). Transcript rows are 8 pt apart on each side; a new prompt starts 28 pt
   (`l + s`) below the previous turn (ADR 0040).
@@ -133,8 +133,11 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   that keep lists, bold, code and tables ([ADR 0083](../decisions/0083-reply-selection-and-copy.md)).
 - **Tool runs and Thinking:** one quiet `.callout` line with a symbol and a chevron; hover shows a wash
   (radius 6). Expanded steps sit in a wash card. Errors use the red wash and are always open.
-- **Code blocks and tables:** wash (radius 10), 12 pt monospaced, padding 12. Tables render as a grid.
-  Code and diffs are colored with tree-sitter ([ADR 0034](../decisions/0034-tree-sitter-highlighting-module.md))
+- **Code blocks:** wash (radius 10), 12 pt monospaced, padding 12.
+- **Tables** ([ADR 0087](../decisions/0087-reply-tables-and-wider-column.md)): no card; prose-size text, semibold
+  header, a hairline under every row but the last, rows padded `spacing.s` above and below, columns `2 × spacing.m`
+  apart, the outer columns flush with the text around them. Inline code wraps before a `.` and after a `/`.
+- **Highlighting:** code and diffs are colored with tree-sitter ([ADR 0034](../decisions/0034-tree-sitter-highlighting-module.md))
   using system colors only: keywords pink, strings red, numbers and constants orange, types teal,
   functions blue, properties purple, comments secondary.
 - **Diff view (ADR 0071, 0073):** flat table rows, 12 pt monospaced, two tertiary number columns (36 pt each), green

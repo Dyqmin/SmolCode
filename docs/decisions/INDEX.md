@@ -88,3 +88,4 @@
 - [0084](0084-inline-code-size-and-wrapping.md) — Inline code in replies is monospaced at 0.9 of its text's size, and a wrapped span gets a chip per line around its glyphs — accepted
 - [0085](0085-reply-lists-indented.md) — Lists in replies are indented a gutter per level, with the marker drawn in the gutter — accepted
 - [0086](0086-reply-list-spacing-and-bullets.md) — Lists in replies are tight inside and stand apart outside; bullets are dots in the text's color — accepted
+- [0087](0087-reply-tables-and-wider-column.md) — Tables in replies are open rows with hairlines at prose size; the readable column is 728 pt — accepted

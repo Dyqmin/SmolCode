@@ -25,7 +25,7 @@ struct ReplyTextTests {
         var range = NSRange()
         let start = try #require((0..<storage.length).first { storage.attribute(.replyTable, at: $0, effectiveRange: nil) != nil })
         _ = storage.attribute(.replyTable, at: start, longestEffectiveRange: &range, in: NSRange(location: 0, length: storage.length))
-        return layout.tableCard(range, style: style, width: width)
+        return layout.tableRect(range, style: style, width: width)
     }
 
     private func firstLineTop(of text: String, _ storage: NSTextStorage, _ layout: ReplyLayoutManager) throws -> CGFloat {
@@ -41,15 +41,24 @@ struct ReplyTextTests {
         let (storage, layout, container) = layout(Self.table)
         let card = try tableCard(storage, layout)
         let height = ceil(layout.usedRect(for: container).height)
-        #expect(height >= card.maxY)
+        #expect(height >= card.maxY - 1)
         #expect(height <= card.maxY + 2)
     }
 
-    @Test func theBlockAfterATableStartsOneGapBelowItsCard() throws {
+    @Test func theBlockAfterATableStartsOneGapBelowIt() throws {
         let (storage, layout, _) = layout(Self.table + "\n\nAfter the table.")
         let card = try tableCard(storage, layout)
         let top = try firstLineTop(of: "After the table.", storage, layout)
         #expect(abs(top - (card.maxY + style.blockSpacing)) <= 2, "gap \(top - card.maxY), want \(style.blockSpacing)")
+    }
+
+    /// Code in a narrow cell wraps between a path's or call's parts, and Copy doesn't carry the break points.
+    @Test func inlineCodeWrapsAtDotsAndSlashesAndCopiesClean() {
+        #expect(ReplyTextBuilder.codeBreaks("a.b/c") == "a\u{200B}.b/\u{200B}c")
+        #expect(ReplyTextBuilder.codeBreaks("../x") == "../\u{200B}x")
+        let text = ReplyTextBuilder.attributed(MarkdownBlocks.parse("See `IApplication.Retrieve(appCode)`."), style: style)
+        let copied = ReplyClipboard.inlineMarkdown(text, NSRange(location: 0, length: text.length))
+        #expect(copied.contains("`IApplication.Retrieve(appCode)`"))
     }
 
     @Test func theCodeLabelIsDrawnNotCopied() {

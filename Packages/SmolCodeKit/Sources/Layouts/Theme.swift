@@ -213,7 +213,7 @@ public struct Theme: Sendable, Codable, Equatable {
     public var palette: Palette
     public var controls: ControlMetrics
 
-    public init(spring: SpringToken, spacing: Spacing = Spacing(), radius: Radius = Radius(), readableWidth: CGFloat = 680,
+    public init(spring: SpringToken, spacing: Spacing = Spacing(), radius: Radius = Radius(), readableWidth: CGFloat = 728,
                 surface: SurfaceStyle = .ink, type: Typography = Typography(), palette: Palette = Palette(),
                 controls: ControlMetrics = ControlMetrics()) {
         self.spring = spring
