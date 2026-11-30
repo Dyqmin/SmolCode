@@ -81,4 +81,56 @@ struct ReplyTextTests {
         view.layoutManager?.ensureLayout(for: view.textContainer!)
         #expect(measured == ceil(view.layoutManager!.usedRect(for: view.textContainer!).height))
     }
+
+    // MARK: Selection and Copy (ADR 0083)
+
+    private func copy(_ markdown: String, select: ((NSString) -> NSRange)? = nil) -> ReplyClipboard.Copy {
+        let blocks = MarkdownBlocks.parse(markdown)
+        let text = ReplyTextBuilder.attributed(blocks, style: style)
+        let range = select?(text.string as NSString) ?? NSRange(location: 0, length: text.length)
+        return ReplyClipboard.render(text, blocks: blocks, range: range)
+    }
+
+    @Test func listMarkersAreDrawnNotText() {
+        let (storage, _, _) = layout("- one\n- two\n\n1. first\n2. second")
+        #expect(!storage.string.contains("•"))
+        #expect(!storage.string.contains("1."))
+        #expect(storage.string == "one\ntwo\nfirst\nsecond")
+    }
+
+    @Test func copyWritesListsAsListsAndKeepsInlineStyles() {
+        let c = copy("Here is what stood out:\n\n- **Recent commits** are fixes\n- `jira.md` is a scratchpad\n  - nested [link](https://example.com)\n\nDone.")
+        #expect(c.html == "<meta charset=\"utf-8\"><p>Here is what stood out:</p>"
+                + "<ul><li><strong>Recent commits</strong> are fixes</li><li><code>jira.md</code> is a scratchpad"
+                + "<ul><li>nested <a href=\"https://example.com\">link</a></li></ul></li></ul><p>Done.</p>")
+        #expect(c.markdown == "Here is what stood out:\n\n- **Recent commits** are fixes\n- `jira.md` is a scratchpad\n  - nested [link](https://example.com)\n\nDone.")
+    }
+
+    @Test func copyWritesOrderedListsCodeAndTables() {
+        let c = copy("3. third\n4. fourth\n\n```swift\nlet x = 1 < 2\n```\n\n| A | B |\n|---|---|\n| `one` | two |")
+        #expect(c.html.contains("<ol start=\"3\"><li>third</li><li>fourth</li></ol>"))
+        #expect(c.html.contains("<pre><code>let x = 1 &lt; 2</code></pre>"))
+        #expect(c.html.contains("<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td><code>one</code></td><td>two</td></tr></tbody></table>"))
+        #expect(c.markdown == "3. third\n4. fourth\n\n```swift\nlet x = 1 < 2\n```\n\n| A | B |\n|---|---|\n| `one` | two |")
+    }
+
+    @Test func copyOfPartOfAParagraphIsJustThatText() {
+        let c = copy("Not a ton, honestly. Here is **what** stood out.") { $0.range(of: "Here is what") }
+        #expect(c.markdown == "Here is **what**")
+        #expect(c.html == "<meta charset=\"utf-8\"><p>Here is <strong>what</strong></p>")
+    }
+
+    @Test func theSelectionIsDrawnAroundTextNotGapsOrMarkers() throws {
+        let (storage, layout, _) = layout("A paragraph.\n\n- First bullet\n- Second bullet")
+        let rects = layout.selectionRects(NSRange(location: 0, length: storage.length))
+        #expect(rects.count == 3)
+        // Bullet lines start at the text, past the drawn marker.
+        let bullet = try #require(rects.last)
+        #expect(bullet.minX > 8)
+        // Nothing fills the gap between the paragraph and the list.
+        let gapTop = rects[0].maxY, gapBottom = rects[1].minY
+        #expect(gapBottom - gapTop >= style.blockSpacing - style.lineSpacing - 1)
+        // Lines end at their last glyph, not the column's edge.
+        #expect(rects[0].maxX < width / 2)
+    }
 }

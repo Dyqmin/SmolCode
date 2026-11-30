@@ -84,3 +84,4 @@
 - [0080](0080-app-name-smolcode.md) — The app is named SmolCode, bundle ID com.dominikdonoch.SmolCode; data from the placeholder identity is carried over once — accepted
 - [0081](0081-shared-builds-ad-hoc-dmg.md) — Builds are shared as an ad-hoc-signed, un-notarized disk image made by scripts/make-release — accepted
 - [0082](0082-reply-text-in-appkit.md) — A reply's Markdown is one selectable AppKit text, so a selection runs across paragraphs, lists, code and tables — accepted
+- [0083](0083-reply-selection-and-copy.md) — Reply selection is drawn around the text only, and Copy writes HTML and Markdown built from the reply's blocks — accepted

@@ -126,7 +126,9 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   label (VoiceOver still says it).
 - **Agent prose:** no container. Full weight, full column width. A whole reply (prose, lists, code, tables) is
   one selectable text, so a selection runs across its blocks ([ADR 0082](../decisions/0082-reply-text-in-appkit.md));
-  cards, chips, bars and the code label are drawn behind it by `ReplyLayoutManager`, not selectable.
+  cards, chips, bars, list markers and the code label are drawn behind it by `ReplyLayoutManager`, not
+  selectable. The selection is drawn around the text only, line by line, and Copy writes HTML and Markdown
+  that keep lists, bold, code and tables ([ADR 0083](../decisions/0083-reply-selection-and-copy.md)).
 - **Tool runs and Thinking:** one quiet `.callout` line with a symbol and a chevron; hover shows a wash
   (radius 6). Expanded steps sit in a wash card. Errors use the red wash and are always open.
 - **Code blocks and tables:** wash (radius 10), 12 pt monospaced, padding 12. Tables render as a grid.

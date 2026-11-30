@@ -72,6 +72,11 @@ extension NSAttributedString.Key {
     static let replyRule = NSAttributedString.Key("smolcode.replyRule")
     /// A table: a card behind its cells.
     static let replyTable = NSAttributedString.Key("smolcode.replyTable")
+    /// The index of the `MarkdownBlock` a character belongs to: Copy rebuilds the selection's structure.
+    static let replyBlock = NSAttributedString.Key("smolcode.replyBlock")
+    /// A list item's marker ("•", "1.", "☐"), on its first character: drawn, not text, so it's neither
+    /// selected nor copied (Copy writes the list structure instead).
+    static let replyListMarker = NSAttributedString.Key("smolcode.replyListMarker")
 }
 
 /// Markdown blocks as one `NSAttributedString` in the transcript's look (visual-design.md), with the SwiftUI
@@ -82,7 +87,7 @@ enum ReplyTextBuilder {
         let out = NSMutableAttributedString()
         let body = NSFont.systemFont(ofSize: s.prose)
 
-        func paragraph(indent: CGFloat = 0, head: CGFloat? = nil, before: CGFloat = 0, tab: CGFloat? = nil) -> NSParagraphStyle {
+        func paragraph(indent: CGFloat = 0, head: CGFloat? = nil, before: CGFloat = 0) -> NSParagraphStyle {
             let p = NSMutableParagraphStyle()
             p.firstLineHeadIndent = indent
             p.headIndent = head ?? indent
@@ -90,7 +95,6 @@ enum ReplyTextBuilder {
             p.paragraphSpacingBefore = before
             // AppKit adds the line spacing under a paragraph's last line too; SwiftUI's gap doesn't include it.
             p.paragraphSpacing = s.blockSpacing - s.lineSpacing
-            p.tabStops = tab.map { [NSTextTab(textAlignment: .left, location: $0)] } ?? []
             return p
         }
         /// The gap below a table: its cells carry no paragraph spacing (it would grow the cells), so the next
@@ -98,7 +102,7 @@ enum ReplyTextBuilder {
         var pendingSpace: CGFloat = 0
         /// Appends one block as its own paragraph(s). With `style` the block gets it; without, the block keeps
         /// the paragraph styles it carries (code: one style per line).
-        func append(_ text: NSAttributedString, _ style: NSParagraphStyle?) {
+        func append(_ text: NSAttributedString, _ style: NSParagraphStyle?, block: Int) {
             if out.length > 0 {
                 // The separating newline ends the previous paragraph: it takes that paragraph's style (and
                 // card), but not a chip or link that happened to end it.
@@ -110,6 +114,7 @@ enum ReplyTextBuilder {
             let start = out.length
             out.append(text)
             if let style { out.addAttribute(.paragraphStyle, value: style, range: NSRange(location: start, length: out.length - start)) }
+            out.addAttribute(.replyBlock, value: block, range: NSRange(location: start, length: out.length - start))
             if pendingSpace > 0, start < out.length {
                 var first = NSRange()
                 if let p = (out.attribute(.paragraphStyle, at: start, effectiveRange: &first) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
@@ -123,28 +128,29 @@ enum ReplyTextBuilder {
         for (index, block) in blocks.enumerated() {
             switch block {
             case .paragraph(let text):
-                append(inline(text, font: body, color: s.bodyColor), paragraph())
+                append(inline(text, font: body, color: s.bodyColor), paragraph(), block: index)
             case .heading(let level, let text):
                 let font = NSFont.systemFont(ofSize: s.prose + (level == 1 ? 5 : level == 2 ? 3 : 1), weight: .semibold)
-                append(inline(text, font: font, color: s.headingColor), paragraph(before: index == 0 ? 0 : s.gap))
+                append(inline(text, font: font, color: s.headingColor), paragraph(before: index == 0 ? 0 : s.gap), block: index)
             case .listItem(let depth, let marker, let text):
-                let markerFont = NSFont.monospacedDigitSystemFont(ofSize: s.prose, weight: .regular)
+                let markerFont = markerFont(s)
                 let indent = CGFloat(depth) * s.indentStep
                 let head = indent + ceil((marker as NSString).size(withAttributes: [.font: markerFont]).width) + s.gap
-                let line = NSMutableAttributedString(string: marker + "\t", attributes: [.font: markerFont, .foregroundColor: s.secondaryColor])
-                line.append(inline(text, font: body, color: s.bodyColor))
-                append(line, paragraph(indent: indent, head: head, tab: head))
+                let line = NSMutableAttributedString(attributedString: inline(text, font: body, color: s.bodyColor))
+                if line.length == 0 { line.append(NSAttributedString(string: "\u{200B}", attributes: [.font: body])) }
+                line.addAttribute(.replyListMarker, value: marker, range: NSRange(location: 0, length: 1))
+                append(line, paragraph(indent: head, head: head), block: index)
             case .quote(let text):
                 let line = NSMutableAttributedString(attributedString: inline(text, font: body, color: s.secondaryColor))
                 line.addAttribute(.replyQuote, value: true, range: NSRange(location: 0, length: line.length))
-                append(line, paragraph(indent: s.cardPadding))
+                append(line, paragraph(indent: s.cardPadding), block: index)
             case .rule:
-                append(NSAttributedString(string: "\u{200B}", attributes: [.font: body, .foregroundColor: s.bodyColor, .replyRule: true]), paragraph())
+                append(NSAttributedString(string: "\u{200B}", attributes: [.font: body, .foregroundColor: s.bodyColor, .replyRule: true]), paragraph(), block: index)
             case .code(let language, let code, let highlighted):
-                append(codeBlock(code, language: language, highlighted: highlighted, style: s), nil)
+                append(codeBlock(code, language: language, highlighted: highlighted, style: s), nil, block: index)
             case .table(let header, let rows):
                 if let table = table(header: header, rows: rows, style: s) {
-                    append(table, nil)
+                    append(table, nil, block: index)
                     pendingSpace = s.blockSpacing
                 }
             }
@@ -158,6 +164,8 @@ enum ReplyTextBuilder {
         }
         return out
     }
+
+    static func markerFont(_ s: ReplyTextStyle) -> NSFont { .monospacedDigitSystemFont(ofSize: s.prose, weight: .regular) }
 
     /// The label above code, drawn inside the card (not text, so it isn't copied with the code).
     static func labelFont(_ s: ReplyTextStyle) -> NSFont { .systemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption2).pointSize, weight: .medium) }
@@ -323,6 +331,51 @@ final class ReplyLayoutManager: NSLayoutManager {
                 NSBezierPath(roundedRect: chip.offsetBy(dx: origin.x, dy: origin.y), xRadius: style.chipRadius, yRadius: style.chipRadius).fill()
             }
         }
+        storage.enumerateAttribute(.replyListMarker, in: chars) { value, range, _ in
+            guard let marker = value as? String, let p = storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle else { return }
+            let font = ReplyTextBuilder.markerFont(style)
+            let glyph = glyphIndexForCharacter(at: range.location)
+            let fragment = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            let baseline = fragment.minY + location(forGlyphAt: glyph).y
+            let x = p.firstLineHeadIndent - style.gap - ceil((marker as NSString).size(withAttributes: [.font: font]).width)
+            NSAttributedString(string: marker, attributes: [.font: font, .foregroundColor: style.secondaryColor])
+                .draw(at: NSPoint(x: origin.x + x, y: origin.y + baseline - font.ascender))
+        }
+        // The selection, drawn here instead of by the text view (whose highlight is clear): around the glyphs,
+        // line by line, not across empty space, paragraph gaps or a line's end, like the desktop app.
+        if let view = firstTextView, let selected = view.selectedRanges.first?.rangeValue, selected.length > 0 {
+            let active = view.window?.isKeyWindow == true && view.window?.firstResponder === view
+            (active ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor).setFill()
+            for r in selectionRects(NSIntersectionRange(selected, chars)) { r.offsetBy(dx: origin.x, dy: origin.y).fill() }
+        }
+    }
+
+    /// AppKit fills selections (and `.backgroundColor` runs, which replies don't use) through here, across whole
+    /// line fragments; `drawBackground` draws the selection instead, around the glyphs.
+    override func fillBackgroundRectArray(_ rectArray: UnsafePointer<NSRect>, count rectCount: Int,
+                                          forCharacterRange charRange: NSRange, color: NSColor) {}
+
+    /// The rects a selection of `chars` is drawn in: per line, from the first to the last selected glyph
+    /// (line breaks left out), as tall as the line's text, not its paragraph spacing.
+    func selectionRects(_ chars: NSRange) -> [NSRect] {
+        guard chars.length > 0, let storage = textStorage, let container = textContainers.first else { return [] }
+        let ns = storage.string as NSString
+        let glyphs = glyphRange(forCharacterRange: chars, actualCharacterRange: nil)
+        var rects: [NSRect] = []
+        enumerateLineFragments(forGlyphRange: glyphs) { _, used, _, lineGlyphs, _ in
+            var part = NSIntersectionRange(lineGlyphs, glyphs)
+            while part.length > 0 {
+                let c = ns.character(at: self.characterIndexForGlyph(at: NSMaxRange(part) - 1))
+                guard c == 0x0A || c == 0x2028 || c == 0x200B else { break }
+                part.length -= 1
+            }
+            guard part.length > 0 else { return }
+            self.enumerateEnclosingRects(forGlyphRange: part, withinSelectedGlyphRange: part, in: container) { rect, _ in
+                let top = max(rect.minY, used.minY), bottom = min(rect.maxY, used.maxY)
+                if bottom > top { rects.append(NSRect(x: rect.minX, y: top, width: rect.width, height: bottom - top)) }
+            }
+        }
+        return rects
     }
 
     /// A table's card: its cells' line fragments plus the padding the edge cells carry, full width.
@@ -361,8 +414,13 @@ final class ReplyLayoutManager: NSLayoutManager {
 enum ReplyTextCache {
     final class Document {
         let text: NSAttributedString
+        /// What the text was built from, for Copy (`ReplyClipboard`).
+        let blocks: [MarkdownBlock]
         var heights: [CGFloat: CGFloat] = [:]
-        init(_ text: NSAttributedString) { self.text = text }
+        init(_ text: NSAttributedString, blocks: [MarkdownBlock]) {
+            self.text = text
+            self.blocks = blocks
+        }
     }
 
     private final class Key: NSObject {
@@ -393,7 +451,7 @@ enum ReplyTextCache {
     static func document(_ blocks: [MarkdownBlock], style: ReplyTextStyle) -> Document {
         let key = Key(blocks, style)
         if let d = cache.object(forKey: key) { return d }
-        let d = Document(ReplyTextBuilder.attributed(blocks, style: style))
+        let d = Document(ReplyTextBuilder.attributed(blocks, style: style), blocks: blocks)
         cache.setObject(d, forKey: key)
         return d
     }
@@ -441,10 +499,40 @@ final class ReplyNSTextView: NSTextView {
         isVerticallyResizable = false
         isHorizontallyResizable = false
         usesFindBar = false
+        // The layout manager draws the selection (`ReplyLayoutManager.selectionRects`).
+        selectedTextAttributes = [.backgroundColor: NSColor.clear]
         setAccessibilityRole(.staticText)
     }
 
     var replyLayout: ReplyLayoutManager? { layoutManager as? ReplyLayoutManager }
+    /// What's shown: Copy writes its blocks' structure, not the drawn text.
+    var document: ReplyTextCache.Document?
+
+    /// The view's own invalidation covers full-width line rects; the drawn selection can sit anywhere in them.
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        needsDisplay = true
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        needsDisplay = true
+        return super.becomeFirstResponder()
+    }
+
+    /// Copy (and dragging the selection out) writes HTML and Markdown built from the reply's blocks, like the
+    /// desktop app: lists stay lists and code stays code wherever it's pasted (ADR 0083).
+    override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.html, .string] }
+
+    override func writeSelection(to pboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
+        guard let document, let storage = textStorage else { return super.writeSelection(to: pboard, types: types) }
+        let range = selectedRange()
+        guard range.length > 0 else { return false }
+        let copy = ReplyClipboard.render(storage, blocks: document.blocks, range: range)
+        pboard.declareTypes([.html, .string], owner: nil)
+        pboard.setString(copy.html, forType: .html)
+        pboard.setString(copy.markdown, forType: .string)
+        return true
+    }
 
     /// Only what makes sense on read-only text: Copy and Select All.
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -457,6 +545,7 @@ final class ReplyNSTextView: NSTextView {
     /// A click elsewhere in the transcript clears this reply's selection, as in a single document.
     override func resignFirstResponder() -> Bool {
         setSelectedRange(NSRange(location: selectedRange().location, length: 0))
+        needsDisplay = true
         return super.resignFirstResponder()
     }
 }
@@ -479,6 +568,7 @@ struct ReplyTextView: NSViewRepresentable {
         guard context.coordinator.shown !== doc else { return }
         context.coordinator.shown = doc
         view.replyLayout?.style = style
+        view.document = doc
         view.linkTextAttributes = [.foregroundColor: style.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue,
                                    .cursor: NSCursor.pointingHand]
         view.textStorage?.setAttributedString(doc.text)
