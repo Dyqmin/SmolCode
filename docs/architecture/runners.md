@@ -165,8 +165,10 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
   the process ends.
 - Stream events render as **ephemeral in-flight state**, replaced by the persisted JSONL entry when it lands.
   Match by `uuid` (stream `uuid` == JSONL `uuid`, verified) and by `message.id` for `stream_event` deltas
-  (`api_message_id`). Never render twice. The JSONL gets one line per content block, written when that block
-  ends (cli-facts), so an in-flight row hides each block as its line lands and goes once all are written.
+  (`api_message_id`). Never render twice. The JSONL gets one line per content block; 2.1.332 writes all of a
+  message's lines together ~10–20 ms after `message_stop` (cli-facts, "Recordings and drift check"), so an
+  in-flight row bridges the whole API message. It still hides each block as its line lands and goes once all
+  are written, which also holds if a later CLI writes lines block by block.
 - **One control channel (ADR 0028).** Approvals, AskUserQuestion and plan approval arrive as
   `control_request {subtype: "can_use_tool"}` (requires `--permission-prompt-tool stdio`). The app answers
   with `respond(to: requestID, with: PermissionDecision)`: `.allow(updatedInput:)` (`.allow(request)` keeps
@@ -266,11 +268,10 @@ article says `claude -p` still draws from subscription limits; the evidence is i
   block has ended and is written and the message has ended (`message_stop`; between two blocks every block
   so far can be written while the next hasn't started), or a later message has lines. While the transcript
   ends in an open tool run, thinking and tool calls before the message's first text aren't shown live: they
-  join that run when written, without a row of their own (`joinsOpenRun`). The thinking line lands seconds before the
-  text line, so the text keeps streaming in between. In-flight blocks are drawn with the views of the rows
+  join that run when written, without a row of their own (`joinsOpenRun`). In-flight blocks are drawn with the views of the rows
   that replace them (thinking as a collapsed "Thinking" run, a tool call as its tool run, text as Markdown),
-  and the last one keeps the
-  hidden room of the reply's hover bar, while the transcript's last row hides its own bar; the prompt just
+  and the last one that draws something keeps the
+  hidden room of the reply's hover bar (a text block that started but has no text yet draws nothing), while the transcript's last row hides its own bar; the prompt just
   sent keeps the room of the prompt's bar. So a swap doesn't change any height. The prompt shows until a new
   prompt row appears. Following the end scrolls to the document's end (`scrollToEnd`), not to the last row:
   `scrollRowToVisible` only shows the top of a row taller than the viewport.
@@ -320,16 +321,34 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 
 ## Testing the live transcript without the real CLI
 
-`scripts/fake-claude` stands in for headless `claude -p`: it speaks the same stream-json protocol, writes the
-transcript the way the CLI does (one line per content block as each ends, the line just before the block's
-end event), and replays scripted replies picked with `[sim:NAME]` in the prompt (`thinking`, `plain`,
-`short`, `tools`). It never writes under `~/.claude`. Run the app against it with `-claudeExecutable
-<fake> -claudeProjectsPath <its projects folder>` (`fake-claude --seed CWD` makes a Session to open), add
-`-scrollTracePath FILE` for a trace of the transcript's scroll position (one sample per committed display
-pass), and check the trace with `scripts/scroll-trace-check FILE`: it reports content moving down, the
-document shrinking while the end is followed, and the end no longer followed. A run takes seconds and is the
-same every time.
+The simulator (ADR 0076) replays **recordings of real headless turns**; they are the one description of how
+the CLI behaves. `scripts/sim/`:
+- `recordings/<scenario>.jsonl`: one turn each (header, then `stdin` / `stdout` / `stderr` / `jsonl` / `eof` /
+  `exit` steps with ms offsets, raw lines). Recorded: `thinking`, `plain`, `short`, `tools`, `approval`,
+  `interrupt` (CLI 2.1.332, Sonnet). Hand-made scenarios use the same format.
+- `profiles/claude-code.json`: everything Claude-specific (launch, transcript paths, messages, kinds of lines,
+  volatile fields, redactions, drift signatures and ordering rules, scenarios). `simlib.py`, `recorder.py`
+  and the scripts below know nothing else about Claude.
+- `selftest`: replays every recording through the replayer and checks lines, order, rewriting, gates,
+  interrupts, seeding and privacy. No model call.
+
+`scripts/fake-claude` is the replayer and stands in for `claude -p`: `[sim:NAME]` in the prompt picks a
+recording (default `thinking`), its stdout lines and transcript appends replay with the recorded timing
+(`FAKE_CLAUDE_SPEED` scales it), IDs, session, cwd, timestamps and the prompt text are rewritten, approvals wait
+for the app's answer and a recorded interrupt for the app's Esc, other control requests get success, and an
+interrupt in a recording without one plays the end of `interrupt`. It never writes under `~/.claude`
+(`$FAKE_CLAUDE_PROJECTS`, else `projects/` next to the executable). `fake-claude --seed CWD [--turns N]` makes
+a Session to open. Run the app against it with `-claudeExecutable <fake> -claudeProjectsPath <its projects
+folder>`, add `-scrollTracePath FILE` for a trace of the transcript's scroll position (one sample per
+committed display pass), and check it with `scripts/scroll-trace-check FILE`: it reports content moving down,
+the document shrinking while the end is followed, and the end no longer followed.
 `scripts/dev/scratch-app` wraps it: `build` (an isolated scratch copy with its own bundle ID), `sim` (seed a fake
 Session and open it), `run "PROMPT" SECONDS TAG` (send it, record window frames and the trace, check it),
 `quit`. Keystrokes go only to the scratch app while it's frontmost (`scripts/dev/key.sh`); screenshots are of
-its window only.
+its window only. On 2026-11-30 `thinking`, `plain`, `short`, `tools` and `interrupt` (Esc sent during the run)
+showed 0 jumps; `approval` shows one when Allow removes the card (review-notes).
+
+`scripts/record-claude SCENARIO...|--all` records real turns (billed; scratch folder outside the repo,
+`--safe-mode`, scrubbed to `/Users/test/...`, redacted, privacy-checked, then `claude purge`).
+`scripts/check-claude-drift` records one fresh turn and reports structural differences from the recordings
+(event kinds, field names, ordering rules); `--from FILE` compares an existing recording without a model call.

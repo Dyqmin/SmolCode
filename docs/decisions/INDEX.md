@@ -77,3 +77,4 @@
 - [0073](0073-diff-view-table.md) — The diff view draws lines in a table with computed heights; comments work as in ADR 0071 — proposed
 - [0074](0074-side-chats.md) — Side chats are forks shown in a panel beside the Session, hidden from the sidebar and marked in the transcript where they branched — accepted
 - [0075](0075-design-system-tokens-and-components.md) — AppUI uses Theme tokens instead of raw numbers, and shared components instead of copies; a unit test enforces the tokens — accepted
+- [0076](0076-cli-record-replay-simulator.md) — Recordings of real headless turns are the one description of how the CLI behaves; a harness profile, a recorder, a replayer and a drift check work from them — accepted

@@ -73,8 +73,8 @@ final class RunnerServices {
 }
 
 /// A row that exists only while a reply streams in (headless). The CLI writes one JSONL line per content block,
-/// in order, as each block ends: a block whose line is in the file is shown by the JSONL row and hidden here, and
-/// the message goes once all its blocks are written. So nothing renders twice, and nothing goes missing between
+/// in order (2.1.332: all together just after `message_stop`; cli-facts): a block whose line is in the file is
+/// shown by the JSONL row and hidden here, and the message goes once all its blocks are written. So nothing renders twice, and nothing goes missing between
 /// the thinking line and the text line (ADR 0005, read-model.md).
 struct InFlightMessage: Identifiable, Equatable, Sendable {
     struct Block: Equatable, Sendable {

@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Compare the installed CLI's headless behavior with the saved simulator recordings (ADR 0076).
+
+    scripts/check-claude-drift [SCENARIO...]     record fresh turns (default: thinking) and compare
+    scripts/check-claude-drift --from FILE...    compare existing recordings instead (no model call)
+    options: --profile NAME (default claude-code), --save DIR (also write the fresh recordings there)
+
+Each fresh turn is one real `claude -p` call (scripts/record-claude, same scrubbing and purge). Compared,
+ignoring values and the profile's volatile fields:
+  - event kinds (the profile's signature fields: type, subtype, ...): new ones, and ones the saved recording of
+    the same scenario has but the fresh one doesn't
+  - field names per event kind: new ones (against every recording), missing ones (against the same scenario)
+  - ordering rules from the profile (e.g. a block's transcript line vs its content_block_stop): an outcome the
+    saved recording of the same scenario never showed
+Exit status 1 when anything differs. Findings belong in docs/architecture/cli-facts.md; problems with headless
+mode are reported to Dominik (CLAUDE.md).
+"""
+import os
+import statistics
+import sys
+from collections import defaultdict
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "sim"))
+import simlib  # noqa: E402
+
+
+def structure(profile, steps):
+    """{signature: set of field paths}"""
+    out = defaultdict(set)
+    for _, src, obj in simlib.parsed_events(steps):
+        out[simlib.signature(profile, src, obj)] |= simlib.fields(obj, profile)
+    return out
+
+
+def compatible(fresh, saved):
+    """Outcomes of one ordering rule: fresh is fine if every outcome was seen before (a tie fits either side)."""
+    seen = set(saved)
+    if "tie" in seen:
+        seen |= {"before", "after"}
+    if "before" in seen or "after" in seen:
+        seen.add("tie")
+    return [o for o in fresh if o not in seen]
+
+
+def fmt_outcomes(r):
+    if not r["outcomes"]:
+        return "n/a"
+    gaps = f", gap median {statistics.median(r['gaps']):+.0f} ms" if r["gaps"] else ""
+    return ", ".join(f"{k} ×{v}" for k, v in sorted(r["outcomes"].items())) + gaps
+
+
+def compare(profile, header, steps, saved):
+    name = header["scenario"]
+    lines, diffs = [], 0
+    same = saved.get(name)
+    lines.append(f"## {name}: CLI {header.get('cli_version')} ({header.get('date')})"
+                 + (f" vs saved {same[0].get('cli_version')} ({same[0].get('date')})" if same else " — no saved recording of this scenario"))
+    fresh = structure(profile, steps)
+    every = defaultdict(set)
+    for h, s in saved.values():
+        for sig, f in structure(profile, s).items():
+            every[sig] |= f
+    mine = structure(profile, same[1]) if same else {}
+    for sig in sorted(fresh):
+        if sig not in every:
+            diffs += 1
+            lines.append(f"- NEW event kind: `{sig}` (fields: {', '.join(sorted(fresh[sig]))})")
+            continue
+        new = sorted(fresh[sig] - every[sig])
+        if new:
+            diffs += 1
+            lines.append(f"- NEW fields in `{sig}`: {', '.join(new)}")
+        if sig in mine:
+            gone = sorted(mine[sig] - fresh[sig])
+            if gone:
+                diffs += 1
+                lines.append(f"- MISSING fields in `{sig}` (the saved {name} recording has them): {', '.join(gone)}")
+    for sig in sorted(set(mine) - set(fresh)):
+        diffs += 1
+        lines.append(f"- MISSING event kind: `{sig}` (in the saved {name} recording, not in the fresh one)")
+    if same:
+        old = {r["name"]: r for r in simlib.ordering(profile, same[1])}
+        for r in simlib.ordering(profile, steps):
+            o = old.get(r["name"])
+            changed = compatible(r["outcomes"], o["outcomes"] if o else {})
+            if changed:
+                diffs += 1
+                lines.append(f"- ORDER changed: {r['name']}: now {fmt_outcomes(r)}; saved {fmt_outcomes(o) if o else 'n/a'}")
+    lines.append("")
+    lines.append("Ordering in the fresh turn:")
+    for r in simlib.ordering(profile, steps):
+        if r["outcomes"]:
+            lines.append(f"  - {r['name']}: {fmt_outcomes(r)}")
+    lines.append("")
+    lines.append(f"{diffs} difference(s)." if diffs else "No differences.")
+    return diffs, "\n".join(lines)
+
+
+def main():
+    args = sys.argv[1:]
+    opt = lambda n, d=None: args[args.index(n) + 1] if n in args else d
+    profile = simlib.load_profile(opt("--profile", "claude-code"))
+    saved = {name: simlib.read_recording(p) for name, p in simlib.list_recordings().items()}
+    skip = {opt("--profile"), opt("--save")}
+    fresh = []
+    if "--from" in args:
+        for p in [a for a in args[args.index("--from") + 1:] if not a.startswith("--")]:
+            fresh.append(simlib.read_recording(p))
+    else:
+        import recorder
+        names = [a for a in args if not a.startswith("--") and a not in skip] or ["thinking"]
+        for name in names:
+            header, steps = recorder.record_turn(profile, name, profile["scenarios"][name], log=lambda m: print(m, file=sys.stderr))
+            if opt("--save"):
+                path = os.path.join(opt("--save"), name + ".jsonl")
+                simlib.write_recording(path, header, steps)
+                print(f"(saved {path})", file=sys.stderr)
+            fresh.append((header, steps))
+    total = 0
+    print(f"# Drift report ({profile['harness']})\n")
+    for header, steps in fresh:
+        diffs, report = compare(profile, header, steps, saved)
+        total += diffs
+        print(report + "\n")
+    sys.exit(1 if total else 0)
+
+
+if __name__ == "__main__":
+    main()

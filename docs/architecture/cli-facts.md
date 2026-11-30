@@ -133,8 +133,9 @@ Verified 2026-11-27 against 2.1.332 with persisted probe sessions (purged afterw
 - **The user prompt is written to the JSONL before the API call.** `tool_result` user lines land ~0.1 s
   after the matching stream line.
 - **Assistant lines are written only when the whole API message is finished**: all its blocks (thinking,
-  text, tool_use) at once, ~0.1 s after the stream's `message_stop`. The stream emits each block's
-  `assistant` line as soon as that block ends. So an in-flight row may have to bridge a whole API message.
+  text, tool_use) at once, ~0.1 s after the stream's `message_stop` (re-checked 2026-11-30 in recordings:
+  10–24 ms after it; see "Recordings and drift check"). The stream emits each block's `assistant` line as
+  soon as that block ends. So an in-flight row may have to bridge a whole API message.
   `uuid`s matched in every case.
 - **Interactive TUI (`entrypoint: cli`) writes an assistant message's lines late** ⚠️ (observed
   2026-11-27, 2.1.332, while live-tailing a real session): the `text` and `tool_use` lines of a message that
@@ -159,6 +160,45 @@ Verified 2026-11-27 against 2.1.332 with persisted probe sessions (purged afterw
   `memory/`.
 - `claude purge [--dry-run] <path>` removes a folder's transcripts, its `~/.claude.json` entry and its
   `history.jsonl` lines. That's how probes clean up.
+
+## Recordings and drift check ✅
+
+Recorded 2026-11-30 against **2.1.332** with `scripts/record-claude` (ADR 0076): six Sonnet turns
+(`thinking`, `plain`, `short`, `tools`, `approval`, `interrupt`) with `--safe-mode --strict-mcp-config`, plus
+one `thinking` turn launched exactly like the app (default model, no safe mode). Folders purged. The
+recordings in `scripts/sim/recordings` hold the exact timing; the facts below are what they show.
+
+- ❌ **No line per block as it ends.** Every assistant line of an API message lands together 10–24 ms
+  **after** `message_stop` (thinking and text lines in the same write; tool-use lines together with the
+  tool's `tool_result` line). Seen in all six recordings and in the app-like run. A block's line never
+  landed before its `content_block_stop`, and the thinking line never landed before the text line. (runners.md
+  and the old hand-written fake said both; they weren't reproduced and are corrected.)
+- The stdout `assistant` event for a block comes ~0.2 ms before that block's `content_block_stop`.
+- `system/init` comes ~300 ms after the stdin prompt (not at process start). The prompt's line, the
+  turn's attachments and `api-request*` lines land ~90 ms after init, before the reply streams (0.7–1 s later).
+- The turn's last assistant line and `result` are a tie (within 3 ms either way; in `approval` the `result`
+  came 0.4 ms first). Don't assume the transcript is complete when `result` arrives.
+- **Approval:** `can_use_tool` comes ~25 ms after the tool-use message's `message_stop`; after `allow`, the
+  stdout `tool_result` `user` event follows in ~17 ms and the transcript gets `tools-used`, the tool_use line
+  and the tool_result line together ~75 ms after the answer.
+- **Interrupt:** `control_response` (`still_queued: []`) in ~9 ms, then the cut-off `assistant` (stdout and
+  JSONL, `stop_reason: null`), a `user` line with text `[Request interrupted by user]` (`rowSource:
+  "harness"`), then `content_block_stop`, `message_delta`, `message_stop`, and `result` with subtype
+  `error_during_execution`.
+- **Thinking:** thinking deltas arrive in large chunks 1–1.5 s apart, each preceded by
+  `system/thinking_tokens`; a `signature_delta` ends the block.
+- Transcript lines per turn, besides the conversation: `session-owner` (first line, and again after each
+  write), `queue-operation` enqueue/dequeue, `file-history-snapshot`, `atis-latch`, `last-prompt`,
+  `api-request-shape`/`api-request-blob`/`api-request` before each API call, `tools-used` with a tool
+  result, and `cost-state` only after stdin closes. Attachment types: `environment`, `model`,
+  `deferred_tools_delta`, `agent_listing_delta`, `skill_listing`, `date`, `prompt_snapshot` (the whole system
+  prompt, with the prompt and again after the reply), `credential_org` (the org UUID) and ⚠️
+  **`session_context`, which holds the account's email address in plain text.** Anything that copies
+  transcripts (fixtures, bug reports) must redact it; the recorder does.
+- `--safe-mode` doesn't remove skills or plugins from `init` (or the skill listing); it drops
+  `init.memory_paths`. So a drift run against the app-like launch reports `memory_paths` as a new field.
+- **Drift check:** `scripts/check-claude-drift` (one real turn) compares event kinds, field names per kind
+  and the profile's ordering rules with the recordings. 2026-11-30, 2.1.332: **no differences.**
 
 ## Hooks injected per spawn ✅
 

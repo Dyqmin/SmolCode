@@ -30,7 +30,9 @@ struct InFlightRowView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let last = message.shown.last?.index
+        // The bar room goes to the last block that draws something: a text block that has started but has no
+        // text yet draws nothing, and taking the room from the thinking row before it shrank the reply.
+        let last = message.shown.last { $0.block.kind != "text" || !$0.block.text.isEmpty }?.index
         VStack(alignment: .leading, spacing: 0) {
             ForEach(message.shown, id: \.index) { index, block in
                 switch block.kind {

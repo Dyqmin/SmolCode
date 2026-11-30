@@ -417,3 +417,31 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 5. **Unrelated fix:** `GitRepo.git` waited with `waitUntilExit()` on a background thread, which sometimes never
    returned after git exited; `GitTests` hung for hours (orphaned test processes from earlier runs were still
    there). It now waits for the termination handler. The same call runs in the app (branch chip, worktrees).
+
+## CLI simulator (ADR 0076, 2026-11-30)
+
+1. **Headless finding, against the brief:** the brief's "facts already learned" (one JSONL line per block as
+   it ends; the thinking line seconds before the text line; a block's line before its `content_block_stop`)
+   were not reproduced. In all six recordings and in one turn launched exactly like the app (default model,
+   no safe mode), 2.1.332 wrote every line of a message together 10–24 ms after `message_stop`, as cli-facts
+   already said on 2026-11-27. The recordings, the replayer, runners.md and cli-facts follow what the CLI
+   does; the app's logic works with either order.
+2. **Real timing found an app jump:** between thinking and text, the in-flight row gave the action bar room
+   to the started-but-empty text block, and the reply shrank by 30 pt for one display pass (the old fake hid
+   it, since the thinking line had already landed). Fixed in `InFlightRowView`; `thinking` now shows 0 jumps.
+3. **Open: Allow removes the approval card at once** (`approval` scenario: one SHRINK of 243 pt): the card
+   goes on click, while the tool's row lands ~75 ms later and is much shorter. Options: keep the answered
+   card (dimmed, "Allowed") as an ephemeral row until the turn ends, or collapse it into a one-line
+   "Allowed Write hello.txt" note under the tool run. Not changed: it's a design choice.
+4. **Recordings use `--safe-mode --strict-mcp-config` and Sonnet** (thinking with `--effort high`, the rest
+   low/medium), not the app's plain launch, so your CLAUDE.md, MCP servers and hooks never reach a committed
+   file. Safe mode still lists skills and plugins in `init`, so the profile redacts them (and the
+   `session_context` email, org/account IDs, the system prompt snapshot).
+5. **Replayer limits:** an approval continues as recorded even when the app denies; an interrupt in a
+   recording without one plays the end of `interrupt` with that recording's cut-off text; `approval` and
+   `interrupt` stall at their gate until the app answers or presses Esc (as the real CLI would).
+6. **Drift ordering is checked by outcome sets** (before / after / tie within 3 ms), compared with the saved
+   recording of the same scenario; timing gaps are printed but not compared.
+7. **Cost:** 8 real turns in total (6 Sonnet recordings at $0.02–0.04 each, 1 app-like probe on the default
+   model at $0.18, 1 Sonnet drift run at $0.04): $0.38 at list price per `total_cost_usd`. A full re-record is
+   ~$0.17, a drift run ~$0.04.
