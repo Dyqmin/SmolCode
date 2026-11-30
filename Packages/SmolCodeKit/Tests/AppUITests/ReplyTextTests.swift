@@ -61,6 +61,32 @@ struct ReplyTextTests {
         #expect(copied.contains("`IApplication.Retrieve(appCode)`"))
     }
 
+    /// A line of only code in a cell is as tall as a line of text, so its chips don't run into the next line's.
+    @Test func codeOnlyLinesInACellAreAsTallAsTextLines() {
+        let code = (0..<40).map { "Part\($0)" }.joined(separator: ".")
+        let md = "| A | B |\n|---|---|\n| x `\(code)` y | " + String(repeating: "word ", count: 40) + "|"
+        let (storage, manager, _) = layout(md)
+        var heights: [CGFloat] = []
+        manager.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: manager.numberOfGlyphs)) { _, used, _, _, _ in
+            heights.append(used.height)
+        }
+        // The text's very last line has no line spacing under it.
+        #expect(heights.count > 6 && Set(heights.dropLast()).count == 1, "line heights \(heights) in \(storage.string.debugDescription)")
+    }
+
+    /// Columns are sized by content: a column of long text gets more room than one of short words, every
+    /// column gets its longest word and its header, and the widths fill the column.
+    @Test func tableColumnsAreSizedByContent() {
+        let font = NSFont.systemFont(ofSize: 15)
+        func t(_ s: String) -> NSAttributedString { NSAttributedString(string: s, attributes: [.font: font]) }
+        let cells = [[t("Long"), t("Choose the app?")],
+                     [t(String(repeating: "a long sentence ", count: 20)), t("Yes")]]
+        let widths = ReplyTextBuilder.columnWidths(cells, padding: 12, total: 600)
+        #expect(abs(widths.reduce(0, +) - 600) < 0.5)
+        #expect(widths[0] > widths[1])
+        #expect(widths[1] >= ceil(t("Choose the app?").size().width) + 12)
+    }
+
     @Test func theCodeLabelIsDrawnNotCopied() {
         let (storage, _, _) = layout("```swift\nlet x = 1\n```")
         #expect(storage.string == "let x = 1")

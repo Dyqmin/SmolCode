@@ -137,6 +137,9 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Tables** ([ADR 0087](../decisions/0087-reply-tables-and-wider-column.md)): no card; prose-size text, semibold
   header, a hairline under every row but the last, rows padded `spacing.s` above and below, columns `2 × spacing.m`
   apart, the outer columns flush with the text around them. Inline code wraps before a `.` and after a `/`.
+  Columns are sized by content like a browser's auto table: each gets its longest word and its header, and the
+  rest goes to the columns with the most text. Every line in a cell is as tall as a line of text
+  ([ADR 0088](../decisions/0088-table-columns-sized-by-content.md)).
 - **Highlighting:** code and diffs are colored with tree-sitter ([ADR 0034](../decisions/0034-tree-sitter-highlighting-module.md))
   using system colors only: keywords pink, strings red, numbers and constants orange, types teal,
   functions blue, properties purple, comments secondary.

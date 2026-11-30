@@ -34,6 +34,8 @@ struct ReplyTextStyle: Hashable, Sendable {
     /// Card corners (`radius.medium`) and inline chip corners (3.5, `InlineCodeRenderer`).
     var cardRadius: CGFloat
     var chipRadius: CGFloat
+    /// The readable column's width: tables split it between columns by their content.
+    var columnWidth: CGFloat
     var ink: Bool
     var body: String
     var heading: String
@@ -50,6 +52,7 @@ struct ReplyTextStyle: Hashable, Sendable {
         indentStep = theme.spacing.ml
         cardRadius = theme.radius.medium
         chipRadius = InlineCodeRenderer.radius
+        columnWidth = theme.readableWidth
         ink = theme.surface == .ink
         body = theme.palette.body
         heading = theme.palette.heading
@@ -240,13 +243,22 @@ enum ReplyTextBuilder {
         table.collapsesBorders = true
         let font = NSFont.systemFont(ofSize: s.prose)
         let bold = NSFont.systemFont(ofSize: s.prose, weight: .semibold)
+        let all = [header] + rows
+        let texts = all.enumerated().map { r, cells in
+            (0..<columns).map { c in inline(cells.indices.contains(c) ? cells[c] : AttributedString(), font: r == 0 ? bold : font, color: s.bodyColor) }
+        }
+        // Padding in percent of the column, so a narrower column scales the table instead of overflowing it.
+        let percent = { (points: CGFloat) in points / s.columnWidth * 100 }
+        let widths = columnWidths(texts, padding: s.cardPadding, total: s.columnWidth)
         let out = NSMutableAttributedString()
         let lastRow = rows.count
-        for (r, cells) in ([header] + rows).enumerated() {
+        for r in all.indices {
             for c in 0..<columns {
                 let block = NSTextTableBlock(table: table, startingRow: r, rowSpan: 1, startingColumn: c, columnSpan: 1)
-                block.setWidth(c == 0 ? 0 : s.cardPadding, type: .absoluteValueType, for: .padding, edge: .minX)
-                block.setWidth(c == columns - 1 ? 0 : s.cardPadding, type: .absoluteValueType, for: .padding, edge: .maxX)
+                let leading = c == 0 ? 0 : s.cardPadding, trailing = c == columns - 1 ? 0 : s.cardPadding
+                block.setValue(percent(widths[c] - leading - trailing), type: .percentageValueType, for: .width)
+                block.setWidth(percent(leading), type: .percentageValueType, for: .padding, edge: .minX)
+                block.setWidth(percent(trailing), type: .percentageValueType, for: .padding, edge: .maxX)
                 block.setWidth(s.tableCellPadding, type: .absoluteValueType, for: .padding, edge: .minY)
                 block.setWidth(s.tableCellPadding, type: .absoluteValueType, for: .padding, edge: .maxY)
                 if r != lastRow {
@@ -256,8 +268,10 @@ enum ReplyTextBuilder {
                 let p = NSMutableParagraphStyle()
                 p.textBlocks = [block]
                 p.lineSpacing = s.tableLineSpacing
-                let text = cells.indices.contains(c) ? cells[c] : AttributedString()
-                let cell = NSMutableAttributedString(attributedString: inline(text, font: r == 0 ? bold : font, color: s.bodyColor))
+                // A line of only code (SF Mono at 0.9) would be shorter than one with text, and its chips would
+                // run into the next line's: every line is at least as tall as the text's.
+                p.minimumLineHeight = lineHeight(font)
+                let cell = NSMutableAttributedString(attributedString: texts[r][c])
                 if !(r == rows.count && c == columns - 1) { cell.append(NSAttributedString(string: "\n")) }
                 cell.addAttribute(.paragraphStyle, value: p, range: NSRange(location: 0, length: cell.length))
                 out.append(cell)
@@ -266,6 +280,42 @@ enum ReplyTextBuilder {
         out.addAttribute(.replyTable, value: true, range: NSRange(location: 0, length: out.length))
         return out
     }
+
+    /// Column widths (padding included) that add up to `total`, sized by content the way browsers size an
+    /// auto table: each column gets at least its longest word, and the rest goes where text is longest, so a
+    /// column that fits on one line doesn't wrap (ADR 0088).
+    static func columnWidths(_ cells: [[NSAttributedString]], padding: CGFloat, total: CGFloat) -> [CGFloat] {
+        guard let columns = cells.first?.count, columns > 0 else { return [] }
+        var minimum = [CGFloat](repeating: 0, count: columns), maximum = minimum
+        let breaks = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{200B}"))
+        for row in cells {
+            for (c, text) in row.enumerated() {
+                let pad = (c == 0 ? 0 : padding) + (c == columns - 1 ? 0 : padding)
+                maximum[c] = max(maximum[c], ceil(text.size().width) + pad)
+                let ns = text.string as NSString
+                var start = 0
+                for i in 0...ns.length {
+                    let atBreak = i == ns.length || (UnicodeScalar(ns.character(at: i)).map(breaks.contains) ?? false)
+                    guard atBreak else { continue }
+                    if i > start { minimum[c] = max(minimum[c], ceil(text.attributedSubstring(from: NSRange(location: start, length: i - start)).size().width) + pad) }
+                    start = i + 1
+                }
+            }
+        }
+        // Headers stay on one line while they fit: a wrapped header reads worse than a wrapped cell.
+        let headed = zip(minimum, maximum.indices.map { c in
+            ceil(cells[0][c].size().width) + (c == 0 ? 0 : padding) + (c == columns - 1 ? 0 : padding)
+        }).map { max($0, $1) }
+        if headed.reduce(0, +) <= total { minimum = headed }
+        let maxSum = maximum.reduce(0, +), minSum = minimum.reduce(0, +)
+        if maxSum <= total { return maximum.map { $0 / maxSum * total } }
+        if minSum >= total { return minimum.map { $0 / minSum * total } }
+        let extra = maxSum - minSum
+        return zip(minimum, maximum).map { lo, hi in lo + (extra > 0 ? (hi - lo) / extra * (total - minSum) : 0) }
+    }
+
+    /// The height AppKit gives a line of `font` alone.
+    static func lineHeight(_ font: NSFont) -> CGFloat { NSLayoutManager().defaultLineHeight(for: font) }
 
     /// Inline code with places to wrap: before a `.` and after a `/` (zero-width spaces, which selection and
     /// Copy skip), so a long path or call wraps between its parts, not mid-name (ADR 0087).
