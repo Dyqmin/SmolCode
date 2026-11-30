@@ -34,7 +34,8 @@ the same `stdio-jsonl` transport; opencode serves HTTP + SSE and would need a se
 **Recorder** (`scripts/record-claude`): runs a real turn in a scratch folder outside the repo with
 `--safe-mode --strict-mcp-config` and a neutral prompt, drives it from the profile (answers approvals,
 interrupts after N text deltas), watches the transcript file (1 ms polling), scrubs the scratch path, home and
-user name to `/Users/test/...`, applies the profile's redactions (account and org IDs, the email in
+user name to `/Users/test/...`, replaces every UUID, API request/message/tool ID and thinking signature with a
+synthetic value, applies the profile's redactions (account and org IDs, the email in
 `session_context`, skill listings, the system prompt snapshot, the init event's commands, skills and
 plugins), refuses to write a recording that still holds private markers, and purges (`claude purge --dry-run`,
 then `-y`). Scenarios: `thinking`, `plain`, `short`, `tools`, `approval`, `interrupt`.
@@ -55,12 +56,14 @@ tie). Findings go to cli-facts; headless problems are reported to Dominik (CLAUD
 
 **Checks**: `scripts/sim/selftest` replays every recording through the replayer (lines, order, rewriting,
 gates, fallback interrupt, unknown control requests, seeding); `RecordingPrivacyTests` (RunnersTests) fails
-on this machine's home path, user name or full-name words in any recording.
+on this machine's home path, user name or full-name words, or any real-looking ID or signature, in any
+recording.
 
 ## Consequences
 
 - A CLI change shows up as a drift report, and refreshing the description is `scripts/record-claude --all`
-  (6 billed turns, Sonnet). The recordings are committed; nothing personal is in them.
+  (6 real turns, Sonnet; on a subscription they count against usage limits, with an API key they're billed).
+  The recordings are committed; nothing personal or traceable is in them: IDs and signatures are synthetic.
 - The live-transcript check now runs against real timing. It found that the in-flight row gave the action bar
   room to a started-but-empty text block, shrinking the reply by 30 pt between thinking and text (fixed).
 - Recordings use `--safe-mode`, so they lack what the user's setup adds (`init.memory_paths`, CLAUDE.md

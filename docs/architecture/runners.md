@@ -348,7 +348,8 @@ Session and open it), `run "PROMPT" SECONDS TAG` (send it, record window frames 
 its window only. On 2026-11-30 `thinking`, `plain`, `short`, `tools` and `interrupt` (Esc sent during the run)
 showed 0 jumps; `approval` shows one when Allow removes the card (review-notes).
 
-`scripts/record-claude SCENARIO...|--all` records real turns (billed; scratch folder outside the repo,
-`--safe-mode`, scrubbed to `/Users/test/...`, redacted, privacy-checked, then `claude purge`).
+`scripts/record-claude SCENARIO...|--all` records real turns (model calls: usage limits on a subscription,
+billed with an API key; scratch folder outside the repo, `--safe-mode`, scrubbed to `/Users/test/...`,
+redacted, IDs and signatures made synthetic, privacy-checked, then `claude purge`).
 `scripts/check-claude-drift` records one fresh turn and reports structural differences from the recordings
 (event kinds, field names, ordering rules); `--from FILE` compares an existing recording without a model call.

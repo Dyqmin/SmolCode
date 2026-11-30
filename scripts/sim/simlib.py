@@ -345,13 +345,73 @@ def private_markers():
     return sorted(m for m in marks if m and m != "test")
 
 
-def privacy_problems(path, markers=None):
+def anonymize(profile, header, steps):
+    """Replaces real IDs with synthetic ones (profile "anonymize"): each token matching a pattern gets the next
+    synthetic value, the same everywhere in the recording; values at opaque keys become the placeholder."""
+    rules = profile.get("anonymize")
+    if not rules:
+        return header, steps
+    pats = [(re.compile(p["regex"]), p["synthetic"], re.compile(p["keep"])) for p in rules["patterns"]]
+    opaque, placeholder = set(rules.get("opaque_keys", [])), rules.get("opaque_value", "")
+    seen, counter = {}, [rules.get("start", 1)]
+
+    def sub_text(text):
+        for rx, synthetic, keep in pats:
+            def repl(m):
+                tok = m.group(0)
+                if keep.match(tok):
+                    return tok
+                if tok not in seen:
+                    seen[tok] = synthetic.format(n=counter[0], prefix=tok.partition("_")[0])
+                    counter[0] += 1
+                return seen[tok]
+            text = rx.sub(repl, text)
+        return text
+
+    def blank(o):
+        if isinstance(o, dict):
+            return {k: (placeholder if k in opaque and isinstance(v, str) and v else blank(v)) for k, v in o.items()}
+        if isinstance(o, list):
+            return [blank(v) for v in o]
+        return o
+
+    header = json.loads(sub_text(json.dumps(header, ensure_ascii=False)))
+    out = []
+    for s in steps:
+        s = dict(s)
+        if "line" in s:
+            obj = parse(s["line"])
+            s["line"] = sub_text(s["line"] if obj is None else dump(blank(obj)))
+        out.append(s)
+    return header, out
+
+
+def id_problems(text, profile, name=""):
+    """Tokens that look like real IDs (not in the profile's synthetic form) and opaque values not blanked."""
+    rules = profile.get("anonymize") or {}
+    problems = []
+    for p in rules.get("patterns", []):
+        keep = re.compile(p["keep"])
+        bad = sorted({t for t in re.findall(p["regex"], text) if not keep.match(t)})
+        if bad:
+            problems.append(f"{name}: {len(bad)} real-looking ID(s), e.g. {bad[0][:12]}…")
+    for k in rules.get("opaque_keys", []):
+        vals = set(re.findall(r'\\?"' + re.escape(k) + r'\\?":\\?"([^"\\]+)', text))
+        vals.discard(rules.get("opaque_value", ""))
+        if vals:
+            problems.append(f"{name}: {len(vals)} {k} value(s) not replaced")
+    return problems
+
+
+def privacy_problems(path, markers=None, profile=None):
     markers = markers or private_markers()
+    profile = profile or load_profile()
     patterns = [(m, re.compile(r"(?<![A-Za-z0-9])" + re.escape(m) + r"(?![A-Za-z0-9])", re.I)) for m in markers]
     problems = []
     with open(path, errors="replace") as f:
-        for n, line in enumerate(f, 1):
-            for m, rx in patterns:
-                if rx.search(line):
-                    problems.append(f"{os.path.basename(path)}:{n}: contains {m!r}")
-    return problems
+        text = f.read()
+    for n, line in enumerate(text.splitlines(), 1):
+        for m, rx in patterns:
+            if rx.search(line):
+                problems.append(f"{os.path.basename(path)}:{n}: contains {m!r}")
+    return problems + id_problems(text, profile, os.path.basename(path))

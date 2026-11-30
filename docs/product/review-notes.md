@@ -442,6 +442,12 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    `interrupt` stall at their gate until the app answers or presses Esc (as the real CLI would).
 6. **Drift ordering is checked by outcome sets** (before / after / tie within 3 ms), compared with the saved
    recording of the same scenario; timing gaps are printed but not compared.
-7. **Cost:** 8 real turns in total (6 Sonnet recordings at $0.02–0.04 each, 1 app-like probe on the default
-   model at $0.18, 1 Sonnet drift run at $0.04): $0.38 at list price per `total_cost_usd`. A full re-record is
-   ~$0.17, a drift run ~$0.04.
+7. **Cost:** 8 real turns in total (6 Sonnet recordings, 1 app-like probe on the default model, 1 Sonnet drift
+   run), all on the subscription (`apiKeySource: "none"`), so no money was charged: they count against the plan's
+   usage limits. The CLI's `total_cost_usd` (an API-price estimate it reports even on a subscription) summed to
+   $0.38; a full re-record is ~$0.17 of that estimate, a drift run ~$0.04.
+8. **Real IDs replaced (before publishing the repo):** the first recordings kept the API's request, message and
+   tool-use IDs and the thinking `signature`, which Anthropic can trace to the account, plus random session UUIDs.
+   The recorder now replaces every UUID and API ID with a synthetic one and blanks the signature (profile
+   `anonymize`); the privacy check (selftest, `record-claude`, `RecordingPrivacyTests`) rejects real-looking ones.
+   The two commits were rewritten so the originals aren't in history (nothing had been pushed).

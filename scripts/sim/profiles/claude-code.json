@@ -89,6 +89,19 @@
              "messaging_socket_path": "/tmp/cc-socks/1.sock"}}
   ],
 
+  "anonymize": {
+    "about": "After redaction the recorder replaces every token matching a pattern with a synthetic one (consistent within a recording) and every value at opaque_keys with opaque_value; the privacy check rejects tokens not in the keep form. API request/message/tool IDs and thinking signatures are traceable to the account server-side; UUIDs are replaced too so the rule stays simple.",
+    "patterns": [
+      {"regex": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+       "synthetic": "00000000-0000-4000-8000-{n:012d}", "keep": "^00000000-0000-4000-8000-[0-9]{12}$"},
+      {"regex": "\\b(?:msg|req|toolu|srvtoolu)_(?=[A-Za-z]*[0-9])[A-Za-z0-9]{16,}(?![A-Za-z0-9_])",
+       "synthetic": "{prefix}_sim{n:017d}", "keep": "^[a-z]+_sim[0-9]{17}$"}
+    ],
+    "start": 1001,
+    "opaque_keys": ["signature"],
+    "opaque_value": "sim-signature"
+  },
+
   "signature": {
     "stdin": ["type", "request.subtype"],
     "stdout": ["type", "subtype", "event.type", "event.delta.type", "event.content_block.type", "request.subtype",

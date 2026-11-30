@@ -3,7 +3,8 @@ messages it sends, how it spots an approval or the end of a turn, and where the 
 from the profile. Used by scripts/record-claude and scripts/check-claude-drift.
 
 Runs in a scratch folder outside the repo, scrubs the scratch path, home folder and user name to
-/Users/test/..., applies the profile's redactions, and purges the harness's data for that folder afterwards.
+/Users/test/..., applies the profile's redactions, replaces real IDs with synthetic ones, and purges the
+harness's data for that folder afterwards.
 """
 import os
 import queue
@@ -243,7 +244,7 @@ def record_turn(profile, name, scenario, log=print, timeout=300):
     header = {"harness": profile["harness"], "cli_version": version, "date": date.today().isoformat(),
               "scenario": name, "description": scenario.get("description", ""), "cwd": FAKE_CWD, "session": session,
               "args": scrub_text(" ".join(args), scratch).split(" "), "prompt": scenario["prompt"]}
-    return header, steps
+    return simlib.anonymize(profile, header, steps)
 
 
 def purge(profile, exe, scratch, log):

@@ -8,12 +8,12 @@
              --as-app (launch exactly like the app: no --safe-mode, no scenario model/effort; for probes,
              not for committed recordings)
 
-Each scenario is one real `claude -p` turn (a model call, billed like any headless turn) in a scratch folder
+Each scenario is one real `claude -p` turn (a model call, counted like any headless turn) in a scratch folder
 outside the repo, with a neutral scripted prompt and `--safe-mode` (no CLAUDE.md, skills, plugins, hooks or
 MCP servers of yours). stdin, stdout, stderr and the transcript lines are recorded with their times, the
-scratch path, home folder and user name are scrubbed to /Users/test/..., then `claude purge --dry-run` and
-`claude purge -y` remove what the CLI wrote for that folder. A recording that still holds anything private
-is not written.
+scratch path, home folder and user name are scrubbed to /Users/test/..., IDs and signatures are made
+synthetic, then `claude purge --dry-run` and `claude purge -y` remove what the CLI wrote for that folder.
+A recording that still holds anything private is not written.
 """
 import os
 import sys
