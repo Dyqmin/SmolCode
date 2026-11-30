@@ -242,6 +242,9 @@ enum ReplyTextBuilder {
         return out
     }
 
+    /// Inline code's size next to text of `size`: 0.9 of it, on a half point (13.5 next to 15 pt prose).
+    static func inlineCodeSize(_ size: CGFloat) -> CGFloat { (size * 0.9 * 2).rounded() / 2 }
+
     /// Inline runs: bold, italic, code (a chip, with a thin space each side), links, strikethrough.
     static func inline(_ s: AttributedString, font: NSFont, color: NSColor) -> NSAttributedString {
         let out = NSMutableAttributedString()
@@ -255,8 +258,9 @@ enum ReplyTextBuilder {
             if intent.contains(.emphasized) { traits.insert(.italic) }
             let code = intent.contains(.code)
             if code {
-                // Monospaced at the surrounding size (ADR 0066); bold stays for **`code`**.
-                f = NSFont.monospacedSystemFont(ofSize: font.pointSize, weight: traits.contains(.bold) ? .bold : .regular)
+                // Monospaced a step smaller than the text around it, so it reads the same size: SF Mono's
+                // letters are taller and wider than SF Pro's (ADR 0084). Bold stays for **`code`**.
+                f = NSFont.monospacedSystemFont(ofSize: inlineCodeSize(font.pointSize), weight: traits.contains(.bold) ? .bold : .regular)
                 traits.remove(.bold)
                 attrs[.replyInlineCode] = true
             }
@@ -317,15 +321,10 @@ final class ReplyLayoutManager: NSLayoutManager {
         storage.enumerateAttribute(.replyInlineCode, in: chars) { value, range, _ in
             guard value != nil, let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont else { return }
             style.wash(0.1).setFill()
-            let glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-            // One chip per line the span is on: tight horizontally (the selection's rects), and from the
-            // font's ascender to its descender around the baseline, not the line's extra spacing.
-            enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
-                                    in: container) { rect, _ in
-                let lineGlyph = self.glyphIndex(for: NSPoint(x: rect.minX + 1, y: rect.midY), in: container)
-                let fragment = self.lineFragmentRect(forGlyphAt: lineGlyph, effectiveRange: nil)
-                let baseline = fragment.minY + self.location(forGlyphAt: lineGlyph).y
-                let chip = NSRect(x: rect.minX - InlineCodeRenderer.padding.width, y: baseline - font.ascender - InlineCodeRenderer.padding.height,
+            // One chip per line the span is on, around its glyphs only (a line break inside the span leaves
+            // the rest of the line empty), from the font's ascender to its descender around the baseline.
+            for rect in glyphRects(range, trimmingSpaces: true) {
+                let chip = NSRect(x: rect.minX - InlineCodeRenderer.padding.width, y: rect.baseline - font.ascender - InlineCodeRenderer.padding.height,
                                   width: rect.width + 2 * InlineCodeRenderer.padding.width,
                                   height: font.ascender - font.descender + 2 * InlineCodeRenderer.padding.height)
                 NSBezierPath(roundedRect: chip.offsetBy(dx: origin.x, dy: origin.y), xRadius: style.chipRadius, yRadius: style.chipRadius).fill()
@@ -356,23 +355,38 @@ final class ReplyLayoutManager: NSLayoutManager {
                                           forCharacterRange charRange: NSRange, color: NSColor) {}
 
     /// The rects a selection of `chars` is drawn in: per line, from the first to the last selected glyph
-    /// (line breaks left out), as tall as the line's text, not its paragraph spacing.
+    /// (line breaks and the spaces a line wraps at left out), as tall as the line's text, not its paragraph
+    /// spacing.
     func selectionRects(_ chars: NSRange) -> [NSRect] {
+        glyphRects(chars, trimmingSpaces: true).map { NSRect(x: $0.minX, y: $0.lineTop, width: $0.width, height: $0.lineHeight) }
+    }
+
+    struct LineRect {
+        var minX: CGFloat, width: CGFloat
+        /// The line's text (its used rect, without paragraph spacing) and its baseline.
+        var lineTop: CGFloat, lineHeight: CGFloat, baseline: CGFloat
+    }
+
+    /// Where `chars` sits, one rect per line it's on: from its first to its last glyph on that line, without
+    /// line breaks, zero-width spaces and (with `trimmingSpaces`) the spaces where the line wraps.
+    func glyphRects(_ chars: NSRange, trimmingSpaces: Bool) -> [LineRect] {
         guard chars.length > 0, let storage = textStorage, let container = textContainers.first else { return [] }
         let ns = storage.string as NSString
+        var trailing: Set<unichar> = [0x0A, 0x2028, 0x200B]
+        if trimmingSpaces { trailing.formUnion([0x20, 0x09]) }
         let glyphs = glyphRange(forCharacterRange: chars, actualCharacterRange: nil)
-        var rects: [NSRect] = []
-        enumerateLineFragments(forGlyphRange: glyphs) { _, used, _, lineGlyphs, _ in
+        var rects: [LineRect] = []
+        enumerateLineFragments(forGlyphRange: glyphs) { fragment, used, _, lineGlyphs, _ in
             var part = NSIntersectionRange(lineGlyphs, glyphs)
-            while part.length > 0 {
-                let c = ns.character(at: self.characterIndexForGlyph(at: NSMaxRange(part) - 1))
-                guard c == 0x0A || c == 0x2028 || c == 0x200B else { break }
+            while part.length > 0, trailing.contains(ns.character(at: self.characterIndexForGlyph(at: NSMaxRange(part) - 1))) {
                 part.length -= 1
             }
             guard part.length > 0 else { return }
+            let baseline = fragment.minY + self.location(forGlyphAt: lineGlyphs.location).y
             self.enumerateEnclosingRects(forGlyphRange: part, withinSelectedGlyphRange: part, in: container) { rect, _ in
                 let top = max(rect.minY, used.minY), bottom = min(rect.maxY, used.maxY)
-                if bottom > top { rects.append(NSRect(x: rect.minX, y: top, width: rect.width, height: bottom - top)) }
+                guard bottom > top else { return }
+                rects.append(LineRect(minX: rect.minX, width: rect.width, lineTop: top, lineHeight: bottom - top, baseline: baseline))
             }
         }
         return rects

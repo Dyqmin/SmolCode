@@ -133,4 +133,33 @@ struct ReplyTextTests {
         // Lines end at their last glyph, not the column's edge.
         #expect(rects[0].maxX < width / 2)
     }
+
+    // MARK: Inline code (ADR 0084)
+
+    /// A code span that wraps gets one chip per line, each around its glyphs: the first ends at its last glyph,
+    /// not at the column's edge.
+    @Test func aWrappedCodeSpanHasAChipPerLineAroundItsGlyphs() throws {
+        let markdown = "Short `abc defghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghij` end."
+        let storage = NSTextStorage(attributedString: ReplyTextBuilder.attributed(MarkdownBlocks.parse(markdown), style: style))
+        let layout = ReplyLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: NSSize(width: 300, height: CGFloat.greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        layout.ensureLayout(for: container)
+        let code = (storage.string as NSString).range(of: "abc defghij")
+        var span = NSRange()
+        _ = storage.attribute(.replyInlineCode, at: code.location, longestEffectiveRange: &span, in: NSRange(location: 0, length: storage.length))
+        let rects = layout.glyphRects(span, trimmingSpaces: true)
+        #expect(rects.count >= 2)
+        let first = try #require(rects.first)
+        #expect(first.minX + first.width < 200, "the first line's chip runs to \(first.minX + first.width)")
+    }
+
+    @Test func inlineCodeIsAStepSmallerThanItsText() {
+        #expect(ReplyTextBuilder.inlineCodeSize(15) == 13.5)
+        let text = ReplyTextBuilder.attributed(MarkdownBlocks.parse("a `b` c"), style: style)
+        let at = (text.string as NSString).range(of: "b").location
+        #expect((text.attribute(.font, at: at, effectiveRange: nil) as? NSFont)?.pointSize == ReplyTextBuilder.inlineCodeSize(style.prose))
+    }
 }

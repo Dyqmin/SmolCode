@@ -71,7 +71,7 @@ against the desktop app. Chrome uses the system text styles, or `type.ui` (13), 
 | Agent prose, prompts, lists | `type.prose` (15 pt), line spacing `type.proseLineSpacing` (+6); blocks `type.blockSpacing` (14) apart |
 | Headings in replies | semibold, h1 prose + 5 pt, h2 + 3, h3+ + 1; ink: `palette.heading`, brighter than body |
 | Step group lines, steps, thinking | `type.secondary` (14 pt), `secondary` |
-| Code blocks | `type.code` (13 pt) monospaced; commands and tool results 12 pt; inline code monospaced at the surrounding size |
+| Code blocks | `type.code` (13 pt) monospaced; commands and tool results 12 pt; inline code monospaced at 0.9 of the surrounding size in replies (ADR 0084) |
 | Sidebar Session title | `.body` |
 | Captions, times | `.caption`, `secondary` |
 | Ticking values (times, counts, tokens) | `.monospacedDigit()` |
@@ -91,7 +91,8 @@ ink is always dark).
 - **Usage bars:** neutral below 60%, amber from 60%, red from 85% (`UsageLevel`); the value takes the
   same color.
 - **Inline code:** a neutral chip between text and background (`primary` 10%), 3.5 pt corners, no color of
-  its own (`InlineText`, and `ReplyLayoutManager` in replies; ADR 0066).
+  its own (`InlineText`, and `ReplyLayoutManager` in replies; ADR 0066). A span that wraps gets a chip per
+  line, around its glyphs only (ADR 0084).
 - **Text hierarchy (ink):** body `#D8D8DC` (about 85% white, the window's foreground style), headings
   `#F4F4F6` and larger, `secondary` for metadata, `tertiary` for hints. Labels on Session cards use
   `Color.cardLabel` (primary at 75%). Prose is never dimmed to look calm; metadata is.
