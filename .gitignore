@@ -5,3 +5,8 @@ DerivedData/
 xcuserdata/
 *.xcresult
 .claude/worktrees/
+
+# CLI simulator: real recordings stay local; only the derived schema and skeletons are committed (ADR 0077)
+scripts/sim/recordings/
+scripts/sim/schema/*.tmp/
+__pycache__/

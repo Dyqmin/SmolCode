@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Derive the committed, public description of a harness from local recordings (ADR 0077).
+
+    scripts/sim/derive-schema [--profile NAME] [--from DIR]
+
+Reads the real recordings (default scripts/sim/recordings, gitignored; made by scripts/record-claude) and
+writes scripts/sim/schema/<harness>/:
+  - schema.json: every event kind with its field names and types, and per scenario the event sequence, the
+    ordering outcomes and their gaps (readable; what changes when the CLI changes);
+  - <scenario>.jsonl: a content-free skeleton of each recording (scripts/sim/skeleton.py): same events,
+    fields, order and timing, filler text of the same shape, synthetic IDs. scripts/fake-claude replays these
+    when there's no local recording, so a fresh clone can test the live transcript without a model call.
+Refuses to write anything that fails the privacy check. Commit the result together with the profile.
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import simlib  # noqa: E402
+import skeleton  # noqa: E402
+
+
+def main():
+    args = sys.argv[1:]
+    opt = lambda n, d=None: args[args.index(n) + 1] if n in args else d
+    profile = simlib.load_profile(opt("--profile", "claude-code"))
+    src = opt("--from", simlib.RECORDINGS)
+    recs = {name: simlib.read_recording(p) for name, p in simlib.list_recordings(src).items()}
+    if not recs:
+        sys.exit(f"derive-schema: no recordings in {src} (make them with scripts/record-claude --all)")
+    if any(h.get("skeleton") for h, _ in recs.values()):
+        sys.exit("derive-schema: the source holds skeletons, not recordings")
+    out = simlib.skeleton_dir(profile["harness"])
+    tmp = out + ".tmp"
+    os.makedirs(tmp, exist_ok=True)
+    for f in os.listdir(tmp):
+        os.remove(os.path.join(tmp, f))
+    sk = skeleton.Skeleton(profile)
+    for name, (header, steps) in recs.items():
+        simlib.write_recording(os.path.join(tmp, name + ".jsonl"), *sk.build(header, steps))
+    with open(os.path.join(tmp, "schema.json"), "w") as f:
+        json.dump(skeleton.schema(profile, recs), f, indent=1, ensure_ascii=False)
+        f.write("\n")
+    markers = simlib.private_markers()
+    problems = [p for f in sorted(os.listdir(tmp)) for p in simlib.privacy_problems(os.path.join(tmp, f), markers, profile)]
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        sys.exit(f"derive-schema: not written ({len(problems)} privacy problem(s)); output left in {tmp}")
+    os.makedirs(out, exist_ok=True)
+    for f in os.listdir(out):
+        os.remove(os.path.join(out, f))
+    for f in os.listdir(tmp):
+        os.replace(os.path.join(tmp, f), os.path.join(out, f))
+    os.rmdir(tmp)
+    print(f"wrote {out}: schema.json + {len(recs)} skeleton(s) ({', '.join(recs)})")
+
+
+if __name__ == "__main__":
+    main()

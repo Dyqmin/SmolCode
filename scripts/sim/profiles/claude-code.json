@@ -99,7 +99,23 @@
     ],
     "start": 1001,
     "opaque_keys": ["signature"],
-    "opaque_value": "sim-signature"
+    "opaque_value": "sim-signature",
+    "forbidden": ["/(?:private/)?var/folders/", "/Users/(?!test\\b)[A-Za-z0-9._-]+", "/home/[A-Za-z0-9._-]+"]
+  },
+
+  "skeleton": {
+    "about": "How scripts/sim/derive-schema turns a local recording into a committed, content-free skeleton (ADR 0077). Strings at content_keys become same-shape filler; inside a stream delta their offset in the block is kept, so deltas still add up to the final text. neutral values replace account usage and machine details.",
+    "content_keys": ["text", "thinking", "content", "result", "lastPrompt", "errors", "stdout", "stderr", "addedLines"],
+    "header_content": ["prompt"],
+    "stream": {
+      "start": {"where": {"type": "stream_event", "event.type": "message_start"}, "id": "event.message.id"},
+      "delta": {"where": {"type": "stream_event", "event.type": "content_block_delta"}, "index": "event.index"},
+      "joined_keys": ["partial_json", "text", "thinking"]
+    },
+    "neutral": {"utilization": 0.1, "resetsAt": 1767225600, "overageResetsAt": 1767225600,
+                "credential_expires_at": "2026-01-01T00:00:00.000Z", "backupTime": "2026-01-01T00:00:00.000Z",
+                "osVersion": "Darwin"},
+    "time_base": "2026-01-01T00:00:00.000Z"
   },
 
   "signature": {

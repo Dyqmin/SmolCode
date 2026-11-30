@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Compare the installed CLI's headless behavior with the saved simulator recordings (ADR 0076).
+"""Compare the installed CLI's headless behavior with the committed description (ADR 0076, 0077).
 
     scripts/check-claude-drift [SCENARIO...]     record fresh turns (default: thinking) and compare
     scripts/check-claude-drift --from FILE...    compare existing recordings instead (no model call)
+Compared against the committed skeletons (scripts/sim/schema/<harness>), which keep every event, field and
+timing of the recordings they were derived from, so the result is the same on every machine.
     options: --profile NAME (default claude-code), --save DIR (also write the fresh recordings there)
 
 Each fresh turn is one real `claude -p` call (scripts/record-claude, same scrubbing and purge). Compared,
@@ -12,7 +14,8 @@ ignoring values and the profile's volatile fields:
   - field names per event kind: new ones (against every recording), missing ones (against the same scenario)
   - ordering rules from the profile (e.g. a block's transcript line vs its content_block_stop): an outcome the
     saved recording of the same scenario never showed
-Exit status 1 when anything differs. Findings belong in docs/architecture/cli-facts.md; problems with headless
+Exit status 1 when anything differs. When a difference is understood and accepted: scripts/record-claude --all,
+then scripts/sim/derive-schema, and commit the new schema. Findings belong in docs/architecture/cli-facts.md; problems with headless
 mode are reported to Dominik (CLAUDE.md).
 """
 import os
@@ -100,7 +103,7 @@ def main():
     args = sys.argv[1:]
     opt = lambda n, d=None: args[args.index(n) + 1] if n in args else d
     profile = simlib.load_profile(opt("--profile", "claude-code"))
-    saved = {name: simlib.read_recording(p) for name, p in simlib.list_recordings().items()}
+    saved = {name: simlib.read_recording(p) for name, p in simlib.list_recordings(simlib.skeleton_dir(profile["harness"])).items()}
     skip = {opt("--profile"), opt("--save")}
     fresh = []
     if "--from" in args:

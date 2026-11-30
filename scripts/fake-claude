@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""A stand-in for headless `claude -p` that replays recordings of real turns (ADR 0076), for testing the app's
+"""A stand-in for headless `claude -p` that replays recordings of real turns (ADR 0076, 0077), for testing the app's
 live transcript (streaming, scrolling, the swap from in-flight rows to JSONL rows) quickly and the same way
 every time.
 
-Each prompt replays one recording from scripts/sim/recordings (made by scripts/record-claude, or written by
-hand in the same format): its stdout lines and transcript appends, with the recorded relative timing. IDs,
+Each prompt replays one recording: a local real one from scripts/sim/recordings (gitignored; made by
+scripts/record-claude) if there is one of that name, else the committed content-free skeleton from
+scripts/sim/schema/<harness> (scripts/sim/derive-schema), so a fresh clone works without a model call. Hand-made
+scenarios use the same format. It plays its stdout lines and transcript appends, with the recorded relative timing. IDs,
 uuids, the session, the cwd and timestamps are rewritten for this run as the harness profile
 (scripts/sim/profiles/claude-code.json) says; everything else passes through untouched, events it doesn't
 understand included. Steps where the recorded app wrote to stdin are waited for: an approval waits for the
@@ -20,8 +22,8 @@ Seed a Session with earlier turns (prints its ID):
 
     fake-claude --seed CWD [--turns N]
 
-A prompt picks its recording with `[sim:NAME]` anywhere in it (default `thinking`); NAME is a file in the
-recordings folder ($FAKE_CLAUDE_RECORDINGS overrides it). Timing: FAKE_CLAUDE_SPEED (default 1.0; 2 = twice
+A prompt picks its recording with `[sim:NAME]` anywhere in it (default `thinking`); NAME is a recording or
+skeleton ($FAKE_CLAUDE_RECORDINGS names one folder to use instead). Timing: FAKE_CLAUDE_SPEED (default 1.0; 2 = twice
 as fast).
 """
 import os
@@ -39,7 +41,7 @@ import simlib  # noqa: E402
 SPEED = float(os.environ.get("FAKE_CLAUDE_SPEED", "1"))
 PROFILE = simlib.load_profile(os.environ.get("FAKE_CLAUDE_PROFILE", "claude-code"))
 SIM = PROFILE["simulator"]
-RECORDINGS = os.environ.get("FAKE_CLAUDE_RECORDINGS") or simlib.RECORDINGS
+RECORDINGS = os.environ.get("FAKE_CLAUDE_RECORDINGS")  # None: skeletons, overridden by local recordings
 CHAIN = PROFILE["transcripts"].get("chain", {})
 
 
@@ -66,7 +68,7 @@ def load(name):
     recs = simlib.list_recordings(RECORDINGS)
     path = recs.get(name) or recs.get(SIM["default"])
     if not path:
-        sys.exit(f"fake-claude: no recording {name!r} (or {SIM['default']!r}) in {RECORDINGS}")
+        sys.exit(f"fake-claude: no recording {name!r} (or {SIM['default']!r}) in {RECORDINGS or 'the skeletons or local recordings'}")
     return simlib.read_recording(path)
 
 

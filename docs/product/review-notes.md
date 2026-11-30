@@ -418,7 +418,7 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    returned after git exited; `GitTests` hung for hours (orphaned test processes from earlier runs were still
    there). It now waits for the termination handler. The same call runs in the app (branch chip, worktrees).
 
-## CLI simulator (ADR 0076, 2026-11-30)
+## CLI simulator (ADR 0076, 0077, 2026-11-30)
 
 1. **Headless finding, against the brief:** the brief's "facts already learned" (one JSONL line per block as
    it ends; the thinking line seconds before the text line; a block's line before its `content_block_stop`)
@@ -434,8 +434,7 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    card (dimmed, "Allowed") as an ephemeral row until the turn ends, or collapse it into a one-line
    "Allowed Write hello.txt" note under the tool run. Not changed: it's a design choice.
 4. **Recordings use `--safe-mode --strict-mcp-config` and Sonnet** (thinking with `--effort high`, the rest
-   low/medium), not the app's plain launch, so your CLAUDE.md, MCP servers and hooks never reach a committed
-   file. Safe mode still lists skills and plugins in `init`, so the profile redacts them (and the
+   low/medium), not the app's plain launch, so your CLAUDE.md, MCP servers and hooks stay out of them. Safe mode still lists skills and plugins in `init`, so the profile redacts them (and the
    `session_context` email, org/account IDs, the system prompt snapshot).
 5. **Replayer limits:** an approval continues as recorded even when the app denies; an interrupt in a
    recording without one plays the end of `interrupt` with that recording's cut-off text; `approval` and
@@ -446,8 +445,13 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    run), all on the subscription (`apiKeySource: "none"`), so no money was charged: they count against the plan's
    usage limits. The CLI's `total_cost_usd` (an API-price estimate it reports even on a subscription) summed to
    $0.38; a full re-record is ~$0.17 of that estimate, a drift run ~$0.04.
-8. **Real IDs replaced (before publishing the repo):** the first recordings kept the API's request, message and
-   tool-use IDs and the thinking `signature`, which Anthropic can trace to the account, plus random session UUIDs.
-   The recorder now replaces every UUID and API ID with a synthetic one and blanks the signature (profile
-   `anonymize`); the privacy check (selftest, `record-claude`, `RecordingPrivacyTests`) rejects real-looking ones.
-   The two commits were rewritten so the originals aren't in history (nothing had been pushed).
+8. **Recordings are never committed (ADR 0077, your call before open-sourcing):** raw logs always carry
+   something new to scrub (API request/message IDs and thinking signatures traceable to the account, usage
+   numbers), so `scripts/sim/recordings` is gitignored and the commits that had them were rewritten (nothing had
+   been pushed). Committed instead: `scripts/sim/schema/claude-code` (schema + content-free skeletons). The
+   recorder still makes IDs synthetic and blanks signatures (profile `anonymize`), and the privacy check
+   (`derive-schema`, selftest, `RecordingPrivacyTests`) rejects real-looking IDs in what is committed.
+9. **Skeletons replace reply text with filler** of the same length and Markdown shape (letters from a fixed
+   lorem stream by position; spaces, digits and Markdown kept), so layout and the delta-to-JSONL swap behave
+   like the real turn, but code fences lose their language tag and words read as gibberish. A local recording
+   of the same name takes precedence when you have one.

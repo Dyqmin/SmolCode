@@ -166,7 +166,8 @@ Verified 2026-11-27 against 2.1.332 with persisted probe sessions (purged afterw
 Recorded 2026-11-30 against **2.1.332** with `scripts/record-claude` (ADR 0076): six Sonnet turns
 (`thinking`, `plain`, `short`, `tools`, `approval`, `interrupt`) with `--safe-mode --strict-mcp-config`, plus
 one `thinking` turn launched exactly like the app (default model, no safe mode). Folders purged. The
-recordings in `scripts/sim/recordings` hold the exact timing; the facts below are what they show.
+recordings stay local; the committed `scripts/sim/schema/claude-code` (schema and skeletons, ADR 0077) keeps
+their exact timing and structure; the facts below are what they show.
 
 - ❌ **No line per block as it ends.** Every assistant line of an API message lands together 10–24 ms
   **after** `message_stop` (thinking and text lines in the same write; tool-use lines together with the
@@ -198,7 +199,7 @@ recordings in `scripts/sim/recordings` hold the exact timing; the facts below ar
 - `--safe-mode` doesn't remove skills or plugins from `init` (or the skill listing); it drops
   `init.memory_paths`. So a drift run against the app-like launch reports `memory_paths` as a new field.
 - **Drift check:** `scripts/check-claude-drift` (one real turn) compares event kinds, field names per kind
-  and the profile's ordering rules with the recordings. 2026-11-30, 2.1.332: **no differences.**
+  and the profile's ordering rules with the committed skeletons. 2026-11-30, 2.1.332: **no differences.**
 
 ## Hooks injected per spawn ✅
 

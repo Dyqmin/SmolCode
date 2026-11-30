@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record real headless Claude Code turns as simulator recordings (ADR 0076).
+"""Record real headless Claude Code turns as simulator recordings (ADR 0076, 0077).
 
     scripts/record-claude SCENARIO...        record these scenarios (from the profile) into scripts/sim/recordings
     scripts/record-claude --all              record every scenario in the profile
@@ -14,6 +14,9 @@ MCP servers of yours). stdin, stdout, stderr and the transcript lines are record
 scratch path, home folder and user name are scrubbed to /Users/test/..., IDs and signatures are made
 synthetic, then `claude purge --dry-run` and `claude purge -y` remove what the CLI wrote for that folder.
 A recording that still holds anything private is not written.
+
+Recordings stay on this machine (scripts/sim/recordings is gitignored). What is committed is derived from them:
+run scripts/sim/derive-schema afterwards to refresh scripts/sim/schema/<harness> (schema + skeletons).
 """
 import os
 import sys
@@ -58,6 +61,8 @@ def main():
         for s in steps:
             kinds[s["kind"]] = kinds.get(s["kind"], 0) + 1
         print(f"  wrote {os.path.relpath(path)}: {len(steps)} steps {kinds}, {steps[-1]['t'] / 1000:.1f} s")
+    if len(failed) < len(names):
+        print("Local only. To update the committed schema and skeletons: scripts/sim/derive-schema")
     sys.exit(1 if failed else 0)
 
 

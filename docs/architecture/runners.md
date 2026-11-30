@@ -321,19 +321,25 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 
 ## Testing the live transcript without the real CLI
 
-The simulator (ADR 0076) replays **recordings of real headless turns**; they are the one description of how
-the CLI behaves. `scripts/sim/`:
-- `recordings/<scenario>.jsonl`: one turn each (header, then `stdin` / `stdout` / `stderr` / `jsonl` / `eof` /
-  `exit` steps with ms offsets, raw lines). Recorded: `thinking`, `plain`, `short`, `tools`, `approval`,
-  `interrupt` (CLI 2.1.332, Sonnet). Hand-made scenarios use the same format.
+The simulator (ADR 0076, 0077) replays **recordings of real headless turns**; they are the one description of
+how the CLI behaves. Real recordings stay on the machine that made them; what is committed is derived from
+them and holds no content. `scripts/sim/`:
+- `recordings/<scenario>.jsonl` (gitignored, local only): one turn each (header, then `stdin` / `stdout` /
+  `stderr` / `jsonl` / `eof` / `exit` steps with ms offsets, raw lines). Scenarios: `thinking`, `plain`,
+  `short`, `tools`, `approval`, `interrupt`. Hand-made scenarios use the same format.
+- `schema/claude-code/` (committed, made by `derive-schema`): `schema.json` (every event kind with its field
+  names and types; per scenario the event sequence, ordering outcomes and gaps) and one **skeleton** per
+  scenario: the recording with the same events, fields, order and timing, but filler text of the same length
+  and Markdown shape (deltas still add up to the final text), synthetic IDs, a fixed date and neutral usage
+  values (`skeleton.py`, the profile's `skeleton` section). Derived 2026-11-30 from CLI 2.1.332 (Sonnet).
 - `profiles/claude-code.json`: everything Claude-specific (launch, transcript paths, messages, kinds of lines,
   volatile fields, redactions, drift signatures and ordering rules, scenarios). `simlib.py`, `recorder.py`
   and the scripts below know nothing else about Claude.
-- `selftest`: replays every recording through the replayer and checks lines, order, rewriting, gates,
-  interrupts, seeding and privacy. No model call.
+- `selftest`: replays every skeleton (and every local recording, if any) through the replayer and checks
+  lines, order, rewriting, gates, interrupts, seeding and the privacy of the committed files. No model call.
 
 `scripts/fake-claude` is the replayer and stands in for `claude -p`: `[sim:NAME]` in the prompt picks a
-recording (default `thinking`), its stdout lines and transcript appends replay with the recorded timing
+recording (default `thinking`): the local one if there is one, else the skeleton, so a fresh clone works; its stdout lines and transcript appends replay with the recorded timing
 (`FAKE_CLAUDE_SPEED` scales it), IDs, session, cwd, timestamps and the prompt text are rewritten, approvals wait
 for the app's answer and a recorded interrupt for the app's Esc, other control requests get success, and an
 interrupt in a recording without one plays the end of `interrupt`. It never writes under `~/.claude`
@@ -350,6 +356,8 @@ showed 0 jumps; `approval` shows one when Allow removes the card (review-notes).
 
 `scripts/record-claude SCENARIO...|--all` records real turns (model calls: usage limits on a subscription,
 billed with an API key; scratch folder outside the repo, `--safe-mode`, scrubbed to `/Users/test/...`,
-redacted, IDs and signatures made synthetic, privacy-checked, then `claude purge`).
-`scripts/check-claude-drift` records one fresh turn and reports structural differences from the recordings
-(event kinds, field names, ordering rules); `--from FILE` compares an existing recording without a model call.
+redacted, IDs and signatures made synthetic, privacy-checked, then `claude purge`) into the local folder;
+`scripts/sim/derive-schema` then refreshes the committed schema and skeletons (privacy-checked before writing).
+`scripts/check-claude-drift` records one fresh turn and reports structural differences from the committed
+skeletons (event kinds, field names, ordering rules); `--from FILE` compares an existing recording without a
+model call.

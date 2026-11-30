@@ -1,0 +1,2163 @@
+{
+ "harness": "claude-code",
+ "cli_versions": [
+  "2.1.332"
+ ],
+ "about": "Derived by scripts/sim/derive-schema from local recordings (ADR 0077). Event kinds are the profile's signature fields; field paths merge array elements as []; volatile fields are left out.",
+ "kinds": {
+  "jsonl type=api-request": {
+   "count": 8,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "redacted": "bool",
+    "type": "string"
+   }
+  },
+  "jsonl type=api-request-blob": {
+   "count": 12,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "redacted": "bool",
+    "type": "string"
+   }
+  },
+  "jsonl type=api-request-shape": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "redacted": "bool",
+    "type": "string"
+   }
+  },
+  "jsonl type=assistant message.content.0.type=text": {
+   "count": 7,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "advisorModel": "string",
+    "apiBlockIndex": "number",
+    "effort": "string",
+    "entrypoint": "string",
+    "isAbortedMidStream": "bool",
+    "isSidechain": "bool",
+    "madeBy": "string",
+    "message": "object",
+    "message.container": "null",
+    "message.content": "array",
+    "message.content.[].text": "string",
+    "message.content.[].type": "string",
+    "message.context_management": "null",
+    "message.diagnostics": "null",
+    "message.id": "string",
+    "message.input_transformations": "array",
+    "message.model": "string",
+    "message.role": "string",
+    "message.stop_details": "null",
+    "message.stop_reason": [
+     "null",
+     "string"
+    ],
+    "message.stop_sequence": "null",
+    "message.type": "string",
+    "message.usage": "object",
+    "message.usage.cache_creation": "object",
+    "message.usage.cache_creation.ephemeral_1h_input_tokens": "number",
+    "message.usage.cache_creation.ephemeral_5m_input_tokens": "number",
+    "message.usage.cache_creation_input_tokens": "number",
+    "message.usage.cache_read_input_tokens": "number",
+    "message.usage.fallback_credit": "null",
+    "message.usage.inference_geo": "string",
+    "message.usage.input_tokens": "number",
+    "message.usage.iterations": "array",
+    "message.usage.output_tokens": "number",
+    "message.usage.output_tokens_details": "object",
+    "message.usage.output_tokens_details.thinking_tokens": "number",
+    "message.usage.server_tool_use": "object",
+    "message.usage.server_tool_use.web_fetch_requests": "number",
+    "message.usage.server_tool_use.web_search_requests": "number",
+    "message.usage.service_tier": "string",
+    "message.usage.speed": "string",
+    "perTurnEffort": "string",
+    "promptCacheRequested": "string",
+    "requestRef": "string",
+    "requestedModel": "string",
+    "type": "string",
+    "userType": "string"
+   }
+  },
+  "jsonl type=assistant message.content.0.type=thinking": {
+   "count": 1,
+   "scenarios": [
+    "thinking"
+   ],
+   "fields": {
+    "advisorModel": "string",
+    "apiBlockIndex": "number",
+    "effort": "string",
+    "entrypoint": "string",
+    "isSidechain": "bool",
+    "madeBy": "string",
+    "message": "object",
+    "message.container": "null",
+    "message.content": "array",
+    "message.content.[].signature": "string",
+    "message.content.[].thinking": "string",
+    "message.content.[].type": "string",
+    "message.context_management": "null",
+    "message.diagnostics": "null",
+    "message.id": "string",
+    "message.input_transformations": "array",
+    "message.model": "string",
+    "message.role": "string",
+    "message.stop_details": "null",
+    "message.stop_reason": "string",
+    "message.stop_sequence": "null",
+    "message.type": "string",
+    "message.usage": "object",
+    "message.usage.cache_creation": "object",
+    "message.usage.cache_creation.ephemeral_1h_input_tokens": "number",
+    "message.usage.cache_creation.ephemeral_5m_input_tokens": "number",
+    "message.usage.cache_creation_input_tokens": "number",
+    "message.usage.cache_read_input_tokens": "number",
+    "message.usage.fallback_credit": "null",
+    "message.usage.inference_geo": "string",
+    "message.usage.input_tokens": "number",
+    "message.usage.iterations": "array",
+    "message.usage.output_tokens": "number",
+    "message.usage.output_tokens_details": "object",
+    "message.usage.output_tokens_details.thinking_tokens": "number",
+    "message.usage.server_tool_use": "object",
+    "message.usage.server_tool_use.web_fetch_requests": "number",
+    "message.usage.server_tool_use.web_search_requests": "number",
+    "message.usage.service_tier": "string",
+    "message.usage.speed": "string",
+    "perTurnEffort": "string",
+    "promptCacheRequested": "string",
+    "requestRef": "string",
+    "requestedModel": "string",
+    "thinkingDisplay": "string",
+    "thinkingDurationMs": "number",
+    "type": "string",
+    "userType": "string"
+   }
+  },
+  "jsonl type=assistant message.content.0.type=tool_use": {
+   "count": 2,
+   "scenarios": [
+    "approval",
+    "tools"
+   ],
+   "fields": {
+    "advisorModel": "string",
+    "apiBlockIndex": "number",
+    "effort": "string",
+    "entrypoint": "string",
+    "isSidechain": "bool",
+    "madeBy": "string",
+    "message": "object",
+    "message.container": "null",
+    "message.content": "array",
+    "message.content.[].caller": "object",
+    "message.content.[].caller.type": "string",
+    "message.content.[].id": "string",
+    "message.content.[].input": "object",
+    "message.content.[].name": "string",
+    "message.content.[].type": "string",
+    "message.context_management": "null",
+    "message.diagnostics": "null",
+    "message.id": "string",
+    "message.input_transformations": "array",
+    "message.model": "string",
+    "message.role": "string",
+    "message.stop_details": "null",
+    "message.stop_reason": "string",
+    "message.stop_sequence": "null",
+    "message.type": "string",
+    "message.usage": "object",
+    "message.usage.cache_creation": "object",
+    "message.usage.cache_creation.ephemeral_1h_input_tokens": "number",
+    "message.usage.cache_creation.ephemeral_5m_input_tokens": "number",
+    "message.usage.cache_creation_input_tokens": "number",
+    "message.usage.cache_read_input_tokens": "number",
+    "message.usage.fallback_credit": "null",
+    "message.usage.inference_geo": "string",
+    "message.usage.input_tokens": "number",
+    "message.usage.iterations": "array",
+    "message.usage.output_tokens": "number",
+    "message.usage.output_tokens_details": "object",
+    "message.usage.output_tokens_details.thinking_tokens": "number",
+    "message.usage.server_tool_use": "object",
+    "message.usage.server_tool_use.web_fetch_requests": "number",
+    "message.usage.server_tool_use.web_search_requests": "number",
+    "message.usage.service_tier": "string",
+    "message.usage.speed": "string",
+    "perTurnEffort": "string",
+    "promptCacheRequested": "string",
+    "requestRef": "string",
+    "requestedModel": "string",
+    "toolInputStreamMs": "number",
+    "type": "string",
+    "userType": "string",
+    "wireToolInputs": "object",
+    "wireToolInputs.toolu_sim00000000000001018": "object",
+    "wireToolInputs.toolu_sim00000000000001018.content": "string",
+    "wireToolInputs.toolu_sim00000000000001018.file_path": "string",
+    "wireToolInputs.toolu_sim00000000000001024": "object",
+    "wireToolInputs.toolu_sim00000000000001024.file_path": "string"
+   }
+  },
+  "jsonl type=atis-latch": {
+   "count": 18,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "atis": "string",
+    "type": "string"
+   }
+  },
+  "jsonl type=attachment attachment.type=agent_listing_delta": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "attachment": "object",
+    "entrypoint": "string",
+    "isSidechain": "bool",
+    "redacted": "bool",
+    "renderedRole": "string",
+    "type": "string",
+    "userType": "string"
+   }
+  },
+  "jsonl type=attachment attachment.type=credential_org": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "attachment": "object",
+    "entrypoint": "string",
+    "isSidechain": "bool",
+    "redacted": "bool",
+    "type": "string",
+    "userType": "string"
+   }
+  },
+  "jsonl type=attachment attachment.type=date": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "attachment": "object",
+    "entrypoint": "string",
+    "isSidechain": "bool",
+    "rendered": "array",
+    "rendered.[].content": "string",
+    "renderedRole": "string",
+    "type": "string",
+    "userType": "string"
+   }
+  },
+  "jsonl type=attachment attachment.type=deferred_tools_delta": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "attachment": "object",
+    "entrypoint": "string",
+    "isSidechain": "bool",
+    "rendered": "array",
+    "rendered.[].content": "string",
+    "renderedRole": "string",
+    "type": "string",
+    "userType": "string"
+   }
+  },
+  "jsonl type=attachment attachment.type=environment": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "attachment": "object",
+    "entrypoint": "string",
+    "isSidechain": "bool",
+    "rendered": "array",
+    "rendered.[].content": "string",
+    "renderedRole": "string",
+    "type": "string",
+    "userType": "string"
+   }
+  },
+  "jsonl type=attachment attachment.type=model": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "attachment": "object",
+    "entrypoint": "string",
+    "isSidechain": "bool",
+    "rendered": "array",
+    "rendered.[].content": "string",
+    "renderedRole": "string",
+    "type": "string",
+    "userType": "string"
+   }
+  },
+  "jsonl type=attachment attachment.type=prompt_snapshot": {
+   "count": 11,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "attachment": "object",
+    "entrypoint": "string",
+    "isSidechain": "bool",
+    "redacted": "bool",
+    "type": "string",
+    "userType": "string"
+   }
+  },
+  "jsonl type=attachment attachment.type=session_context": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "attachment": "object",
+    "entrypoint": "string",
+    "isSidechain": "bool",
+    "redacted": "bool",
+    "renderedRole": "string",
+    "type": "string",
+    "userType": "string"
+   }
+  },
+  "jsonl type=attachment attachment.type=skill_listing": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "attachment": "object",
+    "entrypoint": "string",
+    "isSidechain": "bool",
+    "redacted": "bool",
+    "renderedRole": "string",
+    "type": "string",
+    "userType": "string"
+   }
+  },
+  "jsonl type=cost-state": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "hasUnknownModelCost": "bool",
+    "modelUsage": "object",
+    "startTime": "number",
+    "totalAPIDuration": "number",
+    "totalAPIDurationWithoutRetries": "number",
+    "totalCostUSD": "number",
+    "totalDuration": "number",
+    "totalLinesAdded": "number",
+    "totalLinesRemoved": "number",
+    "totalToolDuration": "number",
+    "type": "string"
+   }
+  },
+  "jsonl type=file-history-delta": {
+   "count": 1,
+   "scenarios": [
+    "approval"
+   ],
+   "fields": {
+    "backup": "object",
+    "backup.backupFileName": "null",
+    "backup.backupTime": "string",
+    "backup.realParentDir": "string",
+    "messageId": "string",
+    "snapshotMessageId": "string",
+    "trackingPath": "string",
+    "type": "string"
+   }
+  },
+  "jsonl type=file-history-snapshot": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "isSnapshotUpdate": "bool",
+    "messageId": "string",
+    "snapshot": "object",
+    "type": "string"
+   }
+  },
+  "jsonl type=last-prompt": {
+   "count": 15,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "lastPrompt": "string",
+    "leafUuid": "string",
+    "type": "string"
+   }
+  },
+  "jsonl type=queue-operation operation=dequeue": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "operation": "string",
+    "type": "string"
+   }
+  },
+  "jsonl type=queue-operation operation=enqueue": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "content": "string",
+    "operation": "string",
+    "type": "string"
+   }
+  },
+  "jsonl type=session-owner": {
+   "count": 18,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "accountUuid": "string",
+    "organizationUuid": "string",
+    "redacted": "bool",
+    "type": "string"
+   }
+  },
+  "jsonl type=tools-used": {
+   "count": 2,
+   "scenarios": [
+    "approval",
+    "tools"
+   ],
+   "fields": {
+    "tools": "array",
+    "type": "string"
+   }
+  },
+  "jsonl type=user": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "entrypoint": "string",
+    "isSidechain": "bool",
+    "message": "object",
+    "message.content": "string",
+    "message.role": "string",
+    "permissionMode": "string",
+    "promptSource": "string",
+    "rowSource": "string",
+    "sentAtMs": "number",
+    "turnOrigin": "string",
+    "turnPosition": "object",
+    "turnPosition.promptIndex": "number",
+    "turnPosition.turnIndex": "number",
+    "turnPromptId": "string",
+    "type": "string",
+    "userType": "string"
+   }
+  },
+  "jsonl type=user message.content.0.type=text": {
+   "count": 1,
+   "scenarios": [
+    "interrupt"
+   ],
+   "fields": {
+    "entrypoint": "string",
+    "isSidechain": "bool",
+    "message": "object",
+    "message.content": "array",
+    "message.content.[].text": "string",
+    "message.content.[].type": "string",
+    "message.role": "string",
+    "rowSource": "string",
+    "type": "string",
+    "userType": "string"
+   }
+  },
+  "jsonl type=user message.content.0.type=tool_result": {
+   "count": 2,
+   "scenarios": [
+    "approval",
+    "tools"
+   ],
+   "fields": {
+    "entrypoint": "string",
+    "isSidechain": "bool",
+    "message": "object",
+    "message.content": "array",
+    "message.content.[].content": "string",
+    "message.content.[].tool_use_id": "string",
+    "message.content.[].type": "string",
+    "message.role": "string",
+    "permissionDecision": "object",
+    "permissionDecision.decision": "string",
+    "permissionDecision.grantScope": "string",
+    "permissionDecision.reasonCode": "string",
+    "permissionDecision.reasonType": "string",
+    "permissionDecision.source": "string",
+    "sourceToolAssistantUUID": "string",
+    "toolUseResult": "object",
+    "type": "string",
+    "userType": "string"
+   }
+  },
+  "stdin type=control_request request.subtype=interrupt": {
+   "count": 1,
+   "scenarios": [
+    "interrupt"
+   ],
+   "fields": {
+    "request": "object",
+    "request.subtype": "string",
+    "type": "string"
+   }
+  },
+  "stdin type=control_response": {
+   "count": 1,
+   "scenarios": [
+    "approval"
+   ],
+   "fields": {
+    "response": "object",
+    "response.response": "object",
+    "response.response.behavior": "string",
+    "response.response.updatedInput": "object",
+    "response.subtype": "string",
+    "type": "string"
+   }
+  },
+  "stdin type=user": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "message": "object",
+    "message.content": "string",
+    "message.role": "string",
+    "type": "string"
+   }
+  },
+  "stdout type=assistant message.content.0.type=text": {
+   "count": 7,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "aborted": "bool",
+    "message": "object",
+    "message.container": "null",
+    "message.content": "array",
+    "message.content.[].text": "string",
+    "message.content.[].type": "string",
+    "message.context_management": "null",
+    "message.diagnostics": "null",
+    "message.id": "string",
+    "message.input_transformations": "array",
+    "message.model": "string",
+    "message.role": "string",
+    "message.stop_details": "null",
+    "message.stop_reason": "null",
+    "message.stop_sequence": "null",
+    "message.type": "string",
+    "message.usage": "object",
+    "message.usage.cache_creation": "object",
+    "message.usage.cache_creation.ephemeral_1h_input_tokens": "number",
+    "message.usage.cache_creation.ephemeral_5m_input_tokens": "number",
+    "message.usage.cache_creation_input_tokens": "number",
+    "message.usage.cache_read_input_tokens": "number",
+    "message.usage.inference_geo": "string",
+    "message.usage.input_tokens": "number",
+    "message.usage.output_tokens": "number",
+    "message.usage.service_tier": "string",
+    "message.usage.speed": "string",
+    "parent_tool_use_id": "null",
+    "type": "string"
+   }
+  },
+  "stdout type=assistant message.content.0.type=thinking": {
+   "count": 1,
+   "scenarios": [
+    "thinking"
+   ],
+   "fields": {
+    "message": "object",
+    "message.container": "null",
+    "message.content": "array",
+    "message.content.[].signature": "string",
+    "message.content.[].thinking": "string",
+    "message.content.[].type": "string",
+    "message.context_management": "null",
+    "message.diagnostics": "null",
+    "message.id": "string",
+    "message.input_transformations": "array",
+    "message.model": "string",
+    "message.role": "string",
+    "message.stop_details": "null",
+    "message.stop_reason": "null",
+    "message.stop_sequence": "null",
+    "message.type": "string",
+    "message.usage": "object",
+    "message.usage.cache_creation": "object",
+    "message.usage.cache_creation.ephemeral_1h_input_tokens": "number",
+    "message.usage.cache_creation.ephemeral_5m_input_tokens": "number",
+    "message.usage.cache_creation_input_tokens": "number",
+    "message.usage.cache_read_input_tokens": "number",
+    "message.usage.inference_geo": "string",
+    "message.usage.input_tokens": "number",
+    "message.usage.output_tokens": "number",
+    "message.usage.service_tier": "string",
+    "message.usage.speed": "string",
+    "parent_tool_use_id": "null",
+    "thinking_display": "string",
+    "thinking_duration_ms": "number",
+    "type": "string"
+   }
+  },
+  "stdout type=assistant message.content.0.type=tool_use": {
+   "count": 2,
+   "scenarios": [
+    "approval",
+    "tools"
+   ],
+   "fields": {
+    "message": "object",
+    "message.container": "null",
+    "message.content": "array",
+    "message.content.[].caller": "object",
+    "message.content.[].caller.type": "string",
+    "message.content.[].id": "string",
+    "message.content.[].input": "object",
+    "message.content.[].name": "string",
+    "message.content.[].type": "string",
+    "message.context_management": "null",
+    "message.diagnostics": "null",
+    "message.id": "string",
+    "message.input_transformations": "array",
+    "message.model": "string",
+    "message.role": "string",
+    "message.stop_details": "null",
+    "message.stop_reason": "null",
+    "message.stop_sequence": "null",
+    "message.type": "string",
+    "message.usage": "object",
+    "message.usage.cache_creation": "object",
+    "message.usage.cache_creation.ephemeral_1h_input_tokens": "number",
+    "message.usage.cache_creation.ephemeral_5m_input_tokens": "number",
+    "message.usage.cache_creation_input_tokens": "number",
+    "message.usage.cache_read_input_tokens": "number",
+    "message.usage.inference_geo": "string",
+    "message.usage.input_tokens": "number",
+    "message.usage.output_tokens": "number",
+    "message.usage.service_tier": "string",
+    "message.usage.speed": "string",
+    "parent_tool_use_id": "null",
+    "type": "string",
+    "wire_tool_inputs": "object",
+    "wire_tool_inputs.toolu_sim00000000000001018": "object",
+    "wire_tool_inputs.toolu_sim00000000000001018.content": "string",
+    "wire_tool_inputs.toolu_sim00000000000001018.file_path": "string",
+    "wire_tool_inputs.toolu_sim00000000000001024": "object",
+    "wire_tool_inputs.toolu_sim00000000000001024.file_path": "string"
+   }
+  },
+  "stdout type=control_request request.subtype=can_use_tool": {
+   "count": 1,
+   "scenarios": [
+    "approval"
+   ],
+   "fields": {
+    "request": "object",
+    "request.description": "string",
+    "request.display_name": "string",
+    "request.input": "object",
+    "request.permission_suggestions": "array",
+    "request.permission_suggestions.[].destination": "string",
+    "request.permission_suggestions.[].mode": "string",
+    "request.permission_suggestions.[].type": "string",
+    "request.subtype": "string",
+    "request.tool_name": "string",
+    "request.tool_use_id": "string",
+    "type": "string"
+   }
+  },
+  "stdout type=control_response response.subtype=success": {
+   "count": 1,
+   "scenarios": [
+    "interrupt"
+   ],
+   "fields": {
+    "response": "object",
+    "response.response": "object",
+    "response.response.still_queued": "array",
+    "response.subtype": "string",
+    "type": "string"
+   }
+  },
+  "stdout type=rate_limit_event": {
+   "count": 5,
+   "scenarios": [
+    "approval",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "type": "string"
+   }
+  },
+  "stdout type=result subtype=error_during_execution": {
+   "count": 1,
+   "scenarios": [
+    "interrupt"
+   ],
+   "fields": {
+    "begun_message_ids": "array",
+    "credential_expires_at": "string",
+    "errors": "array",
+    "fast_mode_disabled_reason": "string",
+    "is_error": "bool",
+    "modelUsage": "object",
+    "model_usage_since_last_result": "object",
+    "num_turns": "number",
+    "permission_denials": "array",
+    "queued_turn_count": "number",
+    "result_index": "number",
+    "safety_stops": "number",
+    "stop_reason": "null",
+    "subagent_stats": "object",
+    "subagent_stats.by_type": "object",
+    "subagent_stats.completed": "number",
+    "subagent_stats.failed": "number",
+    "subagent_stats.killed": "object",
+    "subagent_stats.killed.parent": "number",
+    "subagent_stats.killed.system": "number",
+    "subagent_stats.killed.user": "number",
+    "subagent_stats.max_depth": "number",
+    "subagent_stats.refused": "object",
+    "subagent_stats.refused.budget": "number",
+    "subagent_stats.refused.concurrency_limit": "number",
+    "subagent_stats.refused.depth_limit": "number",
+    "subagent_stats.requested": "object",
+    "subagent_stats.requested.background": "number",
+    "subagent_stats.requested.foreground": "number",
+    "subagent_stats.requested.unset": "number",
+    "subagent_stats.spawned": "number",
+    "subagent_stats.spawned_by_subagents": "number",
+    "subagent_stats.started_in_background": "number",
+    "subtype": "string",
+    "terminal_reason": "string",
+    "type": "string",
+    "usage": "object",
+    "usage.cache_creation": "object",
+    "usage.cache_creation.ephemeral_1h_input_tokens": "number",
+    "usage.cache_creation.ephemeral_5m_input_tokens": "number",
+    "usage.cache_creation_input_tokens": "number",
+    "usage.cache_read_input_tokens": "number",
+    "usage.fallback_credit": "null",
+    "usage.inference_geo": "string",
+    "usage.input_tokens": "number",
+    "usage.iterations": "array",
+    "usage.output_tokens": "number",
+    "usage.output_tokens_details": "object",
+    "usage.output_tokens_details.thinking_tokens": "number",
+    "usage.server_tool_use": "object",
+    "usage.server_tool_use.web_fetch_requests": "number",
+    "usage.server_tool_use.web_search_requests": "number",
+    "usage.service_tier": "string",
+    "usage.speed": "string"
+   }
+  },
+  "stdout type=result subtype=success": {
+   "count": 5,
+   "scenarios": [
+    "approval",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "api_error_status": "null",
+    "begun_message_ids": "array",
+    "credential_expires_at": "string",
+    "fast_mode_disabled_reason": "string",
+    "first_content_frame_ms": "number",
+    "is_error": "bool",
+    "modelUsage": "object",
+    "model_usage_since_last_result": "object",
+    "num_turns": "number",
+    "permission_denials": "array",
+    "queued_turn_count": "number",
+    "result": "string",
+    "result_index": "number",
+    "safety_stops": "number",
+    "stop_reason": "string",
+    "subagent_stats": "object",
+    "subagent_stats.by_type": "object",
+    "subagent_stats.completed": "number",
+    "subagent_stats.failed": "number",
+    "subagent_stats.killed": "object",
+    "subagent_stats.killed.parent": "number",
+    "subagent_stats.killed.system": "number",
+    "subagent_stats.killed.user": "number",
+    "subagent_stats.max_depth": "number",
+    "subagent_stats.refused": "object",
+    "subagent_stats.refused.budget": "number",
+    "subagent_stats.refused.concurrency_limit": "number",
+    "subagent_stats.refused.depth_limit": "number",
+    "subagent_stats.requested": "object",
+    "subagent_stats.requested.background": "number",
+    "subagent_stats.requested.foreground": "number",
+    "subagent_stats.requested.unset": "number",
+    "subagent_stats.spawned": "number",
+    "subagent_stats.spawned_by_subagents": "number",
+    "subagent_stats.started_in_background": "number",
+    "subtype": "string",
+    "terminal_reason": "string",
+    "time_to_request_ms": "number",
+    "ttft_ms": "number",
+    "ttft_stream_ms": "number",
+    "type": "string",
+    "usage": "object",
+    "usage.cache_creation": "object",
+    "usage.cache_creation.ephemeral_1h_input_tokens": "number",
+    "usage.cache_creation.ephemeral_5m_input_tokens": "number",
+    "usage.cache_creation_input_tokens": "number",
+    "usage.cache_read_input_tokens": "number",
+    "usage.fallback_credit": "null",
+    "usage.inference_geo": "string",
+    "usage.input_tokens": "number",
+    "usage.iterations": "array",
+    "usage.output_tokens": "number",
+    "usage.output_tokens_details": "object",
+    "usage.output_tokens_details.thinking_tokens": "number",
+    "usage.server_tool_use": "object",
+    "usage.server_tool_use.web_fetch_requests": "number",
+    "usage.server_tool_use.web_search_requests": "number",
+    "usage.service_tier": "string",
+    "usage.speed": "string"
+   }
+  },
+  "stdout type=stream_event event.type=content_block_delta event.delta.type=input_json_delta": {
+   "count": 43,
+   "scenarios": [
+    "approval",
+    "tools"
+   ],
+   "fields": {
+    "event": "object",
+    "event.delta": "object",
+    "event.delta.partial_json": "string",
+    "event.delta.type": "string",
+    "event.index": "number",
+    "event.type": "string",
+    "parent_tool_use_id": "null",
+    "type": "string"
+   }
+  },
+  "stdout type=stream_event event.type=content_block_delta event.delta.type=signature_delta": {
+   "count": 1,
+   "scenarios": [
+    "thinking"
+   ],
+   "fields": {
+    "event": "object",
+    "event.delta": "object",
+    "event.delta.signature": "string",
+    "event.delta.type": "string",
+    "event.index": "number",
+    "event.type": "string",
+    "parent_tool_use_id": "null",
+    "type": "string"
+   }
+  },
+  "stdout type=stream_event event.type=content_block_delta event.delta.type=text_delta": {
+   "count": 294,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "event": "object",
+    "event.delta": "object",
+    "event.delta.text": "string",
+    "event.delta.type": "string",
+    "event.index": "number",
+    "event.type": "string",
+    "parent_tool_use_id": "null",
+    "type": "string"
+   }
+  },
+  "stdout type=stream_event event.type=content_block_delta event.delta.type=thinking_delta": {
+   "count": 5,
+   "scenarios": [
+    "thinking"
+   ],
+   "fields": {
+    "event": "object",
+    "event.delta": "object",
+    "event.delta.estimated_tokens": [
+     "null",
+     "number"
+    ],
+    "event.delta.thinking": "string",
+    "event.delta.type": "string",
+    "event.index": "number",
+    "event.type": "string",
+    "parent_tool_use_id": "null",
+    "thinking_display": "string",
+    "type": "string"
+   }
+  },
+  "stdout type=stream_event event.type=content_block_start event.content_block.type=text": {
+   "count": 7,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "event": "object",
+    "event.content_block": "object",
+    "event.content_block.text": "string",
+    "event.content_block.type": "string",
+    "event.index": "number",
+    "event.type": "string",
+    "parent_tool_use_id": "null",
+    "type": "string"
+   }
+  },
+  "stdout type=stream_event event.type=content_block_start event.content_block.type=thinking": {
+   "count": 1,
+   "scenarios": [
+    "thinking"
+   ],
+   "fields": {
+    "event": "object",
+    "event.content_block": "object",
+    "event.content_block.signature": "string",
+    "event.content_block.thinking": "string",
+    "event.content_block.type": "string",
+    "event.index": "number",
+    "event.type": "string",
+    "parent_tool_use_id": "null",
+    "thinking_display": "string",
+    "type": "string"
+   }
+  },
+  "stdout type=stream_event event.type=content_block_start event.content_block.type=tool_use": {
+   "count": 2,
+   "scenarios": [
+    "approval",
+    "tools"
+   ],
+   "fields": {
+    "event": "object",
+    "event.content_block": "object",
+    "event.content_block.caller": "object",
+    "event.content_block.caller.type": "string",
+    "event.content_block.id": "string",
+    "event.content_block.input": "object",
+    "event.content_block.name": "string",
+    "event.content_block.type": "string",
+    "event.index": "number",
+    "event.type": "string",
+    "parent_tool_use_id": "null",
+    "type": "string"
+   }
+  },
+  "stdout type=stream_event event.type=content_block_stop": {
+   "count": 10,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "event": "object",
+    "event.index": "number",
+    "event.type": "string",
+    "parent_tool_use_id": "null",
+    "type": "string"
+   }
+  },
+  "stdout type=stream_event event.type=message_delta": {
+   "count": 8,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "event": "object",
+    "event.context_management": [
+     "null",
+     "object"
+    ],
+    "event.context_management.applied_edits": "array",
+    "event.delta": "object",
+    "event.delta.container": "null",
+    "event.delta.stop_details": "null",
+    "event.delta.stop_reason": [
+     "null",
+     "string"
+    ],
+    "event.delta.stop_sequence": "null",
+    "event.type": "string",
+    "event.usage": "object",
+    "event.usage.cache_creation_input_tokens": "number",
+    "event.usage.cache_read_input_tokens": "number",
+    "event.usage.fallback_credit": "null",
+    "event.usage.input_tokens": "number",
+    "event.usage.iterations": "array",
+    "event.usage.iterations.[].cache_creation": "object",
+    "event.usage.iterations.[].cache_creation.ephemeral_1h_input_tokens": "number",
+    "event.usage.iterations.[].cache_creation.ephemeral_5m_input_tokens": "number",
+    "event.usage.iterations.[].cache_creation_input_tokens": "number",
+    "event.usage.iterations.[].cache_read_input_tokens": "number",
+    "event.usage.iterations.[].input_tokens": "number",
+    "event.usage.iterations.[].output_tokens": "number",
+    "event.usage.iterations.[].type": "string",
+    "event.usage.output_tokens": "number",
+    "event.usage.output_tokens_details": "object",
+    "event.usage.output_tokens_details.thinking_tokens": "number",
+    "event.usage.server_tool_use": "object",
+    "event.usage.server_tool_use.web_fetch_requests": "number",
+    "event.usage.server_tool_use.web_search_requests": "number",
+    "parent_tool_use_id": "null",
+    "type": "string"
+   }
+  },
+  "stdout type=stream_event event.type=message_start": {
+   "count": 8,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "event": "object",
+    "event.message": "object",
+    "event.message.container": "null",
+    "event.message.content": "array",
+    "event.message.context_management": "null",
+    "event.message.diagnostics": "null",
+    "event.message.id": "string",
+    "event.message.input_transformations": "array",
+    "event.message.model": "string",
+    "event.message.role": "string",
+    "event.message.stop_details": "null",
+    "event.message.stop_reason": "null",
+    "event.message.stop_sequence": "null",
+    "event.message.type": "string",
+    "event.message.usage": "object",
+    "event.message.usage.cache_creation": "object",
+    "event.message.usage.cache_creation.ephemeral_1h_input_tokens": "number",
+    "event.message.usage.cache_creation.ephemeral_5m_input_tokens": "number",
+    "event.message.usage.cache_creation_input_tokens": "number",
+    "event.message.usage.cache_read_input_tokens": "number",
+    "event.message.usage.inference_geo": "string",
+    "event.message.usage.input_tokens": "number",
+    "event.message.usage.output_tokens": "number",
+    "event.message.usage.service_tier": "string",
+    "event.message.usage.speed": "string",
+    "event.type": "string",
+    "parent_tool_use_id": "null",
+    "thinking_display": "string",
+    "ttft_ms": "number",
+    "type": "string"
+   }
+  },
+  "stdout type=stream_event event.type=message_stop": {
+   "count": 8,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "abandoned_blocks": "object",
+    "abandoned_blocks.from_block_index": "number",
+    "event": "object",
+    "event.type": "string",
+    "parent_tool_use_id": "null",
+    "type": "string"
+   }
+  },
+  "stdout type=system subtype=init": {
+   "count": 6,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "additional_directories": "array",
+    "agents": "array",
+    "analytics_disabled": "bool",
+    "apiKeySource": "string",
+    "capabilities": "array",
+    "fast_mode_disabled_reason": "string",
+    "mcp_servers": "array",
+    "messaging_socket_path": "string",
+    "model": "string",
+    "original_cwd": "string",
+    "output_style": "string",
+    "per_turn_effort_active": "bool",
+    "permissionMode": "string",
+    "plugins": "array",
+    "product_feedback_disabled": "bool",
+    "redacted": "bool",
+    "sandbox_enabled": "bool",
+    "served_by_anthropic": "bool",
+    "skills": "array",
+    "slash_commands": "array",
+    "subtype": "string",
+    "terminal_slash_commands": "array",
+    "tools": "array",
+    "type": "string",
+    "ultrathink_available": "bool",
+    "ultrathink_typed_raises": "bool",
+    "view_mode": "string"
+   }
+  },
+  "stdout type=system subtype=status": {
+   "count": 8,
+   "scenarios": [
+    "approval",
+    "interrupt",
+    "plain",
+    "short",
+    "thinking",
+    "tools"
+   ],
+   "fields": {
+    "status": "string",
+    "subtype": "string",
+    "type": "string"
+   }
+  },
+  "stdout type=system subtype=thinking_tokens": {
+   "count": 5,
+   "scenarios": [
+    "thinking"
+   ],
+   "fields": {
+    "estimated_tokens": "number",
+    "estimated_tokens_delta": "number",
+    "subtype": "string",
+    "type": "string"
+   }
+  },
+  "stdout type=user message.content.0.type=text": {
+   "count": 1,
+   "scenarios": [
+    "interrupt"
+   ],
+   "fields": {
+    "message": "object",
+    "message.content": "array",
+    "message.content.[].text": "string",
+    "message.content.[].type": "string",
+    "message.role": "string",
+    "parent_tool_use_id": "null",
+    "type": "string"
+   }
+  },
+  "stdout type=user message.content.0.type=tool_result": {
+   "count": 2,
+   "scenarios": [
+    "approval",
+    "tools"
+   ],
+   "fields": {
+    "message": "object",
+    "message.content": "array",
+    "message.content.[].content": "string",
+    "message.content.[].tool_use_id": "string",
+    "message.content.[].type": "string",
+    "message.role": "string",
+    "parent_tool_use_id": "null",
+    "tool_result_meta": "array",
+    "tool_result_meta.[].id": "string",
+    "tool_result_meta.[].permission_decision": "object",
+    "tool_result_meta.[].permission_decision.decision": "string",
+    "tool_result_meta.[].permission_decision.reason_type": "string",
+    "tool_result_meta.[].permission_decision.source": "string",
+    "tool_use_result": "object",
+    "tool_use_result.content": "string",
+    "tool_use_result.file": "object",
+    "tool_use_result.file.content": "string",
+    "tool_use_result.file.filePath": "string",
+    "tool_use_result.file.numLines": "number",
+    "tool_use_result.file.startLine": "number",
+    "tool_use_result.file.totalLines": "number",
+    "tool_use_result.filePath": "string",
+    "tool_use_result.originalFile": "null",
+    "tool_use_result.structuredPatch": "array",
+    "tool_use_result.type": "string",
+    "tool_use_result.userModified": "bool",
+    "type": "string"
+   }
+  }
+ },
+ "scenarios": {
+  "approval": {
+   "cli_version": "2.1.332",
+   "description": "a Write tool call that asks for approval (can_use_tool), answered allow, then a short reply",
+   "duration_ms": 5173,
+   "steps": {
+    "stdin": 2,
+    "jsonl": 37,
+    "stdout": 44,
+    "eof": 1,
+    "exit": 1
+   },
+   "sequence": [
+    "stdin type=user",
+    "jsonl type=session-owner",
+    "stdout type=system subtype=init",
+    "stdout type=system subtype=status",
+    "jsonl type=queue-operation operation=enqueue",
+    "jsonl type=queue-operation operation=dequeue",
+    "jsonl type=user",
+    "jsonl type=attachment attachment.type=environment",
+    "jsonl type=attachment attachment.type=model",
+    "jsonl type=attachment attachment.type=deferred_tools_delta",
+    "jsonl type=attachment attachment.type=agent_listing_delta",
+    "jsonl type=attachment attachment.type=skill_listing",
+    "jsonl type=file-history-snapshot",
+    "jsonl type=atis-latch",
+    "jsonl type=attachment attachment.type=session_context",
+    "jsonl type=attachment attachment.type=date",
+    "jsonl type=attachment attachment.type=credential_org",
+    "jsonl type=attachment attachment.type=prompt_snapshot",
+    "jsonl type=last-prompt",
+    "jsonl type=session-owner",
+    "jsonl type=atis-latch",
+    "jsonl type=api-request-shape",
+    "jsonl type=api-request-blob ×2",
+    "jsonl type=api-request",
+    "jsonl type=last-prompt",
+    "jsonl type=session-owner",
+    "jsonl type=atis-latch",
+    "stdout type=stream_event event.type=message_start",
+    "stdout type=stream_event event.type=content_block_start event.content_block.type=tool_use",
+    "stdout type=stream_event event.type=content_block_delta event.delta.type=input_json_delta ×21",
+    "stdout type=assistant message.content.0.type=tool_use",
+    "stdout type=stream_event event.type=content_block_stop",
+    "stdout type=stream_event event.type=message_delta",
+    "stdout type=stream_event event.type=message_stop",
+    "stdout type=rate_limit_event",
+    "stdout type=control_request request.subtype=can_use_tool",
+    "stdin type=control_response",
+    "stdout type=user message.content.0.type=tool_result",
+    "stdout type=system subtype=status",
+    "jsonl type=tools-used",
+    "jsonl type=assistant message.content.0.type=tool_use",
+    "jsonl type=file-history-delta",
+    "jsonl type=user message.content.0.type=tool_result",
+    "jsonl type=attachment attachment.type=prompt_snapshot",
+    "jsonl type=api-request",
+    "jsonl type=last-prompt",
+    "jsonl type=session-owner",
+    "jsonl type=atis-latch",
+    "stdout type=stream_event event.type=message_start",
+    "stdout type=stream_event event.type=content_block_start event.content_block.type=text",
+    "stdout type=stream_event event.type=content_block_delta event.delta.type=text_delta ×4",
+    "stdout type=assistant message.content.0.type=text",
+    "stdout type=stream_event event.type=content_block_stop",
+    "stdout type=stream_event event.type=message_delta",
+    "stdout type=stream_event event.type=message_stop",
+    "stdout type=result subtype=success",
+    "jsonl type=assistant message.content.0.type=text",
+    "jsonl type=last-prompt",
+    "jsonl type=cost-state"
+   ],
+   "ordering": {
+    "the prompt's transcript line lands before the reply starts streaming": {
+     "outcomes": {
+      "before": 1
+     },
+     "gap_ms_median": 738.7,
+     "gap_ms_range": [
+      738.7,
+      738.7
+     ]
+    },
+    "a block's transcript line lands before its content_block_stop": {
+     "outcomes": {
+      "after": 2
+     },
+     "gap_ms_median": -64.8,
+     "gap_ms_range": [
+      -106.0,
+      -23.5
+     ]
+    },
+    "a block's transcript line lands before its stdout assistant event": {
+     "outcomes": {
+      "after": 2
+     },
+     "gap_ms_median": -68.0,
+     "gap_ms_range": [
+      -112.2,
+      -23.7
+     ]
+    },
+    "a block's transcript line lands before its message_stop": {
+     "outcomes": {
+      "after": 2
+     },
+     "gap_ms_median": -58.2,
+     "gap_ms_range": [
+      -101.6,
+      -14.8
+     ]
+    },
+    "the thinking line lands before the text line of the same message": {
+     "outcomes": {
+      "b only": 1
+     }
+    },
+    "a tool result's transcript line lands before its stdout user event": {
+     "outcomes": {
+      "after": 1
+     },
+     "gap_ms_median": -57.9,
+     "gap_ms_range": [
+      -57.9,
+      -57.9
+     ]
+    },
+    "an approval request comes before the tool's result line": {
+     "outcomes": {
+      "before": 1
+     },
+     "gap_ms_median": 74.8,
+     "gap_ms_range": [
+      74.8,
+      74.8
+     ]
+    },
+    "the interrupt's control_response comes before the turn's result": {
+     "outcomes": {
+      "b only": 1
+     }
+    },
+    "the last transcript line of the turn lands before the result": {
+     "outcomes": {
+      "tie": 1
+     },
+     "gap_ms_median": -0.4,
+     "gap_ms_range": [
+      -0.4,
+      -0.4
+     ]
+    }
+   }
+  },
+  "interrupt": {
+   "cli_version": "2.1.332",
+   "description": "a long reply interrupted mid-stream",
+   "duration_ms": 4712,
+   "steps": {
+    "stdin": 2,
+    "jsonl": 26,
+    "stdout": 36,
+    "eof": 1,
+    "exit": 1
+   },
+   "sequence": [
+    "stdin type=user",
+    "jsonl type=session-owner",
+    "stdout type=system subtype=init",
+    "stdout type=system subtype=status",
+    "jsonl type=queue-operation operation=enqueue",
+    "jsonl type=queue-operation operation=dequeue",
+    "jsonl type=user",
+    "jsonl type=attachment attachment.type=environment",
+    "jsonl type=attachment attachment.type=model",
+    "jsonl type=attachment attachment.type=deferred_tools_delta",
+    "jsonl type=attachment attachment.type=agent_listing_delta",
+    "jsonl type=attachment attachment.type=skill_listing",
+    "jsonl type=file-history-snapshot",
+    "jsonl type=atis-latch",
+    "jsonl type=attachment attachment.type=session_context",
+    "jsonl type=attachment attachment.type=date",
+    "jsonl type=attachment attachment.type=credential_org",
+    "jsonl type=attachment attachment.type=prompt_snapshot",
+    "jsonl type=api-request-shape",
+    "jsonl type=api-request-blob ×2",
+    "jsonl type=api-request",
+    "jsonl type=last-prompt",
+    "jsonl type=session-owner",
+    "jsonl type=atis-latch",
+    "stdout type=stream_event event.type=message_start",
+    "stdout type=stream_event event.type=content_block_start event.content_block.type=text",
+    "stdout type=stream_event event.type=content_block_delta event.delta.type=text_delta ×25",
+    "stdin type=control_request request.subtype=interrupt",
+    "stdout type=control_response response.subtype=success",
+    "stdout type=assistant message.content.0.type=text",
+    "stdout type=user message.content.0.type=text",
+    "stdout type=stream_event event.type=content_block_stop",
+    "stdout type=stream_event event.type=message_delta",
+    "stdout type=stream_event event.type=message_stop",
+    "jsonl type=assistant message.content.0.type=text",
+    "jsonl type=user message.content.0.type=text",
+    "stdout type=result subtype=error_during_execution",
+    "jsonl type=last-prompt",
+    "jsonl type=cost-state"
+   ],
+   "ordering": {
+    "the prompt's transcript line lands before the reply starts streaming": {
+     "outcomes": {
+      "before": 1
+     },
+     "gap_ms_median": 1030.6,
+     "gap_ms_range": [
+      1030.6,
+      1030.6
+     ]
+    },
+    "a block's transcript line lands before its content_block_stop": {
+     "outcomes": {
+      "after": 1
+     },
+     "gap_ms_median": -3.9,
+     "gap_ms_range": [
+      -3.9,
+      -3.9
+     ]
+    },
+    "a block's transcript line lands before its stdout assistant event": {
+     "outcomes": {
+      "after": 1
+     },
+     "gap_ms_median": -12.7,
+     "gap_ms_range": [
+      -12.7,
+      -12.7
+     ]
+    },
+    "a block's transcript line lands before its message_stop": {
+     "outcomes": {
+      "after": 1
+     },
+     "gap_ms_median": -3.7,
+     "gap_ms_range": [
+      -3.7,
+      -3.7
+     ]
+    },
+    "the thinking line lands before the text line of the same message": {
+     "outcomes": {
+      "b only": 1
+     }
+    },
+    "the interrupt's control_response comes before the turn's result": {
+     "outcomes": {
+      "before": 1
+     },
+     "gap_ms_median": 26.3,
+     "gap_ms_range": [
+      26.3,
+      26.3
+     ]
+    },
+    "the last transcript line of the turn lands before the result": {
+     "outcomes": {
+      "tie": 1
+     },
+     "gap_ms_median": 0.4,
+     "gap_ms_range": [
+      0.4,
+      0.4
+     ]
+    }
+   }
+  },
+  "plain": {
+   "cli_version": "2.1.332",
+   "description": "a long Markdown reply, no thinking",
+   "duration_ms": 5924,
+   "steps": {
+    "stdin": 1,
+    "jsonl": 28,
+    "stdout": 86,
+    "eof": 1,
+    "exit": 1
+   },
+   "sequence": [
+    "stdin type=user",
+    "jsonl type=session-owner",
+    "stdout type=system subtype=init",
+    "stdout type=system subtype=status",
+    "jsonl type=queue-operation operation=enqueue",
+    "jsonl type=queue-operation operation=dequeue",
+    "jsonl type=user",
+    "jsonl type=attachment attachment.type=environment",
+    "jsonl type=attachment attachment.type=model",
+    "jsonl type=attachment attachment.type=deferred_tools_delta",
+    "jsonl type=attachment attachment.type=agent_listing_delta",
+    "jsonl type=attachment attachment.type=skill_listing",
+    "jsonl type=file-history-snapshot",
+    "jsonl type=atis-latch",
+    "jsonl type=attachment attachment.type=session_context",
+    "jsonl type=attachment attachment.type=date",
+    "jsonl type=attachment attachment.type=credential_org",
+    "jsonl type=attachment attachment.type=prompt_snapshot",
+    "jsonl type=api-request-shape",
+    "jsonl type=api-request-blob ×2",
+    "jsonl type=api-request",
+    "jsonl type=last-prompt",
+    "jsonl type=session-owner",
+    "jsonl type=atis-latch",
+    "stdout type=stream_event event.type=message_start",
+    "stdout type=stream_event event.type=content_block_start event.content_block.type=text",
+    "stdout type=stream_event event.type=content_block_delta event.delta.type=text_delta ×76",
+    "stdout type=assistant message.content.0.type=text",
+    "stdout type=stream_event event.type=content_block_stop",
+    "stdout type=stream_event event.type=message_delta",
+    "stdout type=stream_event event.type=message_stop",
+    "stdout type=rate_limit_event",
+    "jsonl type=assistant message.content.0.type=text",
+    "jsonl type=attachment attachment.type=prompt_snapshot",
+    "jsonl type=last-prompt",
+    "jsonl type=session-owner",
+    "jsonl type=atis-latch",
+    "stdout type=result subtype=success",
+    "jsonl type=cost-state"
+   ],
+   "ordering": {
+    "the prompt's transcript line lands before the reply starts streaming": {
+     "outcomes": {
+      "before": 1
+     },
+     "gap_ms_median": 482.6,
+     "gap_ms_range": [
+      482.6,
+      482.6
+     ]
+    },
+    "a block's transcript line lands before its content_block_stop": {
+     "outcomes": {
+      "after": 1
+     },
+     "gap_ms_median": -23.3,
+     "gap_ms_range": [
+      -23.3,
+      -23.3
+     ]
+    },
+    "a block's transcript line lands before its stdout assistant event": {
+     "outcomes": {
+      "after": 1
+     },
+     "gap_ms_median": -23.7,
+     "gap_ms_range": [
+      -23.7,
+      -23.7
+     ]
+    },
+    "a block's transcript line lands before its message_stop": {
+     "outcomes": {
+      "after": 1
+     },
+     "gap_ms_median": -18.7,
+     "gap_ms_range": [
+      -18.7,
+      -18.7
+     ]
+    },
+    "the thinking line lands before the text line of the same message": {
+     "outcomes": {
+      "b only": 1
+     }
+    },
+    "the interrupt's control_response comes before the turn's result": {
+     "outcomes": {
+      "b only": 1
+     }
+    },
+    "the last transcript line of the turn lands before the result": {
+     "outcomes": {
+      "tie": 1
+     },
+     "gap_ms_median": 2.9,
+     "gap_ms_range": [
+      2.9,
+      2.9
+     ]
+    }
+   }
+  },
+  "short": {
+   "cli_version": "2.1.332",
+   "description": "a one-line reply",
+   "duration_ms": 3574,
+   "steps": {
+    "stdin": 1,
+    "jsonl": 28,
+    "stdout": 12,
+    "eof": 1,
+    "exit": 1
+   },
+   "sequence": [
+    "stdin type=user",
+    "jsonl type=session-owner",
+    "stdout type=system subtype=init",
+    "stdout type=system subtype=status",
+    "jsonl type=queue-operation operation=enqueue",
+    "jsonl type=queue-operation operation=dequeue",
+    "jsonl type=user",
+    "jsonl type=attachment attachment.type=environment",
+    "jsonl type=attachment attachment.type=model",
+    "jsonl type=attachment attachment.type=deferred_tools_delta",
+    "jsonl type=attachment attachment.type=agent_listing_delta",
+    "jsonl type=attachment attachment.type=skill_listing",
+    "jsonl type=file-history-snapshot",
+    "jsonl type=atis-latch",
+    "jsonl type=attachment attachment.type=session_context",
+    "jsonl type=attachment attachment.type=date",
+    "jsonl type=attachment attachment.type=credential_org",
+    "jsonl type=attachment attachment.type=prompt_snapshot",
+    "jsonl type=api-request-shape",
+    "jsonl type=api-request-blob ×2",
+    "jsonl type=api-request",
+    "jsonl type=last-prompt",
+    "jsonl type=session-owner",
+    "jsonl type=atis-latch",
+    "stdout type=stream_event event.type=message_start",
+    "stdout type=stream_event event.type=content_block_start event.content_block.type=text",
+    "stdout type=stream_event event.type=content_block_delta event.delta.type=text_delta ×2",
+    "stdout type=assistant message.content.0.type=text",
+    "stdout type=stream_event event.type=content_block_stop",
+    "stdout type=stream_event event.type=message_delta",
+    "stdout type=stream_event event.type=message_stop",
+    "stdout type=rate_limit_event",
+    "jsonl type=assistant message.content.0.type=text",
+    "jsonl type=attachment attachment.type=prompt_snapshot",
+    "jsonl type=last-prompt",
+    "jsonl type=session-owner",
+    "jsonl type=atis-latch",
+    "stdout type=result subtype=success",
+    "jsonl type=cost-state"
+   ],
+   "ordering": {
+    "the prompt's transcript line lands before the reply starts streaming": {
+     "outcomes": {
+      "before": 1
+     },
+     "gap_ms_median": 651.3,
+     "gap_ms_range": [
+      651.3,
+      651.3
+     ]
+    },
+    "a block's transcript line lands before its content_block_stop": {
+     "outcomes": {
+      "after": 1
+     },
+     "gap_ms_median": -23.3,
+     "gap_ms_range": [
+      -23.3,
+      -23.3
+     ]
+    },
+    "a block's transcript line lands before its stdout assistant event": {
+     "outcomes": {
+      "after": 1
+     },
+     "gap_ms_median": -23.5,
+     "gap_ms_range": [
+      -23.5,
+      -23.5
+     ]
+    },
+    "a block's transcript line lands before its message_stop": {
+     "outcomes": {
+      "after": 1
+     },
+     "gap_ms_median": -18.6,
+     "gap_ms_range": [
+      -18.6,
+      -18.6
+     ]
+    },
+    "the thinking line lands before the text line of the same message": {
+     "outcomes": {
+      "b only": 1
+     }
+    },
+    "the interrupt's control_response comes before the turn's result": {
+     "outcomes": {
+      "b only": 1
+     }
+    },
+    "the last transcript line of the turn lands before the result": {
+     "outcomes": {
+      "tie": 1
+     },
+     "gap_ms_median": 2.5,
+     "gap_ms_range": [
+      2.5,
+      2.5
+     ]
+    }
+   }
+  },
+  "thinking": {
+   "cli_version": "2.1.332",
+   "description": "thinking, then a long Markdown reply",
+   "duration_ms": 15195,
+   "steps": {
+    "stdin": 1,
+    "jsonl": 29,
+    "stdout": 194,
+    "eof": 1,
+    "exit": 1
+   },
+   "sequence": [
+    "stdin type=user",
+    "jsonl type=session-owner",
+    "stdout type=system subtype=init",
+    "stdout type=system subtype=status",
+    "jsonl type=queue-operation operation=enqueue",
+    "jsonl type=queue-operation operation=dequeue",
+    "jsonl type=user",
+    "jsonl type=attachment attachment.type=environment",
+    "jsonl type=attachment attachment.type=model",
+    "jsonl type=attachment attachment.type=deferred_tools_delta",
+    "jsonl type=attachment attachment.type=agent_listing_delta",
+    "jsonl type=attachment attachment.type=skill_listing",
+    "jsonl type=file-history-snapshot",
+    "jsonl type=atis-latch",
+    "jsonl type=attachment attachment.type=session_context",
+    "jsonl type=attachment attachment.type=date",
+    "jsonl type=attachment attachment.type=credential_org",
+    "jsonl type=attachment attachment.type=prompt_snapshot",
+    "jsonl type=api-request-shape",
+    "jsonl type=api-request-blob ×2",
+    "jsonl type=api-request",
+    "jsonl type=last-prompt",
+    "jsonl type=session-owner",
+    "jsonl type=atis-latch",
+    "stdout type=stream_event event.type=message_start",
+    "stdout type=stream_event event.type=content_block_start event.content_block.type=thinking",
+    "stdout type=system subtype=thinking_tokens",
+    "stdout type=stream_event event.type=content_block_delta event.delta.type=thinking_delta",
+    "stdout type=system subtype=thinking_tokens",
+    "stdout type=stream_event event.type=content_block_delta event.delta.type=thinking_delta",
+    "stdout type=system subtype=thinking_tokens",
+    "stdout type=stream_event event.type=content_block_delta event.delta.type=thinking_delta",
+    "stdout type=system subtype=thinking_tokens",
+    "stdout type=stream_event event.type=content_block_delta event.delta.type=thinking_delta ×2",
+    "stdout type=system subtype=thinking_tokens",
+    "stdout type=stream_event event.type=content_block_delta event.delta.type=signature_delta",
+    "stdout type=assistant message.content.0.type=thinking",
+    "stdout type=stream_event event.type=content_block_stop",
+    "stdout type=stream_event event.type=content_block_start event.content_block.type=text",
+    "stdout type=stream_event event.type=content_block_delta event.delta.type=text_delta ×170",
+    "stdout type=assistant message.content.0.type=text",
+    "stdout type=stream_event event.type=content_block_stop",
+    "stdout type=stream_event event.type=message_delta",
+    "stdout type=stream_event event.type=message_stop",
+    "stdout type=rate_limit_event",
+    "jsonl type=assistant message.content.0.type=thinking",
+    "jsonl type=assistant message.content.0.type=text",
+    "jsonl type=attachment attachment.type=prompt_snapshot",
+    "jsonl type=last-prompt",
+    "jsonl type=session-owner",
+    "jsonl type=atis-latch",
+    "stdout type=result subtype=success",
+    "jsonl type=cost-state"
+   ],
+   "ordering": {
+    "the prompt's transcript line lands before the reply starts streaming": {
+     "outcomes": {
+      "before": 1
+     },
+     "gap_ms_median": 877.0,
+     "gap_ms_range": [
+      877.0,
+      877.0
+     ]
+    },
+    "a block's transcript line lands before its content_block_stop": {
+     "outcomes": {
+      "after": 2
+     },
+     "gap_ms_median": -3027.8,
+     "gap_ms_range": [
+      -6020.6,
+      -35.1
+     ]
+    },
+    "a block's transcript line lands before its stdout assistant event": {
+     "outcomes": {
+      "after": 2
+     },
+     "gap_ms_median": -3028.0,
+     "gap_ms_range": [
+      -6020.8,
+      -35.3
+     ]
+    },
+    "a block's transcript line lands before its message_stop": {
+     "outcomes": {
+      "after": 1
+     },
+     "gap_ms_median": -19.6,
+     "gap_ms_range": [
+      -19.6,
+      -19.6
+     ]
+    },
+    "the thinking line lands before the text line of the same message": {
+     "outcomes": {
+      "tie": 1
+     },
+     "gap_ms_median": 0.0,
+     "gap_ms_range": [
+      0.0,
+      0.0
+     ]
+    },
+    "the interrupt's control_response comes before the turn's result": {
+     "outcomes": {
+      "b only": 1
+     }
+    },
+    "the last transcript line of the turn lands before the result": {
+     "outcomes": {
+      "tie": 1
+     },
+     "gap_ms_median": 2.5,
+     "gap_ms_range": [
+      2.5,
+      2.5
+     ]
+    }
+   }
+  },
+  "tools": {
+   "cli_version": "2.1.332",
+   "description": "text, a Read tool call and its result, then a second message with the answer",
+   "duration_ms": 6204,
+   "steps": {
+    "stdin": 1,
+    "jsonl": 34,
+    "stdout": 60,
+    "eof": 1,
+    "exit": 1
+   },
+   "sequence": [
+    "stdin type=user",
+    "jsonl type=session-owner",
+    "stdout type=system subtype=init",
+    "stdout type=system subtype=status",
+    "jsonl type=queue-operation operation=enqueue",
+    "jsonl type=queue-operation operation=dequeue",
+    "jsonl type=user",
+    "jsonl type=attachment attachment.type=environment",
+    "jsonl type=attachment attachment.type=model",
+    "jsonl type=attachment attachment.type=deferred_tools_delta",
+    "jsonl type=attachment attachment.type=agent_listing_delta",
+    "jsonl type=attachment attachment.type=skill_listing",
+    "jsonl type=file-history-snapshot",
+    "jsonl type=atis-latch",
+    "jsonl type=attachment attachment.type=session_context",
+    "jsonl type=attachment attachment.type=date",
+    "jsonl type=attachment attachment.type=credential_org",
+    "jsonl type=attachment attachment.type=prompt_snapshot",
+    "jsonl type=api-request-shape",
+    "jsonl type=api-request-blob ×2",
+    "jsonl type=api-request",
+    "jsonl type=last-prompt",
+    "jsonl type=session-owner",
+    "jsonl type=atis-latch",
+    "stdout type=stream_event event.type=message_start",
+    "stdout type=stream_event event.type=content_block_start event.content_block.type=text",
+    "stdout type=stream_event event.type=content_block_delta event.delta.type=text_delta ×2",
+    "stdout type=assistant message.content.0.type=text",
+    "stdout type=stream_event event.type=content_block_stop",
+    "stdout type=stream_event event.type=content_block_start event.content_block.type=tool_use",
+    "stdout type=stream_event event.type=content_block_delta event.delta.type=input_json_delta ×22",
+    "stdout type=assistant message.content.0.type=tool_use",
+    "stdout type=stream_event event.type=content_block_stop",
+    "stdout type=stream_event event.type=message_delta",
+    "stdout type=stream_event event.type=message_stop",
+    "stdout type=rate_limit_event",
+    "stdout type=user message.content.0.type=tool_result",
+    "stdout type=system subtype=status",
+    "jsonl type=tools-used",
+    "jsonl type=assistant message.content.0.type=text",
+    "jsonl type=assistant message.content.0.type=tool_use",
+    "jsonl type=user message.content.0.type=tool_result",
+    "jsonl type=attachment attachment.type=prompt_snapshot",
+    "jsonl type=api-request",
+    "jsonl type=last-prompt",
+    "jsonl type=session-owner",
+    "jsonl type=atis-latch",
+    "stdout type=stream_event event.type=message_start",
+    "stdout type=stream_event event.type=content_block_start event.content_block.type=text",
+    "stdout type=stream_event event.type=content_block_delta event.delta.type=text_delta ×15",
+    "stdout type=assistant message.content.0.type=text",
+    "stdout type=stream_event event.type=content_block_stop",
+    "stdout type=stream_event event.type=message_delta",
+    "stdout type=stream_event event.type=message_stop",
+    "jsonl type=assistant message.content.0.type=text",
+    "stdout type=result subtype=success",
+    "jsonl type=last-prompt",
+    "jsonl type=cost-state"
+   ],
+   "ordering": {
+    "the prompt's transcript line lands before the reply starts streaming": {
+     "outcomes": {
+      "before": 1
+     },
+     "gap_ms_median": 1053.6,
+     "gap_ms_range": [
+      1053.6,
+      1053.6
+     ]
+    },
+    "a block's transcript line lands before its content_block_stop": {
+     "outcomes": {
+      "after": 3
+     },
+     "gap_ms_median": -105.3,
+     "gap_ms_range": [
+      -1035.3,
+      -14.7
+     ]
+    },
+    "a block's transcript line lands before its stdout assistant event": {
+     "outcomes": {
+      "after": 3
+     },
+     "gap_ms_median": -120.4,
+     "gap_ms_range": [
+      -1035.6,
+      -14.9
+     ]
+    },
+    "a block's transcript line lands before its message_stop": {
+     "outcomes": {
+      "after": 2
+     },
+     "gap_ms_median": -56.7,
+     "gap_ms_range": [
+      -100.7,
+      -12.7
+     ]
+    },
+    "the thinking line lands before the text line of the same message": {
+     "outcomes": {
+      "b only": 2
+     }
+    },
+    "a tool result's transcript line lands before its stdout user event": {
+     "outcomes": {
+      "after": 1
+     },
+     "gap_ms_median": -66.9,
+     "gap_ms_range": [
+      -66.9,
+      -66.9
+     ]
+    },
+    "an approval request comes before the tool's result line": {
+     "outcomes": {
+      "b only": 1
+     }
+    },
+    "the interrupt's control_response comes before the turn's result": {
+     "outcomes": {
+      "b only": 1
+     }
+    },
+    "the last transcript line of the turn lands before the result": {
+     "outcomes": {
+      "tie": 1
+     },
+     "gap_ms_median": 0.7,
+     "gap_ms_range": [
+      0.7,
+      0.7
+     ]
+    }
+   }
+  }
+ }
+}

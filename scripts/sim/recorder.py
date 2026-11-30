@@ -141,7 +141,8 @@ def scrub_steps(profile, steps, scratch):
                 line = line.replace(old, new)
             s["line"] = scrub_text(line, scratch)
         out.append(s)
-    return out
+    # A path in a tool input streams in pieces; scrub each block's pieces joined.
+    return simlib.restream(profile, out, "partial_json", lambda whole: scrub_text(whole, scratch))
 
 
 def record_turn(profile, name, scenario, log=print, timeout=300):

@@ -31,9 +31,11 @@ the CLI version it was checked against. Check a fact there before relying on it,
 - `scripts/check-docs` — the docs validator (`--fix` regenerates `docs/decisions/INDEX.md`).
 - `scripts/make-fixtures` — regenerates the synthetic test fixtures (`Packages/AppNameKit/Tests/Fixtures`).
   Never put real transcripts in the repo; extend the generator instead.
-- `scripts/sim/` — the CLI simulator: recordings, the harness profile (the only Claude-specific description
-  outside the app), recorder; `scripts/fake-claude` replays, `scripts/record-claude` records,
-  `scripts/check-claude-drift` compares. Recordings are scrubbed and privacy-checked (`RecordingPrivacyTests`).
+- `scripts/sim/` — the CLI simulator: the harness profile (the only Claude-specific description outside the
+  app), recorder, and `schema/` (committed, content-free schema and skeletons); `scripts/fake-claude` replays,
+  `scripts/record-claude` records, `scripts/check-claude-drift` compares. Real recordings
+  (`scripts/sim/recordings`) are gitignored and never committed; `scripts/sim/derive-schema` derives the public
+  files from them, privacy-checked (`RecordingPrivacyTests`).
 
 ## Build and test
 ```sh
@@ -43,12 +45,13 @@ xcodebuild -project SmolCode.xcodeproj -scheme SmolCode -destination 'platform=m
 scripts/check-docs                              # docs consistency
 ```
 Live transcript behavior (streaming, scrolling) is tested against `scripts/fake-claude`, which replays
-recordings of real `claude -p` turns (`scripts/sim/recordings`, ADR 0076), with the scroll trace and
+real `claude -p` turns: local recordings, else the committed skeletons (ADR 0076, 0077), with the scroll trace and
 `scripts/scroll-trace-check` (runners.md, "Testing the live transcript").
 ```sh
-scripts/sim/selftest                            # replayer + recordings + privacy, no model call
-scripts/check-claude-drift                      # one real turn: does the installed CLI still match the recordings?
-scripts/record-claude --all                     # re-record every scenario (6 real turns)
+scripts/sim/selftest                            # replayer + skeletons (+ local recordings) + privacy, no model call
+scripts/check-claude-drift                      # one real turn: does the installed CLI still match the schema?
+scripts/record-claude --all                     # re-record every scenario locally (6 real turns)
+scripts/sim/derive-schema                       # refresh the committed schema + skeletons from local recordings
 ```
 SwiftTerm ships a build-tool plugin; Xcode asks you to trust it once (Trust & Enable).
 

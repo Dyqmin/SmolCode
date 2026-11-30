@@ -20,7 +20,8 @@ from datetime import datetime, timezone
 
 SIM_DIR = os.path.dirname(os.path.abspath(__file__))
 PROFILES = os.path.join(SIM_DIR, "profiles")
-RECORDINGS = os.path.join(SIM_DIR, "recordings")
+RECORDINGS = os.path.join(SIM_DIR, "recordings")      # real recordings: local only (gitignored)
+SCHEMA = os.path.join(SIM_DIR, "schema")              # committed: <harness>/schema.json + content-free skeletons
 MISSING = object()
 TIE_MS = 3  # two sources (stdout reader, file watcher) are timed by different threads: closer than this is a tie
 
@@ -161,11 +162,23 @@ def write_recording(path, header, steps):
             f.write(json.dumps(s, ensure_ascii=False) + "\n")
 
 
-def list_recordings(folder=RECORDINGS):
-    """{scenario name: path} for every recording in folder (the file name, without .jsonl, is the name)."""
-    if not os.path.isdir(folder):
+def _jsonl_files(folder):
+    if not folder or not os.path.isdir(folder):
         return {}
     return {f[:-6]: os.path.join(folder, f) for f in sorted(os.listdir(folder)) if f.endswith(".jsonl")}
+
+
+def skeleton_dir(harness="claude-code"):
+    return os.path.join(SCHEMA, harness)
+
+
+def list_recordings(folder=None, harness="claude-code"):
+    """{scenario name: path}. With a folder, its .jsonl files (the file name is the scenario). Without one, the
+    committed skeletons (scripts/sim/schema/<harness>), each replaced by a local real recording of the same
+    name when there is one (scripts/sim/recordings, gitignored)."""
+    if folder:
+        return _jsonl_files(folder)
+    return {**_jsonl_files(skeleton_dir(harness)), **_jsonl_files(RECORDINGS)}
 
 
 # ---------- rewriting IDs, paths, timestamps ----------
@@ -281,6 +294,34 @@ def fields(obj, profile, prefix=""):
     return {_norm(p) for p in out}
 
 
+def field_types(obj, profile):
+    """{dotted path: JSON type} like fields(), for the schema."""
+    ignore = set(profile["volatile"]["drift_ignore"])
+    opens = set(profile.get("open_maps", []))
+    out = {}
+
+    def name(v):
+        return ("null" if v is None else "bool" if isinstance(v, bool) else "number" if isinstance(v, (int, float))
+                else "string" if isinstance(v, str) else "array" if isinstance(v, list) else "object")
+
+    def walk(o, pre):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k in ignore:
+                    continue
+                path = _norm(pre + k)
+                out.setdefault(path, set()).add(name(v))
+                if k in opens or path in opens:
+                    continue
+                walk(v, path + ".")
+        elif isinstance(o, list):
+            for v in o:
+                walk(v, pre + "[].")
+
+    walk(obj, "")
+    return out
+
+
 def parsed_events(steps):
     """(t, src, obj) for every JSON step line, in order."""
     out = []
@@ -386,6 +427,44 @@ def anonymize(profile, header, steps):
     return header, out
 
 
+def restream(profile, steps, key, fn):
+    """Applies fn to each streamed block's joined `key` strings (e.g. a tool input's partial JSON, which splits
+    a path across deltas so no single fragment matches) and splits the result back into as many fragments,
+    at the same proportional cuts. Uses the profile's skeleton.stream (message start and delta)."""
+    stream = profile["skeleton"]["stream"]
+    start, delta = stream["start"], stream["delta"]
+    groups, current, parsed = {}, None, {}
+    for i, s in enumerate(steps):
+        if s.get("kind") != "stdout":
+            continue
+        obj = parse(s.get("line"))
+        if obj is None:
+            continue
+        if match(obj, start["where"]):
+            current = get(obj, start["id"])
+        if match(obj, delta["where"]):
+            d = get(obj, "event.delta")
+            if isinstance(d, dict) and isinstance(d.get(key), str):
+                groups.setdefault((current, json.dumps(get(obj, delta["index"]))), []).append(i)
+                parsed[i] = obj
+    steps = [dict(s) for s in steps]
+    for idxs in groups.values():
+        parts = [parsed[i]["event"]["delta"][key] for i in idxs]
+        whole = "".join(parts)
+        new = fn(whole)
+        if new == whole:
+            continue
+        cuts, acc = [], 0
+        for p in parts[:-1]:
+            acc += len(p)
+            cuts.append(round(acc * len(new) / max(len(whole), 1)))
+        bounds = [0] + cuts + [len(new)]
+        for n, i in enumerate(idxs):
+            parsed[i]["event"]["delta"][key] = new[bounds[n]:bounds[n + 1]]
+            steps[i]["line"] = dump(parsed[i])
+    return steps
+
+
 def id_problems(text, profile, name=""):
     """Tokens that look like real IDs (not in the profile's synthetic form) and opaque values not blanked."""
     rules = profile.get("anonymize") or {}
@@ -400,7 +479,35 @@ def id_problems(text, profile, name=""):
         vals.discard(rules.get("opaque_value", ""))
         if vals:
             problems.append(f"{name}: {len(vals)} {k} value(s) not replaced")
+    for rx in rules.get("forbidden", []):
+        m = re.search(rx, text)
+        if m:
+            problems.append(f"{name}: matches forbidden {rx!r}: {m.group(0)[:40]}")
     return problems
+
+
+def joined_stream_text(text, profile):
+    """Each streamed key's fragments (profile skeleton.stream.joined_keys) concatenated in file order: a path
+    or name split across deltas shows up only here."""
+    keys = profile.get("skeleton", {}).get("stream", {}).get("joined_keys", [])
+    parts = {k: [] for k in keys}
+
+    def walk(o):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k in parts and isinstance(v, str):
+                    parts[k].append(v)
+                else:
+                    walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+
+    for line in text.splitlines():
+        outer = parse(line)
+        if isinstance(outer, dict) and isinstance(outer.get("line"), str):
+            walk(parse(outer["line"]))
+    return "\n".join("".join(v) for v in parts.values())
 
 
 def privacy_problems(path, markers=None, profile=None):
@@ -408,10 +515,13 @@ def privacy_problems(path, markers=None, profile=None):
     profile = profile or load_profile()
     patterns = [(m, re.compile(r"(?<![A-Za-z0-9])" + re.escape(m) + r"(?![A-Za-z0-9])", re.I)) for m in markers]
     problems = []
+    name = os.path.basename(path)
     with open(path, errors="replace") as f:
         text = f.read()
-    for n, line in enumerate(text.splitlines(), 1):
+    joined = joined_stream_text(text, profile)
+    for n, line in enumerate(text.splitlines() + [joined], 1):
+        where = f"{name}:{n}" if n <= len(text.splitlines()) else f"{name} (streamed fragments joined)"
         for m, rx in patterns:
             if rx.search(line):
-                problems.append(f"{os.path.basename(path)}:{n}: contains {m!r}")
-    return problems + id_problems(text, profile, os.path.basename(path))
+                problems.append(f"{where}: contains {m!r}")
+    return problems + id_problems(text + "\n" + joined, profile, name)

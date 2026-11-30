@@ -1,7 +1,7 @@
 ---
 number: 0076
 title: Recordings of real headless turns are the one description of how the CLI behaves; a harness profile, a recorder, a replayer and a drift check work from them
-status: accepted
+status: superseded by 0077
 date: 2026-11-30
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/runners.md, docs/architecture/cli-facts.md, CLAUDE.md]

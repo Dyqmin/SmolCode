@@ -1,14 +1,20 @@
 import Foundation
 import Testing
 
-/// Committed simulator recordings (scripts/sim/recordings, ADR 0076) hold real CLI output, scrubbed to
-/// /Users/test/…. They must never contain this machine's home folder, user name or the words of the account's
-/// full name. (The same check runs in scripts/record-claude before a recording is written.)
+/// What the CLI simulator commits (scripts/sim/schema: the schema and content-free skeletons derived from local
+/// recordings, ADR 0076, 0077) must never contain this machine's home folder, user name, the words of the
+/// account's full name, a path outside /Users/test, or a real-looking ID. (The same check runs in
+/// scripts/sim/derive-schema before writing.)
 @Suite struct RecordingPrivacyTests {
-    static let recordings: URL = URL(fileURLWithPath: #filePath)
+    static let folder: URL = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("scripts/sim/recordings")
+        .appendingPathComponent("scripts/sim/schema/claude-code")
+
+    static var profile: [String: Any] {
+        let url = folder.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("profiles/claude-code.json")
+        return (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any] ?? [:]
+    }
 
     static var markers: [String] {
         let home = NSHomeDirectory()
@@ -20,38 +26,67 @@ import Testing
         return marks.filter { !$0.isEmpty && $0 != "test" }.sorted()
     }
 
-    @Test func recordingsExist() throws {
-        let files = try FileManager.default.contentsOfDirectory(atPath: Self.recordings.path).filter { $0.hasSuffix(".jsonl") }
-        #expect(!files.isEmpty)
+    static func files() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".jsonl") || $0.hasSuffix(".json") }
     }
 
-    @Test func recordingsHoldNothingPrivate() throws {
-        let files = try FileManager.default.contentsOfDirectory(atPath: Self.recordings.path).filter { $0.hasSuffix(".jsonl") }
+    /// The file's text plus each streamed key's fragments joined in order: a path split across deltas (a tool
+    /// input's partial JSON) is only visible joined.
+    static func text(of file: String) throws -> String {
+        let raw = try String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
+        let stream = (profile["skeleton"] as? [String: Any])?["stream"] as? [String: Any]
+        let keys = stream?["joined_keys"] as? [String] ?? []
+        var parts: [String: String] = [:]
+        func walk(_ o: Any) {
+            if let d = o as? [String: Any] {
+                for (k, v) in d {
+                    if keys.contains(k), let s = v as? String { parts[k, default: ""] += s } else { walk(v) }
+                }
+            } else if let a = o as? [Any] {
+                a.forEach(walk)
+            }
+        }
+        for line in raw.split(separator: "\n") {
+            guard let outer = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let inner = outer["line"] as? String,
+                  let obj = try? JSONSerialization.jsonObject(with: Data(inner.utf8)) else { continue }
+            walk(obj)
+        }
+        return raw + "\n" + keys.compactMap { parts[$0] }.joined(separator: "\n")
+    }
+
+    @Test func skeletonsExist() throws {
+        #expect(try Self.files().contains { $0.hasSuffix(".jsonl") })
+    }
+
+    @Test func committedFilesHoldNothingPrivate() throws {
         let patterns = try Self.markers.map { mark in
             (mark, try NSRegularExpression(pattern: "(?<![A-Za-z0-9])" + NSRegularExpression.escapedPattern(for: mark) + "(?![A-Za-z0-9])",
                                            options: .caseInsensitive))
         }
-        for file in files {
-            let text = try String(contentsOf: Self.recordings.appendingPathComponent(file), encoding: .utf8)
+        let rules = Self.profile["anonymize"] as? [String: Any] ?? [:]
+        let forbidden = try (rules["forbidden"] as? [String] ?? []).map { try NSRegularExpression(pattern: $0) }
+        for file in try Self.files() {
+            let text = try Self.text(of: file)
+            let range = NSRange(text.startIndex..., in: text)
             for (mark, regex) in patterns {
-                let found = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
-                #expect(!found, "\(file) contains \(mark)")
+                #expect(regex.firstMatch(in: text, range: range) == nil, "\(file) contains \(mark)")
+            }
+            for regex in forbidden {
+                #expect(regex.firstMatch(in: text, range: range) == nil, "\(file) matches \(regex.pattern)")
             }
         }
     }
 
     /// API request/message/tool IDs and thinking signatures can be traced to the account that recorded them, so
     /// the recorder replaces them (and every UUID) with synthetic values: the profile's `anonymize` section.
-    @Test func recordingsHoldNoRealIDs() throws {
-        let profileURL = Self.recordings.deletingLastPathComponent().appendingPathComponent("profiles/claude-code.json")
-        let profile = try JSONSerialization.jsonObject(with: Data(contentsOf: profileURL)) as? [String: Any]
-        let rules = try #require(profile?["anonymize"] as? [String: Any])
+    @Test func committedFilesHoldNoRealIDs() throws {
+        let rules = try #require(Self.profile["anonymize"] as? [String: Any])
         let patterns = try #require(rules["patterns"] as? [[String: String]])
         let opaqueKeys = rules["opaque_keys"] as? [String] ?? []
         let opaqueValue = rules["opaque_value"] as? String ?? ""
-        let files = try FileManager.default.contentsOfDirectory(atPath: Self.recordings.path).filter { $0.hasSuffix(".jsonl") }
-        for file in files {
-            let text = try String(contentsOf: Self.recordings.appendingPathComponent(file), encoding: .utf8)
+        for file in try Self.files() {
+            let text = try Self.text(of: file)
             let range = NSRange(text.startIndex..., in: text)
             for p in patterns {
                 let token = try NSRegularExpression(pattern: try #require(p["regex"]))
