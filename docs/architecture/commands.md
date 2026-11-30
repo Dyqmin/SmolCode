@@ -134,7 +134,8 @@ Code: `SessionIndexStore.recentPrompts` / `searchPrompts(_:cwdPrefix:)`, `AppMod
 - Prompts from Automated runs are left out: runs repeat the user's prompts many times over (ADR 0038).
 - Return opens the Session the prompt was typed in. Tab puts the prompt back in the composer; a leading
   `/name` that's a known command becomes its Chip again, with the rest as its arguments
-  (`SlashCommandRules.split`, the reverse of `serialize`). Esc closes.
+  (`SlashCommandRules.split`, the reverse of `serialize`). Esc closes. However it closes, the cursor goes
+  back to the composer (`ComposerView.focusRequest`): the panel's search field had the keyboard.
 
 ## Native built-ins (M2 step 32)
 

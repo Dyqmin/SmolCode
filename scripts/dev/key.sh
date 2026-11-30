@@ -1,5 +1,5 @@
 #!/bin/zsh
-# usage: key.sh <pid> text "<string>" | key.sh <pid> code <keycode> [cmd|shift|option]
+# usage: key.sh <pid> text "<string>" | key.sh <pid> code <keycode> [cmd|shift|option|ctrl]
 # Types only if that process is frontmost (checked in the same script), so keys never land in another app.
 osascript - "$@" <<'AS'
 on run argv
@@ -17,6 +17,8 @@ on run argv
           key code k using command down
         else if m is "shift" then
           key code k using shift down
+        else if m is "ctrl" then
+          key code k using control down
         else
           key code k using option down
         end if

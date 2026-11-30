@@ -28,6 +28,9 @@ struct ComposerView: View {
     /// Prompt history (⌃R): its own Picker with a search field, above the composer.
     @State private var history: PickerModel?
     @State private var historyAll = false
+    /// Bumped to give the keyboard back to the text field, e.g. when prompt history closes: its search field
+    /// had the keyboard, and removing it leaves the window with no focused field.
+    @State private var focusRequest = 0
 
     var body: some View {
         if let id = model.selectedSessionID, !(model.showsTerminal && model.terminal(for: id)?.isProcessRunning == true) {
@@ -58,7 +61,7 @@ struct ComposerView: View {
                                 if let history {
                                     HistoryPanel(model: history, allProjects: $historyAll,
                                                  project: model.historyProject.map { URL(fileURLWithPath: $0).lastPathComponent }) {
-                                        self.history = nil
+                                        closeHistory()
                                     }
                                     .frame(width: 540, height: 340)
                                     .raisedPanel(theme)
@@ -133,7 +136,8 @@ struct ComposerView: View {
                     .accessibilityLabel("Command \(chip.name)")
                     .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
             }
-            ComposerTextView(text: $text, height: $height, placeholder: placeholder(runtime), monospaced: shellMode, onKey: handleKey)
+            ComposerTextView(text: $text, height: $height, placeholder: placeholder(runtime), monospaced: shellMode,
+                             focusRequest: focusRequest, onKey: handleKey)
                 .frame(height: min(max(height, 22), 180))
                 // One line (22 pt) plus 2 pt above and below matches the 26 pt buttons, so a single line sits
                 // centered in the bottom-aligned row; longer text grows upward with the buttons at the bottom.
@@ -210,12 +214,18 @@ struct ComposerView: View {
         history = PickerModel(placeholder: "Search prompts", search: { [historyAll = $historyAll] q in
             model.historyEntries(q, allProjects: historyAll.wrappedValue)
         }, onChoose: { entry in
-            history = nil
+            closeHistory()
             model.jumpToHistory(entry)
         }, onTab: { entry in
-            history = nil
+            closeHistory()
             restore(entry.keywords)
         })
+    }
+
+    /// Closes prompt history (Tab, Return or Esc) and puts the cursor back in the composer.
+    private func closeHistory() {
+        history = nil
+        focusRequest += 1
     }
 
     /// Puts a prompt back in the composer; a leading `/command` becomes its Chip again.
@@ -309,6 +319,8 @@ struct ComposerTextView: NSViewRepresentable {
     var placeholder: String
     /// Shell mode types in the monospaced font (ADR 0070).
     var monospaced = false
+    /// A change makes the text field first responder again (`ComposerView.focusRequest`).
+    var focusRequest = 0
     /// Returns true when the key was handled (layered keys live in ComposerView).
     var onKey: (ComposerKey) -> Bool
 
@@ -356,6 +368,11 @@ struct ComposerTextView: NSViewRepresentable {
             DispatchQueue.main.async { coordinator.measure() }
         }
         tv.onKey = onKey
+        if context.coordinator.focusRequest != focusRequest {
+            context.coordinator.focusRequest = focusRequest
+            // Next turn: the view that had the keyboard (the history panel's field) is gone by then.
+            DispatchQueue.main.async { tv.window?.makeFirstResponder(tv) }
+        }
         if tv.placeholder != placeholder { tv.placeholder = placeholder; tv.needsDisplay = true }
         let font: NSFont = monospaced ? .monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .body).pointSize, weight: .regular)
                                       : .preferredFont(forTextStyle: .body)
@@ -366,7 +383,11 @@ struct ComposerTextView: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ComposerTextView
         weak var textView: SubmittingTextView?
-        init(_ parent: ComposerTextView) { self.parent = parent }
+        var focusRequest: Int
+        init(_ parent: ComposerTextView) {
+            self.parent = parent
+            focusRequest = parent.focusRequest
+        }
 
         func textDidChange(_ notification: Notification) {
             guard let tv = textView else { return }
