@@ -80,3 +80,4 @@
 - [0076](0076-cli-record-replay-simulator.md) — Recordings of real headless turns are the one description of how the CLI behaves; a harness profile, a recorder, a replayer and a drift check work from them — superseded by 0077
 - [0077](0077-recordings-stay-local-schema-is-public.md) — Real recordings stay local; the repo holds a schema and content-free skeletons derived from them — accepted
 - [0078](0078-attention-dots-all-filled.md) — Every Attention dot is a filled dot; states differ by color and motion — accepted
+- [0079](0079-app-icon-stacked-cards.md) — The app icon is a stack of Session cards with one amber "needs you" badge, authored in Icon Composer — accepted

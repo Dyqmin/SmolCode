@@ -156,6 +156,12 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   fill for the single primary action. No bordered buttons inside content, and wash and glass never mix
   on one button.
 
+## App icon
+
+Three rounded Session cards stacked upward on an ink gradient, with one amber dot as a badge on the front
+card: one Session needs you ([ADR 0079](../decisions/0079-app-icon-stacked-cards.md)). It's an Icon Composer
+package, `SmolCode/AppIcon.icon`; Xcode builds the glass icon and the `.icns` from it.
+
 ## Motion
 
 - The one spring overshoots slightly, like Droppy's (ζ = 0.8, ADR 0044); it never bounces back and forth.
