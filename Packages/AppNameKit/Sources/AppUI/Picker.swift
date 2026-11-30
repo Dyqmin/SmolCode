@@ -162,6 +162,38 @@ public struct PickerView: View {
             PickerListView(model: model)
         }
         .onAppear { focused = true }
+        // A popover opened by a click doesn't take the keyboard by itself: without this the field shows no
+        // cursor and keys (Esc!) still go to the composer behind it.
+        .background(TakesKeyboard { focused = true })
+    }
+}
+
+/// Makes its window key once it's in one, then calls `then` (to focus a field). For popovers, whose window
+/// doesn't become key when opened by a click.
+struct TakesKeyboard: NSViewRepresentable {
+    var then: () -> Void
+
+    func makeNSView(context: Context) -> NSView { Probe(then: then) }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    final class Probe: NSView {
+        let then: () -> Void
+        init(then: @escaping () -> Void) {
+            self.then = then
+            super.init(frame: .zero)
+        }
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            // Next turn of the run loop: the popover's window is ordered in by then.
+            Task { @MainActor [weak self] in
+                guard let self, let window = self.window, !window.isKeyWindow else { self?.then(); return }
+                window.makeKey()
+                self.then()
+            }
+        }
     }
 }
 

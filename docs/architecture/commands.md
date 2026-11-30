@@ -83,8 +83,10 @@ Used for commands, prompt history (M2), Workspace switching, and breadcrumb segm
   (there's no separate search field).
 - Close the Picker and keep the literal text when: nothing matches, the user types a second `/`, or the
   user types a space without choosing. Users paste paths like `/Users/…`.
-- Layered keys: with the Picker open, Esc closes it and Enter accepts. Otherwise Esc interrupts the Session
-  and Enter sends.
+- Layered keys: with the Picker open, Esc closes it and Enter accepts. With a jump-bar popover open
+  (Workspace, Section or Session switcher), Esc closes it (`closeJumpBarPopover`). Otherwise Esc interrupts
+  the Session and Enter sends. Popover Pickers take the keyboard when they open (`TakesKeyboard`): a popover
+  opened by a click doesn't, and its keys went to the composer behind it.
 - Ranking: recently used first, then fuzzy match. Rows show the source (skill/command/plugin, built-in,
   "built-in · terminal" for fallbacks) and the scope (project/user).
 - M1 implementation: `SlashCommandRules` (open/close rules), `PickerListView` over the composer, keys from

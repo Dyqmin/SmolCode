@@ -189,6 +189,16 @@ public final class AppModel {
     var showWorkspaceSwitcher = false
     /// The breadcrumb segment whose Picker is open (the Workspace one uses `showWorkspaceSwitcher`).
     var breadcrumbPicker: BreadcrumbSegment?
+
+    /// Closes the Workspace switcher or a jump-bar Picker if one is open. True if it closed one (Esc layering:
+    /// the composer's Esc must not stop a turn while a popover is in front).
+    func closeJumpBarPopover() -> Bool {
+        guard showWorkspaceSwitcher || breadcrumbPicker != nil else { return false }
+        showWorkspaceSwitcher = false
+        breadcrumbPicker = nil
+        return true
+    }
+
     /// The Workspace editor sheet (create or edit), opened from the switcher or the sidebar.
     var workspaceEditor: WorkspaceEditor.Mode?
     /// Idle `claude` processes of the Workspace just left, offered for stopping (M2 step 30). Nothing stops

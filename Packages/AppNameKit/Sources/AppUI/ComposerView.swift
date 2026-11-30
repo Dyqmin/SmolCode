@@ -246,7 +246,10 @@ struct ComposerView: View {
         }
         switch key {
         case .enter: submit(); return true
-        case .escape: Task { await model.interrupt() }; return true
+        case .escape:
+            // Layered: an open jump-bar popover closes first; only then does Esc stop the turn.
+            if model.closeJumpBarPopover() { return true }
+            Task { await model.interrupt() }; return true
         case .backspaceOnEmpty:
             if shellMode { model.motion.animate { shellMode = false }; return true }
             guard let chip else { return false }
