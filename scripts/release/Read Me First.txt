@@ -1,0 +1,29 @@
+SmolCode
+========
+
+A light, native Mac app for your Claude Code sessions.
+
+Before you start
+----------------
+- macOS 26 or later.
+- The Claude Code CLI installed and logged in: open Terminal, run `claude` once and sign in.
+- A Claude subscription (Pro or Max). API keys aren't supported yet.
+
+Install
+-------
+1. Drag SmolCode into the Applications folder in this window.
+2. Open SmolCode from Applications. macOS will say it can't verify the app:
+   the app isn't from the App Store or notarized by Apple (it's shared privately). Click Done.
+3. Open System Settings > Privacy & Security, scroll down to the message about SmolCode,
+   click "Open Anyway" and confirm with your password or Touch ID.
+
+You only do step 3 once per version. If "Open Anyway" doesn't appear, run this in Terminal instead:
+
+    xattr -dr com.apple.quarantine /Applications/SmolCode.app
+
+Updates
+-------
+There are no automatic updates yet. To update, drag the new version into Applications and replace the
+old one. Each new version asks for step 3 again, and for microphone access again if you use dictation.
+
+SmolCode never writes to ~/.claude; it reads the transcripts Claude Code already saves.

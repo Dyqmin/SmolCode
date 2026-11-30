@@ -236,3 +236,10 @@ Build and test:
 cd Packages/SmolCodeKit && swift test
 xcodebuild -project SmolCode.xcodeproj -scheme SmolCode -destination 'platform=macOS' build
 ```
+
+## Sharing a build
+
+`scripts/make-release` writes `dist/SmolCode-<version>.dmg`: a Release build for Apple silicon and Intel,
+ad-hoc signed, with an Applications shortcut and `scripts/release/Read Me First.txt`.
+It isn't notarized (no paid developer account, ADR 0081), so friends open it once with System Settings ›
+Privacy & Security › **Open Anyway**. Bump `MARKETING_VERSION` in Xcode before sharing a new version.

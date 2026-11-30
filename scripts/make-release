@@ -1,0 +1,41 @@
+#!/bin/zsh
+# Build a shareable disk image of the app (ADR 0081): Release, universal (arm64 + x86_64), ad-hoc signed,
+# not notarized. Friends open it once with System Settings > Privacy & Security > Open Anyway
+# (scripts/release/Read Me First.txt, copied into the image).
+#
+#   scripts/make-release            writes dist/SmolCode-<MARKETING_VERSION>.dmg
+#
+# Ad-hoc signing (identity "-") on purpose: no paid developer account, and a development certificate would
+# put the developer's Apple ID into every copy.
+set -e
+REPO=${0:A:h:h}
+cd $REPO
+WORK=$REPO/dist/work
+rm -rf $WORK && mkdir -p $WORK/stage
+
+VERSION=$(xcodebuild -project SmolCode.xcodeproj -scheme SmolCode -configuration Release -showBuildSettings 2>/dev/null \
+  | awk -F' = ' '/ MARKETING_VERSION /{print $2; exit}')
+DMG=$REPO/dist/SmolCode-$VERSION.dmg
+echo "Building SmolCode $VERSION (Release, universal, ad-hoc signed)…"
+
+xcodebuild -project SmolCode.xcodeproj -scheme SmolCode -configuration Release \
+  -destination 'generic/platform=macOS' -derivedDataPath $WORK/DerivedData \
+  ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+  CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+  build > $WORK/build.log 2>&1 || { tail -30 $WORK/build.log; echo "Build failed; full log: $WORK/build.log"; exit 1; }
+
+APP=$WORK/DerivedData/Build/Products/Release/SmolCode.app
+codesign --verify --deep --strict $APP
+codesign -dv $APP 2>&1 | grep -q "Signature=adhoc" || { echo "Expected an ad-hoc signature"; exit 1; }
+lipo -archs $APP/Contents/MacOS/SmolCode
+
+ditto $APP $WORK/stage/SmolCode.app
+ln -s /Applications $WORK/stage/Applications
+cp "$REPO/scripts/release/Read Me First.txt" $WORK/stage/
+
+rm -f $DMG
+hdiutil create -quiet -volname "SmolCode $VERSION" -srcfolder $WORK/stage -fs HFS+ -format UDZO $DMG
+hdiutil verify -quiet $DMG
+rm -rf $WORK
+echo "$DMG ($(du -h $DMG | cut -f1))"
+shasum -a 256 $DMG

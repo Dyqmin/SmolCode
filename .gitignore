@@ -10,3 +10,6 @@ xcuserdata/
 scripts/sim/recordings/
 scripts/sim/schema/*.tmp/
 __pycache__/
+
+# Release disk images (scripts/make-release)
+dist/
