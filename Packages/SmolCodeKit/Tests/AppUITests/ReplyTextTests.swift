@@ -175,4 +175,18 @@ struct ReplyTextTests {
         #expect(try indent("one") == (style.listIndent, style.listIndent))
         #expect(try indent("two") == (2 * style.listIndent, 2 * style.listIndent))
     }
+
+    /// Lists are tight inside and stand apart outside (ADR 0086).
+    @Test func listItemsAreCloserThanBlocksAndTheListStandsApart() throws {
+        let text = ReplyTextBuilder.attributed(MarkdownBlocks.parse("Intro.\n\n- one `x`\n- two\n\nAfter."), style: style)
+        func spacing(_ word: String) throws -> CGFloat {
+            let at = (text.string as NSString).range(of: word).location
+            return try #require(text.attribute(.paragraphStyle, at: at, effectiveRange: nil) as? NSParagraphStyle).paragraphSpacing
+        }
+        let block = style.blockSpacing - style.lineSpacing
+        #expect(try spacing("Intro") == block)
+        #expect(try spacing("one") == style.tight)
+        #expect(try spacing("two") == block + style.gap)
+        #expect(try spacing("After") == 0)
+    }
 }

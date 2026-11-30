@@ -118,16 +118,37 @@ enum ReplyTextBuilder {
             if let style { out.addAttribute(.paragraphStyle, value: style, range: NSRange(location: start, length: out.length - start)) }
             out.addAttribute(.replyBlock, value: block, range: NSRange(location: start, length: out.length - start))
             if pendingSpace > 0, start < out.length {
-                var first = NSRange()
-                if let p = (out.attribute(.paragraphStyle, at: start, effectiveRange: &first) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
+                let first = (out.string as NSString).paragraphRange(for: NSRange(location: start, length: 0))
+                if let p = (out.attribute(.paragraphStyle, at: start, effectiveRange: nil) as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle {
                     p.paragraphSpacingBefore += pendingSpace
-                    out.addAttribute(.paragraphStyle, value: p, range: NSIntersectionRange(first, NSRange(location: start, length: out.length - start)))
+                    out.addAttribute(.paragraphStyle, value: p, range: first)
                 }
             }
             pendingSpace = 0
         }
 
+        /// Changes the paragraph style of the text so far's last paragraph.
+        func adjustLast(_ change: (NSMutableParagraphStyle) -> Void) {
+            guard out.length > 0 else { return }
+            // The whole paragraph: an attribute's effective range isn't promised to be the longest one.
+            let range = (out.string as NSString).paragraphRange(for: NSRange(location: out.length - 1, length: 0))
+            guard let p = (out.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle)?
+                    .mutableCopy() as? NSMutableParagraphStyle else { return }
+            change(p)
+            out.addAttribute(.paragraphStyle, value: p, range: range)
+        }
+
         for (index, block) in blocks.enumerated() {
+            // Lists are tight inside and stand apart outside (ADR 0086): items a `spacing.xs` apart, a
+            // `spacing.s` more after the list than between other blocks.
+            let isItem: (MarkdownBlock) -> Bool = { if case .listItem = $0 { true } else { false } }
+            if index > 0, isItem(blocks[index - 1]) {
+                if isItem(block) {
+                    adjustLast { $0.paragraphSpacing = s.tight }
+                } else {
+                    adjustLast { $0.paragraphSpacing += s.gap }
+                }
+            }
             switch block {
             case .paragraph(let text):
                 append(inline(text, font: body, color: s.bodyColor), paragraph(), block: index)
@@ -157,14 +178,13 @@ enum ReplyTextBuilder {
             }
         }
         // No gap below the reply's last block; code keeps its card's bottom padding.
-        var range = NSRange()
-        if out.length > 0, let p = out.attribute(.paragraphStyle, at: out.length - 1, effectiveRange: &range) as? NSParagraphStyle {
-            let last = p.mutableCopy() as! NSMutableParagraphStyle
-            last.paragraphSpacing = out.attribute(.replyCodeBlock, at: out.length - 1, effectiveRange: nil) == nil ? 0 : s.cardPadding
-            out.addAttribute(.paragraphStyle, value: last, range: range)
-        }
+        let lastIsCode = out.length > 0 && out.attribute(.replyCodeBlock, at: out.length - 1, effectiveRange: nil) != nil
+        adjustLast { $0.paragraphSpacing = lastIsCode ? s.cardPadding : 0 }
         return out
     }
+
+    /// A bullet's dot: about a third of the text's size (5.5 pt next to 15 pt prose), on a half point.
+    static func bulletDiameter(_ s: ReplyTextStyle) -> CGFloat { (s.prose * 0.36 * 2).rounded() / 2 }
 
     static func markerFont(_ s: ReplyTextStyle) -> NSFont { .monospacedDigitSystemFont(ofSize: s.prose, weight: .regular) }
 
@@ -332,17 +352,34 @@ final class ReplyLayoutManager: NSLayoutManager {
             }
         }
         storage.enumerateAttribute(.replyListMarker, in: chars) { value, range, _ in
-            guard let marker = value as? String, let p = storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle else { return }
-            let font = ReplyTextBuilder.markerFont(style)
+            guard let marker = value as? String, let p = storage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle,
+                  let textFont = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont else { return }
             let glyph = glyphIndexForCharacter(at: range.location)
             let fragment = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-            let baseline = fragment.minY + location(forGlyphAt: glyph).y
-            // Bullets sit near the start of their gutter; numbers end a gap before the text, so 9. and 10. align.
-            let ordered = marker.hasSuffix(".")
-            let x = ordered ? p.firstLineHeadIndent - style.gap - ceil((marker as NSString).size(withAttributes: [.font: font]).width)
-                            : p.firstLineHeadIndent - style.listIndent + style.gap
-            NSAttributedString(string: marker, attributes: [.font: font, .foregroundColor: style.secondaryColor])
-                .draw(at: NSPoint(x: origin.x + x, y: origin.y + baseline - font.ascender))
+            let baseline = origin.y + fragment.minY + location(forGlyphAt: glyph).y
+            let gutter = origin.x + p.firstLineHeadIndent - style.listIndent
+            if marker == "•" {
+                // A dot in the text's color, centered on the x-height: filled at the first level, a ring below
+                // it (ADR 0086).
+                let depth = Int((p.firstLineHeadIndent / style.listIndent).rounded()) - 1
+                let d = ReplyTextBuilder.bulletDiameter(style)
+                let dot = NSRect(x: gutter + style.gap, y: baseline - textFont.xHeight / 2 - d / 2, width: d, height: d)
+                style.bodyColor.set()
+                if depth == 0 {
+                    NSBezierPath(ovalIn: dot).fill()
+                } else {
+                    let ring = NSBezierPath(ovalIn: dot.insetBy(dx: 0.5, dy: 0.5))
+                    ring.lineWidth = 1
+                    ring.stroke()
+                }
+                return
+            }
+            // Numbers end a gap before the text (9. and 10. align); checkboxes sit where a bullet would.
+            let font = ReplyTextBuilder.markerFont(style)
+            let width = ceil((marker as NSString).size(withAttributes: [.font: font]).width)
+            let x = marker.hasSuffix(".") ? origin.x + p.firstLineHeadIndent - style.gap - width : gutter + style.gap
+            NSAttributedString(string: marker, attributes: [.font: font, .foregroundColor: marker.hasSuffix(".") ? style.bodyColor : style.secondaryColor])
+                .draw(at: NSPoint(x: x, y: baseline - font.ascender))
         }
         // The selection, drawn here instead of by the text view (whose highlight is clear): around the glyphs,
         // line by line, not across empty space, paragraph gaps or a line's end, like the desktop app.

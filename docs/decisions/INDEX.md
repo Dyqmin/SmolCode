@@ -87,3 +87,4 @@
 - [0083](0083-reply-selection-and-copy.md) — Reply selection is drawn around the text only, and Copy writes HTML and Markdown built from the reply's blocks — accepted
 - [0084](0084-inline-code-size-and-wrapping.md) — Inline code in replies is monospaced at 0.9 of its text's size, and a wrapped span gets a chip per line around its glyphs — accepted
 - [0085](0085-reply-lists-indented.md) — Lists in replies are indented a gutter per level, with the marker drawn in the gutter — accepted
+- [0086](0086-reply-list-spacing-and-bullets.md) — Lists in replies are tight inside and stand apart outside; bullets are dots in the text's color — accepted
