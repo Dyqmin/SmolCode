@@ -160,9 +160,11 @@ struct WashButtonStyle: ButtonStyle {
     var shape: Shape = .pill
     /// nil: the app's accent (the environment's tint).
     var tint: Color?
+    /// A circle's diameter; nil is `controls.send`.
+    var size: CGFloat?
 
     func makeBody(configuration: Configuration) -> some View {
-        WashButtonBody(configuration: configuration, prominent: prominent, shape: shape, tint: tint)
+        WashButtonBody(configuration: configuration, prominent: prominent, shape: shape, tint: tint, size: size)
     }
 }
 
@@ -178,6 +180,7 @@ private struct WashButtonBody: View {
     let prominent: Bool
     let shape: WashButtonStyle.Shape
     let tint: Color?
+    let size: CGFloat?
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.theme) private var theme
@@ -190,7 +193,7 @@ private struct WashButtonBody: View {
             .foregroundStyle(prominent ? AnyShapeStyle(theme.palette.onAccentColor) : AnyShapeStyle(.primary))
             .padding(.horizontal, shape == .circle ? 0 : theme.spacing.m)
             .padding(.vertical, shape == .circle ? 0 : theme.spacing.xs)
-            .frame(width: shape == .circle ? theme.controls.send : nil, height: shape == .circle ? theme.controls.send : nil)
+            .frame(width: shape == .circle ? size ?? theme.controls.send : nil, height: shape == .circle ? size ?? theme.controls.send : nil)
             .background {
                 outline.fill(prominent ? (tint.map { AnyShapeStyle($0.opacity(hovering ? 0.85 : 1)) }
                                           ?? AnyShapeStyle(.tint.opacity(hovering ? 0.85 : 1)))

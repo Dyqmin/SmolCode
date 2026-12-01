@@ -429,7 +429,7 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 2. **Real timing found an app jump:** between thinking and text, the in-flight row gave the action bar room
    to the started-but-empty text block, and the reply shrank by 30 pt for one display pass (the old fake hid
    it, since the thinking line had already landed). Fixed in `InFlightRowView`; `thinking` now shows 0 jumps.
-3. **Open: Allow removes the approval card at once** (`approval` scenario: one SHRINK of 243 pt): the card
+3. **Resolved by ADR 0092 (approvals above the composer): Allow removes the approval card at once** (`approval` scenario: one SHRINK of 243 pt): the card
    goes on click, while the tool's row lands ~75 ms later and is much shorter. Options: keep the answered
    card (dimmed, "Allowed") as an ephemeral row until the turn ends, or collapse it into a one-line
    "Allowed Write hello.txt" note under the tool run. Not changed: it's a design choice.

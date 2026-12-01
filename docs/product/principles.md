@@ -25,7 +25,7 @@ These rules are binding. A change to them needs an ADR.
 - Consecutive tool calls collapse into one step ("Read 6 files · edited 2 · ran tests ✓"). Agent prose and
   questions stay at full weight. **Errors never collapse.**
 - The diff is a primary output, alongside the chat.
-- Approvals are inline cards in the "needs you" flow, **never modal dialogs**. Each card shows what will run,
+- Approvals are cards in the "needs you" flow, above the composer (ADR 0092), **never modal dialogs**. Each card shows what will run,
   which files it touches, and the agent's stated reason, next to the buttons.
 
 ## Motion

@@ -93,3 +93,4 @@
 - [0089](0089-design-system-presets-monochrome-geist.md) — The design system is data with switchable presets; the default is monochrome with Geist in chrome and the system font in replies — accepted
 - [0090](0090-sidebar-and-content-panel-chrome.md) — The sidebar holds the traffic lights and a Workspace card; the content sits in a rounded panel with its own header — accepted
 - [0091](0091-session-details-popover.md) — Session details are a popover from the header's details line, replacing the Session cards — accepted
+- [0092](0092-composer-approvals-and-transcript-chrome.md) — Approvals wait above the composer; the composer and the transcript's chrome take the design's shapes — accepted

@@ -180,22 +180,24 @@ struct Disclosure<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             Button(action: toggle) {
+                // A pill with the symbol in a filled circle (ADR 0092): quiet, but findable as a control.
                 HStack(spacing: theme.spacing.s) {
-                    Image(systemName: systemImage).foregroundStyle(tint).frame(width: 16)
+                    Image(systemName: systemImage)
+                        .font(.ui(size: theme.type.uiCaption, weight: .semibold))
+                        .foregroundStyle(tint == .secondary ? AnyShapeStyle(theme.palette.onAccentColor) : AnyShapeStyle(.white))
+                        .frame(width: theme.controls.icon - 2, height: theme.controls.icon - 2)
+                        .background(Circle().fill(tint == .secondary ? AnyShapeStyle(.tint) : AnyShapeStyle(tint)))
                     Text(title).foregroundStyle(tint == .secondary ? .secondary : tint).lineLimit(1)
                     Image(systemName: "chevron.right").font(.ui(.caption2).weight(.semibold)).foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
-                .font(.ui(size: theme.type.secondary))
-                .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
-                .background {
-                    RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous).fill(Color.primary.opacity(hovering ? 0.06 : 0))
-                }
-                .contentShape(Rectangle())
+                .font(.ui(size: theme.type.secondary - 1))
+                .padding(.leading, theme.spacing.xs).padding(.trailing, theme.spacing.m).padding(.vertical, theme.spacing.xs)
+                .background(Capsule(style: .continuous).fill(Color.primary.opacity(hovering ? 0.08 : 0.045)))
+                .contentShape(Capsule(style: .continuous))
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
-            .padding(.leading, -6)  // raw: optical, the icon's glyph sits on the text edge
             .accessibilityLabel(title)
             .accessibilityValue(expanded ? "expanded" : "collapsed")
             if expanded { content().padding(.top, theme.spacing.xxs) }
@@ -263,11 +265,20 @@ struct PromptBubble: View {
                 .lineSpacing(theme.type.proseLineSpacing - 2)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
-                .wash(radius: theme.radius.bubble, opacity: 0.08)
+                .padding(.horizontal, theme.spacing.ml + theme.spacing.xxs).padding(.vertical, theme.spacing.m)
+                // Rounded but for a small corner toward the speaker's side (ADR 0092).
+                .background(PromptBubble.shape(theme).fill(Color.primary.opacity(0.08)))
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("You: \(text)")
+    }
+}
+
+extension PromptBubble {
+    static func shape(_ theme: Theme) -> UnevenRoundedRectangle {
+        let r = theme.radius.bubble + theme.spacing.xs
+        return UnevenRoundedRectangle(topLeadingRadius: r, bottomLeadingRadius: r, bottomTrailingRadius: theme.radius.small,
+                                      topTrailingRadius: r, style: .continuous)
     }
 }
 

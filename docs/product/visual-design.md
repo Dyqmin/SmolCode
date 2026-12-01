@@ -136,15 +136,15 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   Import Session); then the Sections as quiet captions with a + on hover, and one line per Session: Attention
   dot and title. The selected row is filled with the accent (radius 14). The repo isn't repeated: the Section
   says it.
-- **Your prompt:** a wash bubble (radius 14) on the trailing side, at most 85% of the column. No "You"
+- **Your prompt:** a wash bubble (radius `bubble + xs`, the bottom-trailing corner `small`; ADR 0092) on the trailing side, at most 85% of the column. No "You"
   label (VoiceOver still says it).
 - **Agent prose:** no container. Full weight, full column width. A whole reply (prose, lists, code, tables) is
   one selectable text, so a selection runs across its blocks ([ADR 0082](../decisions/0082-reply-text-in-appkit.md));
   cards, chips, bars, list markers and the code label are drawn behind it by `ReplyLayoutManager`, not
   selectable. The selection is drawn around the text only, line by line, and Copy writes HTML and Markdown
   that keep lists, bold, code and tables ([ADR 0083](../decisions/0083-reply-selection-and-copy.md)).
-- **Tool runs and Thinking:** one quiet `.callout` line with a symbol and a chevron; hover shows a wash
-  (radius 6). Expanded steps sit in a wash card. Errors use the red wash and are always open.
+- **Tool runs and Thinking:** a quiet pill: a faint capsule with the symbol in a filled accent circle (red for
+  errors), the summary and a chevron; hover strengthens the capsule (ADR 0092). Expanded steps sit in a wash card. Errors use the red wash and are always open.
 - **Code blocks:** wash (radius 10), 12 pt monospaced, padding 12.
 - **Tables** ([ADR 0087](../decisions/0087-reply-tables-and-wider-column.md)): no card; prose-size text, semibold
   header, a hairline under every row but the last, rows padded `spacing.s` above and below, columns `2 × spacing.m`
@@ -166,15 +166,17 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   selection. Plan mode shows as an accent-tinted `Plan mode` capsule above the text bar.
 - **Catch-up card:** glass, radius 18, floats at the top of the transcript. A close button (xmark in a
   wash circle) and Esc dismiss it.
-- **Composer:** glass, radius 18, floats at the bottom with 12 pt around it. Send is a filled accent
-  circle (the one primary action); Stop is a wash circle. The Picker is glass in the same container and
+- **Composer:** glass, radius 28 (`panel`), floats at the bottom with 12 pt around it. Send is a filled accent
+  circle of `controls.composerSend` (the one primary action); Stop is a wash circle. The command Picker and
+  prompt history open as wide as the composer (ADR 0092). The Picker is glass in the same container and
   grows out of the composer (`glassEffectID`).
 - **Shell mode (ADR 0068):** `!` shows a neutral `!` chip in the composer. Shell cards are wash cards
   (radius 10): `$ command` in 13 pt monospaced, output 12 pt `secondary`, red tint and "exit N" when it
   failed. Attached commands are pills above the text bar. Cards show elapsed time (`.caption`, `tertiary`,
   monospaced digits) and a ↻ re-run; a failed pending card has one wash button, "Ask Claude why it failed".
   The text bar types in monospace while in shell mode (ADR 0070).
-- **Approval cards:** inline wash cards with the "needs you" tint. Buttons from the wash family; the
+- **Approval cards:** wash cards with the "needs you" tint, above the composer on an opaque content-colored
+  surface (ADR 0092). Buttons from the wash family; the
   default action (Allow Once, Answer, Approve Plan) is the one filled accent button.
 - **Buttons:** one flat family. A symbol is a circle, a label is a pill, neutral wash by default, accent
   fill for the single primary action. No bordered buttons inside content, and wash and glass never mix

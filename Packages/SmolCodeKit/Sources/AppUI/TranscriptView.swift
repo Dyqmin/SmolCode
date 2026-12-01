@@ -108,7 +108,7 @@ extension TranscriptContent {
             return m.isEmpty ? nil : .message(m)
         }
         rows += shell
-        rows += runtime.pendingRequests.map(TailRow.request)
+        // Approvals sit above the composer, not in the transcript (ADR 0092): answering doesn't move the text.
         return rows
     }
 

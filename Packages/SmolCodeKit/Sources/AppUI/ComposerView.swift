@@ -44,6 +44,10 @@ struct ComposerView: View {
                             .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.s)
                             .raisedPanel(theme)
                     }
+                    if let runtime, let request = runtime.pendingRequests.first {
+                        PendingApprovalCard(runtime: runtime, request: request)
+                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
+                    }
                     if viewOnly {
                         Label("Running in another terminal. This Session is view-only here until it stops.", systemImage: "eye")
                             .font(.ui(.callout)).foregroundStyle(.secondary)
@@ -63,14 +67,14 @@ struct ComposerView: View {
                                                  project: model.historyProject.map { URL(fileURLWithPath: $0).lastPathComponent }) {
                                         closeHistory()
                                     }
-                                    .frame(width: 540, height: 340)
+                                    .frame(maxWidth: .infinity).frame(height: 340)
                                     .raisedPanel(theme)
                                     .offset(y: -(340 + 8))
                                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
                                 } else if pickerOpen, let picker {
                                     let h = min(CGFloat(picker.rows.count) * 44 + 16, 300)
                                     PickerListView(model: picker)
-                                        .frame(width: 460, height: h)
+                                        .frame(maxWidth: .infinity).frame(height: h)
                                         .raisedPanel(theme)
                                         .glassEffectID("picker", in: glass)
                                         .offset(y: -(h + 8))
@@ -93,6 +97,7 @@ struct ComposerView: View {
             .padding(.bottom, theme.spacing.m)
             .padding(.top, theme.spacing.xs)
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: pickerOpen)
+            .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: runtime?.pendingRequests.first?.requestID)
             .onChange(of: text) { _, new in textChanged(new) }
             .onChange(of: historyAll) { history?.refresh() }
             .onChange(of: model.composerInsert) { _, new in
@@ -145,18 +150,19 @@ struct ComposerView: View {
             MicButton(dictation: model.dictation)
             if runtime?.isTurnActive == true {
                 Button { Task { await model.interrupt() } } label: { Image(systemName: "stop.fill") }
-                    .buttonStyle(.washCircle)
+                    .buttonStyle(WashButtonStyle(shape: .circle, size: theme.controls.composerSend))
                     .help("Stop this turn (Esc)").accessibilityLabel("Stop")
             }
-            Button(action: submit) { Image(systemName: "arrow.up") }
-                .buttonStyle(.washCircleProminent)
+            Button(action: submit) { Image(systemName: "arrow.up").font(.ui(size: theme.type.ui, weight: .bold)) }
+                .buttonStyle(WashButtonStyle(prominent: true, shape: .circle, size: theme.controls.composerSend))
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                           && (shellMode || (model.attachedShell.isEmpty && model.pendingDiffComments.isEmpty)))
                 .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
         }
-        .padding(.leading, theme.spacing.ml).padding(.trailing, theme.spacing.s).padding(.vertical, theme.spacing.s)
-        .floatingGlass(theme)
+        .padding(.leading, theme.spacing.l).padding(.trailing, theme.spacing.s).padding(.vertical, theme.spacing.s)
+        // The composer is the largest floating shape (ADR 0092).
+        .floatingGlass(theme, in: RoundedRectangle(cornerRadius: theme.radius.panel, style: .continuous))
     }
 
     private var pickerOpen: Bool {
@@ -183,7 +189,7 @@ struct ComposerView: View {
         switch runtime?.state {
         case .running?: return "Claude is working… Esc stops"
         case .awaitingApproval?: return "Claude is waiting for you"
-        default: return "Message Claude, or / for commands"
+        default: return "Message Claude — / for commands, ⌃R for history"
         }
     }
 
@@ -845,3 +851,26 @@ private struct PlanModeChip: View {
         }
     }
 }
+
+/// The first approval the Session waits for, above the composer (ADR 0092): opaque, so the transcript scrolling
+/// under it can't show through, and in the same place every time, so answering moves nothing in the transcript.
+private struct PendingApprovalCard: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let runtime: SessionRuntime
+    let request: ToolPermissionRequest
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
+        ApprovalCardView(request: request,
+                         reason: runtime.inFlight.last(where: { !$0.text.isEmpty })?.text ?? request.description,
+                         respond: { decision in Task { await runtime.respond(request, decision) } },
+                         plan: request.isPlanApproval ? PlanCardActions(
+                            open: { model.showPlan() },
+                            commentCount: { model.planComments(request.requestID).count },
+                            decide: { decision in Task { await model.decide(decision, on: request) } }) : nil)
+            .background(shape.fill(theme.surface == .ink ? theme.palette.color(\.content) : Color(nsColor: .textBackgroundColor)))
+            .shadow(color: .black.opacity(theme.surface == .ink ? 0.4 : 0.12), radius: 16, y: 6)
+    }
+}
+
