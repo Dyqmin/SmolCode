@@ -96,7 +96,8 @@ Code: `SessionSearchView`, `SessionSearchModel`, `SessionSearchRanking` (AppUI);
 `SessionIndexStore.searchableSessions` (every Session but Automated runs, with its assignment).
 
 - Opens with ⌘K or the header's magnifier (This Workspace), and ⇧⌘I or the Workspace menu's Import Session…
-  (Unsorted). Scopes: This Workspace, Unsorted, All.
+  (Unsorted). Scopes: This Workspace, All Workspaces, Unsorted, cycled with ⇥ or the scope button beside the
+  field (ADR 0094). Rows show the Attention dot and the matched prompt with the query's words marked.
 - Ranking: fuzzy, word by word, over name, folder, branch and Section label (names count most); then
   Sessions whose prompts match the full-text search, showing the matching prompt.
 - The preview reads the highlighted Session's JSONL into a `TranscriptModel` and shows its last 40 rows,

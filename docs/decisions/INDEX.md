@@ -95,3 +95,4 @@
 - [0091](0091-session-details-popover.md) — Session details are a popover from the header's details line, replacing the Session cards — accepted
 - [0092](0092-composer-approvals-and-transcript-chrome.md) — Approvals wait above the composer; the composer and the transcript's chrome take the design's shapes — accepted
 - [0093](0093-chrome-popovers-history-commands-mcp.md) — Prompt history, commands and MCP servers open as the design's popovers; in history Return inserts and ⇥ switches scope — accepted
+- [0094](0094-session-search-panel.md) — Session search takes the design's results-and-preview panel; ⇥ cycles its scopes — accepted

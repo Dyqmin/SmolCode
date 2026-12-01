@@ -169,6 +169,9 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Popovers** (ADR 0093): the command Picker, prompt history and MCP servers. Rows at least 40 pt, a neutral
   highlight (radius 14); commands are `/name  summary` in one line with the source as a pill; history has its
   scope as a chrome button with ⇥ beside the search field; MCP has a switch per server.
+- **Session search** (ADR 0094): a sheet of results and a preview. The scope is a chrome button with ⇥ beside the
+  field; rows have the Attention dot and the matched prompt with marked words; the preview has the status pill,
+  a monospaced location line, Open ↵ and a footer of keys.
 - **Composer:** glass, radius 28 (`panel`), floats at the bottom with 12 pt around it. Send is a filled accent
   circle of `controls.composerSend` (the one primary action); Stop is a wash circle. The command Picker and
   prompt history open as wide as the composer (ADR 0092). The Picker is glass in the same container and

@@ -19,7 +19,16 @@ enum SessionSearchScope: String, CaseIterable, Identifiable {
         switch self {
         case .workspace: "This Workspace"
         case .unsorted: "Unsorted"
-        case .all: "All"
+        case .all: "All Workspaces"
+        }
+    }
+
+    /// ⇥ cycles This Workspace → All Workspaces → Unsorted (ADR 0094).
+    var next: SessionSearchScope {
+        switch self {
+        case .workspace: .all
+        case .all: .unsorted
+        case .unsorted: .workspace
         }
     }
 }
@@ -225,38 +234,50 @@ struct SessionSearchView: View {
                 list.frame(width: 360)
                 Divider()
                 preview.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.primary.opacity(0.02))
             }
         }
-        .frame(width: 980, height: 620)
+        .frame(width: 1000, height: 620)
         .onAppear { fieldFocused = true }
     }
 
+    /// The search field and the scope as a chrome button: ⇥ (or a click) moves to the next scope (ADR 0094).
     private var header: some View {
-        VStack(spacing: theme.spacing.m) {
-            HStack(spacing: theme.spacing.s) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Find a Session by name, folder, branch or anything you asked", text: $search.query)
-                    .textFieldStyle(.plain)
-                    .font(.reply(size: theme.type.prose))
-                    .focused($fieldFocused)
-                    .onKeyPress(.downArrow) { search.move(1); return .handled }
-                    .onKeyPress(.upArrow) { search.move(-1); return .handled }
-                    .onKeyPress(.escape) { model.sessionSearch = nil; return .handled }
-                    .onKeyPress(.return, phases: .down) { press in
-                        guard let r = search.highlightedResult else { return .ignored }
-                        search.open(r.session)
-                        return .handled
-                    }
-            }
-            Picker("Scope", selection: $search.scope) {
-                ForEach(SessionSearchScope.allCases) { scope in
-                    Text(scope == .unsorted ? "Unsorted (\(search.unsortedCount))" : scope.title).tag(scope)
+        HStack(spacing: theme.spacing.m) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
+            TextField("Search Sessions by name, folder, branch or anything you asked", text: $search.query)
+                .textFieldStyle(.plain)
+                .font(.ui(size: theme.type.prose))
+                .focused($fieldFocused)
+                .onKeyPress(.downArrow) { search.move(1); return .handled }
+                .onKeyPress(.upArrow) { search.move(-1); return .handled }
+                .onKeyPress(.escape) { model.sessionSearch = nil; return .handled }
+                .onKeyPress(.tab) { search.scope = search.scope.next; return .handled }
+                .onKeyPress(.return, phases: .down) { press in
+                    guard let r = search.highlightedResult else { return .ignored }
+                    search.open(r.session)
+                    return .handled
                 }
+            Button { search.scope = search.scope.next } label: {
+                HStack(spacing: theme.spacing.s) {
+                    Text(scopeLabel).lineLimit(1)
+                    KeyCap("⇥")
+                }
+                .font(.ui(size: theme.type.uiSmall))
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            .buttonStyle(.chrome)
+            .help("Switch scope: This Workspace, All Workspaces, Unsorted (⇥)")
         }
-        .padding(theme.spacing.ml)
+        .padding(.leading, theme.spacing.xl).padding(.trailing, theme.spacing.m)
+        .frame(height: theme.controls.bar * 2)
+    }
+
+    private var scopeLabel: String {
+        switch search.scope {
+        case .workspace: model.currentWorkspace?.name ?? SessionSearchScope.workspace.title
+        case .unsorted: "Unsorted (\(search.unsortedCount))"
+        case .all: SessionSearchScope.all.title
+        }
     }
 
     private var list: some View {
@@ -265,7 +286,8 @@ struct SessionSearchView: View {
                 LazyVStack(alignment: .leading, spacing: theme.spacing.xxs) {
                     ForEach(search.results) { r in
                         ResultRow(result: r, location: search.scope == .all ? search.location(r.session) : nil,
-                                  forkOf: search.originalOf[r.id], highlighted: r.id == search.highlighted)
+                                  forkOf: search.originalOf[r.id], highlighted: r.id == search.highlighted,
+                                  query: search.query, state: model.attention(of: r.session.summary.sessionID))
                             .id(r.id)
                             .onTapGesture(count: 2) { search.open(r.session) }
                             .simultaneousGesture(TapGesture().onEnded { search.highlighted = r.id })
@@ -298,29 +320,37 @@ private struct ResultRow: View {
     /// The original, when this Session is a fork.
     let forkOf: SessionSummary?
     let highlighted: Bool
+    var query = ""
+    var state: AttentionState = .idle
 
     var body: some View {
         let s = result.session.summary
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
             HStack(spacing: theme.spacing.s) {
+                AttentionDot(state: state, size: 7)  // raw: the row's dot
                 if forkOf != nil {
                     Image(systemName: "arrow.triangle.branch").font(.ui(size: theme.type.uiCaption)).foregroundStyle(.secondary)
                         .accessibilityLabel("Fork")
                 }
-                Text(s.displayName).font(.ui(size: theme.type.ui, weight: .medium)).lineLimit(1)
+                Text(s.displayName).font(.ui(size: theme.type.ui + 0.5, weight: .medium)).foregroundStyle(.primary).lineLimit(1)  // raw: rows
                 Spacer(minLength: 4)
-                if let t = s.lastActivityAt {
-                    Text(RelativeTime.short(t)).font(.ui(.caption)).monospacedDigit().foregroundStyle(.tertiary)
+                Text(location ?? s.lastActivityAt.map { RelativeTime.short($0) } ?? "")
+                    .font(.ui(size: theme.type.uiCaption)).monospacedDigit().foregroundStyle(.tertiary).lineLimit(1)
+            }
+            Group {
+                if let prompt = result.matchedPrompt {
+                    Text(SearchHighlight.attributed(String(prompt.prefix(220)), query: query))
+                } else {
+                    Text(meta(s, forkOf: forkOf))
                 }
             }
-            Text(result.matchedPrompt.map { "“\($0.prefix(140))”" } ?? meta(s, forkOf: forkOf))
-                .font(.ui(size: theme.type.uiSmall)).foregroundStyle(.secondary).lineLimit(1)
-            if let location { Text(location).font(.ui(.caption)).foregroundStyle(.tertiary).lineLimit(1) }
+            .font(.ui(size: theme.type.uiSmall)).foregroundStyle(.secondary).lineLimit(2)
+            .padding(.leading, 7 + theme.spacing.s)  // raw: under the title, past the dot
         }
-        .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.s)
+        .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous)
-            .fill(highlighted ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear)))
+        .background(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
+            .fill(highlighted ? AnyShapeStyle(Color.primary.opacity(0.1)) : AnyShapeStyle(.clear)))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(highlighted ? .isSelected : [])
@@ -347,21 +377,26 @@ private struct SessionPreview: View {
     var body: some View {
         let s = result.session
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: theme.spacing.s) {
-                Text(s.summary.displayName).font(.ui(size: theme.type.title, weight: .semibold)).lineLimit(2)
-                Text(details(s)).font(.ui(size: theme.type.uiSmall)).foregroundStyle(.secondary).lineLimit(2)
-                HStack(spacing: theme.spacing.s) {
-                    if s.workspaceId == nil, search.app.activeWorkspaceID != nil {
-                        addMenu(s)
-                    } else {
-                        Button("Open") { search.open(s) }.buttonStyle(.washProminent)
-                            .help("Open this Session (↩)")
+            HStack(alignment: .top, spacing: theme.spacing.m) {
+                VStack(alignment: .leading, spacing: theme.spacing.s) {
+                    HStack(spacing: theme.spacing.m) {
+                        Text(s.summary.displayName).font(.ui(size: theme.type.title, weight: .semibold)).lineLimit(1)
+                        StatusPill(state: search.app.attention(of: s.summary.sessionID))
                     }
+                    Text(details(s)).font(.uiMono(size: theme.type.uiCaption)).foregroundStyle(.secondary).lineLimit(2)
                 }
-                .padding(.top, theme.spacing.xs)
+                Spacer(minLength: theme.spacing.m)
+                if s.workspaceId == nil, search.app.activeWorkspaceID != nil {
+                    addMenu(s)
+                } else {
+                    Button { search.open(s) } label: {
+                        HStack(spacing: theme.spacing.s) { Text("Open"); Text("↵").opacity(0.6) }
+                    }
+                    .buttonStyle(.washProminent)
+                    .help("Open this Session (↵)")
+                }
             }
-            .padding(theme.spacing.ml)
-            Divider()
+            .padding(.horizontal, theme.spacing.xl).padding(.top, theme.spacing.l).padding(.bottom, theme.spacing.ml)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if let transcript {
@@ -378,6 +413,16 @@ private struct SessionPreview: View {
                 if transcript == nil { ProgressView().controlSize(.small) }
                 else if transcript?.rows.isEmpty == true { Text("Nothing to preview").foregroundStyle(.tertiary) }
             }
+            Divider()
+            HStack(spacing: theme.spacing.xs) {
+                Text(s.summary.lastActivityAt.map { "Last active \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "")
+                Spacer()
+                KeyCap("↑↓"); Text("browse ·")
+                KeyCap("↵"); Text("open ·")
+                KeyCap("⇥"); Text("scope")
+            }
+            .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary)
+            .padding(.horizontal, theme.spacing.xl).padding(.vertical, theme.spacing.m)
         }
         .task(id: result.id) {
             // Arrowing through the list shouldn't read every file it passes.
@@ -425,3 +470,22 @@ private struct SessionPreview: View {
         return parts.joined(separator: " · ")
     }
 }
+
+/// The words of a query marked in a matched prompt: a light wash and medium weight, like the design's mark.
+enum SearchHighlight {
+    static func attributed(_ text: String, query: String) -> AttributedString {
+        var out = AttributedString(text)
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init).filter { $0.count >= 2 }
+        for word in words {
+            var searchStart = out.startIndex
+            while searchStart < out.endIndex,
+                  let range = out[searchStart...].range(of: word, options: [.caseInsensitive, .diacriticInsensitive]) {
+                out[range].backgroundColor = Color.primary.opacity(0.16)
+                out[range].foregroundColor = .primary
+                searchStart = range.upperBound
+            }
+        }
+        return out
+    }
+}
+
