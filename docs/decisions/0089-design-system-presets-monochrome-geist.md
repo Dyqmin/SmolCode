@@ -9,7 +9,7 @@ affects: [docs/product/visual-design.md, docs/architecture/layouts.md]
 ## Decision
 
 Supersedes ADR 0065 (palette and amber accent). Part of the UI redesign after the "Claude Code UI — minimal"
-design (ADRs 0089–0095), taken as direction expressed through native components, not pixels.
+design (ADRs 0089–0096), taken as direction expressed through native components, not pixels.
 
 - **Presets.** A theme preset is a JSON file holding only the `Theme` tokens it changes:
   `{"name": "…", "theme": {…}}`. Bundled presets are `Layouts/Resources/Themes/theme-<id>.json` (Default,
