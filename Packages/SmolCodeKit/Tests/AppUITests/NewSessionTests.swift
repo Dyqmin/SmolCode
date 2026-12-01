@@ -152,20 +152,21 @@ struct NewSessionTests {
     }
 }
 
-/// Esc in the composer is layered: an open jump-bar popover closes first, and only then does Esc stop a turn.
+/// Esc in the composer is layered: an open chrome popover (Workspace menu, Session details) closes first, and
+/// only then does Esc stop a turn.
 @MainActor
 struct EscLayeringTests {
-    @Test func escClosesAJumpBarPopoverBeforeItCanInterrupt() throws {
+    @Test func escClosesAChromePopoverBeforeItCanInterrupt() throws {
         let support = FileManager.default.temporaryDirectory.appending(path: "esc-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: support) }
         let model = try AppModel(paths: AppPaths(claudeProjects: support.appending(path: "projects"), support: support),
                                  inMemoryIndex: true)
-        #expect(!model.closeJumpBarPopover())
-        model.breadcrumbPicker = .section
-        #expect(model.closeJumpBarPopover())
-        #expect(model.breadcrumbPicker == nil)
+        #expect(!model.closeChromePopover())
+        model.showSessionDetails = true
+        #expect(model.closeChromePopover())
+        #expect(!model.showSessionDetails)
         model.showWorkspaceSwitcher = true
-        #expect(model.closeJumpBarPopover())
+        #expect(model.closeChromePopover())
         #expect(!model.showWorkspaceSwitcher)
     }
 }

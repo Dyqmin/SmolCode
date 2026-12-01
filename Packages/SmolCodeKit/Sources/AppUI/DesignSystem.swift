@@ -217,3 +217,27 @@ enum RelativeTime {
         }
     }
 }
+
+/// A small plain icon with a hover wash (sidebar Section headers, composer chips' menus).
+struct BarButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { BarButtonBody(configuration: configuration) }
+
+    private struct BarButtonBody: View {
+        @Environment(\.theme) private var theme
+        let configuration: Configuration
+        @State private var hovering = false
+        @Environment(\.isEnabled) private var enabled
+
+        var body: some View {
+            configuration.label
+                .labelStyle(.iconOnly)
+                .font(.ui(size: theme.type.ui))
+                .foregroundStyle(enabled ? .secondary : .quaternary)
+                .frame(minWidth: theme.controls.icon + theme.spacing.s - 2, minHeight: theme.controls.icon + theme.spacing.xxs)
+                .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.14 : hovering && enabled ? 0.08 : 0)))
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
+    }
+}

@@ -1,66 +1,68 @@
 {
   "schemaVersion": 1,
   "root": {
-    "kind": "stack",
-    "axis": "vertical",
-    "children": [
-      {
-        "component": "topBar"
-      },
-      {
-        "kind": "sidebar",
-        "sidebar": {
-          "component": "sessionList"
-        },
-        "detail": {
-          "kind": "stack",
-          "axis": "horizontal",
-          "children": [
-            {
-              "kind": "overlay",
-              "top": {
-                "kind": "stack",
-                "axis": "vertical",
-                "children": [
-                  {
-                    "component": "sessionHeader"
-                  },
-                  {
-                    "component": "catchUpCard"
-                  }
-                ]
+    "kind": "sidebar",
+    "sidebar": {
+      "component": "sessionList"
+    },
+    "detail": {
+      "kind": "stack",
+      "axis": "horizontal",
+      "spacing": "m",
+      "padding": "m",
+      "children": [
+        {
+          "kind": "panel",
+          "child": {
+            "kind": "stack",
+            "axis": "vertical",
+            "children": [
+              {
+                "component": "header"
               },
-              "base": {
-                "kind": "toggle",
-                "id": "mainSurface",
-                "children": [
-                  {
-                    "component": "transcript"
-                  },
-                  {
-                    "component": "terminal"
-                  },
-                  {
-                    "component": "diffView"
-                  },
-                  {
-                    "component": "planView"
-                  }
-                ]
-              },
-              "bottom": {
-                "component": "composer"
-              },
-              "trailing": {
-                "component": "sessionCards"
+              {
+                "kind": "overlay",
+                "top": {
+                  "kind": "stack",
+                  "axis": "vertical",
+                  "children": [
+                    {
+                      "component": "sessionHeader"
+                    },
+                    {
+                      "component": "catchUpCard"
+                    }
+                  ]
+                },
+                "base": {
+                  "kind": "toggle",
+                  "id": "mainSurface",
+                  "children": [
+                    {
+                      "component": "transcript"
+                    },
+                    {
+                      "component": "terminal"
+                    },
+                    {
+                      "component": "diffView"
+                    },
+                    {
+                      "component": "planView"
+                    }
+                  ]
+                },
+                "bottom": {
+                  "component": "composer"
+                }
               }
-            },
-            {
-              "component": "sideChat"
-            }
-          ]
+            ]
+          }
+        },
+        {
+          "component": "sideChat"
         }
-      }
-    ]
+      ]
+    }
   }
 }

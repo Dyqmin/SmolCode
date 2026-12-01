@@ -19,6 +19,8 @@ public struct AppPaths: Sendable {
 
     public var indexDatabase: URL { support.appending(path: "index.sqlite") }
     public var layouts: URL { support.appending(path: "Layouts") }
+    /// The user's theme presets (ADR 0089).
+    public var themes: URL { support.appending(path: "Themes") }
     /// Working folders of No-folder Sessions, one per Session (ADR 0047).
     public var scratch: URL { support.appending(path: "Scratch") }
     /// Downloaded speech models (ADR 0062).
@@ -187,15 +189,15 @@ public final class AppModel {
     var showDebug = false
     /// The Workspace switcher popover (⇧⌘O).
     var showWorkspaceSwitcher = false
-    /// The breadcrumb segment whose Picker is open (the Workspace one uses `showWorkspaceSwitcher`).
-    var breadcrumbPicker: BreadcrumbSegment?
+    /// The Session details popover under the header's title (ADR 0091).
+    var showSessionDetails = false
 
-    /// Closes the Workspace switcher or a jump-bar Picker if one is open. True if it closed one (Esc layering:
+    /// Closes the Workspace menu or Session details if one is open. True if it closed one (Esc layering:
     /// the composer's Esc must not stop a turn while a popover is in front).
-    func closeJumpBarPopover() -> Bool {
-        guard showWorkspaceSwitcher || breadcrumbPicker != nil else { return false }
+    func closeChromePopover() -> Bool {
+        guard showWorkspaceSwitcher || showSessionDetails else { return false }
         showWorkspaceSwitcher = false
-        breadcrumbPicker = nil
+        showSessionDetails = false
         return true
     }
 
@@ -1241,14 +1243,14 @@ extension AppModel {
         guard selectedSessionID == id else { return }
         changes = found
     }
+
+    /// Files and lines the selected Session changed, for the header's count (nil until loaded).
+    var changeTotals: (files: Int, added: Int, removed: Int)? {
+        changes.map { c in (c.count, c.reduce(0) { $0 + $1.added }, c.reduce(0) { $0 + $1.removed }) }
+    }
 }
 
-// MARK: Breadcrumb (M2 step 27)
-
-enum BreadcrumbSegment: String, Identifiable {
-    case workspace, section, session
-    var id: String { rawValue }
-}
+// MARK: Sections
 
 extension AppModel {
     /// The Section holding the selected Session (nil for Unsorted or a new Session).
@@ -1257,43 +1259,6 @@ extension AppModel {
         // A fork that hasn't started yet sits in its parent's Section (ADR 0039).
         let id = pendingForks[selected]?.from ?? selected
         return sidebar.sections.first { $0.sessions.contains { $0.sessionID == id } }
-    }
-
-    /// Opens a breadcrumb segment's Picker (⌃1, ⌃2, ⌃3).
-    func openBreadcrumb(_ segment: BreadcrumbSegment) {
-        if segment == .workspace { showWorkspaceSwitcher = true } else { breadcrumbPicker = segment }
-    }
-
-    /// Sections of the current Workspace; choosing one opens its most recent Session.
-    func sectionPickerEntries() -> [PickerEntry] {
-        sidebar.sections.map { section in
-            let needsYou = section.sessions.filter { attention(of: $0.sessionID) == .needsYou }.count
-            return PickerEntry(id: String(section.id), title: section.record.name,
-                               subtitle: section.record.repoPath,
-                               detail: needsYou > 0 ? "\(needsYou) need you" : "\(section.sessions.count)",
-                               symbol: section.id == selectedSection?.id ? "checkmark" : "folder",
-                               keywords: section.record.repoPath ?? "")
-        }
-    }
-
-    func chooseSection(_ id: Int64) {
-        guard let section = sidebar.sections.first(where: { $0.id == id }),
-              let first = ordered(section.sessions).first else { return }
-        select(first.sessionID)
-    }
-
-    /// Sessions of the selected Session's Section (or the most recent Unsorted ones), in sidebar order.
-    func sessionPickerEntries() -> [PickerEntry] {
-        let sessions = selectedSection.map { ordered($0.sessions) }
-            ?? ordered((try? store.db.read { try SessionIndexStore.unsorted($0, limit: Self.unsortedLimit) }) ?? [])
-        return sessions.map { s in
-            PickerEntry(id: s.id, title: s.displayName,
-                        subtitle: s.firstPrompt.map { String($0.prefix(120)) },
-                        detail: [attention(of: s.sessionID).label, s.lastActivityAt.map { RelativeTime.short($0) }]
-                            .compactMap { $0 }.joined(separator: " · "),
-                        symbol: s.sessionID == selectedSessionID ? "checkmark" : "bubble.left",
-                        keywords: s.firstPrompt ?? "")
-        }
     }
 }
 

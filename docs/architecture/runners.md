@@ -292,7 +292,7 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 
 ## Strategy switching and Attention in the UI (M1b step 15, M1c step 17)
 
-- "Open in Terminal" (⌘T, a toolbar button from the Session header) works between turns only: it shuts down the headless
+- "Open in Terminal" (⌘J, the header's Terminal button; ADR 0090) works between turns only: it shuts down the headless
   process, then starts `EmbeddedTerminalRunner` with `--resume` (or `--session-id` if no JSONL exists yet)
   and flips the `mainSurface` toggle to the terminal. "Back to Native" stops the TUI; the next prompt
   resumes headless. Both Runners use the same lock and pool. A launching state shows while the TUI starts.
@@ -304,7 +304,7 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 - Stable order: sidebar rows sort by Attention group (needs you, working, done, idle), then by a frozen
   position assigned when the row is first seen. Nothing else reorders; "Re-sort by Recent Activity" in the
   context menu re-freezes.
-- ⌘J jumps to the next Session that needs you. The Dock badge counts Sessions that need you, and a
+- ⇧⌘J jumps to the next Session that needs you (ADR 0090). The Dock badge counts Sessions that need you, and a
   notification is posted only for "needs you" (not when you're already looking at that Session).
 
 ## Rewind and file checkpoints (ADR 0059)

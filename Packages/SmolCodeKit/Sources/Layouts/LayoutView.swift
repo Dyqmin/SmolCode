@@ -36,12 +36,18 @@ public struct LayoutView: View {
             } else {
                 VSplitView { ForEach(children.indices, id: \.self) { child(children[$0]) } }
             }
-        case .stack(let axis, let children):
-            if axis == .horizontal {
-                HStack(spacing: 0) { ForEach(children.indices, id: \.self) { child(children[$0]) } }
-            } else {
-                VStack(spacing: 0) { ForEach(children.indices, id: \.self) { child(children[$0]) } }
+        case .stack(let axis, let children, let spacing, let padding):
+            let gap = theme.spacing.named(spacing)
+            Group {
+                if axis == .horizontal {
+                    HStack(spacing: gap) { ForEach(children.indices, id: \.self) { child(children[$0]) } }
+                } else {
+                    VStack(spacing: gap) { ForEach(children.indices, id: \.self) { child(children[$0]) } }
+                }
             }
+            .padding(theme.spacing.named(padding))
+        case .panel(let content):
+            ContentPanel { child(content) }
         case .sidebar(let sidebar, let detail):
             NavigationSplitView(columnVisibility: Binding(
                 get: { toggles.sidebarVisible ? .all : .detailOnly },
@@ -70,6 +76,23 @@ public struct LayoutView: View {
 
     private func child(_ node: LayoutNode) -> LayoutView {
         LayoutView(node: node, registry: registry)
+    }
+}
+
+/// `panel` (ADR 0090): the content on a rounded panel a step above the window, clipped to its corners. Ink:
+/// `palette.content`; system: the text background with a hairline edge.
+public struct ContentPanel<Content: View>: View {
+    @ViewBuilder var content: Content
+    public init(@ViewBuilder content: () -> Content) { self.content = content() }
+    @Environment(\.theme) private var theme
+
+    public var body: some View {
+        let shape = RoundedRectangle(cornerRadius: theme.radius.panel, style: .continuous)
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(shape.fill(theme.surface == .ink ? theme.palette.color(\.content) : Color(nsColor: .textBackgroundColor)))
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Color.primary.opacity(theme.surface == .ink ? 0.04 : 0.08), lineWidth: 1).allowsHitTesting(false))
     }
 }
 

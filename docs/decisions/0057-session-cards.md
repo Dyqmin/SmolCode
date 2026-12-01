@@ -1,7 +1,7 @@
 ---
 number: 0057
 title: Session and usage cards float beside the transcript
-status: accepted
+status: superseded by 0091
 date: 2026-11-28
 decided-by: "@Dyqmin"
 affects: [docs/architecture/read-model.md, docs/architecture/layouts.md, docs/product/glossary.md]

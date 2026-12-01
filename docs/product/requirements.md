@@ -27,8 +27,8 @@ Features by area. **M1** = Milestone 1, **M2** = Milestone 2, **later** = deferr
 - M2: Syntax highlighting via tree-sitter (SwiftTreeSitter). No JavaScriptCore-based highlighters.
 - M2: Diff view as a primary output, from `file-history-*` entries and tool inputs.
 - M2: Context meter per Session. Cache ring with hit ratio (cache-read tokens / input tokens).
-- M2: Session cards beside the transcript (folder, branch, model; configurable usage: context with a breakdown, plan limits, cache time
-  left; ADR 0051, 0057).
+- M2: Session details from the header (folder, branch, model; context with a breakdown, plan limits, cache time
+  left, Remote Control; ADR 0091).
 - M1: Streaming text with an anchored scroll that appends without reflowing existing content
   (headless Strategy).
 
@@ -64,10 +64,10 @@ Features by area. **M1** = Milestone 1, **M2** = Milestone 2, **later** = deferr
 - M1: A Workspace holds only Sessions started in the app or imported; the rest are "Unsorted" (ADR 0049,
   replacing auto-assignment by cwd). Any Section can be deleted.
 - M1: New Sessions pick their repo from the Workspace's repos.
-- M1: Workspace switcher (the Picker).
+- M1: Workspace switcher (the Workspace menu from the sidebar's Workspace card, ⌃1…⌃9; ADR 0090).
 - M2: Custom Sections and drag-and-drop between them.
-- M2: Breadcrumb jump bar (`Client X › Frontend › fix auth flow`) whose segments open the Picker. A count of
-  Sessions needing attention in other Workspaces.
+- M2: A sign of Sessions needing attention in other Workspaces (a dot on the Workspace card and in the
+  Workspace menu; the jump bar was removed in ADR 0090).
 - M2: Offer to stop idle processes in the Workspace being left.
 
 ## Commands, composer, Picker ([commands](../architecture/commands.md))

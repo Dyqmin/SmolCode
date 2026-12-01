@@ -21,17 +21,15 @@ public struct ComponentID: Sendable, Hashable, Codable, RawRepresentable, Expres
     public static let composer: ComponentID = "composer"
     public static let catchUpCard: ComponentID = "catchUpCard"
     public static let contextMeter: ComponentID = "contextMeter"
-    /// Cards beside the transcript: the Session's folder, branch and model, and usage (ADR 0057).
-    public static let sessionCards: ComponentID = "sessionCards"
     public static let diffView: ComponentID = "diffView"
     /// A proposed plan, with comments on selected text (ADR 0072).
     public static let planView: ComponentID = "planView"
     /// Side chats beside the Session: forks to ask something on the side (ADR 0074).
     public static let sideChat: ComponentID = "sideChat"
-    public static let breadcrumb: ComponentID = "breadcrumb"
     public static let debugPanel: ComponentID = "debugPanel"
     public static let sessionHeader: ComponentID = "sessionHeader"
-    public static let topBar: ComponentID = "topBar"
+    /// The content panel's header (ADR 0090): Session title, Attention state, the details line, Session actions.
+    public static let header: ComponentID = "header"
 }
 
 public enum Axis: String, Sendable, Codable, CaseIterable { case horizontal, vertical }
@@ -51,16 +49,19 @@ public enum Axis: String, Sendable, Codable, CaseIterable { case horizontal, ver
 public indirect enum LayoutNode: Sendable, Equatable, Codable {
     case component(ComponentID, params: [String: JSONValue])
     case split(axis: Axis, children: [LayoutNode])
-    case stack(axis: Axis, children: [LayoutNode])
+    /// `spacing` and `padding` name `Theme.spacing` tokens ("m", "ml"…); nil is none.
+    case stack(axis: Axis, children: [LayoutNode], spacing: String? = nil, padding: String? = nil)
     case sidebar(sidebar: LayoutNode, detail: LayoutNode)
     case toggle(id: String, children: [LayoutNode])
+    /// The content panel (ADR 0090): its child on a rounded surface a step above the window.
+    case panel(child: LayoutNode)
     /// `trailing` floats at the top-trailing corner, beside the readable column (ADR 0057).
     case overlay(base: LayoutNode, top: LayoutNode?, bottom: LayoutNode?, trailing: LayoutNode? = nil)
     case invalid(reason: String)
 
-    public static let kinds = ["split", "stack", "sidebar", "toggle", "overlay"]
+    public static let kinds = ["split", "stack", "sidebar", "toggle", "overlay", "panel"]
 
-    private enum Key: String, CodingKey { case component, params, kind, axis, children, sidebar, detail, id, base, top, bottom, trailing }
+    private enum Key: String, CodingKey { case component, params, kind, axis, children, sidebar, detail, id, base, top, bottom, trailing, child, spacing, padding }
 
     public init(from decoder: any Decoder) throws {
         guard let c = try? decoder.container(keyedBy: Key.self) else {
@@ -76,7 +77,11 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
         let axis = (try? c.decode(Axis.self, forKey: .axis)) ?? .vertical
         switch kind {
         case "split": self = .split(axis: axis, children: children())
-        case "stack": self = .stack(axis: axis, children: children())
+        case "stack":
+            self = .stack(axis: axis, children: children(), spacing: try? c.decode(String.self, forKey: .spacing),
+                          padding: try? c.decode(String.self, forKey: .padding))
+        case "panel":
+            self = .panel(child: (try? c.decode(LayoutNode.self, forKey: .child)) ?? .invalid(reason: "child is missing"))
         case "sidebar":
             self = .sidebar(
                 sidebar: (try? c.decode(LayoutNode.self, forKey: .sidebar)) ?? .invalid(reason: "sidebar is missing"),
@@ -101,8 +106,11 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
             if !params.isEmpty { try c.encode(params, forKey: .params) }
         case .split(let axis, let children):
             try c.encode("split", forKey: .kind); try c.encode(axis, forKey: .axis); try c.encode(children, forKey: .children)
-        case .stack(let axis, let children):
+        case .stack(let axis, let children, let spacing, let padding):
             try c.encode("stack", forKey: .kind); try c.encode(axis, forKey: .axis); try c.encode(children, forKey: .children)
+            try c.encodeIfPresent(spacing, forKey: .spacing); try c.encodeIfPresent(padding, forKey: .padding)
+        case .panel(let child):
+            try c.encode("panel", forKey: .kind); try c.encode(child, forKey: .child)
         case .sidebar(let sidebar, let detail):
             try c.encode("sidebar", forKey: .kind); try c.encode(sidebar, forKey: .sidebar); try c.encode(detail, forKey: .detail)
         case .toggle(let id, let children):
@@ -120,7 +128,8 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
     public var componentIDs: [ComponentID] {
         switch self {
         case .component(let id, _): [id]
-        case .split(_, let children), .stack(_, let children), .toggle(_, let children): children.flatMap(\.componentIDs)
+        case .split(_, let children), .stack(_, let children, _, _), .toggle(_, let children): children.flatMap(\.componentIDs)
+        case .panel(let child): child.componentIDs
         case .sidebar(let s, let d): s.componentIDs + d.componentIDs
         case .overlay(let base, let top, let bottom, let trailing):
             (top?.componentIDs ?? []) + base.componentIDs + (bottom?.componentIDs ?? []) + (trailing?.componentIDs ?? [])
@@ -198,10 +207,12 @@ public enum LayoutJSONSchema {
         let node: JSONValue = .object(["oneOf": .array([
             component,
             container("split", ["axis": axis, "children": children], required: ["children"]),
-            container("stack", ["axis": axis, "children": children], required: ["children"]),
+            container("stack", ["axis": axis, "children": children, "spacing": .object(["type": s("string")]),
+                                "padding": .object(["type": s("string")])], required: ["children"]),
+            container("panel", ["child": nodeRef], required: ["child"]),
             container("sidebar", ["sidebar": nodeRef, "detail": nodeRef], required: ["sidebar", "detail"]),
             container("toggle", ["id": .object(["type": s("string")]), "children": children], required: ["id", "children"]),
-            container("overlay", ["base": nodeRef, "top": nodeRef, "bottom": nodeRef], required: ["base"]),
+            container("overlay", ["base": nodeRef, "top": nodeRef, "bottom": nodeRef, "trailing": nodeRef], required: ["base"]),
         ])])
         return .object([
             "$schema": s("https://json-schema.org/draft/2020-12/schema"),

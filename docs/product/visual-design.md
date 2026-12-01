@@ -16,7 +16,7 @@ The look is data: a **theme preset** (Settings › Theme) is a JSON file of the 
 glass are drawn (Settings › Appearance). The colors are in `Theme.palette`:
 
 - **Ink** (default): always dark and monochrome, built from a few close shades instead of borders. Window
-  `#0B0B0D` (opaque) with the sidebar on it, the content panel `#131315`, tiles and Session cards `#1F1F22`,
+  `#0B0B0D` (opaque) with the sidebar on it, the content panel `#131315`, tiles `#1F1F22`,
   raised panels `#18181B`.
   The composer's glass is tinted black 75% and gets a 1 pt edge, white 18% at the top to 8% at the bottom
   (ADR 0063).
@@ -32,7 +32,7 @@ Five kinds, and nothing else:
 |---|---|---|
 | **Window** | sidebar, transcript, terminal | system: system backgrounds; ink: `#141416`, the sidebar `#1A1A1D`. Content runs under the composer |
 | **Glass** | floating chrome: composer, Catch-up card | Liquid Glass (`glassEffect`), regular variant |
-| **Panel** | Session cards beside the transcript (ADR 0065) | ink: flat fill `#202024`, no edge (`filledPanel(theme)`); system: glass |
+| **Panel** | the content panel (`panel` Layout node, ADR 0090) and tiles inside popovers | ink: `palette.content` for the content panel, `palette.panel` for tiles; system: the text background with a hairline |
 | **Raised** | chrome over the transcript that must read at a glance: alerts, the command Picker, prompt history, the undo pill (ADR 0063) | ink: opaque `#2A2A2F`, 1 pt edge white 10%, soft shadow; system: glass |
 | **Wash** | things inside content: your prompts, code, tool results, approval cards, buttons | flat fill, `primary` at 6–10% opacity, no stroke |
 
@@ -50,8 +50,10 @@ Five kinds, and nothing else:
 
 ## Layout
 
-- The window opens at 1180 × 760 (minimum 720 × 440). The system title bar is hidden; the app's top bar
-  spans the full width (ADR 0041).
+- The window opens at 1180 × 760 (minimum 720 × 440). The system title bar is hidden; the sidebar's header
+  makes room for the traffic lights, and the content sits in a rounded **content panel** (`radius.panel`,
+  `palette.content`) inset `spacing.m` from the window, with its own header (ADR 0090). The side chat is a
+  second panel beside it.
 - The transcript fills the detail column edge to edge and scrolls **under** the composer
   (scroll edge effect from the system). The floating parts come from the Layout's `overlay` node
   ([layouts](../architecture/layouts.md)).
@@ -121,14 +123,19 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 
 ### Screens
 
-- **Top bar** (ADR 0041): full width, 32 pt, opaque, hairline below. Sidebar toggle and New Session, then
-  the jump bar `Workspace › Section › Session` on one line (plain text segments with a hover wash), then
-  the Attention state, branch and billing path in `tertiary`. The Workspace segment carries the count of
-  Sessions that need you elsewhere. MCP, Changes and the transcript/terminal toggle on the trailing edge.
-  All controls are small plain icons with a hover wash, no glass. The window title is still set for the
-  Window menu.
-- **Sidebar:** one line per Session: Attention dot, title, and the time since its last activity on the
-  trailing edge (`.caption`, `secondary`, monospaced digits). The repo isn't repeated: the Section says it.
+- **Header** (ADR 0090): 72 pt at the top of the content panel. The Session's title (semibold, title + 1)
+  with its Attention state as a status pill (a capsule with the dot and name: green for done, amber for needs
+  you, neutral otherwise); under it the details line (folder · branch · model · context share, monospaced,
+  `secondary`) that opens **Session details** (a popover: path, branch, model, Context / This week / 5-hour
+  tiles, prompt cache, Remote Control; ADR 0091). Trailing: the changes count `+N −M` in the diff colors, MCP,
+  Terminal, Search, as round chrome buttons (`ChromeButtonStyle`: `controls.bar` circles with a faint wash, the
+  accent fill while their surface shows). The window title is still set for the Window menu.
+- **Sidebar** (ADR 0090): a header with Hide Sidebar and New Session (ghost chrome buttons) beside the traffic
+  lights; the **Workspace card** (tile with the initial, name, "N folders · M Sessions"), which opens the
+  Workspace menu (Workspaces with ⌃1…⌃9 and a dot where a Session needs you; Add Folder, Edit, New Workspace,
+  Import Session); then the Sections as quiet captions with a + on hover, and one line per Session: Attention
+  dot and title. The selected row is filled with the accent (radius 14). The repo isn't repeated: the Section
+  says it.
 - **Your prompt:** a wash bubble (radius 14) on the trailing side, at most 85% of the column. No "You"
   label (VoiceOver still says it).
 - **Agent prose:** no container. Full weight, full column width. A whole reply (prose, lists, code, tables) is

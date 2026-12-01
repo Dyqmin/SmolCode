@@ -30,6 +30,7 @@ struct MCPMenu: View {
             Label("MCP Servers", systemImage: selection == .all ? "puzzlepiece.extension" : "puzzlepiece.extension.fill")
                 .labelStyle(.iconOnly)
         }
+        .menuStyle(.button).buttonStyle(.chrome).menuIndicator(.hidden)
         .help(help(selection))
     }
 

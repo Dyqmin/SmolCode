@@ -14,6 +14,10 @@ struct SessionListView: View {
     var body: some View {
         @Bindable var model = model
         VStack(spacing: 0) {
+        SidebarHeader()
+        if !model.sidebar.workspaces.isEmpty {
+            WorkspaceCard().padding(.horizontal, theme.spacing.s).padding(.bottom, theme.spacing.xs)
+        }
         // Selection is drawn by the rows in the app's accent (ADR 0065): the List's own highlight always uses the
         // system accent and ignores `.tint`. Clicks select; the arrow keys move through the visible rows.
         List {
@@ -65,31 +69,10 @@ struct SessionListView: View {
                 ProgressView("Indexing…")
             }
         }
-        importFooter
         }
         // Ink: the sidebar is its own shade, a step above the window (ADR 0065).
         .background { if theme.surface == .ink { theme.palette.color(\.sidebar).ignoresSafeArea() } }
         .sheet(item: $model.workspaceEditor) { mode in WorkspaceEditor(mode: mode) }
-    }
-
-    /// Unsorted isn't listed (ADR 0046): Session search imports from it, with a preview. Below the list, not
-    /// over it, so the last row never sits under the button.
-    @ViewBuilder private var importFooter: some View {
-        if model.sidebar.unsortedCount > 0, model.currentWorkspaceID != nil {
-            Button { model.sessionSearch = .unsorted } label: {
-                HStack(spacing: theme.spacing.s) {
-                    Image(systemName: "square.and.arrow.down")
-                    Text("Import Session…")
-                    Spacer(minLength: 4)
-                    Text("\(model.sidebar.unsortedCount)").font(.ui(.caption)).monospacedDigit().foregroundStyle(.tertiary)
-                }
-                .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.s)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(BarButtonStyle())
-            .help("Add a Session from Unsorted to this Workspace (⇧⌘I)")
-            .padding(.horizontal, theme.spacing.m).padding(.bottom, theme.spacing.m)
-        }
     }
 }
 
@@ -152,7 +135,7 @@ struct SessionRow: View {
     var body: some View {
         let state = model.attention(of: session.sessionID)
         let selected = model.selectedSessionID == session.sessionID
-        // One line: dot, title, time since last activity. The Section already names the repo.
+        // One line: dot and title (ADR 0090). The Section already names the repo; the row's tooltip has the time.
         HStack(spacing: theme.spacing.s) {
             CacheRingDot(state: state, warmth: CacheWarmth.from(
                 ttl: session.cacheTTL, lastResponse: session.lastResponseAt,
@@ -164,22 +147,19 @@ struct SessionRow: View {
                     Image(systemName: "arrow.triangle.branch")
                     if forkCount > 0 { Text("\(forkCount)").monospacedDigit() }
                 }
-                .font(.ui(.caption)).foregroundStyle(.secondary)
+                .font(.ui(.caption)).foregroundStyle(selected ? AnyShapeStyle(theme.palette.onAccentColor.opacity(0.7)) : AnyShapeStyle(.secondary))
                 .help(isFork ? "A fork" : "\(forkCount) fork\(forkCount == 1 ? "" : "s")")
             }
-            if let last = session.lastActivityAt {
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    Text(RelativeTime.short(last, now: context.date))
-                        .font(.ui(.caption)).monospacedDigit().foregroundStyle(.secondary)
-                }
-                .help(last.formatted(date: .abbreviated, time: .shortened))
-            }
         }
-        .padding(.vertical, theme.spacing.xxs)
+        .font(.ui(size: theme.type.ui + 0.5, weight: selected ? .medium : .regular))  // raw: rows a half step above chrome text
+        .foregroundStyle(selected ? AnyShapeStyle(theme.palette.onAccentColor) : AnyShapeStyle(.primary))
+        .padding(.vertical, theme.spacing.xs + theme.spacing.xxs)
         .contentShape(Rectangle())
         .onTapGesture { model.select(session.sessionID) }
-        .listRowBackground(selected ? RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous)
-            .fill(.tint.opacity(0.2)).padding(.horizontal, theme.spacing.m) : nil)
+        .help(session.lastActivityAt.map { "\(state.label) · last active \($0.formatted(date: .abbreviated, time: .shortened))" } ?? state.label)
+        // The selected row is filled with the accent (ADR 0090); the List's own highlight ignores `.tint`.
+        .listRowBackground(selected ? RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
+            .fill(.tint).padding(.horizontal, theme.spacing.s) : nil)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(session.displayName), \(state.label)\(isFork ? ", fork" : forkCount > 0 ? ", \(forkCount) forks" : "")")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -467,6 +447,7 @@ struct SectionHeader: View {
     @State private var creating = false
     @State private var deleting = false
     @State private var name = ""
+    @State private var hovering = false
 
     private var sessionCount: Int {
         model.sidebar.sections.first { $0.id == section.id }?.sessions.count ?? 0
@@ -479,16 +460,19 @@ struct SectionHeader: View {
 
     var body: some View {
         HStack(spacing: theme.spacing.xs) {
-            Text(section.name)
+            Text(section.name).font(.ui(size: theme.type.uiSmall)).foregroundStyle(.tertiary).lineLimit(1)
             Spacer(minLength: 4)
+            // Shown on hover, like the design's quiet folder headers; VoiceOver always reaches it.
             Button { model.newSession(inSection: section) } label: {
                 Image(systemName: "plus").font(.ui(size: theme.type.uiCaption, weight: .semibold))
             }
             .buttonStyle(BarButtonStyle())
+            .opacity(hovering ? 1 : 0)
             .help(plusHelp)
             .accessibilityLabel("New Session in \(section.name)")
         }
         .contentShape(Rectangle())
+        .onHover { hovering = $0 }
         .contextMenu {
             Button("New Section…") { name = ""; creating = true }
             Button("Rename “\(section.name)”…") { name = section.name; renaming = true }

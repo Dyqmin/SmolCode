@@ -18,7 +18,7 @@ struct RemoteControlSection: View {
                 Label {
                     Text("Remote Control")
                 } icon: {
-                    Image(systemName: "iphone.radiowaves.left.and.right").foregroundStyle(Color.cardLabel).frame(width: 16)
+                    Image(systemName: "iphone.radiowaves.left.and.right").foregroundStyle(Color.secondary).frame(width: 16)
                 }
                 .font(.ui(size: theme.type.ui))
             }
@@ -27,7 +27,7 @@ struct RemoteControlSection: View {
             if on {
                 HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
                     Circle().fill(color).frame(width: 7, height: 7).frame(width: 16)
-                    Text(status).font(.ui(size: theme.type.uiSmall)).foregroundStyle(Color.cardLabel)
+                    Text(status).font(.ui(size: theme.type.uiSmall)).foregroundStyle(Color.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let link = model.remoteLinks[id] {

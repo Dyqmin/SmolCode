@@ -1,0 +1,70 @@
+import AppCore
+import Git
+import Layouts
+import SessionIndex
+import SwiftUI
+
+// Where the selected Session runs, for the header's details line and Session details (ADR 0091).
+
+struct SessionFact: Equatable {
+    var icon: String
+    var text: String
+    var help: String
+}
+
+extension AppModel {
+    /// The Session card's rows: folder, branch, model. Read from the index and the app's own choices.
+    var sessionFacts: [SessionFact] {
+        guard let id = selectedSessionID else { return [] }
+        var facts: [SessionFact] = []
+        let record = selectedSession
+        let folder = record?.cwd ?? drafts[id]?.folder?.path ?? newSessions[id]?.path
+        if let folder {
+            let scratch = isScratchFolder(folder)
+            if let worktree = worktree(at: folder) {
+                facts.append(SessionFact(icon: "square.split.bottomrightquarter",
+                                         text: "\(worktree.mainRepo?.lastPathComponent ?? "Worktree") (worktree)",
+                                         help: (folder as NSString).abbreviatingWithTildeInPath))
+            } else {
+                facts.append(SessionFact(icon: "folder", text: scratch ? Self.noFolderSectionName : URL(fileURLWithPath: folder).lastPathComponent,
+                                         help: (folder as NSString).abbreviatingWithTildeInPath))
+            }
+        } else if drafts[id] != nil {
+            facts.append(SessionFact(icon: "folder", text: Self.noFolderSectionName, help: "Starts in a scratch folder of its own"))
+        }
+        if let branch = record?.gitBranch, !branch.isEmpty, branch != "HEAD" {
+            facts.append(SessionFact(icon: "arrow.triangle.branch", text: branch, help: "Git branch at the last reply"))
+        }
+        if let raw = sessionModel(id) ?? record?.model, !raw.isEmpty, raw != "<synthetic>" {
+            facts.append(SessionFact(icon: "cpu", text: ModelName.display(raw), help: raw))
+        }
+        return facts
+    }
+}
+
+extension AppModel {
+    /// The app's worktree at `folder` (one of `Worktrees/`), read from files only.
+    func worktree(at folder: String) -> AppWorktree? {
+        let root = PathNormalizer.normalize(paths.worktrees.path) + "/"
+        guard PathNormalizer.normalize(folder).hasPrefix(root) else { return nil }
+        return AppWorktree.at(URL(fileURLWithPath: folder))
+    }
+}
+
+/// "claude-opus-5-5" → "Opus 5.5", "claude-sonnet-5-5[1m]" → "Sonnet 5.5 (1M)"; aliases ("opus") → "Opus".
+enum ModelName {
+    static func display(_ id: String) -> String {
+        var base = id
+        var suffix = ""
+        if let bracket = id.firstIndex(of: "[") {
+            base = String(id[..<bracket])
+            suffix = " (" + id[bracket...].dropFirst().dropLast().uppercased() + ")"
+        }
+        var parts = base.split(separator: "-").map(String.init)
+        if parts.first == "claude" { parts.removeFirst() }
+        guard let name = parts.first else { return id }
+        let version = parts.dropFirst().prefix { $0.allSatisfy(\.isNumber) && $0.count <= 2 }
+        let title = name.prefix(1).uppercased() + name.dropFirst()
+        return (version.isEmpty ? title : title + " " + version.joined(separator: ".")) + suffix
+    }
+}

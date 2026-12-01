@@ -36,7 +36,7 @@ struct LayoutDecodingTests {
     @Test func bundledDefaultLayoutDecodes() {
         let file = LayoutFile.bundledDefault
         #expect(file.schemaVersion == 1)
-        #expect(file.root.componentIDs == [.topBar, .sessionList, .sessionHeader, .catchUpCard, .transcript, .terminal, .diffView, .planView, .composer, .sessionCards, .sideChat])
+        #expect(file.root.componentIDs == [.sessionList, .header, .sessionHeader, .catchUpCard, .transcript, .terminal, .diffView, .planView, .composer, .sideChat])
     }
 
     @Test func roundTripsThroughJSON() throws {
@@ -47,11 +47,18 @@ struct LayoutDecodingTests {
     @Test func unknownKindBecomesInvalidNodeButTheRestDecodes() throws {
         let json = #"{"schemaVersion":1,"root":{"kind":"stack","children":[{"kind":"carousel"},{"component":"transcript","params":{"dense":true}},42]}}"#
         let file = try LayoutFile.decode(Data(json.utf8)).get()
-        guard case .stack(.vertical, let children) = file.root else { Issue.record("not a stack"); return }
+        guard case .stack(.vertical, let children, _, _) = file.root else { Issue.record("not a stack"); return }
         #expect(children.count == 3)
         #expect(children[0] == .invalid(reason: "unknown node kind \"carousel\""))
         #expect(children[1] == .component(.transcript, params: ["dense": .bool(true)]))
         if case .invalid = children[2] {} else { Issue.record("a non-object node must be invalid") }
+    }
+
+    @Test func panelsAndStackSpacingDecodeFromTokenNames() throws {
+        let json = #"{"schemaVersion":1,"root":{"kind":"stack","axis":"horizontal","spacing":"m","padding":"s","children":[{"kind":"panel","child":{"component":"transcript"}}]}}"#
+        let file = try LayoutFile.decode(Data(json.utf8)).get()
+        #expect(file.root == .stack(axis: .horizontal, children: [.panel(child: .component(.transcript, params: [:]))], spacing: "m", padding: "s"))
+        #expect(Spacing().named("m") == 12 && Spacing().named("bogus") == 0 && Spacing().named(nil) == 0)
     }
 
     @Test func badFilesAreErrorsNotCrashes() {

@@ -205,17 +205,16 @@ share used; a click opens the `/context` breakdown (ADR 0058).
 - Markers: a tick at each `compact_boundary`'s `preTokens`. The bar turns orange from 85%.
 - It changes only when a reply lands in the JSONL; it has no animation of its own.
 
-## Session cards (ADR 0051, 0057)
+## Session details (ADR 0091; were the Session cards of ADR 0051, 0057)
 
-Code: `SessionCardsView`, `UsageRowsView`, `StatusItem` (AppUI), `PlanLimits` (Runners).
+Code: `SessionDetailsView`, `DetailsLine` (AppUI, `WindowChrome.swift`), `PlanLimits` (Runners).
 
-- Component `sessionCards`, in the overlay's `trailing` slot: the Session card (folder, branch, model) and the
-  Usage card, beside the readable column, hidden when the window is too narrow (`SessionCardsView.fits`).
-- Usage items chosen in Settings (`statusItems` in the app's defaults): Context, 5h, Week, Cache, one per row.
+- A popover from the header's details line: folder, branch, model; tiles Context (click: the breakdown),
+  This week and 5-hour (click: refresh); the prompt cache's time left; Remote Control.
 - 5h and Week: one global reading (`AppModel.planLimits`, saved as `planLimits`; ADR 0052), the newest of: a
-  headless `rate_limit_event` from any Session, the text of a `/usage` the user ran, or a click on the row
-  (`UsageCheck`: a one-off `claude -p /usage`, no API call). A window whose reset has passed shows "–".
-- Cache is `CacheWarmth` of the selected Session, as minutes left.
+  headless `rate_limit_event` from any Session, the text of a `/usage` the user ran, or a click on the tile
+  (`UsageCheck`: a one-off `claude -p /usage`, no API call). A window whose reset has passed shows "—".
+- Cache is `CacheWarmth` of the selected Session.
 
 ## Cache ring (M2 step 24)
 

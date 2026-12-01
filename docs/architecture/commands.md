@@ -75,7 +75,7 @@ as a whole, and resolves them together:
 ## The Picker
 
 One component, anchored to the composer, with a pluggable `PickerDataSource` (items, ranking, actions).
-Used for commands, prompt history (M2), Workspace switching, and breadcrumb segments (M2).
+Used for commands and prompt history (M2). Workspace switching moved to the Workspace menu (ADR 0090).
 
 ### `/` in the composer
 

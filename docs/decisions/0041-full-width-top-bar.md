@@ -1,7 +1,7 @@
 ---
 number: 0041
 title: A full-width top bar drawn by the app replaces the window toolbar
-status: accepted
+status: superseded by 0090
 date: 2026-11-27
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/visual-design.md, docs/architecture/layouts.md]

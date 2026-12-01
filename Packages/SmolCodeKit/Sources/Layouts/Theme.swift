@@ -39,6 +39,21 @@ public struct Spacing: Sendable, Codable, Equatable {
     public var xxl: CGFloat = 32
     public init() {}
 
+    /// The token called `name` ("xs", "m"…), for Layout files; nil or an unknown name is 0.
+    public func named(_ name: String?) -> CGFloat {
+        switch name {
+        case "xxs": xxs
+        case "xs": xs
+        case "s": s
+        case "m": m
+        case "ml": ml
+        case "l": l
+        case "xl": xl
+        case "xxl": xxl
+        default: 0
+        }
+    }
+
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Spacing()

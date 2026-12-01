@@ -10,9 +10,7 @@ public struct AppSettingsView: View {
     @AppStorage("terminalByDefault") private var terminalByDefault = false
     @AppStorage("surfaceStyle") private var surface: SurfaceStyle = .ink
     @AppStorage(ThemeStore.selectionKey) private var presetID = ThemeStore.defaultPresetID
-    @State private var themes = ThemeStore(folder: ThemeStore.defaultFolder)
-    @AppStorage(StatusItem.storageKey) private var statusItems = StatusItem.defaultValue
-    @AppStorage(SessionCardsView.shownKey) private var cardsShown = true
+    @State private var themes = ThemeStore(folder: AppPaths.launch.themes)
     @AppStorage(DictationModel.engineKey) private var dictationEngine = DictationEngineID.parakeet
     @AppStorage(DictationModel.languageKey) private var dictationLanguage = DictationModel.defaultLanguage
     @AppStorage(DictationModel.tidyKey) private var tidyEnglish = true
@@ -41,20 +39,6 @@ public struct AppSettingsView: View {
                 Text("Sounds")
             } footer: {
                 Text("Played when a Session this app runs starts needing you, or finishes a turn you haven’t seen. Off until you choose a macOS sound or an audio file on this Mac.")
-                    .font(.ui(.caption)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Section {
-                Toggle("Show cards beside the transcript", isOn: $cardsShown)
-                ForEach(StatusItem.allCases) { item in
-                    Toggle(item.settingTitle, isOn: Binding(
-                        get: { StatusItem.shown(statusItems).contains(item) },
-                        set: { statusItems = StatusItem.toggled(item, on: $0, in: statusItems) }))
-                }
-            } header: {
-                Text("Session and usage cards")
-            } footer: {
-                Text("The cards show when the window is wide enough to keep them beside the transcript. Plan limits update after each reply the app runs; click 5h or Week to read them now (no API call). Click Context for the breakdown.")
                     .font(.ui(.caption)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

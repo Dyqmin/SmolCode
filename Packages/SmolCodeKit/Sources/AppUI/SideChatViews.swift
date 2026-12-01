@@ -64,8 +64,8 @@ struct SideChatPanel: View {
 
     var body: some View {
         if model.sideChatPanelOpen, model.selectedSessionID != nil {
-            HStack(spacing: 0) {
-                handle
+            // Its own content panel beside the Session's (ADR 0090); the gap between them is the resize handle.
+            ContentPanel {
                 VStack(spacing: 0) {
                     SideChatHeader()
                     Divider().opacity(0.5)
@@ -74,20 +74,16 @@ struct SideChatPanel: View {
                 }
             }
             .frame(width: width)
-            .background(background)
+            .overlay(alignment: .leading) { handle.offset(x: -theme.spacing.m / 2 - 4) }
             .transition(.move(edge: .trailing).combined(with: .opacity))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Side chat")
         }
     }
 
-    private var background: Color {
-        theme.surface == .ink ? theme.palette.color(\.window) : Color(nsColor: .windowBackgroundColor)
-    }
-
-    /// The leading edge: a hairline you can drag to resize (300–720 pt, remembered).
+    /// The gap at the leading edge: drag it to resize (300–720 pt, remembered).
     private var handle: some View {
-        Rectangle().fill(Color.primary.opacity(0.1)).frame(width: 1)
+        Color.clear.frame(width: 8)
             .overlay {
                 Color.clear.frame(width: 8).contentShape(Rectangle())
                     .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }

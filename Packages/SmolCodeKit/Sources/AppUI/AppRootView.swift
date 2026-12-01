@@ -12,7 +12,7 @@ public struct AppRootView: View {
     @State private var providedModel = false
     @AppStorage("surfaceStyle") private var surface: SurfaceStyle = .ink
     @AppStorage(ThemeStore.selectionKey) private var presetID = ThemeStore.defaultPresetID
-    @State private var themes = ThemeStore(folder: ThemeStore.defaultFolder)
+    @State private var themes = ThemeStore(folder: AppPaths.launch.themes)
 
     public init() {}
 
@@ -30,8 +30,8 @@ public struct AppRootView: View {
             } else if let model {
                 @Bindable var model = model
                 LayoutView(node: model.layouts.layout.root, registry: registry)
-                    // The title bar is hidden (ADR 0041): the Layout starts at the window's top edge, under
-                    // the traffic lights, and the top bar makes room for them.
+                    // The title bar is hidden: the Layout starts at the window's top edge, under the traffic
+                    // lights; the sidebar's header and the content header make room for them (ADR 0090).
                     .ignoresSafeArea(.container, edges: .top)
                     .inspector(isPresented: $model.showDebug) {
                         DebugPanelView().inspectorColumnWidth(min: 280, ideal: 340)
@@ -111,12 +111,11 @@ public enum DefaultComponents {
         r.register(.transcript, title: "Transcript") { _ in TranscriptView() }
         r.register(.terminal, title: "Terminal") { _ in TerminalPane() }
         r.register(.sessionHeader, title: "Session header") { _ in SessionHeaderView() }
-        r.register(.topBar, title: "Top bar") { _ in TopBarView() }
+        r.register(.header, title: "Header") { _ in HeaderBar() }
         r.register(.composer, title: "Composer") { _ in ComposerView() }
         r.register(.catchUpCard, title: "Catch-up card") { _ in CatchUpCardView() }
         r.register(.debugPanel, title: "Debug") { _ in DebugPanelView() }
         r.register(.contextMeter, title: "Context meter") { _ in ContextMeterView() }
-        r.register(.sessionCards, title: "Session cards") { _ in SessionCardsView() }
         r.register(.diffView, title: "Changes") { _ in DiffView() }
         r.register(.planView, title: "Plan") { _ in PlanView() }
         r.register(.sideChat, title: "Side chat") { _ in SideChatPanel() }
@@ -152,23 +151,22 @@ public struct AppCommands: Commands {
         CommandMenu("Go") {
             Button("Find Session…") { model?.sessionSearch = .workspace }
                 .keyboardShortcut("k", modifiers: .command).disabled(model == nil)
+            Button("Next Session That Needs You") { model?.selectNextNeedsYou() }
+                .keyboardShortcut("j", modifiers: [.command, .shift])
+                .disabled(model?.needsYou.isEmpty ?? true)
             Divider()
-            Button("Jump to Workspace…") { model?.openBreadcrumb(.workspace) }
-                .keyboardShortcut("1", modifiers: .control).disabled(model == nil)
-            Button("Jump to Section…") { model?.openBreadcrumb(.section) }
-                .keyboardShortcut("2", modifiers: .control).disabled(model?.selectedSessionID == nil)
-            Button("Jump to Session…") { model?.openBreadcrumb(.session) }
-                .keyboardShortcut("3", modifiers: .control).disabled(model?.selectedSessionID == nil)
+            // ⌃1…⌃9: the Workspaces in the Workspace menu's order (ADR 0090).
+            ForEach(Array((model?.sidebar.workspaces ?? []).prefix(9).enumerated()), id: \.offset) { i, ws in
+                Button(ws.name) { model?.switchToWorkspace(at: i) }
+                    .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .control)
+            }
         }
         CommandMenu("Session") {
-            Button("Next Session That Needs You") { model?.selectNextNeedsYou() }
-                .keyboardShortcut("j", modifiers: .command)
-                .disabled(model?.needsYou.isEmpty ?? true)
             Button(model?.showsTerminal == true ? "Back to Native Composer" : "Open in Terminal") {
                 guard let model else { return }
                 Task { model.showsTerminal ? await model.closeTerminal() : await model.openInTerminal() }
             }
-            .keyboardShortcut("t", modifiers: .command)
+            .keyboardShortcut("j", modifiers: .command)
             .disabled(model?.selectedSessionID == nil)
             Button("Stop Turn") { Task { await model?.interrupt() } }
                 .keyboardShortcut(".", modifiers: .command)
@@ -194,6 +192,11 @@ public struct AppCommands: Commands {
             Divider()
             Button("Worktrees…") { model?.showWorktrees = true }.disabled(model == nil)
             Button("Re-sort by Recent Activity") { model?.resort() }
+        }
+        CommandGroup(before: .sidebar) {
+            Button(model?.toggles.sidebarVisible == false ? "Show Sidebar" : "Hide Sidebar") { model?.toggles.sidebarVisible.toggle() }
+                .keyboardShortcut("b", modifiers: .command)
+                .disabled(model == nil)
         }
         CommandGroup(after: .toolbar) {
             Button(model?.showDebug == true ? "Hide Debug" : "Show Debug") { model?.showDebug.toggle() }

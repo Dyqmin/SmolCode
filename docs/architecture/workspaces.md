@@ -1,6 +1,6 @@
 # Workspaces
 
-Module: `SessionIndex` (model and assignment), with the sidebar and breadcrumb in `AppUI`. ADRs:
+Module: `SessionIndex` (model and assignment), with the sidebar and the Workspace card in `AppUI`. ADRs:
 [0019](../decisions/0019-workspace-section-session.md), [0049](../decisions/0049-workspaces-hold-only-chosen-sessions.md).
 
 ## Model
@@ -20,7 +20,7 @@ session_assignment(sessionId, workspaceId, sectionId, manual BOOL)   -- manual i
   row context menu's "Move to" does the same from the keyboard).
 - Any Section can be renamed or deleted (header menu, with a confirmation). Deleting takes its Sessions out
   of the Workspace; a repo Section also takes its folder out (`deleteSection`, ADR 0049).
-- New Sessions (ADR 0047): the top bar's + preselects the folder picked last; a Section's + preselects the
+- New Sessions (ADR 0047): the sidebar's and header's New Session (⌘N) preselects the folder picked last; a Section's + preselects the
   Section's `defaultFolder` (else its repo). The composer's folder chip changes it until the first prompt
   (No folder, recent folders, Open Folder…). At the first prompt (`AppModel.commitDraft`) No folder gets a
   scratch folder under the app's support folder; the Session is filed by a manual move: into the Section
@@ -57,16 +57,15 @@ Sessions and imports in that folder go there) and its +.
 ## UI
 
 - Selecting another Workspace swaps the whole sidebar.
-- Breadcrumb like Xcode's jump bar: `Client X › Frontend › fix auth flow` (M2). Clicking a segment opens
-  the Picker with that segment's siblings.
-- Sessions needing attention in *other* Workspaces show as a small count on the first breadcrumb segment
-  (M1: on the Workspace switcher).
-- Sidebar: one `Section` per Section of the current Workspace. Unsorted isn't listed (ADR 0046): an
-  **Import Session… N** button at the sidebar's foot opens Session search on Unsorted. Rows come from
-  `SessionSummary` (prompt text cut to 160 characters in SQL).
-- The Workspace switcher is the Picker in a popover from the toolbar (⇧⌘O). It ranks recently used
-  Workspaces first and also matches repo paths. "New Workspace…" and "Edit …" open a sheet with the name, repo
-  folders and suggestions (the most used cwds among Unsorted Sessions).
+- Sessions needing attention in *other* Workspaces show as a dot on the Workspace card and beside their
+  Workspace in the Workspace menu (ADR 0090).
+- Sidebar: one `Section` per Section of the current Workspace. Unsorted isn't listed (ADR 0046): the
+  Workspace menu's **Import Session… N** opens Session search on Unsorted. Rows come from `SessionSummary`
+  (prompt text cut to 160 characters in SQL).
+- The Workspace switcher is the **Workspace menu** (`WorkspaceMenu`), a popover from the Workspace card at the
+  top of the sidebar (⇧⌘O): the Workspaces in their order with ⌃1…⌃9, then Add Folder to <Workspace>… (a
+  Section per folder), Edit…, New Workspace… and Import Session…. "New Workspace…" and "Edit …" open a sheet
+  with the name, repo folders and suggestions (the most used cwds among Unsorted Sessions).
 - Switching Workspaces offers to stop idle processes in the Workspace being left (M2).
 
 ## Naming
@@ -74,16 +73,13 @@ Sessions and imports in that folder go there) and its +.
 "Workspace", deliberately: not "Project" (collides with `~/.claude/projects`), not "Context" (the context
 window), not "Space" (macOS Spaces). See the [glossary](../product/glossary.md).
 
-## Jump bar (M2 step 27)
+## Workspace card (ADR 0090; replaced the jump bar of M2 step 27)
 
-Code: `BreadcrumbView` (AppUI), drawn in the toolbar by the `sessionHeader` component.
+Code: `WorkspaceCard`, `WorkspaceMenu`, `WorkspaceTile` (AppUI, `WindowChrome.swift`).
 
-- `Workspace › Section › Session`. Each segment opens the Picker: the Workspace switcher (⌃1 or ⇧⌘O),
-  the current Workspace's Sections (⌃2; choosing one opens its most recent Session), and the Sessions of the
-  current Section, or the 300 most recent Unsorted ones (⌃3). The commands live in the Go menu.
-- The Workspace segment shows how many Sessions need you in other Workspaces.
-- The sidebar no longer has its own Workspace button; the Workspace editor sheet is model state
-  (`workspaceEditor`), opened from the switcher or the empty sidebar.
+- The card shows the Workspace's tile (a color by position, its initial), name and "N folders · M Sessions".
+- ⌃1…⌃9 (Go menu) switch to the Workspace at that position. ⌘K finds any Session in any Workspace.
+- The Workspace editor sheet is model state (`workspaceEditor`), opened from the menu or the empty sidebar.
 
 ## Leaving a Workspace (M2 step 30)
 
@@ -99,7 +95,7 @@ timeout still applies either way.
 Code: `SessionSearchView`, `SessionSearchModel`, `SessionSearchRanking` (AppUI);
 `SessionIndexStore.searchableSessions` (every Session but Automated runs, with its assignment).
 
-- Opens with ⌘K or the top bar's magnifier (This Workspace), and ⇧⌘I or the sidebar's Import button
+- Opens with ⌘K or the header's magnifier (This Workspace), and ⇧⌘I or the Workspace menu's Import Session…
   (Unsorted). Scopes: This Workspace, Unsorted, All.
 - Ranking: fuzzy, word by word, over name, folder, branch and Section label (names count most); then
   Sessions whose prompts match the full-text search, showing the matching prompt.
@@ -129,4 +125,4 @@ Code: `ForkFamilies` (SessionIndex), `FamilyRows` (AppUI).
   first, one level deep. A member whose original is in another list stays on its own there.
 - The disclosure is expanded by default; a collapsed family opens when one of its forks is selected.
 - "Fork Session" (row menu, Session menu) and "Fork from Here" (hover button on a reply) start a pending
-  fork in the composer; the jump bar shows the parent's Section until the first prompt creates it.
+  fork in the composer; the sidebar keeps it under the parent's Section until the first prompt creates it.

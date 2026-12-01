@@ -42,7 +42,7 @@
 - [0038](0038-automated-runs-hidden.md) — Automated runs are hidden — accepted
 - [0039](0039-forks.md) — Forks are grouped under the original and can be started from a Session or a reply — accepted
 - [0040](0040-reading-typography.md) — Transcript typography sized for reading, like the desktop app — accepted
-- [0041](0041-full-width-top-bar.md) — A full-width top bar drawn by the app replaces the window toolbar — accepted
+- [0041](0041-full-width-top-bar.md) — A full-width top bar drawn by the app replaces the window toolbar — superseded by 0090
 - [0042](0042-desktop-turn-tool-failures-hidden.md) — Failures of the desktop app's turn tools don't split out of their step group — superseded by 0043
 - [0043](0043-failing-steps-stay-in-their-group.md) — Failing steps stay in their step group like the desktop app; a debug setting splits them out — accepted
 - [0044](0044-spring-slight-overshoot.md) — One spring motion token with a slight overshoot, morph-not-pop, Reduce Motion stops all motion — accepted
@@ -58,7 +58,7 @@
 - [0054](0054-status-strip-one-row.md) — The status strip is one row, as tall as the text bar — superseded by 0055
 - [0055](0055-status-strip-under-the-text-bar.md) — The status strip is one line under the text bar — superseded by 0056
 - [0056](0056-status-panel-at-the-bottom-edge.md) — The status strip is a panel as wide as the text bar, flush with the window's bottom edge — superseded by 0057
-- [0057](0057-session-cards.md) — Session and usage cards float beside the transcript — accepted
+- [0057](0057-session-cards.md) — Session and usage cards float beside the transcript — superseded by 0091
 - [0058](0058-context-label-shows-the-window.md) — The Context row names the window and opens the breakdown directly — accepted
 - [0059](0059-message-actions-rewind-edit.md) — Hover actions under messages; Rewind and Edit continue the same Session from an earlier message — proposed
 - [0060](0060-new-session-branch-and-model.md) — A new Session chooses its model and git branch (switch in place or a new worktree) in the composer — proposed
@@ -91,3 +91,5 @@
 - [0087](0087-reply-tables-and-wider-column.md) — Tables in replies are open rows with hairlines at prose size; the readable column is 728 pt — accepted
 - [0088](0088-table-columns-sized-by-content.md) — Table columns in replies are sized by their content, and every line in a cell is as tall as a line of text — accepted
 - [0089](0089-design-system-presets-monochrome-geist.md) — The design system is data with switchable presets; the default is monochrome with Geist in chrome and the system font in replies — accepted
+- [0090](0090-sidebar-and-content-panel-chrome.md) — The sidebar holds the traffic lights and a Workspace card; the content sits in a rounded panel with its own header — accepted
+- [0091](0091-session-details-popover.md) — Session details are a popover from the header's details line, replacing the Session cards — accepted

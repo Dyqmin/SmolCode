@@ -18,10 +18,9 @@ Native building blocks, each registered under a stable `ComponentID`:
 | `diffView` | Changes made in the Session (M2), with diff comments (ADR 0071) |
 | `planView` | A proposed plan, with comments on selected text and the plan decisions (ADR 0072) |
 | `sideChat` | The Side chat panel: side chats of the selected Session, as tabs, with a field to ask; no width while closed (ADR 0074) |
-| `breadcrumb` | The jump bar (M2) |
 | `debugPanel` | Diagnostics |
 | `sessionHeader` | Sets the window title; floats banners (left-behind Sessions, launch problems) over the transcript |
-| `topBar` | The full-width top bar (ADR 0041): sidebar toggle, New Session, the jump bar and Session state on one line, MCP / Changes / Terminal |
+| `header` | The content panel's header (ADR 0090): Session title, Attention state, the details line (opens Session details, ADR 0091), changes count, MCP / Terminal / Search |
 
 A component declares its ID, the parameters it accepts (decoded leniently) and its SwiftUI or AppKit view
 factory. Components get their data from the shared environment (index, selected Session, Runners), never
@@ -50,6 +49,8 @@ from the Layout file.
 {"kind": "sidebar", "sidebar": <node>, "detail": <node>}         // NavigationSplitView
 {"kind": "toggle", "id": "mainSurface", "children": [<node>…]}   // one surface, content switches
 {"kind": "overlay", "base": <node>, "top": <node>, "bottom": <node>, "trailing": <node>}  // float over base
+{"kind": "panel", "child": <node>}                               // the rounded content panel (ADR 0090)
+// "stack" also takes optional "spacing" and "padding": names of Theme.spacing tokens ("m", "ml"…)
 ```
 
 - Code: `LayoutFile`, `LayoutNode` (Layouts). Decoding is lenient **per node**: an unknown `kind` or a
@@ -62,16 +63,16 @@ from the Layout file.
   (for example "Open in terminal").
 - `overlay` ([ADR 0033](../decisions/0033-visual-design-language.md)): `top` and `bottom` are optional and
   size to their content; `base` fills the space and runs under them. The base reads how much is covered
-  from the `floatingInsets` environment value (plus any top safe area as `safeTop`, 0 under the top bar)
+  from the `floatingInsets` environment value (plus any top safe area as `safeTop`, 0 under the header)
   and insets its scrolling content by it; the transcript does, so it scrolls under the Catch-up card and the
   composer. Added to schema v1 without a version bump: older files still decode, and an older app shows an
-  unknown `overlay` as a placeholder. `trailing` (ADR 0057) floats at the top-trailing corner without
-  insetting the base; it reads the overlay's width from `floatingInsets.width` and hides itself when it
-  would cover the centered column. The default Layout is `stack(vertical: [topBar, sidebar → stack(horizontal: [overlay(top:
-  [sessionHeader, catchUpCard], base: toggle[transcript, terminal, diffView, planView], bottom: composer, trailing:
-  sessionCards), sideChat])])`.
-- Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the top bar's
-  toggle flips it; ADR 0041).
+  unknown `overlay` as a placeholder. `trailing` floats at the top-trailing corner without
+  insetting the base and reads the overlay's width from `floatingInsets.width` (the default Layout no longer
+  uses it since ADR 0091). The default Layout is `sidebar(sessionList, stack(horizontal, spacing m, padding m: [panel(stack(vertical:
+  [header, overlay(top: [sessionHeader, catchUpCard], base: toggle[transcript, terminal, diffView, planView], bottom:
+  composer)])), sideChat]))` (ADR 0090).
+- Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the sidebar's and
+  header's toggle and ⌘B flip it; ADR 0090).
 
 ## Theme tokens
 

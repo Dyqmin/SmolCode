@@ -109,7 +109,7 @@ support folder, and it's filed in the Section "No folder". ADR 0047.
 ## Picker
 
 The single searchable-list component anchored to the composer, with a pluggable data source and actions.
-It's used for commands, prompt history, Workspace switching and breadcrumb segments. There is exactly one
+It's used for commands and prompt history. There is exactly one
 Picker component.
 
 ## Read model
@@ -145,11 +145,17 @@ The dialog that finds a Session by name, folder, branch, Section or prompt text,
 Unsorted or everywhere, with a preview of its transcript. Opening one in another Workspace switches to it;
 opening an Unsorted one imports it into a Section (ADR 0050). Code: `SessionSearchView`, `SessionSearchModel`. ADR 0046.
 
-## Session cards
+## Session details
 
-Floating cards beside the transcript: the Session card (folder, branch, model) and the Usage card (Context,
-the five-hour and weekly plan limits, the prompt cache's time left; chosen in Settings). Code:
-`SessionCardsView`, `UsageRowsView`, `StatusItem`. ADR 0051, 0057.
+The popover under the header's title: the Session's folder, branch and model, the Context, weekly and
+five-hour readings as tiles, the prompt cache's time left and Remote Control. Opened from the details line.
+Code: `SessionDetailsView`, `DetailsLine`. ADR 0091 (replaced the Session cards of ADR 0057).
+
+## Workspace card
+
+The current Workspace at the top of the sidebar (tile, name, size). It opens the Workspace menu, which
+switches Workspaces (⌃1…⌃9) and adds folders, Workspaces and Sessions. Code: `WorkspaceCard`,
+`WorkspaceMenu`. ADR 0090.
 
 ## Shell command
 
