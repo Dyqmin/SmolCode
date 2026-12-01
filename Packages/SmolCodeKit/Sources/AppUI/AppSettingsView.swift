@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 public struct AppSettingsView: View {
     @AppStorage("terminalByDefault") private var terminalByDefault = false
     @AppStorage("surfaceStyle") private var surface: SurfaceStyle = .ink
+    @AppStorage("inkTone") private var inkTone: InkTone = .dark
     @AppStorage(ThemeStore.selectionKey) private var presetID = ThemeStore.defaultPresetID
     @State private var themes = ThemeStore(folder: AppPaths.launch.themes)
     @AppStorage(DictationModel.engineKey) private var dictationEngine = DictationEngineID.parakeet
@@ -19,9 +20,10 @@ public struct AppSettingsView: View {
 
     public var body: some View {
         Form {
-            Picker("Appearance", selection: $surface) {
-                Text("Ink (always dark)").tag(SurfaceStyle.ink)
-                Text("System (light or dark)").tag(SurfaceStyle.system)
+            Picker("Appearance", selection: appearance) {
+                Text("Ink dark").tag(Appearance.inkDark)
+                Text("Ink light").tag(Appearance.inkLight)
+                Text("System (light or dark)").tag(Appearance.system)
             }
             Picker("Theme", selection: $presetID) {
                 ForEach(themes.presets) { Text($0.name).tag($0.id) }
@@ -64,6 +66,21 @@ public struct AppSettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 460)
+    }
+
+    private enum Appearance: Hashable { case inkDark, inkLight, system }
+
+    /// One picker over two settings: the surface style and, for ink, its tone (ADR 0102).
+    private var appearance: Binding<Appearance> {
+        Binding {
+            surface == .system ? .system : inkTone == .light ? .inkLight : .inkDark
+        } set: {
+            switch $0 {
+            case .system: surface = .system
+            case .inkDark: surface = .ink; inkTone = .dark
+            case .inkLight: surface = .ink; inkTone = .light
+            }
+        }
     }
 }
 

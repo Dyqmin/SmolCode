@@ -21,6 +21,21 @@ struct ThemePresetTests {
         #expect(presets.first { $0.id == "amber" }?.theme.palette.accent == "#E9A23B")
     }
 
+    /// Light ink (ADR 0102): the preset's light palette replaces the dark one; missing colors take the stone light.
+    @Test func lightInkTakesThePresetsLightPalette() throws {
+        let light = Theme.default.resolved(surface: .ink, tone: .light)
+        #expect(light.palette == Palette.light)
+        #expect(!light.isDarkInk)
+        #expect(Theme.default.resolved(surface: .ink, tone: .dark).palette == Theme.default.palette)
+        #expect(Theme.default.resolved(surface: .system, tone: .light).palette == Theme.default.palette)
+        let mono = try #require(ThemeStore.bundled().first { $0.id == "monochrome" })
+        #expect(mono.theme.resolved(surface: .ink, tone: .light).palette.window == "#F4F4F5")
+        let data = Data(##"{"theme": {"lightPalette": {"accent": "#FF0000"}}}"##.utf8)
+        let partial = try #require(ThemePreset.decode(data, id: "x", isBundled: false)).theme.lightPalette
+        #expect(partial.accent == "#FF0000")
+        #expect(partial.window == Palette.light.window)
+    }
+
     @Test func theDefaultKeepsRepliesOnTheSystemFont() {
         #expect(Theme.default.fonts.reply == FontTokens.system)
         #expect(Theme.default.fonts.chrome == "Geist")

@@ -832,7 +832,7 @@ private struct PendingApprovalCard: View {
                             commentCount: { model.planComments(request.requestID).count },
                             decide: { decision in Task { await model.decide(decision, on: request) } }) : nil)
             .background(shape.fill(theme.surface == .ink ? theme.palette.color(\.content) : Color(nsColor: .textBackgroundColor)))
-            .shadow(color: .black.opacity(theme.surface == .ink ? 0.4 : 0.12), radius: 16, y: 6)
+            .shadow(color: .black.opacity(theme.isDarkInk ? 0.4 : 0.12), radius: 16, y: 6)
     }
 }
 

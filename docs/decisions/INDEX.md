@@ -103,3 +103,4 @@
 - [0099](0099-text-colors-from-the-theme.md) — Text colors come from the theme's text levels, also in the sidebar, popovers, sheets and AppKit text — accepted
 - [0100](0100-composer-field-surface-no-side-chat-row.md) — The composer is an opaque field with a hairline edge; side chats leave the sidebar again — accepted
 - [0101](0101-rail-picker-margins-history-keys-instant-side-chat.md) — A rail holds the traffic lights while the sidebar is hidden; the side chat panel opens without animating; history keys are Return and ⇥ — accepted
+- [0102](0102-ink-light.md) — Ink has a light tone, with a light palette per preset — accepted

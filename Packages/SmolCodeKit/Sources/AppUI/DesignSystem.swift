@@ -21,7 +21,7 @@ extension View {
     /// `ink` is glass tinted near-black with a hairline edge lit from above.
     func floatingGlass(_ theme: Theme) -> some View {
         let shape = RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
-        return modifier(FloatingGlass(surface: theme.surface, shape: shape, tint: theme.palette.color(\.window)))
+        return modifier(FloatingGlass(theme: theme, shape: shape))
     }
 
     /// A text field you write in (the composer, the side chat's field; ADR 0100). Ink: an opaque `palette.field`
@@ -56,7 +56,7 @@ extension View {
 
     /// The same glass in another shape (the status panel's top-rounded slab at the window's bottom edge).
     func floatingGlass<S: InsettableShape>(_ theme: Theme, in shape: S) -> some View {
-        modifier(FloatingGlass(surface: theme.surface, shape: shape, tint: theme.palette.color(\.window)))
+        modifier(FloatingGlass(theme: theme, shape: shape))
     }
 
     /// Centers content in the transcript's readable column (at most `readableWidth`, 24 pt side margins).
@@ -91,15 +91,21 @@ private struct RaisedPanel<S: InsettableShape>: ViewModifier {
         case .ink:
             content
                 .background(shape.fill(theme.palette.color(\.raised)))
-                .overlay(shape.strokeBorder(Ink.raisedEdge, lineWidth: 1).allowsHitTesting(false))
-                .shadow(color: .black.opacity(0.55), radius: 18, y: 8)
+                .overlay(shape.strokeBorder(Ink.raisedEdge(theme), lineWidth: 1).allowsHitTesting(false))
+                .shadow(color: .black.opacity(theme.isDarkInk ? 0.55 : 0.14), radius: 18, y: 8)
         }
     }
 }
 
 /// Ink surface colors (visual-design.md). The shades themselves are in `Theme.palette`.
 enum Ink {
-    static let raisedEdge = Color.white.opacity(0.10)
+    /// A raised panel's 1 pt edge: light on dark ink, dark on light ink.
+    static func raisedEdge(_ theme: Theme) -> Color { theme.isDarkInk ? .white.opacity(0.10) : .black.opacity(0.08) }
+
+    /// Floating glass's edge, lit from above: top and bottom colors.
+    static func glassEdge(_ theme: Theme) -> [Color] {
+        theme.isDarkInk ? [.white.opacity(0.18), .white.opacity(0.08)] : [.black.opacity(0.06), .black.opacity(0.12)]
+    }
 }
 
 /// A dismiss ×: a small round button that is visible on any surface.
@@ -125,20 +131,20 @@ struct DismissButton: View {
 }
 
 private struct FloatingGlass<S: InsettableShape>: ViewModifier {
-    let surface: SurfaceStyle
+    let theme: Theme
     let shape: S
-    /// Ink: the glass is tinted with the window's shade (ADR 0098), so a warm palette stays warm.
-    var tint: Color = .black
 
     func body(content: Content) -> some View {
-        switch surface {
+        // Ink: the glass is tinted with the window's shade (ADR 0098), so a warm palette stays warm.
+        let tint = theme.palette.color(\.window)
+        switch theme.surface {
         case .system:
             content.glassEffect(.regular, in: shape)
         case .ink:
             content
                 .overlay {
-                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.18), .white.opacity(0.08)],
-                                                      startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                    shape.strokeBorder(LinearGradient(colors: Ink.glassEdge(theme), startPoint: .top, endPoint: .bottom),
+                                       lineWidth: 1)
                         .allowsHitTesting(false)
                 }
                 .glassEffect(.regular.tint(tint.opacity(0.8)), in: shape)
@@ -147,8 +153,8 @@ private struct FloatingGlass<S: InsettableShape>: ViewModifier {
 }
 
 /// The window's own surface (visual-design.md, "Surfaces"). Both styles take the app's accent as their tint
-/// (selection, links, focus, toggles). `ink`: always dark, an opaque near-black shade (`palette.window`, ADR
-/// 0065), with body text at about 85% white so `.secondary` and `.tertiary` step down from it.
+/// (selection, links, focus, toggles). `ink`: an opaque shade (`palette.window`, ADR 0065) in the theme's tone,
+/// dark or light (ADR 0102), with the palette's text levels.
 struct WindowSurface: ViewModifier {
     let theme: Theme
 
@@ -160,7 +166,7 @@ struct WindowSurface: ViewModifier {
             content
                 .tint(theme.palette.accentColor)
                 .themedText(theme)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(theme.inkTone == .light ? .light : .dark)
                 .containerBackground(for: .window) {
                     Rectangle().fill(theme.palette.color(\.window)).ignoresSafeArea()
                 }

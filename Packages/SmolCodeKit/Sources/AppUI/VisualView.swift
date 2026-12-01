@@ -25,7 +25,7 @@ struct VisualRow: View {
                 if measuring {
                     Color.clear  // the table measures rows off screen: no web view for that
                 } else {
-                    WidgetWebView(code: code, dark: theme.surface == .ink, onHeight: onHeight, sendPrompt: sendPrompt)
+                    WidgetWebView(code: code, dark: theme.isDarkInk, onHeight: onHeight, sendPrompt: sendPrompt)
                 }
             }
             .modifier(VisualSize(ratio: Self.svgRatio(code), height: reportedHeight))

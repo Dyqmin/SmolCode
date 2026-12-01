@@ -175,10 +175,29 @@ public struct Palette: Sendable, Codable, Equatable {
 
     public init() {}
 
+    /// The light ink palette (ADR 0102): the stone shades turned over, paper-warm surfaces with warm near-black text.
+    /// A preset's `lightPalette` overrides it token by token.
+    public static let light: Palette = {
+        var p = Palette()
+        p.accent = "#1C1A17"; p.accentLight = "#1C1A17"; p.onAccent = "#FFFFFF"; p.onAccentLight = "#FFFFFF"
+        p.selection = "#1C1A17"; p.onSelection = "#F8F5EF"
+        p.window = "#EFEBE4"; p.sidebar = "#EFEBE4"; p.content = "#FAF8F4"; p.panel = "#E9E4DC"; p.raised = "#FFFFFF"
+        p.field = "#FFFFFF"; p.fieldEdge = "#DDD7CD"
+        p.body = "#3A3530"; p.heading = "#1C1A17"
+        p.text = "#24211D"; p.textSecondary = "#645D54"; p.textTertiary = "#7D766C"; p.textQuaternary = "#B5AEA3"
+        p.working = "#8A8378"; p.needsYou = "#D97706"; p.done = "#16A34A"; p.link = "#2F6BD8"
+        p.added = "#16A34A"; p.removed = "#DC2626"
+        return p
+    }()
+
     /// Lenient: colors added later fall back to their defaults.
     public init(from decoder: any Decoder) throws {
+        try self.init(from: decoder, defaults: Palette())
+    }
+
+    /// Lenient, with missing colors taken from `d` (the light palette falls back to `Palette.light`).
+    public init(from decoder: any Decoder, defaults d: Palette) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        let d = Palette()
         func v(_ k: CodingKeys, _ f: String) throws -> String { try c.decodeIfPresent(String.self, forKey: k) ?? f }
         accent = try v(.accent, d.accent); accentLight = try v(.accentLight, d.accentLight)
         onAccent = try v(.onAccent, d.onAccent); onAccentLight = try v(.onAccentLight, d.onAccentLight)
@@ -261,9 +280,14 @@ public enum ThemeColor: String, Sendable, Codable, CaseIterable {
 public enum SurfaceStyle: String, Sendable, Codable, CaseIterable {
     /// System window backgrounds and clear Liquid Glass; light and dark follow the system.
     case system
-    /// Always dark: the window and sidebar are close dark shades from `Palette`, cards are filled panels, floating
-    /// chrome is ink glass with an edge (ADR 0065).
+    /// The window and sidebar are close opaque shades from `Palette`, cards are filled panels, floating chrome is
+    /// ink glass with an edge (ADR 0065). Dark by default; light with `InkTone.light` (ADR 0102).
     case ink
+}
+
+/// The shade of the `ink` surface (ADR 0102): the dark stone shades, or the light ones from `Theme.lightPalette`.
+public enum InkTone: String, Sendable, Codable, CaseIterable {
+    case dark, light
 }
 
 /// Theme tokens shared by every Layout (and later, mods).
@@ -275,13 +299,19 @@ public struct Theme: Sendable, Codable, Equatable {
     public var readableWidth: CGFloat
     public var surface: SurfaceStyle
     public var type: Typography
+    /// The colors in use. For light ink the app copies `lightPalette` here (`resolved(surface:tone:)`).
     public var palette: Palette
+    /// The preset's colors for light ink (ADR 0102); missing ones take `Palette.light`.
+    public var lightPalette: Palette
+    /// Dark or light, for the `ink` surface only.
+    public var inkTone: InkTone
     public var controls: ControlMetrics
     /// Font families for chrome and for replies (ADR 0089): switchable without touching a view.
     public var fonts: FontTokens
 
     public init(spring: SpringToken, spacing: Spacing = Spacing(), radius: Radius = Radius(), readableWidth: CGFloat = 728,
                 surface: SurfaceStyle = .ink, type: Typography = Typography(), palette: Palette = Palette(),
+                lightPalette: Palette = .light, inkTone: InkTone = .dark,
                 controls: ControlMetrics = ControlMetrics(), fonts: FontTokens = FontTokens()) {
         self.spring = spring
         self.spacing = spacing
@@ -290,6 +320,8 @@ public struct Theme: Sendable, Codable, Equatable {
         self.surface = surface
         self.type = type
         self.palette = palette
+        self.lightPalette = lightPalette
+        self.inkTone = inkTone
         self.controls = controls
         self.fonts = fonts
     }
@@ -305,9 +337,23 @@ public struct Theme: Sendable, Codable, Equatable {
         surface = try c.decodeIfPresent(SurfaceStyle.self, forKey: .surface) ?? d.surface
         type = try c.decodeIfPresent(Typography.self, forKey: .type) ?? d.type
         palette = try c.decodeIfPresent(Palette.self, forKey: .palette) ?? d.palette
+        lightPalette = try c.decodeIfPresent(LightPalette.self, forKey: .lightPalette)?.palette ?? d.lightPalette
+        inkTone = try c.decodeIfPresent(InkTone.self, forKey: .inkTone) ?? d.inkTone
         controls = try c.decodeIfPresent(ControlMetrics.self, forKey: .controls) ?? d.controls
         fonts = try c.decodeIfPresent(FontTokens.self, forKey: .fonts) ?? d.fonts
     }
+
+    /// This theme drawn in `surface`, with light ink taking the light palette.
+    public func resolved(surface: SurfaceStyle, tone: InkTone) -> Theme {
+        var t = self
+        t.surface = surface
+        t.inkTone = tone
+        if surface == .ink && tone == .light { t.palette = lightPalette }
+        return t
+    }
+
+    /// Ink in its dark tone: light text on dark shades (white edges, deep shadows, dark web content).
+    public var isDarkInk: Bool { surface == .ink && inkTone == .dark }
 
     /// The theme in use, for code outside a view's environment (AppKit rows, `Font.ui`). The app sets it whenever
     /// the theme changes and rebuilds its views, so nothing keeps an old value.
@@ -317,6 +363,12 @@ public struct Theme: Sendable, Codable, Equatable {
 
     /// Slightly underdamped (ζ = 0.8, ADR 0044): a small overshoot, settled in about 0.45 s.
     public static let `default` = Theme(spring: SpringToken(mass: 1, stiffness: 320, damping: 0.8 * 2 * 320.0.squareRoot()))
+}
+
+/// Decodes a preset's `lightPalette` leniently onto `Palette.light`, not the dark defaults.
+private struct LightPalette: Decodable {
+    var palette: Palette
+    init(from decoder: any Decoder) throws { palette = try Palette(from: decoder, defaults: .light) }
 }
 
 /// Reading sizes for the transcript (visual-design.md, "Typography"; ADR 0040). Tuned against the desktop app:

@@ -22,6 +22,7 @@ struct TranscriptView: View {
 
 private struct TranscriptContent: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
     let insets: FloatingInsets
 
     var body: some View {
@@ -32,7 +33,7 @@ private struct TranscriptContent: View {
             TranscriptTable(transcript: transcript, generation: transcript.generation, editingHeight: transcript.editingHeightChanged,
                             tail: tail(runtime),
                             sideChats: sideChatMarkers(transcript),
-                            runtime: runtime, theme: .default, reduceMotion: model.motion.reduceMotion,
+                            runtime: runtime, theme: theme, reduceMotion: model.motion.reduceMotion,
                             insets: insets, onOpenChange: { model.showChanges(focus: $0) },
                             intents: intents(transcript),
                             onSendPrompt: { model.composerPrefill = $0 }) { offset in
@@ -207,6 +208,7 @@ struct TranscriptTable: NSViewRepresentable {
             Self.apply(insets, to: scroll)
             if pinned { c.scrollToEnd() }
         }
+        let themeChanged = c.theme != theme  // rows are hosted views built with the theme: rebuild them
         c.theme = theme
         c.reduceMotion = reduceMotion
         c.onSeenEnd = onSeenEnd
@@ -222,7 +224,7 @@ struct TranscriptTable: NSViewRepresentable {
             c.sideChats = sideChats
             c.reloadRows(changed)
         }
-        if c.generation != generation || rewindChanged {
+        if c.generation != generation || rewindChanged || themeChanged {
             c.tail = tail
             c.reload(scrollToEnd: c.isAtEnd)
         } else if c.tail != tail {

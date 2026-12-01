@@ -11,6 +11,7 @@ public struct AppRootView: View {
 
     @State private var providedModel = false
     @AppStorage("surfaceStyle") private var surface: SurfaceStyle = .ink
+    @AppStorage("inkTone") private var inkTone: InkTone = .dark
     @AppStorage(ThemeStore.selectionKey) private var presetID = ThemeStore.defaultPresetID
     @State private var themes = ThemeStore(folder: AppPaths.launch.themes)
 
@@ -64,7 +65,7 @@ public struct AppRootView: View {
         }
         .frame(minWidth: 720, minHeight: 440)
         // A new preset rebuilds the views: fonts read from `Theme.current` aren't observed (ADR 0089).
-        .id(presetID)
+        .id("\(presetID)-\(inkTone.rawValue)")
         .font(.ui(.body))
         .environment(\.theme, theme)
         .modifier(WindowSurface(theme: theme))
@@ -88,10 +89,10 @@ public struct AppRootView: View {
 }
 
 extension AppRootView {
-    /// The chosen preset in the chosen surface style. Kept in `Theme.current` for code outside the environment.
+    /// The chosen preset in the chosen surface style and ink tone. Kept in `Theme.current` for code outside the
+    /// environment.
     private var theme: Theme {
-        var t = themes.preset(presetID).theme
-        t.surface = surface
+        let t = themes.preset(presetID).theme.resolved(surface: surface, tone: inkTone)
         if Theme.current != t { Theme.current = t }
         return t
     }

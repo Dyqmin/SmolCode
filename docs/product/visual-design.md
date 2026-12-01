@@ -15,11 +15,15 @@ The look is data: a **theme preset** (Settings › Theme) is a JSON file of the 
 ([ADR 0089](../decisions/0089-design-system-presets-monochrome-geist.md)). `Theme.surface` picks how the window and
 glass are drawn (Settings › Appearance). The colors are in `Theme.palette`:
 
-- **Ink** (default): always dark, warm stone shades instead of borders (ADR 0098). Window `#1C1A17` (opaque)
+- **Ink** (default): warm stone shades instead of borders (ADR 0098), dark unless Settings › Appearance says
+  **Ink light** (ADR 0102: `Theme.inkTone`; the shades come from the preset's `lightPalette`, see below). Window `#1C1A17` (opaque)
   with the sidebar on it, the content panel `#252320`, tiles `#33302C`, raised panels `#2B2926`. The Amber
   preset has ADR 0097's cooler shades and amber accent; Monochrome the neutral near-black ones.
   The composer's glass is tinted with the window's shade at 80% (ADR 0098) and gets a 1 pt edge, white 18% at the top to 8% at the bottom
   (ADR 0063).
+- **Ink light** (ADR 0102): the same surfaces from `Palette.light`: window and sidebar `#EFEBE4`, content panel
+  `#FAF8F4`, tiles `#E9E4DC`, raised panels and fields white. Edges and shadows that were white or deep turn
+  dark and faint (raised edge black 8%, shadow 14%; glass edge black 6% → 12%). Amber and Monochrome have their own.
 - **System**: system backgrounds, clear glass, no stroke, light and dark from the system.
 
 The rules below hold for both, except where they say "system".
@@ -88,7 +92,7 @@ reads at the sizes of the `Typography` theme token (ADR 0040), tuned against the
 ## Color
 
 Color is used where it carries information (ADR 0065). Light and dark come from the system (system style;
-ink is always dark).
+ink is dark or light by its tone, ADR 0102). Values below are the dark ink ones; light ink's are in `Palette.light`.
 
 - **One accent:** warm near-white (`palette.accent` `#F3EFE8`, `#1C1A17` in light appearance), never system
   blue (ADR 0098; amber in the Amber preset). It's the window's tint: Send and the one primary action, focus, a

@@ -37,6 +37,8 @@ struct ReplyTextStyle: Hashable, Sendable {
     /// The readable column's width: tables split it between columns by their content.
     var columnWidth: CGFloat
     var ink: Bool
+    /// Dark ink: washes are white over the dark shades (light ink and system use black).
+    var darkInk: Bool
     var body: String
     var heading: String
     var link: String
@@ -57,6 +59,7 @@ struct ReplyTextStyle: Hashable, Sendable {
         chipRadius = InlineCodeRenderer.radius
         columnWidth = theme.readableWidth
         ink = theme.surface == .ink
+        darkInk = theme.isDarkInk
         body = theme.palette.body
         heading = theme.palette.heading
         link = theme.palette.link
@@ -78,7 +81,7 @@ struct ReplyTextStyle: Hashable, Sendable {
     var tertiaryColor: NSColor { ink ? NSColor(hex: body).withAlphaComponent(0.38) : .tertiaryLabelColor }
     var linkColor: NSColor { ink ? NSColor(hex: link) : .linkColor }
     /// A wash: primary at a low opacity (visual-design.md, "Wash").
-    func wash(_ opacity: CGFloat) -> NSColor { (ink ? NSColor.white : NSColor.black).withAlphaComponent(opacity) }
+    func wash(_ opacity: CGFloat) -> NSColor { (darkInk ? NSColor.white : NSColor.black).withAlphaComponent(opacity) }
 }
 
 extension NSAttributedString.Key {
