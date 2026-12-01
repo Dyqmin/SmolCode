@@ -1,0 +1,11 @@
+{
+  "name": "Amber",
+  "theme": {
+    "palette": {
+      "accent": "#E9A23B", "accentLight": "#B86E00", "onAccent": "#FFFFFF", "onAccentLight": "#FFFFFF",
+      "selection": "#E9A23B33", "onSelection": "#F4F4F6",
+      "window": "#1A1A1D", "sidebar": "#1A1A1D", "content": "#141416", "panel": "#202024", "raised": "#2A2A2F",
+      "body": "#D8D8DC", "heading": "#F4F4F6", "working": "#8E8E93", "needsYou": "#FFD23F", "done": "#4CC38A"
+    }
+  }
+}

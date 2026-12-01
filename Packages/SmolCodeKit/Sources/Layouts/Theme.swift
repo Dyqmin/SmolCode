@@ -119,41 +119,41 @@ public struct ControlMetrics: Sendable, Codable, Equatable {
     }
 }
 
-/// The app's own colors (visual-design.md, "Color"; ADRs 0089, 0097), as hex strings so a theme preset, a Layout or a
+/// The app's own colors (visual-design.md, "Color"; ADRs 0089, 0097, 0098), as hex strings so a theme preset, a Layout or a
 /// mod can override them. The accent is used in both surface styles; the shades and text levels in `ink` only.
 public struct Palette: Sendable, Codable, Equatable {
-    /// Warm amber (ADR 0097, the palette of ADR 0065): the selected Session, Send, the one primary action, focus.
-    public var accent = "#E9A23B"
-    /// The accent in light mode (system style): darker, so it stays readable on white.
-    public var accentLight = "#B86E00"
+    /// Warm near-white (ADR 0098, the stone palette): Send, the one primary action, focus, "on" chrome.
+    public var accent = "#F3EFE8"
+    /// The accent in light mode (system style): the warm near-black, so it stays visible on white.
+    public var accentLight = "#1C1A17"
     /// Text and symbols drawn on an accent fill (Send's arrow, a prominent button's label), in ink.
-    public var onAccent = "#FFFFFF"
+    public var onAccent = "#1C1A17"
     /// Text on an accent fill in light mode.
     public var onAccentLight = "#FFFFFF"
     /// The selected sidebar row's fill (may carry alpha: "#RRGGBBAA").
-    public var selection = "#E9A23B33"
+    public var selection = "#F3EFE8"
     /// Text on the selected sidebar row.
-    public var onSelection = "#F4F4F6"
+    public var onSelection = "#1C1A17"
     /// Ink: the window behind everything; the sidebar sits directly on it.
-    public var window = "#1A1A1D"
+    public var window = "#1C1A17"
     /// Ink: the sidebar. The same as the window: the content panel is what stands out.
-    public var sidebar = "#1A1A1D"
+    public var sidebar = "#1C1A17"
     /// Ink: the content panel (transcript, side chat).
-    public var content = "#141416"
+    public var content = "#252320"
     /// Ink: filled tiles inside popovers (Session details).
-    public var panel = "#202024"
-    /// Ink: raised panels over the content (popovers, alerts, the Picker, sheets), the lightest shade.
-    public var raised = "#2A2A2F"
-    /// Ink: body text, about 85% white.
-    public var body = "#D8D8DC"
+    public var panel = "#33302C"
+    /// Ink: raised panels over the content (popovers, alerts, the Picker, sheets).
+    public var raised = "#2B2926"
+    /// Ink: body text, a warm light gray.
+    public var body = "#DCD6CC"
     /// Ink: headings and titles, brighter than body.
-    public var heading = "#F4F4F6"
-    /// Attention: working, a slow gray pulse (ADR 0067).
-    public var working = "#8E8E93"
-    /// Attention: needs you, a faster yellow pulse, clearly apart from the amber accent.
-    public var needsYou = "#FFD23F"
+    public var heading = "#F8F5EF"
+    /// Attention: working, a slow warm-gray pulse (ADR 0067).
+    public var working = "#B1AA9F"
+    /// Attention: needs you, a faster amber pulse.
+    public var needsYou = "#FBBF24"
     /// Attention: done, not reviewed yet.
-    public var done = "#4CC38A"
+    public var done = "#4ADE80"
     /// Links in replies (ink): a calm blue, not the accent, like the desktop app.
     public var link = "#7AA8EE"
     /// Lines added in a diff (counts and markers).

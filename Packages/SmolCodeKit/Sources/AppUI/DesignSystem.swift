@@ -21,7 +21,7 @@ extension View {
     /// `ink` is glass tinted near-black with a hairline edge lit from above.
     func floatingGlass(_ theme: Theme) -> some View {
         let shape = RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
-        return modifier(FloatingGlass(surface: theme.surface, shape: shape))
+        return modifier(FloatingGlass(surface: theme.surface, shape: shape, tint: theme.palette.color(\.window)))
     }
 
     /// Chrome that floats *over* content and must read at a glance (alerts, the command Picker, prompt
@@ -42,7 +42,7 @@ extension View {
 
     /// The same glass in another shape (the status panel's top-rounded slab at the window's bottom edge).
     func floatingGlass<S: InsettableShape>(_ theme: Theme, in shape: S) -> some View {
-        modifier(FloatingGlass(surface: theme.surface, shape: shape))
+        modifier(FloatingGlass(surface: theme.surface, shape: shape, tint: theme.palette.color(\.window)))
     }
 
     /// Centers content in the transcript's readable column (at most `readableWidth`, 24 pt side margins).
@@ -113,6 +113,8 @@ struct DismissButton: View {
 private struct FloatingGlass<S: InsettableShape>: ViewModifier {
     let surface: SurfaceStyle
     let shape: S
+    /// Ink: the glass is tinted with the window's shade (ADR 0098), so a warm palette stays warm.
+    var tint: Color = .black
 
     func body(content: Content) -> some View {
         switch surface {
@@ -125,7 +127,7 @@ private struct FloatingGlass<S: InsettableShape>: ViewModifier {
                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1)
                         .allowsHitTesting(false)
                 }
-                .glassEffect(.regular.tint(.black.opacity(0.75)), in: shape)
+                .glassEffect(.regular.tint(tint.opacity(0.8)), in: shape)
         }
     }
 }

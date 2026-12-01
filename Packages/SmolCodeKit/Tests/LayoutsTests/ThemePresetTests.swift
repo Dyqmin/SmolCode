@@ -17,7 +17,8 @@ struct ThemePresetTests {
         #expect(classic?.theme.palette == Theme.default.palette)
         let mono = presets.first { $0.id == "monochrome" }
         #expect(mono?.theme.palette.accent == "#F4F4F5")
-        #expect(Theme.default.palette.accent == "#E9A23B")  // ADR 0097
+        #expect(Theme.default.palette.window == "#1C1A17")  // ADR 0098
+        #expect(presets.first { $0.id == "amber" }?.theme.palette.accent == "#E9A23B")
     }
 
     @Test func theDefaultKeepsRepliesOnTheSystemFont() {
