@@ -141,7 +141,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   Workspace menu (Workspaces with ⌃1…⌃9 and a dot where a Session needs you; Add Folder, Edit, New Workspace,
   Import Session); then the Sections as quiet captions with a + on hover, and one line per Session: Attention
   dot and title. The selected row is filled with `palette.selection` (radius 14; ADR 0097). The repo isn't repeated: the Section
-  says it.
+  says it. With the sidebar hidden, a rail on the window's shade holds the traffic lights, Show Sidebar and New
+  Session, left of the content panel (ADR 0101).
 - **Your prompt:** a wash bubble (radius `bubble + xs`, the bottom-trailing corner `small`; ADR 0092) on the trailing side, at most 85% of the column. No "You"
   label (VoiceOver still says it).
 - **Agent prose:** no container. Full weight, full column width. A whole reply (prose, lists, code, tables) is

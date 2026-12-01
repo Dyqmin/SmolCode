@@ -120,7 +120,7 @@ a temp file) becomes `AppModel.shellCwd` while it stays inside the Session's fol
 ## Prompt history (M2)
 
 Ctrl+R opens the Picker over FTS5 (`prompt_fts`) across all Sessions, filterable by project. Return inserts
-into the composer, ⇥ switches scope, ⌘Return jumps to that Session (ADR 0093).
+into the composer and ⇥ switches scope (ADRs 0093, 0101).
 
 ## Prompt history (M2 step 28)
 
@@ -132,8 +132,8 @@ Code: `SessionIndexStore.recentPrompts` / `searchPrompts(_:cwdPrefix:)`, `AppMod
 - Scope: the selected Session's project (its Section repo, else its cwd, subfolders included) or all
   projects.
 - Prompts from Automated runs are left out: runs repeat the user's prompts many times over (ADR 0038).
-- Return puts the prompt back in the composer (ADR 0093); ⌘Return opens the Session it was typed in; ⇥
-  switches between this folder and all folders (a chrome button beside the search field shows the scope). A leading
+- Return puts the prompt back in the composer (ADRs 0093, 0101); ⇥ switches between this folder and all
+  folders (`TabKeyMonitor`: the search field would take Tab for focus) (a chrome button beside the search field shows the scope). A leading
   `/name` that's a known command becomes its Chip again, with the rest as its arguments
   (`SlashCommandRules.split`, the reverse of `serialize`). Esc closes. However it closes, the cursor goes
   back to the composer (`ComposerView.focusRequest`): the panel's search field had the keyboard.

@@ -80,7 +80,7 @@ Features by area. **M1** = Milestone 1, **M2** = Milestone 2, **later** = deferr
 - M1: The native composer is the main input (a real Mac text field: spell check, dictation, Writing Tools).
 - M1: The Chip, with an argument-hint placeholder, backspace back to text, and serialization on send. The
   headless Strategy sends `/name args` as the message; the CLI expands custom commands and skills itself.
-- M2: Prompt history (Ctrl+R): FTS5 search filterable by project. Return inserts, ⇥ switches scope, ⌘Return jumps (ADR 0093). Restoring a
+- M2: Prompt history (Ctrl+R): FTS5 search filterable by project. Return inserts, ⇥ switches scope (ADRs 0093, 0101). Restoring a
   prompt re-creates its Chip.
 - Later: CLI shortcut mirroring (Shift+Tab permission modes, ↑ recall) as remappable registry bindings.
 
