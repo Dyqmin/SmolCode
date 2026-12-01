@@ -144,8 +144,16 @@ public struct Palette: Sendable, Codable, Equatable {
     public var panel = "#33302C"
     /// Ink: raised panels over the content (popovers, alerts, the Picker, sheets).
     public var raised = "#2B2926"
-    /// Ink: body text, a warm light gray.
+    /// Ink: body text in replies, a warm light gray.
     public var body = "#DCD6CC"
+    /// Ink: chrome text, the first level (`.primary`: titles, Session names, menu rows; ADR 0099).
+    public var text = "#F3EFE8"
+    /// Ink: the second level (`.secondary`: metadata, details, hints in rows).
+    public var textSecondary = "#A39C92"
+    /// Ink: the third level (`.tertiary`: Section headers, captions, placeholders).
+    public var textTertiary = "#968F85"
+    /// Ink: the faintest text (separators, disabled).
+    public var textQuaternary = "#5C5750"
     /// Ink: headings and titles, brighter than body.
     public var heading = "#F8F5EF"
     /// Attention: working, a slow warm-gray pulse (ADR 0067).
@@ -174,6 +182,8 @@ public struct Palette: Sendable, Codable, Equatable {
         window = try v(.window, d.window); sidebar = try v(.sidebar, d.sidebar); content = try v(.content, d.content)
         panel = try v(.panel, d.panel); raised = try v(.raised, d.raised)
         body = try v(.body, d.body); heading = try v(.heading, d.heading)
+        text = try v(.text, d.text); textSecondary = try v(.textSecondary, d.textSecondary)
+        textTertiary = try v(.textTertiary, d.textTertiary); textQuaternary = try v(.textQuaternary, d.textQuaternary)
         working = try v(.working, d.working); needsYou = try v(.needsYou, d.needsYou)
         done = try v(.done, d.done); link = try v(.link, d.link)
         added = try v(.added, d.added); removed = try v(.removed, d.removed)

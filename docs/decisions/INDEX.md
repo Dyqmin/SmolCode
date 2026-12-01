@@ -100,3 +100,4 @@
 - [0096](0096-side-chat-row-panel-header-terminal-inset.md) — The selected Session shows a Side chat row in the sidebar; the side chat panel and the terminal take the design's look — accepted
 - [0097](0097-previous-palette-in-the-new-layout.md) — The default palette is the previous amber one again, mapped onto the new layout; monochrome becomes a preset — accepted
 - [0098](0098-warm-stone-palette.md) — The default palette is warm stone, from the updated design; amber becomes a preset — accepted
+- [0099](0099-text-colors-from-the-theme.md) — Text colors come from the theme's text levels, also in the sidebar, popovers, sheets and AppKit text — accepted

@@ -30,7 +30,7 @@ struct SessionListView: View {
                     }
                     if section.sessions.isEmpty {
                         Text(section.record.kind == .custom ? "Drag Sessions here" : "No Sessions yet")
-                            .font(.ui(.caption)).foregroundStyle(.tertiary)
+                            .font(.ui(.caption)).foregroundStyle(theme.textColor(.tertiary))
                             .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
                     }
                 } header: {
@@ -42,7 +42,7 @@ struct SessionListView: View {
                 Section {
                     VStack(alignment: .leading, spacing: theme.spacing.s) {
                         Text("Group your repos into a Workspace to sort Sessions automatically.")
-                            .font(.ui(.callout)).foregroundStyle(.secondary)
+                            .font(.ui(.callout)).foregroundStyle(theme.textColor(.secondary))
                             .fixedSize(horizontal: false, vertical: true)
                         Button("New Workspace…") { model.workspaceEditor = .create }
                     }
@@ -51,6 +51,7 @@ struct SessionListView: View {
             }
         }
         .listStyle(.sidebar)
+        .themedText(theme)
         .onMoveCommand { direction in
             guard direction == .up || direction == .down else { return }
             let ids = model.visibleSidebarSessionIDs
@@ -72,7 +73,7 @@ struct SessionListView: View {
         }
         // Ink: the sidebar is its own shade, a step above the window (ADR 0065).
         .background { if theme.surface == .ink { theme.palette.color(\.sidebar).ignoresSafeArea() } }
-        .sheet(item: $model.workspaceEditor) { mode in WorkspaceEditor(mode: mode) }
+        .sheet(item: $model.workspaceEditor) { mode in WorkspaceEditor(mode: mode).themedPresentation(theme) }
     }
 }
 
@@ -92,7 +93,7 @@ struct SideChatRow: View {
                 Spacer(minLength: 0)
             }
             .font(.ui(size: theme.type.uiSmall + 0.5))  // raw: a step below Session rows
-            .foregroundStyle(open ? .primary : .secondary)
+            .foregroundStyle(open ? theme.textColor(.primary) : theme.textColor(.secondary))
             .padding(.leading, theme.spacing.l).padding(.vertical, theme.spacing.xxs)
             .contentShape(Rectangle())
             .onTapGesture { model.toggleSideChatPanel() }
@@ -178,12 +179,12 @@ struct SessionRow: View {
                     Image(systemName: "arrow.triangle.branch")
                     if forkCount > 0 { Text("\(forkCount)").monospacedDigit() }
                 }
-                .font(.ui(.caption)).foregroundStyle(selected ? AnyShapeStyle(theme.palette.color(\.onSelection).opacity(0.7)) : AnyShapeStyle(.secondary))
+                .font(.ui(.caption)).foregroundStyle(selected ? theme.palette.color(\.onSelection).opacity(0.7) : theme.textColor(.secondary))
                 .help(isFork ? "A fork" : "\(forkCount) fork\(forkCount == 1 ? "" : "s")")
             }
         }
         .font(.ui(size: theme.type.ui + 0.5, weight: selected ? .medium : .regular))  // raw: rows a half step above chrome text
-        .foregroundStyle(selected ? AnyShapeStyle(theme.palette.color(\.onSelection)) : AnyShapeStyle(.primary))
+        .foregroundStyle(selected ? theme.palette.color(\.onSelection) : theme.textColor(.primary))
         .padding(.vertical, theme.spacing.xs + theme.spacing.xxs)
         .contentShape(Rectangle())
         .onTapGesture { model.select(session.sessionID) }
@@ -491,7 +492,7 @@ struct SectionHeader: View {
 
     var body: some View {
         HStack(spacing: theme.spacing.xs) {
-            Text(section.name).font(.ui(size: theme.type.uiSmall)).foregroundStyle(.tertiary).lineLimit(1)
+            Text(section.name).font(.ui(size: theme.type.uiSmall)).foregroundStyle(theme.textColor(.tertiary)).lineLimit(1)
             Spacer(minLength: 4)
             // Shown on hover, like the design's quiet folder headers; VoiceOver always reaches it.
             Button { model.newSession(inSection: section) } label: {

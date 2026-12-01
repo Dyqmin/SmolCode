@@ -168,7 +168,7 @@ struct DiffTable: NSViewRepresentable {
                                                     SyntaxHighlighting.nsLines(new, spans: spans.1, font: font)))
                 }
             }
-            return NSAttributedString(string: line.text, attributes: [.font: DiffLineCell.font, .foregroundColor: NSColor.labelColor])
+            return NSAttributedString(string: line.text, attributes: [.font: DiffLineCell.font, .foregroundColor: ThemeText.color(.primary)])
         }
 
         private func highlightingFinished(_ id: String, _ result: (old: [NSAttributedString], new: [NSAttributedString])) {
@@ -248,7 +248,7 @@ final class DiffLineCell: NSView {
         background.setFill()
         rect.fill()
         let alpha: CGFloat = failed ? 0.6 : 1
-        let small: [NSAttributedString.Key: Any] = [.font: Self.font, .foregroundColor: NSColor.tertiaryLabelColor.withAlphaComponent(0.85 * alpha)]
+        let small: [NSAttributedString.Key: Any] = [.font: Self.font, .foregroundColor: ThemeText.color(.tertiary).withAlphaComponent(0.85 * alpha)]
         if numbered {
             for (i, n) in [line.oldNumber, line.newNumber].enumerated() {
                 guard let n else { continue }
@@ -260,7 +260,7 @@ final class DiffLineCell: NSView {
         let marker: (String, NSColor) = switch line.kind {
         case .added: ("+", .systemGreen)
         case .removed: ("−", .systemRed)
-        case .context: (" ", .secondaryLabelColor)
+        case .context: (" ", ThemeText.color(.secondary))
         }
         (marker.0 as NSString).draw(at: NSPoint(x: x0 + Self.gutter(numbered: numbered), y: 1),
                                     withAttributes: [.font: Self.font, .foregroundColor: marker.1.withAlphaComponent(alpha)])
@@ -269,7 +269,7 @@ final class DiffLineCell: NSView {
         style.lineBreakMode = .byCharWrapping
         let body = NSMutableAttributedString(attributedString: text)
         body.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: body.length))
-        if failed { body.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: NSRange(location: 0, length: body.length)) }
+        if failed { body.addAttribute(.foregroundColor, value: ThemeText.color(.secondary), range: NSRange(location: 0, length: body.length)) }
         body.draw(with: NSRect(x: tx, y: 1, width: x0 + w - tx - 12, height: bounds.height),
                   options: [.usesLineFragmentOrigin], context: nil)
     }

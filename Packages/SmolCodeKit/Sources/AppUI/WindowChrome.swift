@@ -205,7 +205,7 @@ struct WorkspaceCard: View {
         .accessibilityLabel("Workspace \(ws?.name ?? "none")")
         .accessibilityHint("Opens the Workspace menu")
         .popover(isPresented: $model.showWorkspaceSwitcher, arrowEdge: .bottom) {
-            WorkspaceMenu { model.showWorkspaceSwitcher = false }
+            WorkspaceMenu { model.showWorkspaceSwitcher = false }.themedPresentation(theme)
         }
     }
 }
@@ -422,7 +422,7 @@ struct HeaderBar: View {
                     .help("Session details")
                     .accessibilityLabel("Session details")
                     .popover(isPresented: $model.showSessionDetails, arrowEdge: .bottom) {
-                        SessionDetailsView()
+                        SessionDetailsView().themedPresentation(theme)
                     }
             }
         }

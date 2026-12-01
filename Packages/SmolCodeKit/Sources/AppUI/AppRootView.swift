@@ -37,15 +37,19 @@ public struct AppRootView: View {
                         DebugPanelView().inspectorColumnWidth(min: 280, ideal: 340)
                     }
                     .sheet(item: $model.nativeReport) { report in
-                        switch report {
-                        case .context(let json): ContextReportView(report: json)
-                        case .usage(let text): UsageReportView(text: text)
+                        Group {
+                            switch report {
+                            case .context(let json): ContextReportView(report: json)
+                            case .usage(let text): UsageReportView(text: text)
+                            }
                         }
+                        .themedPresentation(theme)
                     }
-                    .sheet(isPresented: $model.showModelPicker) { ModelPickerSheet().environment(model) }
-                    .sheet(isPresented: $model.showWorktrees) { WorktreesSheet().environment(model) }
+                    .sheet(isPresented: $model.showModelPicker) { ModelPickerSheet().environment(model).themedPresentation(theme) }
+                    .sheet(isPresented: $model.showWorktrees) { WorktreesSheet().environment(model).themedPresentation(theme) }
                     .sheet(item: $model.sessionSearch) { scope in
                         SessionSearchView(search: SessionSearchModel(app: model, scope: scope)).environment(model)
+                            .themedPresentation(theme)
                     }
                     .focusedSceneValue(\.appModel, model)
                     .environment(model)

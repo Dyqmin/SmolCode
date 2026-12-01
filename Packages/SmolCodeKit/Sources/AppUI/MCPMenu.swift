@@ -24,7 +24,7 @@ struct MCPMenu: View {
         }
         .buttonStyle(.chrome(on: open))
         .help(help(selection))
-        .popover(isPresented: $open, arrowEdge: .bottom) { MCPPopover(id: id) }
+        .popover(isPresented: $open, arrowEdge: .bottom) { MCPPopover(id: id).themedPresentation(theme) }
     }
 
     private func help(_ selection: MCPSelection) -> String {

@@ -145,7 +145,7 @@ struct WindowSurface: ViewModifier {
         case .ink:
             content
                 .tint(theme.palette.accentColor)
-                .foregroundStyle(theme.palette.color(\.body))
+                .themedText(theme)
                 .preferredColorScheme(.dark)
                 .containerBackground(for: .window) {
                     Rectangle().fill(theme.palette.color(\.window)).ignoresSafeArea()

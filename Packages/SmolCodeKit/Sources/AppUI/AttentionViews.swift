@@ -65,6 +65,7 @@ struct AttentionPulse: Equatable {
 struct CacheRingDot: View {
     let state: AttentionState
     let warmth: CacheWarmth?
+    @Environment(\.theme) private var theme
     /// Even sizes: the dot sits a whole point from the ring on every side, so it stays centered on 1x displays
     /// (15 around 8 left a half point that rounding pushed to one side).
     static let size: CGFloat = 16
@@ -86,9 +87,9 @@ struct CacheRingDot: View {
         ZStack {
             if remaining > 0 {
                 // Inset by half the line, so the stroke stays inside the frame instead of straddling its edge.
-                Circle().inset(by: Self.lineWidth / 2).stroke(Color.secondary.opacity(0.2), lineWidth: Self.lineWidth)
+                Circle().inset(by: Self.lineWidth / 2).stroke(theme.textColor(.secondary).opacity(0.25), lineWidth: Self.lineWidth)
                 Circle().inset(by: Self.lineWidth / 2).trim(from: 0, to: remaining)
-                    .stroke(Color.secondary, style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .butt))
+                    .stroke(theme.textColor(.secondary), style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
             }
             AttentionDot(state: state, size: Self.dotSize)

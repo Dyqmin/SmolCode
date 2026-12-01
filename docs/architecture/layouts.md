@@ -76,7 +76,7 @@ from the Layout file.
 ## Theme tokens
 
 `Theme` holds colors (`palette`: `Palette`, the app's accent, Ink shades, text and Attention colors as hex
-strings, ADRs 0089, 0097 and 0098; other semantic colors fall back to system colors), spacing (`Spacing`: 2–32 on the 4 pt
+strings, ADRs 0089, 0097, 0098 and 0099 (with four text levels); other semantic colors fall back to system colors), spacing (`Spacing`: 2–32 on the 4 pt
 grid, ADR 0075), corner radii (`Radius`: 6, 8, 10, 14, 22, 28, always continuous), the readable column width
 (728, ADR 0087), the surface style (`surface`: `ink` or `system`), the reading and chrome sizes (`type`:
 `Typography`, ADRs 0040 and 0075), the font families (`fonts`: `FontTokens`, chrome and reply, ADR 0089), small

@@ -60,3 +60,82 @@ extension NSFont {
         FontFamily.nsFont(Theme.current.fonts.replyMono, size: size, weight: weight)
     }
 }
+
+// MARK: Text colors (ADR 0099)
+
+extension View {
+    /// The theme's text levels for `.primary`, `.secondary` and `.tertiary` (ink only; the system style keeps the
+    /// system's label colors). Applied at the window's root and again at the root of popovers, sheets and the
+    /// sidebar's List, which don't reliably pass the foreground style down.
+    func themedText(_ theme: Theme) -> some View {
+        modifier(ThemedText(theme: theme))
+    }
+}
+
+extension View {
+    /// The root of a popover or sheet (ADR 0099): the theme's text levels on the theme's raised color (ink), so it
+    /// reads like the design's opaque popovers instead of the system's glass.
+    func themedPresentation(_ theme: Theme) -> some View {
+        themedText(theme)
+            .presentationBackground(theme.surface == .ink ? AnyShapeStyle(theme.palette.color(\.raised)) : AnyShapeStyle(.regularMaterial))
+    }
+}
+
+private struct ThemedText: ViewModifier {
+    let theme: Theme
+
+    func body(content: Content) -> some View {
+        if theme.surface == .ink {
+            content.foregroundStyle(theme.palette.color(\.text), theme.palette.color(\.textSecondary),
+                                    theme.palette.color(\.textTertiary))
+        } else {
+            content
+        }
+    }
+}
+
+extension Theme {
+    /// A text level as a fixed color (ink: the palette's; system: the label colors). For places that restyle
+    /// relative levels themselves, like the sidebar List's section headers.
+    func textColor(_ level: ThemeText.Level) -> Color {
+        guard surface == .ink else {
+            switch level {
+            case .primary: return .primary
+            case .secondary: return .secondary
+            case .tertiary: return Color(nsColor: .tertiaryLabelColor)
+            case .quaternary: return Color(nsColor: .quaternaryLabelColor)
+            }
+        }
+        switch level {
+        case .primary: return palette.color(\.text)
+        case .secondary: return palette.color(\.textSecondary)
+        case .tertiary: return palette.color(\.textTertiary)
+        case .quaternary: return palette.color(\.textQuaternary)
+        }
+    }
+}
+
+/// Text colors for AppKit views (the composer's text view, the diff table, the Plan view): the theme's in ink,
+/// the system's label colors otherwise.
+enum ThemeText {
+    enum Level { case primary, secondary, tertiary, quaternary }
+
+    @MainActor static func color(_ level: Level) -> NSColor {
+        let theme = Theme.current
+        guard theme.surface == .ink else {
+            switch level {
+            case .primary: return .labelColor
+            case .secondary: return .secondaryLabelColor
+            case .tertiary: return .tertiaryLabelColor
+            case .quaternary: return .quaternaryLabelColor
+            }
+        }
+        let p = theme.palette
+        switch level {
+        case .primary: return NSColor(hex: p.text)
+        case .secondary: return NSColor(hex: p.textSecondary)
+        case .tertiary: return NSColor(hex: p.textTertiary)
+        case .quaternary: return NSColor(hex: p.textQuaternary)
+        }
+    }
+}

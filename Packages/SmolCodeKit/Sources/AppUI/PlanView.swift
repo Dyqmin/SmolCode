@@ -269,24 +269,24 @@ struct PlanCommentField: View {
                 let s = NSAttributedString(string: code, attributes: [
                     .font: NSFont.replyMono(size: size - 2, weight: .regular),  // raw: code a step below prose
                     .backgroundColor: NSColor.labelColor.withAlphaComponent(0.06),
-                    .foregroundColor: NSColor.labelColor,
+                    .foregroundColor: ThemeText.color(.primary),
                 ])
                 append(s, style(indent: 8))
             case .listItem(let depth, let marker, let s):
                 let indent = CGFloat(depth) * 18
-                let line = NSMutableAttributedString(string: "\(marker)\t", attributes: [.font: body, .foregroundColor: NSColor.secondaryLabelColor])
+                let line = NSMutableAttributedString(string: "\(marker)\t", attributes: [.font: body, .foregroundColor: ThemeText.color(.secondary)])
                 line.append(inline(s, font: body))
                 append(line, style(indent: indent, head: indent + 20, after: 4))
             case .quote(let s):
                 let line = NSMutableAttributedString(attributedString: inline(s, font: body))
-                line.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: NSRange(location: 0, length: line.length))
+                line.addAttribute(.foregroundColor, value: ThemeText.color(.secondary), range: NSRange(location: 0, length: line.length))
                 append(line, style(indent: 14))
             case .rule:
-                append(NSAttributedString(string: "———", attributes: [.font: body, .foregroundColor: NSColor.tertiaryLabelColor]), style())
+                append(NSAttributedString(string: "———", attributes: [.font: body, .foregroundColor: ThemeText.color(.tertiary)]), style())
             case .table(let header, let rows):
                 let mono = NSFont.replyMono(size: size - 2, weight: .regular)  // raw: code a step below prose
                 let text = ([header] + rows).map { $0.map { String($0.characters) }.joined(separator: "  |  ") }.joined(separator: "\n")
-                append(NSAttributedString(string: text, attributes: [.font: mono, .foregroundColor: NSColor.labelColor]), style())
+                append(NSAttributedString(string: text, attributes: [.font: mono, .foregroundColor: ThemeText.color(.primary)]), style())
             }
         }
         return out
@@ -298,7 +298,7 @@ struct PlanCommentField: View {
         for run in s.runs {
             let text = String(s[run.range].characters)
             var f = font
-            var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.labelColor]
+            var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: ThemeText.color(.primary)]
             let intent = run.inlinePresentationIntent ?? []
             if intent.contains(.code) {
                 f = NSFont.replyMono(size: font.pointSize - 1, weight: .regular)

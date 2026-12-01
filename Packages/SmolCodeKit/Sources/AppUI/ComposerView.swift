@@ -343,6 +343,8 @@ struct ComposerTextView: NSViewRepresentable {
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.font = .preferredFont(forTextStyle: .body)
+        textView.textColor = ThemeText.color(.primary)
+        textView.insertionPointColor = ThemeText.color(.primary)
         textView.drawsBackground = false
         textView.textContainerInset = NSSize(width: 2, height: 3)
         textView.isVerticallyResizable = true
@@ -439,7 +441,7 @@ final class SubmittingTextView: NSTextView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard string.isEmpty, !placeholder.isEmpty else { return }
-        let attrs: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.placeholderTextColor, .font: font ?? .systemFont(ofSize: 13)]
+        let attrs: [NSAttributedString.Key: Any] = [.foregroundColor: ThemeText.color(.tertiary), .font: font ?? .systemFont(ofSize: 13)]
         NSAttributedString(string: placeholder, attributes: attrs)
             .draw(at: NSPoint(x: textContainerInset.width + 5, y: textContainerInset.height))
     }
