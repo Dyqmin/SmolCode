@@ -98,3 +98,4 @@
 - [0094](0094-session-search-panel.md) — Session search takes the design's results-and-preview panel; ⇥ cycles its scopes — accepted
 - [0095](0095-changes-sheet-without-comments.md) — The changes open as a sheet over the content, a tab per file; diff comments are dropped — accepted
 - [0096](0096-side-chat-row-panel-header-terminal-inset.md) — The selected Session shows a Side chat row in the sidebar; the side chat panel and the terminal take the design's look — accepted
+- [0097](0097-previous-palette-in-the-new-layout.md) — The default palette is the previous amber one again, mapped onto the new layout; monochrome becomes a preset — accepted

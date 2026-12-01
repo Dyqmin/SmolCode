@@ -119,37 +119,41 @@ public struct ControlMetrics: Sendable, Codable, Equatable {
     }
 }
 
-/// The app's own colors (visual-design.md, "Color"; ADR 0089), as hex strings so a theme preset, a Layout or a
+/// The app's own colors (visual-design.md, "Color"; ADRs 0089, 0097), as hex strings so a theme preset, a Layout or a
 /// mod can override them. The accent is used in both surface styles; the shades and text levels in `ink` only.
 public struct Palette: Sendable, Codable, Equatable {
-    /// The one accent: near-white in ink (the selected Session, Send, the one primary action, focus).
-    public var accent = "#F4F4F5"
-    /// The accent in light mode (system style): near-black, so it stays visible on white.
-    public var accentLight = "#18181B"
+    /// Warm amber (ADR 0097, the palette of ADR 0065): the selected Session, Send, the one primary action, focus.
+    public var accent = "#E9A23B"
+    /// The accent in light mode (system style): darker, so it stays readable on white.
+    public var accentLight = "#B86E00"
     /// Text and symbols drawn on an accent fill (Send's arrow, a prominent button's label), in ink.
-    public var onAccent = "#0B0B0D"
+    public var onAccent = "#FFFFFF"
     /// Text on an accent fill in light mode.
     public var onAccentLight = "#FFFFFF"
+    /// The selected sidebar row's fill (may carry alpha: "#RRGGBBAA").
+    public var selection = "#E9A23B33"
+    /// Text on the selected sidebar row.
+    public var onSelection = "#F4F4F6"
     /// Ink: the window behind everything; the sidebar sits directly on it.
-    public var window = "#0B0B0D"
-    /// Ink: the sidebar. The same as the window by default: the content panel is what stands out.
-    public var sidebar = "#0B0B0D"
-    /// Ink: the content panel (transcript, side chat): a rounded panel a step above the window.
-    public var content = "#131315"
-    /// Ink: filled tiles inside popovers (Session details) and Session cards.
-    public var panel = "#1F1F22"
-    /// Ink: raised panels over the content (popovers, alerts, the Picker, sheets).
-    public var raised = "#18181B"
-    /// Ink: body text.
-    public var body = "#D4D4D8"
+    public var window = "#1A1A1D"
+    /// Ink: the sidebar. The same as the window: the content panel is what stands out.
+    public var sidebar = "#1A1A1D"
+    /// Ink: the content panel (transcript, side chat).
+    public var content = "#141416"
+    /// Ink: filled tiles inside popovers (Session details).
+    public var panel = "#202024"
+    /// Ink: raised panels over the content (popovers, alerts, the Picker, sheets), the lightest shade.
+    public var raised = "#2A2A2F"
+    /// Ink: body text, about 85% white.
+    public var body = "#D8D8DC"
     /// Ink: headings and titles, brighter than body.
-    public var heading = "#FAFAFA"
+    public var heading = "#F4F4F6"
     /// Attention: working, a slow gray pulse (ADR 0067).
-    public var working = "#A1A1AA"
-    /// Attention: needs you, a faster amber-yellow pulse.
-    public var needsYou = "#FBBF24"
+    public var working = "#8E8E93"
+    /// Attention: needs you, a faster yellow pulse, clearly apart from the amber accent.
+    public var needsYou = "#FFD23F"
     /// Attention: done, not reviewed yet.
-    public var done = "#4ADE80"
+    public var done = "#4CC38A"
     /// Links in replies (ink): a calm blue, not the accent, like the desktop app.
     public var link = "#7AA8EE"
     /// Lines added in a diff (counts and markers).
@@ -166,6 +170,7 @@ public struct Palette: Sendable, Codable, Equatable {
         func v(_ k: CodingKeys, _ f: String) throws -> String { try c.decodeIfPresent(String.self, forKey: k) ?? f }
         accent = try v(.accent, d.accent); accentLight = try v(.accentLight, d.accentLight)
         onAccent = try v(.onAccent, d.onAccent); onAccentLight = try v(.onAccentLight, d.onAccentLight)
+        selection = try v(.selection, d.selection); onSelection = try v(.onSelection, d.onSelection)
         window = try v(.window, d.window); sidebar = try v(.sidebar, d.sidebar); content = try v(.content, d.content)
         panel = try v(.panel, d.panel); raised = try v(.raised, d.raised)
         body = try v(.body, d.body); heading = try v(.heading, d.heading)

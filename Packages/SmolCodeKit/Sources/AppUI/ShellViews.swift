@@ -178,19 +178,19 @@ struct SessionRow: View {
                     Image(systemName: "arrow.triangle.branch")
                     if forkCount > 0 { Text("\(forkCount)").monospacedDigit() }
                 }
-                .font(.ui(.caption)).foregroundStyle(selected ? AnyShapeStyle(theme.palette.onAccentColor.opacity(0.7)) : AnyShapeStyle(.secondary))
+                .font(.ui(.caption)).foregroundStyle(selected ? AnyShapeStyle(theme.palette.color(\.onSelection).opacity(0.7)) : AnyShapeStyle(.secondary))
                 .help(isFork ? "A fork" : "\(forkCount) fork\(forkCount == 1 ? "" : "s")")
             }
         }
         .font(.ui(size: theme.type.ui + 0.5, weight: selected ? .medium : .regular))  // raw: rows a half step above chrome text
-        .foregroundStyle(selected ? AnyShapeStyle(theme.palette.onAccentColor) : AnyShapeStyle(.primary))
+        .foregroundStyle(selected ? AnyShapeStyle(theme.palette.color(\.onSelection)) : AnyShapeStyle(.primary))
         .padding(.vertical, theme.spacing.xs + theme.spacing.xxs)
         .contentShape(Rectangle())
         .onTapGesture { model.select(session.sessionID) }
         .help(session.lastActivityAt.map { "\(state.label) · last active \($0.formatted(date: .abbreviated, time: .shortened))" } ?? state.label)
-        // The selected row is filled with the accent (ADR 0090); the List's own highlight ignores `.tint`.
+        // The selected row is filled with `palette.selection` (ADRs 0090, 0097); the List's own highlight ignores `.tint`.
         .listRowBackground(selected ? RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
-            .fill(.tint).padding(.horizontal, theme.spacing.s) : nil)
+            .fill(theme.palette.color(\.selection)).padding(.horizontal, theme.spacing.s) : nil)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(session.displayName), \(state.label)\(isFork ? ", fork" : forkCount > 0 ? ", \(forkCount) forks" : "")")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)

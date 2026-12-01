@@ -11,10 +11,13 @@ struct ThemePresetTests {
         #expect(presets.first?.id == ThemeStore.defaultPresetID)
         #expect(presets.contains { $0.id == "geist-replies" })
         let classic = presets.first { $0.id == "classic" }
-        #expect(classic?.theme.palette.accent == "#E9A23B")
         #expect(classic?.theme.fonts.chrome == FontTokens.system)
         // Only the tokens a preset names change.
         #expect(classic?.theme.spacing == Theme.default.spacing)
+        #expect(classic?.theme.palette == Theme.default.palette)
+        let mono = presets.first { $0.id == "monochrome" }
+        #expect(mono?.theme.palette.accent == "#F4F4F5")
+        #expect(Theme.default.palette.accent == "#E9A23B")  // ADR 0097
     }
 
     @Test func theDefaultKeepsRepliesOnTheSystemFont() {

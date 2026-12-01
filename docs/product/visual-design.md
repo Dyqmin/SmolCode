@@ -11,13 +11,13 @@ button family, a 4 pt grid, and containers that make room before their content a
 ## Surface style
 
 The look is data: a **theme preset** (Settings › Theme) is a JSON file of the `Theme` tokens it changes, bundled
-(Default, Geist replies, Classic) or the user's own in Application Support › SmolCode › Themes
+(Default, Monochrome, Geist replies, Classic) or the user's own in Application Support › SmolCode › Themes
 ([ADR 0089](../decisions/0089-design-system-presets-monochrome-geist.md)). `Theme.surface` picks how the window and
 glass are drawn (Settings › Appearance). The colors are in `Theme.palette`:
 
-- **Ink** (default): always dark and monochrome, built from a few close shades instead of borders. Window
-  `#0B0B0D` (opaque) with the sidebar on it, the content panel `#131315`, tiles `#1F1F22`,
-  raised panels `#18181B`.
+- **Ink** (default): always dark, built from a few close shades instead of borders (ADR 0097). Window
+  `#1A1A1D` (opaque) with the sidebar on it, the content panel `#141416`, tiles `#202024`, raised panels
+  `#2A2A2F`. The Monochrome preset uses `#0B0B0D`, `#131315`, `#1F1F22` and `#18181B` with a near-white accent.
   The composer's glass is tinted black 75% and gets a 1 pt edge, white 18% at the top to 8% at the bottom
   (ADR 0063).
 - **System**: system backgrounds, clear glass, no stroke, light and dark from the system.
@@ -90,12 +90,13 @@ reads at the sizes of the `Typography` theme token (ADR 0040), tuned against the
 Color is used where it carries information (ADR 0065). Light and dark come from the system (system style;
 ink is always dark).
 
-- **One accent, monochrome:** near-white (`palette.accent` `#F4F4F5`, near-black `#18181B` in light
-  appearance), never system blue (ADR 0089). It's the window's tint: the selected Session (a filled row), Send
-  and the one primary action, Picker highlights, focus. Text on it uses `palette.onAccent`. Code uses `.tint`,
+- **One accent of our own:** warm amber (`palette.accent` `#E9A23B`, darker `#B86E00` in light appearance),
+  never system blue (ADR 0097; near-white in the Monochrome preset). It's the window's tint: Send and the one
+  primary action, focus, a chrome button's "on" fill. Text on it uses `palette.onAccent`. The selected Session
+  row uses `palette.selection` (amber at 20%) with `onSelection` text. Code uses `.tint`,
   not `Color.accentColor`.
 - **Links** in replies are a calm blue, underlined, not the accent (`palette.link`; ADR 0066).
-- **Attention dots:** all filled. Amber-yellow `#FBBF24`, pulsing fast (needs you); gray, pulsing slowly (working); green,
+- **Attention dots:** all filled. Yellow `#FFD23F`, pulsing fast (needs you); gray, pulsing slowly (working); green,
   still (done, not reviewed); no dot (idle) (ADR 0067, 0078). The Cache ring is 16 pt around an 8 pt dot,
   even sizes so the dot stays centered on 1x displays.
 - **Usage bars:** neutral below 60%, amber from 60%, red from 85% (`UsageLevel`); the value takes the
@@ -103,7 +104,7 @@ ink is always dark).
 - **Inline code:** a neutral chip between text and background (`primary` 10%), 3.5 pt corners, no color of
   its own (`InlineText`, and `ReplyLayoutManager` in replies; ADR 0066). A span that wraps gets a chip per
   line, around its glyphs only (ADR 0084).
-- **Text hierarchy (ink):** body `#D4D4D8` (the window's foreground style), headings `#FAFAFA` and larger, `secondary` for metadata, `tertiary` for hints. Labels on Session cards use
+- **Text hierarchy (ink):** body `#D8D8DC` (the window's foreground style), headings `#F4F4F6` and larger, `secondary` for metadata, `tertiary` for hints. Labels on Session cards use
   `Color.cardLabel` (primary at 75%). Prose is never dimmed to look calm; metadata is.
 
 ## Components
@@ -135,7 +136,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   lights; the **Workspace card** (tile with the initial, name, "N folders · M Sessions"), which opens the
   Workspace menu (Workspaces with ⌃1…⌃9 and a dot where a Session needs you; Add Folder, Edit, New Workspace,
   Import Session); then the Sections as quiet captions with a + on hover, and one line per Session: Attention
-  dot and title. The selected row is filled with the accent (radius 14). The repo isn't repeated: the Section
+  dot and title. The selected row is filled with `palette.selection` (radius 14; ADR 0097). The repo isn't repeated: the Section
   says it.
 - **Your prompt:** a wash bubble (radius `bubble + xs`, the bottom-trailing corner `small`; ADR 0092) on the trailing side, at most 85% of the column. No "You"
   label (VoiceOver still says it).
