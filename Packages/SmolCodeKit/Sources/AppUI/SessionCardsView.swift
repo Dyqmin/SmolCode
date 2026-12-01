@@ -54,7 +54,7 @@ struct Card<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
             if let title {
-                Text(title).font(.system(size: theme.type.uiCaption, weight: .medium)).foregroundStyle(Color.cardLabel)
+                Text(title).font(.ui(size: theme.type.uiCaption, weight: .medium)).foregroundStyle(Color.cardLabel)
             }
             content()
         }
@@ -82,7 +82,7 @@ struct SessionInfoCard: View {
                         } icon: {
                             Image(systemName: row.icon).foregroundStyle(Color.cardLabel).frame(width: 16)
                         }
-                        .font(.system(size: theme.type.ui))
+                        .font(.ui(size: theme.type.ui))
                         .help(row.help)
                     }
                     if remote, let id {

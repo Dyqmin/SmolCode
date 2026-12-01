@@ -152,7 +152,7 @@ struct SessionHeaderView: View {
                 HStack(spacing: theme.spacing.m) {
                     Label(note, systemImage: "exclamationmark.triangle.fill")
                         .labelStyle(TintedIconLabelStyle(tint: .red))
-                        .font(.callout)
+                        .font(.ui(.callout))
                     DismissButton { model.dismissProcessStatus() }
                 }
                 .padding(.leading, theme.spacing.ml).padding(.trailing, theme.spacing.s).padding(.vertical, theme.spacing.s)
@@ -203,7 +203,7 @@ struct LeftBehindBanner: View {
             Text(offer.sessions.count == 1
                  ? "1 Session from \(offer.workspaceName) is still running, idle."
                  : "\(offer.sessions.count) Sessions from \(offer.workspaceName) are still running, idle.")
-                .font(.callout)
+                .font(.ui(.callout))
             Spacer(minLength: 8)
             Button("Keep") { model.keepLeftBehind() }.buttonStyle(.wash)
             Button("Stop Them") { Task { await model.stopLeftBehind() } }.buttonStyle(.washProminent)

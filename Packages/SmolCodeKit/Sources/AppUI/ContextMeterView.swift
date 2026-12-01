@@ -31,7 +31,7 @@ struct ContextMeterBar: View {
             }
             .frame(width: width, height: 4)
             Text(usage.fraction, format: .percent.precision(.fractionLength(0)))
-                .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                .font(.ui(.caption)).monospacedDigit().foregroundStyle(.secondary)
         }
         .help(Self.help(usage))
         .accessibilityElement()

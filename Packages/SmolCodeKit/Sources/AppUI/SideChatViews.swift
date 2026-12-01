@@ -37,7 +37,7 @@ struct SideChatMarkerView: View {
             } icon: {
                 Image(systemName: SideChatSymbol.name)
             }
-            .font(.caption)
+            .font(.ui(.caption))
             .foregroundStyle(item.id == open ? .primary : .secondary)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -117,7 +117,7 @@ private struct SideChatHeader: View {
                     }
                     if model.openSideChat == nil {
                         Label("New side chat", systemImage: SideChatSymbol.name)
-                            .font(.callout).lineLimit(1)
+                            .font(.ui(.callout)).lineLimit(1)
                             .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
                             .wash(radius: theme.radius.control, opacity: 0.08)
                     }
@@ -136,7 +136,7 @@ private struct SideChatHeader: View {
         let selected = model.openSideChat == item.id
         return Button { model.showSideChat(item.id) } label: {
             Label(item.question, systemImage: SideChatSymbol.name)
-                .font(.callout).lineLimit(1).truncationMode(.tail)
+                .font(.ui(.callout)).lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: 180, alignment: .leading)
                 .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
                 .foregroundStyle(selected ? .primary : .secondary)
@@ -168,11 +168,11 @@ private struct SideChatContent: View {
                 }
         } else {
             VStack(spacing: theme.spacing.m) {
-                Image(systemName: SideChatSymbol.name).font(.title2).foregroundStyle(.secondary)
-                Text("Ask on the side").font(.headline)
+                Image(systemName: SideChatSymbol.name).font(.ui(.title2)).foregroundStyle(.secondary)
+                Text("Ask on the side").font(.ui(.headline))
                 Text("A side chat is a fork of this Session: it knows the conversation so far and can use tools, "
                      + "and nothing in it changes the Session. It's marked in the transcript where you asked.")
-                    .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.ui(.callout)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .frame(maxWidth: 300)
             }
             .padding(theme.spacing.xl)

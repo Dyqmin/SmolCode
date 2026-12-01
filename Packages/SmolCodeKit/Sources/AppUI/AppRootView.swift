@@ -11,6 +11,8 @@ public struct AppRootView: View {
 
     @State private var providedModel = false
     @AppStorage("surfaceStyle") private var surface: SurfaceStyle = .ink
+    @AppStorage(ThemeStore.selectionKey) private var presetID = ThemeStore.defaultPresetID
+    @State private var themes = ThemeStore(folder: ThemeStore.defaultFolder)
 
     public init() {}
 
@@ -57,10 +59,14 @@ public struct AppRootView: View {
             }
         }
         .frame(minWidth: 720, minHeight: 440)
+        // A new preset rebuilds the views: fonts read from `Theme.current` aren't observed (ADR 0089).
+        .id(presetID)
+        .font(.ui(.body))
         .environment(\.theme, theme)
         .modifier(WindowSurface(theme: theme))
         .task {
             if providedModel, let model { model.start(); return }
+            themes.startWatching()
             guard model == nil else { return }
             do {
                 let m = try AppModel(paths: .launch)
@@ -78,9 +84,11 @@ public struct AppRootView: View {
 }
 
 extension AppRootView {
+    /// The chosen preset in the chosen surface style. Kept in `Theme.current` for code outside the environment.
     private var theme: Theme {
-        var t = Theme.default
+        var t = themes.preset(presetID).theme
         t.surface = surface
+        if Theme.current != t { Theme.current = t }
         return t
     }
 

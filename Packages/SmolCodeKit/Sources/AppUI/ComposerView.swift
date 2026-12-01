@@ -40,13 +40,13 @@ struct ComposerView: View {
                 VStack(alignment: .leading, spacing: theme.spacing.s) {
                     if let failure = runtime?.failure {
                         Label(failure, systemImage: "exclamationmark.triangle.fill")
-                            .labelStyle(TintedIconLabelStyle(tint: .red)).font(.callout)
+                            .labelStyle(TintedIconLabelStyle(tint: .red)).font(.ui(.callout))
                             .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.s)
                             .raisedPanel(theme)
                     }
                     if viewOnly {
                         Label("Running in another terminal. This Session is view-only here until it stops.", systemImage: "eye")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.ui(.callout)).foregroundStyle(.secondary)
                             .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .floatingGlass(theme)
@@ -118,7 +118,7 @@ struct ComposerView: View {
         HStack(alignment: .bottom, spacing: theme.spacing.s) {
             if shellMode {
                 Text("!")
-                    .font(.system(.callout, design: .monospaced).weight(.semibold))
+                    .font(.uiMono(.callout).weight(.semibold))
                     .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
                     .background(Color.primary.opacity(0.1), in: Capsule(style: .continuous))
                     .padding(.bottom, theme.spacing.xxs)
@@ -128,7 +128,7 @@ struct ComposerView: View {
             }
             if let chip {
                 Text("/" + chip.name)
-                    .font(.callout.weight(.medium))
+                    .font(.ui(.callout).weight(.medium))
                     .foregroundStyle(.tint)
                     .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
                     .background(.tint.opacity(0.15), in: Capsule(style: .continuous))
@@ -448,7 +448,7 @@ struct HistoryPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Label("Prompt history", systemImage: "clock.arrow.circlepath").font(.callout.weight(.semibold))
+                Label("Prompt history", systemImage: "clock.arrow.circlepath").font(.ui(.callout).weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
                 Picker("Scope", selection: $allProjects) {
@@ -462,7 +462,7 @@ struct HistoryPanel: View {
             PickerView(model: model, onClose: close)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             Text("Return opens the Session · Tab puts the prompt in the composer · Esc closes")
-                .font(.caption2).foregroundStyle(.tertiary).padding(.bottom, theme.spacing.s)
+                .font(.ui(.caption2)).foregroundStyle(.tertiary).padding(.bottom, theme.spacing.s)
         }
         .onAppear { if project == nil { allProjects = true } }
     }
@@ -482,7 +482,7 @@ struct FolderChip: View {
             HStack(spacing: theme.spacing.xs) {
                 Image(systemName: folder == nil ? "folder.badge.questionmark" : "folder")
                 Text(folder?.lastPathComponent ?? "No folder")
-                Image(systemName: "chevron.down").font(.system(size: theme.type.glyph, weight: .semibold))
+                Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
             }
             .padding(.horizontal, theme.spacing.s)
         }
@@ -559,7 +559,7 @@ struct BranchChip: View {
             HStack(spacing: theme.spacing.xs) {
                 Image(systemName: worktree ? "square.split.bottomrightquarter" : "arrow.triangle.branch")
                 Text(worktree ? "\(branch) · New worktree" : branch).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: theme.type.glyph, weight: .semibold))
+                Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
             }
             .padding(.horizontal, theme.spacing.s)
         }
@@ -586,7 +586,7 @@ private struct BranchPicker: View {
             Toggle(isOn: $worktree) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("New worktree")
-                    Text("Work on a copy; the folder stays on its branch").font(.caption).foregroundStyle(.secondary)
+                    Text("Work on a copy; the folder stays on its branch").font(.ui(.caption)).foregroundStyle(.secondary)
                 }
             }
             .toggleStyle(.switch).controlSize(.small)
@@ -597,7 +597,7 @@ private struct BranchPicker: View {
                 picker?.refresh()
             }
             if let failure {
-                Text(failure).font(.callout).foregroundStyle(.secondary).padding(theme.spacing.ml)
+                Text(failure).font(.ui(.callout)).foregroundStyle(.secondary).padding(theme.spacing.ml)
                 Spacer(minLength: 0)
             } else if let picker {
                 PickerView(model: picker, onClose: close)
@@ -646,7 +646,7 @@ struct ModelChip: View {
             HStack(spacing: theme.spacing.xs) {
                 Image(systemName: "cpu")
                 Text(name.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "Default model").lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: theme.type.glyph, weight: .semibold))
+                Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
             }
             .padding(.horizontal, theme.spacing.s)
         }
@@ -751,17 +751,17 @@ private struct ShellAttachments: View {
                         HStack(spacing: theme.spacing.xs) {
                             Image(systemName: shell.run.failed ? "xmark.octagon.fill" : "terminal")
                                 .foregroundStyle(shell.run.failed ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-                            Text(shell.command).font(.system(size: theme.type.uiCaption, design: .monospaced)).lineLimit(1)
+                            Text(shell.command).font(.uiMono(size: theme.type.uiCaption)).lineLimit(1)
                                 .frame(maxWidth: 220, alignment: .leading)
                             RemoveButton(help: "Don't send this output", accessibilityLabel: "Remove \(shell.command)") {
                                 model.removeShell(shell.id)
                             }
                         }
-                        .font(.caption)
+                        .font(.ui(.caption))
                         .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
                         .background(Color.primary.opacity(0.08), in: Capsule(style: .continuous))
                     }
-                    Text("goes with your next message").font(.caption).foregroundStyle(.tertiary).fixedSize()
+                    Text("goes with your next message").font(.ui(.caption)).foregroundStyle(.tertiary).fixedSize()
                 }
                 .padding(.horizontal, theme.spacing.s)
             }
@@ -783,7 +783,7 @@ private struct CommentAttachments: View {
                     ForEach(comments) { comment in
                         VStack(alignment: .leading, spacing: theme.spacing.s) {
                             HStack(alignment: .top, spacing: theme.spacing.xs) {
-                                Text(comment.text).font(.caption).lineLimit(3)
+                                Text(comment.text).font(.ui(.caption)).lineLimit(3)
                                     .frame(width: 128, alignment: .topLeading)
                                 RemoveButton(help: "Don't send this comment", accessibilityLabel: "Remove comment") {
                                     model.removeDiffComment(comment.id)
@@ -791,7 +791,7 @@ private struct CommentAttachments: View {
                             }
                             Spacer(minLength: 0)
                             Text(comment.line.map { "Line \($0)" } ?? "Comment")
-                                .font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                                .font(.ui(.caption2).weight(.medium)).foregroundStyle(.secondary)
                                 .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xxs)
                                 .background(Color.primary.opacity(0.08), in: Capsule(style: .continuous))
                         }
@@ -802,7 +802,7 @@ private struct CommentAttachments: View {
                         .onTapGesture { model.showChanges(focus: comment.anchor) }
                         .help("\(URL(fileURLWithPath: comment.path).lastPathComponent): \(comment.text)")
                     }
-                    Text("goes with your next message").font(.caption).foregroundStyle(.secondary).fixedSize()
+                    Text("goes with your next message").font(.ui(.caption)).foregroundStyle(.secondary).fixedSize()
                         .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
                         .raisedPanel(theme)
                         .padding(.top, theme.spacing.xs)
@@ -826,9 +826,9 @@ private struct PlanModeChip: View {
                     HStack(spacing: theme.spacing.xs) {
                         Image(systemName: "list.bullet.clipboard")
                         Text("Plan mode")
-                        Image(systemName: "xmark").font(.caption2).foregroundStyle(.secondary)
+                        Image(systemName: "xmark").font(.ui(.caption2)).foregroundStyle(.secondary)
                     }
-                    .font(.caption.weight(.medium))
+                    .font(.ui(.caption).weight(.medium))
                     .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
                     .background(Color.accentColor.opacity(0.15), in: Capsule(style: .continuous))
                 }
@@ -837,7 +837,7 @@ private struct PlanModeChip: View {
                 .accessibilityLabel("Plan mode on. Leave plan mode")
                 if model.pendingPlanRequest != nil, !model.showsPlan {
                     Button(action: model.showPlan) { Text("Open plan").foregroundStyle(Color(nsColor: .linkColor)) }
-                        .buttonStyle(.plain).font(.caption).accessibilityAddTraits(.isLink)
+                        .buttonStyle(.plain).font(.ui(.caption)).accessibilityAddTraits(.isLink)
                 }
             }
             .padding(.horizontal, theme.spacing.s)

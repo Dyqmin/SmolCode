@@ -71,7 +71,7 @@ struct TranscriptRowView: View {
                 VStack(alignment: .leading, spacing: theme.type.blockSpacing) {
                     if let thinking {
                         Disclosure(title: "Thinking", systemImage: "brain", expanded: expanded, toggle: toggle) {
-                            Text(thinking).font(.system(size: theme.type.secondary)).lineSpacing(4).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            Text(thinking).font(.reply(size: theme.type.secondary)).lineSpacing(4).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     switch ReplyRenderer.current {
@@ -80,7 +80,7 @@ struct TranscriptRowView: View {
                     }
                     ForEach(unsupported, id: \.self) { type in
                         Label("Unsupported block “\(type)”", systemImage: "questionmark.square.dashed")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.ui(.caption)).foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -103,27 +103,27 @@ struct TranscriptRowView: View {
                 HStack(spacing: theme.spacing.s) {
                     VStack { Divider() }
                     Label(compactionLabel(trigger, preTokens), systemImage: "arrow.down.right.and.arrow.up.left")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize()
+                        .font(.ui(.caption)).foregroundStyle(.secondary).fixedSize()
                     VStack { Divider() }
                 }
                 .accessibilityElement(children: .combine)
 
             case .stopped:
                 Label("Stopped", systemImage: "stop.circle")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .help("You stopped this turn.")
                     .accessibilityLabel("You stopped this turn")
 
             case .compactSummary(let text):
                 Disclosure(title: "Summary of the earlier conversation", systemImage: "text.alignleft", expanded: expanded, toggle: toggle) {
-                    Text(text).font(.system(size: theme.type.secondary)).lineSpacing(4).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Text(text).font(.reply(size: theme.type.secondary)).lineSpacing(4).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
 
             case .unsupported(let type, let raw):
                 VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                    Label("Unsupported line “\(type ?? "no type")”", systemImage: "questionmark.square.dashed").font(.caption)
-                    Text(raw).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).lineLimit(6).textSelection(.enabled)
+                    Label("Unsupported line “\(type ?? "no type")”", systemImage: "questionmark.square.dashed").font(.ui(.caption))
+                    Text(raw).font(.uiMono(.caption)).foregroundStyle(.secondary).lineLimit(6).textSelection(.enabled)
                 }
 
             case .visual(let title, let code):
@@ -138,7 +138,7 @@ struct TranscriptRowView: View {
                 }
 
             case .missing:
-                Text("This line couldn't be read.").font(.caption).foregroundStyle(.secondary)
+                Text("This line couldn't be read.").font(.ui(.caption)).foregroundStyle(.secondary)
             }
             if let actions, case .reply(_, true) = actions.kind {
                 ReplyActionBar(actions: actions, visible: replyHovered && !actions.placeholder)
@@ -183,10 +183,10 @@ struct Disclosure<Content: View>: View {
                 HStack(spacing: theme.spacing.s) {
                     Image(systemName: systemImage).foregroundStyle(tint).frame(width: 16)
                     Text(title).foregroundStyle(tint == .secondary ? .secondary : tint).lineLimit(1)
-                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                    Image(systemName: "chevron.right").font(.ui(.caption2).weight(.semibold)).foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
-                .font(.system(size: theme.type.secondary))
+                .font(.ui(size: theme.type.secondary))
                 .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
                 .background {
                     RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous).fill(Color.primary.opacity(hovering ? 0.06 : 0))
@@ -215,29 +215,29 @@ struct StepView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
-                Text(step.name).font(.system(size: theme.type.secondary, weight: .medium))
-                Text(step.detail).font(step.isToolCall ? .system(size: theme.type.code - 1, design: .monospaced) : .system(size: theme.type.secondary))
+                Text(step.name).font(.ui(size: theme.type.secondary, weight: .medium))
+                Text(step.detail).font(step.isToolCall ? .uiMono(size: theme.type.code - 1) : .ui(size: theme.type.secondary))
                     .foregroundStyle(.secondary).lineLimit(2)
                 if step.isError { Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).accessibilityLabel("failed") }
                 if let stop = step.stop {
                     Label(stop == .stopped ? "Stopped" : "Declined", systemImage: stop == .stopped ? "stop.circle" : "hand.raised")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize()
+                        .font(.ui(.caption)).foregroundStyle(.secondary).fixedSize()
                         .help(stop == .stopped ? "You stopped it while it ran. It may have run in part."
                                                : "Refused before it ran.")
                 }
                 Spacer(minLength: 0)
                 if let file = step.changedFile, !step.isError {
                     Button("Show diff") { openChange(file) }
-                        .buttonStyle(.plain).font(.caption).foregroundStyle(.tint)
+                        .buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.tint)
                 }
                 if step.result != nil {
                     Button(step.isToolCall ? (open ? "Hide result" : "Show result") : (open ? "Hide" : "Show"), action: toggle)
-                        .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
+                        .buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.secondary)
                 }
             }
             if open, let result = step.result {
                 Text(result)
-                    .font(step.isToolCall ? .system(size: theme.type.code - 1, design: .monospaced) : .system(size: theme.type.secondary))
+                    .font(step.isToolCall ? .uiMono(size: theme.type.code - 1) : .ui(size: theme.type.secondary))
                     .lineSpacing(step.isToolCall ? 2 : 4)
                     .foregroundStyle(step.isError ? .red : .secondary)
                     .lineLimit(40)
@@ -259,7 +259,7 @@ struct PromptBubble: View {
         HStack(spacing: 0) {
             Spacer(minLength: 72)  // keeps the bubble at most ~85% of the readable column
             Text(text)
-                .font(.system(size: theme.type.prose))
+                .font(.reply(size: theme.type.prose))
                 .lineSpacing(theme.type.proseLineSpacing - 2)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -342,7 +342,7 @@ private struct BarTime: View {
     var body: some View {
         if let date {
             Text(date, format: .relative(presentation: .named))
-                .font(.caption).foregroundStyle(.tertiary)
+                .font(.ui(.caption)).foregroundStyle(.tertiary)
                 .help(date.formatted(date: .abbreviated, time: .shortened))
         }
     }
@@ -405,14 +405,14 @@ private struct PromptEditor: View {
         VStack(alignment: .trailing, spacing: theme.spacing.s) {
             TextField("Message", text: $text, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.system(size: theme.type.prose))
+                .font(.reply(size: theme.type.prose))
                 .lineLimit(1...14)
                 .focused($focused)
                 .onSubmit(send)
                 .onExitCommand(perform: cancel)
             HStack(spacing: theme.spacing.s) {
                 Text("The conversation after this message is set aside.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 Button("Cancel", action: cancel).controlSize(.small)
                 Button("Send", action: send)

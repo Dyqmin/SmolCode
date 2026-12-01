@@ -237,7 +237,7 @@ struct SessionSearchView: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Find a Session by name, folder, branch or anything you asked", text: $search.query)
                     .textFieldStyle(.plain)
-                    .font(.system(size: theme.type.prose))
+                    .font(.reply(size: theme.type.prose))
                     .focused($fieldFocused)
                     .onKeyPress(.downArrow) { search.move(1); return .handled }
                     .onKeyPress(.upArrow) { search.move(-1); return .handled }
@@ -304,18 +304,18 @@ private struct ResultRow: View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
             HStack(spacing: theme.spacing.s) {
                 if forkOf != nil {
-                    Image(systemName: "arrow.triangle.branch").font(.system(size: theme.type.uiCaption)).foregroundStyle(.secondary)
+                    Image(systemName: "arrow.triangle.branch").font(.ui(size: theme.type.uiCaption)).foregroundStyle(.secondary)
                         .accessibilityLabel("Fork")
                 }
-                Text(s.displayName).font(.system(size: theme.type.ui, weight: .medium)).lineLimit(1)
+                Text(s.displayName).font(.ui(size: theme.type.ui, weight: .medium)).lineLimit(1)
                 Spacer(minLength: 4)
                 if let t = s.lastActivityAt {
-                    Text(RelativeTime.short(t)).font(.caption).monospacedDigit().foregroundStyle(.tertiary)
+                    Text(RelativeTime.short(t)).font(.ui(.caption)).monospacedDigit().foregroundStyle(.tertiary)
                 }
             }
             Text(result.matchedPrompt.map { "“\($0.prefix(140))”" } ?? meta(s, forkOf: forkOf))
-                .font(.system(size: theme.type.uiSmall)).foregroundStyle(.secondary).lineLimit(1)
-            if let location { Text(location).font(.caption).foregroundStyle(.tertiary).lineLimit(1) }
+                .font(.ui(size: theme.type.uiSmall)).foregroundStyle(.secondary).lineLimit(1)
+            if let location { Text(location).font(.ui(.caption)).foregroundStyle(.tertiary).lineLimit(1) }
         }
         .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.s)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -348,8 +348,8 @@ private struct SessionPreview: View {
         let s = result.session
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: theme.spacing.s) {
-                Text(s.summary.displayName).font(.system(size: theme.type.title, weight: .semibold)).lineLimit(2)
-                Text(details(s)).font(.system(size: theme.type.uiSmall)).foregroundStyle(.secondary).lineLimit(2)
+                Text(s.summary.displayName).font(.ui(size: theme.type.title, weight: .semibold)).lineLimit(2)
+                Text(details(s)).font(.ui(size: theme.type.uiSmall)).foregroundStyle(.secondary).lineLimit(2)
                 HStack(spacing: theme.spacing.s) {
                     if s.workspaceId == nil, search.app.activeWorkspaceID != nil {
                         addMenu(s)

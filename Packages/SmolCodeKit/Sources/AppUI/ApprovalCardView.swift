@@ -86,13 +86,13 @@ struct ApprovalCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
             Label(title, systemImage: request.isQuestion ? "questionmark.bubble" : request.isPlanApproval ? "list.bullet.clipboard" : "hand.raised")
-                .font(.headline)
+                .font(.ui(.headline))
                 .labelStyle(TintedIconLabelStyle(tint: ThemeColor.needsYou.color))
             if request.isQuestion { questions } else if request.isPlanApproval { planSummary } else { toolDetails }
             if let reason, !reason.isEmpty, !request.isQuestion, !request.isPlanApproval {
                 VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-                    Text("Reason").font(.caption).foregroundStyle(.secondary)
-                    Text(reason).lineLimit(4).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Text("Reason").font(.ui(.caption)).foregroundStyle(.secondary)
+                    Text(reason).lineLimit(4).font(.ui(.callout)).fixedSize(horizontal: false, vertical: true)
                 }
             }
             buttons
@@ -117,9 +117,9 @@ struct ApprovalCardView: View {
         let input = request.input
         if let command = input["command"]?.stringValue {
             code(command)
-            if let d = request.description ?? input["description"]?.stringValue { Text(d).font(.callout).foregroundStyle(.secondary) }
+            if let d = request.description ?? input["description"]?.stringValue { Text(d).font(.ui(.callout)).foregroundStyle(.secondary) }
         } else if let path = input["file_path"]?.stringValue ?? input["notebook_path"]?.stringValue {
-            Label(path, systemImage: "doc").font(.system(.callout, design: .monospaced)).lineLimit(2).truncationMode(.middle)
+            Label(path, systemImage: "doc").font(.uiMono(.callout)).lineLimit(2).truncationMode(.middle)
             if let old = input["old_string"]?.stringValue, let new = input["new_string"]?.stringValue {
                 code("− " + old.prefix(400).replacingOccurrences(of: "\n", with: "\n− ")
                      + "\n+ " + new.prefix(400).replacingOccurrences(of: "\n", with: "\n+ "))
@@ -140,7 +140,7 @@ struct ApprovalCardView: View {
             let question = q["question"]?.stringValue ?? ""
             let multi = q["multiSelect"]?.boolValue ?? false
             VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                Text(question).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                Text(question).font(.ui(.callout).weight(.medium)).fixedSize(horizontal: false, vertical: true)
                 ForEach((q["options"]?.arrayValue ?? []).indices, id: \.self) { j in
                     let option = (q["options"]?.arrayValue ?? [])[j]
                     let label = option["label"]?.stringValue ?? ""
@@ -148,7 +148,7 @@ struct ApprovalCardView: View {
                                          set: { toggle(question, label, on: $0, multi: multi) })) {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(label)
-                            if let d = option["description"]?.stringValue { Text(d).font(.caption).foregroundStyle(.secondary) }
+                            if let d = option["description"]?.stringValue { Text(d).font(.ui(.caption)).foregroundStyle(.secondary) }
                         }
                     }
                     .toggleStyle(.checkbox)
@@ -181,7 +181,7 @@ struct ApprovalCardView: View {
 
     @ViewBuilder private var planSummary: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(request.planTitle).font(.callout).foregroundStyle(.secondary).lineLimit(2)
+            Text(request.planTitle).font(.ui(.callout)).foregroundStyle(.secondary).lineLimit(2)
             Spacer()
             if let plan {
                 Button(action: plan.open) { Text("Open plan").foregroundStyle(Color(nsColor: .linkColor)) }
@@ -228,7 +228,7 @@ struct ApprovalCardView: View {
 
     private func code(_ s: String) -> some View {
         Text(s)
-            .font(.system(size: theme.type.uiSmall, design: .monospaced))
+            .font(.uiMono(size: theme.type.uiSmall))
             .lineLimit(12)
             .textSelection(.enabled)
             .padding(theme.spacing.m)

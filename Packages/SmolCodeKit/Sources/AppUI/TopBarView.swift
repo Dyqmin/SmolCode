@@ -111,7 +111,7 @@ struct BarButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .labelStyle(.iconOnly)
-                .font(.system(size: theme.type.ui))
+                .font(.ui(size: theme.type.ui))
                 .foregroundStyle(enabled ? .secondary : .quaternary)
                 .frame(minWidth: 28, minHeight: 24)
                 .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)

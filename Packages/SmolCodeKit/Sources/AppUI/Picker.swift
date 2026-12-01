@@ -149,7 +149,7 @@ public struct PickerView: View {
         VStack(spacing: 0) {
             TextField(model.placeholder, text: $model.query)
                 .textFieldStyle(.plain)
-                .font(.title3)
+                .font(.ui(.title3))
                 .padding(theme.spacing.m)
                 .focused($focused)
                 .onKeyPress(.upArrow) { model.move(-1); return .handled }
@@ -249,11 +249,11 @@ private struct PickerRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.title).lineLimit(1)
                 if let subtitle = entry.subtitle {
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(subtitle).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
-            if let detail = entry.detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+            if let detail = entry.detail { Text(detail).font(.ui(.caption)).foregroundStyle(.secondary) }
         }
         .padding(.vertical, theme.spacing.xxs)
         .accessibilityElement(children: .combine)

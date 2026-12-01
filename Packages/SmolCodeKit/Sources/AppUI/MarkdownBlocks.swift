@@ -136,19 +136,19 @@ struct MarkdownView: View {
     @ViewBuilder private func block(_ b: MarkdownBlock) -> some View {
         switch b {
         case .paragraph(let s):
-            InlineText(s).font(.system(size: type.prose)).lineSpacing(type.proseLineSpacing).fixedSize(horizontal: false, vertical: true)
+            InlineText(s).font(.reply(size: type.prose)).lineSpacing(type.proseLineSpacing).fixedSize(horizontal: false, vertical: true)
         case .heading(let level, let s):
-            InlineText(s).font(.system(size: type.prose + (level == 1 ? 5 : level == 2 ? 3 : 1), weight: .semibold))  // raw: headings step up from prose
+            InlineText(s).font(.reply(size: type.prose + (level == 1 ? 5 : level == 2 ? 3 : 1), weight: .semibold))  // raw: headings step up from prose
                 .foregroundStyle(theme.surface == .ink ? AnyShapeStyle(theme.palette.color(\.heading)) : AnyShapeStyle(.primary))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, theme.spacing.s)
         case .code(let language, let code, let highlighted):
             VStack(alignment: .leading, spacing: theme.spacing.s) {
                 if let language, !language.isEmpty {
-                    Text(language).font(.caption2.weight(.medium)).foregroundStyle(.tertiary)
+                    Text(language).font(.ui(.caption2).weight(.medium)).foregroundStyle(.tertiary)
                 }
                 Text(highlighted ?? AttributedString(code))
-                    .font(.system(size: type.code, design: .monospaced))
+                    .font(.replyMono(size: type.code))
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -160,15 +160,15 @@ struct MarkdownView: View {
                 Text(marker).foregroundStyle(.secondary).monospacedDigit()
                 InlineText(s).lineSpacing(type.proseLineSpacing).fixedSize(horizontal: false, vertical: true)
             }
-            .font(.system(size: type.prose))
+            .font(.reply(size: type.prose))
             .padding(.leading, CGFloat(depth) * 16)
         case .table(let header, let rows):
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                GridRow { ForEach(header.indices, id: \.self) { Text(header[$0]).font(.system(size: type.secondary, weight: .semibold)) } }
+                GridRow { ForEach(header.indices, id: \.self) { Text(header[$0]).font(.reply(size: type.secondary, weight: .semibold)) } }
                 Divider()
                 ForEach(rows.indices, id: \.self) { r in
                     GridRow {
-                        ForEach(rows[r].indices, id: \.self) { Text(rows[r][$0]).font(.system(size: type.secondary)).fixedSize(horizontal: false, vertical: true) }
+                        ForEach(rows[r].indices, id: \.self) { Text(rows[r][$0]).font(.reply(size: type.secondary)).fixedSize(horizontal: false, vertical: true) }
                     }
                 }
             }
@@ -176,7 +176,7 @@ struct MarkdownView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .wash(radius: theme.radius.medium, opacity: 0.04)
         case .quote(let s):
-            InlineText(s).font(.system(size: type.prose)).lineSpacing(type.proseLineSpacing).foregroundStyle(.secondary)
+            InlineText(s).font(.reply(size: type.prose)).lineSpacing(type.proseLineSpacing).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, theme.spacing.m)
                 .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }

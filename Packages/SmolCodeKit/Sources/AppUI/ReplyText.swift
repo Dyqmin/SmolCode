@@ -40,6 +40,9 @@ struct ReplyTextStyle: Hashable, Sendable {
     var body: String
     var heading: String
     var link: String
+    /// Font families from the theme (ADR 0089): the system font unless a preset says otherwise.
+    var family: String
+    var monoFamily: String
 
     init(_ theme: Theme) {
         prose = theme.type.prose
@@ -57,6 +60,16 @@ struct ReplyTextStyle: Hashable, Sendable {
         body = theme.palette.body
         heading = theme.palette.heading
         link = theme.palette.link
+        family = theme.fonts.reply
+        monoFamily = theme.fonts.replyMono
+    }
+
+    func font(ofSize size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
+        FontFamily.nsFont(family, size: size, weight: weight)
+    }
+
+    func mono(ofSize size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
+        FontFamily.nsFont(monoFamily, size: size, weight: weight)
     }
 
     var bodyColor: NSColor { ink ? NSColor(hex: body) : .labelColor }
@@ -92,7 +105,7 @@ extension NSAttributedString.Key {
 enum ReplyTextBuilder {
     static func attributed(_ blocks: [MarkdownBlock], style s: ReplyTextStyle) -> NSAttributedString {
         let out = NSMutableAttributedString()
-        let body = NSFont.systemFont(ofSize: s.prose)
+        let body = s.font(ofSize: s.prose)
 
         func paragraph(indent: CGFloat = 0, head: CGFloat? = nil, before: CGFloat = 0) -> NSParagraphStyle {
             let p = NSMutableParagraphStyle()
@@ -156,19 +169,19 @@ enum ReplyTextBuilder {
             }
             switch block {
             case .paragraph(let text):
-                append(inline(text, font: body, color: s.bodyColor), paragraph(), block: index)
+                append(inline(text, font: body, color: s.bodyColor, mono: s.monoFamily), paragraph(), block: index)
             case .heading(let level, let text):
-                let font = NSFont.systemFont(ofSize: s.prose + (level == 1 ? 5 : level == 2 ? 3 : 1), weight: .semibold)
-                append(inline(text, font: font, color: s.headingColor), paragraph(before: index == 0 ? 0 : s.gap), block: index)
+                let font = s.font(ofSize: s.prose + (level == 1 ? 5 : level == 2 ? 3 : 1), weight: .semibold)
+                append(inline(text, font: font, color: s.headingColor, mono: s.monoFamily), paragraph(before: index == 0 ? 0 : s.gap), block: index)
             case .listItem(let depth, let marker, let text):
                 // The text is indented a gutter per level; the marker is drawn in the gutter (ADR 0085).
                 let head = CGFloat(depth + 1) * s.listIndent
-                let line = NSMutableAttributedString(attributedString: inline(text, font: body, color: s.bodyColor))
+                let line = NSMutableAttributedString(attributedString: inline(text, font: body, color: s.bodyColor, mono: s.monoFamily))
                 if line.length == 0 { line.append(NSAttributedString(string: "\u{200B}", attributes: [.font: body])) }
                 line.addAttribute(.replyListMarker, value: marker, range: NSRange(location: 0, length: 1))
                 append(line, paragraph(indent: head, head: head), block: index)
             case .quote(let text):
-                let line = NSMutableAttributedString(attributedString: inline(text, font: body, color: s.secondaryColor))
+                let line = NSMutableAttributedString(attributedString: inline(text, font: body, color: s.secondaryColor, mono: s.monoFamily))
                 line.addAttribute(.replyQuote, value: true, range: NSRange(location: 0, length: line.length))
                 append(line, paragraph(indent: s.cardPadding), block: index)
             case .rule:
@@ -199,7 +212,7 @@ enum ReplyTextBuilder {
     /// Code: one paragraph per line, highlighted with the transcript's palette; the first line has room above
     /// for the card's padding and label, the last room below for padding and the block gap.
     private static func codeBlock(_ code: String, language: String?, highlighted: AttributedString?, style s: ReplyTextStyle) -> NSAttributedString {
-        let font = NSFont.monospacedSystemFont(ofSize: s.code, weight: .regular)
+        let font = s.mono(ofSize: s.code, weight: .regular)
         let text = NSMutableAttributedString(string: code.isEmpty ? " " : code, attributes: [.font: font, .foregroundColor: s.bodyColor])
         // The colors `MarkdownBlocks.parse` already worked out (tree-sitter runs once per block).
         if let highlighted, String(highlighted.characters) == code {
@@ -241,11 +254,11 @@ enum ReplyTextBuilder {
         table.numberOfColumns = columns
         table.layoutAlgorithm = .automaticLayoutAlgorithm
         table.collapsesBorders = true
-        let font = NSFont.systemFont(ofSize: s.prose)
-        let bold = NSFont.systemFont(ofSize: s.prose, weight: .semibold)
+        let font = s.font(ofSize: s.prose)
+        let bold = s.font(ofSize: s.prose, weight: .semibold)
         let all = [header] + rows
         let texts = all.enumerated().map { r, cells in
-            (0..<columns).map { c in inline(cells.indices.contains(c) ? cells[c] : AttributedString(), font: r == 0 ? bold : font, color: s.bodyColor) }
+            (0..<columns).map { c in inline(cells.indices.contains(c) ? cells[c] : AttributedString(), font: r == 0 ? bold : font, color: s.bodyColor, mono: s.monoFamily) }
         }
         // Padding in percent of the column, so a narrower column scales the table instead of overflowing it.
         let percent = { (points: CGFloat) in points / s.columnWidth * 100 }
@@ -335,7 +348,7 @@ enum ReplyTextBuilder {
     static func inlineCodeSize(_ size: CGFloat) -> CGFloat { (size * 0.9 * 2).rounded() / 2 }
 
     /// Inline runs: bold, italic, code (a chip, with a thin space each side), links, strikethrough.
-    static func inline(_ s: AttributedString, font: NSFont, color: NSColor) -> NSAttributedString {
+    static func inline(_ s: AttributedString, font: NSFont, color: NSColor, mono: String = FontTokens.systemMono) -> NSAttributedString {
         let out = NSMutableAttributedString()
         for run in s.runs {
             let text = String(s[run.range].characters)
@@ -349,7 +362,7 @@ enum ReplyTextBuilder {
             if code {
                 // Monospaced a step smaller than the text around it, so it reads the same size: SF Mono's
                 // letters are taller and wider than SF Pro's (ADR 0084). Bold stays for **`code`**.
-                f = NSFont.monospacedSystemFont(ofSize: inlineCodeSize(font.pointSize), weight: traits.contains(.bold) ? .bold : .regular)
+                f = FontFamily.nsFont(mono, size: inlineCodeSize(font.pointSize), weight: traits.contains(.bold) ? .bold : .regular)
                 traits.remove(.bold)
                 attrs[.replyInlineCode] = true
             }

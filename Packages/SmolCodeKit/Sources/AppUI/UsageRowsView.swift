@@ -58,7 +58,7 @@ struct UsageRowsView: View {
                     ForEach(items) { item in row(item, now: context.date) }
                 }
             }
-            .font(.system(size: theme.type.uiSmall))
+            .font(.ui(size: theme.type.uiSmall))
             .monospacedDigit()
         }
     }
@@ -86,7 +86,7 @@ enum UsageLevel: Equatable {
     }
 
     /// The bar's fill; the value text uses it too once it isn't neutral.
-    var fill: Color {
+    @MainActor var fill: Color {
         switch self {
         case .neutral: Color.primary.opacity(0.55)
         case .high: ThemeColor.needsYou.color

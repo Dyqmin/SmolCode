@@ -10,11 +10,14 @@ button family, a 4 pt grid, and containers that make room before their content a
 
 ## Surface style
 
-`Theme.surface` picks how the window and glass are drawn ([ADR 0065](../decisions/0065-palette-shades-and-amber-accent.md);
-Settings › Appearance). The colors are in `Theme.palette`:
+The look is data: a **theme preset** (Settings › Theme) is a JSON file of the `Theme` tokens it changes, bundled
+(Default, Geist replies, Classic) or the user's own in Application Support › SmolCode › Themes
+([ADR 0089](../decisions/0089-design-system-presets-monochrome-geist.md)). `Theme.surface` picks how the window and
+glass are drawn (Settings › Appearance). The colors are in `Theme.palette`:
 
-- **Ink** (default): always dark, built from a few close shades instead of black and borders. Window
-  `#141416` (opaque), sidebar `#1A1A1D`, Session cards (filled panels) `#202024`, raised panels `#2A2A2F`.
+- **Ink** (default): always dark and monochrome, built from a few close shades instead of borders. Window
+  `#0B0B0D` (opaque) with the sidebar on it, the content panel `#131315`, tiles and Session cards `#1F1F22`,
+  raised panels `#18181B`.
   The composer's glass is tinted black 75% and gets a 1 pt edge, white 18% at the top to 8% at the bottom
   (ADR 0063).
 - **System**: system backgrounds, clear glass, no stroke, light and dark from the system.
@@ -41,8 +44,8 @@ Five kinds, and nothing else:
   color at 8% with a 1 pt stroke at 35%; errors use red the same way.
 - Every corner is continuous (`.continuous`). Radii (`Radius`): **3.5** (inline code chips), **6** `small` (tool
   rows, small buttons), **8** `control` (tabs, icon buttons' hover wash, comment cards), **10** `medium` (code
-  blocks, wash cards), **14** `bubble` (prompt bubbles, message fields), **18** `large` (composer, Catch-up card,
-  Picker).
+  blocks, wash cards), **14** `bubble` (prompt bubbles, message fields, sidebar and popover rows), **22** `large`
+  (popovers, raised panels, Catch-up card, Picker), **28** `panel` (the content panel, the composer; ADR 0089).
   Nested shapes are concentric: inner radius = outer radius − padding.
 
 ## Layout
@@ -62,8 +65,10 @@ Five kinds, and nothing else:
 
 ## Typography
 
-System font only. The transcript reads at the sizes of the `Typography` theme token (ADR 0040), tuned
-against the desktop app. Chrome uses the system text styles, or `type.ui` (13), `type.uiSmall` (12),
+Fonts are tokens (`Theme.fonts`, ADR 0089): chrome is **Geist** and **Geist Mono** (bundled), replies and
+prompts keep the **system font** (SF Pro, SF Mono). Views use `Font.ui`/`uiMono` for chrome and
+`Font.reply`/`replyMono` for transcript text, never `.system(…)`, so a preset can swap either. The transcript
+reads at the sizes of the `Typography` theme token (ADR 0040), tuned against the desktop app. Chrome uses the system text styles, or `type.ui` (13), `type.uiSmall` (12),
 `type.uiCaption` (11), `type.glyph` (9, chevrons) and `type.title` (17) where a fixed size is needed (ADR 0075).
 
 | Role | Style |
@@ -82,11 +87,12 @@ against the desktop app. Chrome uses the system text styles, or `type.ui` (13), 
 Color is used where it carries information (ADR 0065). Light and dark come from the system (system style;
 ink is always dark).
 
-- **One accent of our own:** warm amber (`palette.accent` `#E9A23B`, darker `#B86E00` in light appearance),
-  never system blue. It's the window's tint: the selected Session (drawn by the sidebar rows at 20%), Send
-  and the one primary action, Picker highlights, focus. Code uses `.tint`, not `Color.accentColor`.
+- **One accent, monochrome:** near-white (`palette.accent` `#F4F4F5`, near-black `#18181B` in light
+  appearance), never system blue (ADR 0089). It's the window's tint: the selected Session (a filled row), Send
+  and the one primary action, Picker highlights, focus. Text on it uses `palette.onAccent`. Code uses `.tint`,
+  not `Color.accentColor`.
 - **Links** in replies are a calm blue, underlined, not the accent (`palette.link`; ADR 0066).
-- **Attention dots:** all filled. Yellow, pulsing fast (needs you); gray, pulsing slowly (working); green,
+- **Attention dots:** all filled. Amber-yellow `#FBBF24`, pulsing fast (needs you); gray, pulsing slowly (working); green,
   still (done, not reviewed); no dot (idle) (ADR 0067, 0078). The Cache ring is 16 pt around an 8 pt dot,
   even sizes so the dot stays centered on 1x displays.
 - **Usage bars:** neutral below 60%, amber from 60%, red from 85% (`UsageLevel`); the value takes the
@@ -94,8 +100,7 @@ ink is always dark).
 - **Inline code:** a neutral chip between text and background (`primary` 10%), 3.5 pt corners, no color of
   its own (`InlineText`, and `ReplyLayoutManager` in replies; ADR 0066). A span that wraps gets a chip per
   line, around its glyphs only (ADR 0084).
-- **Text hierarchy (ink):** body `#D8D8DC` (about 85% white, the window's foreground style), headings
-  `#F4F4F6` and larger, `secondary` for metadata, `tertiary` for hints. Labels on Session cards use
+- **Text hierarchy (ink):** body `#D4D4D8` (the window's foreground style), headings `#FAFAFA` and larger, `secondary` for metadata, `tertiary` for hints. Labels on Session cards use
   `Color.cardLabel` (primary at 75%). Prose is never dimmed to look calm; metadata is.
 
 ## Components

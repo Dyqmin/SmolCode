@@ -716,7 +716,7 @@ struct RewindConfirmation: ViewModifier {
                 if let id = model.selectedSessionID, model.pendingRewinds[id] != nil {
                     HStack(spacing: theme.spacing.m) {
                         Label("Rewound. Your next message continues from here.", systemImage: "arrow.counterclockwise")
-                            .font(.callout)
+                            .font(.ui(.callout))
                         Button("Undo") { model.undoRewind(id) }.buttonStyle(.wash)
                     }
                     .padding(.leading, theme.spacing.ml).padding(.trailing, theme.spacing.s).padding(.vertical, theme.spacing.s)

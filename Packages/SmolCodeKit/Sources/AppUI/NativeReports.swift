@@ -25,13 +25,13 @@ struct ContextReportView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.ml) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Context").font(.title3.weight(.semibold))
+                Text("Context").font(.ui(.title3).weight(.semibold))
                 Text(report["model"]?.stringValue ?? "").foregroundStyle(.secondary)
                 Spacer()
                 Button { dismiss() } label: { Image(systemName: "xmark") }.buttonStyle(.washCircle).keyboardShortcut(.cancelAction)
             }
             Text("\(ContextMeterBar.compact(total)) of \(ContextMeterBar.compact(max)) tokens (\(Int(report["percentage"]?.doubleValue ?? 0))%)")
-                .font(.headline).monospacedDigit()
+                .font(.ui(.headline)).monospacedDigit()
             bar
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
                 ForEach(categories) { c in
@@ -41,15 +41,15 @@ struct ContextReportView: View {
                         Text(ContextMeterBar.compact(c.tokens)).monospacedDigit().foregroundStyle(.secondary)
                             .gridColumnAlignment(.trailing)
                         Text(c.kind == "deferred" ? "loaded on demand" : c.kind == "buffer" ? "kept free for compaction" : "")
-                            .font(.caption).foregroundStyle(.tertiary)
+                            .font(.ui(.caption)).foregroundStyle(.tertiary)
                     }
                 }
             }
             if let threshold = report["autoCompactThreshold"]?.doubleValue, report["isAutoCompactEnabled"]?.boolValue == true {
-                Text("Auto-compacts at \(ContextMeterBar.compact(Int(threshold))) tokens.").font(.callout).foregroundStyle(.secondary)
+                Text("Auto-compacts at \(ContextMeterBar.compact(Int(threshold))) tokens.").font(.ui(.callout)).foregroundStyle(.secondary)
             }
             Text("From Claude Code's own count for this app's process of the Session. Another app (the desktop app, a terminal) loads other tools and MCP servers, so its split differs; the total is the same conversation.")
-                .font(.caption).foregroundStyle(.tertiary)
+                .font(.ui(.caption)).foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(theme.spacing.xl)
@@ -99,7 +99,7 @@ struct UsageReportView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
             HStack {
-                Text("Usage").font(.title3.weight(.semibold))
+                Text("Usage").font(.ui(.title3).weight(.semibold))
                 Spacer()
                 Button { dismiss() } label: { Image(systemName: "xmark") }.buttonStyle(.washCircle).keyboardShortcut(.cancelAction)
             }
@@ -107,7 +107,7 @@ struct UsageReportView: View {
                 MarkdownView(blocks: MarkdownBlocks.parse(text.replacingOccurrences(of: "\n", with: "  \n")))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text("From Claude Code (/usage). It makes no API call.").font(.caption).foregroundStyle(.tertiary)
+            Text("From Claude Code (/usage). It makes no API call.").font(.ui(.caption)).foregroundStyle(.tertiary)
         }
         .padding(theme.spacing.xl)
         .frame(width: 520, height: 460)

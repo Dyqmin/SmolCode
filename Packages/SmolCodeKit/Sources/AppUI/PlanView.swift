@@ -30,12 +30,12 @@ struct PlanView: View {
         let comments = model.planComments(request.requestID)
         return VStack(alignment: .leading, spacing: theme.spacing.m) {
             HStack(spacing: theme.spacing.s) {
-                Label("Plan", systemImage: "list.bullet.clipboard").font(.headline)
+                Label("Plan", systemImage: "list.bullet.clipboard").font(.ui(.headline))
                 Spacer()
                 Button("Back to Transcript", action: model.closePlan).buttonStyle(.wash).keyboardShortcut(.cancelAction)
             }
             Label("Select any text to leave a comment for Claude", systemImage: "text.bubble")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.ui(.caption)).foregroundStyle(.secondary)
             PlanTextView(markdown: request.planText, comments: comments, fontSize: theme.type.prose) { comment in
                 model.addPlanComment(comment, to: request)
             }
@@ -68,10 +68,10 @@ struct PlanCommentList: View {
                 ForEach(comments) { c in
                     HStack(alignment: .top, spacing: theme.spacing.s) {
                         VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-                            Text(c.quote).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            Text(c.quote).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(2)
                                 .padding(.leading, theme.spacing.s)
                                 .overlay(alignment: .leading) { Rectangle().fill(Color.accentColor.opacity(0.6)).frame(width: 2) }
-                            Text(c.text).font(.callout).fixedSize(horizontal: false, vertical: true)
+                            Text(c.text).font(.ui(.callout)).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 8)
                         RemoveButton(help: "Remove this comment", accessibilityLabel: "Remove comment") { remove(c.id) }
@@ -113,7 +113,7 @@ struct PlanDecisionBar: View {
                 .buttonStyle(.wash).disabled(revising)
                 .help("Keep planning, with your comments")
                 if commentCount > 0 {
-                    Text("Comments go with Revise").font(.caption).foregroundStyle(.tertiary)
+                    Text("Comments go with Revise").font(.ui(.caption)).foregroundStyle(.tertiary)
                 }
                 Spacer()
                 Button("Accept") { decide(.accept) }.buttonStyle(.wash)
@@ -229,7 +229,7 @@ struct PlanCommentField: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        MessageField(placeholder: "Add a comment", font: .body, lineLimit: 1...6, sendHelp: "Add comment (Return)",
+        MessageField(placeholder: "Add a comment", font: .ui(.body), lineLimit: 1...6, sendHelp: "Add comment (Return)",
                      sendLabel: "Add comment", onCancel: { done(nil) }) { done($0) }
             .padding(theme.spacing.m)
             .frame(width: 320)
@@ -238,10 +238,10 @@ struct PlanCommentField: View {
 
 /// Markdown blocks as an `NSAttributedString` for the Plan view: the transcript's look, in AppKit text so the
 /// selection is real text.
-enum PlanText {
+@MainActor enum PlanText {
     static func attributed(_ blocks: [MarkdownBlock], size: CGFloat) -> NSAttributedString {
         let out = NSMutableAttributedString()
-        let body = NSFont.systemFont(ofSize: size)
+        let body = NSFont.reply(size: size)
         func style(indent: CGFloat = 0, head: CGFloat? = nil, before: CGFloat = 0, after: CGFloat = 8) -> NSParagraphStyle {
             let p = NSMutableParagraphStyle()
             p.firstLineHeadIndent = indent
@@ -263,11 +263,11 @@ enum PlanText {
             case .paragraph(let s):
                 append(inline(s, font: body), style())
             case .heading(let level, let s):
-                let font = NSFont.systemFont(ofSize: size + (level == 1 ? 5 : level == 2 ? 3 : 1), weight: .semibold)
+                let font = NSFont.reply(size: size + (level == 1 ? 5 : level == 2 ? 3 : 1), weight: .semibold)  // raw: headings step up from prose
                 append(inline(s, font: font), style(before: 8, after: 6))
             case .code(_, let code, _):
                 let s = NSAttributedString(string: code, attributes: [
-                    .font: NSFont.monospacedSystemFont(ofSize: size - 2, weight: .regular),
+                    .font: NSFont.replyMono(size: size - 2, weight: .regular),  // raw: code a step below prose
                     .backgroundColor: NSColor.labelColor.withAlphaComponent(0.06),
                     .foregroundColor: NSColor.labelColor,
                 ])
@@ -284,7 +284,7 @@ enum PlanText {
             case .rule:
                 append(NSAttributedString(string: "———", attributes: [.font: body, .foregroundColor: NSColor.tertiaryLabelColor]), style())
             case .table(let header, let rows):
-                let mono = NSFont.monospacedSystemFont(ofSize: size - 2, weight: .regular)
+                let mono = NSFont.replyMono(size: size - 2, weight: .regular)  // raw: code a step below prose
                 let text = ([header] + rows).map { $0.map { String($0.characters) }.joined(separator: "  |  ") }.joined(separator: "\n")
                 append(NSAttributedString(string: text, attributes: [.font: mono, .foregroundColor: NSColor.labelColor]), style())
             }
@@ -301,7 +301,7 @@ enum PlanText {
             var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.labelColor]
             let intent = run.inlinePresentationIntent ?? []
             if intent.contains(.code) {
-                f = NSFont.monospacedSystemFont(ofSize: font.pointSize - 1, weight: .regular)
+                f = NSFont.replyMono(size: font.pointSize - 1, weight: .regular)
                 attrs[.backgroundColor] = NSColor.labelColor.withAlphaComponent(0.08)
             }
             var traits: NSFontDescriptor.SymbolicTraits = []

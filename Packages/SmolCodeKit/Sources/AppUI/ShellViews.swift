@@ -26,7 +26,7 @@ struct SessionListView: View {
                     }
                     if section.sessions.isEmpty {
                         Text(section.record.kind == .custom ? "Drag Sessions here" : "No Sessions yet")
-                            .font(.caption).foregroundStyle(.tertiary)
+                            .font(.ui(.caption)).foregroundStyle(.tertiary)
                             .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
                     }
                 } header: {
@@ -38,7 +38,7 @@ struct SessionListView: View {
                 Section {
                     VStack(alignment: .leading, spacing: theme.spacing.s) {
                         Text("Group your repos into a Workspace to sort Sessions automatically.")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.ui(.callout)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("New Workspace…") { model.workspaceEditor = .create }
                     }
@@ -81,7 +81,7 @@ struct SessionListView: View {
                     Image(systemName: "square.and.arrow.down")
                     Text("Import Session…")
                     Spacer(minLength: 4)
-                    Text("\(model.sidebar.unsortedCount)").font(.caption).monospacedDigit().foregroundStyle(.tertiary)
+                    Text("\(model.sidebar.unsortedCount)").font(.ui(.caption)).monospacedDigit().foregroundStyle(.tertiary)
                 }
                 .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.s)
                 .contentShape(Rectangle())
@@ -164,13 +164,13 @@ struct SessionRow: View {
                     Image(systemName: "arrow.triangle.branch")
                     if forkCount > 0 { Text("\(forkCount)").monospacedDigit() }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.ui(.caption)).foregroundStyle(.secondary)
                 .help(isFork ? "A fork" : "\(forkCount) fork\(forkCount == 1 ? "" : "s")")
             }
             if let last = session.lastActivityAt {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     Text(RelativeTime.short(last, now: context.date))
-                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        .font(.ui(.caption)).monospacedDigit().foregroundStyle(.secondary)
                 }
                 .help(last.formatted(date: .abbreviated, time: .shortened))
             }
@@ -254,9 +254,9 @@ struct WorkspaceEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
-            Text(mode == .create ? "New Workspace" : "Edit Workspace").font(.headline)
+            Text(mode == .create ? "New Workspace" : "Edit Workspace").font(.ui(.headline))
             TextField("Name", text: $name, prompt: Text("Client X"))
-            Text("Repo folders").font(.subheadline)
+            Text("Repo folders").font(.ui(.subheadline))
             List {
                 ForEach(repos, id: \.self) { repo in
                     HStack {
@@ -298,7 +298,7 @@ struct WorkspaceEditor: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            if let error { Text(error).foregroundStyle(.red).font(.caption) }
+            if let error { Text(error).foregroundStyle(.red).font(.ui(.caption)) }
         }
         .padding()
         .frame(width: 520, height: 420)
@@ -359,35 +359,35 @@ struct DebugPanelView: View {
                 LabeledContent("Footprint", value: snapshot.appFootprint.map(Self.mb) ?? "—")
                 LabeledContent("Layout", value: model.layouts.source == .bundled ? "bundled default" : "user file")
                 if let error = model.layouts.lastError {
-                    Text(error.description).foregroundStyle(.red).font(.caption)
+                    Text(error.description).foregroundStyle(.red).font(.ui(.caption))
                 }
-                if let error = model.lastIndexError { Text("Index: \(error)").foregroundStyle(.red).font(.caption) }
-                if let hooks = model.hooksUnavailable { Text(hooks).foregroundStyle(.orange).font(.caption) }
+                if let error = model.lastIndexError { Text("Index: \(error)").foregroundStyle(.red).font(.ui(.caption)) }
+                if let hooks = model.hooksUnavailable { Text(hooks).foregroundStyle(.orange).font(.ui(.caption)) }
                 LabeledContent("claude", value: snapshot.executable ?? "not found")
             }
             Section("Transcript") {
                 Toggle("Split out failing steps", isOn: $splitFailingSteps)
                     .onChange(of: splitFailingSteps) { _, on in Task { await model.transcript?.setSplitErrors(on) } }
                 Text("Each failing step gets its own red, expanded group, instead of staying in its group like the desktop app.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.secondary)
             }
             Section("Process groups (\(snapshot.groups.count))") {
                 if snapshot.groups.isEmpty { Text("None running").foregroundStyle(.secondary) }
                 ForEach(snapshot.groups) { g in
                     VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-                        Text(g.entry.session.rawValue.prefix(8) + "… · pgid \(g.pgid)").font(.system(.callout, design: .monospaced))
+                        Text(g.entry.session.rawValue.prefix(8) + "… · pgid \(g.pgid)").font(.uiMono(.callout))
                         Text("\(g.members.count) process\(g.members.count == 1 ? "" : "es") · \(Self.mb(g.footprint)) · \(Self.age(g.age))")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.ui(.caption)).foregroundStyle(.secondary)
                     }
                 }
             }
             Section("Ledger (\(snapshot.ledger.count))") {
                 ForEach(snapshot.ledger, id: \.pid) { e in
                     Text("pid \(e.pid) · pgid \(e.pgid) · \(e.session.rawValue.prefix(8))… · started \(e.startTime.formatted(date: .omitted, time: .standard))")
-                        .font(.system(.caption, design: .monospaced))
+                        .font(.uiMono(.caption))
                 }
                 HStack {
-                    Text(snapshot.lastAudit ?? "No audit yet").font(.caption).foregroundStyle(.secondary)
+                    Text(snapshot.lastAudit ?? "No audit yet").font(.ui(.caption)).foregroundStyle(.secondary)
                     Spacer()
                     Button("Audit Now") { Task { _ = await model.services.auditNow(); await refresh() } }
                         .disabled(!model.ownsProcesses)
@@ -400,11 +400,11 @@ struct DebugPanelView: View {
                         .onChange(of: showUnsupportedRows) { _, on in Task { await model.transcript?.setShowUnsupported(on) } }
                     ForEach(unsupported, id: \.offset) { u in
                         VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-                            Text("\(u.type ?? "no type") @ \(u.offset)").font(.system(.caption, design: .monospaced))
+                            Text("\(u.type ?? "no type") @ \(u.offset)").font(.uiMono(.caption))
                             if let text = raw[u.offset] {
-                                Text(text).font(.system(.caption2, design: .monospaced)).foregroundStyle(.secondary).lineLimit(6).textSelection(.enabled)
+                                Text(text).font(.uiMono(.caption2)).foregroundStyle(.secondary).lineLimit(6).textSelection(.enabled)
                             } else {
-                                Button("Show raw JSON") { raw[u.offset] = rawLine(id, u.offset) }.buttonStyle(.link).font(.caption)
+                                Button("Show raw JSON") { raw[u.offset] = rawLine(id, u.offset) }.buttonStyle(.link).font(.ui(.caption))
                             }
                         }
                     }
@@ -482,7 +482,7 @@ struct SectionHeader: View {
             Text(section.name)
             Spacer(minLength: 4)
             Button { model.newSession(inSection: section) } label: {
-                Image(systemName: "plus").font(.system(size: theme.type.uiCaption, weight: .semibold))
+                Image(systemName: "plus").font(.ui(size: theme.type.uiCaption, weight: .semibold))
             }
             .buttonStyle(BarButtonStyle())
             .help(plusHelp)

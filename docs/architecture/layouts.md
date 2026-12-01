@@ -76,11 +76,18 @@ from the Layout file.
 ## Theme tokens
 
 `Theme` holds colors (`palette`: `Palette`, the app's accent, Ink shades, text and Attention colors as hex
-strings, ADR 0065; other semantic colors fall back to system colors), spacing (`Spacing`: 2–32 on the 4 pt
-grid, ADR 0075), corner radii (`Radius`: 6, 8, 10, 14, 18, always continuous), the readable column width
-(728, ADR 0087), the surface style (`surface`: `ink` or `system`, ADR 0065), the reading and chrome sizes (`type`:
-`Typography`, ADRs 0040 and 0075), small control sizes (`controls`, ADR 0075), and the **spring**. Decoding is lenient: a missing token takes its
+strings, ADR 0089; other semantic colors fall back to system colors), spacing (`Spacing`: 2–32 on the 4 pt
+grid, ADR 0075), corner radii (`Radius`: 6, 8, 10, 14, 22, 28, always continuous), the readable column width
+(728, ADR 0087), the surface style (`surface`: `ink` or `system`), the reading and chrome sizes (`type`:
+`Typography`, ADRs 0040 and 0075), the font families (`fonts`: `FontTokens`, chrome and reply, ADR 0089), small
+control sizes (`controls`, ADR 0075), and the **spring**. Decoding is lenient: a missing token takes its
 default.
+
+**Theme presets** (ADR 0089): `ThemeStore` lists the bundled presets (`Resources/Themes/theme-<id>.json`) and the
+user's (`<Application Support>/SmolCode/Themes/*.json`, FSEvents hot reload). A preset file is
+`{"name": …, "theme": {…only the tokens it changes…}}`. The app applies the chosen one (UserDefaults
+`themePreset`) with the surface style on top, mirrors it in `Theme.current`, and rebuilds its views when it
+changes. Bundled fonts (Geist, Geist Mono, `Resources/Fonts`) are registered for the process on first use.
 How they're used is in [visual-design](../product/visual-design.md).
 
 ### The spring

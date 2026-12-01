@@ -1,3 +1,4 @@
+import AppCore
 import AppKit
 import Dictation
 import Layouts
@@ -8,6 +9,8 @@ import UniformTypeIdentifiers
 public struct AppSettingsView: View {
     @AppStorage("terminalByDefault") private var terminalByDefault = false
     @AppStorage("surfaceStyle") private var surface: SurfaceStyle = .ink
+    @AppStorage(ThemeStore.selectionKey) private var presetID = ThemeStore.defaultPresetID
+    @State private var themes = ThemeStore(folder: ThemeStore.defaultFolder)
     @AppStorage(StatusItem.storageKey) private var statusItems = StatusItem.defaultValue
     @AppStorage(SessionCardsView.shownKey) private var cardsShown = true
     @AppStorage(DictationModel.engineKey) private var dictationEngine = DictationEngineID.parakeet
@@ -22,9 +25,15 @@ public struct AppSettingsView: View {
                 Text("Ink (always dark)").tag(SurfaceStyle.ink)
                 Text("System (light or dark)").tag(SurfaceStyle.system)
             }
+            Picker("Theme", selection: $presetID) {
+                ForEach(themes.presets) { Text($0.name).tag($0.id) }
+            }
+            Text("Colors, fonts and sizes as data (ADR 0089). Add your own as JSON in Application Support › \(AppIdentity.supportFolderName) › Themes: only the tokens you change, the rest stays default.")
+                .font(.ui(.caption)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Toggle("Use the terminal by default for all Sessions", isOn: $terminalByDefault)
             Text("Headless (claude -p) with the native composer is the default. Turn this on if headless usage stops drawing from your subscription, or if you prefer the terminal. Each Session can still switch between turns.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.ui(.caption)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Section {
                 ForEach(AttentionSound.allCases) { SoundPicker(sound: $0) }
@@ -32,7 +41,7 @@ public struct AppSettingsView: View {
                 Text("Sounds")
             } footer: {
                 Text("Played when a Session this app runs starts needing you, or finishes a turn you haven’t seen. Off until you choose a macOS sound or an audio file on this Mac.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Section {
@@ -46,14 +55,14 @@ public struct AppSettingsView: View {
                 Text("Session and usage cards")
             } footer: {
                 Text("The cards show when the window is wide enough to keep them beside the transcript. Plan limits update after each reply the app runs; click 5h or Week to read them now (no API call). Click Context for the breakdown.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Section {
                 Picker("Engine", selection: $dictationEngine) {
                     ForEach(DictationEngineID.allCases) { Text($0.title).tag($0) }
                 }
-                Text(dictationEngine.summary).font(.caption).foregroundStyle(.secondary)
+                Text(dictationEngine.summary).font(.ui(.caption)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if dictationEngine.needsLanguage {
                     Picker("Language", selection: $dictationLanguage) {
@@ -65,7 +74,7 @@ public struct AppSettingsView: View {
                 Text("Dictation")
             } footer: {
                 Text("The mic is left of Send. Filler words (um, yyy, eee) are always removed. Apple Intelligence then tidies English only: it has no Polish. Everything runs on this Mac.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

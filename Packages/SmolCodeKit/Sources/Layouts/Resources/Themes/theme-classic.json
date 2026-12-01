@@ -1,0 +1,12 @@
+{
+  "name": "Classic (amber, system font)",
+  "theme": {
+    "fonts": { "chrome": "system", "chromeMono": "system-mono", "reply": "system", "replyMono": "system-mono" },
+    "palette": {
+      "accent": "#E9A23B", "accentLight": "#B86E00", "onAccent": "#FFFFFF", "onAccentLight": "#FFFFFF",
+      "window": "#141416", "sidebar": "#1A1A1D", "content": "#141416", "panel": "#202024", "raised": "#2A2A2F",
+      "body": "#D8D8DC", "heading": "#F4F4F6", "working": "#8E8E93", "needsYou": "#FFD23F", "done": "#4CC38A"
+    },
+    "radius": { "large": 18, "panel": 18 }
+  }
+}

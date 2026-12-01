@@ -1,0 +1,44 @@
+import AppKit
+import Foundation
+import Testing
+@testable import Layouts
+
+/// Theme presets and font tokens (ADR 0089).
+@MainActor
+struct ThemePresetTests {
+    @Test func bundledPresetsLoadWithTheDefaultFirst() {
+        let presets = ThemeStore.bundled()
+        #expect(presets.first?.id == ThemeStore.defaultPresetID)
+        #expect(presets.contains { $0.id == "geist-replies" })
+        let classic = presets.first { $0.id == "classic" }
+        #expect(classic?.theme.palette.accent == "#E9A23B")
+        #expect(classic?.theme.fonts.chrome == FontTokens.system)
+        // Only the tokens a preset names change.
+        #expect(classic?.theme.spacing == Theme.default.spacing)
+    }
+
+    @Test func theDefaultKeepsRepliesOnTheSystemFont() {
+        #expect(Theme.default.fonts.reply == FontTokens.system)
+        #expect(Theme.default.fonts.chrome == "Geist")
+    }
+
+    @Test func userPresetsAreReadAndBadFilesReported() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "themes-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data(##"{"name": "Mine", "theme": {"palette": {"accent": "#FF0000"}}}"##.utf8).write(to: dir.appending(path: "mine.json"))
+        try Data("not json".utf8).write(to: dir.appending(path: "broken.json"))
+        let store = ThemeStore(folder: dir)
+        #expect(store.preset("user:mine").theme.palette.accent == "#FF0000")
+        #expect(store.errors == ["broken.json"])
+        #expect(store.preset("gone").id == ThemeStore.defaultPresetID)
+    }
+
+    @Test func bundledFontsResolveAndUnknownFamiliesFallBack() {
+        #expect(FontFamily.nsFont("Geist", size: 13).familyName == "Geist")
+        #expect(FontFamily.nsFont("Geist Mono", size: 13).familyName == "Geist Mono")
+        #expect(FontFamily.nsFont("Geist", size: 13, weight: .semibold).fontName.contains("SemiBold"))
+        let fallback = FontFamily.nsFont("No Such Font", size: 13)
+        #expect(fallback.familyName == NSFont.systemFont(ofSize: 13).familyName)
+    }
+}

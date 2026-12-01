@@ -45,18 +45,18 @@ struct BreadcrumbView: View {
                     }
                 }
                 if let id = model.selectedSessionID {
-                    Text(subtitle(id)).font(.system(size: theme.type.uiSmall)).foregroundStyle(.tertiary).lineLimit(1)
+                    Text(subtitle(id)).font(.ui(size: theme.type.uiSmall)).foregroundStyle(.tertiary).lineLimit(1)
                         .padding(.leading, theme.spacing.s)
                         .layoutPriority(-1)  // the names keep their room; the state truncates first
                 }
         }
-        .font(.system(size: theme.type.ui))
+        .font(.ui(size: theme.type.ui))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Jump bar")
     }
 
     private var chevron: some View {
-        Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+        Image(systemName: "chevron.right").font(.ui(.caption2).weight(.semibold)).foregroundStyle(.tertiary)
             .accessibilityHidden(true)
     }
 
@@ -87,11 +87,11 @@ private struct Segment: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: theme.spacing.xs) {
-                if let symbol { Image(systemName: symbol).font(.system(size: theme.type.uiCaption)).foregroundStyle(.tertiary) }
+                if let symbol { Image(systemName: symbol).font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary) }
                 Text(title).fontWeight(bold ? .medium : .regular).foregroundStyle(bold ? .primary : .secondary)
                     .lineLimit(1).truncationMode(.tail)
                 if badge > 0 {
-                    Text("\(badge)").font(.caption2.bold()).monospacedDigit()
+                    Text("\(badge)").font(.ui(.caption2).bold()).monospacedDigit()
                         .padding(.horizontal, theme.spacing.xs).padding(.vertical, 1)
                         .background(ThemeColor.needsYou.color, in: Capsule(style: .continuous))
                         .foregroundStyle(.white)

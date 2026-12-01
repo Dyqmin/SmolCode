@@ -1,0 +1,101 @@
+import AppKit
+import CoreText
+import SwiftUI
+
+/// Font families (ADR 0089). "system" is SF Pro, "system-mono" SF Mono; any other value is a family name,
+/// bundled (Geist, Geist Mono) or installed. A family that can't be found falls back to the system font, so a
+/// typo in a theme file shows as the default look instead of breaking text.
+public struct FontTokens: Sendable, Codable, Equatable {
+    /// App chrome: sidebar, header, popovers, composer, buttons.
+    public var chrome = "Geist"
+    /// Monospaced text in chrome: paths, branches, commands in cards, diff lines, key caps.
+    public var chromeMono = "Geist Mono"
+    /// Replies and prompts in the transcript. Kept on the system font, tuned in ADRs 0040 and 0084–0088.
+    public var reply = FontTokens.system
+    /// Code in replies (inline chips, code blocks).
+    public var replyMono = FontTokens.systemMono
+
+    public static let system = "system"
+    public static let systemMono = "system-mono"
+
+    public init() {}
+
+    public init(chrome: String, chromeMono: String, reply: String, replyMono: String) {
+        self.chrome = chrome
+        self.chromeMono = chromeMono
+        self.reply = reply
+        self.replyMono = replyMono
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = FontTokens()
+        chrome = try c.decodeIfPresent(String.self, forKey: .chrome) ?? d.chrome
+        chromeMono = try c.decodeIfPresent(String.self, forKey: .chromeMono) ?? d.chromeMono
+        reply = try c.decodeIfPresent(String.self, forKey: .reply) ?? d.reply
+        replyMono = try c.decodeIfPresent(String.self, forKey: .replyMono) ?? d.replyMono
+    }
+}
+
+/// Turns a family name into fonts, for SwiftUI and AppKit alike.
+public enum FontFamily {
+    /// An AppKit font of `family` at `size` and `weight`. Monospaced families keep the system's monospaced
+    /// face as their fallback.
+    public static func nsFont(_ family: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
+        BundledFonts.registerOnce()
+        switch family {
+        case FontTokens.system: return .systemFont(ofSize: size, weight: weight)
+        case FontTokens.systemMono: return .monospacedSystemFont(ofSize: size, weight: weight)
+        default:
+            let descriptor = NSFontDescriptor(fontAttributes: [
+                .family: family,
+                .traits: [NSFontDescriptor.TraitKey.weight: weight.rawValue],
+            ])
+            if let font = NSFont(descriptor: descriptor, size: size), font.familyName == family { return font }
+            return family.localizedCaseInsensitiveContains("mono")
+                ? .monospacedSystemFont(ofSize: size, weight: weight) : .systemFont(ofSize: size, weight: weight)
+        }
+    }
+
+    /// The same as a SwiftUI font.
+    public static func font(_ family: String, size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        switch family {
+        case FontTokens.system: return .system(size: size, weight: weight)
+        case FontTokens.systemMono: return .system(size: size, weight: weight, design: .monospaced)
+        default: return Font(nsFont(family, size: size, weight: weight.nsWeight))
+        }
+    }
+}
+
+extension Font.Weight {
+    var nsWeight: NSFont.Weight {
+        switch self {
+        case .ultraLight: .ultraLight
+        case .thin: .thin
+        case .light: .light
+        case .medium: .medium
+        case .semibold: .semibold
+        case .bold: .bold
+        case .heavy: .heavy
+        case .black: .black
+        default: .regular
+        }
+    }
+}
+
+/// Fonts shipped in the Layouts bundle (Geist and Geist Mono, SIL Open Font License 1.1, `Fonts/Geist-OFL.txt`).
+/// Registered for this process only, the first time a font is asked for.
+enum BundledFonts {
+    nonisolated(unsafe) private static var registered = false
+    private static let lock = NSLock()
+
+    static func registerOnce() {
+        lock.lock(); defer { lock.unlock() }
+        guard !registered else { return }
+        registered = true
+        let urls = (Bundle.module.urls(forResourcesWithExtension: "ttf", subdirectory: "Fonts") ?? [])
+            + (Bundle.module.urls(forResourcesWithExtension: "ttf", subdirectory: nil) ?? [])
+        guard !urls.isEmpty else { return }
+        CTFontManagerRegisterFontURLs(urls as CFArray, .process, true, nil)
+    }
+}

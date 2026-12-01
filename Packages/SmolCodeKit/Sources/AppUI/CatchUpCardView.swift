@@ -13,7 +13,7 @@ struct CatchUpCardView: View {
             VStack(alignment: .leading, spacing: theme.spacing.m) {
                 HStack(alignment: .firstTextBaseline) {
                     Label("Since you last looked", systemImage: "clock.arrow.circlepath")
-                        .font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+                        .font(.ui(.callout).weight(.semibold)).foregroundStyle(.secondary)
                     Spacer()
                     Button(action: model.dismissCatchUp) { Image(systemName: "xmark") }
                         .buttonStyle(.washCircle)
@@ -24,7 +24,7 @@ struct CatchUpCardView: View {
                 if let message = card.lastMessage {
                     VStack(alignment: .leading, spacing: theme.spacing.xs) {
                         if card.endsWithQuestion {
-                            Text("Claude asks").font(.caption.weight(.medium)).foregroundStyle(ThemeColor.needsYou.color)
+                            Text("Claude asks").font(.ui(.caption).weight(.medium)).foregroundStyle(ThemeColor.needsYou.color)
                         }
                         InlineText(MarkdownBlocks.plainSummary(message, preferLast: card.endsWithQuestion)).lineLimit(3).lineSpacing(2)
                             .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -59,11 +59,11 @@ struct CatchUpCardView: View {
     /// Changed files open the Changes view at that file.
     private func files(_ paths: [String]) -> some View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
-            Text("\(paths.count) file\(paths.count == 1 ? "" : "s") changed").font(.caption).foregroundStyle(.secondary)
+            Text("\(paths.count) file\(paths.count == 1 ? "" : "s") changed").font(.ui(.caption)).foregroundStyle(.secondary)
             ForEach(Array(paths.prefix(Self.listLimit)), id: \.self) { path in
                 Button { model.showChanges(focus: path) } label: {
                     Text(URL(fileURLWithPath: path).lastPathComponent)
-                        .font(.system(size: theme.type.uiSmall, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                        .font(.uiMono(size: theme.type.uiSmall)).lineLimit(1).truncationMode(.middle)
                         .underline(false)
                 }
                 .buttonStyle(.plain)
@@ -72,7 +72,7 @@ struct CatchUpCardView: View {
             }
             if paths.count > Self.listLimit {
                 Button("and \(paths.count - Self.listLimit) more") { model.showChanges() }
-                    .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
+                    .buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -80,7 +80,7 @@ struct CatchUpCardView: View {
 
     private func list(title: String, items: [(String, Bool?)], status: Bool) -> some View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(title).font(.ui(.caption)).foregroundStyle(.secondary)
             ForEach(Array(items.prefix(Self.listLimit).enumerated()), id: \.offset) { _, item in
                 HStack(spacing: theme.spacing.xs) {
                     if status {
@@ -90,11 +90,11 @@ struct CatchUpCardView: View {
                         case nil: Image(systemName: "ellipsis.circle").foregroundStyle(.secondary).accessibilityLabel("no result yet")
                         }
                     }
-                    Text(item.0).font(.system(size: theme.type.uiSmall, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                    Text(item.0).font(.uiMono(size: theme.type.uiSmall)).lineLimit(1).truncationMode(.middle)
                 }
             }
             if items.count > Self.listLimit {
-                Text("and \(items.count - Self.listLimit) more").font(.caption).foregroundStyle(.tertiary)
+                Text("and \(items.count - Self.listLimit) more").font(.ui(.caption)).foregroundStyle(.tertiary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -92,7 +92,7 @@ struct DiffView: View {
 
     private func summary(_ changes: [FileChange]) -> some View {
         HStack(spacing: theme.spacing.s) {
-            Text("\(changes.count) file\(changes.count == 1 ? "" : "s") changed").font(.headline)
+            Text("\(changes.count) file\(changes.count == 1 ? "" : "s") changed").font(.ui(.headline))
             DiffCounts(added: changes.reduce(0) { $0 + $1.added }, removed: changes.reduce(0) { $0 + $1.removed })
             Spacer()
             Button("Back to Transcript", action: model.closeChanges).buttonStyle(.wash).keyboardShortcut(.cancelAction)
@@ -162,7 +162,7 @@ struct DiffCounts: View {
             Text("+\(added)").foregroundStyle(Color(nsColor: .systemGreen))
             Text("−\(removed)").foregroundStyle(Color(nsColor: .systemRed))
         }
-        .font(.callout.weight(.medium)).monospacedDigit()
+        .font(.ui(.callout).weight(.medium)).monospacedDigit()
         .accessibilityElement()
         .accessibilityLabel("\(added) lines added, \(removed) removed")
     }
@@ -178,11 +178,11 @@ struct FileHeaderView: View {
     var body: some View {
         Button(action: toggle) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
-                Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Image(systemName: "chevron.down").font(.ui(.caption).weight(.semibold)).foregroundStyle(.secondary)
                     .rotationEffect(.degrees(folded ? -90 : 0))
-                Text(URL(fileURLWithPath: change.path).lastPathComponent).font(.body.weight(.semibold))
+                Text(URL(fileURLWithPath: change.path).lastPathComponent).font(.ui(.body).weight(.semibold))
                 Text(URL(fileURLWithPath: change.path).deletingLastPathComponent().path)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                    .font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                 Spacer()
                 DiffCounts(added: change.added, removed: change.removed)
             }
@@ -207,7 +207,7 @@ struct EditNoteView: View {
     var body: some View {
         if let note = Self.note(edit) {
             Label(note, systemImage: edit.failed ? "xmark.octagon.fill" : "info.circle")
-                .font(.caption).foregroundStyle(edit.failed ? Color(nsColor: .systemRed) : .secondary)
+                .font(.ui(.caption)).foregroundStyle(edit.failed ? Color(nsColor: .systemRed) : .secondary)
                 .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
         }
     }
@@ -223,11 +223,11 @@ struct DiffCommentView: View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             HStack {
                 Text([comment.line.map { "Line \($0)" }, "Added to prompt"].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.secondary)
                 Spacer()
                 RemoveButton(help: "Remove this comment", accessibilityLabel: "Remove comment", action: remove)
             }
-            Text(comment.text).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            Text(comment.text).font(.ui(.callout)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
         .padding(theme.spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -246,7 +246,7 @@ struct DiffCommentEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
-            Text(target.line.map { "Line \($0)" } ?? "Comment").font(.caption).foregroundStyle(.secondary)
+            Text(target.line.map { "Line \($0)" } ?? "Comment").font(.ui(.caption)).foregroundStyle(.secondary)
             MessageField(placeholder: "Tell Claude what to change", sendHelp: "Add to your next message (Return)",
                          sendLabel: "Add comment", onCancel: cancel, onSubmit: add)
         }

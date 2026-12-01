@@ -1,7 +1,7 @@
 ---
 number: 0065
 title: Ink is drawn in close dark shades with an amber accent of our own; color carries information
-status: proposed
+status: superseded by 0089
 date: 2026-11-28
 decided-by: Claude (requested by @Dyqmin)
 affects: [docs/product/visual-design.md, docs/architecture/layouts.md, docs/product/principles.md]

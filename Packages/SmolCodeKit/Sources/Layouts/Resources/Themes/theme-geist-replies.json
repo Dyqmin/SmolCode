@@ -1,0 +1,6 @@
+{
+  "name": "Geist replies",
+  "theme": {
+    "fonts": { "reply": "Geist", "replyMono": "Geist Mono" }
+  }
+}

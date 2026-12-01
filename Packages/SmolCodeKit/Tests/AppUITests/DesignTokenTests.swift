@@ -12,7 +12,7 @@ struct DesignTokenTests {
         ("padding", #"\.padding\([^)]*"# + number),
         ("stack spacing", #"\bspacing: [^,)]*"# + number),
         ("corner radius", #"\b(?:cornerRadius|radius): [^,)]*"# + number),
-        ("font size", #"\.system\(size: [^,)]*"# + number),
+        ("font size", #"\.(?:system|ui|uiMono|reply|replyMono)\(size: [^,)]*"# + number),
         ("control size", #"\.frame\((?:width|height): (?:22|26)\b"#),
     ]
 

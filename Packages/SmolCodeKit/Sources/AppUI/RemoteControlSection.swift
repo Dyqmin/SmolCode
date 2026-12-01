@@ -20,14 +20,14 @@ struct RemoteControlSection: View {
                 } icon: {
                     Image(systemName: "iphone.radiowaves.left.and.right").foregroundStyle(Color.cardLabel).frame(width: 16)
                 }
-                .font(.system(size: theme.type.ui))
+                .font(.ui(size: theme.type.ui))
             }
             .toggleStyle(.switch).controlSize(.mini)
             .help("Continue this Session from claude.ai or the Claude app on your phone")
             if on {
                 HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
                     Circle().fill(color).frame(width: 7, height: 7).frame(width: 16)
-                    Text(status).font(.system(size: theme.type.uiSmall)).foregroundStyle(Color.cardLabel)
+                    Text(status).font(.ui(size: theme.type.uiSmall)).foregroundStyle(Color.cardLabel)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let link = model.remoteLinks[id] {
@@ -83,7 +83,7 @@ struct QRCodeView: View {
                 Image(nsImage: image).interpolation(.none).resizable().frame(width: 180, height: 180)
                     .padding(theme.spacing.m).background(Color.white, in: RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous))
             }
-            Text("Scan with your phone's camera").font(.caption).foregroundStyle(.secondary)
+            Text("Scan with your phone's camera").font(.ui(.caption)).foregroundStyle(.secondary)
         }
     }
 

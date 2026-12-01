@@ -205,7 +205,7 @@ extension DiffRow {
 /// shows a `+` over the numbers; clicking the numbers (or the `+`, or "Comment on This Line" in the context
 /// menu or VoiceOver's actions) opens a comment editor under it.
 final class DiffLineCell: NSView {
-    static let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    static let font = NSFont.uiMono(size: 12)  // raw: the diff's line size (visual-design.md)
     static let lineHeight: CGFloat = ceil(font.ascender - font.descender + font.leading) + 2
     static let charWidth: CGFloat = ("M" as NSString).size(withAttributes: [.font: font]).width
     static let numberWidth: CGFloat = 36
@@ -306,7 +306,7 @@ final class DiffLineCell: NSView {
         NSColor.controlAccentColor.setFill()
         NSBezierPath(roundedRect: badge, xRadius: 4, yRadius: 4).fill()
         let plus = "+" as NSString
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .bold), .foregroundColor: NSColor.white]
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.ui(size: 12, weight: .bold), .foregroundColor: NSColor.white]  // raw: the diff's comment marker, as before
         let size = plus.size(withAttributes: attrs)
         plus.draw(at: NSPoint(x: badge.midX - size.width / 2, y: badge.midY - size.height / 2), withAttributes: attrs)
     }

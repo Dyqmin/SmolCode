@@ -98,7 +98,7 @@ struct IconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: theme.type.uiSmall))
+                .font(.ui(size: theme.type.uiSmall))
                 .foregroundStyle(hovering ? .primary : .secondary)
                 .frame(width: theme.controls.icon, height: theme.controls.icon)
                 .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
@@ -122,7 +122,7 @@ struct RemoveButton: View {
 
     var body: some View {
         Button(action: action) { Image(systemName: "xmark") }
-            .buttonStyle(.plain).foregroundStyle(.secondary).font(.caption)
+            .buttonStyle(.plain).foregroundStyle(.secondary).font(.ui(.caption))
             .help(help).accessibilityLabel(accessibilityLabel)
     }
 }

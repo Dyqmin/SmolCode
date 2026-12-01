@@ -62,10 +62,12 @@ public struct Radius: Sendable, Codable, Equatable {
     public var control: CGFloat = 8
     /// Code blocks, wash cards.
     public var medium: CGFloat = 10
-    /// Prompt bubbles, message fields.
+    /// Prompt bubbles, message fields, sidebar rows, popover rows.
     public var bubble: CGFloat = 14
-    /// Floating glass: composer, Catch-up card, Picker.
-    public var large: CGFloat = 18
+    /// Popovers, raised panels, the Picker, the Catch-up card (ADR 0089).
+    public var large: CGFloat = 22
+    /// The content panel and the composer: the largest, outermost shapes (ADR 0089).
+    public var panel: CGFloat = 28
     public init() {}
 
     public init(from decoder: any Decoder) throws {
@@ -76,6 +78,7 @@ public struct Radius: Sendable, Codable, Equatable {
         medium = try c.decodeIfPresent(CGFloat.self, forKey: .medium) ?? d.medium
         bubble = try c.decodeIfPresent(CGFloat.self, forKey: .bubble) ?? d.bubble
         large = try c.decodeIfPresent(CGFloat.self, forKey: .large) ?? d.large
+        panel = try c.decodeIfPresent(CGFloat.self, forKey: .panel) ?? d.panel
     }
 }
 
@@ -85,6 +88,10 @@ public struct ControlMetrics: Sendable, Codable, Equatable {
     public var icon: CGFloat = 22
     /// The round send / stop button of a message field.
     public var send: CGFloat = 26
+    /// Round buttons in the header and the sidebar's header (ADR 0089).
+    public var bar: CGFloat = 32
+    /// The composer's round Send / Stop button.
+    public var composerSend: CGFloat = 34
     public init() {}
 
     public init(from decoder: any Decoder) throws {
@@ -92,36 +99,48 @@ public struct ControlMetrics: Sendable, Codable, Equatable {
         let d = ControlMetrics()
         icon = try c.decodeIfPresent(CGFloat.self, forKey: .icon) ?? d.icon
         send = try c.decodeIfPresent(CGFloat.self, forKey: .send) ?? d.send
+        bar = try c.decodeIfPresent(CGFloat.self, forKey: .bar) ?? d.bar
+        composerSend = try c.decodeIfPresent(CGFloat.self, forKey: .composerSend) ?? d.composerSend
     }
 }
 
-/// The app's own colors (visual-design.md, "Color"; ADR 0065), as hex strings so a Layout or mod can
-/// override them. The accent is used in both surface styles; the shades and text levels in `ink` only.
+/// The app's own colors (visual-design.md, "Color"; ADR 0089), as hex strings so a theme preset, a Layout or a
+/// mod can override them. The accent is used in both surface styles; the shades and text levels in `ink` only.
 public struct Palette: Sendable, Codable, Equatable {
-    /// Warm amber: the selected Session, Send, links, focus, the one primary action.
-    public var accent = "#E9A23B"
-    /// The accent in light mode (system style): darker, so links stay readable on white.
-    public var accentLight = "#B86E00"
-    /// Ink: the main area (transcript, top bar).
-    public var window = "#141416"
-    /// Ink: the sidebar, a step above the window.
-    public var sidebar = "#1A1A1D"
-    /// Ink: filled panels beside the transcript (Session cards).
-    public var panel = "#202024"
-    /// Ink: raised panels over the transcript (alerts, Picker), the lightest shade.
-    public var raised = "#2A2A2F"
-    /// Ink: body text, about 85% white.
-    public var body = "#D8D8DC"
-    /// Ink: headings, brighter than body.
-    public var heading = "#F4F4F6"
+    /// The one accent: near-white in ink (the selected Session, Send, the one primary action, focus).
+    public var accent = "#F4F4F5"
+    /// The accent in light mode (system style): near-black, so it stays visible on white.
+    public var accentLight = "#18181B"
+    /// Text and symbols drawn on an accent fill (Send's arrow, a prominent button's label), in ink.
+    public var onAccent = "#0B0B0D"
+    /// Text on an accent fill in light mode.
+    public var onAccentLight = "#FFFFFF"
+    /// Ink: the window behind everything; the sidebar sits directly on it.
+    public var window = "#0B0B0D"
+    /// Ink: the sidebar. The same as the window by default: the content panel is what stands out.
+    public var sidebar = "#0B0B0D"
+    /// Ink: the content panel (transcript, side chat): a rounded panel a step above the window.
+    public var content = "#131315"
+    /// Ink: filled tiles inside popovers (Session details) and Session cards.
+    public var panel = "#1F1F22"
+    /// Ink: raised panels over the content (popovers, alerts, the Picker, sheets).
+    public var raised = "#18181B"
+    /// Ink: body text.
+    public var body = "#D4D4D8"
+    /// Ink: headings and titles, brighter than body.
+    public var heading = "#FAFAFA"
     /// Attention: working, a slow gray pulse (ADR 0067).
-    public var working = "#8E8E93"
-    /// Attention: needs you, a faster yellow pulse, clearly apart from the amber accent.
-    public var needsYou = "#FFD23F"
+    public var working = "#A1A1AA"
+    /// Attention: needs you, a faster amber-yellow pulse.
+    public var needsYou = "#FBBF24"
     /// Attention: done, not reviewed yet.
-    public var done = "#4CC38A"
+    public var done = "#4ADE80"
     /// Links in replies (ink): a calm blue, not the accent, like the desktop app.
     public var link = "#7AA8EE"
+    /// Lines added in a diff (counts and markers).
+    public var added = "#4ADE80"
+    /// Lines removed in a diff.
+    public var removed = "#F87171"
 
     public init() {}
 
@@ -131,20 +150,31 @@ public struct Palette: Sendable, Codable, Equatable {
         let d = Palette()
         func v(_ k: CodingKeys, _ f: String) throws -> String { try c.decodeIfPresent(String.self, forKey: k) ?? f }
         accent = try v(.accent, d.accent); accentLight = try v(.accentLight, d.accentLight)
-        window = try v(.window, d.window); sidebar = try v(.sidebar, d.sidebar)
+        onAccent = try v(.onAccent, d.onAccent); onAccentLight = try v(.onAccentLight, d.onAccentLight)
+        window = try v(.window, d.window); sidebar = try v(.sidebar, d.sidebar); content = try v(.content, d.content)
         panel = try v(.panel, d.panel); raised = try v(.raised, d.raised)
         body = try v(.body, d.body); heading = try v(.heading, d.heading)
         working = try v(.working, d.working); needsYou = try v(.needsYou, d.needsYou)
         done = try v(.done, d.done); link = try v(.link, d.link)
+        added = try v(.added, d.added); removed = try v(.removed, d.removed)
     }
 
-    /// The accent, darker in light appearance.
-    public var accentColor: Color {
-        let dark = NSColor(hex: accent), light = NSColor(hex: accentLight)
-        return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .aqua ? light : dark })
-    }
+    /// The accent, in its light-appearance variant on light backgrounds.
+    public var accentColor: Color { Self.adaptive(dark: accent, light: accentLight) }
+
+    /// Text and symbols on an accent fill.
+    public var onAccentColor: Color { Self.adaptive(dark: onAccent, light: onAccentLight) }
 
     public func color(_ hex: KeyPath<Palette, String>) -> Color { Color(nsColor: NSColor(hex: self[keyPath: hex])) }
+
+    private static func adaptive(dark: String, light: String) -> Color {
+        let d = NSColor(hex: dark), l = NSColor(hex: light)
+        return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .aqua ? l : d })
+    }
+
+    /// The palette of the theme in use, for colors read outside a view's environment (Attention dots in AppKit
+    /// rows). The app sets it whenever the theme changes.
+    @MainActor public static var current = Palette()
 }
 
 extension NSColor {
@@ -166,8 +196,8 @@ public enum ThemeColor: String, Sendable, Codable, CaseIterable {
     case accent, primaryText, secondaryText, separator, error, success
     case needsYou, working, doneUnreviewed, idle
 
-    public var color: Color {
-        let p = Palette()
+    @MainActor public var color: Color {
+        let p = Palette.current
         switch self {
         case .accent: return p.accentColor
         case .primaryText: return .primary
@@ -212,10 +242,12 @@ public struct Theme: Sendable, Codable, Equatable {
     public var type: Typography
     public var palette: Palette
     public var controls: ControlMetrics
+    /// Font families for chrome and for replies (ADR 0089): switchable without touching a view.
+    public var fonts: FontTokens
 
     public init(spring: SpringToken, spacing: Spacing = Spacing(), radius: Radius = Radius(), readableWidth: CGFloat = 728,
                 surface: SurfaceStyle = .ink, type: Typography = Typography(), palette: Palette = Palette(),
-                controls: ControlMetrics = ControlMetrics()) {
+                controls: ControlMetrics = ControlMetrics(), fonts: FontTokens = FontTokens()) {
         self.spring = spring
         self.spacing = spacing
         self.radius = radius
@@ -224,6 +256,7 @@ public struct Theme: Sendable, Codable, Equatable {
         self.type = type
         self.palette = palette
         self.controls = controls
+        self.fonts = fonts
     }
 
     /// Lenient: tokens added later fall back to their defaults.
@@ -238,6 +271,13 @@ public struct Theme: Sendable, Codable, Equatable {
         type = try c.decodeIfPresent(Typography.self, forKey: .type) ?? d.type
         palette = try c.decodeIfPresent(Palette.self, forKey: .palette) ?? d.palette
         controls = try c.decodeIfPresent(ControlMetrics.self, forKey: .controls) ?? d.controls
+        fonts = try c.decodeIfPresent(FontTokens.self, forKey: .fonts) ?? d.fonts
+    }
+
+    /// The theme in use, for code outside a view's environment (AppKit rows, `Font.ui`). The app sets it whenever
+    /// the theme changes and rebuilds its views, so nothing keeps an old value.
+    @MainActor public static var current = Theme.default {
+        didSet { Palette.current = current.palette }
     }
 
     /// Slightly underdamped (ζ = 0.8, ADR 0044): a small overshoot, settled in about 0.45 s.

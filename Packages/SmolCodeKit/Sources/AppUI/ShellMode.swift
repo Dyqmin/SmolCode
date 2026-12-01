@@ -280,9 +280,9 @@ struct ShellRunView: View {
                 Spacer(minLength: 8)
                 status
             }
-            .font(.system(size: theme.type.code, design: .monospaced))
+            .font(.uiMono(size: theme.type.code))
             if let note {
-                Label(note, systemImage: "terminal").font(.caption).foregroundStyle(.secondary)
+                Label(note, systemImage: "terminal").font(.ui(.caption)).foregroundStyle(.secondary)
             }
             if !output.isEmpty {
                 let lines = output.split(separator: "\n", omittingEmptySubsequences: false)
@@ -290,14 +290,14 @@ struct ShellRunView: View {
                 let shown = !long || expanded ? output
                     : (running ? lines.suffix(Self.previewLines) : lines.prefix(Self.previewLines)).joined(separator: "\n")
                 Text(shown)
-                    .font(.system(size: theme.type.code - 1, design: .monospaced))
+                    .font(.uiMono(size: theme.type.code - 1))
                     .foregroundStyle(.secondary)
                     .lineSpacing(2)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 if long, let toggle, !running {
                     Button(expanded ? "Show less" : "Show all \(lines.count) lines", action: toggle)
-                        .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
+                        .buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.secondary)
                 }
             }
             if let onAsk, run.failed, !running {
@@ -329,20 +329,20 @@ struct ShellRunView: View {
             if running, let startedAt {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text(Self.elapsed(context.date.timeIntervalSince(startedAt)))
-                        .font(.caption).monospacedDigit().foregroundStyle(.tertiary)
+                        .font(.ui(.caption)).monospacedDigit().foregroundStyle(.tertiary)
                 }
             }
             if running {
                 ProgressView().controlSize(.mini)
                 if let onStop {
-                    Button("Stop", action: onStop).buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
+                    Button("Stop", action: onStop).buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.secondary)
                         .help("Stop this command")
                 }
             } else if let code = run.exitCode, code != 0 {
                 Label("exit \(code)" + (duration.map { " · " + Self.elapsed($0) } ?? ""), systemImage: "xmark.octagon.fill")
-                    .labelStyle(TintedIconLabelStyle(tint: .red)).font(.caption)
+                    .labelStyle(TintedIconLabelStyle(tint: .red)).font(.ui(.caption))
             } else if let duration {
-                Text(Self.elapsed(duration)).font(.caption).monospacedDigit().foregroundStyle(.tertiary)
+                Text(Self.elapsed(duration)).font(.ui(.caption)).monospacedDigit().foregroundStyle(.tertiary)
             }
             if let onRerun, !running {
                 Button(action: onRerun) { Image(systemName: "arrow.clockwise") }
@@ -350,7 +350,7 @@ struct ShellRunView: View {
                     .help("Run again").accessibilityLabel("Run \(run.command) again")
             }
             if attached, !running, note == nil {
-                Text("goes with your next message").font(.caption).foregroundStyle(.tertiary)
+                Text("goes with your next message").font(.ui(.caption)).foregroundStyle(.tertiary)
             }
             if let onRemove {
                 DismissButton(action: onRemove).help(note == nil && !running ? "Don't send this to Claude" : "Remove")

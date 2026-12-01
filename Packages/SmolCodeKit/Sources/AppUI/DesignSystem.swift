@@ -97,7 +97,7 @@ struct DismissButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark")
-                .font(.system(size: theme.type.uiCaption, weight: .bold))
+                .font(.ui(size: theme.type.uiCaption, weight: .bold))
                 .foregroundStyle(.primary.opacity(hover ? 0.95 : 0.7))
                 .frame(width: theme.controls.icon, height: theme.controls.icon)
                 .background(Circle().fill(Color.primary.opacity(hover ? 0.16 : 0.09)))
@@ -186,8 +186,8 @@ private struct WashButtonBody: View {
     var body: some View {
         let outline = shape == .circle ? AnyShape(Circle()) : AnyShape(Capsule(style: .continuous))
         configuration.label
-            .font(shape == .circle ? .system(size: theme.type.uiCaption, weight: .bold) : .callout.weight(.medium))
-            .foregroundStyle(prominent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            .font(shape == .circle ? .ui(size: theme.type.uiCaption, weight: .bold) : .ui(.callout).weight(.medium))
+            .foregroundStyle(prominent ? AnyShapeStyle(theme.palette.onAccentColor) : AnyShapeStyle(.primary))
             .padding(.horizontal, shape == .circle ? 0 : theme.spacing.m)
             .padding(.vertical, shape == .circle ? 0 : theme.spacing.xs)
             .frame(width: shape == .circle ? theme.controls.send : nil, height: shape == .circle ? theme.controls.send : nil)

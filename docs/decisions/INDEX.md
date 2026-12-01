@@ -66,7 +66,7 @@
 - [0062](0062-dictation.md) — Dictation in the composer with Parakeet Ultra by default, Apple engines as options, and English-only AI tidying — proposed
 - [0063](0063-raised-panels-over-content.md) — Alerts and Pickers over the transcript are opaque raised panels in Ink, with a visible edge and dismiss button — proposed
 - [0064](0064-remote-control.md) — Remote Control for Sessions, through the hidden headless control request, kept alive while on — proposed
-- [0065](0065-palette-shades-and-amber-accent.md) — Ink is drawn in close dark shades with an amber accent of our own; color carries information — proposed
+- [0065](0065-palette-shades-and-amber-accent.md) — Ink is drawn in close dark shades with an amber accent of our own; color carries information — superseded by 0089
 - [0066](0066-links-blue-code-chips-neutral.md) — Links in replies are a calm blue, and inline code is a neutral rounded chip, like the desktop app — proposed
 - [0067](0067-pulsing-dots-and-sounds.md) — Waiting Attention dots pulse, idle has no dot, and sounds mark "needs you" and "finished" — proposed
 - [0068](0068-shell-mode.md) — Shell mode (`!`) runs commands in the app; their output goes with the next message — proposed
@@ -90,3 +90,4 @@
 - [0086](0086-reply-list-spacing-and-bullets.md) — Lists in replies are tight inside and stand apart outside; bullets are dots in the text's color — accepted
 - [0087](0087-reply-tables-and-wider-column.md) — Tables in replies are open rows with hairlines at prose size; the readable column is 728 pt — accepted
 - [0088](0088-table-columns-sized-by-content.md) — Table columns in replies are sized by their content, and every line in a cell is as tall as a line of text — accepted
+- [0089](0089-design-system-presets-monochrome-geist.md) — The design system is data with switchable presets; the default is monochrome with Geist in chrome and the system font in replies — accepted
