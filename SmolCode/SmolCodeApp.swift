@@ -10,7 +10,7 @@ import SwiftUI
             AppRootView()
         }
         .defaultSize(width: 1180, height: 760)
-        .windowStyle(.hiddenTitleBar)  // the app draws its own full-width top bar (ADR 0041)
+        .windowStyle(.hiddenTitleBar)  // the sidebar and the content panel run to the top (ADR 0090)
         .commands { AppCommands() }
         Settings {
             AppSettingsView()

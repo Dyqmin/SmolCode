@@ -52,10 +52,14 @@ public struct LayoutView: View {
             NavigationSplitView(columnVisibility: Binding(
                 get: { toggles.sidebarVisible ? .all : .detailOnly },
                 set: { toggles.sidebarVisible = $0 != .detailOnly })) {
+                // Both columns run up to the window's top edge (ADR 0090): the hidden title bar would otherwise
+                // keep an empty strip above them. The sidebar's header makes room for the traffic lights.
                 child(sidebar).navigationSplitViewColumnWidth(min: 220, ideal: 280)
-                    .toolbar(removing: .sidebarToggle)  // the top bar has its own (ADR 0041)
+                    .toolbar(removing: .sidebarToggle)  // the sidebar's header has its own
+                    .ignoresSafeArea(.container, edges: .top)
             } detail: {
                 child(detail)
+                    .ignoresSafeArea(.container, edges: .top)
             }
         case .toggle(let id, let children):
             let index = toggles.selected(id)
