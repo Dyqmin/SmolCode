@@ -12,14 +12,21 @@ public struct PickerEntry: Identifiable, Sendable, Equatable {
     public var symbol: String?
     /// Extra text matched by the filter but not shown.
     public var keywords: String = ""
+    /// A short kind shown as a pill on the trailing edge ("built-in", "skill"; ADR 0093).
+    public var badge: String?
+    /// Commands: a monospaced title with the subtitle on the same line (ADR 0093).
+    public var inline = false
 
-    public init(id: String, title: String, subtitle: String? = nil, detail: String? = nil, symbol: String? = nil, keywords: String = "") {
+    public init(id: String, title: String, subtitle: String? = nil, detail: String? = nil, symbol: String? = nil, keywords: String = "",
+                badge: String? = nil, inline: Bool = false) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
         self.detail = detail
         self.symbol = symbol
         self.keywords = keywords
+        self.badge = badge
+        self.inline = inline
     }
 }
 
@@ -85,23 +92,33 @@ public final class PickerModel {
     @ObservationIgnored let onChoose: @MainActor (PickerEntry) -> Void
     /// A data source that does its own matching (prompt history runs FTS5); replaces fuzzy ranking.
     @ObservationIgnored private var search: (@MainActor (String) -> [PickerEntry])?
-    /// Tab on the highlighted row (prompt history: insert instead of jump).
-    @ObservationIgnored var onTab: (@MainActor (PickerEntry) -> Void)?
+    /// Tab (prompt history: switch scope, ADR 0093). Gets the highlighted row, if any.
+    @ObservationIgnored var onTab: (@MainActor (PickerEntry?) -> Void)?
+    /// ⌘Return on the highlighted row (prompt history: open the Session it was sent in).
+    @ObservationIgnored var onCommandReturn: (@MainActor (PickerEntry) -> Void)?
 
     /// A Picker over a searching source: `search(query)` returns the rows, already ranked.
     public convenience init(placeholder: String,
                             search: @escaping @MainActor (String) -> [PickerEntry],
                             onChoose: @escaping @MainActor (PickerEntry) -> Void,
-                            onTab: (@MainActor (PickerEntry) -> Void)? = nil) {
+                            onTab: (@MainActor (PickerEntry?) -> Void)? = nil,
+                            onCommandReturn: (@MainActor (PickerEntry) -> Void)? = nil) {
         self.init(placeholder: placeholder, source: { [] }, onChoose: onChoose)
         self.search = search
         self.onTab = onTab
+        self.onCommandReturn = onCommandReturn
         refresh()
     }
 
     public func tabHighlighted() -> Bool {
-        guard let onTab, rows.indices.contains(highlighted) else { return false }
-        onTab(rows[highlighted])
+        guard let onTab else { return false }
+        onTab(rows.indices.contains(highlighted) ? rows[highlighted] : nil)
+        return true
+    }
+
+    public func commandReturnHighlighted() -> Bool {
+        guard let onCommandReturn, rows.indices.contains(highlighted) else { return false }
+        onCommandReturn(rows[highlighted])
         return true
     }
 
@@ -137,27 +154,37 @@ public final class PickerModel {
 public struct PickerView: View {
     @Bindable var model: PickerModel
     var onClose: () -> Void
+    /// Beside the search field (prompt history's scope button).
+    var accessory: AnyView?
     @FocusState private var focused: Bool
     @Environment(\.theme) private var theme
 
-    public init(model: PickerModel, onClose: @escaping () -> Void) {
+    public init(model: PickerModel, onClose: @escaping () -> Void, accessory: AnyView? = nil) {
         self.model = model
         self.onClose = onClose
+        self.accessory = accessory
     }
 
     public var body: some View {
         VStack(spacing: 0) {
-            TextField(model.placeholder, text: $model.query)
-                .textFieldStyle(.plain)
-                .font(.ui(.title3))
-                .padding(theme.spacing.m)
-                .focused($focused)
-                .onKeyPress(.upArrow) { model.move(-1); return .handled }
-                .onKeyPress(.downArrow) { model.move(1); return .handled }
-                .onKeyPress(.return) { model.chooseHighlighted(); return .handled }
-                .onKeyPress(.tab) { model.tabHighlighted() ? .handled : .ignored }
-                .onKeyPress(.escape) { onClose(); return .handled }
-                .accessibilityLabel(model.placeholder)
+            HStack(spacing: theme.spacing.s) {
+                TextField(model.placeholder, text: $model.query)
+                    .textFieldStyle(.plain)
+                    .font(.ui(size: theme.type.ui + 1))  // raw: the search text a step above rows
+                    .focused($focused)
+                    .onKeyPress(.upArrow) { model.move(-1); return .handled }
+                    .onKeyPress(.downArrow) { model.move(1); return .handled }
+                    .onKeyPress(keys: [.return]) { press in
+                        if press.modifiers.contains(.command), model.commandReturnHighlighted() { return .handled }
+                        model.chooseHighlighted(); return .handled
+                    }
+                    .onKeyPress(.tab) { model.tabHighlighted() ? .handled : .ignored }
+                    .onKeyPress(.escape) { onClose(); return .handled }
+                    .accessibilityLabel(model.placeholder)
+                if let accessory { accessory }
+            }
+            .padding(.leading, theme.spacing.l).padding(.trailing, theme.spacing.s)
+            .frame(minHeight: theme.controls.bar + theme.spacing.xl)
             Divider()
             PickerListView(model: model)
         }
@@ -213,9 +240,10 @@ public struct PickerListView: View {
                         ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
                             PickerRow(entry: row, highlighted: index == model.highlighted)
                                 .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
+                                .frame(minHeight: theme.controls.bar + theme.spacing.s)
                                 .background {
-                                    RoundedRectangle(cornerRadius: theme.radius.medium, style: .continuous)
-                                        .fill(index == model.highlighted ? AnyShapeStyle(.tint.opacity(0.16)) : AnyShapeStyle(.clear))
+                                    RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
+                                        .fill(index == model.highlighted ? AnyShapeStyle(Color.primary.opacity(0.1)) : AnyShapeStyle(.clear))
                                 }
                                 .id(row.id)
                                 .contentShape(Rectangle())
@@ -241,20 +269,34 @@ private struct PickerRow: View {
     var highlighted: Bool
 
     var body: some View {
-        HStack(spacing: theme.spacing.s) {
+        HStack(spacing: theme.spacing.m) {
             if let symbol = entry.symbol {
-                Image(systemName: symbol).foregroundStyle(highlighted ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                Image(systemName: symbol).foregroundStyle(highlighted ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                     .frame(width: 18)
             }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(entry.title).lineLimit(1)
+            if entry.inline {
+                Text(entry.title).font(.uiMono(size: theme.type.ui - 0.5)).foregroundStyle(.primary).lineLimit(1).fixedSize()  // raw: mono reads larger
                 if let subtitle = entry.subtitle {
-                    Text(subtitle).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(subtitle).font(.ui(size: theme.type.ui - 0.5)).foregroundStyle(.secondary).lineLimit(1)  // raw: matches the name
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entry.title).lineLimit(1).foregroundStyle(highlighted ? .primary : .secondary)
+                    if let subtitle = entry.subtitle {
+                        Text(subtitle).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
             }
             Spacer(minLength: 8)
-            if let detail = entry.detail { Text(detail).font(.ui(.caption)).foregroundStyle(.secondary) }
+            if let detail = entry.detail { Text(detail).font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary).lineLimit(1) }
+            if let badge = entry.badge {
+                Text(badge).font(.ui(size: theme.type.uiCaption, weight: .medium)).foregroundStyle(.secondary)
+                    .padding(.horizontal, theme.spacing.s + theme.spacing.xxs).padding(.vertical, theme.spacing.xxs + 1)
+                    .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.05)))
+                    .fixedSize()
+            }
         }
+        .font(.ui(size: theme.type.ui + 0.5))  // raw: popover rows a half step above chrome text
         .padding(.vertical, theme.spacing.xxs)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(highlighted ? .isSelected : [])

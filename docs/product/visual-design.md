@@ -166,6 +166,9 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   selection. Plan mode shows as an accent-tinted `Plan mode` capsule above the text bar.
 - **Catch-up card:** glass, radius 18, floats at the top of the transcript. A close button (xmark in a
   wash circle) and Esc dismiss it.
+- **Popovers** (ADR 0093): the command Picker, prompt history and MCP servers. Rows at least 40 pt, a neutral
+  highlight (radius 14); commands are `/name  summary` in one line with the source as a pill; history has its
+  scope as a chrome button with ⇥ beside the search field; MCP has a switch per server.
 - **Composer:** glass, radius 28 (`panel`), floats at the bottom with 12 pt around it. Send is a filled accent
   circle of `controls.composerSend` (the one primary action); Stop is a wash circle. The command Picker and
   prompt history open as wide as the composer (ADR 0092). The Picker is glass in the same container and

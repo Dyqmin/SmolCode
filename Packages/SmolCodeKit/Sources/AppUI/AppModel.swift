@@ -1279,9 +1279,7 @@ extension AppModel {
             let firstLine = hit.text.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? hit.text
             let project = hit.cwd.map { URL(fileURLWithPath: $0).lastPathComponent }
             return PickerEntry(id: "\(hit.sessionId)#\(i)", title: String(firstLine.prefix(160)),
-                               subtitle: hit.text.count > firstLine.count ? "\(hit.text.count) characters" : nil,
-                               detail: [project, hit.timestamp.map { RelativeTime.short($0) }].compactMap { $0 }.joined(separator: " · "),
-                               symbol: hit.text.hasPrefix("/") ? "command" : "text.bubble",
+                               detail: [allProjects ? project : nil, hit.timestamp.map { RelativeTime.short($0) }].compactMap { $0 }.joined(separator: " · "),
                                keywords: hit.text)
         }
     }

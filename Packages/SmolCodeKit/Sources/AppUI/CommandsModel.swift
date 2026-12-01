@@ -72,9 +72,9 @@ final class CommandsModel {
             default: e.source.rawValue
             }
             return PickerEntry(id: e.id, title: "/" + e.name, subtitle: e.summary,
-                               detail: [source, e.scope?.rawValue].compactMap { $0 }.joined(separator: " · "),
-                               symbol: e.source == .builtIn ? "terminal" : e.source == .skill ? "sparkles" : "command",
-                               keywords: e.name)
+                               keywords: e.name,
+                               badge: [source, e.scope?.rawValue].compactMap { $0 }.joined(separator: " · "),
+                               inline: true)
         }
     }
 

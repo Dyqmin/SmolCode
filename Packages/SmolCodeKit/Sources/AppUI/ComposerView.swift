@@ -217,14 +217,17 @@ struct ComposerView: View {
     /// sends, Esc interrupts, and Backspace in an empty field turns the Chip back into text.
     private func openHistory() {
         let model = model
-        history = PickerModel(placeholder: "Search prompts", search: { [historyAll = $historyAll] q in
+        // Return puts the prompt in the composer, ⇥ switches scope, ⌘Return opens its Session (ADR 0093).
+        history = PickerModel(placeholder: "Recent prompts", search: { [historyAll = $historyAll] q in
             model.historyEntries(q, allProjects: historyAll.wrappedValue)
         }, onChoose: { entry in
             closeHistory()
-            model.jumpToHistory(entry)
-        }, onTab: { entry in
-            closeHistory()
             restore(entry.keywords)
+        }, onTab: { [historyAll = $historyAll] _ in
+            if model.historyProject != nil { historyAll.wrappedValue.toggle() }
+        }, onCommandReturn: { entry in
+            closeHistory()
+            model.jumpToHistory(entry)
         })
     }
 
@@ -443,7 +446,8 @@ final class SubmittingTextView: NSTextView {
     }
 }
 
-/// Prompt history: a scope switch (this project or all) over the Picker. Tab inserts, Return jumps.
+/// Prompt history (ADR 0093): the search field with the scope (this folder or all folders, ⇥) beside it, over the
+/// Picker. Return puts the prompt in the composer; ⌘Return opens the Session it was sent in.
 struct HistoryPanel: View {
     @Environment(\.theme) private var theme
     @Bindable var model: PickerModel
@@ -453,24 +457,26 @@ struct HistoryPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Label("Prompt history", systemImage: "clock.arrow.circlepath").font(.ui(.callout).weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Picker("Scope", selection: $allProjects) {
-                    Text(project ?? "This project").tag(false)
-                    Text("All projects").tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                .disabled(project == nil)
-            }
-            .padding(.horizontal, theme.spacing.ml).padding(.top, theme.spacing.m)
-            PickerView(model: model, onClose: close)
+            PickerView(model: model, onClose: close, accessory: AnyView(scope))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Text("Return opens the Session · Tab puts the prompt in the composer · Esc closes")
+            Text("Return puts it in the composer · ⌘Return opens its Session · Esc closes")
                 .font(.ui(.caption2)).foregroundStyle(.tertiary).padding(.bottom, theme.spacing.s)
         }
         .onAppear { if project == nil { allProjects = true } }
+    }
+
+    private var scope: some View {
+        Button { allProjects.toggle() } label: {
+            HStack(spacing: theme.spacing.s) {
+                Text(allProjects ? "All folders" : project ?? "This folder").lineLimit(1)
+                KeyCap("⇥")
+            }
+            .font(.ui(size: theme.type.uiSmall))
+        }
+        .buttonStyle(.chrome)
+        .disabled(project == nil)
+        .help("Switch between this folder's prompts and all (⇥)")
+        .onChange(of: allProjects) { model.refresh() }
     }
 }
 

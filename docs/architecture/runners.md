@@ -197,7 +197,8 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
   The config goes inline, so no file holds secrets at rest; it's visible to the same user's `ps`, like
   any argument. Plugin servers can't be passed (their paths need the CLI's expansion), so they load only
   with `all`. Changing the choice stops an idle headless process (the next turn restarts with it); a
-  busy one or an open terminal picks it up on its next start. The toolbar's MCP menu (`MCPMenu`) sets it.
+  busy one or an open terminal picks it up on its next start. The header's MCP popover (`MCPMenu`: a switch per server, All, None; ADR 0093) sets it; every server on is
+  `all` again.
 - Tests replay the recorded fixture streams through an in-memory connection and a fake `claude` shell
   script; the real `claude` is never spawned.
 
