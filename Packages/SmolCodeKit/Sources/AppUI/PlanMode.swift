@@ -37,7 +37,7 @@ extension ToolPermissionRequest {
 // MARK: Plan mode
 
 extension AppModel {
-    static let planSurface = 3
+    static let planSurface = 2
 
     /// The Session plans before changing anything: what the CLI reports while its process runs, else whether
     /// the next start enters plan mode.
@@ -52,7 +52,7 @@ extension AppModel {
         guard let id = selectedSessionID else { return }
         let text = args.trimmingCharacters(in: .whitespacesAndNewlines)
         await setPlanMode(text.isEmpty ? !isPlanMode(id) : true, for: id)
-        if !text.isEmpty { await send(takingShell(into: takingDiffComments(into: text))) }
+        if !text.isEmpty { await send(takingShell(into: text)) }
     }
 
     /// Enters or leaves plan mode: over the control channel when the process runs, else at the next start

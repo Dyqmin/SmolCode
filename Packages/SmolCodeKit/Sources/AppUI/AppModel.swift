@@ -77,7 +77,6 @@ public final class AppModel {
     /// `!` commands per Session, until they go with a prompt (ADR 0068). Kept in memory only.
     var shellCommands: [SessionID: [ShellCommand]] = [:]
     /// Diff comments per Session, until they go with a prompt (ADR 0071). Kept in memory only.
-    var diffComments: [SessionID: [DiffComment]] = [:]
     /// Sessions that should be in plan mode at their next start (ADR 0072).
     var planModeWanted: Set<SessionID> = []
     /// The mode to go back to when plan mode is turned off.
@@ -163,6 +162,8 @@ public final class AppModel {
     var changes: [FileChange]?
     /// The file the Changes view scrolls to when it opens.
     var changesFocus: String?
+    /// The changes sheet is open (ADR 0095).
+    var changesOpen = false
     /// Bumped when a Session's MCP choice changes (the toolbar menu re-reads it).
     var mcpVersion = 0
     @ObservationIgnored private var mcpServerCache: [String: (at: Date, servers: [MCPServer])] = [:]
@@ -192,12 +193,13 @@ public final class AppModel {
     /// The Session details popover under the header's title (ADR 0091).
     var showSessionDetails = false
 
-    /// Closes the Workspace menu or Session details if one is open. True if it closed one (Esc layering:
+    /// Closes the Workspace menu, Session details or the changes sheet if one is open. True if it closed one (Esc layering:
     /// the composer's Esc must not stop a turn while a popover is in front).
     func closeChromePopover() -> Bool {
-        guard showWorkspaceSwitcher || showSessionDetails else { return false }
+        guard showWorkspaceSwitcher || showSessionDetails || changesOpen else { return false }
         showWorkspaceSwitcher = false
         showSessionDetails = false
+        if changesOpen { closeChanges() }
         return true
     }
 
@@ -350,6 +352,7 @@ public final class AppModel {
         transcript = nil
         catchUp = nil
         changes = nil
+        changesOpen = false
         observeSelection()
         sideChatSelectionChanged()
         guard let id else { return }
@@ -721,7 +724,7 @@ public final class AppModel {
         }
         // Finished `!` commands go with the prompt, in the TUI's tags (ADR 0068); diff comments in the
         // desktop app's format (ADR 0071).
-        await send(takingShell(into: takingDiffComments(into: text)))
+        await send(takingShell(into: text))
     }
 
     /// Terminal fallback: switches the Session to the terminal (between turns) and runs `line` there.
@@ -1215,21 +1218,19 @@ extension AppModel {
 // MARK: Changes (the diff view, M2 step 25)
 
 extension AppModel {
-    static let changesSurface = 2
-
-    var showsChanges: Bool { toggles.selected("mainSurface") == Self.changesSurface }
+    /// Whether the changes sheet is open over the content (ADR 0095).
+    var showsChanges: Bool { changesOpen }
 
     /// Shows the Session's changed files on the main surface, scrolled to `path` if given. Read-only.
     func showChanges(focus path: String? = nil) {
         changesFocus = path
-        motion.animate { toggles.select(Self.changesSurface, in: "mainSurface") }
+        motion.animate { changesOpen = true }
         Task { await loadChanges() }
     }
 
     /// Back to the transcript (or the terminal, if its process is running).
     func closeChanges() {
-        let terminalRunning = selectedSessionID.flatMap { terminals[$0]?.isProcessRunning } == true
-        motion.animate { toggles.select(terminalRunning ? 1 : 0, in: "mainSurface") }
+        motion.animate { changesOpen = false }
     }
 
     /// Reads the changes off the main actor; re-run when the transcript grows while they're shown.

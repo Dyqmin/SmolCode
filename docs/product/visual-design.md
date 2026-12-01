@@ -114,7 +114,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 
 | Component | Use it for |
 |---|---|
-| `MessageField` | Writing to Claude outside the composer: side chats, diff comments, plan comments, Revise. Return sends, Shift-Return adds a line, Escape cancels, stop while busy. `messageFieldSurface(theme)` when it stands alone |
+| `MessageField` | Writing to Claude outside the composer: side chats, plan comments, Revise. Return sends, Shift-Return adds a line, Escape cancels, stop while busy. `messageFieldSurface(theme)` when it stands alone |
 | `IconButton` | An icon-only action: the reply and prompt action bars, panel headers (+, ×) |
 | `RemoveButton` | The small × in a chip or comment card |
 | `DismissButton` | The × of a raised panel or card (22 pt circle) |
@@ -155,10 +155,10 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Highlighting:** code and diffs are colored with tree-sitter ([ADR 0034](../decisions/0034-tree-sitter-highlighting-module.md))
   using system colors only: keywords pink, strings red, numbers and constants orange, types teal,
   functions blue, properties purple, comments secondary.
-- **Diff view (ADR 0071, 0073):** flat table rows, 12 pt monospaced, two tertiary number columns (36 pt each), green
-  and red line washes at 12%, context lines at 3% primary. The pointer over a line shows a small accent
-  `+` over its numbers. Comments and the comment editor are cards (radius 8, 1 pt edge; the editor's edge
-  is the accent) indented under their line. Pending comments show as 78 pt cards above the text bar.
+- **Changes sheet (ADR 0095):** a raised panel over the content's trailing side, at most 720 pt wide: file tabs
+  (monospaced name and `+N −M` in a capsule, the chosen one washed), a close button, the path, then flat table
+  rows, 12 pt monospaced, two tertiary number columns (36 pt each), green and red line washes at 12%, context
+  lines at 3% primary.
 - **Plan (ADR 0072):** the approval card for a plan is short (title, "Open plan" link, the decision row:
   Reject and Revise… as wash buttons on the leading side, Accept as a wash button and "Accept and use auto
   mode" as the one prominent button on the trailing side). The Plan view is AppKit text in the transcript's

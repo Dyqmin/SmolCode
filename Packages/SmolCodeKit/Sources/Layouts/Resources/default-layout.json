@@ -45,15 +45,15 @@
                       "component": "terminal"
                     },
                     {
-                      "component": "diffView"
-                    },
-                    {
                       "component": "planView"
                     }
                   ]
                 },
                 "bottom": {
                   "component": "composer"
+                },
+                "trailing": {
+                  "component": "diffView"
                 }
               }
             ]

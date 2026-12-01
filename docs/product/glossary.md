@@ -42,11 +42,10 @@ the text view, not a text attachment. It serializes to `/name args` on send.
 The set of native building blocks (session list, transcript, terminal, composer, Catch-up card, context
 meter, diff view, …) that a Layout can place. Code: `ComponentRegistry`, `ComponentID`.
 
-## Diff comment
+## Changes sheet
 
-A note on one line of the diff view, for Claude. It waits under its line and above the composer, and goes
-with the next message as ``In `path` at line N:`` and the line in a code block. Code: `DiffComment`.
-ADR 0071, 0073.
+The files a Session changed, as a sheet over the content: a tab per file with its added and removed lines.
+Read-only. Code: `DiffView`, `DiffTable`. ADR 0095 (diff comments, ADR 0071, were dropped).
 
 ## Plan comment
 

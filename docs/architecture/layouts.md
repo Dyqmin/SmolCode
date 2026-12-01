@@ -15,7 +15,7 @@ Native building blocks, each registered under a stable `ComponentID`:
 | `composer` | The text field with Chip and Picker |
 | `catchUpCard` | "Since you last looked" |
 | `contextMeter` | Context-window usage (M2) |
-| `diffView` | Changes made in the Session (M2), with diff comments (ADR 0071) |
+| `diffView` | Changes made in the Session (M2): a sheet with a tab per file, in the overlay's `trailing` slot (ADR 0095) |
 | `planView` | A proposed plan, with comments on selected text and the plan decisions (ADR 0072) |
 | `sideChat` | The Side chat panel: side chats of the selected Session, as tabs, with a field to ask; no width while closed (ADR 0074) |
 | `debugPanel` | Diagnostics |
@@ -67,10 +67,9 @@ from the Layout file.
   and insets its scrolling content by it; the transcript does, so it scrolls under the Catch-up card and the
   composer. Added to schema v1 without a version bump: older files still decode, and an older app shows an
   unknown `overlay` as a placeholder. `trailing` floats at the top-trailing corner without
-  insetting the base and reads the overlay's width from `floatingInsets.width` (the default Layout no longer
-  uses it since ADR 0091). The default Layout is `sidebar(sessionList, stack(horizontal, spacing m, padding m: [panel(stack(vertical:
-  [header, overlay(top: [sessionHeader, catchUpCard], base: toggle[transcript, terminal, diffView, planView], bottom:
-  composer)])), sideChat]))` (ADR 0090).
+  insetting the base and reads the overlay's width from `floatingInsets.width` (the changes sheet, ADR 0095). The default Layout is `sidebar(sessionList, stack(horizontal, spacing m, padding m: [panel(stack(vertical:
+  [header, overlay(top: [sessionHeader, catchUpCard], base: toggle[transcript, terminal, planView], bottom:
+  composer, trailing: diffView)])), sideChat]))` (ADRs 0090, 0095).
 - Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the sidebar's and
   header's toggle and ⌘B flip it; ADR 0090).
 

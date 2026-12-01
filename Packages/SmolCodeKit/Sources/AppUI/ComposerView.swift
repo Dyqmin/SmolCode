@@ -56,7 +56,6 @@ struct ComposerView: View {
                             .floatingGlass(theme)
                     } else {
                         ShellAttachments()
-                        CommentAttachments()
                         PlanModeChip()
                         field(runtime).glassEffectID("composer", in: glass)
                             // The Picker floats above the field (its bottom 8 pt over the field's top), so opening
@@ -157,7 +156,7 @@ struct ComposerView: View {
                 .buttonStyle(WashButtonStyle(prominent: true, shape: .circle, size: theme.controls.composerSend))
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                          && (shellMode || (model.attachedShell.isEmpty && model.pendingDiffComments.isEmpty)))
+                          && (shellMode || model.attachedShell.isEmpty))
                 .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
         }
         .padding(.leading, theme.spacing.l).padding(.trailing, theme.spacing.s).padding(.vertical, theme.spacing.s)
@@ -312,7 +311,7 @@ struct ComposerView: View {
             return
         }
         // Return on an empty field with commands attached sends just them: Claude looks at the output.
-        guard !args.isEmpty || !model.attachedShell.isEmpty || !model.pendingDiffComments.isEmpty else { return }
+        guard !args.isEmpty || !model.attachedShell.isEmpty else { return }
         text = ""
         pickerDismissed = false
         Task { await model.sendTyped(args) }
@@ -774,50 +773,6 @@ private struct ShellAttachments: View {
                         .background(Color.primary.opacity(0.08), in: Capsule(style: .continuous))
                     }
                     Text("goes with your next message").font(.ui(.caption)).foregroundStyle(.tertiary).fixedSize()
-                }
-                .padding(.horizontal, theme.spacing.s)
-            }
-            .transition(.opacity)
-        }
-    }
-}
-
-/// Diff comments that will go with the next message, as small cards above the text bar (ADR 0071).
-private struct CommentAttachments: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        let comments = model.pendingDiffComments
-        if !comments.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: theme.spacing.s) {
-                    ForEach(comments) { comment in
-                        VStack(alignment: .leading, spacing: theme.spacing.s) {
-                            HStack(alignment: .top, spacing: theme.spacing.xs) {
-                                Text(comment.text).font(.ui(.caption)).lineLimit(3)
-                                    .frame(width: 128, alignment: .topLeading)
-                                RemoveButton(help: "Don't send this comment", accessibilityLabel: "Remove comment") {
-                                    model.removeDiffComment(comment.id)
-                                }
-                            }
-                            Spacer(minLength: 0)
-                            Text(comment.line.map { "Line \($0)" } ?? "Comment")
-                                .font(.ui(.caption2).weight(.medium)).foregroundStyle(.secondary)
-                                .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xxs)
-                                .background(Color.primary.opacity(0.08), in: Capsule(style: .continuous))
-                        }
-                        .padding(theme.spacing.s)
-                        .frame(height: 78)
-                        // Opaque: these float over the transcript or the diff (ADR 0063's raised panels).
-                        .raisedPanel(theme)
-                        .onTapGesture { model.showChanges(focus: comment.anchor) }
-                        .help("\(URL(fileURLWithPath: comment.path).lastPathComponent): \(comment.text)")
-                    }
-                    Text("goes with your next message").font(.ui(.caption)).foregroundStyle(.secondary).fixedSize()
-                        .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
-                        .raisedPanel(theme)
-                        .padding(.top, theme.spacing.xs)
                 }
                 .padding(.horizontal, theme.spacing.s)
             }
