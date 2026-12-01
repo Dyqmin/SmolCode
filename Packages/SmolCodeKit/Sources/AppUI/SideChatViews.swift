@@ -41,7 +41,10 @@ struct SideChatMarkerView: View {
             .foregroundStyle(item.id == open ? .primary : .secondary)
             .lineLimit(1)
             .truncationMode(.tail)
-            .contentShape(Rectangle())
+            // A small pill between the rules, like a tool run (ADR 0096).
+            .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
+            .background(Capsule(style: .continuous).fill(Color.primary.opacity(item.id == open ? 0.08 : 0.045)))
+            .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.plain)
         .help(item.question)
@@ -68,7 +71,6 @@ struct SideChatPanel: View {
             ContentPanel {
                 VStack(spacing: 0) {
                     SideChatHeader()
-                    Divider().opacity(0.5)
                     SideChatContent().frame(maxHeight: .infinity)
                     SideChatField()
                 }
@@ -105,7 +107,36 @@ private struct SideChatHeader: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: theme.spacing.s) {
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
+            // Title and what it asks about (ADR 0096), then the tabs.
+            HStack(spacing: theme.spacing.s) {
+                VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+                    HStack(spacing: theme.spacing.s + theme.spacing.xxs) {
+                        Text("Side chat").font(.ui(size: theme.type.title - 1, weight: .semibold))
+                        Text("/btw").font(.ui(size: theme.type.uiCaption, weight: .medium)).foregroundStyle(.secondary)
+                            .padding(.horizontal, theme.spacing.s + theme.spacing.xxs).padding(.vertical, theme.spacing.xxs + 1)
+                            .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.05)))
+                    }
+                    Text("Asks about “\(model.selectedSession?.displayName ?? "this Session")” · the Session keeps going")
+                        .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: theme.spacing.s)
+                Button { model.newSideChat() } label: { Label("New side chat", systemImage: "plus") }
+                    .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                    .disabled(!model.canStartSideChat).help("New side chat")
+                Button { model.closeSideChatPanel() } label: { Label("Close side chat panel", systemImage: "xmark") }
+                    .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                    .help("Close the side chat panel (⌘;)")
+            }
+            if model.selectedSideChats.count > 1 || (model.openSideChat == nil && !model.selectedSideChats.isEmpty) {
+                tabs
+            }
+        }
+        .padding(.leading, theme.spacing.xl).padding(.trailing, theme.spacing.m)
+        .padding(.top, theme.spacing.ml).padding(.bottom, theme.spacing.m)
+    }
+
+    private var tabs: some View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: theme.spacing.xs) {
                     ForEach(model.selectedSideChats) { item in
@@ -115,17 +146,10 @@ private struct SideChatHeader: View {
                         Label("New side chat", systemImage: SideChatSymbol.name)
                             .font(.ui(.callout)).lineLimit(1)
                             .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
-                            .wash(radius: theme.radius.control, opacity: 0.08)
+                            .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.08)))
                     }
                 }
             }
-            IconButton(systemImage: "plus", help: "New side chat", accessibilityLabel: "New side chat") { model.newSideChat() }
-                .disabled(!model.canStartSideChat)
-            IconButton(systemImage: "xmark", help: "Close the side chat panel (⌘;)",
-                       accessibilityLabel: "Close side chat panel") { model.closeSideChatPanel() }
-        }
-        .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.s)
-        .frame(height: 44)
     }
 
     private func tab(_ item: SideChatItem) -> some View {
@@ -136,7 +160,7 @@ private struct SideChatHeader: View {
                 .frame(maxWidth: 180, alignment: .leading)
                 .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
                 .foregroundStyle(selected ? .primary : .secondary)
-                .wash(radius: theme.radius.control, opacity: selected ? 0.08 : 0)
+                .background(Capsule(style: .continuous).fill(Color.primary.opacity(selected ? 0.08 : 0)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

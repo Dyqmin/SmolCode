@@ -97,3 +97,4 @@
 - [0093](0093-chrome-popovers-history-commands-mcp.md) — Prompt history, commands and MCP servers open as the design's popovers; in history Return inserts and ⇥ switches scope — accepted
 - [0094](0094-session-search-panel.md) — Session search takes the design's results-and-preview panel; ⇥ cycles its scopes — accepted
 - [0095](0095-changes-sheet-without-comments.md) — The changes open as a sheet over the content, a tab per file; diff comments are dropped — accepted
+- [0096](0096-side-chat-row-panel-header-terminal-inset.md) — The selected Session shows a Side chat row in the sidebar; the side chat panel and the terminal take the design's look — accepted

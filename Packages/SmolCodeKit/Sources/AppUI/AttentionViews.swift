@@ -170,11 +170,19 @@ struct SessionHeaderView: View {
 /// The terminal surface: the Runner-owned SwiftTerm view, or a way to start one (spawned on demand).
 struct TerminalPane: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
 
     var body: some View {
         if let id = model.selectedSessionID {
             if let runner = model.terminal(for: id), runner.isProcessRunning || model.launchingTerminal == id {
+                // Inset in the content panel, on the window's shade with a hairline edge (ADR 0096).
+                let shape = RoundedRectangle(cornerRadius: theme.radius.large - theme.spacing.xxs, style: .continuous)
                 TerminalSurface(runner: runner)
+                    .padding(theme.spacing.s)
+                    .background(shape.fill(theme.surface == .ink ? theme.palette.color(\.window) : Color(nsColor: .textBackgroundColor)))
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1).allowsHitTesting(false))
+                    .padding(.horizontal, theme.spacing.m).padding(.bottom, theme.spacing.m)
             } else if model.launchingTerminal == id {
                 ProgressView("Starting the terminal…")
             } else {
