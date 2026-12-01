@@ -60,10 +60,10 @@ view, with Reject, Revise…, Accept and Accept and use auto mode. Component `pl
 ## Side chat
 
 A fork of a Session made to ask something on the side, like the desktop app's Side chat. It knows the
-conversation so far and can use tools, and nothing in it changes the Session. It isn't a Session row in the sidebar
-(the selected Session shows one "Side chat" row that opens the panel, ADR 0096): it opens in the Side chat panel
+conversation so far and can use tools, and nothing in it changes the Session. It isn't listed in the sidebar (ADR 0100):
+it opens in the Side chat panel
 beside its Session (⌘;, `/btw`), and a quiet marker in the transcript shows where it branched. Code:
-`SideChatMarker`, `SideChatPanel`, `SideChatRow`. ADR 0074.
+`SideChatMarker`, `SideChatPanel`. ADR 0074.
 
 ## Dictation
 

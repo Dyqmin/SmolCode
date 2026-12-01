@@ -6,6 +6,7 @@
       "selection": "#E9A23B33", "onSelection": "#F4F4F6",
       "window": "#1A1A1D", "sidebar": "#1A1A1D", "content": "#141416", "panel": "#202024", "raised": "#2A2A2F",
       "body": "#D8D8DC", "heading": "#F4F4F6", "text": "#ECECEE", "textSecondary": "#A1A1A6", "textTertiary": "#7C7C82", "textQuaternary": "#4A4A4F",
+      "field": "#222226", "fieldEdge": "#323238",
       "working": "#8E8E93", "needsYou": "#FFD23F", "done": "#4CC38A"
     }
   }

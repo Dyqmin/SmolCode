@@ -101,3 +101,4 @@
 - [0097](0097-previous-palette-in-the-new-layout.md) — The default palette is the previous amber one again, mapped onto the new layout; monochrome becomes a preset — accepted
 - [0098](0098-warm-stone-palette.md) — The default palette is warm stone, from the updated design; amber becomes a preset — accepted
 - [0099](0099-text-colors-from-the-theme.md) — Text colors come from the theme's text levels, also in the sidebar, popovers, sheets and AppKit text — accepted
+- [0100](0100-composer-field-surface-no-side-chat-row.md) — The composer is an opaque field with a hairline edge; side chats leave the sidebar again — accepted

@@ -78,10 +78,11 @@ struct MessageField: View {
 }
 
 extension View {
-    /// The wash a free-standing `MessageField` sits in (the side chat panel's field).
+    /// The surface a free-standing `MessageField` sits in (the side chat's field, Revise): the composer's field
+    /// surface at `radius.large` (ADR 0100).
     func messageFieldSurface(_ theme: Theme) -> some View {
-        padding(theme.spacing.s).padding(.leading, theme.spacing.xs)
-            .wash(radius: theme.radius.bubble, opacity: 0.06)
+        padding(theme.spacing.s).padding(.leading, theme.spacing.s)
+            .fieldSurface(theme, radius: theme.radius.large)
     }
 }
 

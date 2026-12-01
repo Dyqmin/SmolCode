@@ -105,8 +105,8 @@ public struct ControlMetrics: Sendable, Codable, Equatable {
     public var send: CGFloat = 26
     /// Round buttons in the header and the sidebar's header (ADR 0089).
     public var bar: CGFloat = 32
-    /// The composer's round Send / Stop button.
-    public var composerSend: CGFloat = 34
+    /// The composer's round Send / Stop button (ADR 0100).
+    public var composerSend: CGFloat = 38
     public init() {}
 
     public init(from decoder: any Decoder) throws {
@@ -144,6 +144,10 @@ public struct Palette: Sendable, Codable, Equatable {
     public var panel = "#33302C"
     /// Ink: raised panels over the content (popovers, alerts, the Picker, sheets).
     public var raised = "#2B2926"
+    /// Ink: text fields you write in (the composer, the side chat's field; ADR 0100).
+    public var field = "#2D2B27"
+    /// Ink: a text field's 1 pt edge.
+    public var fieldEdge = "#3A3733"
     /// Ink: body text in replies, a warm light gray.
     public var body = "#DCD6CC"
     /// Ink: chrome text, the first level (`.primary`: titles, Session names, menu rows; ADR 0099).
@@ -182,6 +186,7 @@ public struct Palette: Sendable, Codable, Equatable {
         window = try v(.window, d.window); sidebar = try v(.sidebar, d.sidebar); content = try v(.content, d.content)
         panel = try v(.panel, d.panel); raised = try v(.raised, d.raised)
         body = try v(.body, d.body); heading = try v(.heading, d.heading)
+        field = try v(.field, d.field); fieldEdge = try v(.fieldEdge, d.fieldEdge)
         text = try v(.text, d.text); textSecondary = try v(.textSecondary, d.textSecondary)
         textTertiary = try v(.textTertiary, d.textTertiary); textQuaternary = try v(.textQuaternary, d.textQuaternary)
         working = try v(.working, d.working); needsYou = try v(.needsYou, d.needsYou)

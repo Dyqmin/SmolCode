@@ -77,36 +77,6 @@ struct SessionListView: View {
     }
 }
 
-/// Under the selected Session, when it has side chats: one quiet row that shows the side chat panel (ADR 0096).
-struct SideChatRow: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    let parent: SessionID
-
-    var body: some View {
-        let chats = model.selectedSessionID == parent ? model.selectedSideChats : []
-        if !chats.isEmpty {
-            let open = model.sideChatPanelOpen
-            HStack(spacing: theme.spacing.s) {
-                Image(systemName: SideChatSymbol.name).font(.ui(size: theme.type.uiSmall))
-                Text(chats.count == 1 ? "Side chat" : "Side chats · \(chats.count)").lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .font(.ui(size: theme.type.uiSmall + 0.5))  // raw: a step below Session rows
-            .foregroundStyle(open ? theme.textColor(.primary) : theme.textColor(.secondary))
-            .padding(.leading, theme.spacing.l).padding(.vertical, theme.spacing.xxs)
-            .contentShape(Rectangle())
-            .onTapGesture { model.toggleSideChatPanel() }
-            .listRowBackground(open ? RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
-                .fill(Color.primary.opacity(0.08)).padding(.horizontal, theme.spacing.s) : nil)
-            .help(open ? "Hide the side chat panel (⌘;)" : "Show the side chat panel (⌘;)")
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { model.toggleSideChatPanel() }
-        }
-    }
-}
-
 /// A Session and, when it has forks, a disclosure listing them under it (ADR 0039). Expanded by default,
 /// like the desktop app; a collapsed family opens when one of its forks is selected.
 struct FamilyRows: View {
@@ -127,7 +97,6 @@ struct FamilyRows: View {
                 row(family.session, forkCount: family.forks.count)
             }
         }
-        SideChatRow(parent: family.session.sessionID)
     }
 
     @ViewBuilder private func row(_ s: SessionSummary, forkCount: Int, isFork: Bool = false) -> some View {

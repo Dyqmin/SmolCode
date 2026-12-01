@@ -24,6 +24,20 @@ extension View {
         return modifier(FloatingGlass(surface: theme.surface, shape: shape, tint: theme.palette.color(\.window)))
     }
 
+    /// A text field you write in (the composer, the side chat's field; ADR 0100). Ink: an opaque `palette.field`
+    /// fill with a 1 pt `fieldEdge`, like the design. System: the floating glass.
+    func fieldSurface(_ theme: Theme, radius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return Group {
+            if theme.surface == .ink {
+                background(shape.fill(theme.palette.color(\.field)))
+                    .overlay(shape.strokeBorder(theme.palette.color(\.fieldEdge), lineWidth: 1).allowsHitTesting(false))
+            } else {
+                floatingGlass(theme, in: shape)
+            }
+        }
+    }
+
     /// Chrome that floats *over* content and must read at a glance (alerts, the command Picker, prompt
     /// history). In `ink` it's an opaque raised panel, a step lighter than the window, with a visible edge and
     /// a soft shadow: translucent glass over the transcript blurred the text behind into its own. `system`

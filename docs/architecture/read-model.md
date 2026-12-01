@@ -90,8 +90,7 @@ index on `prompt.uuid` (`v7-forks`: fork families, ADR 0039; prompt search keeps
 `v10-pasted-content` does the same for `<pasted_content>` tags. `v12-side-chats` adds `session.isSideChat` and
 `session.sideChatBranchUuid` (ADR 0074: a first message whose system reminder says the Session was forked "to ask
 something on the side", or the desktop app's title "Side chat"); it re-reads only Sessions that share their
-`rootUuid` with another. Side chats are left out of the sidebar's Session rows, Unsorted and Session search queries (the selected
-Session's "Side chat" row comes from `selectedSideChats`, ADR 0096).
+`rootUuid` with another. Side chats are left out of the sidebar, Unsorted and Session search queries (ADR 0100).
 
 The index is derived and safe to delete, except for the Workspace tables and `lastSeenOffset`, which only
 exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.

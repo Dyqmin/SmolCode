@@ -178,7 +178,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Session search** (ADR 0094): a sheet of results and a preview. The scope is a chrome button with ⇥ beside the
   field; rows have the Attention dot and the matched prompt with marked words; the preview has the status pill,
   a monospaced location line, Open ↵ and a footer of keys.
-- **Composer:** glass, radius 28 (`panel`), floats at the bottom with 12 pt around it. Send is a filled accent
+- **Composer:** an opaque field (ink: `palette.field` with a 1 pt `fieldEdge`; system: glass; ADR 0100), radius
+  28 (`panel`), 14 pt chrome text, floats at the bottom with 12 pt around it. Send is a filled accent
   circle of `controls.composerSend` (the one primary action); Stop is a wash circle. The command Picker and
   prompt history open as wide as the composer (ADR 0092). The Picker is glass in the same container and
   grows out of the composer (`glassEffectID`).

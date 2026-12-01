@@ -143,10 +143,11 @@ struct ComposerView: View {
             ComposerTextView(text: $text, height: $height, placeholder: placeholder(runtime), monospaced: shellMode,
                              focusRequest: focusRequest, onKey: handleKey)
                 .frame(height: min(max(height, 22), 180))
-                // One line (22 pt) plus 2 pt above and below matches the 26 pt buttons, so a single line sits
-                // centered in the bottom-aligned row; longer text grows upward with the buttons at the bottom.
-                .padding(.vertical, theme.spacing.xxs)
+                // One line (22 pt) padded to the round buttons' height, so a single line sits centered in the
+                // bottom-aligned row; longer text grows upward with the buttons at the bottom.
+                .padding(.vertical, (theme.controls.composerSend - 22) / 2)  // raw: 22 is one line of the text view
             MicButton(dictation: model.dictation)
+                .padding(.bottom, (theme.controls.composerSend - theme.controls.send) / 2)  // centered on Send
             if runtime?.isTurnActive == true {
                 Button { Task { await model.interrupt() } } label: { Image(systemName: "stop.fill") }
                     .buttonStyle(WashButtonStyle(shape: .circle, size: theme.controls.composerSend))
@@ -159,9 +160,9 @@ struct ComposerView: View {
                           && (shellMode || model.attachedShell.isEmpty))
                 .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
         }
-        .padding(.leading, theme.spacing.l).padding(.trailing, theme.spacing.s).padding(.vertical, theme.spacing.s)
-        // The composer is the largest floating shape (ADR 0092).
-        .floatingGlass(theme, in: RoundedRectangle(cornerRadius: theme.radius.panel, style: .continuous))
+        .padding(.leading, theme.spacing.ml).padding(.trailing, theme.spacing.s).padding(.vertical, theme.spacing.s)
+        // An opaque field with a hairline edge, the largest rounded shape (ADRs 0092, 0100).
+        .fieldSurface(theme, radius: theme.radius.panel)
     }
 
     private var pickerOpen: Bool {
@@ -342,7 +343,8 @@ struct ComposerTextView: NSViewRepresentable {
         textView.isContinuousSpellCheckingEnabled = true
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
-        textView.font = .preferredFont(forTextStyle: .body)
+        // Chrome type at a step below prose, like the design's field (ADR 0100).
+        textView.font = .ui(size: Theme.current.type.secondary)
         textView.textColor = ThemeText.color(.primary)
         textView.insertionPointColor = ThemeText.color(.primary)
         textView.drawsBackground = false
@@ -384,8 +386,8 @@ struct ComposerTextView: NSViewRepresentable {
             DispatchQueue.main.async { tv.window?.makeFirstResponder(tv) }
         }
         if tv.placeholder != placeholder { tv.placeholder = placeholder; tv.needsDisplay = true }
-        let font: NSFont = monospaced ? .monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .body).pointSize, weight: .regular)
-                                      : .preferredFont(forTextStyle: .body)
+        let size = Theme.current.type.secondary
+        let font: NSFont = monospaced ? .uiMono(size: size) : .ui(size: size)
         if tv.font != font { tv.font = font; tv.typingAttributes[.font] = font }
     }
 
