@@ -48,7 +48,7 @@ public struct LayoutView: View {
             .padding(theme.spacing.named(padding))
         case .panel(let content):
             ContentPanel { child(content) }
-        case .sidebar(let sidebar, let detail):
+        case .sidebar(let sidebar, let detail, let rail):
             NavigationSplitView(columnVisibility: Binding(
                 get: { toggles.sidebarVisible ? .all : .detailOnly },
                 set: { toggles.sidebarVisible = $0 != .detailOnly })) {
@@ -58,8 +58,12 @@ public struct LayoutView: View {
                     .toolbar(removing: .sidebarToggle)  // the sidebar's header has its own
                     .ignoresSafeArea(.container, edges: .top)
             } detail: {
-                child(detail)
-                    .ignoresSafeArea(.container, edges: .top)
+                HStack(spacing: 0) {
+                    // While the sidebar is hidden, the rail holds the traffic lights' place (ADR 0101).
+                    if !toggles.sidebarVisible, let rail { child(rail) }
+                    child(detail)
+                }
+                .ignoresSafeArea(.container, edges: .top)
             }
         case .toggle(let id, let children):
             let index = toggles.selected(id)

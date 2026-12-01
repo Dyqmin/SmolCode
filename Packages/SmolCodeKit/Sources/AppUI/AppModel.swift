@@ -1284,12 +1284,6 @@ extension AppModel {
                                keywords: hit.text)
         }
     }
-
-    /// Enter on a history row: open the Session it was typed in.
-    func jumpToHistory(_ entry: PickerEntry) {
-        guard let id = entry.id.split(separator: "#").first else { return }
-        select(SessionID(String(id)))
-    }
 }
 
 // MARK: Leaving a Workspace (M2 step 30)

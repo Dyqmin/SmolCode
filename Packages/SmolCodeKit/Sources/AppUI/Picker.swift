@@ -94,19 +94,16 @@ public final class PickerModel {
     @ObservationIgnored private var search: (@MainActor (String) -> [PickerEntry])?
     /// Tab (prompt history: switch scope, ADR 0093). Gets the highlighted row, if any.
     @ObservationIgnored var onTab: (@MainActor (PickerEntry?) -> Void)?
-    /// ⌘Return on the highlighted row (prompt history: open the Session it was sent in).
-    @ObservationIgnored var onCommandReturn: (@MainActor (PickerEntry) -> Void)?
+
 
     /// A Picker over a searching source: `search(query)` returns the rows, already ranked.
     public convenience init(placeholder: String,
                             search: @escaping @MainActor (String) -> [PickerEntry],
                             onChoose: @escaping @MainActor (PickerEntry) -> Void,
-                            onTab: (@MainActor (PickerEntry?) -> Void)? = nil,
-                            onCommandReturn: (@MainActor (PickerEntry) -> Void)? = nil) {
+                            onTab: (@MainActor (PickerEntry?) -> Void)? = nil) {
         self.init(placeholder: placeholder, source: { [] }, onChoose: onChoose)
         self.search = search
         self.onTab = onTab
-        self.onCommandReturn = onCommandReturn
         refresh()
     }
 
@@ -116,11 +113,6 @@ public final class PickerModel {
         return true
     }
 
-    public func commandReturnHighlighted() -> Bool {
-        guard let onCommandReturn, rows.indices.contains(highlighted) else { return false }
-        onCommandReturn(rows[highlighted])
-        return true
-    }
 
     public init(placeholder: String,
                 source: @escaping @MainActor () -> [PickerEntry],
@@ -174,11 +166,7 @@ public struct PickerView: View {
                     .focused($focused)
                     .onKeyPress(.upArrow) { model.move(-1); return .handled }
                     .onKeyPress(.downArrow) { model.move(1); return .handled }
-                    .onKeyPress(keys: [.return]) { press in
-                        if press.modifiers.contains(.command), model.commandReturnHighlighted() { return .handled }
-                        model.chooseHighlighted(); return .handled
-                    }
-                    .onKeyPress(.tab) { model.tabHighlighted() ? .handled : .ignored }
+                    .onKeyPress(.return) { model.chooseHighlighted(); return .handled }
                     .onKeyPress(.escape) { onClose(); return .handled }
                     .accessibilityLabel(model.placeholder)
                 if let accessory { accessory }
@@ -189,6 +177,8 @@ public struct PickerView: View {
             PickerListView(model: model)
         }
         .onAppear { focused = true }
+        // Tab: the field's own focus handling takes it before `onKeyPress` (ADR 0101).
+        .background { if model.onTab != nil { TabKeyMonitor { model.tabHighlighted() } } }
         // A popover opened by a click doesn't take the keyboard by itself: without this the field shows no
         // cursor and keys (Esc!) still go to the composer behind it.
         .background(TakesKeyboard { focused = true })
@@ -236,7 +226,7 @@ public struct PickerListView: View {
             // concentric with the Picker's corners (18 − 8 padding = 10).
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(spacing: 0) {
+                    LazyVStack(spacing: theme.spacing.xxs) {
                         ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
                             PickerRow(entry: row, highlighted: index == model.highlighted)
                                 .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
@@ -250,8 +240,10 @@ public struct PickerListView: View {
                                 .onTapGesture { model.highlighted = index; model.chooseHighlighted() }
                         }
                     }
-                    .padding(theme.spacing.s)
+                    .padding(.horizontal, theme.spacing.s)
                 }
+                // Margins, not padding: scrolling to the highlighted row keeps them (ADR 0101).
+                .contentMargins(.vertical, theme.spacing.s, for: .scrollContent)
                 .scrollIndicators(.never)
                 .onChange(of: model.highlighted) { _, i in
                     if model.rows.indices.contains(i) { proxy.scrollTo(model.rows[i].id) }
@@ -302,3 +294,36 @@ private struct PickerRow: View {
         .accessibilityAddTraits(highlighted ? .isSelected : [])
     }
 }
+
+/// Calls `action` for Tab (no modifiers) pressed in its window, and swallows it, while it's in the view tree.
+/// For fields where Tab would otherwise move the keyboard focus (prompt history, Session search).
+struct TabKeyMonitor: NSViewRepresentable {
+    var action: () -> Bool
+
+    func makeNSView(context: Context) -> Probe { Probe(action: action) }
+    func updateNSView(_ view: Probe, context: Context) { view.action = action }
+
+    final class Probe: NSView {
+        var action: () -> Bool
+        private var monitor: Any?
+
+        init(action: @escaping () -> Bool) {
+            self.action = action
+            super.init(frame: .zero)
+        }
+        required init?(coder: NSCoder) { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, event.window === self.window, event.keyCode == 48,
+                      event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function]).isEmpty
+                else { return event }
+                return MainActor.assumeIsolated { self.action() } ? nil : event
+            }
+        }
+    }
+}
+

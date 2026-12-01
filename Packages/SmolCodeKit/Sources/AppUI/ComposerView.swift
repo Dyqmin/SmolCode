@@ -217,7 +217,7 @@ struct ComposerView: View {
     /// sends, Esc interrupts, and Backspace in an empty field turns the Chip back into text.
     private func openHistory() {
         let model = model
-        // Return puts the prompt in the composer, ⇥ switches scope, ⌘Return opens its Session (ADR 0093).
+        // Return puts the prompt in the composer, ⇥ switches scope (ADRs 0093, 0101).
         history = PickerModel(placeholder: "Recent prompts", search: { [historyAll = $historyAll] q in
             model.historyEntries(q, allProjects: historyAll.wrappedValue)
         }, onChoose: { entry in
@@ -225,9 +225,6 @@ struct ComposerView: View {
             restore(entry.keywords)
         }, onTab: { [historyAll = $historyAll] _ in
             if model.historyProject != nil { historyAll.wrappedValue.toggle() }
-        }, onCommandReturn: { entry in
-            closeHistory()
-            model.jumpToHistory(entry)
         })
     }
 
@@ -449,8 +446,8 @@ final class SubmittingTextView: NSTextView {
     }
 }
 
-/// Prompt history (ADR 0093): the search field with the scope (this folder or all folders, ⇥) beside it, over the
-/// Picker. Return puts the prompt in the composer; ⌘Return opens the Session it was sent in.
+/// Prompt history (ADRs 0093, 0101): the search field with the scope (this folder or all folders, ⇥) beside it,
+/// over the Picker. Return puts the prompt in the composer.
 struct HistoryPanel: View {
     @Environment(\.theme) private var theme
     @Bindable var model: PickerModel
@@ -462,7 +459,7 @@ struct HistoryPanel: View {
         VStack(spacing: 0) {
             PickerView(model: model, onClose: close, accessory: AnyView(scope))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Text("Return puts it in the composer · ⌘Return opens its Session · Esc closes")
+            Text("Return puts it in the composer · ⇥ switches scope · Esc closes")
                 .font(.ui(.caption2)).foregroundStyle(.tertiary).padding(.bottom, theme.spacing.s)
         }
         .onAppear { if project == nil { allProjects = true } }

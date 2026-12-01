@@ -53,32 +53,29 @@ extension AppModel {
 
     /// ⌘; and the Session menu: shows or hides the panel.
     func toggleSideChatPanel() {
-        motion.animate { sideChatPanelOpen.toggle() }
+        // Not animated (ADR 0101): a springing width re-lays out every row of the main transcript each frame.
+        sideChatPanelOpen.toggle()
         if sideChatPanelOpen { loadSideTranscript() }
     }
 
     /// The panel's +: a new side chat (the field asks the first question).
     func newSideChat() {
         guard let parent = selectedSessionID else { return }
-        motion.animate {
-            activeSideChat[parent] = nil
-            sideChatPanelOpen = true
-        }
+        activeSideChat[parent] = nil
+        sideChatPanelOpen = true
         loadSideTranscript()
     }
 
     /// Opens a side chat in the panel (a tab, or a marker in the transcript).
     func showSideChat(_ id: SessionID) {
         guard let parent = selectedSessionID else { return }
-        motion.animate {
-            activeSideChat[parent] = id
-            sideChatPanelOpen = true
-        }
+        activeSideChat[parent] = id
+        sideChatPanelOpen = true
         loadSideTranscript()
     }
 
     func closeSideChatPanel() {
-        motion.animate { sideChatPanelOpen = false }
+        sideChatPanelOpen = false
     }
 
     /// `/btw <question>`: asks in a new side chat; without a question it opens the panel on a new one.
@@ -111,10 +108,8 @@ extension AppModel {
         if let model = sessionModel(parent) ?? (try? store.session(parent))??.model { storeSessionModel(model, for: id) }
         let anchor = transcript?.sessionID == parent ? transcript?.rows.last?.firstOffset : nil
         startingSideChats[id] = StartingSideChat(parent: parent, question: text, anchorRow: anchor)
-        motion.animate {
-            activeSideChat[parent] = id
-            sideChatPanelOpen = true
-        }
+        activeSideChat[parent] = id
+        sideChatPanelOpen = true
         loadSideTranscript()
         await sendToSideChat(id, SideChatMarker.reminder + text)
         // The title the desktop app gives side chats, written by the CLI once the process runs.

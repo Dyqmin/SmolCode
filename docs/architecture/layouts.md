@@ -10,6 +10,7 @@ Native building blocks, each registered under a stable `ComponentID`:
 | ComponentID | What |
 |---|---|
 | `sessionList` | The sidebar: Workspace › Section › Session |
+| `sidebarRail` | While the sidebar is hidden: the traffic lights' strip with Show Sidebar and New Session (ADR 0101) |
 | `transcript` | The grouped transcript (`NSTableView`) |
 | `terminal` | The Runner-owned SwiftTerm view, or the "start terminal" placeholder |
 | `composer` | The text field with Chip and Picker |
@@ -46,7 +47,7 @@ from the Layout file.
 // node:
 {"component": "transcript", "params": {…}}                       // a registered component
 {"kind": "split" | "stack", "axis": "horizontal" | "vertical", "children": [<node>…]}
-{"kind": "sidebar", "sidebar": <node>, "detail": <node>}         // NavigationSplitView
+{"kind": "sidebar", "sidebar": <node>, "detail": <node>, "rail": <node>}  // NavigationSplitView; rail shows while the sidebar is hidden (ADR 0101)
 {"kind": "toggle", "id": "mainSurface", "children": [<node>…]}   // one surface, content switches
 {"kind": "overlay", "base": <node>, "top": <node>, "bottom": <node>, "trailing": <node>}  // float over base
 {"kind": "panel", "child": <node>}                               // the rounded content panel (ADR 0090)
@@ -67,7 +68,7 @@ from the Layout file.
   and insets its scrolling content by it; the transcript does, so it scrolls under the Catch-up card and the
   composer. Added to schema v1 without a version bump: older files still decode, and an older app shows an
   unknown `overlay` as a placeholder. `trailing` floats at the top-trailing corner without
-  insetting the base and reads the overlay's width from `floatingInsets.width` (the changes sheet, ADR 0095). The default Layout is `sidebar(sessionList, stack(horizontal, spacing m, padding m: [panel(stack(vertical:
+  insetting the base and reads the overlay's width from `floatingInsets.width` (the changes sheet, ADR 0095). The default Layout is `sidebar(sessionList, rail: sidebarRail, stack(horizontal, spacing m, padding m: [panel(stack(vertical:
   [header, overlay(top: [sessionHeader, catchUpCard], base: toggle[transcript, terminal, planView], bottom:
   composer, trailing: diffView)])), sideChat]))` (ADRs 0090, 0095).
 - Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the sidebar's and

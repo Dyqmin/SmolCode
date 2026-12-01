@@ -252,7 +252,6 @@ struct SessionSearchView: View {
                 .onKeyPress(.downArrow) { search.move(1); return .handled }
                 .onKeyPress(.upArrow) { search.move(-1); return .handled }
                 .onKeyPress(.escape) { model.sessionSearch = nil; return .handled }
-                .onKeyPress(.tab) { search.scope = search.scope.next; return .handled }
                 .onKeyPress(.return, phases: .down) { press in
                     guard let r = search.highlightedResult else { return .ignored }
                     search.open(r.session)
@@ -270,6 +269,7 @@ struct SessionSearchView: View {
         }
         .padding(.leading, theme.spacing.xl).padding(.trailing, theme.spacing.m)
         .frame(height: theme.controls.bar * 2)
+        .background(TabKeyMonitor { search.scope = search.scope.next; return true })
     }
 
     private var scopeLabel: String {

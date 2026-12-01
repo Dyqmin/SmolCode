@@ -116,6 +116,7 @@ public enum DefaultComponents {
         r.register(.terminal, title: "Terminal") { _ in TerminalPane() }
         r.register(.sessionHeader, title: "Session header") { _ in SessionHeaderView() }
         r.register(.header, title: "Header") { _ in HeaderBar() }
+        r.register(.sidebarRail, title: "Sidebar rail") { _ in SidebarRail() }
         r.register(.composer, title: "Composer") { _ in ComposerView() }
         r.register(.catchUpCard, title: "Catch-up card") { _ in CatchUpCardView() }
         r.register(.debugPanel, title: "Debug") { _ in DebugPanelView() }

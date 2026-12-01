@@ -154,6 +154,27 @@ struct SidebarHeader: View {
     }
 }
 
+/// While the sidebar is hidden (ADR 0101): a narrow strip on the window's shade, left of the content panel, with
+/// the traffic lights at the top and Show Sidebar and New Session stacked under them. The panel then never sits
+/// under the traffic lights. Drags the window.
+struct SidebarRail: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(spacing: theme.spacing.xs) {
+            Color.clear.frame(height: TitleBar.height + theme.spacing.xs)
+            SidebarToggleButton(style: .chromeGhost)
+            Button { model.newSessionFromTopBar() } label: { Label("New Session", systemImage: "square.and.pencil") }
+                .labelStyle(.iconOnly).buttonStyle(.chromeGhost).help("New Session (⌘N)")
+            Spacer()
+        }
+        .frame(width: TitleBar.trafficLightsWidth - theme.spacing.m)
+        .frame(maxHeight: .infinity)
+        .windowDragArea()
+    }
+}
+
 /// Shows or hides the sidebar (⌘B).
 struct SidebarToggleButton: View {
     @Environment(ToggleState.self) private var toggles
@@ -373,15 +394,9 @@ struct HeaderBar: View {
     var body: some View {
         @Bindable var model = model
         HStack(spacing: theme.spacing.s) {
-            if !toggles.sidebarVisible {
-                Color.clear.frame(width: TitleBar.trafficLightsWidth - theme.spacing.xl, height: 1)
-                SidebarToggleButton()
-                Button { model.newSessionFromTopBar() } label: { Label("New Session", systemImage: "square.and.pencil") }
-                    .labelStyle(.iconOnly).buttonStyle(.chrome).help("New Session (⌘N)")
-                if let ws = model.currentWorkspace {
-                    Text("\(ws.name) /").font(.ui(size: theme.type.ui)).foregroundStyle(.tertiary).lineLimit(1)
-                        .padding(.leading, theme.spacing.xs)
-                }
+            if !toggles.sidebarVisible, let ws = model.currentWorkspace {
+                // The rail beside the panel has Show Sidebar and New Session (ADR 0101).
+                Text("\(ws.name) /").font(.ui(size: theme.type.ui)).foregroundStyle(.tertiary).lineLimit(1)
             }
             titleBlock
             Spacer(minLength: theme.spacing.m)

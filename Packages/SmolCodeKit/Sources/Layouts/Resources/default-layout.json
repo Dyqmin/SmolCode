@@ -5,6 +5,9 @@
     "sidebar": {
       "component": "sessionList"
     },
+    "rail": {
+      "component": "sidebarRail"
+    },
     "detail": {
       "kind": "stack",
       "axis": "horizontal",

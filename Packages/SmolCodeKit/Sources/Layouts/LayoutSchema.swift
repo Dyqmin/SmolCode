@@ -16,6 +16,8 @@ public struct ComponentID: Sendable, Hashable, Codable, RawRepresentable, Expres
 
     // The built-in components (layouts.md). The registry is open: anything can register more.
     public static let sessionList: ComponentID = "sessionList"
+    /// The narrow strip beside the content while the sidebar is hidden (ADR 0101).
+    public static let sidebarRail: ComponentID = "sidebarRail"
     public static let transcript: ComponentID = "transcript"
     public static let terminal: ComponentID = "terminal"
     public static let composer: ComponentID = "composer"
@@ -51,7 +53,8 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
     case split(axis: Axis, children: [LayoutNode])
     /// `spacing` and `padding` name `Theme.spacing` tokens ("m", "ml"…); nil is none.
     case stack(axis: Axis, children: [LayoutNode], spacing: String? = nil, padding: String? = nil)
-    case sidebar(sidebar: LayoutNode, detail: LayoutNode)
+    /// `rail` (optional, ADR 0101) shows at the leading edge while the sidebar is hidden.
+    case sidebar(sidebar: LayoutNode, detail: LayoutNode, rail: LayoutNode? = nil)
     case toggle(id: String, children: [LayoutNode])
     /// The content panel (ADR 0090): its child on a rounded surface a step above the window.
     case panel(child: LayoutNode)
@@ -61,7 +64,7 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
 
     public static let kinds = ["split", "stack", "sidebar", "toggle", "overlay", "panel"]
 
-    private enum Key: String, CodingKey { case component, params, kind, axis, children, sidebar, detail, id, base, top, bottom, trailing, child, spacing, padding }
+    private enum Key: String, CodingKey { case component, params, kind, axis, children, sidebar, detail, id, base, top, bottom, trailing, child, spacing, padding, rail }
 
     public init(from decoder: any Decoder) throws {
         guard let c = try? decoder.container(keyedBy: Key.self) else {
@@ -85,7 +88,8 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
         case "sidebar":
             self = .sidebar(
                 sidebar: (try? c.decode(LayoutNode.self, forKey: .sidebar)) ?? .invalid(reason: "sidebar is missing"),
-                detail: (try? c.decode(LayoutNode.self, forKey: .detail)) ?? .invalid(reason: "detail is missing"))
+                detail: (try? c.decode(LayoutNode.self, forKey: .detail)) ?? .invalid(reason: "detail is missing"),
+                rail: try? c.decode(LayoutNode.self, forKey: .rail))
         case "toggle":
             self = .toggle(id: (try? c.decode(String.self, forKey: .id)) ?? "toggle", children: children())
         case "overlay":
@@ -111,8 +115,9 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
             try c.encodeIfPresent(spacing, forKey: .spacing); try c.encodeIfPresent(padding, forKey: .padding)
         case .panel(let child):
             try c.encode("panel", forKey: .kind); try c.encode(child, forKey: .child)
-        case .sidebar(let sidebar, let detail):
+        case .sidebar(let sidebar, let detail, let rail):
             try c.encode("sidebar", forKey: .kind); try c.encode(sidebar, forKey: .sidebar); try c.encode(detail, forKey: .detail)
+            try c.encodeIfPresent(rail, forKey: .rail)
         case .toggle(let id, let children):
             try c.encode("toggle", forKey: .kind); try c.encode(id, forKey: .id); try c.encode(children, forKey: .children)
         case .overlay(let base, let top, let bottom, let trailing):
@@ -130,7 +135,7 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
         case .component(let id, _): [id]
         case .split(_, let children), .stack(_, let children, _, _), .toggle(_, let children): children.flatMap(\.componentIDs)
         case .panel(let child): child.componentIDs
-        case .sidebar(let s, let d): s.componentIDs + d.componentIDs
+        case .sidebar(let s, let d, let r): s.componentIDs + (r?.componentIDs ?? []) + d.componentIDs
         case .overlay(let base, let top, let bottom, let trailing):
             (top?.componentIDs ?? []) + base.componentIDs + (bottom?.componentIDs ?? []) + (trailing?.componentIDs ?? [])
         case .invalid: []
@@ -210,7 +215,7 @@ public enum LayoutJSONSchema {
             container("stack", ["axis": axis, "children": children, "spacing": .object(["type": s("string")]),
                                 "padding": .object(["type": s("string")])], required: ["children"]),
             container("panel", ["child": nodeRef], required: ["child"]),
-            container("sidebar", ["sidebar": nodeRef, "detail": nodeRef], required: ["sidebar", "detail"]),
+            container("sidebar", ["sidebar": nodeRef, "detail": nodeRef, "rail": nodeRef], required: ["sidebar", "detail"]),
             container("toggle", ["id": .object(["type": s("string")]), "children": children], required: ["id", "children"]),
             container("overlay", ["base": nodeRef, "top": nodeRef, "bottom": nodeRef, "trailing": nodeRef], required: ["base"]),
         ])])

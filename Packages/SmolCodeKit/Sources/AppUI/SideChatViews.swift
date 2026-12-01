@@ -77,7 +77,6 @@ struct SideChatPanel: View {
             }
             .frame(width: width)
             .overlay(alignment: .leading) { handle.offset(x: -theme.spacing.m / 2 - 4) }
-            .transition(.move(edge: .trailing).combined(with: .opacity))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Side chat")
         }
