@@ -81,7 +81,8 @@ from the Layout file.
   `2 × spacing.m` plus the system scroller's width, which the card also keeps clear of). The shift
   (`AsideContainer.columnShift`, as trailing padding) is the `asideInset` environment value, which an `overlay`
   passes on as `floatingInsets.trailing`; `readableColumn` applies it, while scroll views keep their full width
-  (the transcript's rows get it explicitly, rebuilt when it changes, after a live resize ends). Otherwise the card hides. A child
+  (the transcript takes it as a trailing content inset, with its scroller put back at the edge, so the column
+  slides live during a resize like any other width change). Otherwise the card hides. A child
   that draws nothing takes no room.
 - The top bar holds the hidden title bar's strip, so the `sidebar` container's columns start under it (they no
   longer ignore the top safe area).
