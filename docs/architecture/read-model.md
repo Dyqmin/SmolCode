@@ -90,7 +90,8 @@ index on `prompt.uuid` (`v7-forks`: fork families, ADR 0039; prompt search keeps
 `v10-pasted-content` does the same for `<pasted_content>` tags. `v12-side-chats` adds `session.isSideChat` and
 `session.sideChatBranchUuid` (ADR 0074: a first message whose system reminder says the Session was forked "to ask
 something on the side", or the desktop app's title "Side chat"); it re-reads only Sessions that share their
-`rootUuid` with another. Side chats are left out of the sidebar, Unsorted and Session search queries (ADR 0100).
+`rootUuid` with another. Side chats are left out of the sidebar, Unsorted and Session search queries (ADR 0100). `v13-mode-and-effort`
+adds `session.permissionMode` and `session.effort` (ADR 0103), without a re-read.
 
 The index is derived and safe to delete, except for the Workspace tables and `lastSeenOffset`, which only
 exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.
@@ -205,16 +206,22 @@ share used; a click opens the `/context` breakdown (ADR 0058).
 - Markers: a tick at each `compact_boundary`'s `preTokens`. The bar turns orange from 85%.
 - It changes only when a reply lands in the JSONL; it has no animation of its own.
 
-## Session details (ADR 0091; were the Session cards of ADR 0051, 0057)
+## Usage, plan usage and the environment card (ADR 0103; were Session details, ADR 0091)
 
-Code: `SessionDetailsView`, `DetailsLine` (AppUI, `WindowChrome.swift`), `PlanLimits` (Runners).
+Code: `CacheTimerButton`, `UsagePopover`, `EnvironmentCard` (AppUI, `TopBar.swift`), `PlanUsageCard`,
+`ContextBar` (`SessionControls.swift`), `PlanLimits` (Runners).
 
-- A popover from the header's details line: folder, branch, model; tiles Context (click: the breakdown),
-  This week and 5-hour (click: refresh); the prompt cache's time left; Remote Control.
-- 5h and Week: one global reading (`AppModel.planLimits`, saved as `planLimits`; ADR 0052), the newest of: a
-  headless `rate_limit_event` from any Session, the text of a `/usage` the user ran, or a click on the tile
-  (`UsageCheck`: a one-off `claude -p /usage`, no API call). A window whose reset has passed shows "—".
-- Cache is `CacheWarmth` of the selected Session.
+- The top bar's cache timer is `CacheWarmth` of the selected Session; it opens Usage: context (click: the
+  breakdown), the prompt cache's time left, Remote Control.
+- Plan usage (the sidebar's bottom): 5-hour and weekly limits, one global reading (`AppModel.planLimits`, saved
+  as `planLimits`; ADR 0052), the newest of: a headless `rate_limit_event` from any Session, the text of a
+  `/usage` the user ran, or a click on the card (`UsageCheck`: a one-off `claude -p /usage`, no API call). A
+  window whose reset has passed shows "—". The pace mark is `1 − (resetsAt − now) / length` (5 h, 7 days).
+- The environment card's branch is `session.gitBranch` (the first prompt's); "worktree" when the cwd is one of
+  the app's worktrees.
+- Mode and effort under the field, while no process runs: `session.permissionMode` (the latest main-thread
+  `user` or `permission-mode` line's `permissionMode`) and `session.effort` (the latest main `assistant` line's
+  `effort`), migration `v13-mode-and-effort` (no re-read: older rows fill in as they change).
 
 ## Cache ring (M2 step 24)
 

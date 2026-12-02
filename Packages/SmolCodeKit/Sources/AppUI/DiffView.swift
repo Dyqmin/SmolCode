@@ -21,7 +21,7 @@ struct DiffView: View {
                 .frame(width: max(min(Self.maxWidth, insets.width - 2 * theme.spacing.m), 0))
                 .frame(maxHeight: .infinity)
                 .raisedPanel(theme)
-                .padding(.trailing, theme.spacing.m).padding(.bottom, theme.spacing.m).padding(.top, theme.spacing.xs)
+                .padding(theme.spacing.m)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
                 .onChange(of: model.transcript?.generation) { Task { await model.loadChanges() } }
                 .onChange(of: model.changesFocus, initial: true) { _, path in if let path { selected = path } }

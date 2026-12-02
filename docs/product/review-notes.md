@@ -455,3 +455,24 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    lorem stream by position; spaces, digits and Markdown kept), so layout and the delta-to-JSONL swap behave
    like the real turn, but code fences lose their language tag and words read as gibberish. A local recording
    of the same name takes precedence when you have one.
+
+## Design update of 2026-12-02 (ADR 0103)
+
+1. **Bypass needs a flag at launch (headless finding, reported):** `set_permission_mode bypassPermissions` is
+   refused (`bypass_not_launched`) unless the process started with `--allow-dangerously-skip-permissions`. The
+   app now passes that flag on every spawn (headless and terminal): by itself it bypasses nothing, it only makes
+   Bypass choosable. Alternative if you'd rather not: pass it only once Bypass is picked, which restarts the
+   process between turns.
+2. **Effort uses `apply_flag_settings`** (undocumented control request, session-scoped, writes nothing).
+   `update_settings` would persist effort to `~/.claude/settings.json` and is never used.
+3. **Five effort levels**, not the design's four: the CLI has `xhigh` between High and Max.
+4. **No plan name** in the Plan usage card (the design shows "Max"): nothing the app reads carries it.
+5. **"Default mode"** shows when neither a running process nor the JSONL says which mode applies (your
+   `defaultMode` setting decides; the app doesn't read settings files). Older Sessions fill in mode and effort
+   only when they next change (no index re-read).
+6. **Main models are aliases** (Opus, Sonnet, Haiku → the CLI's latest of each), not pinned "5.5" names, so the
+   menu doesn't go stale; the pill shows the resolved name from the last reply.
+7. **Attach (+)** inserts `@path` mentions from an open panel (relative to the Session's folder); the design
+   doesn't say what it does.
+8. **Not seen live yet:** mode/effort switching on a running process, Bypass in a real Session, the card's
+   branch row and Changes row with real git Sessions, the sidebar's Workspace card above Plan usage, light ink.

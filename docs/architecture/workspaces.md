@@ -20,14 +20,14 @@ session_assignment(sessionId, workspaceId, sectionId, manual BOOL)   -- manual i
   row context menu's "Move to" does the same from the keyboard).
 - Any Section can be renamed or deleted (header menu, with a confirmation). Deleting takes its Sessions out
   of the Workspace; a repo Section also takes its folder out (`deleteSection`, ADR 0049).
-- New Sessions (ADR 0047): the sidebar's and header's New Session (⌘N) preselects the folder picked last; a Section's + preselects the
-  Section's `defaultFolder` (else its repo). The composer's folder chip changes it until the first prompt
+- New Sessions (ADR 0047): the top bar's New Session (⌘N) preselects the folder picked last; a Section's + preselects the
+  Section's `defaultFolder` (else its repo). The folder picker in the environment card (ADR 0103) changes it until the first prompt
   (No folder, recent folders, Open Folder…). At the first prompt (`AppModel.commitDraft`) No folder gets a
   scratch folder under the app's support folder; the Session is filed by a manual move: into the Section
   it was started from (which remembers the folder), else the folder's Section (the folder is added as a
   repo when no Section has it), else the custom Section "No folder".
-- A new Session's branch and model (ADR 0060): beside the folder chip, a branch chip (git folders only; the
-  checked-out branch read from `HEAD`) and a model chip. The model is stored as the Session's at the first
+- A new Session's branch and model (ADR 0060): under the folder picker, a branch picker (git folders only; the
+  checked-out branch read from `HEAD`); the model is picked under the composer's field (ADR 0103). The model is stored as the Session's at the first
   prompt and passed as `--model`; the last pick is the next default. The branch applies at the first prompt
   (`AppModel.checkOutDraft`, before `commitDraft`): `git switch` in the folder (refused with tracked changes or
   while another of our Sessions runs in the repo; the prompt returns to the composer), or with **New

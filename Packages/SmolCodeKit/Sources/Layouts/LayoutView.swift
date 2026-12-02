@@ -7,6 +7,15 @@ public final class ToggleState {
     public var selection: [String: Int] = [:]
     /// Whether a `sidebar` container shows its sidebar (the top bar's toggle flips it).
     public var sidebarVisible = true
+    /// The sidebar column's width, so the top bar can line up with it (ADR 0103).
+    public var sidebarWidth: CGFloat = 0
+    /// `aside` nodes the user hid, by id (the top bar's card button flips the environment card's).
+    public var asidesHidden: Set<String> = []
+
+    public func asideVisible(_ id: String) -> Bool { !asidesHidden.contains(id) }
+    public func toggleAside(_ id: String) {
+        if asidesHidden.contains(id) { asidesHidden.remove(id) } else { asidesHidden.insert(id) }
+    }
     public init() {}
 
     public func selected(_ id: String) -> Int { selection[id] ?? 0 }
@@ -55,6 +64,7 @@ public struct LayoutView: View {
                 // Both columns run up to the window's top edge (ADR 0090): the hidden title bar would otherwise
                 // keep an empty strip above them. The sidebar's header makes room for the traffic lights.
                 child(sidebar).navigationSplitViewColumnWidth(min: 220, ideal: 280)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { toggles.sidebarWidth = $0 }
                     .toolbar(removing: .sidebarToggle)  // the sidebar's header has its own
                     .ignoresSafeArea(.container, edges: .top)
             } detail: {
@@ -77,6 +87,8 @@ public struct LayoutView: View {
             .animation(theme.spring.animation(reduceMotion: motion.reduceMotion), value: index)
         case .overlay(let base, let top, let bottom, let trailing):
             OverlayContainer(base: child(base), top: top.map(child), bottom: bottom.map(child), trailing: trailing.map(child))
+        case .aside(let id, let base, let aside):
+            AsideContainer(base: child(base), aside: child(aside), visible: toggles.asideVisible(id))
         case .invalid(let reason):
             LayoutPlaceholder(message: reason)
         }
@@ -128,5 +140,36 @@ struct OverlayContainer: View {
             }
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { insets.safeTop = $0 }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { insets.width = $0 }
+    }
+}
+
+/// `aside` (ADR 0103): a card floating at the top-trailing corner. While it shows and the base keeps at least
+/// `minBase` beside it, the base is inset by the card's width, so a centered column moves left instead of
+/// running under it; in a narrower window the card hides. A card that draws nothing (width 0) takes no room.
+struct AsideContainer: View {
+    let base: LayoutView
+    let aside: LayoutView
+    let visible: Bool
+    @Environment(\.theme) private var theme
+    @State private var asideWidth: CGFloat = 0
+    @State private var width: CGFloat = 0
+
+    static let minBase: CGFloat = 560
+
+    var body: some View {
+        let reserve = asideWidth > 0 ? asideWidth + theme.spacing.m * 2 : 0
+        let fits = visible && width - reserve >= Self.minBase
+        base
+            .padding(.trailing, fits ? reserve : 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .topTrailing) {
+                aside
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { asideWidth = $0 }
+                    .padding(theme.spacing.m)
+                    .opacity(fits ? 1 : 0)
+                    .allowsHitTesting(fits)
+                    .accessibilityHidden(!fits)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }

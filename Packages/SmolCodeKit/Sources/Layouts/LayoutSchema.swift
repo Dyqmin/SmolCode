@@ -16,8 +16,11 @@ public struct ComponentID: Sendable, Hashable, Codable, RawRepresentable, Expres
 
     // The built-in components (layouts.md). The registry is open: anything can register more.
     public static let sessionList: ComponentID = "sessionList"
-    /// The narrow strip beside the content while the sidebar is hidden (ADR 0101).
-    public static let sidebarRail: ComponentID = "sidebarRail"
+    /// The window's full-width top bar (ADR 0103): traffic lights, sidebar and New Session, the Session's title,
+    /// the prompt cache timer, and the panel buttons.
+    public static let topBar: ComponentID = "topBar"
+    /// Where the Session runs (ADR 0103): environment, branch, changes. Floats in an `aside`.
+    public static let environmentCard: ComponentID = "environmentCard"
     public static let transcript: ComponentID = "transcript"
     public static let terminal: ComponentID = "terminal"
     public static let composer: ComponentID = "composer"
@@ -30,8 +33,6 @@ public struct ComponentID: Sendable, Hashable, Codable, RawRepresentable, Expres
     public static let sideChat: ComponentID = "sideChat"
     public static let debugPanel: ComponentID = "debugPanel"
     public static let sessionHeader: ComponentID = "sessionHeader"
-    /// The content panel's header (ADR 0090): Session title, Attention state, the details line, Session actions.
-    public static let header: ComponentID = "header"
 }
 
 public enum Axis: String, Sendable, Codable, CaseIterable { case horizontal, vertical }
@@ -45,6 +46,8 @@ public enum Axis: String, Sendable, Codable, CaseIterable { case horizontal, ver
 /// - `{"kind": "toggle", "id": "mainSurface", "children": [...]}`: one surface whose content switches.
 /// - `{"kind": "overlay", "base": node, "top": node, "bottom": node}`: `top` and `bottom` (both optional)
 ///   float over `base`, which scrolls under them (the composer, the Catch-up card).
+/// - `{"kind": "aside", "id": "environmentCard", "base": node, "aside": node}`: `aside` floats at the top-trailing
+///   corner and `base` makes room for it while it fits (ADR 0103).
 ///
 /// Decoding is lenient per node: an unknown `kind` or a malformed node becomes `.invalid`, which renders as
 /// a visible placeholder. The rest of the tree still renders.
@@ -60,11 +63,14 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
     case panel(child: LayoutNode)
     /// `trailing` floats at the top-trailing corner, beside the readable column (ADR 0057).
     case overlay(base: LayoutNode, top: LayoutNode?, bottom: LayoutNode?, trailing: LayoutNode? = nil)
+    /// `aside` floats at the top-trailing corner; `base` is inset by its width while it shows and fits. Whether
+    /// it shows lives in `ToggleState` under `id` (ADR 0103).
+    case aside(id: String, base: LayoutNode, aside: LayoutNode)
     case invalid(reason: String)
 
-    public static let kinds = ["split", "stack", "sidebar", "toggle", "overlay", "panel"]
+    public static let kinds = ["split", "stack", "sidebar", "toggle", "overlay", "panel", "aside"]
 
-    private enum Key: String, CodingKey { case component, params, kind, axis, children, sidebar, detail, id, base, top, bottom, trailing, child, spacing, padding, rail }
+    private enum Key: String, CodingKey { case component, params, kind, axis, children, sidebar, detail, id, base, top, bottom, trailing, child, spacing, padding, rail, aside }
 
     public init(from decoder: any Decoder) throws {
         guard let c = try? decoder.container(keyedBy: Key.self) else {
@@ -97,6 +103,10 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
                             top: try? c.decode(LayoutNode.self, forKey: .top),
                             bottom: try? c.decode(LayoutNode.self, forKey: .bottom),
                             trailing: try? c.decode(LayoutNode.self, forKey: .trailing))
+        case "aside":
+            self = .aside(id: (try? c.decode(String.self, forKey: .id)) ?? "aside",
+                          base: (try? c.decode(LayoutNode.self, forKey: .base)) ?? .invalid(reason: "base is missing"),
+                          aside: (try? c.decode(LayoutNode.self, forKey: .aside)) ?? .invalid(reason: "aside is missing"))
         default:
             self = .invalid(reason: "unknown node kind \"\(kind)\"")
         }
@@ -124,6 +134,9 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
             try c.encode("overlay", forKey: .kind); try c.encode(base, forKey: .base)
             try c.encodeIfPresent(top, forKey: .top); try c.encodeIfPresent(bottom, forKey: .bottom)
             try c.encodeIfPresent(trailing, forKey: .trailing)
+        case .aside(let id, let base, let aside):
+            try c.encode("aside", forKey: .kind); try c.encode(id, forKey: .id)
+            try c.encode(base, forKey: .base); try c.encode(aside, forKey: .aside)
         case .invalid(let reason):
             try c.encode("invalid", forKey: .kind); try c.encode(reason, forKey: .id)
         }
@@ -138,6 +151,7 @@ public indirect enum LayoutNode: Sendable, Equatable, Codable {
         case .sidebar(let s, let d, let r): s.componentIDs + (r?.componentIDs ?? []) + d.componentIDs
         case .overlay(let base, let top, let bottom, let trailing):
             (top?.componentIDs ?? []) + base.componentIDs + (bottom?.componentIDs ?? []) + (trailing?.componentIDs ?? [])
+        case .aside(_, let base, let aside): base.componentIDs + aside.componentIDs
         case .invalid: []
         }
     }
@@ -218,6 +232,7 @@ public enum LayoutJSONSchema {
             container("sidebar", ["sidebar": nodeRef, "detail": nodeRef, "rail": nodeRef], required: ["sidebar", "detail"]),
             container("toggle", ["id": .object(["type": s("string")]), "children": children], required: ["id", "children"]),
             container("overlay", ["base": nodeRef, "top": nodeRef, "bottom": nodeRef, "trailing": nodeRef], required: ["base"]),
+            container("aside", ["id": .object(["type": s("string")]), "base": nodeRef, "aside": nodeRef], required: ["base", "aside"]),
         ])])
         return .object([
             "$schema": s("https://json-schema.org/draft/2020-12/schema"),

@@ -44,7 +44,9 @@ private struct TranscriptContent: View {
             .modifier(RewindConfirmation())
             .overlay {
                 // A fork that hasn't started yet (ADR 0039): its history arrives with the first prompt.
-                if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, let fork = model.pendingFork(transcript.sessionID) {
+                if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, model.drafts[transcript.sessionID] != nil {
+                    NewSessionHero()
+                } else if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, let fork = model.pendingFork(transcript.sessionID) {
                     ContentUnavailableView {
                         Label("Fork of “\(model.title(of: fork.parent))”", systemImage: "arrow.triangle.branch")
                     } description: {
@@ -754,5 +756,27 @@ enum ScrollTrace {
                           tail.joined(separator: ","), docHeight, clipY, gapBelowEnd, lastPrompt ?? -1,
                           lastPromptY.map { String(format: "%.1f", $0) } ?? "-")
         handle.write(Data(line.utf8))
+    }
+}
+
+/// A new Session before its first prompt (ADR 0103): a quiet question over the empty transcript; the folder and
+/// branch are picked in the environment card.
+private struct NewSessionHero: View {
+    @Environment(ToggleState.self) private var toggles
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(spacing: theme.spacing.xs + theme.spacing.xxs) {
+            Text("What are we working on?")
+                .font(.ui(size: theme.type.title + 5, weight: .semibold)).tracking(-0.3)  // raw: the design's 22 pt
+                .foregroundStyle(.primary)
+            Text(toggles.asideVisible(environmentCardAside) ? "Pick a folder and branch on the right, then start typing."
+                                                            : "Start typing. ⌘I shows the folder and branch.")
+                .font(.ui(size: theme.type.ui)).foregroundStyle(.tertiary)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(.top, 220)  // raw: the design's hero offset
+        .allowsHitTesting(false)
     }
 }

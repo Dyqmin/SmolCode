@@ -1,7 +1,7 @@
 ---
 number: 0091
 title: Session details are a popover from the header's details line, replacing the Session cards
-status: accepted
+status: superseded by 0103
 date: 2026-12-01
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/read-model.md, docs/product/glossary.md, docs/product/visual-design.md, docs/product/requirements.md]

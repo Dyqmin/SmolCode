@@ -180,6 +180,12 @@ public final class HeadlessRunner: SessionRunner {
         _ = try await request("set_permission_mode", ["mode": .string(mode)])
     }
 
+    /// `apply_flag_settings` with `effortLevel` (probed 2026-12-02, cli-facts "Effort"): the running process's
+    /// effort, session-scoped (the flag settings layer; nothing is written). `max` is session-only in the CLI.
+    public func setEffort(_ level: String) async throws {
+        _ = try await request("apply_flag_settings", ["settings": ["effortLevel": .string(level)]])
+    }
+
     /// `rename_session` with `source: "host"` (probed 2026-11-29, cli-facts "Side questions"): the CLI writes the
     /// title as `custom-title` and `agent-name` lines. Side chats get "btw: <question>" this way (ADR 0074).
     public func renameSession(_ title: String) async throws {

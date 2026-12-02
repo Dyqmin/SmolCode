@@ -10,7 +10,8 @@ Native building blocks, each registered under a stable `ComponentID`:
 | ComponentID | What |
 |---|---|
 | `sessionList` | The sidebar: Workspace › Section › Session |
-| `sidebarRail` | While the sidebar is hidden: the traffic lights' strip with Show Sidebar and New Session (ADR 0101) |
+| `topBar` | The window's full-width top bar (ADR 0103): traffic lights, Show Sidebar, New Session; "folder / title", Attention state, the prompt cache timer (opens Usage); environment card toggle, MCP / Terminal / Search |
+| `environmentCard` | Where the Session runs (ADR 0103): environment, branch (folder and branch pickers before the first prompt), Changes. Placed in an `aside` |
 | `transcript` | The grouped transcript (`NSTableView`) |
 | `terminal` | The Runner-owned SwiftTerm view, or the "start terminal" placeholder |
 | `composer` | The text field with Chip and Picker |
@@ -21,7 +22,6 @@ Native building blocks, each registered under a stable `ComponentID`:
 | `sideChat` | The Side chat panel: side chats of the selected Session, as tabs, with a field to ask; no width while closed (ADR 0074) |
 | `debugPanel` | Diagnostics |
 | `sessionHeader` | Sets the window title; floats banners (left-behind Sessions, launch problems) over the transcript |
-| `header` | The content panel's header (ADR 0090): Session title, Attention state, the details line (opens Session details, ADR 0091), changes count, MCP / Terminal / Search |
 
 A component declares its ID, the parameters it accepts (decoded leniently) and its SwiftUI or AppKit view
 factory. Components get their data from the shared environment (index, selected Session, Runners), never
@@ -51,6 +51,7 @@ from the Layout file.
 {"kind": "toggle", "id": "mainSurface", "children": [<node>…]}   // one surface, content switches
 {"kind": "overlay", "base": <node>, "top": <node>, "bottom": <node>, "trailing": <node>}  // float over base
 {"kind": "panel", "child": <node>}                               // the rounded content panel (ADR 0090)
+{"kind": "aside", "id": "environmentCard", "base": <node>, "aside": <node>}  // a card at the top-trailing corner; base makes room (ADR 0103)
 // "stack" also takes optional "spacing" and "padding": names of Theme.spacing tokens ("m", "ml"…)
 ```
 
@@ -68,11 +69,17 @@ from the Layout file.
   and insets its scrolling content by it; the transcript does, so it scrolls under the Catch-up card and the
   composer. Added to schema v1 without a version bump: older files still decode, and an older app shows an
   unknown `overlay` as a placeholder. `trailing` floats at the top-trailing corner without
-  insetting the base and reads the overlay's width from `floatingInsets.width` (the changes sheet, ADR 0095). The default Layout is `sidebar(sessionList, rail: sidebarRail, stack(horizontal, spacing m, padding m: [panel(stack(vertical:
-  [header, overlay(top: [sessionHeader, catchUpCard], base: toggle[transcript, terminal, planView], bottom:
-  composer, trailing: diffView)])), sideChat]))` (ADRs 0090, 0095).
-- Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the sidebar's and
-  header's toggle and ⌘B flip it; ADR 0090).
+  insetting the base and reads the overlay's width from `floatingInsets.width` (the changes sheet, ADR 0095). The default Layout is `stack(vertical: [topBar, sidebar(sessionList, stack(horizontal, spacing m, padding m:
+  [panel(overlay(base: aside(environmentCard, base: overlay(top: [sessionHeader, catchUpCard], base:
+  toggle[transcript, terminal, planView], bottom: composer), aside: environmentCard), trailing: diffView)),
+  sideChat]))])` (ADRs 0090, 0095, 0103). The `rail` slot of `sidebar` (ADR 0101) still decodes; the default
+  Layout no longer uses it, since the top bar holds the traffic lights.
+- `aside` (ADR 0103): the `aside` child floats at the top-trailing corner, `spacing.m` in; while it shows (not in
+  `ToggleState.asidesHidden`) and the base keeps at least 560 pt beside it, the base is inset by its width plus
+  `2 × spacing.m`, so a centered column moves left; otherwise it hides. A child that draws nothing takes no room.
+- Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the top bar's toggle
+  and ⌘B flip it; ADR 0090); its column width in `ToggleState.sidebarWidth`, which the top bar lines up with
+  (ADR 0103).
 
 ## Theme tokens
 

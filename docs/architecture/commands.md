@@ -156,4 +156,7 @@ Code: `SessionIndexStore.recentPrompts` / `searchPrompts(_:cwdPrefix:)`, `AppMod
 - `/plan [text]` → intent `.planMode` (ADR 0072). Headless has no `/plan`, so the app toggles the mode:
   `set_permission_mode` (`plan`, or back to the mode it had) on a running process, else `--permission-mode
   plan` at the next start (`AppModel.planModeWanted`). With text it enters plan mode and sends the text.
-  The composer's Plan mode chip follows the mode the CLI reports (`SessionRuntime.permissionMode`).
+  The mode menu under the field follows the mode the CLI reports (`SessionRuntime.permissionMode`).
+- The mode menu under the field (ADR 0103) sets any permission mode the same way (`AppModel.setMode`:
+  `set_permission_mode`, else `--permission-mode` from `AppModel.modeWanted`); ⇧⇥ in the field cycles. Effort:
+  `apply_flag_settings` on a running process, else `--effort` (kept per Session like the model).

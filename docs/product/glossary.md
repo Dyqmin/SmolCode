@@ -145,11 +145,22 @@ The dialog that finds a Session by name, folder, branch, Section or prompt text,
 Unsorted or everywhere, with a preview of its transcript. Opening one in another Workspace switches to it;
 opening an Unsorted one imports it into a Section (ADR 0050). Code: `SessionSearchView`, `SessionSearchModel`. ADR 0046.
 
-## Session details
+## Environment card
 
-The popover under the header's title: the Session's folder, branch and model, the Context, weekly and
-five-hour readings as tiles, the prompt cache's time left and Remote Control. Opened from the details line.
-Code: `SessionDetailsView`, `DetailsLine`. ADR 0091 (replaced the Session cards of ADR 0057).
+The card at the content's top-trailing corner that says where a Session runs: the environment (this Mac,
+"Local"; SSH hosts later), its branch, and its Changes. Before the first prompt it holds the folder and branch
+pickers. ⌘I shows or hides it. Code: `EnvironmentCard`, `SessionEnvironment`. ADR 0103 (with Usage and Plan
+usage, it replaced Session details, ADR 0091).
+
+## Plan usage
+
+The card at the bottom of the sidebar with the 5-hour and weekly plan limits, their pace and reset times. Code:
+`PlanUsageCard`. ADR 0103.
+
+## Usage
+
+The popover from the top bar's prompt cache timer: context used, the prompt cache's time left, Remote Control.
+Code: `UsagePopover`. ADR 0103.
 
 ## Workspace card
 
@@ -188,6 +199,6 @@ not "Context" (the context window), and not "Space" (macOS Spaces).
 
 ## Worktree
 
-A git worktree the app makes for a new Session (New worktree in the branch chip): a second checkout on a new
+A git worktree the app makes for a new Session (New worktree in the branch picker): a second checkout on a new
 branch, in the app's support folder, so the Session doesn't touch the folder's own branch. ADR 0060. Listed,
 with what removing each would lose, in Session ▸ Worktrees… (ADR 0061).

@@ -133,20 +133,35 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 
 ### Screens
 
-- **Header** (ADR 0090): 72 pt at the top of the content panel. The Session's title (semibold, title + 1)
-  with its Attention state as a status pill (a capsule with the dot and name: green for done, amber for needs
-  you, neutral otherwise); under it the details line (folder · branch · model · context share, monospaced,
-  `secondary`) that opens **Session details** (a popover: path, branch, model, Context / This week / 5-hour
-  tiles, prompt cache, Remote Control; ADR 0091). Trailing: the changes count `+N −M` in the diff colors, MCP,
-  Terminal, Search, as round chrome buttons (`ChromeButtonStyle`: `controls.bar` circles with a faint wash, the
-  accent fill while their surface shows). The window title is still set for the Window menu.
-- **Sidebar** (ADR 0090): a header with Hide Sidebar and New Session (ghost chrome buttons) beside the traffic
-  lights; the **Workspace card** (tile with the initial, name, "N folders · M Sessions"), which opens the
+- **Top bar** (ADR 0103): full width, `TitleBar.height + spacing.s`, on the window's shade; positions never
+  shift. Over the sidebar: the traffic lights, Show/Hide Sidebar and New Session (ghost chrome buttons). Over
+  the panel: "folder / title" (13 pt; the folder medium `secondary`, a `quaternary` slash, the title semibold),
+  the status pill (a capsule with the dot and name: green for done, amber for needs you, neutral otherwise),
+  and the **prompt cache timer** (a 13 pt ring with a pie that empties, "4m" monospaced; amber with an amber
+  wash under a minute; "–" when cold), which opens **Usage** (context ring and tokens, cache pie and time left,
+  Remote Control). Trailing: the environment card toggle (⌘I), MCP, Terminal, Search, as round chrome buttons
+  (`ChromeButtonStyle`: `controls.bar` circles with a faint wash, the accent fill while their surface shows).
+  The window title is still set for the Window menu.
+- **Environment card** (ADR 0103): 280 pt at the panel's top-trailing corner, on the field surface (radius
+  `l`): this Mac's name with a "Local" pill, a hairline, the branch in monospace (a "worktree" pill when it is
+  one), and a Changes row with `+N −M` in the diff colors that opens the changes sheet. Before the first
+  prompt the folder and branch pickers sit in it. The transcript and composer column moves left to make room;
+  narrow windows hide it.
+- **Under the field** (ADR 0103): quiet pills (12.5 pt, `controls.bar` tall, a wash on hover or while open):
+  the permission mode (Plan in the link blue, Accept edits in the added green, Bypass in the removed red, each
+  with a 13% wash of its color), then the model with the effort's glyph (⇣ low blue, • medium, ⇡ high amber,
+  ⇡⇡ xhigh and ⇈ max orange). The model popover lists Opus, Sonnet and Haiku with a line each, "More models",
+  and the effort as one segmented capsule (the chosen level filled with the accent). On the right, "Context",
+  a 72 × 4 pt bar (amber from 60%, red from 85%) and "31% (1M)".
+- **Composer field** (ADRs 0092, 0100, 0103): + (attach), the text, mic and Send as 36 pt circles, 7 pt inset.
+  Long or multi-line text takes the whole width and the buttons drop to a row under it (radius `panel − xs`).
+- **Sidebar** (ADR 0090): the **Workspace card** (tile with the initial, name, "N folders · M Sessions"), which opens the
   Workspace menu (Workspaces with ⌃1…⌃9 and a dot where a Session needs you; Add Folder, Edit, New Workspace,
   Import Session); then the Sections as quiet captions with a + on hover, and one line per Session: Attention
   dot and title. The selected row is filled with `palette.selection` (radius 14; ADR 0097). The repo isn't repeated: the Section
-  says it. With the sidebar hidden, a rail on the window's shade holds the traffic lights, Show Sidebar and New
-  Session, left of the content panel (ADR 0101).
+  says it. At the bottom the **Plan usage** card (ADR 0103): radius `large` on the content shade, "Plan usage",
+  then the 5-hour and weekly limits, each a name and share, a ticked bar (ten segments) with a 2 pt pace mark
+  for the share of the window that has passed, and "Resets 21:40" / "under pace" in `tertiary`.
 - **Your prompt:** a wash bubble (radius `bubble + xs`, the bottom-trailing corner `small`; ADR 0092) on the trailing side, at most 85% of the column. No "You"
   label (VoiceOver still says it).
 - **Agent prose:** no container. Full weight, full column width. A whole reply (prose, lists, code, tables) is

@@ -177,6 +177,14 @@ public final class SessionIndexStore: Sendable {
             try db.execute(sql: "DELETE FROM unsupported_entry WHERE sessionId IN (\(forks))")
             try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL WHERE id IN (\(forks))")
         }
+        m.registerMigration("v13-mode-and-effort") { db in
+            // ADR 0103: the controls under the composer show the Session's last mode and effort. Filled as
+            // Sessions are read from now on; no re-read (older rows show the defaults until they change).
+            try db.alter(table: "session") { t in
+                t.add(column: "permissionMode", .text)
+                t.add(column: "effort", .text)
+            }
+        }
         return m
     }
 }

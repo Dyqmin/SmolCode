@@ -36,7 +36,14 @@ struct LayoutDecodingTests {
     @Test func bundledDefaultLayoutDecodes() {
         let file = LayoutFile.bundledDefault
         #expect(file.schemaVersion == 1)
-        #expect(file.root.componentIDs == [.sessionList, .sidebarRail, .header, .sessionHeader, .catchUpCard, .transcript, .terminal, .planView, .composer, .diffView, .sideChat])
+        #expect(file.root.componentIDs == [.topBar, .sessionList, .sessionHeader, .catchUpCard, .transcript, .terminal, .planView, .composer, .environmentCard, .diffView, .sideChat])
+    }
+
+    @Test func asideDecodesWithItsIdAndRoundTrips() throws {
+        let json = #"{"schemaVersion":1,"root":{"kind":"aside","id":"card","base":{"component":"transcript"},"aside":{"component":"environmentCard"}}}"#
+        let file = try LayoutFile.decode(Data(json.utf8)).get()
+        #expect(file.root == .aside(id: "card", base: .component(.transcript, params: [:]), aside: .component(.environmentCard, params: [:])))
+        #expect(try LayoutFile.decode(JSONEncoder().encode(file)).get() == file)
     }
 
     @Test func roundTripsThroughJSON() throws {

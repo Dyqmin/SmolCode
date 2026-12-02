@@ -86,6 +86,10 @@ public struct EntryMetadata: Sendable, Equatable {
     /// A user line whose system reminder says the Session was forked "to ask something on the side": the
     /// first message of a side chat (cli-facts, "Side questions"; ADR 0074). Its `parentUuid` is where it branched.
     public var opensSideChat: Bool = false
+    /// The permission mode a `user` or `permission-mode` line records (ADR 0103).
+    public var permissionMode: String? = nil
+    /// The reasoning effort an `assistant` line ran at (ADR 0103).
+    public var effort: String? = nil
 
     /// A prompt the user typed: a `user` entry that's not meta, not a tool result, not a compact summary,
     /// and not a message the CLI injected (a background task finishing, a subagent's hand-back, a plugin).

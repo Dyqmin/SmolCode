@@ -1,71 +1,78 @@
 {
   "schemaVersion": 1,
   "root": {
-    "kind": "sidebar",
-    "sidebar": {
-      "component": "sessionList"
-    },
-    "rail": {
-      "component": "sidebarRail"
-    },
-    "detail": {
-      "kind": "stack",
-      "axis": "horizontal",
-      "spacing": "m",
-      "padding": "m",
-      "children": [
-        {
-          "kind": "panel",
-          "child": {
-            "kind": "stack",
-            "axis": "vertical",
-            "children": [
-              {
-                "component": "header"
-              },
-              {
+    "kind": "stack",
+    "axis": "vertical",
+    "children": [
+      {
+        "component": "topBar"
+      },
+      {
+        "kind": "sidebar",
+        "sidebar": {
+          "component": "sessionList"
+        },
+        "detail": {
+          "kind": "stack",
+          "axis": "horizontal",
+          "spacing": "m",
+          "padding": "m",
+          "children": [
+            {
+              "kind": "panel",
+              "child": {
                 "kind": "overlay",
-                "top": {
-                  "kind": "stack",
-                  "axis": "vertical",
-                  "children": [
-                    {
-                      "component": "sessionHeader"
-                    },
-                    {
-                      "component": "catchUpCard"
-                    }
-                  ]
-                },
                 "base": {
-                  "kind": "toggle",
-                  "id": "mainSurface",
-                  "children": [
-                    {
-                      "component": "transcript"
+                  "kind": "aside",
+                  "id": "environmentCard",
+                  "base": {
+                    "kind": "overlay",
+                    "top": {
+                      "kind": "stack",
+                      "axis": "vertical",
+                      "children": [
+                        {
+                          "component": "sessionHeader"
+                        },
+                        {
+                          "component": "catchUpCard"
+                        }
+                      ]
                     },
-                    {
-                      "component": "terminal"
+                    "base": {
+                      "kind": "toggle",
+                      "id": "mainSurface",
+                      "children": [
+                        {
+                          "component": "transcript"
+                        },
+                        {
+                          "component": "terminal"
+                        },
+                        {
+                          "component": "planView"
+                        }
+                      ]
                     },
-                    {
-                      "component": "planView"
+                    "bottom": {
+                      "component": "composer"
                     }
-                  ]
-                },
-                "bottom": {
-                  "component": "composer"
+                  },
+                  "aside": {
+                    "component": "environmentCard"
+                  }
                 },
                 "trailing": {
                   "component": "diffView"
                 }
               }
-            ]
-          }
-        },
-        {
-          "component": "sideChat"
+            },
+            {
+              "component": "sideChat"
+            }
+          ]
         }
-      ]
-    }
+      }
+    ]
   }
 }

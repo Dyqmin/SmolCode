@@ -238,6 +238,30 @@ interactive probe):
 - How the TUI reacts to SIGINT sent to its process group (`interrupt()`): interrupting the turn, or exiting.
   In raw mode a typed Ctrl-C arrives as a key, not a signal.
 
+## Effort, mode and model under the field ✅
+
+Checked 2026-12-02 against 2.1.334 (probe: `initialize`, `apply_flag_settings`, `get_settings` and
+`set_permission_mode` control requests only, Haiku, `--no-session-persistence`; no prompt, no project folder
+was created). Used by ADR 0103.
+
+- `--effort <level>`: `low`, `medium`, `high`, `xhigh`, `max` (`claude --help`).
+- **`apply_flag_settings`** (`{"subtype":"apply_flag_settings","settings":{"effortLevel":"low"}}`) answers
+  `success` and sets the running process's effort: `get_settings` then shows `effective.effortLevel: "low"`,
+  a `flagSettings` source holding it, and `applied.effort: "low"`. `max` also works (`applied.effort: "max"`)
+  but isn't kept in the flag layer and `effective.effortLevel` stays at the user setting's value: the CLI
+  treats `max` as session-only. Its schema says it "merges the provided settings into the flag settings
+  layer"; nothing is written to disk. (`update_settings` would write `effortLevel` to the user's settings
+  file: never used, principle 2.)
+- **`set_permission_mode` to `bypassPermissions`** is refused unless the process was launched with
+  `--dangerously-skip-permissions` or `--allow-dangerously-skip-permissions`: `error_code:
+  "bypass_not_launched"`. `manual` is accepted and answers `{"mode":"default"}`.
+- `--permission-mode` choices: `acceptEdits`, `auto`, `bypassPermissions`, `manual`, `dontAsk`, `plan`; the
+  JSONL and the control channel say `default` for `manual`.
+- The JSONL records the mode as `permissionMode` on `user` lines and on `permission-mode` lines
+  (`{"type":"permission-mode","permissionMode":"auto"}`), and the effort as `effort` on `assistant` lines.
+- ⚠️ Reported to Dominik: switching to Bypass needs a launch flag up front, so the app passes
+  `--allow-dangerously-skip-permissions` on every spawn (ADR 0103). `apply_flag_settings` is undocumented.
+
 ## Plan limits ✅
 
 Checked 2026-11-27 against 2.1.332 (`claude -p --model haiku --no-session-persistence`, stream-json):

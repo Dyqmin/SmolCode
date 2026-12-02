@@ -78,11 +78,6 @@ extension AppModel {
         if mode != "plan" { planModeWanted.remove(id) }
     }
 
-    /// `--permission-mode plan` when the Session should start planning.
-    func permissionArguments(for id: SessionID) -> [String] {
-        planModeWanted.contains(id) ? ["--permission-mode", "plan"] : []
-    }
-
     // MARK: Proposed plans
 
     /// The selected Session's plan waiting for an answer, if any.

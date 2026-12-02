@@ -56,7 +56,7 @@ struct ComposerView: View {
                             .floatingGlass(theme)
                     } else {
                         ShellAttachments()
-                        PlanModeChip()
+                        OpenPlanLink()
                         field(runtime).glassEffectID("composer", in: glass)
                             // The Picker floats above the field (its bottom 8 pt over the field's top), so opening
                             // it doesn't change the composer's height or move the transcript.
@@ -80,15 +80,7 @@ struct ComposerView: View {
                                         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
                                 }
                             }
-                        if let draft = model.drafts[id] {
-                            HStack(spacing: theme.spacing.xxs) {
-                                FolderChip(id: id)
-                                if draft.repo != nil { BranchChip(id: id) }
-                                Spacer(minLength: 0)
-                                ModelChip(id: id)
-                            }
-                            .padding(.horizontal, theme.spacing.s)
-                        }
+                        ComposerControls(id: id)
                     }
                 }
             }
@@ -118,51 +110,89 @@ struct ComposerView: View {
         }
     }
 
+    /// Long or multi-line text takes the field's full width, with the buttons on a row under it (the design's
+    /// `.cmp.multi`). One custom layout, so the text view keeps its identity (and the keyboard) when it switches.
+    private var multiline: Bool { text.contains("\n") || text.count > 70 || height > 30 }  // raw: 30 is past one 22 pt line
+
     private func field(_ runtime: SessionRuntime?) -> some View {
-        HStack(alignment: .bottom, spacing: theme.spacing.s) {
-            if shellMode {
-                Text("!")
-                    .font(.uiMono(.callout).weight(.semibold))
-                    .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
-                    .background(Color.primary.opacity(0.1), in: Capsule(style: .continuous))
-                    .padding(.bottom, theme.spacing.xxs)
-                    .help("Shell mode: Return runs this in the Session's folder. Backspace leaves it.")
-                    .accessibilityLabel("Shell mode")
-                    .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
+        ComposerFieldLayout(multiline: multiline, spacing: theme.spacing.xxs) {
+            Button(action: attachFiles) { Image(systemName: "plus") }
+                .buttonStyle(WashButtonStyle(shape: .circle, size: theme.controls.composerSend - 2))  // raw: the design's 36 pt
+                .help("Attach files: their paths go in the message as @mentions")
+                .accessibilityLabel("Attach files")
+            HStack(alignment: .bottom, spacing: theme.spacing.s) {
+                if shellMode {
+                    Text("!")
+                        .font(.uiMono(.callout).weight(.semibold))
+                        .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
+                        .background(Color.primary.opacity(0.1), in: Capsule(style: .continuous))
+                        .padding(.bottom, theme.spacing.xxs)
+                        .help("Shell mode: Return runs this in the Session's folder. Backspace leaves it.")
+                        .accessibilityLabel("Shell mode")
+                        .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
+                }
+                if let chip {
+                    Text("/" + chip.name)
+                        .font(.ui(.callout).weight(.medium))
+                        .foregroundStyle(.tint)
+                        .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
+                        .background(.tint.opacity(0.15), in: Capsule(style: .continuous))
+                        .padding(.bottom, theme.spacing.xxs)
+                        .accessibilityLabel("Command \(chip.name)")
+                        .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
+                }
+                ComposerTextView(text: $text, height: $height, placeholder: placeholder(runtime), monospaced: shellMode,
+                                 focusRequest: focusRequest, onKey: handleKey)
+                    .frame(height: min(max(height, 22), 180))
+                    // One line (22 pt) padded to the round buttons' height, so a single line sits centered in the
+                    // row; longer text grows upward.
+                    .padding(.vertical, (theme.controls.composerSend - 2 - 22) / 2)  // raw: 22 is one line of the text view
             }
-            if let chip {
-                Text("/" + chip.name)
-                    .font(.ui(.callout).weight(.medium))
-                    .foregroundStyle(.tint)
-                    .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
-                    .background(.tint.opacity(0.15), in: Capsule(style: .continuous))
-                    .padding(.bottom, theme.spacing.xxs)
-                    .accessibilityLabel("Command \(chip.name)")
-                    .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
+            .padding(.horizontal, theme.spacing.xs)
+            HStack(spacing: theme.spacing.xxs) {
+                MicButton(dictation: model.dictation)
+                if runtime?.isTurnActive == true {
+                    Button { Task { await model.interrupt() } } label: { Image(systemName: "stop.fill") }
+                        .buttonStyle(WashButtonStyle(shape: .circle, size: theme.controls.composerSend - 2))  // raw: 36 pt
+                        .help("Stop this turn (Esc)").accessibilityLabel("Stop")
+                }
+                Button(action: submit) { Image(systemName: "arrow.up").font(.ui(size: theme.type.ui, weight: .bold)) }
+                    .buttonStyle(WashButtonStyle(prominent: true, shape: .circle, size: theme.controls.composerSend - 2))  // raw: 36 pt
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                              && (shellMode || model.attachedShell.isEmpty))
+                    .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
+                    .padding(.leading, theme.spacing.xxs)
             }
-            ComposerTextView(text: $text, height: $height, placeholder: placeholder(runtime), monospaced: shellMode,
-                             focusRequest: focusRequest, onKey: handleKey)
-                .frame(height: min(max(height, 22), 180))
-                // One line (22 pt) padded to the round buttons' height, so a single line sits centered in the
-                // bottom-aligned row; longer text grows upward with the buttons at the bottom.
-                .padding(.vertical, (theme.controls.composerSend - 22) / 2)  // raw: 22 is one line of the text view
-            MicButton(dictation: model.dictation)
-                .padding(.bottom, (theme.controls.composerSend - theme.controls.send) / 2)  // centered on Send
-            if runtime?.isTurnActive == true {
-                Button { Task { await model.interrupt() } } label: { Image(systemName: "stop.fill") }
-                    .buttonStyle(WashButtonStyle(shape: .circle, size: theme.controls.composerSend))
-                    .help("Stop this turn (Esc)").accessibilityLabel("Stop")
-            }
-            Button(action: submit) { Image(systemName: "arrow.up").font(.ui(size: theme.type.ui, weight: .bold)) }
-                .buttonStyle(WashButtonStyle(prominent: true, shape: .circle, size: theme.controls.composerSend))
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                          && (shellMode || model.attachedShell.isEmpty))
-                .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
         }
-        .padding(.leading, theme.spacing.ml).padding(.trailing, theme.spacing.s).padding(.vertical, theme.spacing.s)
+        .padding(theme.spacing.s - 1)  // raw: the design's 7 pt inset
         // An opaque field with a hairline edge, the largest rounded shape (ADRs 0092, 0100).
-        .fieldSurface(theme, radius: theme.radius.panel)
+        .fieldSurface(theme, radius: multiline ? theme.radius.panel - theme.spacing.xs : theme.radius.panel)
+    }
+
+    /// The + button: files chosen in an open panel go into the text as `@path` mentions (relative to the
+    /// Session's folder when inside it), the way the CLI reads attachments.
+    private func attachFiles() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Attach"
+        let root = model.selectedSessionID.flatMap { model.shellFolder($0) }
+        if let root { panel.directoryURL = URL(fileURLWithPath: root) }
+        panel.begin { response in
+            guard response == .OK else { return }
+            let mentions = panel.urls.map { url -> String in
+                let path = url.path
+                if let root, path.hasPrefix(root + "/") { return "@" + path.dropFirst(root.count + 1) }
+                return "@" + path
+            }
+            MainActor.assumeIsolated {
+                let gap = text.isEmpty || text.last?.isWhitespace == true ? "" : " "
+                text += gap + mentions.joined(separator: " ") + " "
+                focusRequest += 1
+            }
+        }
     }
 
     private var pickerOpen: Bool {
@@ -248,13 +278,14 @@ struct ComposerView: View {
 
     private func handleKey(_ key: ComposerKey) -> Bool {
         if key == .history { openHistory(); return true }
+        if key == .shiftTab, let id = model.selectedSessionID { Task { await model.cycleMode(for: id) }; return true }
         if pickerOpen, let picker {
             switch key {
             case .up: picker.move(-1); return true
             case .down: picker.move(1); return true
             case .enter, .tab: picker.chooseHighlighted(); return true
             case .escape: pickerDismissed = true; return true
-            case .backspaceOnEmpty, .history: return false
+            case .backspaceOnEmpty, .history, .shiftTab: return false
             }
         }
         if shellMode, key == .up || key == .down, shellHistoryIndex != nil || (key == .up && text.isEmpty) {
@@ -316,7 +347,7 @@ struct ComposerView: View {
     }
 }
 
-enum ComposerKey { case up, down, enter, tab, escape, backspaceOnEmpty, history }
+enum ComposerKey { case up, down, enter, tab, shiftTab, escape, backspaceOnEmpty, history }
 
 /// `NSTextView` in a scroll view, growing with its content.
 struct ComposerTextView: NSViewRepresentable {
@@ -425,6 +456,7 @@ final class SubmittingTextView: NSTextView {
         case 36 where mods.isEmpty: .enter
         case 76 where mods.isEmpty: .enter
         case 48 where mods.isEmpty: .tab
+        case 48 where mods == .shift: .shiftTab  // ⇧⇥ cycles the permission mode (ADR 0103)
         case 53: .escape
         case 126 where mods.isEmpty: .up
         case 125 where mods.isEmpty: .down
@@ -644,63 +676,13 @@ private struct BranchPicker: View {
     }
 }
 
-/// A new Session's model (ADR 0060), passed as `--model` from the first launch. The last pick is the next new
-/// Session's default. After the first prompt, `/model` changes it.
-struct ModelChip: View {
-    @Environment(\.theme) private var theme
-    @Environment(AppModel.self) private var model
-    let id: SessionID
-    @State private var open = false
-
-    var body: some View {
-        let name = model.drafts[id]?.model
-        Button { open = true } label: {
-            HStack(spacing: theme.spacing.xs) {
-                Image(systemName: "cpu")
-                Text(name.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "Default model").lineLimit(1)
-                Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
-            }
-            .padding(.horizontal, theme.spacing.s)
-        }
-        .buttonStyle(BarButtonStyle())
-        .help("The model this Session starts with")
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            ModelPicker(model: model, id: id) { open = false }
-        }
-    }
-}
-
-private struct ModelPicker: View {
-    let model: AppModel
-    let id: SessionID
-    let close: () -> Void
-    @State private var picker: PickerModel?
-
-    var body: some View {
-        Group { if let picker { PickerView(model: picker, onClose: close).frame(width: 320, height: 300) } }
-            .onAppear {
-                picker = PickerModel(placeholder: "Search models", source: { entries() }, recency: { [:] }) { entry in
-                    close()
-                    model.setDraftModel(entry.id, for: id)
-                }
-            }
-    }
-
-    @MainActor private func entries() -> [PickerEntry] {
-        let current = model.drafts[id]?.model ?? "default"
-        return AppModel.modelChoices.map {
-            PickerEntry(id: $0.name, title: $0.name, subtitle: $0.summary,
-                        symbol: $0.name == current ? "checkmark" : "cpu", keywords: $0.summary)
-        }
-    }
-}
-
 /// The composer's mic (ADR 0062), left of Send. Click to start and click again to stop, or hold it while
 /// speaking and let go. The text lands in the composer, never sent by itself.
 struct MicButton: View {
     @Environment(\.theme) private var theme
     let dictation: DictationModel
     @State private var pressedAt: Date?
+    @State private var hovering = false
 
     var body: some View {
         ZStack {
@@ -716,9 +698,10 @@ struct MicButton: View {
                 ProgressView(value: p).progressViewStyle(.circular).controlSize(.small)
             }
         }
-        .frame(width: theme.controls.send, height: theme.controls.send)  // the Send button's size
+        .frame(width: theme.controls.composerSend - 2, height: theme.controls.composerSend - 2)  // raw: the Send button's 36 pt
         .contentShape(Circle())
-        .background(Circle().fill(.quaternary.opacity(dictation.phase == .idle ? 0.6 : 0)))
+        .background(Circle().fill(Color.primary.opacity(hovering && dictation.phase == .idle ? 0.06 : 0)))
+        .onHover { hovering = $0 }
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { _ in
                 guard pressedAt == nil else { return }
@@ -782,35 +765,61 @@ private struct ShellAttachments: View {
     }
 }
 
-/// Shown while the Session is in plan mode (ADR 0072); clicking it leaves plan mode.
-private struct PlanModeChip: View {
+/// While a proposed plan waits and the Plan view isn't showing, a link to it (ADR 0072). The mode itself shows
+/// under the field (ADR 0103).
+private struct OpenPlanLink: View {
     @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if let id = model.selectedSessionID, model.isPlanMode(id) {
-            HStack(spacing: theme.spacing.s) {
-                Button { Task { await model.setPlanMode(false, for: id) } } label: {
-                    HStack(spacing: theme.spacing.xs) {
-                        Image(systemName: "list.bullet.clipboard")
-                        Text("Plan mode")
-                        Image(systemName: "xmark").font(.ui(.caption2)).foregroundStyle(.secondary)
-                    }
-                    .font(.ui(.caption).weight(.medium))
-                    .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
-                    .background(Color.accentColor.opacity(0.15), in: Capsule(style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .help("Claude plans before changing anything. Click to leave plan mode.")
-                .accessibilityLabel("Plan mode on. Leave plan mode")
-                if model.pendingPlanRequest != nil, !model.showsPlan {
-                    Button(action: model.showPlan) { Text("Open plan").foregroundStyle(Color(nsColor: .linkColor)) }
-                        .buttonStyle(.plain).font(.ui(.caption)).accessibilityAddTraits(.isLink)
-                }
-            }
-            .padding(.horizontal, theme.spacing.s)
-            .transition(.opacity)
+        if let id = model.selectedSessionID, model.isPlanMode(id), model.pendingPlanRequest != nil, !model.showsPlan {
+            Button(action: model.showPlan) { Label("Open plan", systemImage: "list.bullet.clipboard") }
+                .buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(Color(nsColor: .linkColor))
+                .accessibilityAddTraits(.isLink)
+                .padding(.horizontal, theme.spacing.s)
+                .transition(.opacity)
         }
+    }
+}
+
+/// The composer field's three parts (attach, text, trailing buttons): one row, or with `multiline` the text
+/// on its own row above the buttons (attach leading, the rest trailing).
+struct ComposerFieldLayout: Layout {
+    var multiline: Bool
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 600
+        guard subviews.count == 3 else { return CGSize(width: width, height: 0) }
+        let lead = subviews[0].sizeThatFits(.unspecified), trail = subviews[2].sizeThatFits(.unspecified)
+        if multiline {
+            let text = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil))
+            return CGSize(width: width, height: text.height + spacing + max(lead.height, trail.height))
+        }
+        let textWidth = max(0, width - lead.width - trail.width - spacing * 2)
+        let text = subviews[1].sizeThatFits(ProposedViewSize(width: textWidth, height: nil))
+        return CGSize(width: width, height: max(text.height, lead.height, trail.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 3 else { return }
+        let lead = subviews[0].sizeThatFits(.unspecified), trail = subviews[2].sizeThatFits(.unspecified)
+        if multiline {
+            let text = subviews[1].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+            subviews[1].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: text.height))
+            let rowY = bounds.minY + text.height + spacing
+            let rowH = max(lead.height, trail.height)
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: rowY + (rowH - lead.height) / 2), proposal: .unspecified)
+            subviews[2].place(at: CGPoint(x: bounds.maxX - trail.width, y: rowY + (rowH - trail.height) / 2), proposal: .unspecified)
+            return
+        }
+        let textWidth = max(0, bounds.width - lead.width - trail.width - spacing * 2)
+        let text = subviews[1].sizeThatFits(ProposedViewSize(width: textWidth, height: nil))
+        // Buttons stay at the bottom as the text grows upward.
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.maxY - lead.height), proposal: .unspecified)
+        subviews[1].place(at: CGPoint(x: bounds.minX + lead.width + spacing, y: bounds.maxY - text.height),
+                          proposal: ProposedViewSize(width: textWidth, height: text.height))
+        subviews[2].place(at: CGPoint(x: bounds.maxX - trail.width, y: bounds.maxY - trail.height), proposal: .unspecified)
     }
 }
 

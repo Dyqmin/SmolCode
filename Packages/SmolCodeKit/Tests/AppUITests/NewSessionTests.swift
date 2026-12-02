@@ -152,7 +152,7 @@ struct NewSessionTests {
     }
 }
 
-/// Esc in the composer is layered: an open chrome popover (Workspace menu, Session details) closes first, and
+/// Esc in the composer is layered: an open chrome popover (the Workspace menu) closes first, and
 /// only then does Esc stop a turn.
 @MainActor
 struct EscLayeringTests {
@@ -162,9 +162,6 @@ struct EscLayeringTests {
         let model = try AppModel(paths: AppPaths(claudeProjects: support.appending(path: "projects"), support: support),
                                  inMemoryIndex: true)
         #expect(!model.closeChromePopover())
-        model.showSessionDetails = true
-        #expect(model.closeChromePopover())
-        #expect(!model.showSessionDetails)
         model.showWorkspaceSwitcher = true
         #expect(model.closeChromePopover())
         #expect(!model.showWorkspaceSwitcher)

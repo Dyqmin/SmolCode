@@ -52,6 +52,10 @@ public struct SessionRecord: Codable, Sendable, Equatable, FetchableRecord, Pers
     /// The parent's line the side chat branched after (`parentUuid` of its first message). Nil for a side chat
     /// that was opened but never asked anything.
     public var sideChatBranchUuid: String?
+    /// The permission mode the latest `user` or `permission-mode` line records, and the effort the latest main
+    /// reply ran at (ADR 0103). What the controls under the composer show while no process runs.
+    public var permissionMode: String?
+    public var effort: String?
 
     public var sessionID: SessionID { SessionID(id) }
     public var url: URL { URL(fileURLWithPath: path) }

@@ -1,0 +1,484 @@
+import AppCore
+import Layouts
+import ReadModel
+import SwiftUI
+
+// The controls under the composer (ADR 0103): permission mode, model and effort, and the context bar.
+// Each change applies to the running process over the control channel, else at the next start as a flag.
+
+/// A permission mode as the mode menu offers it. `cli` is what `set_permission_mode` takes and the JSONL
+/// records (`default` for Manual); `flag` is what `--permission-mode` takes.
+enum SessionMode: String, CaseIterable, Identifiable {
+    case auto, manual, acceptEdits, plan, bypass
+
+    var id: String { rawValue }
+
+    var cli: String {
+        switch self {
+        case .auto: "auto"
+        case .manual: "default"
+        case .acceptEdits: "acceptEdits"
+        case .plan: "plan"
+        case .bypass: "bypassPermissions"
+        }
+    }
+
+    var flag: String { self == .manual ? "manual" : cli }
+
+    init?(cli: String) {
+        switch cli {
+        case "auto": self = .auto
+        case "default", "manual": self = .manual
+        case "acceptEdits": self = .acceptEdits
+        case "plan": self = .plan
+        case "bypassPermissions": self = .bypass
+        default: return nil
+        }
+    }
+
+    var name: String {
+        switch self {
+        case .auto: "Auto"
+        case .manual: "Manual"
+        case .acceptEdits: "Accept edits"
+        case .plan: "Plan"
+        case .bypass: "Bypass permissions"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .auto: "Claude handles permission decisions"
+        case .manual: "Always ask before making changes"
+        case .acceptEdits: "Automatically accept all file edits"
+        case .plan: "Create a plan before making changes"
+        case .bypass: "Accepts all permissions — use with care"
+        }
+    }
+
+    /// Plan blue, Accept edits green, Bypass red; the others neutral.
+    @MainActor func tint(_ theme: Theme) -> Color? {
+        switch self {
+        case .plan: theme.palette.color(\.link)
+        case .acceptEdits: theme.palette.color(\.added)
+        case .bypass: theme.palette.color(\.removed)
+        case .auto, .manual: nil
+        }
+    }
+}
+
+/// The CLI's effort levels (`--effort`, cli-facts "Effort").
+enum EffortLevel: String, CaseIterable, Identifiable {
+    case low, medium, high, xhigh, max
+
+    var id: String { rawValue }
+    var name: String { self == .xhigh ? "XHigh" : rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+
+    var glyph: String {
+        switch self {
+        case .low: "⇣"
+        case .medium: "•"
+        case .high: "⇡"
+        case .xhigh: "⇡⇡"
+        case .max: "⇈"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .low: "Quick answers, minimal thinking"
+        case .medium: "Thinks when it helps"
+        case .high: "Thinks through most steps"
+        case .xhigh: "Thinks longer on hard steps"
+        case .max: "Deepest reasoning, slowest"
+        }
+    }
+}
+
+extension AppModel {
+    /// The models the model menu offers first (aliases: the CLI resolves them to the latest of each family).
+    static let mainModels: [(alias: String, name: String, summary: String)] = [
+        ("opus", "Opus", "Most capable for complex work"),
+        ("sonnet", "Sonnet", "Most efficient for everyday tasks"),
+        ("haiku", "Haiku", "Fastest for quick answers"),
+    ]
+
+    /// The rest of `/model`'s list, under "More models".
+    static var moreModels: [(name: String, summary: String)] {
+        modelChoices.filter { c in !mainModels.contains { $0.alias == c.name } }
+    }
+
+    // MARK: Mode
+
+    /// The Session's permission mode: what the CLI reports while its process runs, else the mode wanted for the
+    /// next start, else the last one its JSONL records. Nil: unknown (the CLI's default applies).
+    func currentMode(_ id: SessionID) -> SessionMode? {
+        if let rt = runtimes[id], rt.runner.isProcessRunning, let mode = rt.permissionMode { return SessionMode(cli: mode) }
+        if planModeWanted.contains(id) { return .plan }
+        if let wanted = modeWanted[id] { return wanted }
+        guard id == selectedSessionID, let recorded = selectedSession?.permissionMode else { return nil }
+        return SessionMode(cli: recorded)
+    }
+
+    /// Picks a mode: over the control channel while the process runs, else as `--permission-mode` at the next
+    /// start. Plan goes through plan mode's own path (ADR 0072).
+    func setMode(_ mode: SessionMode, for id: SessionID) async {
+        if mode == .plan { await setPlanMode(true, for: id); return }
+        if planModeWanted.contains(id) || currentMode(id) == .plan { modeBeforePlan[id] = mode.cli; await setPlanMode(false, for: id) }
+        modeWanted[id] = mode
+        guard let rt = runtimes[id], rt.runner.isProcessRunning, rt.permissionMode != mode.cli else { return }
+        do { try await rt.runner.setPermissionMode(mode.cli) } catch {
+            processStatus = "Couldn't switch to \(mode.name): \(error)"
+        }
+    }
+
+    /// ⇧⇥: the next mode in the menu's order.
+    func cycleMode(for id: SessionID) async {
+        let all = SessionMode.allCases
+        let next = currentMode(id).flatMap { all.firstIndex(of: $0) }.map { all[($0 + 1) % all.count] } ?? .auto
+        await setMode(next, for: id)
+    }
+
+    // MARK: Effort
+
+    /// The effort chosen for a Session, kept across restarts (`apply_flag_settings` lasts for the process).
+    func sessionEffort(_ id: SessionID) -> EffortLevel? {
+        ((UserDefaults.standard.dictionary(forKey: "sessionEfforts") as? [String: String])?[id.rawValue]).flatMap(EffortLevel.init)
+    }
+
+    /// The chosen effort, else the one the last reply ran at. Nil: the CLI's default.
+    func currentEffort(_ id: SessionID) -> EffortLevel? {
+        _ = effortVersion
+        if let chosen = sessionEffort(id) { return chosen }
+        guard id == selectedSessionID else { return nil }
+        return selectedSession?.effort.flatMap(EffortLevel.init)
+    }
+
+    func setEffort(_ level: EffortLevel, for id: SessionID) async {
+        var all = (UserDefaults.standard.dictionary(forKey: "sessionEfforts") as? [String: String]) ?? [:]
+        all[id.rawValue] = level.rawValue
+        UserDefaults.standard.set(all, forKey: "sessionEfforts")
+        effortVersion += 1
+        guard let rt = runtimes[id], rt.runner.isProcessRunning else { return }
+        do { try await rt.runner.setEffort(level.rawValue) } catch {
+            processStatus = "Couldn't set the effort: \(error)"
+        }
+    }
+
+    // MARK: Model
+
+    /// The model shown under the field: the chosen one (a draft's, or `/model`'s), else the last reply's.
+    func currentModelName(_ id: SessionID) -> String {
+        if let draft = drafts[id] { return draft.model.map(ModelName.display) ?? "Default model" }
+        if let chosen = sessionModel(id) { return ModelName.display(chosen) }
+        if id == selectedSessionID, let raw = selectedSession?.model, !raw.isEmpty, raw != "<synthetic>" {
+            return ModelName.display(raw)
+        }
+        return "Default model"
+    }
+
+    /// The alias or name the Session was set to (nil: not chosen here).
+    func chosenModel(_ id: SessionID) -> String? {
+        drafts[id] != nil ? drafts[id]?.model : sessionModel(id)
+    }
+
+    func pickModel(_ name: String, for id: SessionID) async {
+        if drafts[id] != nil { setDraftModel(name, for: id); return }
+        await switchModel(to: name)
+    }
+
+    /// `--permission-mode`, `--effort` and the bypass option for each spawn (ADRs 0072, 0103). Bypass can only
+    /// be switched to in a process launched with `--allow-dangerously-skip-permissions` (cli-facts); the flag by
+    /// itself bypasses nothing.
+    func modeAndEffortArguments(for id: SessionID) -> [String] {
+        var args = ["--allow-dangerously-skip-permissions"]
+        if planModeWanted.contains(id) { args += ["--permission-mode", "plan"] }
+        else if let mode = modeWanted[id] { args += ["--permission-mode", mode.flag] }
+        if let effort = sessionEffort(id) { args += ["--effort", effort.rawValue] }
+        return args
+    }
+}
+
+// MARK: Views
+
+/// The row under the composer's field: mode, model and effort on the left, context on the right.
+struct ComposerControls: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let id: SessionID
+
+    var body: some View {
+        HStack(spacing: theme.spacing.xxs) {
+            ModeMenuButton(id: id)
+            ModelEffortButton(id: id)
+            Spacer(minLength: theme.spacing.s)
+            ContextBar()
+        }
+        .padding(.horizontal, theme.spacing.xs)
+    }
+}
+
+/// A quiet pill under the field; filled while its popover is open, tinted when the mode has a color.
+struct ControlPillStyle: ButtonStyle {
+    var on = false
+    var tint: Color?
+
+    func makeBody(configuration: Configuration) -> some View { PillBody(configuration: configuration, on: on, tint: tint) }
+
+    private struct PillBody: View {
+        let configuration: Configuration
+        let on: Bool
+        let tint: Color?
+        @Environment(\.theme) private var theme
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(.ui(size: theme.type.uiSmall + 0.5))  // raw: the design's 12.5 pt chips
+                .foregroundStyle(tint.map { AnyShapeStyle($0.mix(with: .white, by: theme.isDarkInk ? 0.3 : 0)) }
+                                 ?? (on || hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)))
+                .padding(.horizontal, theme.spacing.m)
+                .frame(height: theme.controls.bar)
+                .background(Capsule(style: .continuous).fill(fill))
+                .contentShape(Capsule(style: .continuous))
+                .onHover { hovering = $0 }
+        }
+
+        private var fill: Color {
+            if let tint { return tint.opacity(on || hovering ? 0.2 : 0.13) }
+            return Color.primary.opacity(configuration.isPressed ? 0.14 : on || hovering ? 0.1 : 0)
+        }
+    }
+}
+
+/// The permission mode, with its menu (1–5 pick, ⇧⇥ cycles from the field).
+struct ModeMenuButton: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let id: SessionID
+    @State private var open = false
+
+    var body: some View {
+        let mode = model.currentMode(id)
+        Button { open.toggle() } label: {
+            HStack(spacing: theme.spacing.xs + theme.spacing.xxs) {
+                Text(mode?.name ?? "Default mode")
+                Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
+            }
+        }
+        .buttonStyle(ControlPillStyle(on: open, tint: mode?.tint(theme)))
+        .help("Permission mode (⇧⇥ cycles)")
+        .accessibilityLabel("Permission mode: \(mode?.name ?? "default")")
+        .popover(isPresented: $open, arrowEdge: .top) {
+            ModeMenu(id: id) { open = false }.themedPresentation(theme)
+        }
+    }
+}
+
+private struct ModeMenu: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let id: SessionID
+    let close: () -> Void
+
+    var body: some View {
+        let current = model.currentMode(id)
+        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+            HStack {
+                Text("Mode")
+                Spacer()
+                Text("⇧⇥ to cycle").fontWeight(.regular)
+            }
+            .font(.ui(size: theme.type.uiCaption + 0.5, weight: .medium)).foregroundStyle(.tertiary)  // raw: the design's 11.5 pt caption
+            .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
+            ForEach(Array(SessionMode.allCases.enumerated()), id: \.element) { i, mode in
+                MenuRow(selected: mode == current) {
+                    close()
+                    Task { await model.setMode(mode, for: id) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(mode.name).foregroundStyle(mode.tint(theme).map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
+                        Text(mode.summary).font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.secondary)  // raw: 11.5 pt
+                    }
+                    Spacer(minLength: theme.spacing.s)
+                    if mode == current { Image(systemName: "checkmark").font(.ui(size: theme.type.uiSmall, weight: .semibold)) }
+                    KeyCap("\(i + 1)")
+                }
+                .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [])
+            }
+        }
+        .padding(theme.spacing.s)
+        .frame(width: 320)
+    }
+}
+
+/// The model and the effort glyph; the popover picks both.
+struct ModelEffortButton: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let id: SessionID
+    @State private var open = false
+
+    var body: some View {
+        let effort = model.currentEffort(id)
+        Button { open.toggle() } label: {
+            HStack(spacing: theme.spacing.xs + theme.spacing.xxs) {
+                Text(model.currentModelName(id)).lineLimit(1)
+                if let effort {
+                    Text(effort.glyph).foregroundStyle(EffortGlyph.color(effort, theme))
+                }
+                Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
+            }
+        }
+        .buttonStyle(ControlPillStyle(on: open))
+        .help("Model and effort")
+        .accessibilityLabel("\(model.currentModelName(id)), \(effort?.name ?? "default") effort")
+        .popover(isPresented: $open, arrowEdge: .top) {
+            ModelEffortPopover(id: id) { open = false }.themedPresentation(theme)
+        }
+    }
+}
+
+enum EffortGlyph {
+    /// Low blue, Medium neutral, High amber, XHigh and Max orange-red.
+    @MainActor static func color(_ e: EffortLevel, _ theme: Theme) -> Color {
+        switch e {
+        case .low: theme.palette.color(\.link)
+        case .medium: theme.textColor(.secondary)
+        case .high: theme.palette.color(\.needsYou)
+        case .xhigh, .max: theme.palette.color(\.removed).mix(with: theme.palette.color(\.needsYou), by: 0.35)
+        }
+    }
+}
+
+private struct ModelEffortPopover: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let id: SessionID
+    let close: () -> Void
+    @State private var more = false
+
+    var body: some View {
+        let chosen = model.chosenModel(id)
+        let effort = model.currentEffort(id)
+        // Not chosen here: the family of the model the last reply came from.
+        let family = chosen ?? model.currentModelName(id).lowercased()
+        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+            ForEach(AppModel.mainModels, id: \.alias) { m in
+                let current = chosen == m.alias || (chosen == nil && family.hasPrefix(m.alias))
+                MenuRow(selected: current) {
+                    close()
+                    Task { await model.pickModel(m.alias, for: id) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(m.name)
+                        Text(m.summary).font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.secondary)  // raw: 11.5 pt
+                    }
+                    Spacer(minLength: theme.spacing.s)
+                    if current { Image(systemName: "checkmark").font(.ui(size: theme.type.uiSmall, weight: .semibold)) }
+                }
+            }
+            MenuRow { more.toggle() } label: {
+                Text("More models").foregroundStyle(.secondary)
+                Spacer()
+                Image(systemName: more ? "chevron.down" : "chevron.right").font(.ui(size: theme.type.uiCaption, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            if more {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(AppModel.moreModels, id: \.name) { m in
+                            MenuRow(selected: chosen == m.name || (chosen == nil && m.name == "default")) {
+                                close()
+                                Task { await model.pickModel(m.name, for: id) }
+                            } label: {
+                                Text(m.name)
+                                Spacer(minLength: theme.spacing.s)
+                                Text(m.summary).font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary).lineLimit(1)
+                            }
+                        }
+                    }
+                    .padding(.leading, theme.spacing.s)
+                }
+                .frame(maxHeight: 150)
+            }
+            Divider().padding(.horizontal, theme.spacing.xs).padding(.vertical, theme.spacing.s)
+            Text("Effort").font(.ui(size: theme.type.uiCaption + 0.5, weight: .medium)).foregroundStyle(.tertiary)  // raw: 11.5 pt caption
+                .padding(.horizontal, theme.spacing.m)
+            EffortSegments(selected: effort) { level in Task { await model.setEffort(level, for: id) } }
+                .padding(.horizontal, theme.spacing.xs)
+            Text((effort?.summary ?? "The CLI's default effort") + " · applies from your next message")
+                .font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.secondary)  // raw: 11.5 pt
+                .padding(.horizontal, theme.spacing.m).padding(.top, theme.spacing.xs)
+        }
+        .padding(theme.spacing.s)
+        .frame(width: 360)
+    }
+}
+
+/// The effort levels as one segmented capsule; the chosen one filled.
+private struct EffortSegments: View {
+    @Environment(\.theme) private var theme
+    let selected: EffortLevel?
+    let pick: (EffortLevel) -> Void
+
+    var body: some View {
+        HStack(spacing: theme.spacing.xxs) {
+            ForEach(EffortLevel.allCases) { level in
+                let on = level == selected
+                Button { pick(level) } label: {
+                    HStack(spacing: theme.spacing.xxs) {
+                        Text(level.glyph).foregroundStyle(on ? AnyShapeStyle(theme.palette.onAccentColor) : AnyShapeStyle(EffortGlyph.color(level, theme)))
+                        Text(level.name)
+                    }
+                    .font(.ui(size: theme.type.uiSmall, weight: on ? .medium : .regular))
+                    .foregroundStyle(on ? AnyShapeStyle(theme.palette.onAccentColor) : AnyShapeStyle(.secondary))
+                    .frame(maxWidth: .infinity).frame(height: theme.controls.bar - 2)  // raw: inside the capsule's inset
+                    .background(Capsule(style: .continuous).fill(on ? AnyShapeStyle(theme.palette.accentColor) : AnyShapeStyle(Color.clear)))
+                    .contentShape(Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(theme.spacing.xxs + 1)  // raw: the design's 3 pt inset
+        .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.06)))
+    }
+}
+
+/// "Context ▬▬── 31% (1M)" on the right under the field; a click opens the breakdown (ADR 0058).
+struct ContextBar: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if let usage = model.contextUsage {
+            let level = UsageLevel(usage.fraction)
+            Button { Task { await model.showContextReport() } } label: {
+                HStack(spacing: theme.spacing.s + theme.spacing.xxs) {
+                    Text("Context")
+                    Capsule().fill(Color.primary.opacity(0.1))
+                        .frame(width: 72, height: 4)  // raw: the design's bar
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(level == .neutral ? AnyShapeStyle(Color.primary.opacity(0.7)) : AnyShapeStyle(level.fill))
+                                .frame(width: max(2, 72 * min(usage.fraction, 1)))  // raw: the bar's length
+                        }
+                    HStack(spacing: theme.spacing.xs) {
+                        Text(usage.fraction.formatted(.percent.precision(.fractionLength(0)))).fontWeight(.medium)
+                            .foregroundStyle(.primary)
+                        Text("(\(ContextMeterBar.compact(usage.window).uppercased()))")
+                    }
+                    .monospacedDigit()
+                }
+                .font(.ui(size: theme.type.uiSmall))
+                .foregroundStyle(.tertiary)
+                .padding(.horizontal, theme.spacing.s)
+                .frame(height: theme.controls.bar - 2)  // raw: aligned with the pills
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(ContextMeterBar.help(usage) + ". Click for the breakdown.")
+            .accessibilityLabel("Context used: \(Int((usage.fraction * 100).rounded())) percent")
+        }
+    }
+}

@@ -92,7 +92,7 @@
 - [0088](0088-table-columns-sized-by-content.md) — Table columns in replies are sized by their content, and every line in a cell is as tall as a line of text — accepted
 - [0089](0089-design-system-presets-monochrome-geist.md) — The design system is data with switchable presets; the default is monochrome with Geist in chrome and the system font in replies — accepted
 - [0090](0090-sidebar-and-content-panel-chrome.md) — The sidebar holds the traffic lights and a Workspace card; the content sits in a rounded panel with its own header — accepted
-- [0091](0091-session-details-popover.md) — Session details are a popover from the header's details line, replacing the Session cards — accepted
+- [0091](0091-session-details-popover.md) — Session details are a popover from the header's details line, replacing the Session cards — superseded by 0103
 - [0092](0092-composer-approvals-and-transcript-chrome.md) — Approvals wait above the composer; the composer and the transcript's chrome take the design's shapes — accepted
 - [0093](0093-chrome-popovers-history-commands-mcp.md) — Prompt history, commands and MCP servers open as the design's popovers; in history Return inserts and ⇥ switches scope — accepted
 - [0094](0094-session-search-panel.md) — Session search takes the design's results-and-preview panel; ⇥ cycles its scopes — accepted
@@ -104,3 +104,4 @@
 - [0100](0100-composer-field-surface-no-side-chat-row.md) — The composer is an opaque field with a hairline edge; side chats leave the sidebar again — accepted
 - [0101](0101-rail-picker-margins-history-keys-instant-side-chat.md) — A rail holds the traffic lights while the sidebar is hidden; the side chat panel opens without animating; history keys are Return and ⇥ — accepted
 - [0102](0102-ink-light.md) — Ink has a light tone, with a light palette per preset — accepted
+- [0103](0103-top-bar-environment-card-controls-under-the-field.md) — A top bar again, an environment card, mode, model and effort under the field, plan usage in the sidebar — accepted

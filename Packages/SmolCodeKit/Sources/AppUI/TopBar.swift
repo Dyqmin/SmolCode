@@ -1,0 +1,364 @@
+import AppCore
+import AppKit
+import Layouts
+import ReadModel
+import Runners
+import SystemConfiguration
+import SwiftUI
+
+// The window's top bar and the environment card (ADR 0103). The bar has fixed positions that never shift: the
+// traffic lights, Show Sidebar and New Session over the sidebar; the Session's "folder / title", its Attention
+// state and the prompt cache timer over the content; the panel buttons at the trailing edge.
+
+/// The `aside` id of the environment card (default-layout.json).
+let environmentCardAside = "environmentCard"
+
+/// Component `topBar`.
+struct TopBar: View {
+    @Environment(AppModel.self) private var model
+    @Environment(ToggleState.self) private var toggles
+    @Environment(\.theme) private var theme
+
+    static var height: CGFloat { TitleBar.height + Theme.current.spacing.s }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            leading
+            titleBlock
+            Spacer(minLength: theme.spacing.m)
+            trailing
+        }
+        .padding(.trailing, theme.spacing.m)
+        .frame(height: Self.height)
+        .frame(maxWidth: .infinity)
+        .windowDragArea()
+        .zIndex(1)  // its popovers open over the content below
+        // The changes count: read from the JSONL when a Session opens and after each turn (not while streaming).
+        .task(id: ChangesKey(id: model.selectedSessionID, active: model.selectedRuntime?.isTurnActive == true)) {
+            if model.selectedSessionID != nil, model.selectedRuntime?.isTurnActive != true { await model.loadChanges() }
+        }
+    }
+
+    private struct ChangesKey: Equatable {
+        var id: SessionID?
+        var active: Bool
+    }
+
+    /// Over the sidebar (as wide as it, plus the gap before the panel); narrower while it's hidden.
+    private var leading: some View {
+        HStack(spacing: theme.spacing.xxs) {
+            Color.clear.frame(width: TitleBar.trafficLightsWidth)
+            SidebarToggleButton(style: ChromeButtonStyle(on: false, ghost: !toggles.sidebarVisible))
+            Button { model.newSessionFromTopBar() } label: { Label("New Session", systemImage: "square.and.pencil") }
+                .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                .help("New Session (⌘N)")
+            Spacer(minLength: 0)
+        }
+        .frame(width: toggles.sidebarVisible && toggles.sidebarWidth > 0
+               ? max(toggles.sidebarWidth + theme.spacing.m, minLeading) : minLeading)
+    }
+
+    private var minLeading: CGFloat { TitleBar.trafficLightsWidth + theme.controls.bar * 2 + theme.spacing.m }
+
+    @ViewBuilder private var titleBlock: some View {
+        let id = model.selectedSessionID
+        HStack(spacing: theme.spacing.s + theme.spacing.xxs) {
+            HStack(spacing: 0) {
+                if let folder = model.selectedFolderName {
+                    Text(folder).fontWeight(.medium).foregroundStyle(.secondary)
+                    Text("/").foregroundStyle(.quaternary).padding(.horizontal, theme.spacing.xs + theme.spacing.xxs)
+                }
+                Text(title).fontWeight(.semibold).foregroundStyle(.primary)
+            }
+            .font(.ui(size: theme.type.ui))
+            .lineLimit(1).truncationMode(.tail)
+            .layoutPriority(1)
+            if let id {
+                StatusPill(state: model.attention(of: id))
+                if model.drafts[id] == nil { CacheTimerButton() }
+            }
+        }
+        .padding(.leading, theme.spacing.l)
+    }
+
+    private var title: String {
+        guard model.selectedSessionID != nil else { return model.currentWorkspace?.name ?? AppIdentity.name }
+        return model.selectedSession?.displayName ?? "New Session"
+    }
+
+    @ViewBuilder private var trailing: some View {
+        HStack(spacing: theme.spacing.s) {
+            if let id = model.selectedSessionID {
+                let shown = toggles.asideVisible(environmentCardAside)
+                Button { toggles.toggleAside(environmentCardAside) } label: {
+                    Label(shown ? "Hide Environment" : "Show Environment", systemImage: "sidebar.right")
+                }
+                .labelStyle(.iconOnly).buttonStyle(ChromeButtonStyle(on: shown && !model.showsTerminal, ghost: !shown))
+                .help("Environment & branch (⌘I)")
+                MCPMenu(id: id)
+                TerminalButton(id: id)
+            }
+            Button { model.sessionSearch = .workspace } label: { Label("Find Session", systemImage: "magnifyingglass") }
+                .labelStyle(.iconOnly).buttonStyle(.chrome)
+                .help("Find a Session, here or in any Workspace (⌘K)")
+        }
+    }
+}
+
+/// Continue the Session in the terminal, or back to native (⌘J).
+private struct TerminalButton: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let id: SessionID
+
+    var body: some View {
+        if model.launchingTerminal == id {
+            ProgressView().controlSize(.small).frame(width: theme.controls.bar, height: theme.controls.bar)
+        } else {
+            Button {
+                Task { model.showsTerminal ? await model.closeTerminal() : await model.openInTerminal() }
+            } label: {
+                Label(model.showsTerminal ? "Back to Native" : "Terminal", systemImage: "apple.terminal")
+            }
+            .labelStyle(.iconOnly).buttonStyle(.chrome(on: model.showsTerminal))
+            .help(model.showsTerminal ? "Stop the terminal and continue in the native composer (⌘J)"
+                  : "Continue this Session in the terminal (⌘J). Switching happens between turns.")
+            .disabled(!model.showsTerminal && model.runtime(for: id)?.isTurnActive == true)
+        }
+    }
+}
+
+// MARK: Prompt cache timer and Usage
+
+/// How much of the prompt cache's lifetime is left: a small ring and "4m", "0:40" in amber under a minute, or
+/// "–" when cold. Opens Usage (context, cache, Remote Control).
+struct CacheTimerButton: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    @State private var open = false
+    @State private var hovering = false
+
+    var body: some View {
+        let warmth = model.selectedCacheWarmth
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let left = CacheClock.left(warmth, now: context.date)
+            let warn = left > 0 && left < 60
+            Button { open.toggle() } label: {
+                HStack(spacing: theme.spacing.xs + theme.spacing.xxs) {
+                    CacheRing(fraction: warmth.map { left / $0.ttlSeconds } ?? 0, color: CacheClock.color(left, theme), size: 13)  // raw: the bar's small ring
+                    Text(CacheClock.short(left, known: warmth != nil)).font(.uiMono(size: theme.type.uiCaption + 0.5))  // raw: 11.5 pt
+                }
+                .foregroundStyle(warn ? AnyShapeStyle(theme.palette.color(\.needsYou)) : open || hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                .padding(.horizontal, theme.spacing.s + 1)  // raw: the design's 9 pt
+                .frame(height: theme.controls.icon + theme.spacing.xxs)
+                .background(Capsule(style: .continuous).fill(
+                    warn ? theme.palette.color(\.needsYou).opacity(0.1) : Color.primary.opacity(open || hovering ? 0.08 : 0)))
+                .contentShape(Capsule(style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .help("Prompt cache: \(CacheClock.label(left, known: warmth != nil))")
+            .accessibilityLabel("Prompt cache \(CacheClock.label(left, known: warmth != nil))")
+        }
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            UsagePopover().themedPresentation(theme)
+        }
+    }
+}
+
+enum CacheClock {
+    static func left(_ warmth: CacheWarmth?, now: Date) -> TimeInterval {
+        warmth.map { max(0, $0.ttlSeconds - now.timeIntervalSince($0.lastResponse)) } ?? 0
+    }
+
+    static func short(_ left: TimeInterval, known: Bool) -> String {
+        guard known, left > 0 else { return "–" }
+        return left >= 60 ? "\(Int((left / 60).rounded(.up)))m" : String(format: "0:%02d", Int(left))
+    }
+
+    static func label(_ left: TimeInterval, known: Bool) -> String {
+        guard known else { return "no reply yet" }
+        if left <= 0 { return "cold" }
+        return left >= 60 ? "warm, \(Int((left / 60).rounded(.up))) min left" : "expires in \(Int(left))s"
+    }
+
+    @MainActor static func color(_ left: TimeInterval, _ theme: Theme) -> Color {
+        left <= 0 ? Color.primary.opacity(0.2) : left < 60 ? theme.palette.color(\.needsYou) : theme.palette.color(\.done)
+    }
+}
+
+/// A pie that empties as the cache cools, in a thin ring.
+private struct CacheRing: View {
+    let fraction: Double
+    let color: Color
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(Color.primary.opacity(0.25), lineWidth: size / 10)
+            Circle().trim(from: 0, to: max(0, min(fraction, 1)))
+                .stroke(color, style: StrokeStyle(lineWidth: size / 2.2))
+                .rotationEffect(.degrees(-90))
+                .padding(size / 4)  // raw: the pie sits inside the ring
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Usage (from the cache timer): context, the prompt cache and Remote Control.
+struct UsagePopover: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let usage = model.contextUsage
+        let warmth = model.selectedCacheWarmth
+        VStack(alignment: .leading, spacing: theme.spacing.ml) {
+            Button { Task { await model.showContextReport() } } label: {
+                HStack(spacing: theme.spacing.m + theme.spacing.xxs) {
+                    ZStack {
+                        Circle().stroke(Color.primary.opacity(0.15), lineWidth: 4)  // raw: ring stroke
+                        Circle().trim(from: 0, to: max(0.02, min(usage?.fraction ?? 0, 1)))
+                            .stroke(usage.map { UsageLevel($0.fraction) == .neutral ? AnyShapeStyle(.primary) : AnyShapeStyle(UsageLevel($0.fraction).fill) } ?? AnyShapeStyle(.primary),
+                                    style: StrokeStyle(lineWidth: 4, lineCap: .round))  // raw: ring stroke
+                            .rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: 36, height: 36).padding(theme.spacing.xs)  // raw: the design's 44 pt ring
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(usage.map { "Context · \(Int(($0.fraction * 100).rounded()))% used" } ?? "Context").fontWeight(.medium)
+                        Text(usage.map { "\(ContextMeterBar.compact($0.tokens)) of \(ContextMeterBar.compact($0.window)) tokens · /compact frees space" }
+                             ?? "No reply yet in this Session")
+                            .font(.ui(size: theme.type.uiSmall)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(usage == nil)
+            .help("Click for the breakdown")
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let left = CacheClock.left(warmth, now: context.date)
+                HStack(spacing: theme.spacing.m + theme.spacing.xxs) {
+                    CacheRing(fraction: warmth.map { left / $0.ttlSeconds } ?? 0, color: CacheClock.color(left, theme), size: 44)  // raw: the design's ring
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Prompt cache · \(CacheClock.label(left, known: warmth != nil))").fontWeight(.medium)
+                        Text("Reply within the timer and the next message is cheaper and faster.")
+                            .font(.ui(size: theme.type.uiSmall)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .help("An estimate from the time since the last reply and the cache's lifetime.")
+            if let id = model.selectedSessionID, model.canUseRemoteControl(id) {
+                Divider()
+                RemoteControlSection(id: id)
+            }
+        }
+        .font(.ui(size: theme.type.ui))
+        .padding(theme.spacing.ml + theme.spacing.xxs)
+        .frame(width: 340)
+    }
+}
+
+// MARK: Environment card
+
+/// Where a Session runs (ADR 0103). Only this Mac today; SSH hosts are a later kind.
+struct SessionEnvironment: Equatable {
+    enum Kind: String { case local = "Local" }
+    var name: String
+    var kind: Kind
+
+    /// This Mac, by its sharing name ("John's MacBook Pro").
+    @MainActor static let local = SessionEnvironment(
+        name: (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? ProcessInfo.processInfo.hostName, kind: .local)
+}
+
+extension AppModel {
+    /// The environment a Session runs in. Every Session runs on this Mac for now.
+    func environment(for id: SessionID) -> SessionEnvironment { .local }
+
+    /// The selected Session's folder name, for the top bar's "folder / title".
+    var selectedFolderName: String? {
+        guard let id = selectedSessionID else { return nil }
+        let folder = selectedSession?.cwd ?? drafts[id]?.folder?.path ?? newSessions[id]?.path
+        return folder.map { URL(fileURLWithPath: $0).lastPathComponent }
+    }
+}
+
+/// Component `environmentCard`: the environment, the branch (a picker before the first prompt, with the
+/// folder), and the Session's changes. Draws nothing in the terminal or without a Session.
+struct EnvironmentCard: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if let id = model.selectedSessionID, !model.showsTerminal {
+            let env = model.environment(for: id)
+            VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+                row {
+                    Image(systemName: "laptopcomputer").foregroundStyle(.tertiary)
+                    Text(env.name).fontWeight(.medium).lineLimit(1)
+                    Text(env.kind.rawValue)
+                        .font(.ui(size: theme.type.uiCaption - 0.5)).foregroundStyle(.secondary)  // raw: the design's 10.5 pt pill
+                        .padding(.horizontal, theme.spacing.xs + theme.spacing.xxs).padding(.vertical, 1)
+                        .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.08)))
+                    Spacer(minLength: 0)
+                }
+                let branch = model.selectedSession?.gitBranch.flatMap { $0.isEmpty || $0 == "HEAD" ? nil : $0 }
+                let totals = model.changeTotals.flatMap { $0.files > 0 ? $0 : nil }
+                if model.drafts[id] != nil || branch != nil || totals != nil {
+                    Divider().padding(.horizontal, theme.spacing.xs)
+                }
+                if let draft = model.drafts[id] {
+                    VStack(alignment: .leading, spacing: 0) {
+                        FolderChip(id: id)
+                        if draft.repo != nil { BranchChip(id: id) }
+                    }
+                    .padding(.horizontal, theme.spacing.xs)
+                } else if let branch {
+                    row {
+                        Image(systemName: "arrow.triangle.branch").foregroundStyle(.tertiary)
+                        Text(branch).font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                        if let cwd = model.selectedSession?.cwd, model.worktree(at: cwd) != nil {
+                            Text("worktree").font(.ui(size: theme.type.uiCaption - 0.5)).foregroundStyle(.secondary)  // raw: 10.5 pt pill
+                                .padding(.horizontal, theme.spacing.xs + theme.spacing.xxs).padding(.vertical, 1)
+                                .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.08)))
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .help((model.selectedSession?.cwd.map { ($0 as NSString).abbreviatingWithTildeInPath + " · " } ?? "") + branch)
+                }
+                if let totals {
+                    MenuRow(selected: model.showsChanges) {
+                        if model.showsChanges { model.closeChanges() } else { model.showChanges() }
+                    } label: {
+                        Image(systemName: "doc.badge.plus").foregroundStyle(.tertiary)
+                        Text("Changes")
+                        Spacer(minLength: theme.spacing.s)
+                        HStack(spacing: theme.spacing.xs) {
+                            Text("+\(totals.added)").foregroundStyle(theme.palette.color(\.added))
+                            Text("−\(totals.removed)").foregroundStyle(theme.palette.color(\.removed))
+                        }
+                        .font(.uiMono(size: theme.type.uiCaption + 0.5))  // raw: 11.5 pt
+                    }
+                    .help("Changes in this Session: \(totals.files) file\(totals.files == 1 ? "" : "s")")
+                    .accessibilityLabel("Review changes: \(totals.added) lines added, \(totals.removed) removed")
+                }
+            }
+            .font(.ui(size: theme.type.ui))
+            .padding(theme.spacing.s)
+            .frame(width: 280)
+            .fieldSurface(theme, radius: theme.radius.l)
+        }
+    }
+
+    private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: theme.spacing.s + theme.spacing.xxs) { content() }
+            .frame(height: theme.controls.bar + theme.spacing.xxs)
+            .padding(.horizontal, theme.spacing.s + theme.spacing.xxs)
+    }
+}

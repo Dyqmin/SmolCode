@@ -14,7 +14,6 @@ struct SessionListView: View {
     var body: some View {
         @Bindable var model = model
         VStack(spacing: 0) {
-        SidebarHeader()
         if !model.sidebar.workspaces.isEmpty {
             WorkspaceCard().padding(.horizontal, theme.spacing.s).padding(.bottom, theme.spacing.xs)
         }
@@ -70,6 +69,7 @@ struct SessionListView: View {
                 ProgressView("Indexing…")
             }
         }
+        PlanUsageCard().padding(.horizontal, theme.spacing.s).padding(.top, theme.spacing.s).padding(.bottom, theme.spacing.m)
         }
         // Ink: the sidebar is its own shade, a step above the window (ADR 0065).
         .background { if theme.surface == .ink { theme.palette.color(\.sidebar).ignoresSafeArea() } }

@@ -48,6 +48,9 @@ struct RawEnvelope: Decodable {
     var isMeta: Bool?
     var isCompactSummary: Bool?
     var promptSource: String?
+    /// `permissionMode` of a `user` or `permission-mode` line; `effort` of an `assistant` line (cli-facts).
+    var permissionMode: String?
+    var effort: String?
     /// `origin.kind` of a user line: `human`, or a CLI event (`task-notification`, `peer`, `plugin`, …).
     var originKind: String?
     var customTitle: String?
@@ -81,6 +84,8 @@ struct RawEnvelope: Decodable {
         isMeta = c.lenient(AnyKey("isMeta"))
         isCompactSummary = c.lenient(AnyKey("isCompactSummary"))
         promptSource = c.lenient(AnyKey("promptSource"))
+        if type == "user" || type == "permission-mode" { permissionMode = c.lenient(AnyKey("permissionMode")) }
+        if type == "assistant" { effort = c.lenient(AnyKey("effort")) }
         switch type {
         case "custom-title": customTitle = c.lenient(AnyKey("customTitle"))
         case "ai-title": aiTitle = c.lenient(AnyKey("aiTitle"))
@@ -313,7 +318,8 @@ struct EntryDecoder {
             messageID: type == "assistant" ? raw.message?.id : nil, model: raw.message?.model,
             usage: raw.message?.usage, title: title, promptText: promptText, isToolResult: isToolResult,
             promptSource: raw.promptSource, lastPrompt: raw.lastPrompt, relocatedCwd: raw.relocatedCwd,
-            blocks: heads, originKind: raw.originKind, opensSideChat: opensSideChat)
+            blocks: heads, originKind: raw.originKind, opensSideChat: opensSideChat,
+            permissionMode: raw.permissionMode, effort: raw.effort)
     }
 }
 

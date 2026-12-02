@@ -32,7 +32,7 @@ public struct AppRootView: View {
                 @Bindable var model = model
                 LayoutView(node: model.layouts.layout.root, registry: registry)
                     // The title bar is hidden: the Layout starts at the window's top edge, under the traffic
-                    // lights; the sidebar's header and the content header make room for them (ADR 0090).
+                    // lights; the top bar makes room for them (ADR 0103).
                     .ignoresSafeArea(.container, edges: .top)
                     .inspector(isPresented: $model.showDebug) {
                         DebugPanelView().inspectorColumnWidth(min: 280, ideal: 340)
@@ -116,8 +116,8 @@ public enum DefaultComponents {
         r.register(.transcript, title: "Transcript") { _ in TranscriptView() }
         r.register(.terminal, title: "Terminal") { _ in TerminalPane() }
         r.register(.sessionHeader, title: "Session header") { _ in SessionHeaderView() }
-        r.register(.header, title: "Header") { _ in HeaderBar() }
-        r.register(.sidebarRail, title: "Sidebar rail") { _ in SidebarRail() }
+        r.register(.topBar, title: "Top bar") { _ in TopBar() }
+        r.register(.environmentCard, title: "Environment") { _ in EnvironmentCard() }
         r.register(.composer, title: "Composer") { _ in ComposerView() }
         r.register(.catchUpCard, title: "Catch-up card") { _ in CatchUpCardView() }
         r.register(.debugPanel, title: "Debug") { _ in DebugPanelView() }
@@ -203,6 +203,13 @@ public struct AppCommands: Commands {
             Button(model?.toggles.sidebarVisible == false ? "Show Sidebar" : "Hide Sidebar") { model?.toggles.sidebarVisible.toggle() }
                 .keyboardShortcut("b", modifiers: .command)
                 .disabled(model == nil)
+        }
+        CommandGroup(after: .sidebar) {
+            Button(model?.toggles.asideVisible(environmentCardAside) == false ? "Show Environment" : "Hide Environment") {
+                model?.toggles.toggleAside(environmentCardAside)
+            }
+            .keyboardShortcut("i", modifiers: .command)
+            .disabled(model?.selectedSessionID == nil)
         }
         CommandGroup(after: .toolbar) {
             Button(model?.showDebug == true ? "Hide Debug" : "Show Debug") { model?.showDebug.toggle() }

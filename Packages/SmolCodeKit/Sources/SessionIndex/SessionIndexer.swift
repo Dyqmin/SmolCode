@@ -274,6 +274,7 @@ public actor SessionIndexer {
             r.sideChatBranchUuid = m.parentUuid
         }
         if let last = m.lastPrompt { r.lastPrompt = last }
+        if !m.isSidechain, let mode = m.permissionMode { r.permissionMode = mode }
         if let e = m.entrypoint {
             r.entrypoint = e
             var seen = Set((r.entrypointsSeen ?? "").split(separator: ",").map(String.init))
@@ -283,6 +284,7 @@ public actor SessionIndexer {
         // CLI writes itself) carry zero usage and would empty the context meter.
         if m.type == "assistant", !m.isSidechain, m.model != "<synthetic>" {
             if let model = m.model { r.model = model }
+            if let effort = m.effort { r.effort = effort }
             if let usage = m.usage, ContextUsage.tokens(of: usage) > 0 {
                 if let ts = m.timestamp { r.lastResponseAt = ts }
                 r.lastUsageJSON = (try? JSONEncoder().encode(usage)).flatMap { String(data: $0, encoding: .utf8) }

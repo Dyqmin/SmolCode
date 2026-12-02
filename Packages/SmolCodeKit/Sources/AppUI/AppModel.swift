@@ -81,6 +81,10 @@ public final class AppModel {
     var planModeWanted: Set<SessionID> = []
     /// The mode to go back to when plan mode is turned off.
     var modeBeforePlan: [SessionID: String] = [:]
+    /// The mode picked under the composer, for the next start (ADR 0103). Kept in memory only.
+    var modeWanted: [SessionID: SessionMode] = [:]
+    /// Bumped when a Session's effort is chosen (stored in UserDefaults, which isn't observed).
+    var effortVersion = 0
     /// Comments on a proposed plan, per Session, until it's answered (ADR 0072).
     var planReviews: [SessionID: PlanReview] = [:]
     /// Side chats (ADR 0074): whether the panel shows, the selected Session's side chats from the index, where
@@ -190,15 +194,12 @@ public final class AppModel {
     var showDebug = false
     /// The Workspace switcher popover (⇧⌘O).
     var showWorkspaceSwitcher = false
-    /// The Session details popover under the header's title (ADR 0091).
-    var showSessionDetails = false
 
-    /// Closes the Workspace menu, Session details or the changes sheet if one is open. True if it closed one (Esc layering:
+    /// Closes the Workspace menu or the changes sheet if one is open. True if it closed one (Esc layering:
     /// the composer's Esc must not stop a turn while a popover is in front).
     func closeChromePopover() -> Bool {
-        guard showWorkspaceSwitcher || showSessionDetails || changesOpen else { return false }
+        guard showWorkspaceSwitcher || changesOpen else { return false }
         showWorkspaceSwitcher = false
-        showSessionDetails = false
         if changesOpen { closeChanges() }
         return true
     }
@@ -1462,10 +1463,10 @@ extension AppModel {
         UserDefaults.standard.set(all, forKey: "sessionModels")
     }
 
-    /// Flags for each spawn: the Session's model, then its MCP choice.
+    /// Flags for each spawn: the Session's model, mode and effort, then its MCP choice.
     func launchArguments(for id: SessionID) -> [String] {
         let model = sessionModel(id).map { ["--model", $0] } ?? []
-        return model + permissionArguments(for: id) + mcpArguments(for: id)
+        return model + modeAndEffortArguments(for: id) + mcpArguments(for: id)
     }
 
     func switchModel(to name: String) async {
