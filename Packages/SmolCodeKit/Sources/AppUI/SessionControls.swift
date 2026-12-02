@@ -453,16 +453,11 @@ struct ContextBar: View {
 
     var body: some View {
         if let usage = model.contextUsage {
-            let level = UsageLevel(usage.fraction)
             Button { Task { await model.showContextReport() } } label: {
                 HStack(spacing: theme.spacing.s + theme.spacing.xxs) {
                     Text("Context")
-                    Capsule().fill(Color.primary.opacity(0.1))
-                        .frame(width: 72, height: 4)  // raw: the design's bar
-                        .overlay(alignment: .leading) {
-                            Capsule().fill(level == .neutral ? AnyShapeStyle(Color.primary.opacity(0.7)) : AnyShapeStyle(level.fill))
-                                .frame(width: max(2, 72 * min(usage.fraction, 1)))  // raw: the bar's length
-                        }
+                    UsageBar(fraction: usage.fraction,
+                             marks: usage.compactions.map { Double($0) / Double(max(usage.window, 1)) }, width: 72)
                     HStack(spacing: theme.spacing.xs) {
                         Text(usage.fraction.formatted(.percent.precision(.fractionLength(0)))).fontWeight(.medium)
                             .foregroundStyle(.primary)

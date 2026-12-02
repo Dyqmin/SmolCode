@@ -59,12 +59,11 @@ extension View {
         modifier(FloatingGlass(theme: theme, shape: shape))
     }
 
-    /// Centers content in the transcript's readable column (at most `readableWidth`, 24 pt side margins).
-    func readableColumn(_ theme: Theme = .default) -> some View {
-        frame(maxWidth: theme.readableWidth, alignment: .leading)
-            .padding(.horizontal, theme.spacing.xl)
-            .frame(maxWidth: .infinity)
-            .environment(\.theme, theme)  // rows hosted in the table don't inherit the window's environment
+    /// Centers content in the transcript's readable column (at most `readableWidth`, 24 pt side margins), left
+    /// of an `aside` card's room (ADR 0103). Rows hosted in the table pass `trailing` themselves: they don't
+    /// inherit the window's environment.
+    func readableColumn(_ theme: Theme = .default, trailing: CGFloat? = nil) -> some View {
+        modifier(ReadableColumn(theme: theme, trailing: trailing))
     }
 }
 
@@ -264,5 +263,20 @@ struct BarButtonStyle: ButtonStyle {
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
         }
+    }
+}
+
+private struct ReadableColumn: ViewModifier {
+    let theme: Theme
+    let trailing: CGFloat?
+    @Environment(\.asideInset) private var asideInset
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: theme.readableWidth, alignment: .leading)
+            .padding(.horizontal, theme.spacing.xl)
+            .padding(.trailing, trailing ?? asideInset)
+            .frame(maxWidth: .infinity)
+            .environment(\.theme, theme)  // rows hosted in the table don't inherit the window's environment
     }
 }

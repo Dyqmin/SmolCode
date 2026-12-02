@@ -21,15 +21,8 @@ struct ContextMeterBar: View {
 
     var body: some View {
         HStack(spacing: theme.spacing.s) {
-            ZStack(alignment: .leading) {
-                Capsule(style: .continuous).fill(Color.primary.opacity(0.12))
-                Capsule(style: .continuous).fill(fill).frame(width: max(width * usage.fraction, 3))
-                ForEach(usage.compactions.indices, id: \.self) { i in
-                    let x = width * min(Double(usage.compactions[i]) / Double(max(usage.window, 1)), 1)
-                    Rectangle().fill(Color.primary.opacity(0.55)).frame(width: 1, height: 8).offset(x: x - 0.5)
-                }
-            }
-            .frame(width: width, height: 4)
+            UsageBar(fraction: usage.fraction,
+                     marks: usage.compactions.map { Double($0) / Double(max(usage.window, 1)) }, width: width)
             Text(usage.fraction, format: .percent.precision(.fractionLength(0)))
                 .font(.ui(.caption)).monospacedDigit().foregroundStyle(.secondary)
         }
@@ -40,7 +33,6 @@ struct ContextMeterBar: View {
     }
 
     /// Near the end of the window the bar turns orange: auto-compaction is coming.
-    private var fill: Color { let l = UsageLevel(usage.fraction); return l == .neutral ? .secondary : l.fill }
 
     static func help(_ u: ContextUsage) -> String {
         var s = "\(Int((u.fraction * 100).rounded()))% of context: \(compact(u.tokens)) of \(compact(u.window)) tokens"

@@ -60,28 +60,8 @@ private struct LimitBar: View {
                     .foregroundStyle(level == .neutral ? AnyShapeStyle(.secondary) : AnyShapeStyle(level.fill))
             }
             .font(.ui(size: theme.type.uiSmall + 0.5))  // raw: the design's 12.5 pt
-            GeometryReader { geo in
-                let w = geo.size.width
-                ZStack(alignment: .leading) {
-                    // Ten segments, like the design's ticked track.
-                    HStack(spacing: theme.spacing.xxs) {
-                        ForEach(0..<10, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: 1, style: .continuous).fill(Color.primary.opacity(0.1))
-                        }
-                    }
-                    RoundedRectangle(cornerRadius: theme.spacing.xs, style: .continuous)
-                        .fill(level == .neutral ? AnyShapeStyle(Color.primary.opacity(0.8)) : AnyShapeStyle(level.fill))
-                        .frame(width: max(0, w * min(used, 1)))
-                    if let pace {
-                        RoundedRectangle(cornerRadius: 1, style: .continuous).fill(.tertiary)
-                            .frame(width: 2, height: geo.size.height + theme.spacing.xs + theme.spacing.xxs)
-                            .offset(x: w * pace - 1)
-                            .help("\(Int((pace * 100).rounded()))% of the window has passed")
-                    }
-                }
-            }
-            .frame(height: theme.spacing.s)
-            .clipShape(RoundedRectangle(cornerRadius: theme.spacing.xs, style: .continuous).inset(by: -theme.spacing.xs))
+            UsageBar(fraction: used, marks: pace.map { [$0] } ?? [])
+                .help(pace.map { "\(Int(($0 * 100).rounded()))% of the window has passed" } ?? "")
             .accessibilityElement()
             .accessibilityLabel(name)
             .accessibilityValue(fresh.map { $0.utilization.formatted(.percent.precision(.fractionLength(0))) } ?? "unknown")

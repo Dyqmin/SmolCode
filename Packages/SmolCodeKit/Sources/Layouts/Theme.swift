@@ -421,6 +421,9 @@ public struct FloatingInsets: Sendable, Equatable {
     public var safeTop: CGFloat = 0
     /// The overlay's width (the `trailing` child hides when it doesn't fit beside the readable column).
     public var width: CGFloat = 0
+    /// Room an `aside` card takes at the trailing edge (ADR 0103): the readable column moves left by it, while
+    /// the scrolling view (and its scroller) still spans the full width.
+    public var trailing: CGFloat = 0
     public init(top: CGFloat = 0, bottom: CGFloat = 0, safeTop: CGFloat = 0) {
         self.top = top
         self.bottom = bottom
@@ -431,4 +434,6 @@ public struct FloatingInsets: Sendable, Equatable {
 extension EnvironmentValues {
     @Entry public var theme: Theme = .default
     @Entry public var floatingInsets = FloatingInsets()
+    /// The `aside` card's room at the trailing edge, for content centered in the readable column (ADR 0103).
+    @Entry public var asideInset: CGFloat = 0
 }

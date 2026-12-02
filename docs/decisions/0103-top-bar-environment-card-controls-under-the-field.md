@@ -11,9 +11,9 @@ affects: [docs/architecture/layouts.md, docs/product/visual-design.md, docs/arch
 From Dominik's update of the "Claude Code UI — minimal" design (2026-12-02). Supersedes ADR 0101's rail and
 ADR 0091 (Session details); amends ADRs 0060, 0072, 0090 and 0092.
 
-- **Top bar** (component `topBar`, full width, `TitleBar.height + spacing.s`): over the sidebar the traffic
-  lights, Show/Hide Sidebar and New Session (as wide as the sidebar column, `ToggleState.sidebarWidth`; narrower
-  while it's hidden); then "folder / title" (13 pt, the folder secondary), the status pill and the **prompt
+- **Top bar** (component `topBar`, full width, `TitleBar.height`, so its icon-only circles share the traffic
+  lights' center line): over the sidebar the traffic lights, Show/Hide Sidebar and New Session (as wide as the sidebar column, `ToggleState.sidebarWidth`; narrower
+  while it's hidden); then "folder / title" (13 pt, the folder secondary; no status pill) and the **prompt
   cache timer** (a small ring and "4m", "0:40" in amber under a minute, "–" cold); at the trailing edge the
   environment card toggle (⌘I), MCP, Terminal (⌘J) and Search (⌘K). Positions never shift. The content panel's
   header (`header`) and the rail (`sidebarRail`) are gone.
@@ -22,8 +22,9 @@ ADR 0091 (Session details); amends ADRs 0060, 0072, 0090 and 0092.
   environment card, model to the field, plan limits to the sidebar.
 - **Environment card** (component `environmentCard`) in a new Layout container, **`aside`**
   (`{"kind": "aside", "id", "base", "aside"}`): the card floats at the panel's top-trailing corner and the base is
-  inset by its width while it shows and leaves the base at least 560 pt, so the transcript and composer column
-  moves left instead of running under it; in a narrower window it hides. Hidden ids live in
+  told its room (`asideInset`, `floatingInsets.trailing`) while it shows and leaves the base at least 560 pt, so
+  the transcript and composer column moves left instead of running under it, while the transcript's scroll view
+  keeps the full width and its scroller stays at the panel's edge; in a narrower window it hides. Hidden ids live in
   `ToggleState.asidesHidden`. The card shows where the Session runs (this Mac by its sharing name, "Local";
   `SessionEnvironment` is the seam for SSH hosts later), the branch (with a "worktree" pill), and **Changes
   +N −M**, which opens the changes sheet (the top bar's count is gone). Before the first prompt it holds the
@@ -45,7 +46,8 @@ ADR 0091 (Session details); amends ADRs 0060, 0072, 0090 and 0092.
 - **Composer field**: a + (attach files: their paths go in as `@path`, relative to the Session's folder), the
   text, the mic and Send (36 pt). Long or multi-line text takes the full width with the buttons on a row under
   it (`ComposerFieldLayout`, one layout so the text view keeps the keyboard).
-- **Plan usage** card at the bottom of the sidebar: 5-hour and weekly limits as ticked bars with a pace mark
+- **One usage bar** (`UsageBar`, 5 pt) for context under the field, the context meter and plan usage.
+- **Plan usage** card at the bottom of the sidebar: 5-hour and weekly limits as usage bars with a pace mark
   (how much of the window has passed), the reset time and "under pace" / "over pace"; a click refreshes (ADR 0052).
 - **New Session**: "What are we working on?" over the empty transcript.
 

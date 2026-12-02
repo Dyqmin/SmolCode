@@ -127,3 +127,35 @@ struct RemoveButton: View {
             .help(help).accessibilityLabel(accessibilityLabel)
     }
 }
+
+/// Every usage bar in the app (context under the field, the context meter, plan usage): one height, a faint
+/// track, a fill colored by `UsageLevel`, and optional marks (compactions, the plan window's pace) drawn as thin
+/// lines the bar's own height. Width: fixed, or the space it's given.
+struct UsageBar: View {
+    let fraction: Double
+    var marks: [Double] = []
+    var width: CGFloat? = nil
+    @Environment(\.theme) private var theme
+
+    /// The one bar height (ADR 0103): consistent everywhere.
+    static let height: CGFloat = 5
+
+    var body: some View {
+        let level = UsageLevel(fraction)
+        GeometryReader { geo in
+            let w = geo.size.width
+            ZStack(alignment: .leading) {
+                Capsule(style: .continuous).fill(Color.primary.opacity(0.1))
+                Capsule(style: .continuous)
+                    .fill(level == .neutral ? AnyShapeStyle(Color.primary.opacity(0.7)) : AnyShapeStyle(level.fill))
+                    .frame(width: fraction > 0 ? max(Self.height, w * min(fraction, 1)) : 0)
+                ForEach(marks.indices, id: \.self) { i in
+                    Rectangle().fill(Color.primary.opacity(0.55))
+                        .frame(width: 1.5, height: Self.height)
+                        .offset(x: w * max(0, min(marks[i], 1)) - 0.75)
+                }
+            }
+        }
+        .frame(width: width, height: Self.height)
+    }
+}

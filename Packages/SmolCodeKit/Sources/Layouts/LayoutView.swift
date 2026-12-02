@@ -61,19 +61,17 @@ public struct LayoutView: View {
             NavigationSplitView(columnVisibility: Binding(
                 get: { toggles.sidebarVisible ? .all : .detailOnly },
                 set: { toggles.sidebarVisible = $0 != .detailOnly })) {
-                // Both columns run up to the window's top edge (ADR 0090): the hidden title bar would otherwise
-                // keep an empty strip above them. The sidebar's header makes room for the traffic lights.
+                // The top bar above holds the hidden title bar's strip and the traffic lights (ADR 0103), so the
+                // columns start under it.
                 child(sidebar).navigationSplitViewColumnWidth(min: 220, ideal: 280)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { toggles.sidebarWidth = $0 }
-                    .toolbar(removing: .sidebarToggle)  // the sidebar's header has its own
-                    .ignoresSafeArea(.container, edges: .top)
+                    .toolbar(removing: .sidebarToggle)  // the top bar has its own
             } detail: {
                 HStack(spacing: 0) {
                     // While the sidebar is hidden, the rail holds the traffic lights' place (ADR 0101).
                     if !toggles.sidebarVisible, let rail { child(rail) }
                     child(detail)
                 }
-                .ignoresSafeArea(.container, edges: .top)
             }
         case .toggle(let id, let children):
             let index = toggles.selected(id)
@@ -124,10 +122,11 @@ struct OverlayContainer: View {
     let bottom: LayoutView?
     var trailing: LayoutView? = nil
     @State private var insets = FloatingInsets()
+    @Environment(\.asideInset) private var asideInset
 
     var body: some View {
         base
-            .environment(\.floatingInsets, insets)
+            .environment(\.floatingInsets, { var i = insets; i.trailing = asideInset; return i }())
             .overlay(alignment: .top) {
                 top?.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { insets.top = $0 }
             }
@@ -144,8 +143,9 @@ struct OverlayContainer: View {
 }
 
 /// `aside` (ADR 0103): a card floating at the top-trailing corner. While it shows and the base keeps at least
-/// `minBase` beside it, the base is inset by the card's width, so a centered column moves left instead of
-/// running under it; in a narrower window the card hides. A card that draws nothing (width 0) takes no room.
+/// `minBase` beside it, the base learns the card's room (`asideInset`, and `floatingInsets.trailing` through an
+/// `overlay`), so its centered column moves left while scroll views keep their full width and their scroller
+/// at the edge; in a narrower window the card hides. A card that draws nothing (width 0) takes no room.
 struct AsideContainer: View {
     let base: LayoutView
     let aside: LayoutView
@@ -160,7 +160,7 @@ struct AsideContainer: View {
         let reserve = asideWidth > 0 ? asideWidth + theme.spacing.m * 2 : 0
         let fits = visible && width - reserve >= Self.minBase
         base
-            .padding(.trailing, fits ? reserve : 0)
+            .environment(\.asideInset, fits ? reserve : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .topTrailing) {
                 aside

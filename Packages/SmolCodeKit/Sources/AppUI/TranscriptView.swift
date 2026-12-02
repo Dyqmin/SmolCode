@@ -204,13 +204,15 @@ struct TranscriptTable: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let c = context.coordinator
+        // The aside card's room is baked into the hosted rows (their trailing padding): rebuild them.
+        let trailingChanged = c.insets.trailing != insets.trailing
         if c.insets != insets {
             let pinned = c.isAtEnd
             c.insets = insets
             Self.apply(insets, to: scroll)
             if pinned { c.scrollToEnd() }
         }
-        let themeChanged = c.theme != theme  // rows are hosted views built with the theme: rebuild them
+        let themeChanged = c.theme != theme || trailingChanged  // rows are hosted views built with the theme: rebuild them
         c.theme = theme
         c.reduceMotion = reduceMotion
         c.onSeenEnd = onSeenEnd
@@ -296,7 +298,7 @@ struct TranscriptTable: NSViewRepresentable {
                               rerunShell: { [intents] command in intents.rerunShellCommand(command) },
                               sideChats: sideChats.byRow[r.id] ?? [], openSideChatID: sideChats.open,
                               openSideChat: { [intents] in intents.openSideChat($0) })
-                .readableColumn(theme)
+                .readableColumn(theme, trailing: insets.trailing)
                 .id(r.id)
         }
 
@@ -365,7 +367,7 @@ struct TranscriptTable: NSViewRepresentable {
         /// The width rows actually lay out at: rows sit in the readable column (`readableColumn`: at most
         /// `readableWidth` plus 24 pt margins), so any column wider than that gives the same heights. Resizing a
         /// wide window then re-measures nothing.
-        private var layoutWidth: CGFloat { min(columnWidth.rounded(), theme.readableWidth + 48) }
+        private var layoutWidth: CGFloat { min(columnWidth.rounded(), theme.readableWidth + 48 + insets.trailing) }
 
         /// During a live resize only the visible rows are re-measured; the rest keep their old heights until the
         /// resize ends (`liveResizeEnded`). Re-measuring every row on every frame made resizing lag on long
@@ -473,7 +475,7 @@ struct TranscriptTable: NSViewRepresentable {
         func numberOfRows(in tableView: NSTableView) -> Int { transcript.rows.count + tail.count }
 
         private func tailView(_ row: TailRow) -> AnyView {
-            AnyView(tailContent(row).readableColumn(theme))
+            AnyView(tailContent(row).readableColumn(theme, trailing: insets.trailing))
         }
 
         private func tailContent(_ row: TailRow) -> AnyView {

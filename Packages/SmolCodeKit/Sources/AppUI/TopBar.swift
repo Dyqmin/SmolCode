@@ -19,7 +19,8 @@ struct TopBar: View {
     @Environment(ToggleState.self) private var toggles
     @Environment(\.theme) private var theme
 
-    static var height: CGFloat { TitleBar.height + Theme.current.spacing.s }
+    /// The traffic lights are centered in the hidden title bar's height; so is everything in the bar.
+    static var height: CGFloat { TitleBar.height }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -29,6 +30,7 @@ struct TopBar: View {
             trailing
         }
         .padding(.trailing, theme.spacing.m)
+        .environment(\.chromeCircle, theme.controls.bar - theme.spacing.xs)
         .frame(height: Self.height)
         .frame(maxWidth: .infinity)
         .windowDragArea()
@@ -73,10 +75,7 @@ struct TopBar: View {
             .font(.ui(size: theme.type.ui))
             .lineLimit(1).truncationMode(.tail)
             .layoutPriority(1)
-            if let id {
-                StatusPill(state: model.attention(of: id))
-                if model.drafts[id] == nil { CacheTimerButton() }
-            }
+            if let id, model.drafts[id] == nil { CacheTimerButton() }
         }
         .padding(.leading, theme.spacing.l)
     }

@@ -85,7 +85,8 @@ struct ComposerView: View {
                 }
             }
             .readableColumn(theme)
-            .padding(.bottom, theme.spacing.m)
+            // The controls under the field sit just above the panel's edge (ADR 0103).
+            .padding(.bottom, theme.spacing.xs)
             .padding(.top, theme.spacing.xs)
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: pickerOpen)
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: runtime?.pendingRequests.first?.requestID)

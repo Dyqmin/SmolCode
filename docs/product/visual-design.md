@@ -127,32 +127,34 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 | `MessageField` | Writing to Claude outside the composer: side chats, plan comments, Revise. Return sends, Shift-Return adds a line, Escape cancels, stop while busy. `messageFieldSurface(theme)` when it stands alone |
 | `IconButton` | An icon-only action: the reply and prompt action bars, panel headers (+, ×) |
 | `RemoveButton` | The small × in a chip or comment card |
+| `UsageBar` | Every usage bar (context under the field, the context meter, plan usage): one height (5 pt), a faint track, the fill colored by `UsageLevel`, optional marks (compactions, pace) |
 | `DismissButton` | The × of a raised panel or card (22 pt circle) |
 | `.wash` / `.washProminent` / `.washCircle` / `.washCircleProminent` | Every button with a label or a symbol (`WashButtonStyle`) |
 | `.wash(radius:)`, `floatingGlass`, `raisedPanel`, `filledPanel` | The surfaces (see "Surfaces") |
 
 ### Screens
 
-- **Top bar** (ADR 0103): full width, `TitleBar.height + spacing.s`, on the window's shade; positions never
-  shift. Over the sidebar: the traffic lights, Show/Hide Sidebar and New Session (ghost chrome buttons). Over
+- **Top bar** (ADR 0103): full width, `TitleBar.height` (32 pt, so its controls share the traffic lights'
+  center line), on the window's shade; positions never shift. Over the sidebar: the traffic lights, Show/Hide Sidebar and New Session (ghost chrome buttons). Over
   the panel: "folder / title" (13 pt; the folder medium `secondary`, a `quaternary` slash, the title semibold),
-  the status pill (a capsule with the dot and name: green for done, amber for needs you, neutral otherwise),
-  and the **prompt cache timer** (a 13 pt ring with a pie that empties, "4m" monospaced; amber with an amber
+  and the **prompt cache timer** (no status pill: the sidebar's dot says it) (a 13 pt ring with a pie that empties, "4m" monospaced; amber with an amber
   wash under a minute; "–" when cold), which opens **Usage** (context ring and tokens, cache pie and time left,
   Remote Control). Trailing: the environment card toggle (⌘I), MCP, Terminal, Search, as round chrome buttons
-  (`ChromeButtonStyle`: `controls.bar` circles with a faint wash, the accent fill while their surface shows).
-  The window title is still set for the Window menu.
+  (`ChromeButtonStyle`, which the bar makes true icon-only circles of `controls.bar − xs` through
+  `chromeCircle`: a faint wash, the accent fill while their surface shows). The window title is still set for
+  the Window menu. The sidebar and the content panel start level under it.
 - **Environment card** (ADR 0103): 280 pt at the panel's top-trailing corner, on the field surface (radius
   `l`): this Mac's name with a "Local" pill, a hairline, the branch in monospace (a "worktree" pill when it is
   one), and a Changes row with `+N −M` in the diff colors that opens the changes sheet. Before the first
-  prompt the folder and branch pickers sit in it. The transcript and composer column moves left to make room;
-  narrow windows hide it.
+  prompt the folder and branch pickers sit in it. The transcript and composer column moves left to make room
+  (`readableColumn` adds the card's room as trailing padding), while the transcript's scroll view keeps the
+  panel's full width, its scroller at the panel's edge; narrow windows hide the card.
 - **Under the field** (ADR 0103): quiet pills (12.5 pt, `controls.bar` tall, a wash on hover or while open):
   the permission mode (Plan in the link blue, Accept edits in the added green, Bypass in the removed red, each
   with a 13% wash of its color), then the model with the effort's glyph (⇣ low blue, • medium, ⇡ high amber,
   ⇡⇡ xhigh and ⇈ max orange). The model popover lists Opus, Sonnet and Haiku with a line each, "More models",
   and the effort as one segmented capsule (the chosen level filled with the accent). On the right, "Context",
-  a 72 × 4 pt bar (amber from 60%, red from 85%) and "31% (1M)".
+  a 72 pt `UsageBar` and "31% (1M)". The controls sit `spacing.xs` above the panel's bottom edge.
 - **Composer field** (ADRs 0092, 0100, 0103): + (attach), the text, mic and Send as 36 pt circles, 7 pt inset.
   Long or multi-line text takes the whole width and the buttons drop to a row under it (radius `panel − xs`).
 - **Sidebar** (ADR 0090): the **Workspace card** (tile with the initial, name, "N folders · M Sessions"), which opens the
@@ -160,8 +162,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   Import Session); then the Sections as quiet captions with a + on hover, and one line per Session: Attention
   dot and title. The selected row is filled with `palette.selection` (radius 14; ADR 0097). The repo isn't repeated: the Section
   says it. At the bottom the **Plan usage** card (ADR 0103): radius `large` on the content shade, "Plan usage",
-  then the 5-hour and weekly limits, each a name and share, a ticked bar (ten segments) with a 2 pt pace mark
-  for the share of the window that has passed, and "Resets 21:40" / "under pace" in `tertiary`.
+  then the 5-hour and weekly limits, each a name and share, a full-width `UsageBar` with a pace mark for the
+  share of the window that has passed, and "Resets 21:40" / "under pace" in `tertiary`.
 - **Your prompt:** a wash bubble (radius `bubble + xs`, the bottom-trailing corner `small`; ADR 0092) on the trailing side, at most 85% of the column. No "You"
   label (VoiceOver still says it).
 - **Agent prose:** no container. Full weight, full column width. A whole reply (prose, lists, code, tables) is

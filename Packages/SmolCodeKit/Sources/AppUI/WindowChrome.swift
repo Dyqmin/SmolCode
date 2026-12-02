@@ -47,15 +47,17 @@ struct ChromeButtonStyle: ButtonStyle {
         let ghost: Bool
         @Environment(\.theme) private var theme
         @Environment(\.isEnabled) private var enabled
+        @Environment(\.chromeCircle) private var circle
         @State private var hovering = false
 
         var body: some View {
             configuration.label
-                .font(.ui(size: theme.type.ui))
+                .font(.ui(size: circle == nil ? theme.type.ui : theme.type.uiSmall))
                 .foregroundStyle(on ? AnyShapeStyle(theme.palette.onAccentColor)
                                  : hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                .padding(.horizontal, theme.spacing.s)
-                .frame(minWidth: theme.controls.bar, minHeight: theme.controls.bar)
+                .padding(.horizontal, circle == nil ? theme.spacing.s : 0)
+                .frame(minWidth: circle ?? theme.controls.bar, minHeight: circle ?? theme.controls.bar)
+                .frame(width: circle, height: circle)  // icon-only chrome in the top bar: a true circle
                 .background(Capsule(style: .continuous).fill(fill))
                 .contentShape(Capsule(style: .continuous))
                 .opacity(enabled ? 1 : 0.4)
@@ -69,6 +71,11 @@ struct ChromeButtonStyle: ButtonStyle {
             return AnyShapeStyle(Color.primary.opacity(configuration.isPressed ? base + 0.1 : hovering ? base + 0.06 : base))
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Set by the top bar (ADR 0103): chrome buttons below it are icon-only circles of this size.
+    @Entry var chromeCircle: CGFloat? = nil
 }
 
 extension ButtonStyle where Self == ChromeButtonStyle {

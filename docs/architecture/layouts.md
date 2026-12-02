@@ -75,8 +75,13 @@ from the Layout file.
   sideChat]))])` (ADRs 0090, 0095, 0103). The `rail` slot of `sidebar` (ADR 0101) still decodes; the default
   Layout no longer uses it, since the top bar holds the traffic lights.
 - `aside` (ADR 0103): the `aside` child floats at the top-trailing corner, `spacing.m` in; while it shows (not in
-  `ToggleState.asidesHidden`) and the base keeps at least 560 pt beside it, the base is inset by its width plus
-  `2 × spacing.m`, so a centered column moves left; otherwise it hides. A child that draws nothing takes no room.
+  `ToggleState.asidesHidden`) and the base keeps at least 560 pt beside it, the base learns the card's room (its
+  width plus `2 × spacing.m`) as the `asideInset` environment value, which an `overlay` passes on as
+  `floatingInsets.trailing`; `readableColumn` adds it as trailing padding, so a centered column moves left while
+  scroll views keep their full width (the transcript's rows get it explicitly). Otherwise the card hides. A child
+  that draws nothing takes no room.
+- The top bar holds the hidden title bar's strip, so the `sidebar` container's columns start under it (they no
+  longer ignore the top safe area).
 - Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the top bar's toggle
   and ⌘B flip it; ADR 0090); its column width in `ToggleState.sidebarWidth`, which the top bar lines up with
   (ADR 0103).
