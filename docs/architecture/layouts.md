@@ -76,7 +76,7 @@ from the Layout file.
   Layout no longer uses it, since the top bar holds the traffic lights.
 - `aside` (ADR 0103): the `aside` child floats at the top-trailing corner, `spacing.m` in; while it shows (not in
   `ToggleState.asidesHidden`) and the base keeps at least 560 pt beside it, the base learns the card's room (its
-  width plus `2 × spacing.m`) as the `asideInset` environment value, which an `overlay` passes on as
+  width plus `2 × spacing.m` plus the system scroller's width, which the card also keeps clear of) as the `asideInset` environment value, which an `overlay` passes on as
   `floatingInsets.trailing`; `readableColumn` adds it as trailing padding, so a centered column moves left while
   scroll views keep their full width (the transcript's rows get it explicitly). Otherwise the card hides. A child
   that draws nothing takes no room.

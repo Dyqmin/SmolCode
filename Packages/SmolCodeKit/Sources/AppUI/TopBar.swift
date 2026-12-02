@@ -29,8 +29,8 @@ struct TopBar: View {
             Spacer(minLength: theme.spacing.m)
             trailing
         }
-        .padding(.trailing, theme.spacing.m)
-        .environment(\.chromeCircle, theme.controls.bar - theme.spacing.xs)
+        .padding(.trailing, theme.spacing.ml)
+        .environment(\.chromeCircle, theme.controls.icon + theme.spacing.xxs)  // 24 pt: clear of the window's top edge
         .frame(height: Self.height)
         .frame(maxWidth: .infinity)
         .windowDragArea()
@@ -60,7 +60,7 @@ struct TopBar: View {
                ? max(toggles.sidebarWidth + theme.spacing.m, minLeading) : minLeading)
     }
 
-    private var minLeading: CGFloat { TitleBar.trafficLightsWidth + theme.controls.bar * 2 + theme.spacing.m }
+    private var minLeading: CGFloat { TitleBar.trafficLightsWidth + (theme.controls.icon + theme.spacing.xxs) * 2 + theme.spacing.m }
 
     @ViewBuilder private var titleBlock: some View {
         let id = model.selectedSessionID

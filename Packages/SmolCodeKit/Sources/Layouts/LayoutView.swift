@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Which child a `toggle` container shows, keyed by the toggle's `id`. Components flip it through the
@@ -156,8 +157,11 @@ struct AsideContainer: View {
 
     static let minBase: CGFloat = 560
 
+    /// Room for the base's scroller at the trailing edge: the card sits left of it, never over it.
+    private var scroller: CGFloat { NSScroller.scrollerWidth(for: .regular, scrollerStyle: NSScroller.preferredScrollerStyle) }
+
     var body: some View {
-        let reserve = asideWidth > 0 ? asideWidth + theme.spacing.m * 2 : 0
+        let reserve = asideWidth > 0 ? asideWidth + theme.spacing.m * 2 + scroller : 0
         let fits = visible && width - reserve >= Self.minBase
         base
             .environment(\.asideInset, fits ? reserve : 0)
@@ -166,6 +170,7 @@ struct AsideContainer: View {
                 aside
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { asideWidth = $0 }
                     .padding(theme.spacing.m)
+                    .padding(.trailing, scroller)
                     .opacity(fits ? 1 : 0)
                     .allowsHitTesting(fits)
                     .accessibilityHidden(!fits)
