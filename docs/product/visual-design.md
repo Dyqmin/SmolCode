@@ -159,6 +159,9 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   a 72 pt `UsageBar` and "31% (1M)". The controls sit `spacing.xs` above the panel's bottom edge.
 - **Composer field** (ADRs 0092, 0100, 0103): + (attach), the text, mic and Send as 36 pt circles, 7 pt inset.
   Long or multi-line text takes the whole width and the buttons drop to a row under it (radius `panel − xs`).
+  Behind the composer the transcript fades out: the panel's color, clear to solid over `spacing.xl` above the
+  field, then solid down to the panel's edge, across the column and its margins (counted in the composer's
+  height, so a transcript at its end stops above it).
 - **Sidebar** (ADR 0090): the **Workspace card** (tile with the initial, name, "N folders · M Sessions"), which opens the
   Workspace menu (Workspaces with ⌃1…⌃9 and a dot where a Session needs you; Add Folder, Edit, New Workspace,
   Import Session); then the Sections as quiet captions with a + on hover, and one line per Session: Attention

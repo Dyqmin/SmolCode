@@ -84,10 +84,21 @@ struct ComposerView: View {
                     }
                 }
             }
+            // The transcript fades out behind the composer instead of running under the controls (ADR 0103): the
+            // panel's color, from clear at the top of the fade to solid at the field, across the column and its
+            // margins, down to the panel's edge. Not hit-testable, so the transcript above stays clickable.
+            .background {
+                ComposerFade(height: theme.spacing.xl)
+                    .padding(.horizontal, -theme.spacing.xl)
+                    .padding(.top, -theme.spacing.xl)
+                    .padding(.bottom, -theme.spacing.xs)
+                    .allowsHitTesting(false)
+            }
             .readableColumn(theme)
             // The controls under the field sit just above the panel's edge (ADR 0103).
             .padding(.bottom, theme.spacing.xs)
-            .padding(.top, theme.spacing.xs)
+            // Room for the fade, counted in the composer's height so a transcript at its end ends above it.
+            .padding(.top, theme.spacing.xl)
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: pickerOpen)
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: runtime?.pendingRequests.first?.requestID)
             .onChange(of: text) { _, new in textChanged(new) }
@@ -846,3 +857,18 @@ private struct PendingApprovalCard: View {
     }
 }
 
+
+/// Behind the composer: the content panel's color, fading in over `height` at the top, then solid.
+private struct ComposerFade: View {
+    let height: CGFloat
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let panel = theme.surface == .ink ? theme.palette.color(\.content) : Color(nsColor: .textBackgroundColor)
+        VStack(spacing: 0) {
+            LinearGradient(colors: [panel.opacity(0), panel.opacity(0.85), panel], startPoint: .top, endPoint: .bottom)
+                .frame(height: height)
+            panel
+        }
+    }
+}
