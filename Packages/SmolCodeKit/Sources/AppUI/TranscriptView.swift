@@ -376,6 +376,8 @@ struct TranscriptTable: NSViewRepresentable {
         /// resize ends (`liveResizeEnded`). Re-measuring every row on every frame made resizing lag on long
         /// transcripts.
         private var resizePending = false
+        /// The width `remeasureAll` last applied (`measuredWidth` also moves when a row is measured at a new width).
+        private var remeasuredWidth: CGFloat = -1
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
             let width = layoutWidth
@@ -411,6 +413,10 @@ struct TranscriptTable: NSViewRepresentable {
                 }
                 return
             }
+            // Rows lay out at `layoutWidth`, capped at the readable column: a wider or narrower column above the cap
+            // (the window zoomed or tiled, the sidebar or the aside card toggled, the card's shift) changes no
+            // height. Re-measuring anyway cost ~0.9 s per change once a long transcript had been read.
+            guard abs(width - remeasuredWidth) > 0.5 || resizePending else { return }
             remeasureAll(width: width)
         }
 
@@ -423,6 +429,7 @@ struct TranscriptTable: NSViewRepresentable {
             let anchorOffset = anchorRow < table.numberOfRows ? table.rect(ofRow: anchorRow).minY - (clip?.bounds.minY ?? 0) : 0
             heights.removeAll()
             measuredWidth = width
+            remeasuredWidth = width
             // The tail too: a table rebuilt while the window lays out (back from the Changes view) measured its
             // tail rows at a provisional width, leaving gaps until something else re-measured them.
             NSAnimationContext.runAnimationGroup { ctx in

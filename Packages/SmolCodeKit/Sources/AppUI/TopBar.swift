@@ -139,7 +139,7 @@ struct CacheTimerButton: View {
 
     var body: some View {
         let warmth = model.selectedCacheWarmth
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(CacheClock.Schedule(warmth: warmth)) { context in
             let left = CacheClock.left(warmth, now: context.date)
             let warn = left > 0 && left < 60
             Button { open.toggle() } label: {
@@ -166,6 +166,18 @@ struct CacheTimerButton: View {
 }
 
 enum CacheClock {
+    /// Once a second while the cache is warm, then nothing: a cold cache shows "–" and needs no redraws (it ticked
+    /// every second for good before, the larger part of an idle window's work).
+    struct Schedule: TimelineSchedule {
+        let warmth: CacheWarmth?
+        func entries(from start: Date, mode: TimelineScheduleMode) -> [Date] {
+            guard let warmth else { return [start] }
+            let end = warmth.lastResponse.addingTimeInterval(warmth.ttlSeconds)
+            guard end > start else { return [start] }
+            return Array(stride(from: start, through: end, by: 1)) + [end]
+        }
+    }
+
     static func left(_ warmth: CacheWarmth?, now: Date) -> TimeInterval {
         warmth.map { max(0, $0.ttlSeconds - now.timeIntervalSince($0.lastResponse)) } ?? 0
     }
@@ -238,7 +250,7 @@ struct UsagePopover: View {
             .buttonStyle(.plain)
             .disabled(usage == nil)
             .help("Click for the breakdown")
-            TimelineView(.periodic(from: .now, by: 1)) { context in
+            TimelineView(CacheClock.Schedule(warmth: warmth)) { context in
                 let left = CacheClock.left(warmth, now: context.date)
                 HStack(spacing: theme.spacing.m + theme.spacing.xxs) {
                     CacheRing(fraction: warmth.map { left / $0.ttlSeconds } ?? 0, color: CacheClock.color(left, theme), size: 44)  // raw: the design's ring

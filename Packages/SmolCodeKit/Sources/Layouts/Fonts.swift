@@ -1,6 +1,7 @@
 import AppKit
 import CoreText
 import SwiftUI
+import os
 
 /// Font families (ADR 0089). "system" is SF Pro, "system-mono" SF Mono; any other value is a family name,
 /// bundled (Geist, Geist Mono) or installed. A family that can't be found falls back to the system font, so a
@@ -47,11 +48,17 @@ public enum FontFamily {
         case FontTokens.system: return .systemFont(ofSize: size, weight: weight)
         case FontTokens.systemMono: return .monospacedSystemFont(ofSize: size, weight: weight)
         default:
+            let key = Key(family: family, size: size, weight: weight.rawValue)
+            if let font = cache.withLockUnchecked({ $0.ns[key] }) { return font }
             let descriptor = NSFontDescriptor(fontAttributes: [
                 .family: family,
                 .traits: [NSFontDescriptor.TraitKey.weight: weight.rawValue],
             ])
-            if let font = NSFont(descriptor: descriptor, size: size), font.familyName == family { return font }
+            if let font = NSFont(descriptor: descriptor, size: size), font.familyName == family {
+                cache.withLockUnchecked { $0.ns[key] = font }
+                return font
+            }
+            // Not cached: a family installed later is found on the next call.
             return family.localizedCaseInsensitiveContains("mono")
                 ? .monospacedSystemFont(ofSize: size, weight: weight) : .systemFont(ofSize: size, weight: weight)
         }
@@ -62,9 +69,21 @@ public enum FontFamily {
         switch family {
         case FontTokens.system: return .system(size: size, weight: weight)
         case FontTokens.systemMono: return .system(size: size, weight: weight, design: .monospaced)
-        default: return Font(nsFont(family, size: size, weight: weight.nsWeight))
+        default:
+            let key = Key(family: family, size: size, weight: weight.nsWeight.rawValue)
+            if let font = cache.withLockUnchecked({ $0.swiftUI[key] }) { return font }
+            let ns = nsFont(family, size: size, weight: weight.nsWeight)
+            let font = Font(ns)
+            if ns.familyName == family { cache.withLockUnchecked { $0.swiftUI[key] = font } }
+            return font
         }
     }
+
+    /// Fonts by family, size and weight. Chrome text asks for its font in every view body, and a new `NSFont` from
+    /// a descriptor each time was a visible part of a scroll's cost (and a new `Font` identity for SwiftUI to diff).
+    private struct Key: Hashable { let family: String; let size: CGFloat; let weight: CGFloat }
+    private struct Cache { var ns: [Key: NSFont] = [:]; var swiftUI: [Key: Font] = [:] }
+    private static let cache = OSAllocatedUnfairLock(uncheckedState: Cache())  // fonts are immutable
 }
 
 extension Font.Weight {

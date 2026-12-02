@@ -130,7 +130,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   `noteHeightOfRows(withIndexesChanged:)` inside an `NSAnimationContext` timed by the spring (instant under
   Reduce Motion).
 - **Resizing:** heights are measured at the *layout* width, the column capped at the readable column
-  (`readableWidth` + 48), so resizing a window wider than that re-measures nothing. Below it, a live resize
+  (`readableWidth` + 48), so a column change above that re-measures nothing, live or not (zoom, tiling, the
+  sidebar or the aside card toggled, the card's shift). Below it, a live resize
   re-measures only the visible rows; the rest are re-measured once when the resize ends, keeping the top
   visible row in place (or the end, if it was showing). The transcript ignores `FloatingInsets.width`, so a
   resize doesn't re-run its body.
@@ -212,7 +213,8 @@ Code: `CacheTimerButton`, `UsagePopover`, `EnvironmentCard` (AppUI, `TopBar.swif
 `ContextBar` (`SessionControls.swift`), `PlanLimits` (Runners).
 
 - The top bar's cache timer is `CacheWarmth` of the selected Session; it opens Usage: context (click: the
-  breakdown), the prompt cache's time left, Remote Control.
+  breakdown), the prompt cache's time left, Remote Control. It ticks once a second only while the cache is warm
+  (`CacheClock.Schedule`); a cold cache shows "–" and costs nothing.
 - Plan usage (the sidebar's bottom): 5-hour and weekly limits, one global reading (`AppModel.planLimits`, saved
   as `planLimits`; ADR 0052), the newest of: a headless `rate_limit_event` from any Session, the text of a
   `/usage` the user ran, or the card's refresh button, shown only while the reading is stale (`UsageCheck`: a one-off `claude -p /usage`, no API call). A

@@ -564,8 +564,13 @@ enum ReplyTextCache {
         init(_ blocks: [MarkdownBlock], _ style: ReplyTextStyle) {
             self.blocks = blocks
             self.style = style
+            // Not every block: this runs on every lookup (each layout pass of every visible reply), and hashing a
+            // long reply's whole tree cost more than the rest of a scroll. `isEqual` compares the blocks, so a
+            // shared hash only costs a comparison (free when both arrays share storage, as a row's do).
             var h = Hasher()
-            h.combine(blocks)
+            h.combine(blocks.count)
+            h.combine(blocks.first)
+            h.combine(blocks.last)
             h.combine(style)
             hashValue_ = h.finalize()
         }
@@ -643,9 +648,12 @@ final class ReplyNSTextView: NSTextView {
     var document: ReplyTextCache.Document?
 
     /// The view's own invalidation covers full-width line rects; the drawn selection can sit anywhere in them.
+    /// Only when a selection was or is drawn: marking the whole view makes the layout manager lay out all of it, and
+    /// setting a new reply's text resets an empty selection (most of a fresh row's cost while scrolling).
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        let hadSelection = selectedRanges.contains { $0.rangeValue.length > 0 }
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
-        needsDisplay = true
+        if hadSelection || ranges.contains(where: { $0.rangeValue.length > 0 }) { needsDisplay = true }
     }
 
     override func becomeFirstResponder() -> Bool {
