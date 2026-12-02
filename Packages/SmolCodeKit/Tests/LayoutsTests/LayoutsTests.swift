@@ -168,3 +168,22 @@ struct ToggleStateTests {
     let roundTrip = try JSONDecoder().decode(Theme.self, from: JSONEncoder().encode(Theme(spring: theme.spring, surface: .system)))
     #expect(roundTrip.surface == .system)
 }
+
+/// The readable column stays centered and moves left only as far as it must to clear an aside card (ADR 0103).
+@MainActor
+struct AsideColumnShiftTests {
+    @Test func centeredWhileItClearsTheCardThenPushedLeft() {
+        let theme = Theme.default
+        let column = theme.readableWidth + theme.spacing.xl * 2
+        let reserve: CGFloat = 330
+        // Wide: centered column already clears the card.
+        #expect(AsideContainer.columnShift(width: column + 2 * reserve + 100, reserve: reserve, theme: theme) == 0)
+        // In between: shifted just enough (right edge at the card's left edge).
+        let w = column + 2 * reserve - 100
+        let p = AsideContainer.columnShift(width: w, reserve: reserve, theme: theme)
+        #expect(p == 100)
+        #expect(abs((w - p + column) / 2 - (w - reserve)) < 1)
+        // Narrow: the column fills what's left of the card.
+        #expect(AsideContainer.columnShift(width: column + reserve - 50, reserve: reserve, theme: theme) == reserve)
+    }
+}

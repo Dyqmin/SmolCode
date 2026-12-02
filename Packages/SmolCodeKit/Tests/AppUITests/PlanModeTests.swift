@@ -52,3 +52,21 @@ struct PlanModeTests {
         #expect(r.isPlanApproval && r.planTitle == "Plan: revert one JS line")
     }
 }
+
+/// Plan usage offers a refresh only when its reading is stale (ADR 0103).
+@MainActor
+struct PlanUsageStalenessTests {
+    @Test func freshReadingsHideTheRefresh() {
+        let now = Date()
+        let fresh = PlanLimits(fiveHour: .init(utilization: 0.1, resetsAt: now.addingTimeInterval(3600)),
+                               weekly: .init(utilization: 0.2, resetsAt: now.addingTimeInterval(86400)), observedAt: now.addingTimeInterval(-60))
+        #expect(!PlanUsageCard.isStale(fresh, now: now))
+        #expect(PlanUsageCard.isStale(nil, now: now))
+        var old = fresh
+        old.observedAt = now.addingTimeInterval(-PlanUsageCard.staleAfter - 1)
+        #expect(PlanUsageCard.isStale(old, now: now))
+        var reset = fresh
+        reset.fiveHour?.resetsAt = now.addingTimeInterval(-1)
+        #expect(PlanUsageCard.isStale(reset, now: now))
+    }
+}

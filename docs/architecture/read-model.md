@@ -215,7 +215,7 @@ Code: `CacheTimerButton`, `UsagePopover`, `EnvironmentCard` (AppUI, `TopBar.swif
   breakdown), the prompt cache's time left, Remote Control.
 - Plan usage (the sidebar's bottom): 5-hour and weekly limits, one global reading (`AppModel.planLimits`, saved
   as `planLimits`; ADR 0052), the newest of: a headless `rate_limit_event` from any Session, the text of a
-  `/usage` the user ran, or a click on the card (`UsageCheck`: a one-off `claude -p /usage`, no API call). A
+  `/usage` the user ran, or the card's refresh button, shown only while the reading is stale (`UsageCheck`: a one-off `claude -p /usage`, no API call). A
   window whose reset has passed shows "—". The pace mark is `1 − (resetsAt − now) / length` (5 h, 7 days).
 - The environment card's branch is `session.gitBranch` (the first prompt's); "worktree" when the cwd is one of
   the app's worktrees.

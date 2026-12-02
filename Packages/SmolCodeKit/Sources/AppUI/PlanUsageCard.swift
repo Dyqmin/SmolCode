@@ -4,37 +4,50 @@ import Runners
 import SwiftUI
 
 /// Plan usage at the bottom of the sidebar (ADR 0103): the 5-hour and weekly limits as bars with a pace mark
-/// (how much of the window has passed), when each resets, and whether use runs under or over pace. A click
-/// refreshes them (a free `claude -p /usage`, ADR 0052).
+/// (how much of the window has passed), when each resets, and whether use runs under or over pace. A refresh
+/// button (a free `claude -p /usage`, ADR 0052) shows only while the reading is stale.
 struct PlanUsageCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            Button { Task { await model.refreshPlanLimits() } } label: {
-                VStack(alignment: .leading, spacing: theme.spacing.m) {
-                    HStack {
-                        Text("Plan usage")
-                        Spacer()
-                        if model.refreshingPlanLimits { ProgressView().controlSize(.mini) }
+            VStack(alignment: .leading, spacing: theme.spacing.m) {
+                HStack {
+                    Text("Plan usage")
+                    Spacer()
+                    if model.refreshingPlanLimits {
+                        ProgressView().controlSize(.mini)
+                    } else if PlanUsageCard.isStale(model.planLimits, now: context.date) {
+                        IconButton(systemImage: "arrow.clockwise",
+                                   help: "Refresh the plan limits (no API call)",
+                                   accessibilityLabel: "Refresh plan usage") {
+                            Task { await model.refreshPlanLimits() }
+                        }
                     }
-                    .font(.ui(size: theme.type.uiCaption + 0.5, weight: .medium)).foregroundStyle(.tertiary)  // raw: 11.5 pt caption
-                    LimitBar(name: "5-hour limit", window: model.planLimits?.fiveHour, length: 5 * 3600, now: context.date)
-                    LimitBar(name: "Weekly limit", window: model.planLimits?.weekly, length: 7 * 86400, now: context.date)
                 }
-                .padding(.horizontal, theme.spacing.ml).padding(.top, theme.spacing.m + theme.spacing.xxs).padding(.bottom, theme.spacing.ml)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
-                    .fill(theme.surface == .ink ? theme.palette.color(\.content) : Color.primary.opacity(0.04)))
-                .overlay(RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.05), lineWidth: 1))
-                .contentShape(RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous))
+                .font(.ui(size: theme.type.uiCaption + 0.5, weight: .medium)).foregroundStyle(.tertiary)  // raw: 11.5 pt caption
+                .frame(height: theme.controls.icon)  // the same height with or without the button
+                LimitBar(name: "5-hour limit", window: model.planLimits?.fiveHour, length: 5 * 3600, now: context.date)
+                LimitBar(name: "Weekly limit", window: model.planLimits?.weekly, length: 7 * 86400, now: context.date)
             }
-            .buttonStyle(.plain)
-            .disabled(model.refreshingPlanLimits)
-            .help("Click to refresh the plan limits (no API call).")
+            .padding(.horizontal, theme.spacing.ml).padding(.top, theme.spacing.s).padding(.bottom, theme.spacing.ml)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
+                .fill(theme.surface == .ink ? theme.palette.color(\.content) : Color.primary.opacity(0.04)))
+            .overlay(RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.05), lineWidth: 1))
         }
+    }
+
+    /// How old a reading may get before the card offers a refresh.
+    static let staleAfter: TimeInterval = 15 * 60
+
+    /// No reading yet, one older than `staleAfter`, or a window whose reset has passed (its share is unknown).
+    static func isStale(_ limits: PlanLimits?, now: Date) -> Bool {
+        guard let limits else { return true }
+        if now.timeIntervalSince(limits.observedAt) > staleAfter { return true }
+        return [limits.fiveHour, limits.weekly].contains { w in w?.resetsAt.map { $0 <= now } ?? false }
     }
 }
 

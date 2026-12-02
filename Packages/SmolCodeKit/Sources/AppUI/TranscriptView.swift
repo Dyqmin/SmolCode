@@ -207,8 +207,11 @@ struct TranscriptTable: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let c = context.coordinator
-        // The aside card's room is baked into the hosted rows (their trailing padding): rebuild them.
-        let trailingChanged = c.insets.trailing != insets.trailing
+        // The aside card's room is baked into the hosted rows (their trailing padding): rebuild them, but not on
+        // every frame of a live resize (it changes there while the column slides past the card); once it ends.
+        let liveResize = scroll.window?.inLiveResize == true
+        let trailingChanged = c.insets.trailing != insets.trailing && !liveResize
+        if c.insets.trailing != insets.trailing, liveResize { c.trailingPending = true }
         if c.insets != insets {
             let pinned = c.isAtEnd
             c.insets = insets
@@ -247,6 +250,8 @@ struct TranscriptTable: NSViewRepresentable {
         var theme = Theme.default
         var reduceMotion = false
         var insets = FloatingInsets()
+        /// The aside's room changed during a live resize; rows are rebuilt when it ends.
+        var trailingPending = false
         var onOpenChange: (String) -> Void = { _ in }
         var intents = TranscriptIntents()
         var editingHeight = 0
@@ -438,7 +443,14 @@ struct TranscriptTable: NSViewRepresentable {
         }
 
         @objc func liveResizeEnded(_ note: Notification) {
-            guard resizePending, let window = table?.window, note.object as? NSWindow === window else { return }
+            guard let window = table?.window, note.object as? NSWindow === window else { return }
+            if trailingPending {
+                trailingPending = false
+                resizePending = false
+                reload(scrollToEnd: isAtEnd)
+                return
+            }
+            guard resizePending else { return }
             resizePending = false
             remeasureAll(width: layoutWidth)
         }

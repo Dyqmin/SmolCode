@@ -144,9 +144,10 @@ struct OverlayContainer: View {
 }
 
 /// `aside` (ADR 0103): a card floating at the top-trailing corner. While it shows and the base keeps at least
-/// `minBase` beside it, the base learns the card's room (`asideInset`, and `floatingInsets.trailing` through an
-/// `overlay`), so its centered column moves left while scroll views keep their full width and their scroller
-/// at the edge; in a narrower window the card hides. A card that draws nothing (width 0) takes no room.
+/// `minBase` beside it, a readable column stays centered in the whole base and moves left only as far as it must
+/// to clear the card (`asideInset`, and `floatingInsets.trailing` through an `overlay`); scroll views keep their
+/// full width and their scroller at the edge. In a narrower window the card hides. A card that draws nothing
+/// (width 0) takes no room.
 struct AsideContainer: View {
     let base: LayoutView
     let aside: LayoutView
@@ -157,6 +158,14 @@ struct AsideContainer: View {
 
     static let minBase: CGFloat = 560
 
+    /// How far a readable column (`readableWidth` plus its `xl` margins) must move left so it stays clear of a card
+    /// taking `reserve` at the trailing edge: none while the centered column already clears it, at most `reserve`
+    /// (the column then fills what's left). Given as trailing padding, which moves a centered column by half.
+    static func columnShift(width: CGFloat, reserve: CGFloat, theme: Theme) -> CGFloat {
+        let column = theme.readableWidth + theme.spacing.xl * 2
+        return min(reserve, max(0, column + 2 * reserve - width)).rounded()
+    }
+
     /// Room for the base's scroller at the trailing edge: the card sits left of it, never over it.
     private var scroller: CGFloat { NSScroller.scrollerWidth(for: .regular, scrollerStyle: NSScroller.preferredScrollerStyle) }
 
@@ -164,7 +173,7 @@ struct AsideContainer: View {
         let reserve = asideWidth > 0 ? asideWidth + theme.spacing.m * 2 + scroller : 0
         let fits = visible && width - reserve >= Self.minBase
         base
-            .environment(\.asideInset, fits ? reserve : 0)
+            .environment(\.asideInset, fits ? Self.columnShift(width: width, reserve: reserve, theme: theme) : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .topTrailing) {
                 aside

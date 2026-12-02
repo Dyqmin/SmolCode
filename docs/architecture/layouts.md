@@ -76,10 +76,12 @@ from the Layout file.
   sideChat]))])` (ADRs 0090, 0095, 0103). The `rail` slot of `sidebar` (ADR 0101) still decodes; the default
   Layout no longer uses it, since the top bar holds the traffic lights.
 - `aside` (ADR 0103): the `aside` child floats at the top-trailing corner, `spacing.m` in; while it shows (not in
-  `ToggleState.asidesHidden`) and the base keeps at least 560 pt beside it, the base learns the card's room (its
-  width plus `2 × spacing.m` plus the system scroller's width, which the card also keeps clear of) as the `asideInset` environment value, which an `overlay` passes on as
-  `floatingInsets.trailing`; `readableColumn` adds it as trailing padding, so a centered column moves left while
-  scroll views keep their full width (the transcript's rows get it explicitly). Otherwise the card hides. A child
+  `ToggleState.asidesHidden`) and the base keeps at least 560 pt beside it, a readable column stays centered in the
+  whole base and moves left only as far as it must to clear the card (the card's room is its width plus
+  `2 × spacing.m` plus the system scroller's width, which the card also keeps clear of). The shift
+  (`AsideContainer.columnShift`, as trailing padding) is the `asideInset` environment value, which an `overlay`
+  passes on as `floatingInsets.trailing`; `readableColumn` applies it, while scroll views keep their full width
+  (the transcript's rows get it explicitly, rebuilt when it changes, after a live resize ends). Otherwise the card hides. A child
   that draws nothing takes no room.
 - The top bar holds the hidden title bar's strip, so the `sidebar` container's columns start under it (they no
   longer ignore the top safe area).

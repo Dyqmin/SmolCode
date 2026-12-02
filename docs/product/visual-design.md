@@ -147,8 +147,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Environment card** (ADR 0103): 280 pt at the panel's top-trailing corner, on the field surface (radius
   `l`): this Mac's name with a "Local" pill, a hairline, the branch in monospace (a "worktree" pill when it is
   one), and a Changes row with `+N −M` in the diff colors that opens the changes sheet. Before the first
-  prompt the folder and branch pickers sit in it. The transcript and composer column moves left to make room
-  (`readableColumn` adds the card's room as trailing padding), while the transcript's scroll view keeps the
+  prompt the folder and branch pickers sit in it. The transcript and composer column stays centered in the panel
+  and moves left only as far as it must to clear the card, while the transcript's scroll view keeps the
   panel's full width, its scroller at the panel's edge and its full height (clear of the corners) and the card left of the scroller's width; narrow
   windows hide the card.
 - **Under the field** (ADR 0103): quiet pills (12.5 pt, `controls.bar` tall, a wash on hover or while open):
@@ -165,7 +165,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   dot and title. The selected row is filled with `palette.selection` (radius 14; ADR 0097). The repo isn't repeated: the Section
   says it. At the bottom the **Plan usage** card (ADR 0103): radius `large` on the content shade, "Plan usage",
   then the 5-hour and weekly limits, each a name and share, a full-width `UsageBar` with a pace mark for the
-  share of the window that has passed, and "Resets 21:40" / "under pace" in `tertiary`.
+  share of the window that has passed, and "Resets 21:40" / "under pace" in `tertiary`. A refresh `IconButton` in its header shows only while the
+  reading is stale (none yet, older than 15 minutes, or a window has reset).
 - **Your prompt:** a wash bubble (radius `bubble + xs`, the bottom-trailing corner `small`; ADR 0092) on the trailing side, at most 85% of the column. No "You"
   label (VoiceOver still says it).
 - **Agent prose:** no container. Full weight, full column width. A whole reply (prose, lists, code, tables) is
