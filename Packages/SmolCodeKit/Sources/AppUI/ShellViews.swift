@@ -71,9 +71,9 @@ struct SessionListView: View {
         }
         PlanUsageCard().padding(.horizontal, theme.spacing.s).padding(.top, theme.spacing.s).padding(.bottom, theme.spacing.m)
         }
-        // Level with the content panel's top edge (the detail stack's `m` padding): the split view's sidebar column
-        // already starts 10 pt under the top bar, so only the rest.
-        .padding(.top, theme.spacing.m - 10)  // raw: the sidebar column's own top inset (measured, macOS 27.2)
+        // Level with the content panel's top edge, right under the top bar: the split view's sidebar column starts
+        // 10 pt lower by itself.
+        .padding(.top, -10)  // raw: the sidebar column's own top inset (measured, macOS 27.2)
         // Ink: the sidebar is its own shade, a step above the window (ADR 0065).
         .background { if theme.surface == .ink { theme.palette.color(\.sidebar).ignoresSafeArea() } }
         .sheet(item: $model.workspaceEditor) { mode in WorkspaceEditor(mode: mode).themedPresentation(theme) }

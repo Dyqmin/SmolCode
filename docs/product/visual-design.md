@@ -142,13 +142,14 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   Remote Control). Trailing: the environment card toggle (⌘I), MCP, Terminal, Search, as round chrome buttons
   (`ChromeButtonStyle`, which the bar makes true icon-only circles of `controls.icon + xxs` (24 pt, clear of
   the window's edge; `spacing.ml` from the trailing edge) through `chromeCircle`: a faint wash, the accent fill while their surface shows). The window title is still set for
-  the Window menu. The sidebar and the content panel start level under it.
+  the Window menu. The sidebar and the content panel start right under it, so its controls have the same
+  gap above and below.
 - **Environment card** (ADR 0103): 280 pt at the panel's top-trailing corner, on the field surface (radius
   `l`): this Mac's name with a "Local" pill, a hairline, the branch in monospace (a "worktree" pill when it is
   one), and a Changes row with `+N −M` in the diff colors that opens the changes sheet. Before the first
   prompt the folder and branch pickers sit in it. The transcript and composer column moves left to make room
   (`readableColumn` adds the card's room as trailing padding), while the transcript's scroll view keeps the
-  panel's full width, its scroller at the panel's edge and the card left of the scroller's width; narrow
+  panel's full width, its scroller at the panel's edge and its full height (clear of the corners) and the card left of the scroller's width; narrow
   windows hide the card.
 - **Under the field** (ADR 0103): quiet pills (12.5 pt, `controls.bar` tall, a wash on hover or while open):
   the permission mode (Plan in the link blue, Accept edits in the added green, Bypass in the removed red, each

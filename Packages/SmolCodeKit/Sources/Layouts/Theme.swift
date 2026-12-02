@@ -40,6 +40,19 @@ public struct Spacing: Sendable, Codable, Equatable {
     public init() {}
 
     /// The token called `name` ("xs", "m"…), for Layout files; nil or an unknown name is 0.
+    /// Padding from a token list, CSS order: one name for all edges; two: vertical, horizontal; three: top,
+    /// horizontal, bottom; four: top, trailing, bottom, leading. `none` is 0 (ADR 0103).
+    public func edges(_ spec: String?) -> EdgeInsets {
+        let v = (spec ?? "").split(separator: " ").map { named(String($0)) }
+        switch v.count {
+        case 1: return EdgeInsets(top: v[0], leading: v[0], bottom: v[0], trailing: v[0])
+        case 2: return EdgeInsets(top: v[0], leading: v[1], bottom: v[0], trailing: v[1])
+        case 3: return EdgeInsets(top: v[0], leading: v[1], bottom: v[2], trailing: v[1])
+        case 4: return EdgeInsets(top: v[0], leading: v[3], bottom: v[2], trailing: v[1])
+        default: return EdgeInsets()
+        }
+    }
+
     public func named(_ name: String?) -> CGFloat {
         switch name {
         case "xxs": xxs

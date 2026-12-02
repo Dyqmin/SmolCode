@@ -55,7 +55,7 @@ public struct LayoutView: View {
                     VStack(spacing: gap) { ForEach(children.indices, id: \.self) { child(children[$0]) } }
                 }
             }
-            .padding(theme.spacing.named(padding))
+            .padding(theme.spacing.edges(padding))
         case .panel(let content):
             ContentPanel { child(content) }
         case .sidebar(let sidebar, let detail, let rail):

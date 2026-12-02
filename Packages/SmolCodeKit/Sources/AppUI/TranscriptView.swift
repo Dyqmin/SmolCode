@@ -199,7 +199,10 @@ struct TranscriptTable: NSViewRepresentable {
     static func apply(_ insets: FloatingInsets, to scroll: NSScrollView) {
         let edges = NSEdgeInsets(top: insets.safeTop + insets.top + 8, left: 0, bottom: insets.bottom + 8, right: 0)
         scroll.contentInsets = edges
-        scroll.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: insets.bottom, right: 0)
+        // The scroller runs the panel's whole height (the content insets would shorten it to the space between the
+        // floating cards and the composer), clear of the panel's rounded corners.
+        let corner = Theme.current.radius.panel / 2
+        scroll.scrollerInsets = NSEdgeInsets(top: corner - edges.top, left: 0, bottom: corner - edges.bottom, right: 0)
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {

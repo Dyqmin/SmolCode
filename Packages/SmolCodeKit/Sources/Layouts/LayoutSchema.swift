@@ -54,7 +54,8 @@ public enum Axis: String, Sendable, Codable, CaseIterable { case horizontal, ver
 public indirect enum LayoutNode: Sendable, Equatable, Codable {
     case component(ComponentID, params: [String: JSONValue])
     case split(axis: Axis, children: [LayoutNode])
-    /// `spacing` and `padding` name `Theme.spacing` tokens ("m", "ml"…); nil is none.
+    /// `spacing` names a `Theme.spacing` token ("m", "ml"…); `padding` one to four, in CSS order ("none m m":
+    /// top, sides, bottom); nil is none.
     case stack(axis: Axis, children: [LayoutNode], spacing: String? = nil, padding: String? = nil)
     /// `rail` (optional, ADR 0101) shows at the leading edge while the sidebar is hidden.
     case sidebar(sidebar: LayoutNode, detail: LayoutNode, rail: LayoutNode? = nil)
