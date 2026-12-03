@@ -70,7 +70,7 @@ from the Layout file.
   and insets its scrolling content by it; the transcript does, so it scrolls under the Catch-up card and the
   composer. Added to schema v1 without a version bump: older files still decode, and an older app shows an
   unknown `overlay` as a placeholder. `trailing` floats at the top-trailing corner without
-  insetting the base and reads the overlay's width from `floatingInsets.width` (the changes sheet, ADR 0095). The default Layout is `stack(vertical: [topBar, sidebar(sessionList, stack(horizontal, spacing m, padding "none m m":
+  insetting the base and reads the overlay's width from `floatingInsets.width` (the changes sheet, ADR 0095). The default Layout is `stack(vertical: [topBar, sidebar(sessionList, stack(horizontal, spacing m, padding "none m m s" (leading s, the sidebar's own inset, so the column's resize edge sits mid-gap):
   [panel(overlay(base: aside(environmentCard, base: overlay(top: [sessionHeader, catchUpCard], base:
   toggle[transcript, terminal, planView], bottom: composer), aside: environmentCard), trailing: diffView)),
   sideChat]))])` (ADRs 0090, 0095, 0103). The `rail` slot of `sidebar` (ADR 0101) still decodes; the default

@@ -16,7 +16,7 @@
           "kind": "stack",
           "axis": "horizontal",
           "spacing": "m",
-          "padding": "none m m",
+          "padding": "none m m s",
           "children": [
             {
               "kind": "panel",
