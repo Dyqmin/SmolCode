@@ -17,6 +17,7 @@
 #   scripts/dev/perf smooth NAME [STEPS]  scroll the bench Session top to bottom at a steady pace (STEPS x 16 ms,
 #                                         default 1500, ~2000 pt/s) twice (new rows, then measured ones): missed
 #                                         frames from the app's own frame log (-frameLogPath), no system tracing
+#                                         (SMOOTH_ARGS: extra launch arguments, e.g. a debug switch to compare)
 #   scripts/dev/perf profile LABEL SECS   attach Time Profiler to the running app; aggregate it (perf-tools/agg.py;
 #                                         perf-tools/callees.py drills into one frame). The trace is deleted after.
 #   scripts/dev/perf clean                delete everything under $PERF (builds, traces, fixtures)
@@ -211,7 +212,7 @@ PY
 
   smooth)
     need_disk; tools; need_fixtures; quit_all; n=$2; steps=${3:-1500}; log=$PERF/frames-$n.log; rm -f $log
-    launch $n $PERF/support-$n $PERF/projects $BENCH_SESSION -frameLogPath $log; sleep 7
+    launch $n $PERF/support-$n $PERF/projects $BENCH_SESSION -frameLogPath $log ${=SMOOTH_ARGS}; sleep 7
     p=$(pid_of $n); echo $p > $PERF/pid; area=$(transcript_area $p)
     for pass in new measured; do
       $PERF/bin/axtool $p scroll AXScrollArea 0.0 $area >/dev/null || true; sleep 2
