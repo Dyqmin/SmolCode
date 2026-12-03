@@ -167,7 +167,9 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   built and measured by `ReplyTextCache` without a view, so row heights stay cheap. A streaming reply only grows:
   its text is parsed once per update (`StreamingMarkdown`, reusing the previous update's unchanged blocks so
   comparisons are pointer checks), and the measuring layouts (one per width) and the text view edit only from the
-  changed paragraph on (`ReplyTextCache.replaceText`), so each update lays out its end, not the whole reply. Every
+  changed paragraph on (`ReplyTextCache.replaceText`), so each update lays out its end, not the whole reply. A
+  transcript row's text is cached by the row (Session, offset, line count: `replyTextRow`), so a row decoded
+  again after leaving the 200-row decoded cache doesn't compare its blocks with the cached copy's. Every
   character carries its block's index, so Copy rebuilds the selection as HTML and Markdown (`ReplyClipboard`, ADR 0083).
 - Visuals (ADR 0053): a `mcp__visualize__show_widget` call closes the step group and becomes a `.visual` row,
   drawn by `VisualRow` in a sandboxed `WKWebView` (SVG sized by its viewBox, HTML by the height it reports).

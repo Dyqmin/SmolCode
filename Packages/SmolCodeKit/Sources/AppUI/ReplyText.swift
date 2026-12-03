@@ -595,6 +595,36 @@ enum ReplyTextCache {
         return d
     }
 
+    /// A transcript row's text by the row (`replyTextRow`): a row's lines never change, so its Session, offset and line
+    /// count name its text. Found by the blocks instead, a row decoded again (the decoded-row cache holds 200, so a
+    /// long Session scrolled through re-decodes) made every hit compare two equal copies paragraph by paragraph, a
+    /// fifth of the main thread's time while scrolling.
+    private final class RowKey: NSObject {
+        let row: String
+        let style: ReplyTextStyle
+        init(_ row: String, _ style: ReplyTextStyle) { self.row = row; self.style = style }
+        override var hash: Int { var h = Hasher(); h.combine(row); h.combine(style); return h.finalize() }
+        override func isEqual(_ object: Any?) -> Bool {
+            guard let o = object as? RowKey else { return false }
+            return o.row == row && o.style == style
+        }
+    }
+
+    private static let byRow: NSCache<RowKey, Document> = {
+        let c = NSCache<RowKey, Document>()
+        c.countLimit = 400
+        return c
+    }()
+
+    static func document(_ blocks: [MarkdownBlock], style: ReplyTextStyle, row: String?) -> Document {
+        guard let row else { return document(blocks, style: style) }
+        let key = RowKey(row, style)
+        if let d = byRow.object(forKey: key) { return d }
+        let d = document(blocks, style: style)
+        byRow.setObject(d, forKey: key)
+        return d
+    }
+
     /// One measuring layout per width (up to 8): a row is measured at more than one width per update (SwiftUI's
     /// proposals), and one shared container flipping between them threw away its layout every time, so a
     /// streaming reply could never be laid out from its changed paragraph only (`replaceText`).
@@ -731,12 +761,19 @@ final class ReplyNSTextView: NSTextView {
     }
 }
 
+extension EnvironmentValues {
+    /// The transcript row a reply's text belongs to (Session, offset, line count), for `ReplyTextCache`; nil while
+    /// it streams in.
+    @Entry var replyTextRow: String? = nil
+}
+
 /// A reply's Markdown as one selectable AppKit text (ADR 0082).
 struct ReplyTextView: NSViewRepresentable {
     let blocks: [MarkdownBlock]
     @Environment(\.theme) private var theme
+    @Environment(\.replyTextRow) private var row
 
-    private var document: ReplyTextCache.Document { ReplyTextCache.document(blocks, style: ReplyTextStyle(theme)) }
+    private var document: ReplyTextCache.Document { ReplyTextCache.document(blocks, style: ReplyTextStyle(theme), row: row) }
 
     final class Coordinator { weak var shown: ReplyTextCache.Document? }
     func makeCoordinator() -> Coordinator { Coordinator() }

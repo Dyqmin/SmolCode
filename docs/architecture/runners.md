@@ -358,8 +358,13 @@ at the top of the reading area (`top`, `topY`), so a resize that loses the readi
 
 `scripts/dev/perf` measures Release builds of two commits on the same synthetic Sessions (`compare A B`: launch,
 idle CPU, a scroll sweep, 120 window resizes, memory) and prints a table; `stream` times one fake turn, `drift`
-checks the reading position across resizes, `profile` attaches Time Profiler and aggregates it (`perf-tools/`).
-Run it before and after UI work that could cost something.
+checks the reading position across resizes, `smooth` counts missed frames while scrolling at a steady pace, and
+`profile` attaches Time Profiler and aggregates it (`perf-tools/`). Run it before and after UI work that could cost
+something. Missed frames come from the app itself: `-frameLogPath FILE` logs, once a second, the frames the
+transcript's display link got, the vsyncs it missed (the main thread busy past a frame's deadline) and the longest
+gap. System-wide tracing (Instruments' Animation Hitches) isn't used: a recording that hung once filled the disk.
+The script refuses to start with less than 20 GB free, kills any step past its time limit, deletes raw traces and a
+commit's build folder once used, and `clean` removes the rest.
 
 `scripts/record-claude SCENARIO...|--all` records real turns (model calls: usage limits on a subscription,
 billed with an API key; scratch folder outside the repo, `--safe-mode`, scrubbed to `/Users/test/...`,
