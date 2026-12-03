@@ -100,8 +100,8 @@ Or open `SmolCode.xcodeproj` in Xcode. SwiftTerm ships a build-tool plugin; Xcod
 `scripts/make-release` writes `dist/SmolCode-<version>.dmg`: a Release build for Apple silicon and Intel,
 ad-hoc signed, with an Applications shortcut and `scripts/release/Read Me First.txt`.
 It isn't notarized (no paid developer account, ADR 0081), so whoever installs it opens it once with System
-Settings › Privacy & Security › **Open Anyway**. Bump `MARKETING_VERSION` in Xcode before sharing a new
-version.
+Settings › Privacy & Security › **Open Anyway**. Releases follow Semantic Versioning; set the version with
+`scripts/bump-version X.Y.Z` (see Versioning in [`CLAUDE.md`](CLAUDE.md)).
 
 ## Contributing
 

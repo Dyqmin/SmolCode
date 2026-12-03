@@ -30,6 +30,7 @@ the CLI version it was checked against. Check a fact there before relying on it,
   pointing to its architecture doc. Modules depend downward only (see `docs/architecture/overview.md`).
 - `scripts/check-docs` — the docs validator (`--fix` regenerates `docs/decisions/INDEX.md`).
 - `scripts/git-hooks/` — the commit-msg hook; `git config core.hooksPath scripts/git-hooks`.
+- `scripts/bump-version` — sets the release version and build number (see Versioning).
 - `scripts/make-release` — the shareable `dist/SmolCode-<version>.dmg` (ad-hoc signed, not notarized; ADR 0081).
 - `scripts/make-fixtures` — regenerates the synthetic test fixtures (`Packages/SmolCodeKit/Tests/Fixtures`).
   Never put real transcripts in the repo; extend the generator instead.
@@ -66,6 +67,16 @@ composer search attention layouts commands runners read-model index processes di
 diagnostics sim perf release adr`. Example: `fix(transcript): keep the end pinned when side chat markers arrive`.
 `scripts/git-hooks/commit-msg` enforces it; enable it per clone with `git config core.hooksPath scripts/git-hooks`.
 Never bypass it with `--no-verify`.
+
+## Versioning
+Semantic Versioning, `MAJOR.MINOR.PATCH`, set as `MARKETING_VERSION`; tags are `vX.Y.Z`. The version changes
+only when a release is cut, never per commit. Before 1.0.0, bump MINOR when the release has any `feat` or a
+breaking change (data the app stores, settings, a required CLI or macOS version), PATCH when it has only
+`fix` / `perf`. Going to 1.0.0 is Dominik's call. To cut a release: `scripts/bump-version X.Y.Z` (also adds
+1 to the build number, `CURRENT_PROJECT_VERSION`), commit it alone as `chore(release): X.Y.Z`, tag that
+commit `vX.Y.Z`, run `scripts/make-release`, then `gh release create vX.Y.Z dist/SmolCode-X.Y.Z.dmg` with
+notes grouped from the commit types since the last tag and the Open Anyway install step. Only cut, tag or
+publish a release when asked.
 
 ## Rules
 - Unit tests use Swift Testing. Memory tests use XCTest (`XCTMemoryMetric`), in `MemoryTests`.
