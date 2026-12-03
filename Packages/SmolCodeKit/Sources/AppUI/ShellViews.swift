@@ -169,7 +169,7 @@ struct SessionRow: View {
         .font(.ui(size: theme.type.ui + 0.5, weight: selected ? .medium : .regular))  // raw: rows a half step above chrome text
         .foregroundStyle(selected ? theme.palette.color(\.onSelection) : theme.textColor(.primary))
         .padding(.leading, isFork ? theme.spacing.ml : 0)
-        .padding(.vertical, theme.spacing.xs + theme.spacing.xxs)
+        .padding(.vertical, theme.spacing.xs)
         .contentShape(Rectangle())
         .onTapGesture { model.select(session.sessionID) }
         .onHover { hovering = $0 }
