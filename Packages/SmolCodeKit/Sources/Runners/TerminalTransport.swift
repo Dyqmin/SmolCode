@@ -81,21 +81,26 @@ public struct SupervisedTerminalLauncher: TerminalLaunching {
     public var supervisor: ProcessSupervisor
     public var executable: URL
     public var environment: [String: String]
+    /// The Account's variables (`CLAUDE_CONFIG_DIR`; ADR 0109), set after scrubbing.
+    public var accountEnvironment: [String: String]
     /// How long `terminate` waits after SIGHUP before SIGTERM.
     public var hangUpGrace: Duration
 
     public init(supervisor: ProcessSupervisor, executable: URL,
                 environment: [String: String] = ProcessInfo.processInfo.environment,
+                accountEnvironment: [String: String] = [:],
                 hangUpGrace: Duration = .seconds(1)) {
         self.supervisor = supervisor
         self.executable = executable
         self.environment = environment
+        self.accountEnvironment = accountEnvironment
         self.hangUpGrace = hangUpGrace
     }
 
     public func launch(_ command: TerminalCommand) async throws -> any TerminalConnection {
         let request = SpawnRequest(executable: executable, arguments: command.arguments,
                                    environment: TerminalEnvironment.prepare(environment),
+                                   addedEnvironment: accountEnvironment,
                                    workingDirectory: command.cwd, session: command.launch.sessionID,
                                    io: .pty(columns: command.columns, rows: command.rows))
         let process = try await supervisor.start(request)

@@ -190,7 +190,7 @@ extension AppModel {
         if let path = (try? store.session(id))??.path {
             url = URL(fileURLWithPath: path)
         } else if let cwd = newSessions[id] {
-            url = Self.transcriptURL(projects: paths.claudeProjects, cwd: cwd, id: id)
+            url = transcriptURL(cwd: cwd, id: id)
         } else {
             sideTranscript = nil
             return

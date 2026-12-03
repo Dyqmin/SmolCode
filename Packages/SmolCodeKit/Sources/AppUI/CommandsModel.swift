@@ -11,6 +11,7 @@ final class CommandsModel {
     @ObservationIgnored private var watcher: CommandDiscoveryWatcher?
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private var repos: [URL] = []
+    @ObservationIgnored private var config: ClaudeConfigFolder = .default
     private(set) var recency: [String: Date] = [:]
 
     init() {
@@ -18,11 +19,12 @@ final class CommandsModel {
         refreshBuiltIns()
     }
 
-    /// Re-runs discovery for the active Workspace's repos and watches their folders. Reads files only.
-    func setRepos(_ repos: [URL]) {
-        guard repos != self.repos || watcher == nil else { return }
+    /// Re-runs discovery for the active Workspace's repos and Account and watches their folders. Reads files only.
+    func setRepos(_ repos: [URL], config: ClaudeConfigFolder = .default) {
+        guard repos != self.repos || config != self.config || watcher == nil else { return }
         self.repos = repos
-        let roots = DiscoveryRoots.default(repos: repos)
+        self.config = config
+        let roots = DiscoveryRoots.default(config: config, repos: repos)
         Task {
             let found = await Task.detached(priority: .utility) { CommandDiscovery.discover(roots) }.value
             self.registry.setEntries(found, for: .discovered)

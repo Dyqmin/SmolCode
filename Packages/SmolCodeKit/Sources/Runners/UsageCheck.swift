@@ -11,12 +11,14 @@ public enum UsageCheck {
     public static let arguments = ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
 
     /// The `/usage` text. `cwd` is a fixed folder of the app's (the CLI still makes an empty project folder
-    /// for it under `~/.claude/projects`; one folder, reused).
+    /// for it under the Account's `projects`; one folder, reused).
     public static func run(supervisor: ProcessSupervisor, executable: URL, cwd: URL,
                            environment: [String: String] = ProcessInfo.processInfo.environment,
+                           accountEnvironment: [String: String] = [:],
                            timeout: Duration = .seconds(30)) async throws -> String {
         try FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
         let request = SpawnRequest(executable: executable, arguments: arguments, environment: environment,
+                                   addedEnvironment: accountEnvironment,
                                    workingDirectory: cwd, session: SessionID(UUID().uuidString.lowercased()),
                                    io: .pipes(stdin: .nullDevice))
         let process = try await supervisor.start(request)

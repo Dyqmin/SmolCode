@@ -301,13 +301,16 @@ struct MenuRow<Label: View>: View {
 }
 
 extension AppModel {
-    /// "3 folders · 12 Sessions" for the Workspace card.
+    /// "3 folders · 12 Sessions" for the Workspace card, then its Account unless it's the Default Account
+    /// (ADR 0109), so the login a Session will use is always in sight.
     var workspaceSummary: String {
         guard let id = currentWorkspaceID else { return "Group repos into a Workspace" }
         let folders = (try? store.repos(of: id).count) ?? 0
         let sessions = sidebar.sessionCounts[id] ?? 0
-        if folders == 0 && sessions == 0 { return "No folders yet" }
-        return "\(folders) folder\(folders == 1 ? "" : "s") · \(sessions) Session\(sessions == 1 ? "" : "s")"
+        let account = workspaceAccount
+        let suffix = account.isDefault ? "" : " · \(account.name)"
+        if folders == 0 && sessions == 0 { return "No folders yet" + suffix }
+        return "\(folders) folder\(folders == 1 ? "" : "s") · \(sessions) Session\(sessions == 1 ? "" : "s")" + suffix
     }
 
     /// The position of a Workspace in the menu (its ⌃ number − 1, and its tile color).

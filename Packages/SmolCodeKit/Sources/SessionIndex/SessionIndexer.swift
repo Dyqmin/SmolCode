@@ -42,7 +42,8 @@ public struct IndexStats: Sendable, Equatable {
     public var unchanged: Int { statted - added - markedDirty - rescanned }
 }
 
-/// Keeps the index in step with `~/.claude/projects`. Reads transcripts read-only; never writes there.
+/// Keeps the index in step with the `projects` folders of every Account (ADR 0109; `~/.claude/projects` for
+/// the Default Account). Reads transcripts read-only; never writes there.
 ///
 /// - `scan()` stats every transcript. New files get a quick head + tail pass (sidebar-ready); changed files
 ///   are marked dirty; rewritten files are reset. Unchanged files are not opened.
@@ -50,11 +51,26 @@ public struct IndexStats: Sendable, Equatable {
 ///   FTS5, titles, activity, usage, unsupported rows. Called when a Session opens, and on idle for the rest.
 public actor SessionIndexer {
     public nonisolated let store: SessionIndexStore
-    public nonisolated let projectsRoot: URL
+    /// The `projects` folders read, symlink-resolved (as stored `session.path`s are).
+    public private(set) var projectsRoots: [URL]
+
+    public init(store: SessionIndexStore, projectsRoots: [URL]) {
+        self.store = store
+        self.projectsRoots = Self.resolved(projectsRoots)
+    }
 
     public init(store: SessionIndexStore, projectsRoot: URL) {
-        self.store = store
-        self.projectsRoot = projectsRoot.resolvingSymlinksInPath()
+        self.init(store: store, projectsRoots: [projectsRoot])
+    }
+
+    private static func resolved(_ roots: [URL]) -> [URL] {
+        var seen = Set<String>()
+        return roots.map { $0.resolvingSymlinksInPath() }.filter { seen.insert($0.path).inserted }
+    }
+
+    /// Changes the folders read (an Account was added or removed). The next `scan()` adds and drops Sessions.
+    public func setProjectsRoots(_ roots: [URL]) {
+        projectsRoots = Self.resolved(roots)
     }
 
     private static func sessionID(_ url: URL) -> String { url.deletingPathExtension().lastPathComponent }
@@ -63,7 +79,7 @@ public actor SessionIndexer {
     /// live one level deeper and are read only when their step is expanded.
     public func transcriptURLs() -> [URL] {
         let fm = FileManager.default
-        guard let folders = try? fm.contentsOfDirectory(at: projectsRoot, includingPropertiesForKeys: nil) else { return [] }
+        let folders = projectsRoots.flatMap { (try? fm.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
         return folders.flatMap { folder -> [URL] in
             ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
                 .filter { $0.pathExtension == "jsonl" }
@@ -110,10 +126,11 @@ public actor SessionIndexer {
     public func filesChanged(_ urls: [URL]) throws -> IndexStats {
         var stats = IndexStats()
         var writes: [Write] = []
+        let roots = Set(projectsRoots.map(\.path))
         for raw in urls where raw.pathExtension == "jsonl" {
             let url = raw.resolvingSymlinksInPath()
             // Only `<projects>/<folder>/<id>.jsonl`; subagent transcripts sit deeper.
-            guard url.deletingLastPathComponent().deletingLastPathComponent().path == projectsRoot.path else { continue }
+            guard roots.contains(url.deletingLastPathComponent().deletingLastPathComponent().path) else { continue }
             let id = Self.sessionID(url)
             let known = try store.db.read { try SessionRecord.fetchOne($0, key: id) }
             if FileStat.of(url) == nil {

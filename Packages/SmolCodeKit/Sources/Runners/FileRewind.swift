@@ -19,9 +19,11 @@ public enum FileRewind {
 
     public static func run(session: SessionID, promptUUID: String, cwd: URL, supervisor: ProcessSupervisor, executable: URL,
                            environment: [String: String] = ProcessInfo.processInfo.environment,
+                           accountEnvironment: [String: String] = [:],
                            timeout: Duration = .seconds(30)) async throws {
         let request = SpawnRequest(executable: executable, arguments: arguments(session: session, promptUUID: promptUUID),
-                                   environment: environment, addedEnvironment: HeadlessCommand.environment,
+                                   environment: environment,
+                                   addedEnvironment: HeadlessCommand.environment.merging(accountEnvironment) { $1 },
                                    workingDirectory: cwd, session: session, io: .pipes(stdin: .nullDevice))
         let process = try await supervisor.start(request)
         let connection = ProcessHeadlessConnection(process: process, supervisor: supervisor)

@@ -26,7 +26,7 @@ final class ActivityMonitor {
     @ObservationIgnored var ownProcesses: () -> Set<SessionID> = { [] }
     @ObservationIgnored private var ownSeen: [SessionID: Date] = [:]
 
-    @ObservationIgnored private let registry: LiveSessionRegistry
+    @ObservationIgnored private var registry: LiveSessionRegistry
     @ObservationIgnored private var watcher: ProjectsWatcher?
     @ObservationIgnored private var timer: Timer?
 
@@ -36,10 +36,7 @@ final class ActivityMonitor {
 
     func start() {
         refreshRegistry()
-        watcher = ProjectsWatcher(root: registry.directory, latency: 0.2) { [weak self] _ in
-            Task { @MainActor in self?.refreshRegistry() }
-        }
-        watcher?.start()
+        watchRegistry()
         // Stale registry files stay behind after a crash; a slow re-check catches dead pids.
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -49,6 +46,22 @@ final class ActivityMonitor {
                 self?.noteTransitions()
             }
         }
+    }
+
+    /// The Accounts changed: read their live-session folders (ADR 0109).
+    func setRegistryFolders(_ folders: [URL]) {
+        guard folders != registry.directories else { return }
+        registry.directories = folders
+        if watcher != nil { watchRegistry() }
+        refreshRegistry()
+    }
+
+    private func watchRegistry() {
+        watcher?.stop()
+        watcher = ProjectsWatcher(roots: registry.directories, latency: 0.2) { [weak self] _ in
+            Task { @MainActor in self?.refreshRegistry() }
+        }
+        watcher?.start()
     }
 
     func stop() {

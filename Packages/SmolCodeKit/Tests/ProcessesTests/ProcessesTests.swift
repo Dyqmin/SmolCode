@@ -21,7 +21,17 @@ import Testing
                 "CLAUDE_PID": "9", "CLAUDE_EFFORT": "high", "AI_AGENT": "claude", "PATH": "/bin",
                 "CLAUDE_CONFIG_DIR": "/tmp/c"]
     let env = SpawnEnvironment.child(of: base, session: SessionID("abc"))
-    #expect(env == ["PATH": "/bin", "CLAUDE_CONFIG_DIR": "/tmp/c", AppIdentity.sessionMarkerEnvironmentKey: "abc"])
+    // The inherited config folder goes too: the Account picks it (ADR 0109).
+    #expect(env == ["PATH": "/bin", AppIdentity.sessionMarkerEnvironmentKey: "abc"])
+}
+
+@Test func accountConfigFolderReplacesTheInheritedOne() {
+    let env = SpawnEnvironment.child(of: ["CLAUDE_CONFIG_DIR": "/shell/one", "PATH": "/bin"], session: SessionID("abc"),
+                                     added: ClaudeConfigFolder(path: "/Users/me/.claude-work").environment)
+    #expect(env == ["PATH": "/bin", "CLAUDE_CONFIG_DIR": "/Users/me/.claude-work", AppIdentity.sessionMarkerEnvironmentKey: "abc"])
+    let defaultAccount = SpawnEnvironment.child(of: ["CLAUDE_CONFIG_DIR": "/shell/one"], session: SessionID("abc"),
+                                                added: ClaudeConfigFolder.default.environment)
+    #expect(defaultAccount["CLAUDE_CONFIG_DIR"] == nil)
 }
 
 @Test func addedEnvironmentSurvivesScrubbing() {

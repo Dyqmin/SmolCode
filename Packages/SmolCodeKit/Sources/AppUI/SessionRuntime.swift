@@ -33,7 +33,8 @@ final class RunnerServices {
     /// The last reap/audit result, for the debug view.
     private(set) var lastAudit: String?
     private(set) var lastAuditAt: Date?
-    let locks: FileSessionLock
+    /// Its registry follows the Accounts' live-session folders (ADR 0109).
+    var locks: FileSessionLock
     let executable: URL?
 
     init(support: URL) {
@@ -160,6 +161,8 @@ final class SessionRuntime {
     /// Called with the text of a `<synthetic>` assistant message: the CLI's own reply to a local command
     /// (`/usage`, `/context`, `/model`), which makes no API call.
     @ObservationIgnored var onSyntheticText: ((String) -> Void)?
+    /// The CLI said the Account isn't logged in (ADR 0109).
+    @ObservationIgnored var onNotLoggedIn: (() -> Void)?
     /// Called with each `rate_limit_event` payload (the plan's five-hour and weekly use).
     @ObservationIgnored var onRateLimit: ((JSONValue) -> Void)?
     /// Called with each permission mode the CLI reports (ADR 0072).
@@ -288,6 +291,7 @@ final class SessionRuntime {
             }
             upsert(msg)
         case .assistant(let m):
+            if m.error == "authentication_failed" { onNotLoggedIn?() }
             if m.message["model"]?.stringValue == "<synthetic>" {
                 let text = m.contentBlocks.compactMap { $0["text"]?.stringValue }.joined(separator: "\n")
                 if !text.isEmpty { onSyntheticText?(text) }

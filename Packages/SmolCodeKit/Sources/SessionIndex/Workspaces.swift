@@ -9,6 +9,8 @@ public struct WorkspaceRecord: Codable, Sendable, Equatable, Identifiable, Fetch
     public var id: Int64?
     public var name: String
     public var sortOrder: Int
+    /// The Account new Sessions start under (ADR 0109). The Default Account until changed.
+    public var accountId: Int64 = AccountRecord.defaultID
 
     public mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 }
@@ -322,6 +324,8 @@ public struct SidebarSnapshot: Sendable, Equatable {
         public var id: Int64 { record.id ?? -1 }
     }
     public var workspaces: [WorkspaceRecord] = []
+    /// Every Account, the Default Account first (ADR 0109).
+    public var accounts: [AccountRecord] = []
     public var workspaceId: Int64?
     public var sections: [Section] = []
     public var unsortedCount = 0
@@ -336,6 +340,7 @@ extension SessionIndexStore {
     public static func sidebar(_ db: Database, workspaceId: Int64?) throws -> SidebarSnapshot {
         var snap = SidebarSnapshot()
         snap.workspaces = try WorkspaceRecord.order(Column("sortOrder"), Column("id")).fetchAll(db)
+        snap.accounts = try AccountRecord.order(Column("id")).fetchAll(db)
         let ws = workspaceId.flatMap { id in snap.workspaces.contains { $0.id == id } ? id : nil } ?? snap.workspaces.first?.id
         snap.workspaceId = ws
         snap.unsortedCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM session WHERE isRun = 0 AND isSideChat = 0 AND id NOT IN (SELECT sessionId FROM session_assignment)") ?? 0

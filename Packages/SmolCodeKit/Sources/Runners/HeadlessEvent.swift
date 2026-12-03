@@ -180,10 +180,14 @@ public struct StreamMessage: Sendable, Equatable {
     public var parentToolUseID: String?
     public var sessionID: String?
     public var message: JSONValue
+    /// The line's own `error` (beside `message`), e.g. `authentication_failed` on a synthetic reply when the
+    /// Account isn't logged in (cli-facts, "Config folders and accounts").
+    public var error: String?
 
     init?(_ json: JSONValue) {
         guard let message = json["message"] else { return nil }
         self.message = message
+        error = json["error"]?.stringValue
         uuid = json["uuid"]?.stringValue
         messageID = message["id"]?.stringValue
         parentToolUseID = json["parent_tool_use_id"]?.stringValue

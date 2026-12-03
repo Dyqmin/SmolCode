@@ -149,6 +149,9 @@ struct SessionHeaderView: View {
             if let offer = model.leftBehind {
                 LeftBehindBanner(offer: offer)
             }
+            if id != nil, let account = model.notLoggedInAccount {
+                NotLoggedInBanner(account: account)
+            }
             if id != nil, let note = model.processStatus, note.hasPrefix("Couldn't") {
                 HStack(spacing: theme.spacing.m) {
                     Label(note, systemImage: "exclamationmark.triangle.fill")
@@ -201,6 +204,31 @@ struct TerminalPane: View {
 
 /// After switching Workspaces: "N Sessions from X are still running idle." Floating glass, with Stop and
 /// Keep; never a modal, never automatic (M2 step 30).
+/// A turn found the Session's Account logged out (ADR 0109): names the Account and opens the CLI's login.
+struct NotLoggedInBanner: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let account: AccountRecord
+
+    var body: some View {
+        HStack(spacing: theme.spacing.m) {
+            Image(systemName: "person.crop.circle.badge.exclamationmark").foregroundStyle(.secondary)
+            Text("Not logged in to \(account.name).").font(.ui(.callout))
+            Spacer(minLength: 8)
+            Button("Later") { model.notLoggedInAccount = nil }.buttonStyle(.wash)
+            Button("Log In…") {
+                model.logIn(account)
+                model.notLoggedInAccount = nil
+            }.buttonStyle(.washProminent)
+        }
+        .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
+        .raisedPanel(theme)
+        .readableColumn(theme)
+        .padding(.top, theme.spacing.s)
+        .accessibilityElement(children: .contain)
+    }
+}
+
 struct LeftBehindBanner: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme

@@ -251,11 +251,13 @@ struct WorkspaceEditor: View {
     @State private var repos: [String] = []
     @State private var suggestions: [(path: String, sessions: Int)] = []
     @State private var error: String?
+    @State private var accountId = AccountRecord.defaultID
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
             Text(mode == .create ? "New Workspace" : "Edit Workspace").font(.ui(.headline))
             TextField("Name", text: $name, prompt: Text("Client X"))
+            AccountPicker(accountId: $accountId)
             Text("Repo folders").font(.ui(.subheadline))
             List {
                 ForEach(repos, id: \.self) { repo in
@@ -301,14 +303,16 @@ struct WorkspaceEditor: View {
             if let error { Text(error).foregroundStyle(.red).font(.ui(.caption)) }
         }
         .padding()
-        .frame(width: 520, height: 420)
+        .frame(width: 520, height: 500)
         .onAppear(perform: load)
     }
 
     private func load() {
         suggestions = (try? model.store.suggestedRepos()) ?? []
         if case .edit(let id) = mode {
-            name = model.sidebar.workspaces.first { $0.id == id }?.name ?? ""
+            let ws = model.sidebar.workspaces.first { $0.id == id }
+            name = ws?.name ?? ""
+            accountId = ws?.accountId ?? AccountRecord.defaultID
             repos = (try? model.store.repos(of: id)) ?? []
         }
     }
@@ -331,8 +335,8 @@ struct WorkspaceEditor: View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         do {
             switch mode {
-            case .create: try model.createWorkspace(name: trimmed, repos: repos)
-            case .edit(let id): try model.updateWorkspace(id, name: trimmed, repos: repos)
+            case .create: try model.createWorkspace(name: trimmed, repos: repos, accountId: accountId)
+            case .edit(let id): try model.updateWorkspace(id, name: trimmed, repos: repos, accountId: accountId)
             }
             dismiss()
         } catch {

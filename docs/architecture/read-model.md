@@ -98,6 +98,11 @@ exist here. GRDB migrations are versioned from day one; a shipped migration is n
 
 ## Indexing flow (`SessionIndexer`)
 
+The indexer reads the `projects` folder of every Account (ADR 0109): `~/.claude/projects` for the Default
+Account, `<folder>/projects` for the others (`AppModel.projectsRoots`; `setProjectsRoots` when Accounts change,
+then a scan). A Session's Account is the one whose folder holds its file (`AppModel.account(ofTranscript:)`);
+paths and the session lock follow it.
+
 1. **`scan()`** stats every `<folder>/<id>.jsonl` (subagent files are skipped). New files get a **quick
    pass**: head (up to the first real prompt) plus a 64 KB tail read. The row is usable in the sidebar but
    stays `dirty` with `readOffset = 0`. Changed files are only marked dirty; rewritten files are reset;
@@ -244,8 +249,9 @@ Code: `CacheTimerButton`, `UsagePopover`, `EnvironmentCard` (AppUI, `TopBar.swif
 - The top bar's cache timer is `CacheWarmth` of the selected Session; it opens Usage: context (click: the
   breakdown), the prompt cache's time left, Remote Control. It ticks once a second only while the cache is warm
   (`CacheClock.Schedule`); a cold cache shows "–" and costs nothing.
-- Plan usage (the sidebar's bottom): 5-hour and weekly limits, one global reading (`AppModel.planLimits`, saved
-  as `planLimits`; ADR 0052), the newest of: a headless `rate_limit_event` from any Session, the text of a
+- Plan usage (the sidebar's bottom): 5-hour and weekly limits, one reading per Account (ADR 0052, 0109;
+  `AppModel.planLimitsByAccount`, saved as `planLimitsByAccount`; the card shows the current Workspace's
+  Account), the newest of: a headless `rate_limit_event` from any of the Account's Sessions, the text of a
   `/usage` the user ran, or the card's refresh button, shown only while the reading is stale (`UsageCheck`: a one-off `claude -p /usage`, no API call). A
   window whose reset has passed shows "—". The pace mark is `1 − (resetsAt − now) / length` (5 h, 7 days).
 - The environment card's branch is `session.gitBranch` (the first prompt's); "worktree" when the cwd is one of
@@ -290,13 +296,13 @@ a sheet in the content overlay's `trailing` slot, ADR 0095).
 
 ## Live tail
 
-FSEvents on `~/.claude/projects` (file-level events, coalesced) covers Sessions running in our Runners and
+FSEvents on every Account's `projects` folder (file-level events, coalesced, one stream) covers Sessions running in our Runners and
 in plain terminals alike. The open Session's file is also watched with a `DispatchSource` (vnode: write,
 extend, delete, rename; reopened after a rewrite) for low latency. A change that arrives while a refresh is
 running queues one more refresh, so no append is lost.
 
 **Working** (step 7, `ActivityMonitor` in AppUI): a Session is working when its live process in
-`~/.claude/sessions/<pid>.json` reports `status: busy` (pid alive, start time matching), or its transcript
+an Account's `sessions/<pid>.json` (`~/.claude/sessions` for the Default Account) reports `status: busy` (pid alive, start time matching), or its transcript
 grew in the last 10 s. The registry folder is watched with FSEvents and re-read every 3 s to drop dead pids.
 These file signals only count for Sessions without a process of this app (headless or embedded terminal):
 for those the process says exactly when a turn ends, and the CLI keeps appending to the JSONL for a few

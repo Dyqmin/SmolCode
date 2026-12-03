@@ -185,6 +185,21 @@ public final class SessionIndexStore: Sendable {
                 t.add(column: "effort", .text)
             }
         }
+        m.registerMigration("v14-accounts") { db in
+            // ADR 0109: Accounts, each a CLI config folder; the Default Account (no folder: `~/.claude`) always
+            // exists and every Workspace starts on it. No foreign key (SQLite can't add one with a non-NULL
+            // default); `removeAccount` moves Workspaces back to the Default Account.
+            try db.create(table: "account") { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("name", .text).notNull()
+                t.column("configDir", .text).unique()
+            }
+            try db.execute(sql: "INSERT INTO account (id, name, configDir) VALUES (?, ?, NULL)",
+                           arguments: [AccountRecord.defaultID, AccountRecord.defaultName])
+            try db.alter(table: "workspace") { t in
+                t.add(column: "accountId", .integer).notNull().defaults(to: AccountRecord.defaultID)
+            }
+        }
         return m
     }
 }

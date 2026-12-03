@@ -70,3 +70,36 @@ struct MCPServersTests {
         }
     }
 }
+
+/// `claude auth status --json` (cli-facts, "Config folders and accounts"; ADR 0109).
+struct AccountAuthTests {
+    @Test func parsesLoggedOut() throws {
+        let json = #"{"loggedIn": false, "authMethod": "none", "apiProvider": "firstParty", "configDirectory": "/tmp/a", "projectsDirectory": "/tmp/a/projects", "loginExpiresAt": null}"#
+        let s = try #require(AccountAuthStatus.parse(Data(json.utf8)))
+        #expect(!s.loggedIn && s.method == "none" && s.configDirectory == "/tmp/a" && !s.isFromEnvironment)
+    }
+
+    @Test func parsesLoggedInAndEnvironmentOverrides() throws {
+        let json = #"{"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty", "email": "me@example.com", "orgName": "Example", "subscriptionType": "team"}"#
+        let s = try #require(AccountAuthStatus.parse(Data(json.utf8)))
+        #expect(s.loggedIn && s.email == "me@example.com" && s.organization == "Example" && !s.isFromEnvironment)
+        let key = try #require(AccountAuthStatus.parse(Data(#"{"loggedIn": true, "authMethod": "api_key", "apiKeySource": "ANTHROPIC_API_KEY"}"#.utf8)))
+        #expect(key.isFromEnvironment)
+        #expect(AccountAuthStatus.parse(Data("not json".utf8)) == nil)
+    }
+
+    @Test func loginScriptSetsOrUnsetsTheFolderQuoted() {
+        let exe = URL(fileURLWithPath: "/opt/claude")
+        let work = AccountAuth.loginScript(executable: exe, config: ClaudeConfigFolder(path: "/Users/me/it's work"))
+        #expect(work.contains(#"export CLAUDE_CONFIG_DIR='/Users/me/it'\''s work'"#))
+        #expect(work.contains("'/opt/claude' auth login"))
+        let def = AccountAuth.loginScript(executable: exe, config: .default)
+        #expect(def.contains("unset CLAUDE_CONFIG_DIR"))
+    }
+
+    @Test func notLoggedInReplyCarriesTheError() throws {
+        let line = #"{"type":"assistant","message":{"id":"x","model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"Not logged in · Please run /login"}]},"error":"authentication_failed","session_id":"s"}"#
+        guard case .assistant(let m) = HeadlessEvent(line: line) else { Issue.record("not an assistant event"); return }
+        #expect(m.error == "authentication_failed")
+    }
+}

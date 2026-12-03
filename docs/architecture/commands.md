@@ -36,8 +36,9 @@ Every command is a `CommandEntry` with: `name` (no slash; plugin commands are `p
 ## Discovery (day one, no process)
 
 Pure file reading (`CommandDiscovery.discover(DiscoveryRoots)`), re-run by `CommandDiscoveryWatcher` on
-FSEvents in these folders. The roots (`claudeHome`, the Workspace's `repos`) are injected; the default is
-`CLAUDE_CONFIG_DIR` or `~/.claude`. Files are opened read-only, at most 64 KB each.
+FSEvents in these folders. The roots (`claudeHome`, the Workspace's `repos`) are injected; `claudeHome` is the
+Workspace's Account's folder (ADR 0109), `~/.claude` for the Default Account; an inherited `CLAUDE_CONFIG_DIR`
+is ignored. Files are opened read-only, at most 64 KB each.
 
 | Source | Location | Scope | Invoked as |
 |---|---|---|---|

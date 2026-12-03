@@ -1,20 +1,25 @@
 import CoreServices
 import Foundation
 
-/// FSEvents on `~/.claude/projects`: file-level events, coalesced. Covers Sessions run by our Runners and
+/// FSEvents on the Accounts' `projects` folders (`~/.claude/projects` for the Default Account): file-level events, coalesced. Covers Sessions run by our Runners and
 /// by plain terminals alike (read-model.md, "Live tail"). It only observes; it never touches the files.
 public final class ProjectsWatcher: @unchecked Sendable {
     public typealias Handler = @Sendable ([URL]) -> Void
 
-    private let root: URL
+    private let roots: [URL]
     private let latency: TimeInterval
     private let handler: Handler
     private let queue = DispatchQueue(label: "ProjectsWatcher", qos: .utility)
     private var stream: FSEventStreamRef?
 
     /// `latency` is FSEvents' coalescing window in seconds.
-    public init(root: URL, latency: TimeInterval = 0.3, handler: @escaping Handler) {
-        self.root = root
+    public convenience init(root: URL, latency: TimeInterval = 0.3, handler: @escaping Handler) {
+        self.init(roots: [root], latency: latency, handler: handler)
+    }
+
+    /// One stream over several folders. A folder that doesn't exist yet is watched from when it appears.
+    public init(roots: [URL], latency: TimeInterval = 0.3, handler: @escaping Handler) {
+        self.roots = roots
         self.latency = latency
         self.handler = handler
     }
@@ -22,7 +27,7 @@ public final class ProjectsWatcher: @unchecked Sendable {
     deinit { stop() }
 
     public func start() {
-        guard stream == nil else { return }
+        guard stream == nil, !roots.isEmpty else { return }
         var context = FSEventStreamContext(
             version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
         let flags = UInt32(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes
@@ -36,7 +41,7 @@ public final class ProjectsWatcher: @unchecked Sendable {
             if !urls.isEmpty { watcher.handler(urls) }
         }
         guard let s = FSEventStreamCreate(
-            nil, callback, &context, [root.path] as CFArray,
+            nil, callback, &context, roots.map(\.path) as CFArray,
             FSEventStreamEventId(kFSEventStreamEventIdSinceNow), latency, FSEventStreamCreateFlags(flags))
         else { return }
         FSEventStreamSetDispatchQueue(s, queue)

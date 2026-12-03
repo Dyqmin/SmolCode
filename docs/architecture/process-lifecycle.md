@@ -37,9 +37,12 @@ leave in the background is stopped when they end.
 - stdin is always connected (a pipe or the PTY, otherwise `/dev/null`). In text mode `claude -p` waits 3 s for
   stdin data that never comes (see [cli-facts](cli-facts.md)). stdout and stderr are pipes.
 - **Scrub the environment:** remove every inherited `CLAUDECODE`, `CLAUDE_CODE_*`, `CLAUDE_PID`,
-  `CLAUDE_EFFORT` and `AI_AGENT` variable before spawning. If the app was launched from inside a Claude Code
-  session (common during development), they disable transcript saving and registry entries in the child
-  (see [cli-facts](cli-facts.md)). Then add the Marker. Code: `SpawnEnvironment`.
+  `CLAUDE_EFFORT`, `AI_AGENT` and `CLAUDE_CONFIG_DIR` variable before spawning. If the app was launched from
+  inside a Claude Code session (common during development), they disable transcript saving and registry
+  entries in the child (see [cli-facts](cli-facts.md)). Then add the Session's Account's `CLAUDE_CONFIG_DIR`
+  (none for the Default Account; ADR 0109) and the Marker. Code: `SpawnEnvironment`, `ClaudeConfigFolder`.
+  ⚠️ This also drops `CLAUDE_CODE_OAUTH_TOKEN` and `CLAUDE_CODE_USE_BEDROCK` from the app's environment, so
+  a login that relies on them differs from the terminal's (cli-facts, "Config folders and accounts").
 - Resolve the `claude` executable once (the login shell's `PATH`, then `~/.local/bin/claude`) and record its
   version in diagnostics.
 - **Marker:** every spawn sets `SMOLCODE_SESSION=<session-id>` (`AppIdentity.sessionMarkerEnvironmentKey`).

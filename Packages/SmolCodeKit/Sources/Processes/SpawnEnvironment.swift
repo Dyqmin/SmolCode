@@ -2,11 +2,14 @@ import AppCore
 
 /// Builds a child's environment: strips inherited Claude Code variables, then adds the Marker.
 ///
+/// `CLAUDE_CONFIG_DIR` is stripped too: which config folder a child uses is the Account's choice, passed in
+/// `added` (ADR 0109), never whatever the shell that started the app had.
+///
 /// A `claude` started from inside another Claude Code session inherits these and, for example, turns
 /// transcript saving off (docs/architecture/cli-facts.md, "Persistence timing and Strategy switching").
 public enum SpawnEnvironment {
     /// Exact names that are removed.
-    public static let strippedNames: Set<String> = ["CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "AI_AGENT"]
+    public static let strippedNames: Set<String> = ["CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "AI_AGENT", ClaudeConfigFolder.environmentKey]
     /// Name prefixes that are removed.
     public static let strippedPrefixes: [String] = ["CLAUDE_CODE_"]
 

@@ -47,7 +47,7 @@ public struct SessionLockError: Error, Sendable, Equatable {
     public var code: Int32
 }
 
-/// `flock` on `<locks>/<session-id>.lock` plus a read-only check of `~/.claude/sessions/*.json`.
+/// `flock` on `<locks>/<session-id>.lock` plus a read-only check of every Account's `sessions/*.json`.
 public struct FileSessionLock: SessionLocking {
     /// `~/Library/Application Support/<AppIdentity.supportFolderName>/locks`.
     public var locksDirectory: URL
@@ -101,17 +101,22 @@ public struct LiveSession: Sendable, Equatable {
     public var startedAt: Date?
 }
 
-/// Read-only view of the CLI's live-session registry. Never reads the sibling `*.key` files, never writes.
+/// Read-only view of the CLI's live-session registry, one folder per Account (ADR 0109). Never reads the
+/// sibling `*.key` files, never writes.
 public struct LiveSessionRegistry: Sendable {
-    public var directory: URL
+    public var directories: [URL]
 
-    public init(directory: URL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/sessions")) {
-        self.directory = directory
+    public init(directories: [URL]) {
+        self.directories = directories
+    }
+
+    public init(directory: URL = ClaudeConfigFolder.default.liveSessions) {
+        self.init(directories: [directory])
     }
 
     /// Every parseable entry, live or stale.
     public func entries() -> [LiveSession] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        let files = directories.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
         // Only `<pid>.json`: `<pid>.<hash>.key` files hold secrets and are never opened.
         return files.filter { $0.pathExtension == "json" && Int32($0.deletingPathExtension().lastPathComponent) != nil }
             .compactMap { url in

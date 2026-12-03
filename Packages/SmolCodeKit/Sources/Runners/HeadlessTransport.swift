@@ -100,17 +100,21 @@ public struct SupervisedHeadlessLauncher: HeadlessLaunching {
     public var supervisor: ProcessSupervisor
     public var executable: URL
     public var environment: [String: String]
+    /// The Account's variables (`CLAUDE_CONFIG_DIR`; ADR 0109), set after scrubbing.
+    public var accountEnvironment: [String: String]
 
     public init(supervisor: ProcessSupervisor, executable: URL,
-                environment: [String: String] = ProcessInfo.processInfo.environment) {
+                environment: [String: String] = ProcessInfo.processInfo.environment,
+                accountEnvironment: [String: String] = [:]) {
         self.supervisor = supervisor
         self.executable = executable
         self.environment = environment
+        self.accountEnvironment = accountEnvironment
     }
 
     public func launch(_ command: HeadlessCommand) async throws -> any HeadlessConnection {
         let request = SpawnRequest(executable: executable, arguments: command.arguments, environment: environment,
-                                   addedEnvironment: HeadlessCommand.environment, workingDirectory: command.cwd, session: command.launch.sessionID,
+                                   addedEnvironment: HeadlessCommand.environment.merging(accountEnvironment) { $1 }, workingDirectory: command.cwd, session: command.launch.sessionID,
                                    io: .pipes(stdin: .pipe))
         let process = try await supervisor.start(request)
         return ProcessHeadlessConnection(process: process, supervisor: supervisor)

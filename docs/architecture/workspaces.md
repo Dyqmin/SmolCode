@@ -8,7 +8,8 @@ Module: `SessionIndex` (model and assignment), with the sidebar and the Workspac
 **Workspace › Section › Session.** It lives entirely in our SQLite; Claude Code knows nothing about it.
 
 ```
-workspace(id, name, sortOrder)
+account(id, name, configDir?)                      -- ADR 0109; id 1 = Default Account (configDir NULL)
+workspace(id, name, sortOrder, accountId)          -- accountId defaults to 1, no foreign key
 workspace_repo(workspaceId, path)                  -- repo folders, absolute, standardized
 section(id, workspaceId, name, kind, repoPath?, sortOrder, defaultFolder?)   -- kind: repo | custom
 session_assignment(sessionId, workspaceId, sectionId, manual BOOL)   -- manual is always 1 since v11
@@ -40,6 +41,34 @@ session_assignment(sessionId, workspaceId, sectionId, manual BOOL)   -- manual i
   opens). Remove runs `git worktree remove` (with `--force` after asking when files changed), then
   `git branch -d`, keeping a branch with commits of its own. The Session card shows "<repo> (worktree)".
 - "Remove from “Workspace”" (row menu) deletes the assignment: the Session is Unsorted until imported.
+
+## Accounts (ADR 0109)
+
+Code: `AccountRecord`, `SessionIndexStore.addAccount` / `removeAccount` / `setWorkspaceAccount` (SessionIndex),
+`ClaudeConfigFolder` (AppCore), `AccountAuth` (Runners), `Accounts.swift` (AppUI: `AppModel.account(of:)`,
+`AccountPicker`, `NotLoggedInBanner`).
+
+- An Account is a name and a CLI config folder, passed to every `claude` the app spawns for it as
+  `CLAUDE_CONFIG_DIR`. The **Default Account** (row 1, no folder) leaves the variable unset, so the CLI uses
+  `~/.claude`; it can't be removed. Migration `v14-accounts` puts every Workspace on it.
+- A folder is stored as picked (`ClaudeConfigFolder.storedPath`: `~` expanded, nothing else changed) because
+  the CLI uses the string as given. Each folder belongs to at most one Account.
+- **Which Account a Session uses:** the one whose `projects` folder holds its JSONL. Drafts, new Sessions and
+  forks take the Account they were started under (`sessionAccounts`; forks and side chats, their parent's).
+  The Workspace's Account only picks the Account of new Sessions. When a Session's Account isn't its
+  Workspace's, the Session card says so (a person icon and the Account's name).
+- The Workspace card's summary ends with the Account's name unless it's the Default Account.
+- **Editing:** the Workspace editor's Account row: the picker, New Account… (name and a folder from the system
+  open panel, which can create it; the app writes nothing into it), and for the selected Account its folder,
+  login state, Check, Log In… and Remove…. Removing deletes only our row; its Workspaces go back to the Default
+  Account, the folder and its login stay.
+- **Login:** Check runs `claude auth status --json` under the Account (on request only). Log In… opens
+  Terminal with a script in `<support>/Login/` that runs `claude auth login` with the Account's folder (unset
+  for the Default Account). A headless turn whose reply carries `error: "authentication_failed"` raises the
+  "Not logged in to …" banner with Log In…. When the status says the login comes from the environment
+  (`ANTHROPIC_API_KEY`, an auth token, Bedrock or Vertex), the row warns that it overrides every Account.
+- Per Account: transcripts, the live-session registry (session lock, working state), `.claude.json` (MCP
+  servers), user-scope commands, skills and plugins, and Plan usage.
 
 ## Membership (ADR 0049)
 

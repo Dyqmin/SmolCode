@@ -215,7 +215,7 @@ process has exited.
    `flock(LOCK_EX | LOCK_NB)` while the Runner's process lives (`SessionLease`). Another app instance can't
    take it, and the kernel releases it on crash. Session IDs with anything but letters, digits, `-` and `_`
    are refused.
-2. A live-process check, read-only: scan `~/.claude/sessions/<pid>.json` for an entry with the same
+2. A live-process check, read-only: scan every Account's `sessions/<pid>.json` (ADR 0109) for an entry with the same
    `sessionId` whose `pid` is alive and whose start time matches (`procStart`, UTC, whole seconds, against
    the kernel's start time; `startedAt` if `procStart` is missing). Stale files stay behind after a crash,
    so the start time check matters. Both interactive and headless processes register there, so this

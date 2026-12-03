@@ -151,9 +151,16 @@ public final class AppModel {
     func dismissProcessStatus() { processStatus = nil }
     /// Bumped when a context window is learned, so the context meter re-reads the table.
     var contextWindowsVersion = 0
-    /// The plan's latest limits, from any headless turn (account-wide; kept across launches).
-    var planLimits: PlanLimits? = UserDefaults.standard.data(forKey: "planLimits")
-        .flatMap { try? JSONDecoder().decode(PlanLimits.self, from: $0) }
+    /// The plans' latest limits per Account (ADR 0109), from any headless turn; kept across launches.
+    var planLimitsByAccount: [Int64: PlanLimits] = AppModel.storedPlanLimits()
+    /// The Account each Session not yet in the index runs under (drafts, new Sessions, forks; ADR 0109).
+    var sessionAccounts: [SessionID: Int64] = [:]
+    /// The Account a turn just found logged out, for the Log In banner (ADR 0109).
+    var notLoggedInAccount: AccountRecord?
+    /// The last `claude auth status` per Account, while the app runs (ADR 0109).
+    var accountStatus: [Int64: AccountStatusCheck] = [:]
+    /// The Accounts' `projects` folders the indexer and watcher use now.
+    @ObservationIgnored var indexedRoots: [URL] = []
     /// Text a visual's `sendPrompt()` puts into the composer (consumed by `ComposerView`).
     var composerPrefill: String?
     /// Dictated text to add to the composer's text (consumed by `ComposerView`).
@@ -224,6 +231,7 @@ public final class AppModel {
     var services: RunnerServices {
         if let s = _services { return s }
         let s = RunnerServices(support: paths.support)
+        s.locks.registry.directories = liveSessionFolders(accounts)
         _services = s
         Task { await s.pool.runSweeps() }
         return s
@@ -231,7 +239,7 @@ public final class AppModel {
 
     /// When each Workspace was last switched to (Picker ranking).
     @ObservationIgnored private(set) var workspaceRecency: [String: Date] = [:]
-    @ObservationIgnored private var watcher: ProjectsWatcher?
+    @ObservationIgnored var watcher: ProjectsWatcher?
     @ObservationIgnored private var sidebarObservation: AnyDatabaseCancellable?
     @ObservationIgnored private var selectionObservation: AnyDatabaseCancellable?
     @ObservationIgnored private let defaults = UserDefaults.standard
@@ -240,7 +248,9 @@ public final class AppModel {
     public init(paths: AppPaths = .standard, inMemoryIndex: Bool = false) throws {
         self.paths = paths
         store = inMemoryIndex ? try SessionIndexStore() : try SessionIndexStore(path: paths.indexDatabase.path)
-        indexer = SessionIndexer(store: store, projectsRoot: paths.claudeProjects)
+        let accounts = (try? store.accounts()) ?? []
+        indexedRoots = Self.projectsRoots(accounts, paths: paths)
+        indexer = SessionIndexer(store: store, projectsRoots: indexedRoots)
         layouts = LayoutStore(folder: paths.layouts)
         if let saved = defaults.dictionary(forKey: "workspaceRecency") as? [String: Date] { workspaceRecency = saved }
     }
@@ -261,16 +271,10 @@ public final class AppModel {
             return Set(runtimes.filter { $0.value.runner.isProcessRunning }.map(\.key)
                 + terminals.filter { $0.value.isProcessRunning }.map(\.key))
         }
+        activity.setRegistryFolders(liveSessionFolders((try? store.accounts()) ?? []))
         activity.start()
         startAttentionSignals()
-        watcher = ProjectsWatcher(root: paths.claudeProjects) { [weak self] urls in
-            Task { @MainActor in self?.activity.transcriptsChanged(urls) }
-            Task {
-                _ = try? await indexer.filesChanged(urls)
-                await self?.consumeSelectedIfDirty()
-            }
-        }
-        watcher?.start()
+        startProjectsWatcher()
         Task { await indexInBackground() }
         // Orphans from a crash are killed (start time checked) and leaks audited. Reaping spawns nothing.
         // Only the copy holding the instance lock may reap: the audit would kill another copy's processes.
@@ -300,8 +304,9 @@ public final class AppModel {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.sidebar = snapshot
+                self.accountsChanged(snapshot.accounts)
                 let repos = snapshot.sections.compactMap(\.record.repoPath).map { URL(fileURLWithPath: $0) }
-                self.commands.setRepos(repos)
+                self.commands.setRepos(repos, config: self.workspaceAccount.config)
             }
         }
     }
@@ -409,6 +414,7 @@ public final class AppModel {
     /// the composer, until the first prompt is sent.
     func startNewSession(folder: URL?, section: Int64? = nil) {
         let id = SessionLaunch.newSession().sessionID
+        sessionAccounts[id] = workspaceAccount.id
         drafts[id] = NewSessionDraft(folder: folder, sectionID: section, model: newSessionModel,
                                      repo: folder.flatMap(GitRepo.find(containing:)))
         if let folder { newSessions[id] = folder }
@@ -440,7 +446,7 @@ public final class AppModel {
 
     /// Where a draft's transcript will appear (a path that doesn't exist yet for No folder).
     private func draftTranscriptURL(_ id: SessionID) -> URL {
-        newSessions[id].map { Self.transcriptURL(projects: paths.claudeProjects, cwd: $0, id: id) }
+        newSessions[id].map { transcriptURL(cwd: $0, id: id) }
             ?? paths.support.appending(path: "Drafts/\(id.rawValue).jsonl")
     }
 
@@ -460,7 +466,7 @@ public final class AppModel {
         newSessions[id] = cwd
         if let model = draft.model { storeSessionModel(model, for: id) }
         if selectedSessionID == id, draft.folder == nil || draft.worktreePath != nil {
-            transcript = TranscriptModel(sessionID: id, fileURL: Self.transcriptURL(projects: paths.claudeProjects, cwd: cwd, id: id))
+            transcript = TranscriptModel(sessionID: id, fileURL: transcriptURL(cwd: cwd, id: id))
         }
         lastPickedFolder = draft.folder
         if let folder = draft.folder { rememberFolder(folder) }
@@ -620,7 +626,8 @@ public final class AppModel {
         if restoreCode, let uuid = r.promptUUID {
             guard let executable = services.executable else { processStatus = "Couldn't restore code: \(LaunchError.claudeNotFound)"; return false }
             do {
-                try await FileRewind.run(session: r.session, promptUUID: uuid, cwd: cwd, supervisor: services.supervisor, executable: executable)
+                try await FileRewind.run(session: r.session, promptUUID: uuid, cwd: cwd, supervisor: services.supervisor, executable: executable,
+                                         accountEnvironment: account(of: r.session).config.environment)
             } catch FileRewind.Failure.refused(let message) {
                 processStatus = "Couldn't restore code: \(message)"
                 return false
@@ -750,7 +757,8 @@ public final class AppModel {
         }
         if let executable = services.executable, terminals[id] == nil {
             terminals[id] = EmbeddedTerminalRunner(
-                launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable),
+                launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable,
+                                                     accountEnvironment: account(of: id).config.environment),
                 lock: services.locks, attentionCenter: terminalCenter)
         }
         terminals[id]?.launchArguments = { [weak self] in self?.terminalLaunchArguments(for: $0) ?? [] }
@@ -781,14 +789,16 @@ public final class AppModel {
             launch = .resume(id)
         }
         let runner = runtimes[id]?.runner ?? HeadlessRunner(
-            launcher: SupervisedHeadlessLauncher(supervisor: services.supervisor, executable: executable),
+            launcher: SupervisedHeadlessLauncher(supervisor: services.supervisor, executable: executable,
+                                                 accountEnvironment: account(of: id).config.environment),
             lock: services.locks)
         runner.launchArguments = { [weak self] in self?.launchArguments(for: $0) ?? [] }
         let rt = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: cwd, runner: runner)
         rt.onInit = { [weak self] info in self?.commands.learn(from: info) }
         rt.onResult = { [weak self] result in self?.learnContextWindows(result.contextWindows) }
         rt.onSyntheticText = { [weak self] text in self?.syntheticText(text) }
-        rt.onRateLimit = { [weak self] info in self?.learnPlanLimits(info) }
+        rt.onNotLoggedIn = { [weak self] in self?.notLoggedIn(id) }
+        rt.onRateLimit = { [weak self] info in self?.learnPlanLimits(info, for: id) }
         rt.onPermissionMode = { [weak self] mode in self?.notePermissionMode(mode, for: id) }
         runtimes[id] = rt
         try await services.pool.start(runner, launch, cwd: cwd)
@@ -802,7 +812,7 @@ public final class AppModel {
     private func jsonlExists(_ id: SessionID) -> Bool {
         if (try? store.session(id)) != nil { return true }
         guard let cwd = newSessions[id] else { return false }
-        return FileManager.default.fileExists(atPath: Self.transcriptURL(projects: paths.claudeProjects, cwd: cwd, id: id).path)
+        return FileManager.default.fileExists(atPath: transcriptURL(cwd: cwd, id: id).path)
     }
 
     /// The selected Session's folder, when known.
@@ -871,7 +881,8 @@ public final class AppModel {
             services.pool.remove(id)
         }
         let runner = terminals[id] ?? EmbeddedTerminalRunner(
-            launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable),
+            launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable,
+                                                 accountEnvironment: account(of: id).config.environment),
             lock: services.locks, attentionCenter: terminalCenter)
         runner.launchArguments = { [weak self] in self?.terminalLaunchArguments(for: $0) ?? [] }
         terminals[id] = runner
@@ -1048,14 +1059,19 @@ public final class AppModel {
     }
 
     @discardableResult
-    public func createWorkspace(name: String, repos: [String]) throws -> WorkspaceRecord {
-        let ws = try store.createWorkspace(name: name, repos: repos)
+    public func createWorkspace(name: String, repos: [String], accountId: Int64 = AccountRecord.defaultID) throws -> WorkspaceRecord {
+        var ws = try store.createWorkspace(name: name, repos: repos)
+        if accountId != AccountRecord.defaultID {
+            try store.setWorkspaceAccount(ws.id!, to: accountId)
+            ws.accountId = accountId
+        }
         switchWorkspace(ws.id!)
         return ws
     }
 
-    public func updateWorkspace(_ id: Int64, name: String, repos: [String]) throws {
+    public func updateWorkspace(_ id: Int64, name: String, repos: [String], accountId: Int64? = nil) throws {
         try store.renameWorkspace(id, to: name)
+        if let accountId { try store.setWorkspaceAccount(id, to: accountId) }
         let current = Set(try store.repos(of: id))
         let wanted = Set(repos.map(PathNormalizer.normalize))
         for removed in current.subtracting(wanted) { try store.removeRepo(removed, from: id) }
@@ -1177,17 +1193,37 @@ extension AppModel {
                                 usage: r.lastUsageJSON.flatMap { try? JSONDecoder().decode(Usage.self, from: Data($0.utf8)) })
     }
 
-    func learnPlanLimits(_ info: JSONValue) {
+    func learnPlanLimits(_ info: JSONValue, for id: SessionID) {
         guard let limits = PlanLimits(rateLimitInfo: info) else { return }
-        setPlanLimits(limits)
+        setPlanLimits(limits, account: account(of: id).id ?? AccountRecord.defaultID)
     }
 
-    /// The global plan-limit state (ADR 0052): the newest reading wins, from any Session's turn, a `/usage`
-    /// the user typed, or a refresh click.
-    func setPlanLimits(_ limits: PlanLimits) {
-        if let current = planLimits, current.observedAt > limits.observedAt { return }
-        planLimits = limits
-        UserDefaults.standard.set(try? JSONEncoder().encode(limits), forKey: "planLimits")
+    /// The current Workspace's Account's plan limits (Plan usage).
+    var planLimits: PlanLimits? { planLimitsByAccount[workspaceAccount.id ?? AccountRecord.defaultID] }
+
+    /// The plan-limit state of one Account (ADR 0052, 0109): the newest reading wins, from any of its Sessions'
+    /// turns, a `/usage` the user typed, or a refresh click.
+    func setPlanLimits(_ limits: PlanLimits, account: Int64) {
+        if let current = planLimitsByAccount[account], current.observedAt > limits.observedAt { return }
+        planLimitsByAccount[account] = limits
+        let stored = Dictionary(uniqueKeysWithValues: planLimitsByAccount.compactMap { key, value in
+            (try? JSONEncoder().encode(value)).map { (String(key), $0) } })
+        UserDefaults.standard.set(stored, forKey: "planLimitsByAccount")
+    }
+
+    /// Plan limits per Account; the single value of older versions was the Default Account's.
+    static func storedPlanLimits() -> [Int64: PlanLimits] {
+        let d = UserDefaults.standard
+        var result: [Int64: PlanLimits] = [:]
+        for (key, value) in d.dictionary(forKey: "planLimitsByAccount") ?? [:] {
+            if let id = Int64(key), let data = value as? Data, let limits = try? JSONDecoder().decode(PlanLimits.self, from: data) {
+                result[id] = limits
+            }
+        }
+        if result.isEmpty, let old = d.data(forKey: "planLimits").flatMap({ try? JSONDecoder().decode(PlanLimits.self, from: $0) }) {
+            result[AccountRecord.defaultID] = old
+        }
+        return result
     }
 
     /// Clicking a limit row: a one-off `claude -p /usage` (no API call, no Session saved).
@@ -1196,10 +1232,12 @@ extension AppModel {
         refreshingPlanLimits = true
         defer { refreshingPlanLimits = false }
         do {
+            let account = workspaceAccount
             let text = try await UsageCheck.run(supervisor: services.supervisor, executable: executable,
-                                                cwd: paths.support.appending(path: "UsageCheck"))
+                                                cwd: paths.support.appending(path: "UsageCheck"),
+                                                accountEnvironment: account.config.environment)
             if let limits = PlanLimits(usageText: text) {
-                setPlanLimits(limits)
+                setPlanLimits(limits, account: account.id ?? AccountRecord.defaultID)
             } else {
                 processStatus = "Couldn't read the plan limits: /usage answered in an unknown format."
             }
@@ -1343,9 +1381,9 @@ extension AppModel {
     /// seconds per folder: the top bar's MCP menu asks on every redraw, and ~/.claude.json can be large.
     func mcpServers(for id: SessionID) -> [MCPServer] {
         guard let folder = mcpFolder(id) else { return [] }
-        let key = folder.standardizedFileURL.path
+        let key = "\(account(of: id).id ?? 0):" + folder.standardizedFileURL.path
         if let hit = mcpServerCache[key], Date().timeIntervalSince(hit.at) < 5 { return hit.servers }
-        let servers = MCPDiscovery.servers(claudeJSON: paths.claudeJSON, folder: folder)
+        let servers = MCPDiscovery.servers(claudeJSON: claudeJSON(of: id), folder: folder)
         mcpServerCache[key] = (Date(), servers)
         return servers
     }
@@ -1507,7 +1545,9 @@ extension AppModel {
     func syntheticText(_ text: String) {
         guard awaitingUsage else { return }
         awaitingUsage = false
-        if let limits = PlanLimits(usageText: text) { setPlanLimits(limits) }
+        if let limits = PlanLimits(usageText: text) {
+            setPlanLimits(limits, account: selectedSessionID.map { account(of: $0).id ?? AccountRecord.defaultID } ?? AccountRecord.defaultID)
+        }
         nativeReport = .usage(text)
     }
 }

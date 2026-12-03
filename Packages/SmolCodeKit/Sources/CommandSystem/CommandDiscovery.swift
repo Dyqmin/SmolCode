@@ -1,8 +1,9 @@
+import AppCore
 import Foundation
 
 /// Where discovery looks. Injectable so tests point it at fixture trees.
 public struct DiscoveryRoots: Sendable, Hashable {
-    /// The CLI's config folder (`~/.claude`, or `CLAUDE_CONFIG_DIR`).
+    /// The CLI's config folder: the Workspace's Account's (ADR 0109), `~/.claude` for the Default Account.
     public var claudeHome: URL
     /// Repos of the active Workspace; each contributes `<repo>/.claude/commands` and `.claude/skills`.
     /// Order matters: on a project-scope name conflict the earlier repo wins.
@@ -13,15 +14,9 @@ public struct DiscoveryRoots: Sendable, Hashable {
         self.repos = repos
     }
 
-    /// `CLAUDE_CONFIG_DIR` if set, else `~/.claude`.
-    public static func `default`(repos: [URL] = []) -> DiscoveryRoots {
-        let home: URL
-        if let dir = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"], !dir.isEmpty {
-            home = URL(fileURLWithPath: (dir as NSString).expandingTildeInPath, isDirectory: true)
-        } else {
-            home = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude", directoryHint: .isDirectory)
-        }
-        return DiscoveryRoots(claudeHome: home, repos: repos)
+    /// The Account's config folder. An inherited `CLAUDE_CONFIG_DIR` is ignored, as it is for children.
+    public static func `default`(config: ClaudeConfigFolder = .default, repos: [URL] = []) -> DiscoveryRoots {
+        DiscoveryRoots(claudeHome: config.folder, repos: repos)
     }
 }
 

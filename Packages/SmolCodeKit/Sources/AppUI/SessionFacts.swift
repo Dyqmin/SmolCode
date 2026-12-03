@@ -38,6 +38,13 @@ extension AppModel {
         if let raw = sessionModel(id) ?? record?.model, !raw.isEmpty, raw != "<synthetic>" {
             facts.append(SessionFact(icon: "cpu", text: ModelName.display(raw), help: raw))
         }
+        // A Session runs under the Account that holds its transcript (ADR 0109); said when that isn't the
+        // Workspace's, so a run under another login is never a surprise.
+        let account = account(of: id)
+        if account.id != workspaceAccount.id {
+            facts.append(SessionFact(icon: "person.crop.circle", text: account.name,
+                                     help: "Runs under \(account.name) (\(account.configDir ?? "~/.claude")), not this Workspace's Account"))
+        }
         return facts
     }
 }
