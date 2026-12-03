@@ -133,7 +133,9 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   (`readableWidth` + 48), so a column change above that re-measures nothing, live or not (zoom, tiling, the
   sidebar or the aside card toggled, the card's shift). Below it, a live resize
   re-measures only the visible rows; the rest are re-measured once when the resize ends, keeping the top
-  visible row in place (or the end, if it was showing). The transcript ignores `FloatingInsets.width`, so a
+  visible row in place (or the end, if it was showing). A non-live change is re-measured inside the window's frame
+  change, after which the scroll view puts its old clip origin back, so the anchor is restored again once that
+  layout pass is done; the aside inset's change that follows keeps the first anchor. The transcript ignores `FloatingInsets.width`, so a
   resize doesn't re-run its body.
 - **One step group per stretch between agent prose and prompts**, like the official desktop app (ADR 0037).
   Tool calls, thinking-only lines and CLI events (a background task finishing, a subagent's hand-back: user

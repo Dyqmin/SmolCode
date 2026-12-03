@@ -353,7 +353,13 @@ the document shrinking while the end is followed, and the end no longer followed
 Session and open it), `run "PROMPT" SECONDS TAG` (send it, record window frames and the trace, check it),
 `quit`. Keystrokes go only to the scratch app while it's frontmost (`scripts/dev/key.sh`); screenshots are of
 its window only. On 2026-11-30 `thinking`, `plain`, `short`, `tools` and `interrupt` (Esc sent during the run)
-showed 0 jumps; `approval` shows one when Allow removes the card (review-notes).
+showed 0 jumps; `approval` shows one when Allow removes the card (review-notes). Trace lines also name the row
+at the top of the reading area (`top`, `topY`), so a resize that loses the reading position shows as a number.
+
+`scripts/dev/perf` measures Release builds of two commits on the same synthetic Sessions (`compare A B`: launch,
+idle CPU, a scroll sweep, 120 window resizes, memory) and prints a table; `stream` times one fake turn, `drift`
+checks the reading position across resizes, `profile` attaches Time Profiler and aggregates it (`perf-tools/`).
+Run it before and after UI work that could cost something.
 
 `scripts/record-claude SCENARIO...|--all` records real turns (model calls: usage limits on a subscription,
 billed with an API key; scratch folder outside the repo, `--safe-mode`, scrubbed to `/Users/test/...`,

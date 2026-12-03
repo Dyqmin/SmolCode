@@ -50,6 +50,7 @@ real `claude -p` turns: local recordings, else the committed skeletons (ADR 0076
 `scripts/scroll-trace-check` (runners.md, "Testing the live transcript").
 ```sh
 scripts/sim/selftest                            # replayer + skeletons (+ local recordings) + privacy, no model call
+scripts/dev/perf compare main .                 # performance: Release builds of two refs, same fixtures, one table
 scripts/check-claude-drift                      # one real turn: does the installed CLI still match the schema?
 scripts/record-claude --all                     # re-record every scenario locally (6 real turns)
 scripts/sim/derive-schema                       # refresh the committed schema + skeletons from local recordings

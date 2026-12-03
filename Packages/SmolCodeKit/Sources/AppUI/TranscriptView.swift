@@ -423,10 +423,11 @@ struct TranscriptTable: NSViewRepresentable {
         /// Every row at the new width, keeping what the user reads in place (or the end, if they were there).
         private func remeasureAll(width: CGFloat) {
             guard let table else { return }
-            let pinned = isAtEnd
-            let clip = table.enclosingScrollView?.contentView
-            let anchorRow = table.rows(in: table.visibleRect).lowerBound
-            let anchorOffset = anchorRow < table.numberOfRows ? table.rect(ofRow: anchorRow).minY - (clip?.bounds.minY ?? 0) : 0
+            // A column change comes from inside the window's frame change, and the scroll view then puts its clip
+            // view back at the old origin: a different place in the re-measured document (narrowing the window and
+            // widening it back landed ~40 rows away). So the anchor is restored again once that layout is done, and
+            // a second change before then (the aside card's inset follows the window's) keeps the first anchor.
+            let anchor = pendingAnchor ?? currentAnchor()
             heights.removeAll()
             measuredWidth = width
             remeasuredWidth = width
@@ -436,11 +437,40 @@ struct TranscriptTable: NSViewRepresentable {
                 ctx.duration = 0
                 table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<table.numberOfRows))
             }
-            if pinned {
+            restore(anchor)
+            if pendingAnchor == nil {
+                pendingAnchor = anchor
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let anchor = self.pendingAnchor else { return }
+                    self.pendingAnchor = nil
+                    self.restore(anchor)
+                    self.trace("remeasured")
+                }
+            }
+        }
+
+        /// What the user reads: the end, or the first visible row and how far its top sits above the clip's.
+        private enum ReadingAnchor { case end, row(Int, offset: CGFloat) }
+        private var pendingAnchor: ReadingAnchor?
+
+        private func currentAnchor() -> ReadingAnchor {
+            guard let table, let clip = table.enclosingScrollView?.contentView, !isAtEnd else { return .end }
+            let row = table.rows(in: table.visibleRect).lowerBound
+            guard row < table.numberOfRows else { return .end }
+            return .row(row, offset: table.rect(ofRow: row).minY - clip.bounds.minY)
+        }
+
+        private func restore(_ anchor: ReadingAnchor) {
+            guard let table, let scroll = table.enclosingScrollView else { return }
+            switch anchor {
+            case .end:
                 scrollToEnd()
-            } else if let clip, anchorRow < table.numberOfRows {
-                clip.scroll(to: NSPoint(x: 0, y: table.rect(ofRow: anchorRow).minY - anchorOffset))
-                table.enclosingScrollView?.reflectScrolledClipView(clip)
+            case .row(let row, let offset):
+                guard row < table.numberOfRows else { return }
+                let y = table.rect(ofRow: row).minY - offset
+                guard abs(scroll.contentView.bounds.minY - y) > 0.5 else { return }
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
+                scroll.reflectScrolledClipView(scroll.contentView)
             }
         }
 
@@ -574,8 +604,12 @@ struct TranscriptTable: NSViewRepresentable {
             let gap = table.frame.maxY + scroll.contentInsets.bottom - clip.maxY
             let lastPrompt = transcript.rows.lastIndex { if case .prompt = $0 { true } else { false } }
             let promptY = lastPrompt.map { table.rect(ofRow: $0).minY - clip.minY }
+            // The row at the top of the reading area (below the top inset) and how far its top sits above it.
+            let readTop = clip.minY + scroll.contentInsets.top
+            let top = table.row(at: NSPoint(x: 1, y: readTop))
             ScrollTrace.write(event: event, rows: transcript.rows.count, tail: tail.map(\.id), docHeight: table.frame.height,
-                              clipY: clip.minY, gapBelowEnd: gap, lastPrompt: lastPrompt, lastPromptY: promptY)
+                              clipY: clip.minY, gapBelowEnd: gap, lastPrompt: lastPrompt, lastPromptY: promptY,
+                              top: top, topY: top >= 0 ? readTop - table.rect(ofRow: top).minY : 0)
         }
 
         @objc func scrolled() {
@@ -761,12 +795,12 @@ enum ScrollTrace {
     static var isOn: Bool { handle != nil }
 
     static func write(event: String, rows: Int, tail: [String], docHeight: CGFloat, clipY: CGFloat, gapBelowEnd: CGFloat,
-                      lastPrompt: Int?, lastPromptY: CGFloat?) {
+                      lastPrompt: Int?, lastPromptY: CGFloat?, top: Int, topY: CGFloat) {
         guard let handle else { return }
         let t = Date().timeIntervalSince(start)
-        let line = String(format: "%.3f %@ rows=%d tail=%@ doc=%.1f clipY=%.1f gap=%.1f prompt=%d promptY=%@\n", t, event, rows,
+        let line = String(format: "%.3f %@ rows=%d tail=%@ doc=%.1f clipY=%.1f gap=%.1f prompt=%d promptY=%@ top=%d topY=%.1f\n", t, event, rows,
                           tail.joined(separator: ","), docHeight, clipY, gapBelowEnd, lastPrompt ?? -1,
-                          lastPromptY.map { String(format: "%.1f", $0) } ?? "-")
+                          lastPromptY.map { String(format: "%.1f", $0) } ?? "-", top, topY)
         handle.write(Data(line.utf8))
     }
 }

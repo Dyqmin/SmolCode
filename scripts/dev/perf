@@ -1,0 +1,166 @@
+#!/bin/zsh
+# Measures the app: Release builds of commits, driven through the same synthetic Sessions, compared side by side.
+# Isolated like scripts/dev/scratch-app (own bundle ID, own support folder, never ~/.claude); keystrokes only while
+# the app is frontmost (key.sh). Only one instance runs at a time (the app's instance lock): each step quits it.
+#
+#   scripts/dev/perf compare A B [RUNS]   build A and B (commits, or "." for the working tree), bench each RUNS times
+#                                         (default 2), print the table. The main "did this change cost anything?"
+#   scripts/dev/perf build REF...         Release build of each into $PERF/app-<name>
+#   scripts/dev/perf fixtures             synthetic Sessions: make-fixtures --showcase + --markdown 120 (the bench
+#                                         Session, 120 replies), and a seeded live Session for `stream`
+#   scripts/dev/perf bench NAME           launch x3, idle 20 s, scroll sweep (300 steps x 16 ms), 120 window resizes
+#   scripts/dev/perf stream NAME [SCEN]   one fake turn (scripts/fake-claude scenario, default thinking): app CPU;
+#                                         PROFILE=1 also records it (Time Profiler)
+#   scripts/dev/perf drift NAME           read the bench Session, park at 40 %, narrow the window and widen it back:
+#                                         the row at the top of the reading area before and after (scroll trace)
+#   scripts/dev/perf profile LABEL SECS [TEMPLATE]   attach xctrace to the running app; aggregate time-profile
+#                                         (perf-tools/agg.py; perf-tools/callees.py drills into one frame)
+# NAME is a build's name (a short SHA, or "wt" for the working tree). PERF defaults to $TMPDIR/appname-scratch/perf.
+# Numbers are CPU time of the app process (ps), so they hold on a busy machine better than wall time; still, compare
+# builds in the same sitting and run each twice.
+set -e
+REPO=${0:A:h:h:h}
+TOOLS=${0:A:h}/perf-tools
+PERF=${PERF:-${TMPDIR%/}/appname-scratch/perf}
+BUNDLE=com.dominikdonoch.SmolCode.scratchtest
+BENCH_SESSION=af910ee1-a878-57df-9449-641baa9bc5b2   # make-fixtures --markdown: fixed ID
+mkdir -p $PERF
+
+tools() {
+  [ -x $PERF/bin/win ] || { mkdir -p $PERF/bin; swiftc -O $REPO/scripts/dev/win.swift -o $PERF/bin/win; }
+  [ -x $PERF/bin/axtool ] || swiftc -O $REPO/scripts/dev/axtool.swift -o $PERF/bin/axtool
+  [ -x $PERF/bin/winsize ] || swiftc -O $TOOLS/winsize.swift -o $PERF/bin/winsize
+}
+now() { python3 -c 'import time; print(time.time())'; }
+ms() { python3 -c "print(round(($2 - $1) * 1000))"; }
+cpu() { ps -o time= -p $1 | awk -F'[:.]' '{print ($1*60+$2)*1000+$3*10}'; }
+footprint_mb() { footprint $1 2>/dev/null | grep -o 'Footprint: [0-9.]* [KMG]B' | head -1 | awk '{v=$2; if ($3=="KB") v/=1024; if ($3=="GB") v*=1024; printf "%d", v}'; }
+app_of() { echo $PERF/app-$1/SmolCode.app; }
+pid_of() { pgrep -f "app-$1/SmolCode.app/Contents/MacOS" | head -1; }
+quit_all() { pkill -f "perf/app-.*/SmolCode.app/Contents/MacOS" 2>/dev/null || true; sleep 1.5; }
+window_of() { $PERF/bin/win $1 | awk '$2>700 && $3>400 {print $1; exit}'; }
+launch() {  # NAME SUPPORT PROJECTS SESSION [extra args]
+  local n=$1 sup=$2 proj=$3 id=$4; shift 4
+  open -n $(app_of $n) --args -supportPath $sup -claudeProjectsPath $proj -claudeExecutable $PERF/sim/claude -openSession $id "$@"
+}
+need_fixtures() { [ -d $PERF/projects ] || $0 fixtures; }
+transcript_area() {  # the scroll area that is the transcript: the one with the most rows of text
+  local p=$1
+  for i in 2 0 1 3; do $PERF/bin/axtool $p scroll AXScrollArea 0.0 $i 2>/dev/null | grep -q scrolled && { echo $i; return; }; done
+}
+
+case $1 in
+  build)
+    shift
+    for ref in "$@"; do
+      if [ "$ref" = . ]; then name=wt; src=$REPO
+      else
+        name=$(git -C $REPO rev-parse --short $ref); src=$PERF/src-$name
+        [ -d $(app_of $name) ] && { echo "app-$name: already built"; continue; }
+        git -C $REPO worktree add --detach $src $ref >/dev/null 2>&1
+      fi
+      echo "building $name…"
+      (cd $src && xcodebuild -project SmolCode.xcodeproj -scheme SmolCode -configuration Release -destination 'platform=macOS' \
+        -derivedDataPath $PERF/dd-$name ONLY_ACTIVE_ARCH=YES build 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)")
+      rm -rf $PERF/app-$name && mkdir -p $PERF/app-$name
+      cp -R $PERF/dd-$name/Build/Products/Release/SmolCode.app $PERF/app-$name/
+      /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE" $(app_of $name)/Contents/Info.plist
+      codesign --force --deep -s - $(app_of $name) >/dev/null 2>&1
+      [ $name != wt ] && git -C $REPO worktree remove --force $src
+      echo "app-$name"
+    done ;;
+
+  fixtures)
+    rm -rf $PERF/projects $PERF/sim $PERF/repo; mkdir -p $PERF/projects $PERF/sim $PERF/repo
+    $REPO/scripts/make-fixtures --showcase $PERF/projects >/dev/null
+    $REPO/scripts/make-fixtures --markdown $PERF/projects 120 >/dev/null
+    ln -sf $REPO/scripts/fake-claude $PERF/sim/claude
+    # fake-claude writes to the projects folder next to its argv0: $PERF/sim/projects.
+    (cd $PERF/repo && $PERF/sim/claude --seed $PERF/repo --turns 40) > $PERF/stream-session
+    echo "bench Session $BENCH_SESSION, stream Session $(cat $PERF/stream-session)" ;;
+
+  bench)
+    tools; need_fixtures; quit_all; n=$2; sup=$PERF/support-$n
+    rm -rf $sup; mkdir -p $sup; defaults delete $BUNDLE >/dev/null 2>&1 || true
+    # Twice untimed: the first launch indexes the fixtures, the second warms the caches.
+    for _ in 1 2; do launch $n $sup $PERF/projects $BENCH_SESSION; sleep 6; kill $(pid_of $n); sleep 2; done
+    for run in 1 2 3; do
+      t0=$(now); launch $n $sup $PERF/projects $BENCH_SESSION
+      for _ in $(seq 1 500); do p=$(pid_of $n); [ -n "$p" ] && w=$(window_of $p) && [ -n "$w" ] && break; sleep 0.02; done
+      t1=$(now); sleep 6
+      echo "$n launch_window_ms=$(ms $t0 $t1) launch_cpu_ms=$(cpu $p) launch_mb=$(footprint_mb $p)"
+      [ $run -lt 3 ] && kill $p && sleep 2
+    done
+    a=$(cpu $p); sleep 20; echo "$n idle_cpu_ms_per_20s=$(( $(cpu $p) - a ))"
+    area=$(transcript_area $p); sleep 1
+    a=$(cpu $p); $PERF/bin/axtool $p sweep AXScrollArea $area 300 16 >/dev/null; sleep 1
+    echo "$n sweep_cpu_ms=$(( $(cpu $p) - a )) after_sweep_mb=$(footprint_mb $p)"
+    sleep 2; a=$(cpu $p); $PERF/bin/winsize $p wobble 120 16 400 >/dev/null; sleep 1
+    echo "$n resize_cpu_ms=$(( $(cpu $p) - a ))"
+    echo $p > $PERF/pid ;;
+
+  compare)
+    a=$2; b=$3; runs=${4:-2}
+    $0 build $a $b
+    na=$([ $a = . ] && echo wt || git -C $REPO rev-parse --short $a); nb=$([ $b = . ] && echo wt || git -C $REPO rev-parse --short $b)
+    out=$PERF/compare-$na-$nb.txt; : > $out
+    for r in $(seq 1 $runs); do for n in $na $nb; do $0 bench $n | tee -a $out; done; done
+    quit_all
+    python3 - $out $na $nb <<'PY'
+import sys, re, collections, statistics
+vals = collections.defaultdict(list)
+for line in open(sys.argv[1]):
+    name, *kvs = line.split()
+    for kv in kvs:
+        k, _, v = kv.partition("=")
+        if v.isdigit(): vals[(name, k)].append(int(v))
+a, b = sys.argv[2], sys.argv[3]
+keys = ["launch_window_ms", "launch_cpu_ms", "launch_mb", "idle_cpu_ms_per_20s", "sweep_cpu_ms", "after_sweep_mb", "resize_cpu_ms"]
+print(f"\n{'median of runs':22} {a:>10} {b:>10} {'change':>8}")
+for k in keys:
+    va, vb = vals.get((a, k)), vals.get((b, k))
+    if not va or not vb: continue
+    ma, mb = statistics.median(va), statistics.median(vb)
+    ch = f"{(mb - ma) / ma * 100:+.0f}%" if ma else ""
+    print(f"{k:22} {ma:>10.0f} {mb:>10.0f} {ch:>8}   ({a}: {va}, {b}: {vb})")
+print("Memory (mb) is noisy, about ±10 MB.")
+PY
+    ;;
+
+  stream)
+    tools; need_fixtures; quit_all; n=$2; scen=${3:-thinking}; id=$(cat $PERF/stream-session)
+    for attempt in 1 2; do  # the first launch on a fresh support folder indexes; measure the second
+      launch $n $PERF/support-stream-$n $PERF/sim/projects $id ${=STREAM_ARGS}; sleep 6
+      p=$(pid_of $n); echo $p > $PERF/pid
+      [ $attempt = 1 ] && { kill $p; sleep 2; continue; }
+    done
+    $PERF/bin/axtool $p focus "Message Claude" >/dev/null || true
+    r=$($REPO/scripts/dev/key.sh $p text "Stream test [sim:$scen]"); [[ $r == *NOT* ]] && { echo "not frontmost, skipped"; exit 1; }
+    [ -n "$PROFILE" ] && { $0 profile stream-$n 15 >/dev/null & sleep 2.5; }
+    a=$(cpu $p); $REPO/scripts/dev/key.sh $p code 36 >/dev/null; sleep 13
+    echo "$n stream_${scen}_cpu_ms=$(( $(cpu $p) - a ))"
+    [ -n "$PROFILE" ] && { wait; echo "profile: $PERF/prof-stream-$n.txt"; } || true ;;
+
+  drift)
+    tools; need_fixtures; quit_all; n=$2; trace=$PERF/drift-$n.log; rm -f $trace
+    launch $n $PERF/support-$n $PERF/projects $BENCH_SESSION -scrollTracePath $trace; sleep 6
+    p=$(pid_of $n); echo $p > $PERF/pid; area=$(transcript_area $p)
+    $PERF/bin/axtool $p sweep AXScrollArea $area 150 16 >/dev/null; $PERF/bin/axtool $p scroll AXScrollArea 0.4 $area >/dev/null; sleep 1
+    top() { grep ' shown ' $trace | tail -1 | grep -o 'top=[0-9-]* topY=[0-9.-]*'; }
+    w0=$($PERF/bin/winsize $p get)
+    before=$(top); echo "$n before:        $before"
+    for w in 1000 1400 900; do
+      $PERF/bin/winsize $p set $w; sleep 1; echo "$n at width $w: $(top)"
+    done
+    $PERF/bin/winsize $p set $w0; sleep 1; after=$(top)
+    echo "$n after:         $after"
+    [ "$before" = "$after" ] && echo "$n drift: none" || echo "$n drift: moved" ;;
+
+  profile)
+    p=$(cat $PERF/pid); out=$PERF/prof-$2; rm -rf $out.trace
+    xcrun xctrace record --template "${4:-Time Profiler}" --attach $p --time-limit ${3}s --output $out.trace >/dev/null 2>&1
+    xcrun xctrace export --input $out.trace --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]' > $out.xml 2>/dev/null
+    python3 $TOOLS/agg.py $out.xml 25 > $out.txt; echo $out.txt ;;
+
+  *) sed -n 2,22p $0 ;;
+esac
