@@ -62,6 +62,8 @@ struct RawEnvelope: Decodable {
     var systemContent: String?
     var compactMetadata: RawCompact?
     var attachmentKind: String?
+    /// `toolUseResult.answers` of a user line (AskUserQuestion), full decode only.
+    var answers: [String: String]?
 
     /// Set by the decoder's userInfo: decode content blocks (full) or only prompt text (metadata).
     static let fullKey = CodingUserInfoKey(rawValue: "full")!
@@ -105,6 +107,9 @@ struct RawEnvelope: Decodable {
             }
             if type == "user", let o = try? c.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey("origin")) {
                 originKind = o.lenient(AnyKey("kind"))
+            }
+            if full, type == "user", let r = try? c.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey("toolUseResult")) {
+                answers = r.lenient(AnyKey("answers"))
             }
         default: break
         }
@@ -251,7 +256,7 @@ struct EntryDecoder {
         case "user":
             if let blocks = raw.message?.blocks, blocks.contains(where: { $0.type == "tool_result" }) {
                 return .toolResults(m, blocks.filter { $0.type == "tool_result" }.map {
-                    ToolResult(toolUseID: $0.toolUseID ?? "", text: $0.resultText ?? "", isError: $0.isError ?? false)
+                    ToolResult(toolUseID: $0.toolUseID ?? "", text: $0.resultText ?? "", isError: $0.isError ?? false, answers: raw.answers)
                 })
             }
             if let text = m.promptText { return .userPrompt(m, text: text) }

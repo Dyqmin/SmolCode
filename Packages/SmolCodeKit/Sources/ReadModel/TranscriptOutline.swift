@@ -53,6 +53,8 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     /// Calls that changed the Task list (ADR 0104), one after another: shown as the list, not as steps. Only the
     /// newest Task list row of the transcript (`isLatest`) shows every item; earlier ones show a one-line summary.
     case taskList(calls: [TaskListCall], isLatest: Bool)
+    /// An AskUserQuestion call (ADR 0107): its own row, listing the questions and the answers once they arrive.
+    case question(step: ToolStep)
 
     /// A message the user sent: a prompt, or a message of only shell blocks (counted alike when matching a sent
     /// prompt to its row).
@@ -73,6 +75,7 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
         case .assistantMessage(_, let offsets), .shell(let offsets): offsets[0]
         case .toolRun(let steps, _): steps[0].callOffset
         case .taskList(let calls, _): calls[0].callOffset
+        case .question(let step): step.callOffset
         }
     }
 
@@ -84,6 +87,7 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
         case .assistantMessage(_, let offsets), .shell(let offsets): offsets
         case .toolRun(let steps, _): steps.flatMap { [$0.callOffset] + ($0.resultOffset.map { [$0] } ?? []) }
         case .taskList(let calls, _): calls.flatMap { [$0.callOffset] + ($0.resultOffset.map { [$0] } ?? []) }
+        case .question(let step): [step.callOffset] + (step.resultOffset.map { [$0] } ?? [])
         }
     }
 }
@@ -221,6 +225,13 @@ public struct TranscriptOutlineBuilder: Sendable {
                 rows.append(.visual(offset: m.offset, toolUseID: id))
                 continue
             }
+            // A question is shown with its answers (ADR 0107): it closes the run, like a visual.
+            if head.toolName == Questions.toolName {
+                closeRun()
+                rows.append(.question(step: ToolStep(name: Questions.toolName, toolUseID: head.toolUseID, callOffset: m.offset)))
+                if let id = head.toolUseID { pendingResults[id] = (rows.count - 1, 0) }
+                continue
+            }
             // A Task list change is shown as the list (ADR 0104): it closes the run, and calls in a row share one row.
             if TaskLists.isTaskListTool(head.toolName) {
                 appendTaskListCall(TaskListCall(name: head.toolName ?? "", toolUseID: head.toolUseID, callOffset: m.offset))
@@ -252,8 +263,14 @@ public struct TranscriptOutlineBuilder: Sendable {
     }
 
     private mutating func attachResult(_ head: BlockHead, offset: ByteOffset) {
-        guard let id = head.toolUseID, let (rowIndex, stepIndex) = pendingResults.removeValue(forKey: id),
-              case .toolRun(var steps, let hadError) = rows[rowIndex] else { return }
+        guard let id = head.toolUseID, let (rowIndex, stepIndex) = pendingResults.removeValue(forKey: id) else { return }
+        if case .question(var step) = rows[rowIndex] {
+            step.resultOffset = offset
+            step.isError = head.isError
+            rows[rowIndex] = .question(step: step)
+            return
+        }
+        guard case .toolRun(var steps, let hadError) = rows[rowIndex] else { return }
         steps[stepIndex].resultOffset = offset
         steps[stepIndex].isError = head.isError
         rows[rowIndex] = .toolRun(steps: steps, hasError: hadError)
@@ -339,6 +356,9 @@ public struct TranscriptOutlineBuilder: Sendable {
                     return s
                 }
                 kept.append(.toolRun(steps: steps, hasError: err && steps.contains { $0.isError }))
+            case .question(var step):
+                if let r = step.resultOffset, r > cut { step.resultOffset = nil; step.isError = false }
+                kept.append(.question(step: step))
             case .taskList(let calls, _):
                 kept.append(.taskList(calls: calls.filter { $0.callOffset <= cut }.map { c in
                     var c = c
@@ -361,6 +381,28 @@ public struct TranscriptOutlineBuilder: Sendable {
         pendingTaskListResults = pendingTaskListResults.filter { waiting.contains($0.key) && $0.value.0 < rows.count }
         latestTaskList = rows.lastIndex { if case .taskList = $0 { true } else { false } }
         if let i = latestTaskList, case .taskList(let calls, _) = rows[i] { rows[i] = .taskList(calls: calls, isLatest: true) }
+    }
+}
+
+/// AskUserQuestion: Claude's multiple-choice questions (cli-facts, "Answered questions").
+public enum Questions {
+    public static let toolName = "AskUserQuestion"
+
+    /// The answers in a result's text, for a line without `toolUseResult`: `"<question>"="<answer>"`, each
+    /// followed by ". ", ", ", " selected preview:" or the end.
+    public static func answers(in text: String, questions: [String]) -> [String: String] {
+        var out: [String: String] = [:]
+        for q in questions {
+            guard let start = text.range(of: "\"\(q)\"=\"") else { continue }
+            let rest = text[start.upperBound...]
+            var end = rest.endIndex
+            for stop in ["\" selected preview:", "\". ", "\", \"", "\"."] {
+                if let r = rest.range(of: stop), r.lowerBound < end { end = r.lowerBound }
+            }
+            if end == rest.endIndex, rest.hasSuffix("\"") { end = rest.index(before: rest.endIndex) }
+            out[q] = String(rest[..<end])
+        }
+        return out
     }
 }
 
@@ -413,6 +455,7 @@ public struct CLIEvent: Sendable, Equatable {
 public enum ToolRunSummary {
     /// Tools the official desktop app adds to every turn (`update_plan`, `wrap_up`). Its UI hides them too.
     static func isHidden(_ name: String) -> Bool { name.hasPrefix("mcp__ccd_") }
+    public static func isHiddenStep(_ name: String) -> Bool { isHidden(name) }
 
     /// `markFailures` adds "✗" when a step failed (debug split runs only; ADR 0043).
     public static func text(for steps: [ToolStep], markFailures: Bool = false) -> String {

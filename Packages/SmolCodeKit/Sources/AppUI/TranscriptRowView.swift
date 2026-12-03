@@ -147,6 +147,9 @@ struct TranscriptRowView: View {
             case .taskList(let list):
                 TaskListView(list: list)
 
+            case .question(let items, let answered):
+                AnsweredQuestionsView(items: items, answered: answered)
+
             case .missing:
                 Text("This line couldn't be read.").font(.ui(.caption)).foregroundStyle(.secondary)
             }

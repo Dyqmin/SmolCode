@@ -108,3 +108,4 @@
 - [0104](0104-task-list-rows-and-paged-question-card.md) — The Task list is shown in the transcript, headless runs get the task tools, and the question card goes one question at a time — accepted
 - [0105](0105-task-list-only-while-running-and-working-dots.md) — One Task list, only while its turn runs; the running step shows its description, a timer and working dots — accepted
 - [0106](0106-running-step-in-the-running-form.md) — A running step's description reads in the running form, by rules like the desktop app's — accepted
+- [0107](0107-desktop-group-titles-and-answered-questions.md) — One-command groups are titled by their description, and answered questions show in the transcript — accepted

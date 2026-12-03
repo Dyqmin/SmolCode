@@ -88,6 +88,10 @@ Verified 2026-11-27 against 2.1.332 with Haiku runs (`--no-session-persistence`)
   is optional, a mockup or code to compare options by; seen in the tool's schema, 2026-12-03). Answer by
   allowing with `updatedInput.answers = {"<question>": "<answer>"}`. Allowing without `answers` →
   "The user did not answer the questions."
+- **Answered questions** (real data, 2026-12-03): the result line's `toolUseResult` is `{questions, answers,
+  annotations?}`, `answers` keyed by question text; the result text reads `Your questions have been answered:
+  "<question>"="<answer>", … You can now continue with these answers in mind.` (a chosen option's preview
+  follows as ` selected preview:\n…`). Skipping all: "The user did not answer the questions."
 - **Plan mode** (`--permission-mode plan`): approval is a `can_use_tool` for `ExitPlanMode` (`input.plan`,
   `input.planFilePath`, `requires_user_interaction: true`). Allowing it switches the mode to `default`
   (`system/status` with `permissionMode`). Side effects: the CLI writes the plan to `~/.claude/plans/*.md`,

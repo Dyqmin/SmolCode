@@ -20,6 +20,14 @@ enum RowContent: Sendable, Equatable {
     case stopped
     /// The Task list after the row's calls (ADR 0104).
     case taskList(TaskList)
+    /// AskUserQuestion's questions and the answers given (ADR 0107). `answered` is false when the user skipped,
+    /// declined or stopped it, or its result hasn't arrived.
+    case question(items: [QuestionItem], answered: Bool)
+
+    struct QuestionItem: Sendable, Equatable {
+        var question: String
+        var answer: String?
+    }
     case missing
 
     struct StepContent: Sendable, Equatable {
@@ -192,6 +200,8 @@ final class TranscriptModel {
         var visible = builder.rows
         let lastPrompt = visible.lastIndex { $0.isPromptLike } ?? -1
         visible = visible.enumerated().compactMap { i, r in
+            // A question waiting for its answer shows as the live card, not as a row (ADR 0107).
+            if case .question(let step) = r { return turnLive && step.resultOffset == nil ? nil : r }
             guard case .taskList(_, let latest) = r else { return r }
             return turnLive && latest && i > lastPrompt ? r : nil
         }
@@ -468,7 +478,21 @@ final class TranscriptModel {
                 return .init(name: step.name, detail: detail, result: result.map { String($0.prefix(20_000)) }, isError: step.isError,
                              changedFile: changedFile, activity: activity, startedAt: startedAt)
             }
-            return .toolRun(summary: ToolRunSummary.text(for: steps, markFailures: hasError), steps: contents, hasError: hasError)
+            return .toolRun(summary: Self.title(steps, contents, markFailures: hasError), steps: contents, hasError: hasError)
+        case .question(let step):
+            var questions: [String] = []
+            if case .assistant(_, let blocks)? = entry(step.callOffset) {
+                for case .toolUse(let id, _, let input) in blocks where id == step.toolUseID {
+                    questions = (input["questions"]?.arrayValue ?? []).compactMap { $0["question"]?.stringValue }
+                }
+            }
+            var answers: [String: String] = [:]
+            if !step.isError, let r = step.resultOffset, case .toolResults(_, let results)? = entry(r),
+               let result = results.first(where: { $0.toolUseID == step.toolUseID }) {
+                answers = result.answers ?? Questions.answers(in: result.text, questions: questions)
+            }
+            return .question(items: questions.map { RowContent.QuestionItem(question: $0, answer: answers[$0].flatMap { $0.isEmpty ? nil : $0 }) },
+                             answered: !answers.isEmpty)
         case .compaction(let o, _, _):
             guard case .system(_, let s)? = entry(o) else { return .compaction(trigger: nil, preTokens: nil) }
             return .compaction(trigger: s.compact?.trigger, preTokens: s.compact?.preTokens)
@@ -490,6 +514,23 @@ final class TranscriptModel {
             let raw = (try? reader.rawLine(at: o)).flatMap { $0 }.map { String(decoding: $0.prefix(4000), as: UTF8.self) } ?? ""
             return .unsupported(type: type, raw: raw)
         }
+    }
+
+    /// A group's title: one command reads as its description, finished ("Pulled master", ADR 0107), or as
+    /// written when it failed or doesn't start with a known verb; otherwise the summary ("Ran 2 commands, …").
+    nonisolated static func title(_ steps: [ToolStep], _ contents: [RowContent.StepContent], markFailures: Bool) -> String {
+        let summary = ToolRunSummary.text(for: steps, markFailures: markFailures)
+        let visible = steps.indices.filter { i in
+            switch steps[i].kind {
+            case .thinking: false
+            case .event: true
+            case .tool: !ToolRunSummary.isHiddenStep(steps[i].name)
+            }
+        }
+        guard visible.count == 1, let i = visible.first, case .tool = steps[i].kind, steps[i].resultOffset != nil,
+              let activity = contents[i].activity else { return summary }
+        if contents[i].isError || contents[i].stop != nil { return activity }
+        return ActivityPhrase.forms(activity)?.done ?? activity
     }
 
     nonisolated static func stepDetail(_ name: String, _ input: JSONValue) -> String {

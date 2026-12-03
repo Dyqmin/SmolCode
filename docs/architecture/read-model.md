@@ -181,6 +181,14 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   (`isLatest`), when it's in the last turn and that turn is running (`turnLive`, from the Session's Attention
   state: working or needs you). Every other Task list row is left out of the published rows, and the list goes
   once the turn ends. A failed call changes nothing. While one streams in, the tool call isn't shown as a step.
+- Group titles (ADR 0107): a group with one visible step, a finished tool call with a `description`, reads as
+  that description in the finished form ("Pulled master, temporarily stashing local edits"; `ActivityPhrase`),
+  or as written when the call failed, was stopped or doesn't start with a known verb. Other groups keep the
+  summary ("Ran 2 commands, ran a skill").
+- Answered questions (ADR 0107): an `AskUserQuestion` call closes the step group and becomes a `.question` row:
+  each question with the answer given (`toolUseResult.answers`, else read from the result text), "Skipped" for
+  one left out, "Not answered" when none was. While its answer is pending in a running turn the row is left
+  out: the live question card asks instead. A streaming question call isn't shown as a step.
 - The running step (ADR 0105): while a turn runs, the last step group's last tool call without a result
   (`runningStep(of:)`) makes the group read as that step: its own `description` input in the running form
   ("Switching to master and pulling…", `ActivityPhrase`, ADR 0106; as written when its first word isn't a

@@ -33,7 +33,7 @@ struct InFlightRowView: View {
         // The bar room goes to the last block that draws something: a text block that has started but has no
         // text yet draws nothing, and taking the room from the thinking row before it shrank the reply.
         let last = message.shown.last { b in
-            b.block.kind == "text" ? !b.block.text.isEmpty : !(b.block.kind == "tool_use" && TaskLists.isTaskListTool(b.block.tool))
+            b.block.kind == "text" ? !b.block.text.isEmpty : !(b.block.kind == "tool_use" && (TaskLists.isTaskListTool(b.block.tool) || b.block.tool == Questions.toolName))
         }?.index
         VStack(alignment: .leading, spacing: 0) {
             ForEach(message.shown, id: \.index) { index, block in
@@ -46,8 +46,8 @@ struct InFlightRowView: View {
                 case "text" where !block.text.isEmpty:
                     row(.assistantMessage(messageID: message.id, offsets: [0]), last: index == last,
                         .assistant(blocks: StreamingMarkdown.blocks(block.text), thinking: nil, unsupportedBlocks: []))
-                case "tool_use" where TaskLists.isTaskListTool(block.tool):
-                    EmptyView()  // shown as the Task list once its line lands (ADR 0104)
+                case "tool_use" where TaskLists.isTaskListTool(block.tool) || block.tool == Questions.toolName:
+                    EmptyView()  // shown as the Task list (ADR 0104) or the question card (ADR 0107) instead
                 case "tool_use":
                     // As the tool run its line starts (collapsed, "…" while it runs).
                     // The name arrives with the block's start; until then it reads "Working" (ADR 0105).

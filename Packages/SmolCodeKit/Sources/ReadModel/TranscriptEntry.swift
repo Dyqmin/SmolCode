@@ -134,6 +134,8 @@ public struct ToolResult: Sendable, Equatable {
     public var toolUseID: String
     public var text: String
     public var isError: Bool
+    /// AskUserQuestion's answers by question (the line's `toolUseResult.answers`; cli-facts, "Answered questions").
+    public var answers: [String: String]? = nil
 }
 
 /// A `system` line.

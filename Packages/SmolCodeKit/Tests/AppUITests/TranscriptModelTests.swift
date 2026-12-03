@@ -298,3 +298,61 @@ struct TaskListRowTests {
         #expect(Disclosure<EmptyView>.elapsed(104) == "1m 44s")
     }
 }
+
+/// Desktop-like group titles and answered questions (ADR 0107).
+@MainActor
+struct StepTitleAndQuestionTests {
+    private func write(_ lines: [String]) throws -> URL {
+        let u = FileManager.default.temporaryDirectory.appending(path: "q-\(UUID().uuidString).jsonl")
+        try (lines.joined(separator: "\n") + "\n").write(to: u, atomically: true, encoding: .utf8)
+        return u
+    }
+    private let prompt = #"{"type":"user","uuid":"u1","message":{"role":"user","content":"go"},"promptSource":"typed","origin":{"kind":"human"}}"#
+    private func bash(_ uuid: String, _ id: String, _ description: String) -> String {
+        #"{"type":"assistant","uuid":"\#(uuid)","message":{"id":"m\#(uuid)","role":"assistant","content":[{"type":"tool_use","id":"\#(id)","name":"Bash","input":{"command":"git pull","description":"\#(description)"}}]}}"#
+    }
+    private func result(_ uuid: String, _ id: String, error: Bool = false, extra: String = "") -> String {
+        #"{"type":"user","uuid":"\#(uuid)","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"\#(id)","content":"done","is_error":\#(error)}]}\#(extra)}"#
+    }
+
+    @Test func oneCommandReadsAsItsFinishedDescription() async throws {
+        let u = try write([prompt, bash("a1", "b1", "Pull master, temporarily stashing local edits"), result("r1", "b1"),
+                           #"{"type":"assistant","uuid":"a2","message":{"id":"m2","role":"assistant","content":[{"type":"text","text":"ok"}]}}"#,
+                           bash("a3", "b2", "Switch to master and pull latest from origin"), result("r3", "b2", error: true),
+                           #"{"type":"assistant","uuid":"a4","message":{"id":"m4","role":"assistant","content":[{"type":"text","text":"ok"}]}}"#,
+                           bash("a5", "b3", "Run tests"), result("r5", "b3"), bash("a6", "b4", "Lint"), result("r6", "b4")])
+        defer { try? FileManager.default.removeItem(at: u) }
+        let m = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
+        await m.refresh()
+        let titles = m.rows.compactMap { r -> String? in if case .toolRun(let t, _, _) = m.content(for: r) { t } else { nil } }
+        #expect(titles == ["Pulled master, temporarily stashing local edits",
+                           "Switch to master and pull latest from origin",  // failed: as written
+                           "Ran 2 commands"])
+    }
+
+    @Test func answeredQuestionsGetTheirOwnRow() async throws {
+        let ask = #"{"type":"assistant","uuid":"a1","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"q1","name":"AskUserQuestion","input":{"questions":[{"question":"Which name?","header":"Name","options":[{"label":"portal"},{"label":"forms"}],"multiSelect":false},{"question":"New branch?","header":"Branch","options":[{"label":"Yes"},{"label":"No"}],"multiSelect":false}]}}]}}"#
+        let answer = result("r1", "q1", extra: #","toolUseResult":{"questions":[],"answers":{"Which name?":"portal"}}"#)
+        let u = try write([prompt, bash("a0", "b0", "Check status"), result("r0", "b0"), ask])
+        defer { try? FileManager.default.removeItem(at: u) }
+        let m = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
+        m.turnLive = true
+        await m.refresh()
+        // Waiting: the live card asks, no row.
+        #expect(!m.rows.contains { if case .question = $0 { true } else { false } })
+
+        let h = try FileHandle(forWritingTo: u)
+        try h.seekToEnd(); try h.write(contentsOf: Data((answer + "\n").utf8)); try h.close()
+        await m.refresh()
+        guard let row = m.rows.first(where: { if case .question = $0 { true } else { false } }),
+              case .question(let items, true) = m.content(for: row) else { Issue.record("rows: \(m.rows)"); return }
+        #expect(items == [.init(question: "Which name?", answer: "portal"), .init(question: "New branch?", answer: nil)])
+        // The question closed the step group: the Bash before it is its own group.
+        #expect(m.rows.count == 3)
+    }
+
+    @Test func answersAreReadFromTheResultTextWithoutToolUseResult() {
+        let text = #"Your questions have been answered: "Which name?"="portal", "New branch?"="Yes" selected preview:\nbox. You can now continue with these answers in mind."#
+        #expect(Questions.answers(in: text, questions: ["Which name?", "New branch?", "Missing?"]) == ["Which name?": "portal", "New branch?": "Yes"])
+    }
+}
