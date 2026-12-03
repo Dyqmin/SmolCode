@@ -127,6 +127,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 | `MessageField` | Writing to Claude outside the composer: side chats, plan comments, Revise. Return sends, Shift-Return adds a line, Escape cancels, stop while busy. `messageFieldSurface(theme)` when it stands alone |
 | `IconButton` | An icon-only action: the reply and prompt action bars, panel headers (+, ×) |
 | `RemoveButton` | The small × in a chip or comment card |
+| `Hairline` | A quiet 1 pt separator (`primary` at 7%) between panes inside a surface (Session search); the system `Divider` is too bright on ink |
 | `UsageBar` | Every usage bar (context under the field, the context meter, plan usage): one height (5 pt), a faint track, the fill colored by `UsageLevel`, optional marks (compactions, pace) |
 | `DismissButton` | The × of a raised panel or card (22 pt circle) |
 | `.wash` / `.washProminent` / `.washCircle` / `.washCircleProminent` | Every button with a label or a symbol (`WashButtonStyle`) |

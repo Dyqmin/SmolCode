@@ -280,3 +280,15 @@ private struct ReadableColumn: ViewModifier {
             .environment(\.theme, theme)  // rows hosted in the table don't inherit the window's environment
     }
 }
+
+/// A quiet 1 pt separator, the faint edge the cards use, for dividing panes inside a surface. The system
+/// `Divider` is too bright on ink.
+struct Hairline: View {
+    var axis: SwiftUI.Axis = .horizontal
+
+    var body: some View {
+        Rectangle().fill(Color.primary.opacity(0.07))
+            .frame(width: axis == .vertical ? 1 : nil, height: axis == .horizontal ? 1 : nil)
+            .accessibilityHidden(true)
+    }
+}

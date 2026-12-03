@@ -229,10 +229,10 @@ struct SessionSearchView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
+            Hairline()
             HStack(spacing: 0) {
                 list.frame(width: 360)
-                Divider()
+                Hairline(axis: .vertical)
                 preview.frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.primary.opacity(0.02))
             }
@@ -413,7 +413,7 @@ private struct SessionPreview: View {
                 if transcript == nil { ProgressView().controlSize(.small) }
                 else if transcript?.rows.isEmpty == true { Text("Nothing to preview").foregroundStyle(.tertiary) }
             }
-            Divider()
+            Hairline()
             HStack(spacing: theme.spacing.xs) {
                 Text(s.summary.lastActivityAt.map { "Last active \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "")
                 Spacer()
