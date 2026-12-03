@@ -84,7 +84,8 @@ Verified 2026-11-27 against 2.1.332 with Haiku runs (`--no-session-persistence`)
 - The request carries **no "reason" field**. The agent's reason is the assistant text before the `tool_use`
   (and `input.description` for Bash).
 - **AskUserQuestion** arrives as `can_use_tool` with `requires_user_interaction: true` and
-  `input.questions[]` (`question`, `header`, `options[{label, description}]`, `multiSelect`). Answer by
+  `input.questions[]` (`question`, `header`, `options[{label, description, preview?}]`, `multiSelect`; `preview`
+  is optional, a mockup or code to compare options by; seen in the tool's schema, 2026-12-03). Answer by
   allowing with `updatedInput.answers = {"<question>": "<answer>"}`. Allowing without `answers` →
   "The user did not answer the questions."
 - **Plan mode** (`--permission-mode plan`): approval is a `can_use_tool` for `ExitPlanMode` (`input.plan`,
@@ -488,7 +489,7 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
   app draws the widget inline ("Made a visual"). ADR 0053.
 - **Desktop turn tools** (real data, 2026-11-27): Sessions run by the official desktop app call
   `mcp__ccd_turn__update_plan` and `mcp__ccd_turn__wrap_up` (an MCP server of the desktop app). Its UI hides
-  them from step summaries.
+  them from step summaries; `update_plan` is its checklist (see "Task lists").
 - **Forks** ✅ (probed with CLI 2.1.332 and seen in real data, 2026-11-27): a fork is a new `<id>.jsonl` that
   starts with a **copy of the parent's lines, with the same `uuid`s and timestamps**, then continues with its
   own. No line says "forked from". Two flavours: `claude --resume <id> --fork-session` rewrites the copied
@@ -556,6 +557,31 @@ Probed 2026-11-29, CLI 2.1.332 (headless, Haiku), and read from a desktop Side c
   turn of its own), then "btw: <first question>", and the first user line's reminder "…forked this session at
   this point to ask something on the side". The last copied line is the point in the parent where it
   branched.
+
+## Task lists ✅ (probed with CLI 2.1.335 and seen in real data, 2026-12-03)
+
+The checklist Claude keeps while it works (glossary, "Task list"; ADR 0104). Three sources:
+
+- **The desktop app's `mcp__ccd_turn__update_plan`** (real data: ~2,400 calls). Either
+  `{items: [{content, status}], scope}` (the whole list; `status` is `pending`, `in_progress` or `completed`;
+  `scope` seen: `first_task`, `continuation`, `new_task`, `files`, `all`) or `{advance: true}` (the step in
+  progress is done, the next one starts). The result is text: "Plan shown (5 steps).", "Plan updated: step 2 of
+  5 is in progress.", "Plan updated: every step is done.", sometimes followed by "App actions available now:
+  commit, verify." This is what the desktop app draws as its checklist. Only Sessions it runs have the tool.
+- **The CLI's task tools** `TaskCreate` (`{subject, description, activeForm?}`; result "Task #1 created
+  successfully: alpha", `tool_use_result.task.id` = `"1"`), `TaskUpdate` (`{taskId, status?, subject?,
+  activeForm?, …}`; `status` also `deleted`; result "Updated task #1 status", `statusChange {from, to}`),
+  `TaskList`, `TaskGet`. All are deferred (loaded through `ToolSearch`). `TodoWrite` (`{todos: [{content,
+  status, activeForm}]}`, the whole list each call) is the older form, still in the binary.
+- ⚠️ **`claude -p` has no task tools by default on current models** (2.1.335): the probe's init listed only
+  `Task`, `McpTaskCheck`, `TaskStop`, and the model found no `TodoWrite` / `TaskCreate` through `ToolSearch`.
+  The binary enables them for older models (Claude 3, Sonnet 4.6, Haiku 4.5, …), for background jobs, for a
+  host's launch option (`todoToolsOptIn`, what the desktop app uses), or with **`CLAUDE_CODE_ENABLE_TODO_TOOLS=1`**;
+  `CLAUDE_CODE_ENABLE_TASKS=false` turns them off. With the variable set, `-p` listed `TaskCreate`, `TaskGet`,
+  `TaskList`, `TaskUpdate` and the model used them. The app sets it for headless runs (ADR 0104). The TUI was
+  not probed.
+- The task tools also keep the list outside the transcript (`CLAUDE_CODE_TASK_LIST_ID`, files the app never
+  reads); the app rebuilds the list from the JSONL alone.
 
 ## Rewind ✅
 

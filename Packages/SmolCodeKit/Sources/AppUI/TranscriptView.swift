@@ -269,7 +269,12 @@ struct TranscriptTable: NSViewRepresentable {
         private func key(_ r: TranscriptRow) -> String {
             // The line count is part of the key: a row only changes by gaining lines (the last row while it
             // streams in, a tool result arriving), so a reload keeps every other row's measured height.
-            "\(r.id)|\(r.offsets.count)|\(hidesBar(r))|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())|\(transcript.editing == r.id)|\(sideChats.signature(of: r.id))"
+            "\(r.id)|\(r.offsets.count)|\(hidesBar(r))|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())|\(transcript.editing == r.id)|\(sideChats.signature(of: r.id))|\(Self.isOlderTaskList(r))"
+        }
+
+        /// A Task list row that a newer one replaced shows one line instead of the list (ADR 0104).
+        private static func isOlderTaskList(_ r: TranscriptRow) -> Bool {
+            if case .taskList(_, false) = r { true } else { false }
         }
 
         /// While a reply streams in, the transcript's last row doesn't show the reply bar: the streaming reply

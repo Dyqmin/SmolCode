@@ -47,6 +47,13 @@ meter, diff view, …) that a Layout can place. Code: `ComponentRegistry`, `Comp
 The files a Session changed, as a sheet over the content: a tab per file with its added and removed lines.
 Read-only. Code: `DiffView`, `DiffTable`. ADR 0095 (diff comments, ADR 0071, were dropped).
 
+## Task list
+
+The checklist Claude keeps while it works: items that are pending, in progress or done. Rebuilt from the
+transcript (the desktop app's `update_plan`, the CLI's `TodoWrite`, `TaskCreate` and `TaskUpdate`); the newest
+one shows whole in the transcript, earlier ones as one line. Not a Plan (plan mode's proposal, the Plan view).
+Code: `TaskList`, `TaskListItem`, `TaskLists`, `TaskListView`. ADR 0104.
+
 ## Plan comment
 
 A note on text selected in a proposed plan (the Plan view). Plan comments go with **Revise**, quoted as

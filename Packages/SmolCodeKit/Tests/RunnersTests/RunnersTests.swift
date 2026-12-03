@@ -34,7 +34,7 @@ import Testing
     // Rewind and edit (ADR 0059): the same Session, continued from an earlier line.
     #expect(HeadlessCommand(launch: .rewind(SessionID("abc"), at: "u4"), cwd: cwd).arguments
         == fixed + ["--resume", "abc", "--resume-session-at", "u4"])
-    #expect(HeadlessCommand.environment == ["CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING": "1"])
+    #expect(HeadlessCommand.environment == ["CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING": "1", "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"])
     #expect(FileRewind.arguments(session: SessionID("abc"), promptUUID: "p1") == ["-p", "--resume", "abc", "--rewind-files", "p1"])
     let id = SessionLaunch.newSession().sessionID.rawValue
     #expect(UUID(uuidString: id) != nil && id == id.lowercased())

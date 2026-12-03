@@ -212,3 +212,50 @@ struct StoppedTurnTests {
         #expect(!Interruption.isMarker("[Request interrupted by user] please continue with the other thing instead, thanks a lot"))
     }
 }
+
+/// Task list rows (ADR 0104): each shows the list folded up to its own last call, remembered as the file grows.
+@MainActor
+struct TaskListRowTests {
+    private func plan(_ uuid: String, _ id: String, _ input: String) -> String {
+        #"{"type":"assistant","uuid":"\#(uuid)","message":{"id":"m\#(uuid)","role":"assistant","content":[{"type":"tool_use","id":"\#(id)","name":"mcp__ccd_turn__update_plan","input":\#(input)}]}}"#
+    }
+    private func result(_ uuid: String, _ id: String) -> String {
+        #"{"type":"user","uuid":"\#(uuid)","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"\#(id)","content":"ok"}]}}"#
+    }
+    private func text(_ uuid: String) -> String {
+        #"{"type":"assistant","uuid":"\#(uuid)","message":{"id":"m\#(uuid)","role":"assistant","content":[{"type":"text","text":"working"}]}}"#
+    }
+
+    @Test func eachRowShowsTheListAsOfItsCallsAndOnlyTheNewestIsWhole() async throws {
+        let u = FileManager.default.temporaryDirectory.appending(path: "tasklist-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: u) }
+        let first = [
+            #"{"type":"user","uuid":"u1","message":{"role":"user","content":"go"},"promptSource":"typed","origin":{"kind":"human"}}"#,
+            plan("a1", "p1", #"{"items":[{"content":"one","status":"in_progress"},{"content":"two","status":"pending"},{"content":"three","status":"pending"}]}"#),
+            result("r1", "p1"), text("a2"),
+        ]
+        try (first.joined(separator: "\n") + "\n").write(to: u, atomically: true, encoding: .utf8)
+        let m = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
+        await m.refresh()
+        guard case .taskList(let l1, true) = m.content(for: m.rows[1]) else { Issue.record("rows: \(m.rows)"); return }
+        #expect(l1.completed == 0 && l1.current?.text == "one")
+
+        // Two advances arrive later, in separate stretches.
+        let more = [plan("a3", "p2", #"{"advance":true}"#), result("r3", "p2"), text("a4"),
+                    plan("a5", "p3", #"{"advance":true}"#), result("r5", "p3")]
+        let h = try FileHandle(forWritingTo: u)
+        try h.seekToEnd()
+        try h.write(contentsOf: Data((more.joined(separator: "\n") + "\n").utf8))
+        try h.close()
+        await m.refresh()
+
+        let lists = m.rows.filter { if case .taskList = $0 { true } else { false } }
+        #expect(lists.count == 3)
+        guard case .taskList(let old, false) = m.content(for: lists[0]),
+              case .taskList(let mid, false) = m.content(for: lists[1]),
+              case .taskList(let new, true) = m.content(for: lists[2]) else { Issue.record("contents"); return }
+        #expect(old.completed == 0)
+        #expect(mid.completed == 1 && mid.current?.text == "two")
+        #expect(new.completed == 2 && new.current?.text == "three")
+    }
+}

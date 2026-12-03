@@ -18,6 +18,8 @@ enum RowContent: Sendable, Equatable {
     case shell(runs: [ShellRun])
     /// The user stopped the turn here.
     case stopped
+    /// The Task list after the row's calls (ADR 0104). `isLatest`: the transcript's newest one, shown whole.
+    case taskList(TaskList, isLatest: Bool)
     case missing
 
     struct StepContent: Sendable, Equatable {
@@ -140,6 +142,7 @@ final class TranscriptModel {
             b = TranscriptOutlineBuilder(includeUnsupported: showUnsupported, splitErrors: splitErrors)  // rewritten: rebuild
             cache.removeAll()
             cacheOrder.removeAll()
+            taskLists.removeAll()
         }
         let start = b
         let extended = await Task.detached(priority: .userInitiated) { () -> TranscriptOutlineBuilder? in
@@ -314,13 +317,36 @@ final class TranscriptModel {
     /// Decoded content for a row, from the cache or by decoding its lines now.
     func content(for row: TranscriptRow) -> RowContent {
         if let hit = cache[row.id] { return hit }
-        let decoded = Self.decode(row, reader: TranscriptFileReader(fileURL: fileURL))
+        let decoded: RowContent
+        if case .taskList(let calls, let latest) = row {
+            decoded = .taskList(taskList(after: calls.last!), isLatest: latest)
+        } else {
+            decoded = Self.decode(row, reader: TranscriptFileReader(fileURL: fileURL))
+        }
         cache[row.id] = decoded
         cacheOrder.append(row.id)
         if cacheOrder.count > Self.cacheLimit {
             cache.removeValue(forKey: cacheOrder.removeFirst())
         }
         return decoded
+    }
+
+    /// Task lists after each call whose result has arrived, by call: folding resumes from the nearest one.
+    @ObservationIgnored private var taskLists: [String: TaskList] = [:]
+    private static func key(_ c: TaskListCall) -> String { "\(c.callOffset)|\(c.toolUseID ?? "")" }
+
+    /// The Task list after `call`: every earlier Task list call folded, from the nearest remembered list.
+    func taskList(after call: TaskListCall) -> TaskList {
+        let calls = builder.taskListCalls
+        guard let end = calls.lastIndex(where: { $0.callOffset == call.callOffset && $0.toolUseID == call.toolUseID }) else { return TaskList() }
+        var start = end
+        while start >= 0, taskLists[Self.key(calls[start])] == nil || calls[start].resultOffset == nil { start -= 1 }
+        if start == end, let known = taskLists[Self.key(calls[end])] { return known }
+        let from = start >= 0 ? taskLists[Self.key(calls[start])]! : TaskList()
+        return TaskLists.fold(Array(calls[(start + 1)...end]), from: from, reader: TranscriptFileReader(fileURL: fileURL)) { c, list in
+            // A call still waiting for its result may yet fail: not remembered.
+            if c.resultOffset != nil { self.taskLists[Self.key(c)] = list }
+        }
     }
 
     private func evict(_ id: ByteOffset) {
@@ -425,6 +451,8 @@ final class TranscriptModel {
             return .missing
         case .stopped:
             return .stopped
+        case .taskList:
+            return .missing  // decoded by `content(for:)`, which knows the earlier calls
         case .unsupported(let o, let type):
             let raw = (try? reader.rawLine(at: o)).flatMap { $0 }.map { String(decoding: $0.prefix(4000), as: UTF8.self) } ?? ""
             return .unsupported(type: type, raw: raw)

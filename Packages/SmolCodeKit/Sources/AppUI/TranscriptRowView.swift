@@ -137,6 +137,9 @@ struct TranscriptRowView: View {
                     }
                 }
 
+            case .taskList(let list, let isLatest):
+                TaskListView(list: list, isLatest: isLatest, expanded: expanded, toggle: toggle)
+
             case .missing:
                 Text("This line couldn't be read.").font(.ui(.caption)).foregroundStyle(.secondary)
             }

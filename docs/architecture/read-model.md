@@ -173,6 +173,13 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   character carries its block's index, so Copy rebuilds the selection as HTML and Markdown (`ReplyClipboard`, ADR 0083).
 - Visuals (ADR 0053): a `mcp__visualize__show_widget` call closes the step group and becomes a `.visual` row,
   drawn by `VisualRow` in a sandboxed `WKWebView` (SVG sized by its viewBox, HTML by the height it reports).
+- Task lists (ADR 0104): a call that changes the Task list (`mcp__ccd_turn__update_plan`, `TodoWrite`,
+  `TaskCreate`, `TaskUpdate`; cli-facts, "Task lists") closes the step group and becomes a `.taskList` row;
+  calls one after another share it. The outline keeps every such call (`taskListCalls`); a row's list is them
+  folded up to its last call (`TaskLists.fold`), which `TranscriptModel` remembers per call whose result has
+  arrived, so the next row folds on from there. Only the transcript's newest Task list row (`isLatest`) shows
+  every item; earlier ones read "Task list · 2 of 5 done · <current item>" and open to the list as it was. A
+  failed call changes nothing. While one streams in, the tool call isn't shown as a step.
 - Compaction: a `system/compact_boundary` entry renders as a marker (trigger, pre-tokens). The following
   `isCompactSummary` user entry is collapsed.
 - Not in M1a yet: tool results offloaded to `<session>/tool-results/*.txt`, and subagent transcripts

@@ -104,7 +104,7 @@ struct TranscriptOutlineTests {
             #"{"type":"assistant","uuid":"a2","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}"#,
             #"{"type":"user","uuid":"r1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}"#,
             #"{"type":"assistant","uuid":"a3","message":{"id":"m2","role":"assistant","content":[{"type":"thinking","thinking":"next","signature":"s"}]}}"#,
-            #"{"type":"assistant","uuid":"a4","message":{"id":"m2","role":"assistant","content":[{"type":"tool_use","id":"t2","name":"mcp__ccd_turn__update_plan","input":{}}]}}"#,
+            #"{"type":"assistant","uuid":"a4","message":{"id":"m2","role":"assistant","content":[{"type":"tool_use","id":"t2","name":"mcp__ccd_turn__wrap_up","input":{}}]}}"#,
             #"{"type":"user","uuid":"r2","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"ok"}]}}"#,
             #"{"type":"assistant","uuid":"a5","message":{"id":"m3","role":"assistant","content":[{"type":"text","text":"Started it in the background."}]}}"#,
             #"{"type":"user","uuid":"n1","message":{"role":"user","content":"<task-notification>\n<status>completed</status>\n<summary>Background command \"Validate\" completed (exit code 0)</summary>\n</task-notification>"},"promptSource":"system","origin":{"kind":"task-notification"}}"#,
@@ -117,7 +117,7 @@ struct TranscriptOutlineTests {
         defer { try? FileManager.default.removeItem(at: file) }
         let rows = try outline(file)
 
-        // prompt, one run (thinking, Bash, thinking, update_plan), prose, one run (two events), prose, failed event.
+        // prompt, one run (thinking, Bash, thinking, wrap_up), prose, one run (two events), prose, failed event.
         let kinds = rows.map { r -> String in
             switch r {
             case .prompt: "prompt"

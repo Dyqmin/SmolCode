@@ -105,3 +105,4 @@
 - [0101](0101-rail-picker-margins-history-keys-instant-side-chat.md) — A rail holds the traffic lights while the sidebar is hidden; the side chat panel opens without animating; history keys are Return and ⇥ — accepted
 - [0102](0102-ink-light.md) — Ink has a light tone, with a light palette per preset — accepted
 - [0103](0103-top-bar-environment-card-controls-under-the-field.md) — A top bar again, an environment card, mode, model and effort under the field, plan usage in the sidebar — accepted
+- [0104](0104-task-list-rows-and-paged-question-card.md) — The Task list is shown in the transcript, headless runs get the task tools, and the question card goes one question at a time — accepted

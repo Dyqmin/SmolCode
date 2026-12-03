@@ -173,7 +173,10 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
   `control_request {subtype: "can_use_tool"}` (requires `--permission-prompt-tool stdio`). The app answers
   with `respond(to: requestID, with: PermissionDecision)`: `.allow(updatedInput:)` (`.allow(request)` keeps
   the input unchanged), `.deny(message:)`, or `.answer(request, answers:)` for AskUserQuestion (allow with
-  `updatedInput.answers`). All three render as inline cards in the "needs you" flow (step 13). Formats are
+  `updatedInput.answers`). All three render as inline cards in the "needs you" flow (step 13). A question card
+  shows one question at a time ("1 of 2", Skip, Next, Answer on the last), radio buttons for one answer and
+  checkboxes for several, "Other" as a choice with a field, the `header` as a tag and the chosen option's
+  `preview` (ADR 0104). Skipped questions are left out of `answers`; answering none allows without answers. Formats are
   in [cli-facts](cli-facts.md).
 - **Interrupt = the `interrupt` control message** (`interrupt()`). Never SIGINT a headless process: it
   exits. The CLI acknowledges with a `control_response`, then ends the turn with a `result`.
@@ -312,7 +315,8 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 
 - Headless spawns add `CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=1` (`HeadlessCommand.environment`), through
   `SpawnRequest.addedEnvironment`, which is applied after the `CLAUDE_CODE_*` scrub. Without it `-p` saves no
-  file checkpoints (cli-facts, "Rewind").
+  file checkpoints (cli-facts, "Rewind"). They also add `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`: without it `-p` on
+  current models has no task tools, so no Task list (cli-facts, "Task lists"; ADR 0104).
 - "Rewind Conversation and Code" first runs `FileRewind`: a one-off `claude -p --resume <id> --rewind-files
   <prompt uuid>` with stdin `/dev/null`, spawned through the supervisor (Marker, Ledger), 30 s timeout. Success
   is exit 0; otherwise the CLI's `Error: …` line is shown.

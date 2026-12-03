@@ -50,6 +50,9 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     case shell(offsets: [ByteOffset])
     /// The user stopped the turn here (the CLI's `[Request interrupted by user]` line). Not a prompt.
     case stopped(offset: ByteOffset)
+    /// Calls that changed the Task list (ADR 0104), one after another: shown as the list, not as steps. Only the
+    /// newest Task list row of the transcript (`isLatest`) shows every item; earlier ones show a one-line summary.
+    case taskList(calls: [TaskListCall], isLatest: Bool)
 
     /// A message the user sent: a prompt, or a message of only shell blocks (counted alike when matching a sent
     /// prompt to its row).
@@ -69,6 +72,7 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
              .stopped(let o): o
         case .assistantMessage(_, let offsets), .shell(let offsets): offsets[0]
         case .toolRun(let steps, _): steps[0].callOffset
+        case .taskList(let calls, _): calls[0].callOffset
         }
     }
 
@@ -79,6 +83,7 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
              .stopped(let o): [o]
         case .assistantMessage(_, let offsets), .shell(let offsets): offsets
         case .toolRun(let steps, _): steps.flatMap { [$0.callOffset] + ($0.resultOffset.map { [$0] } ?? []) }
+        case .taskList(let calls, _): calls.flatMap { [$0.callOffset] + ($0.resultOffset.map { [$0] } ?? []) }
         }
     }
 }
@@ -112,6 +117,12 @@ public struct TranscriptOutlineBuilder: Sendable {
     /// The uuid of the last main-chain line, and every main-chain line's offset by uuid hash (branch detection).
     private var tip: String?
     private var lineOffsets: [Int: ByteOffset] = [:]
+    /// Every Task list call so far, in order: a Task list row's list is these folded up to its last call.
+    public private(set) var taskListCalls: [TaskListCall] = []
+    /// tool_use ID → (row index, call index), for Task list calls waiting for their result.
+    private var pendingTaskListResults: [String: (Int, Int)] = [:]
+    /// Index in `rows` of the newest Task list row.
+    private var latestTaskList: Int?
 
     public init(includeUnsupported: Bool = false, splitErrors: Bool = false) {
         self.includeUnsupported = includeUnsupported
@@ -133,7 +144,10 @@ public struct TranscriptOutlineBuilder: Sendable {
         switch m.type {
         case "user":
             if m.isToolResult {
-                for head in m.blocks where head.type == "tool_result" { attachResult(head, offset: m.offset) }
+                for head in m.blocks where head.type == "tool_result" {
+                    if attachTaskListResult(head, offset: m.offset) { continue }
+                    attachResult(head, offset: m.offset)
+                }
             } else if m.isInterruptMarker {
                 closeRun()
                 rows.append(.stopped(offset: m.offset))
@@ -207,6 +221,11 @@ public struct TranscriptOutlineBuilder: Sendable {
                 rows.append(.visual(offset: m.offset, toolUseID: id))
                 continue
             }
+            // A Task list change is shown as the list (ADR 0104): it closes the run, and calls in a row share one row.
+            if TaskLists.isTaskListTool(head.toolName) {
+                appendTaskListCall(TaskListCall(name: head.toolName ?? "", toolUseID: head.toolUseID, callOffset: m.offset))
+                continue
+            }
             let step = ToolStep(name: head.toolName ?? "tool", toolUseID: head.toolUseID, callOffset: m.offset,
                                 resultOffset: nil, isError: false)
             let (run, index) = appendStep(step)
@@ -260,6 +279,8 @@ public struct TranscriptOutlineBuilder: Sendable {
             if r > rowIndex { pendingResults[key] = (r + shift, s) }
             else if r == rowIndex { pendingResults[key] = s < stepIndex ? (rowIndex, s) : (rowIndex + replacement.count - 1, s - stepIndex - 1) }
         }
+        for (key, (r, c)) in pendingTaskListResults where r > rowIndex { pendingTaskListResults[key] = (r + shift, c) }
+        if let latest = latestTaskList, latest > rowIndex { latestTaskList = latest + shift }
         if let run = openRun {
             if run > rowIndex { openRun = run + shift }
             else if run == rowIndex { openRun = after.isEmpty ? nil : rowIndex + replacement.count - 1 }
@@ -267,6 +288,40 @@ public struct TranscriptOutlineBuilder: Sendable {
     }
 
     private mutating func closeRun() { openRun = nil }
+
+    private mutating func appendTaskListCall(_ call: TaskListCall) {
+        taskListCalls.append(call)
+        let index: (Int, Int)
+        if openRun == nil, case .taskList(var calls, let latest)? = rows.last {
+            calls.append(call)
+            rows[rows.count - 1] = .taskList(calls: calls, isLatest: latest)
+            index = (rows.count - 1, calls.count - 1)
+        } else {
+            closeRun()
+            if let previous = latestTaskList, case .taskList(let calls, _) = rows[previous] {
+                rows[previous] = .taskList(calls: calls, isLatest: false)
+            }
+            rows.append(.taskList(calls: [call], isLatest: true))
+            latestTaskList = rows.count - 1
+            index = (rows.count - 1, 0)
+        }
+        if let id = call.toolUseID { pendingTaskListResults[id] = index }
+    }
+
+    /// Attaches a Task list call's result. False when the result belongs to another call.
+    private mutating func attachTaskListResult(_ head: BlockHead, offset: ByteOffset) -> Bool {
+        guard let id = head.toolUseID, let (rowIndex, callIndex) = pendingTaskListResults.removeValue(forKey: id) else { return false }
+        if case .taskList(var calls, let latest) = rows[rowIndex] {
+            calls[callIndex].resultOffset = offset
+            calls[callIndex].isError = head.isError
+            rows[rowIndex] = .taskList(calls: calls, isLatest: latest)
+        }
+        if let i = taskListCalls.lastIndex(where: { $0.toolUseID == id }) {
+            taskListCalls[i].resultOffset = offset
+            taskListCalls[i].isError = head.isError
+        }
+        return true
+    }
 
     /// Drops everything after the line at `cut` (the old branch): whole rows, and the lines of a row that
     /// straddles it.
@@ -284,6 +339,12 @@ public struct TranscriptOutlineBuilder: Sendable {
                     return s
                 }
                 kept.append(.toolRun(steps: steps, hasError: err && steps.contains { $0.isError }))
+            case .taskList(let calls, _):
+                kept.append(.taskList(calls: calls.filter { $0.callOffset <= cut }.map { c in
+                    var c = c
+                    if let r = c.resultOffset, r > cut { c.resultOffset = nil; c.isError = false }
+                    return c
+                }, isLatest: false))
             default:
                 kept.append(row)
             }
@@ -291,6 +352,15 @@ public struct TranscriptOutlineBuilder: Sendable {
         rows = kept
         openRun = nil
         pendingResults = pendingResults.filter { $0.value.0 < rows.count }
+        taskListCalls = taskListCalls.filter { $0.callOffset <= cut }.map { c in
+            var c = c
+            if let r = c.resultOffset, r > cut { c.resultOffset = nil; c.isError = false }
+            return c
+        }
+        let waiting = Set(taskListCalls.filter { $0.resultOffset == nil }.compactMap(\.toolUseID))
+        pendingTaskListResults = pendingTaskListResults.filter { waiting.contains($0.key) && $0.value.0 < rows.count }
+        latestTaskList = rows.lastIndex { if case .taskList = $0 { true } else { false } }
+        if let i = latestTaskList, case .taskList(let calls, _) = rows[i] { rows[i] = .taskList(calls: calls, isLatest: true) }
     }
 }
 

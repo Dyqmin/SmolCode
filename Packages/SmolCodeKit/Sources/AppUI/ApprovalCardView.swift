@@ -32,7 +32,9 @@ struct InFlightRowView: View {
     var body: some View {
         // The bar room goes to the last block that draws something: a text block that has started but has no
         // text yet draws nothing, and taking the room from the thinking row before it shrank the reply.
-        let last = message.shown.last { $0.block.kind != "text" || !$0.block.text.isEmpty }?.index
+        let last = message.shown.last { b in
+            b.block.kind == "text" ? !b.block.text.isEmpty : !(b.block.kind == "tool_use" && TaskLists.isTaskListTool(b.block.tool))
+        }?.index
         VStack(alignment: .leading, spacing: 0) {
             ForEach(message.shown, id: \.index) { index, block in
                 switch block.kind {
@@ -44,6 +46,8 @@ struct InFlightRowView: View {
                 case "text" where !block.text.isEmpty:
                     row(.assistantMessage(messageID: message.id, offsets: [0]), last: index == last,
                         .assistant(blocks: StreamingMarkdown.blocks(block.text), thinking: nil, unsupportedBlocks: []))
+                case "tool_use" where TaskLists.isTaskListTool(block.tool):
+                    EmptyView()  // shown as the Task list once its line lands (ADR 0104)
                 case "tool_use":
                     // As the tool run its line starts (collapsed, "…" while it runs).
                     let name = block.tool ?? "tool"
@@ -104,8 +108,12 @@ struct ApprovalCardView: View {
     let respond: (PermissionDecision) -> Void
     /// For a proposed plan: open it in the Plan view, its comment count, and the plan decisions (ADR 0072).
     var plan: PlanCardActions? = nil
-    @State private var answers: [String: String] = [:]
+    /// AskUserQuestion: the question shown, chosen option labels, "Other" chosen, and its text, by question.
+    @State private var page = 0
+    @State private var selected: [String: [String]] = [:]
+    @State private var otherOn: [String: Bool] = [:]
     @State private var other: [String: String] = [:]
+    @FocusState private var otherFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
@@ -157,46 +165,109 @@ struct ApprovalCardView: View {
 
     // MARK: AskUserQuestion
 
+    /// One question at a time, like the desktop app: "1 of 2" with arrows, Skip and Next (Answer on the last).
+    private var questionList: [JSONValue] { request.input["questions"]?.arrayValue ?? [] }
+
     @ViewBuilder private var questions: some View {
-        let qs = request.input["questions"]?.arrayValue ?? []
-        ForEach(qs.indices, id: \.self) { i in
-            let q = qs[i]
+        let qs = questionList
+        if qs.indices.contains(page) {
+            let q = qs[page]
             let question = q["question"]?.stringValue ?? ""
             let multi = q["multiSelect"]?.boolValue ?? false
-            VStack(alignment: .leading, spacing: theme.spacing.xs) {
-                Text(question).font(.ui(.callout).weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                ForEach((q["options"]?.arrayValue ?? []).indices, id: \.self) { j in
-                    let option = (q["options"]?.arrayValue ?? [])[j]
-                    let label = option["label"]?.stringValue ?? ""
-                    Toggle(isOn: Binding(get: { selected(question).contains(label) },
-                                         set: { toggle(question, label, on: $0, multi: multi) })) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(label)
-                            if let d = option["description"]?.stringValue { Text(d).font(.ui(.caption)).foregroundStyle(.secondary) }
+            let options = q["options"]?.arrayValue ?? []
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
+                    if let header = q["header"]?.stringValue, !header.isEmpty {
+                        Text(header).font(.ui(.caption).weight(.medium)).foregroundStyle(.secondary)
+                            .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xxs)
+                            .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.06)))
+                    }
+                    Text(question).font(.ui(.callout).weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: theme.spacing.s)
+                    if qs.count > 1 { pager(qs.count) }
+                }
+                VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+                    ForEach(options.indices, id: \.self) { j in
+                        let label = options[j]["label"]?.stringValue ?? ""
+                        QuestionOptionRow(label: label, detail: options[j]["description"]?.stringValue, multi: multi,
+                                          on: selected[question, default: []].contains(label)) {
+                            choose(question, label, multi: multi)
                         }
                     }
-                    .toggleStyle(.checkbox)
+                    QuestionOptionRow(label: "Other", detail: nil, multi: multi, on: otherOn[question] == true) {
+                        chooseOther(question, multi: multi)
+                    }
+                    if otherOn[question] == true {
+                        TextField("Your answer", text: Binding(get: { other[question] ?? "" }, set: { other[question] = $0 }))
+                            .textFieldStyle(.roundedBorder)
+                            .focused($otherFocused)
+                            .onSubmit(next)
+                            .padding(.leading, theme.controls.icon + theme.spacing.s)
+                    }
                 }
-                TextField("Other answer", text: Binding(get: { other[question] ?? "" }, set: { other[question] = $0 }))
-                    .textFieldStyle(.roundedBorder)
+                if let preview = preview(q, options: options, question: question) { code(preview) }
             }
         }
     }
 
-    private func selected(_ q: String) -> [String] {
-        (answers[q] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    /// "1 of 2" between back and forward arrows.
+    private func pager(_ count: Int) -> some View {
+        HStack(spacing: theme.spacing.xxs) {
+            IconButton(systemImage: "chevron.left", help: "Previous question") { page = max(page - 1, 0) }
+                .disabled(page == 0)
+            Text("\(page + 1) of \(count)").font(.ui(.caption)).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+            IconButton(systemImage: "chevron.right", help: "Next question") { page = min(page + 1, count - 1) }
+                .disabled(page == count - 1)
+        }
     }
 
-    private func toggle(_ q: String, _ label: String, on: Bool, multi: Bool) {
-        var current = multi ? selected(q) : []
-        if on { current.append(label) } else { current.removeAll { $0 == label } }
-        answers[q] = current.joined(separator: ", ")
+    /// The chosen option's `preview` (a mockup or code to compare options by), if it has one.
+    private func preview(_ q: JSONValue, options: [JSONValue], question: String) -> String? {
+        options.last { selected[question, default: []].contains($0["label"]?.stringValue ?? "") }?["preview"]?.stringValue
+    }
+
+    private func choose(_ q: String, _ label: String, multi: Bool) {
+        var current = multi ? selected[q, default: []] : []
+        if selected[q, default: []].contains(label) { current.removeAll { $0 == label } } else { current.append(label) }
+        selected[q] = current
+        if !multi { otherOn[q] = false }
+    }
+
+    private func chooseOther(_ q: String, multi: Bool) {
+        let on = !(otherOn[q] ?? false)
+        otherOn[q] = on
+        if on, !multi { selected[q] = [] }
+        otherFocused = on
+    }
+
+    /// Next question, or the answers on the last one. Answering nothing at all is the same as skipping.
+    private func next() {
+        if page < questionList.count - 1 {
+            page += 1
+        } else if collectedAnswers.isEmpty {
+            respond(.allow(request))
+        } else {
+            respond(.answer(request, answers: collectedAnswers))
+        }
+    }
+
+    /// Skips the shown question: its answer is dropped.
+    private func skip() {
+        guard questionList.indices.contains(page), let q = questionList[page]["question"]?.stringValue else { return next() }
+        selected[q] = nil
+        otherOn[q] = nil
+        other[q] = nil
+        next()
     }
 
     private var collectedAnswers: [String: String] {
-        var result = answers.filter { !$0.value.isEmpty }
-        for (q, text) in other where !text.trimmingCharacters(in: .whitespaces).isEmpty {
-            result[q] = [result[q], text].compactMap { $0 }.joined(separator: ", ")
+        var result: [String: String] = [:]
+        for q in questionList.compactMap({ $0["question"]?.stringValue }) {
+            var parts = selected[q, default: []]
+            if otherOn[q] == true, let text = other[q]?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+                parts.append(text)
+            }
+            if !parts.isEmpty { result[q] = parts.joined(separator: ", ") }
         }
         return result
     }
@@ -219,9 +290,13 @@ struct ApprovalCardView: View {
     @ViewBuilder private var buttons: some View {
         HStack(spacing: theme.spacing.s) {
             if request.isQuestion {
-                Button("Answer") { respond(.answer(request, answers: collectedAnswers)) }
-                    .buttonStyle(.washProminent).keyboardShortcut(.defaultAction).disabled(collectedAnswers.isEmpty)
-                Button("Skip") { respond(.allow(request)) }.buttonStyle(.wash)
+                let last = page >= questionList.count - 1
+                Spacer()
+                Button("Skip", action: skip).buttonStyle(.wash)
+                    .help(questionList.count > 1 ? "Skip this question" : "Don't answer")
+                Button(last ? "Answer" : "Next", action: next)
+                    .buttonStyle(.washProminent).keyboardShortcut(.defaultAction)
+                    .disabled(last && collectedAnswers.isEmpty)
             } else if request.isPlanApproval, let plan {
                 PlanDecisionBar(commentCount: plan.commentCount(), decide: plan.decide)
             } else if request.isPlanApproval {
@@ -264,6 +339,41 @@ struct ApprovalCardView: View {
         let enc = JSONEncoder()
         enc.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
         return (try? String(decoding: enc.encode(v), as: UTF8.self)).map { String($0.prefix(800)) } ?? ""
+    }
+}
+
+/// One choice of a question: a radio button (one answer) or a checkbox (several), its label and description.
+private struct QuestionOptionRow: View {
+    let label: String
+    let detail: String?
+    let multi: Bool
+    let on: Bool
+    let action: () -> Void
+    @State private var hovering = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
+                Image(systemName: multi ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle"))
+                    .foregroundStyle(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .frame(width: theme.controls.icon)
+                VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+                    Text(label).font(.ui(.callout))
+                    if let detail { Text(detail).font(.ui(.caption)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, theme.spacing.xs).padding(.horizontal, theme.spacing.xs)
+            .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
+                .fill(Color.primary.opacity(hovering ? 0.05 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint(multi ? "One of several answers" : "The answer")
     }
 }
 

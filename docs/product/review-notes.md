@@ -476,3 +476,16 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    doesn't say what it does.
 8. **Not seen live yet:** mode/effort switching on a running process, Bypass in a real Session, the card's
    branch row and Changes row with real git Sessions, the sidebar's Workspace card above Plan usage, light ink.
+
+## Task list and question card (ADR 0104)
+
+1. **Headless finding, reported:** `claude -p` (2.1.335) gives current models no task tools (`TodoWrite`,
+   `TaskCreate`, …), so Sessions the app runs never kept a checklist. The desktop app opts in with a launch
+   option; the app now sets `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` on headless spawns. It's undocumented. To drop it,
+   remove it from `HeadlessCommand.environment`; desktop Sessions still show their lists either way.
+2. **The desktop's checklist is `mcp__ccd_turn__update_plan`**, which we used to hide. Every update in a turn
+   becomes a row; earlier ones collapse to a one-line pill. If a turn with many updates reads too busy, the
+   alternative is one row per turn, moved to the latest update.
+3. **Seen in a scratch build** (synthetic desktop-style turn): the pills and the newest card. The question card
+   was checked only as an offscreen render, not in a live headless turn.
+4. Not yet: the Task list in the Catch-up card or the sidebar.
