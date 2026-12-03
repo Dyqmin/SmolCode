@@ -233,8 +233,12 @@ struct TranscriptTable: NSViewRepresentable {
         }
         if c.sideChats != sideChats {
             let changed = Set(c.sideChats.byRow.keys).union(sideChats.byRow.keys)
+            // Side chats arrive after the transcript: a marker under the last row makes it taller, so a view
+            // at the end stays there (else the marker sat half under the composer until something re-laid out).
+            let pinned = c.isAtEnd
             c.sideChats = sideChats
             c.reloadRows(changed)
+            if pinned { c.scrollToEnd() }
         }
         if c.generation != generation || rewindChanged || themeChanged {
             c.tail = tail
