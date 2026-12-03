@@ -6,7 +6,7 @@ official desktop app.
 
 ## Why
 
-What we didn't like in the official Claude Code desktop app:
+What I didn't like in the official Claude Code desktop app:
 
 - **A `claude` process for every open session.** Each one takes 100–250 MB and stays alive until you
   archive the session. Ten open sessions can cost gigabytes.
@@ -14,8 +14,11 @@ What we didn't like in the official Claude Code desktop app:
   though most open sessions are only being read.
 - **It's a web app, not a Mac app.** It doesn't use the system's own controls, and the memory cost comes
   with it.
-- **It's hard to tell which session needs you.** With several sessions across several repos, it's easy to
-  miss one waiting on an approval, or lose track of what happened while you were away.
+- **[Mods](https://code.claude.com/docs/en/plugins/mods/overview) were not sufficient for me.**
+- **Old sessions are hard to search.** There's no quick way to look through old sessions and check what's in
+  them, and an archived session can't be read without unarchiving it first.
+- **One Claude account at a time.** A company and a private account can't live side by side; switching
+  means logging out and in again. (SmolCode doesn't do this yet either: it's in progress.)
 
 ## The idea in one picture
 
@@ -35,6 +38,45 @@ What we didn't like in the official Claude Code desktop app:
 
 The full walkthrough (the transcript files, the headless protocol, approvals, hooks, process control and
 billing) is in [How it works](docs/architecture/how-it-works.md).
+
+## Features
+
+Ported from the desktop app:
+
+- **Sessions:** Workspaces with collapsible Sections, new Sessions that pick their folder, branch (switch in
+  place or a new worktree) and model in the composer, forks grouped under the original (Fork Session, Fork
+  from here), side chats (`/btw`, ⌘;).
+- **Transcript:** step groups with a live running step, the Task list, Markdown replies you can select and
+  copy across paragraphs, code and tables, tree-sitter highlighting, and visuals from the visualize tool.
+- **Approvals, questions and plans:** inline approval cards, a question card one question at a time, plan
+  mode (`/plan`) with comments on the plan.
+- **Composer:** slash commands, skills and custom commands, prompt history, mode, model and effort, shell
+  mode (`!`), dictation.
+- **Messages:** copy, fork, rewind and edit from a hover bar.
+- **Changes:** every file a Session edited, as a diff, a tab per file.
+- **Usage:** context with a breakdown, plan limits (5 hours and week), the prompt cache timer.
+- **Remote Control** with a link and a QR code, and **per-Session MCP servers**.
+
+Beyond the desktop app:
+
+- **Session search** (⌘K) across every Session on the machine, with a transcript preview.
+- **Attention states** on every Session (needs you, working, done but not reviewed), a jump to the next one
+  that needs you, and optional sounds.
+- **A Catch-up card** that shows what changed since you last looked.
+- **An embedded terminal** for the same Session, for terminal-only commands.
+- **Themes:** presets in light and dark.
+
+Planned:
+
+- Several Claude accounts side by side (company and private), without logging out (in progress)
+- Worktrees for existing Sessions
+- Native editors for `/mcp`, `/hooks`, `/agents`, `/permissions` and `/memory`
+- The diff view switching between a Session's own edits and the whole git working tree
+- CLI shortcuts (Shift+Tab, ↑ recall) as remappable bindings
+- A mod runtime
+- A task queue, per-repo done-checks and automations
+
+The full plan is in the [roadmap](docs/product/roadmap.md).
 
 ## Requirements
 
@@ -76,3 +118,7 @@ and to Claude Code alike.
 | `scripts/check-docs` | Checks the docs are consistent |
 | `scripts/make-fixtures` | Generates the synthetic test data (real transcripts never go in the repo) |
 | `scripts/sim/`, `scripts/fake-claude` | A CLI simulator that replays recorded `claude -p` turns for tests |
+
+## License
+
+[MIT](LICENSE)
