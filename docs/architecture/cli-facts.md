@@ -727,6 +727,39 @@ The CLI keeps its own history: one line per prompt, `{display, pastedContents, t
 (cwd), sessionId}`. 1,636 lines on this machine. It's useful for seeding FTS5 cheaply, but the transcripts
 stay the source of truth.
 
+## Config folders and accounts (`CLAUDE_CONFIG_DIR`) ⚠️ (2.1.336, 2026-12-03)
+
+Probed with `claude auth status` and logged-out `-p` runs against scratch config folders (purged after), and
+`claude auth status` on the default folder (read-only for it). Used by Accounts (ADR 0109).
+
+- ✅ `CLAUDE_CONFIG_DIR` moves the whole config folder: `.claude.json` (inside the folder, not beside it as
+  `~/.claude.json` is for the default), `projects/`, `sessions/`, `plugins/`, `backups/` appear under it on
+  the first run, even a logged-out one with `--no-session-persistence` (which still makes the empty project
+  folder and its `memory/`).
+- ✅ **`claude auth status [--json]`** prints JSON and exits 0 when logged in, 1 when not. Fields: `loggedIn`,
+  `authMethod` (`none`, `claude.ai`, `api_key`, `oauth_token`, `third_party`), `apiProvider` (`firstParty`,
+  `bedrock`, …), `configDirectory`, `projectsDirectory`, `loginExpiresAt`, and when logged in `email`,
+  `orgId`, `orgName`, `subscriptionType`, `storedClaudeAiLogin`; `apiKeySource` with an env key. No model call.
+- ✅ `claude auth login [--claudeai|--console|--sso] [--email]` and `claude auth logout` exist.
+- ✅ **Logged out, headless:** init comes as usual, then a `<synthetic>` assistant message with
+  `error: "authentication_failed"` and text "Not logged in · Please run /login", then a result with
+  `is_error: true`, `subtype: "success"` (sic) and the same text; exit 1, cost 0.
+- ✅ **Environment credentials win over the stored login:** with `ANTHROPIC_API_KEY` set, status says
+  `authMethod: "api_key"`, `apiKeySource: "ANTHROPIC_API_KEY"`; `ANTHROPIC_AUTH_TOKEN` and
+  `CLAUDE_CODE_OAUTH_TOKEN` give `oauth_token`; `CLAUDE_CODE_USE_BEDROCK=1` gives `third_party` / `bedrock`.
+  ⚠️ `SpawnEnvironment` strips every `CLAUDE_CODE_*` variable, so `CLAUDE_CODE_OAUTH_TOKEN` and
+  `CLAUDE_CODE_USE_BEDROCK` from the app's environment never reach our children: a user who relies on them
+  gets a different login in the app than in their terminal. Reported to Dominik, not changed.
+- ✅ **History is per folder:** `--resume <id>` of a Session in another config folder fails with
+  "No conversation found with session ID: …" (`error_during_execution`).
+- ⚠️ **The path is used as given:** a trailing slash is kept in `configDirectory`, a symlink isn't resolved,
+  and `~` is not expanded (`CLAUDE_CONFIG_DIR='~/x'` made a folder literally named `~` in the cwd). Pass an
+  absolute path, spelled the same way every time.
+- ❔ **Keychain:** reported elsewhere as one entry per folder, `Claude Code-credentials` for the default and
+  `Claude Code-credentials-<first 8 hex of sha256(path)>` otherwise, so a different spelling of the same
+  folder would be logged out. Not verified (needs a real login into a scratch folder); the app never reads
+  the Keychain and doesn't depend on it.
+
 ## Other `~/.claude` contents (not used)
 
 `settings.json`, `file-history/`, `session-env/`, `shell-snapshots/`, `plans/`, `paste-cache/`, `backups/`,

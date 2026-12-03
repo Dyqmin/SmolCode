@@ -3,6 +3,13 @@
 These terms are **binding**: use them exactly, with the same meaning, in docs, code (type names,
 identifiers, comments) and UI copy. If a new concept needs a name, add it here first.
 
+## Account
+
+A CLI login the app runs Sessions under: a name and a config folder, passed to `claude` as
+`CLAUDE_CONFIG_DIR`. Each Workspace uses one Account for its new Sessions; a Session always runs under the
+Account whose folder holds its transcript. The **Default Account** is `~/.claude` (the variable unset) and
+always exists. Not "Profile" (that's the simulator's harness profile). Code: `Account`. ADR 0109.
+
 ## Attention state
 
 How much a Session needs the user. One of four values: **needs you**, **working**, **done but not
