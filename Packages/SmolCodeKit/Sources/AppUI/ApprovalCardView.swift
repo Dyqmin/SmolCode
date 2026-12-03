@@ -50,11 +50,12 @@ struct InFlightRowView: View {
                     EmptyView()  // shown as the Task list once its line lands (ADR 0104)
                 case "tool_use":
                     // As the tool run its line starts (collapsed, "…" while it runs).
+                    // The name arrives with the block's start; until then it reads "Working" (ADR 0105).
                     let name = block.tool ?? "tool"
                     row(.assistantMessage(messageID: message.id, offsets: [0]), last: index == last,
-                        .toolRun(summary: ToolRunSummary.text(for: [ToolStep(name: name, callOffset: 0)]),
+                        .toolRun(summary: block.tool == nil ? "Working" : ToolRunSummary.text(for: [ToolStep(name: name, callOffset: 0)]),
                                  steps: [RowContent.StepContent(name: name, detail: "", result: nil, isError: false)],
-                                 hasError: false))
+                                 hasError: false), running: true)
                 default:
                     EmptyView()
                 }
@@ -67,10 +68,11 @@ struct InFlightRowView: View {
 
     /// The last block keeps the room of the reply's action bar (hidden, as when not hovered): the reply row
     /// that replaces it has the bar, so the swap doesn't change the height.
-    private func row(_ row: TranscriptRow, last: Bool, _ content: RowContent) -> some View {
+    private func row(_ row: TranscriptRow, last: Bool, _ content: RowContent, running: Bool = false) -> some View {
         TranscriptRowView(row: row, content: content, expanded: false, openSteps: [], toggle: {}, toggleStep: { _ in },
                           actions: last ? RowActions(kind: .reply(group: row.id, showsBar: true), timestamp: nil,
-                                                     copy: {}, fork: {}, placeholder: true) : nil)
+                                                     copy: {}, fork: {}, placeholder: true) : nil,
+                          runningStep: running ? 0 : nil)
     }
 }
 

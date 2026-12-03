@@ -173,13 +173,18 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   character carries its block's index, so Copy rebuilds the selection as HTML and Markdown (`ReplyClipboard`, ADR 0083).
 - Visuals (ADR 0053): a `mcp__visualize__show_widget` call closes the step group and becomes a `.visual` row,
   drawn by `VisualRow` in a sandboxed `WKWebView` (SVG sized by its viewBox, HTML by the height it reports).
-- Task lists (ADR 0104): a call that changes the Task list (`mcp__ccd_turn__update_plan`, `TodoWrite`,
+- Task lists (ADR 0104, 0105): a call that changes the Task list (`mcp__ccd_turn__update_plan`, `TodoWrite`,
   `TaskCreate`, `TaskUpdate`; cli-facts, "Task lists") closes the step group and becomes a `.taskList` row;
   calls one after another share it. The outline keeps every such call (`taskListCalls`); a row's list is them
   folded up to its last call (`TaskLists.fold`), which `TranscriptModel` remembers per call whose result has
-  arrived, so the next row folds on from there. Only the transcript's newest Task list row (`isLatest`) shows
-  every item; earlier ones read "Task list · 2 of 5 done · <current item>" and open to the list as it was. A
-  failed call changes nothing. While one streams in, the tool call isn't shown as a step.
+  arrived, so the next row folds on from there. Like the desktop app, only one list shows: the newest row
+  (`isLatest`), when it's in the last turn and that turn is running (`turnLive`, from the Session's Attention
+  state: working or needs you). Every other Task list row is left out of the published rows, and the list goes
+  once the turn ends. A failed call changes nothing. While one streams in, the tool call isn't shown as a step.
+- The running step (ADR 0105): while a turn runs, the last step group's last tool call without a result
+  (`runningStep(of:)`) makes the group read as that step: its own `description` input (else the summary), four
+  working dots in the palette's `activity` color, and the time since the call's line was written ("1m 44s").
+  A tool call still streaming in shows the dots with its summary, or "Working" before its name arrives.
 - Compaction: a `system/compact_boundary` entry renders as a marker (trigger, pre-tokens). The following
   `isCompactSummary` user entry is collapsed.
 - Not in M1a yet: tool results offloaded to `<session>/tool-results/*.txt`, and subagent transcripts

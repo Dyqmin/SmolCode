@@ -18,8 +18,8 @@ enum RowContent: Sendable, Equatable {
     case shell(runs: [ShellRun])
     /// The user stopped the turn here.
     case stopped
-    /// The Task list after the row's calls (ADR 0104). `isLatest`: the transcript's newest one, shown whole.
-    case taskList(TaskList, isLatest: Bool)
+    /// The Task list after the row's calls (ADR 0104).
+    case taskList(TaskList)
     case missing
 
     struct StepContent: Sendable, Equatable {
@@ -34,6 +34,10 @@ enum RowContent: Sendable, Equatable {
         var changedFile: String? = nil
         /// How a call ended that the user stopped or refused (not a failure): shown instead of the CLI's text.
         var stop: Interruption.ToolStop? = nil
+        /// The call's own `description` ("Switch to master and pull"): the running step's line (ADR 0105).
+        var activity: String? = nil
+        /// When the call was written: the running step's timer.
+        var startedAt: Date? = nil
     }
 }
 
@@ -171,9 +175,26 @@ final class TranscriptModel {
         didSet { if hiddenBefore != oldValue { publish() } }
     }
 
-    /// The builder's rows minus a pending rewind's hidden range (and a side chat's copied lines).
+    /// A turn is running in this Session (here or elsewhere): its newest Task list and its running step show
+    /// (ADR 0105). Set by the transcript view from the Session's Attention state.
+    var turnLive = false {
+        didSet {
+            guard turnLive != oldValue else { return }
+            publish()
+            if let last = rows.last { evict(last.id) }
+            generation += 1  // the running step's line changes without a row changing
+        }
+    }
+
+    /// The builder's rows minus a pending rewind's hidden range (and a side chat's copied lines), and minus Task
+    /// lists: only the running turn's newest one shows, like the desktop app (ADR 0105).
     private func publish() {
         var visible = builder.rows
+        let lastPrompt = visible.lastIndex { $0.isPromptLike } ?? -1
+        visible = visible.enumerated().compactMap { i, r in
+            guard case .taskList(_, let latest) = r else { return r }
+            return turnLive && latest && i > lastPrompt ? r : nil
+        }
         if hiddenBefore > 0 { visible.removeAll { $0.firstOffset < hiddenBefore } }
         if let hidden = hiddenRange {
             visible.removeAll { hidden.contains($0.firstOffset) }
@@ -192,6 +213,14 @@ final class TranscriptModel {
             generation += 1
             onRowsChanged?(rows)
         }
+    }
+
+    /// The step still running in `row` (ADR 0105): the last tool call without a result, in the transcript's last
+    /// step group, while a turn runs. Nil otherwise (a call left without a result by a crash isn't running).
+    func runningStep(of row: TranscriptRow) -> Int? {
+        guard turnLive, case .toolRun(let steps, _) = row,
+              rows.last(where: { if case .toolRun = $0 { true } else { false } })?.id == row.id else { return nil }
+        return steps.lastIndex { if case .tool = $0.kind { $0.resultOffset == nil } else { false } }
     }
 
     /// The range a rewind before `row` hides: the row and everything after it read so far.
@@ -318,8 +347,8 @@ final class TranscriptModel {
     func content(for row: TranscriptRow) -> RowContent {
         if let hit = cache[row.id] { return hit }
         let decoded: RowContent
-        if case .taskList(let calls, let latest) = row {
-            decoded = .taskList(taskList(after: calls.last!), isLatest: latest)
+        if case .taskList(let calls, _) = row {
+            decoded = .taskList(taskList(after: calls.last!))
         } else {
             decoded = Self.decode(row, reader: TranscriptFileReader(fileURL: fileURL))
         }
@@ -415,9 +444,13 @@ final class TranscriptModel {
                 }
                 var detail = ""
                 var changedFile: String?
-                if case .assistant(_, let blocks)? = entry(step.callOffset) {
+                var activity: String?
+                var startedAt: Date?
+                if case .assistant(let m, let blocks)? = entry(step.callOffset) {
+                    startedAt = m.timestamp
                     for case .toolUse(let id, let name, let input) in blocks where id == step.toolUseID || step.toolUseID == nil {
                         detail = stepDetail(step.name, input)
+                        activity = input["description"]?.stringValue.flatMap { $0.isEmpty ? nil : String($0.prefix(200)) }
                         if FileChanges.editToolNames.contains(name) { changedFile = input["file_path"]?.stringValue }
                     }
                 }
@@ -430,10 +463,10 @@ final class TranscriptModel {
                 if step.isError, let r = result, let stop = Interruption.toolStop(r) {
                     let note: String? = if case .declined(let n) = stop { n } else { nil }
                     return .init(name: step.name, detail: detail, result: note.map { String($0.prefix(20_000)) }, isError: false,
-                                 changedFile: nil, stop: stop)
+                                 changedFile: nil, stop: stop, activity: activity, startedAt: startedAt)
                 }
                 return .init(name: step.name, detail: detail, result: result.map { String($0.prefix(20_000)) }, isError: step.isError,
-                             changedFile: changedFile)
+                             changedFile: changedFile, activity: activity, startedAt: startedAt)
             }
             return .toolRun(summary: ToolRunSummary.text(for: steps, markFailures: hasError), steps: contents, hasError: hasError)
         case .compaction(let o, _, _):

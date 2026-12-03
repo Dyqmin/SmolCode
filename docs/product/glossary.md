@@ -51,8 +51,8 @@ Read-only. Code: `DiffView`, `DiffTable`. ADR 0095 (diff comments, ADR 0071, wer
 
 The checklist Claude keeps while it works: items that are pending, in progress or done. Rebuilt from the
 transcript (the desktop app's `update_plan`, the CLI's `TodoWrite`, `TaskCreate` and `TaskUpdate`); the newest
-one shows whole in the transcript, earlier ones as one line. Not a Plan (plan mode's proposal, the Plan view).
-Code: `TaskList`, `TaskListItem`, `TaskLists`, `TaskListView`. ADR 0104.
+one shows in the transcript, only while its turn runs, like the desktop app. Not a Plan (plan mode's proposal,
+the Plan view). Code: `TaskList`, `TaskListItem`, `TaskLists`, `TaskListView`. ADR 0104, 0105.
 
 ## Plan comment
 

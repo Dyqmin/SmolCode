@@ -235,4 +235,6 @@ package, `SmolCode/AppIcon.icon`; Xcode builds the glass icon and the `.icns` fr
 - **Room first, then content:** a container (expanding step, Picker, Catch-up card) changes size on the
   spring; its content fades in on the same spring from 98% scale, never cross-fading two boxes.
 - Hover and press: a pressed button scales to 97% on the spring and comes back.
-- Reduce Motion: no animation at all, same as today.
+- **Working dots** (ADR 0105): a running step shows four dots in a square, in the palette's `activity` color
+  (Claude's coral), lighting up clockwise once a second (stepped at 10 Hz), with the step's elapsed time.
+- Reduce Motion: no animation at all, same as today (the working dots stand still).

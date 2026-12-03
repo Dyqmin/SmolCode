@@ -483,9 +483,18 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    `TaskCreate`, …), so Sessions the app runs never kept a checklist. The desktop app opts in with a launch
    option; the app now sets `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` on headless spawns. It's undocumented. To drop it,
    remove it from `HeadlessCommand.environment`; desktop Sessions still show their lists either way.
-2. **The desktop's checklist is `mcp__ccd_turn__update_plan`**, which we used to hide. Every update in a turn
-   becomes a row; earlier ones collapse to a one-line pill. If a turn with many updates reads too busy, the
-   alternative is one row per turn, moved to the latest update.
+2. **The desktop's checklist is `mcp__ccd_turn__update_plan`**, which we used to hide. Like the desktop app, one
+   list shows, at its latest update, only while the turn runs (ADR 0105).
 3. **Seen in a scratch build** (synthetic desktop-style turn): the pills and the newest card. The question card
    was checked only as an offscreen render, not in a live headless turn.
 4. Not yet: the Task list in the Catch-up card or the sidebar.
+
+## Running step (ADR 0105)
+
+1. **Second looping animation**, decided by you: the working dots. Coral (`activity` palette color, `#D97757`),
+   still under Reduce Motion.
+2. **The desktop's running line reads in the present tense** ("Switching to master and pulling…") and its
+   finished one in the past or imperative; the tool call only carries one `description`, so ours shows that
+   as written. Nothing in the JSONL has the other forms.
+3. **Seen in a scratch build**: the dots on a tool call streaming in ("Working"). A step running long enough to
+   show its description and timer is covered by a unit test only (the simulator's tools finish instantly).

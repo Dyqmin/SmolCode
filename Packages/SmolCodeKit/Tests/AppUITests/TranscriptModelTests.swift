@@ -2,6 +2,7 @@ import AppCore
 import Foundation
 import ReadModel
 import TestFixtures
+import SwiftUI
 import Testing
 @testable import AppUI
 
@@ -213,7 +214,7 @@ struct StoppedTurnTests {
     }
 }
 
-/// Task list rows (ADR 0104): each shows the list folded up to its own last call, remembered as the file grows.
+/// Task list rows (ADR 0104, 0105): only the running turn's newest list shows, folded up to its own last call.
 @MainActor
 struct TaskListRowTests {
     private func plan(_ uuid: String, _ id: String, _ input: String) -> String {
@@ -225,37 +226,75 @@ struct TaskListRowTests {
     private func text(_ uuid: String) -> String {
         #"{"type":"assistant","uuid":"\#(uuid)","message":{"id":"m\#(uuid)","role":"assistant","content":[{"type":"text","text":"working"}]}}"#
     }
+    private func prompt(_ uuid: String) -> String {
+        #"{"type":"user","uuid":"\#(uuid)","message":{"role":"user","content":"go"},"promptSource":"typed","origin":{"kind":"human"}}"#
+    }
+    private func append(_ lines: [String], to u: URL) throws {
+        let h = try FileHandle(forWritingTo: u)
+        try h.seekToEnd()
+        try h.write(contentsOf: Data((lines.joined(separator: "\n") + "\n").utf8))
+        try h.close()
+    }
+    private func taskLists(_ m: TranscriptModel) -> [TranscriptRow] { m.rows.filter { if case .taskList = $0 { true } else { false } } }
 
-    @Test func eachRowShowsTheListAsOfItsCallsAndOnlyTheNewestIsWhole() async throws {
+    @Test func onlyTheRunningTurnsNewestListShows() async throws {
         let u = FileManager.default.temporaryDirectory.appending(path: "tasklist-\(UUID().uuidString).jsonl")
         defer { try? FileManager.default.removeItem(at: u) }
         let first = [
-            #"{"type":"user","uuid":"u1","message":{"role":"user","content":"go"},"promptSource":"typed","origin":{"kind":"human"}}"#,
+            prompt("u1"),
             plan("a1", "p1", #"{"items":[{"content":"one","status":"in_progress"},{"content":"two","status":"pending"},{"content":"three","status":"pending"}]}"#),
             result("r1", "p1"), text("a2"),
         ]
         try (first.joined(separator: "\n") + "\n").write(to: u, atomically: true, encoding: .utf8)
         let m = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
         await m.refresh()
-        guard case .taskList(let l1, true) = m.content(for: m.rows[1]) else { Issue.record("rows: \(m.rows)"); return }
+        #expect(taskLists(m).isEmpty)  // no turn running: no list
+        m.turnLive = true
+        guard let row = taskLists(m).first, case .taskList(let l1) = m.content(for: row) else { Issue.record("rows: \(m.rows)"); return }
         #expect(l1.completed == 0 && l1.current?.text == "one")
 
-        // Two advances arrive later, in separate stretches.
-        let more = [plan("a3", "p2", #"{"advance":true}"#), result("r3", "p2"), text("a4"),
-                    plan("a5", "p3", #"{"advance":true}"#), result("r5", "p3")]
-        let h = try FileHandle(forWritingTo: u)
-        try h.seekToEnd()
-        try h.write(contentsOf: Data((more.joined(separator: "\n") + "\n").utf8))
-        try h.close()
+        // Two advances in later stretches: still one list, at the newest update.
+        try append([plan("a3", "p2", #"{"advance":true}"#), result("r3", "p2"), text("a4"),
+                    plan("a5", "p3", #"{"advance":true}"#), result("r5", "p3")], to: u)
         await m.refresh()
+        #expect(taskLists(m).count == 1)
+        guard let newest = taskLists(m).first, m.rows.last?.id == newest.id,
+              case .taskList(let l3) = m.content(for: newest) else { Issue.record("rows: \(m.rows)"); return }
+        #expect(l3.completed == 2 && l3.current?.text == "three")
 
-        let lists = m.rows.filter { if case .taskList = $0 { true } else { false } }
-        #expect(lists.count == 3)
-        guard case .taskList(let old, false) = m.content(for: lists[0]),
-              case .taskList(let mid, false) = m.content(for: lists[1]),
-              case .taskList(let new, true) = m.content(for: lists[2]) else { Issue.record("contents"); return }
-        #expect(old.completed == 0)
-        #expect(mid.completed == 1 && mid.current?.text == "two")
-        #expect(new.completed == 2 && new.current?.text == "three")
+        // A new prompt: the earlier turn's list isn't this turn's.
+        try append([prompt("u2")], to: u)
+        await m.refresh()
+        #expect(taskLists(m).isEmpty)
+
+        m.turnLive = false
+        #expect(taskLists(m).isEmpty)
+    }
+
+    @Test func theLastGroupsPendingCallIsRunningOnlyWhileTheTurnRuns() async throws {
+        let u = FileManager.default.temporaryDirectory.appending(path: "running-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: u) }
+        let lines = [
+            prompt("u1"),
+            #"{"type":"assistant","uuid":"a1","timestamp":"2026-12-03T10:00:00.000Z","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"git pull","description":"Pull from origin"}}]}}"#,
+        ]
+        try (lines.joined(separator: "\n") + "\n").write(to: u, atomically: true, encoding: .utf8)
+        let m = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
+        await m.refresh()
+        let run = m.rows[1]
+        #expect(m.runningStep(of: run) == nil)
+        m.turnLive = true
+        #expect(m.runningStep(of: run) == 0)
+        guard case .toolRun(_, let steps, _) = m.content(for: run) else { Issue.record("no run"); return }
+        #expect(steps[0].activity == "Pull from origin" && steps[0].startedAt != nil)
+
+        try append([result("r1", "b1")], to: u)
+        await m.refresh()
+        #expect(m.runningStep(of: m.rows[1]) == nil)
+    }
+
+    @Test func elapsedReadsLikeTheDesktopApp() {
+        #expect(Disclosure<EmptyView>.elapsed(11.4) == "11s")
+        #expect(Disclosure<EmptyView>.elapsed(104) == "1m 44s")
     }
 }

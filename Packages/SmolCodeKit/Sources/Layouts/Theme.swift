@@ -181,6 +181,8 @@ public struct Palette: Sendable, Codable, Equatable {
     public var done = "#4ADE80"
     /// Links in replies (ink): a calm blue, not the accent, like the desktop app.
     public var link = "#7AA8EE"
+    /// The working dots of a running step (ADR 0105): Claude's coral, like the desktop app.
+    public var activity = "#D97757"
     /// Lines added in a diff (counts and markers).
     public var added = "#4ADE80"
     /// Lines removed in a diff.
@@ -199,7 +201,7 @@ public struct Palette: Sendable, Codable, Equatable {
         p.body = "#3A3530"; p.heading = "#1C1A17"
         p.text = "#24211D"; p.textSecondary = "#645D54"; p.textTertiary = "#7D766C"; p.textQuaternary = "#B5AEA3"
         p.working = "#8A8378"; p.needsYou = "#D97706"; p.done = "#16A34A"; p.link = "#2F6BD8"
-        p.added = "#16A34A"; p.removed = "#DC2626"
+        p.added = "#16A34A"; p.removed = "#DC2626"; p.activity = "#C15F3C"
         return p
     }()
 
@@ -224,6 +226,7 @@ public struct Palette: Sendable, Codable, Equatable {
         working = try v(.working, d.working); needsYou = try v(.needsYou, d.needsYou)
         done = try v(.done, d.done); link = try v(.link, d.link)
         added = try v(.added, d.added); removed = try v(.removed, d.removed)
+        activity = try v(.activity, d.activity)
     }
 
     /// The accent, in its light-appearance variant on light backgrounds.
@@ -262,6 +265,8 @@ extension NSColor {
 public enum ThemeColor: String, Sendable, Codable, CaseIterable {
     case accent, primaryText, secondaryText, separator, error, success
     case needsYou, working, doneUnreviewed, idle
+    /// A running step's working dots (ADR 0105).
+    case activity
 
     @MainActor public var color: Color {
         let p = Palette.current
@@ -276,6 +281,7 @@ public enum ThemeColor: String, Sendable, Codable, CaseIterable {
         case .working: return p.color(\.working)
         case .doneUnreviewed: return p.color(\.done)
         case .idle: return Color(nsColor: .tertiaryLabelColor)
+        case .activity: return p.color(\.activity)
         }
     }
 

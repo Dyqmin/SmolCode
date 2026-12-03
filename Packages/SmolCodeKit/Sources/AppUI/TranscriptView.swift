@@ -40,6 +40,10 @@ private struct TranscriptContent: View {
                 model.markSeen(transcript.sessionID, upTo: offset)
             }
             .onAppear { runtime?.reconcile(with: transcript.rows) }
+            // A running turn shows its Task list and its running step (ADR 0105), wherever it runs.
+            .onChange(of: [.working, .needsYou].contains(model.attention(of: transcript.sessionID)), initial: true) { _, live in
+                transcript.turnLive = live
+            }
             .onChange(of: transcript.editText) { transcript.editingHeightChanged += 1 }
             .modifier(RewindConfirmation())
             .overlay {
@@ -269,12 +273,7 @@ struct TranscriptTable: NSViewRepresentable {
         private func key(_ r: TranscriptRow) -> String {
             // The line count is part of the key: a row only changes by gaining lines (the last row while it
             // streams in, a tool result arriving), so a reload keeps every other row's measured height.
-            "\(r.id)|\(r.offsets.count)|\(hidesBar(r))|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())|\(transcript.editing == r.id)|\(sideChats.signature(of: r.id))|\(Self.isOlderTaskList(r))"
-        }
-
-        /// A Task list row that a newer one replaced shows one line instead of the list (ADR 0104).
-        private static func isOlderTaskList(_ r: TranscriptRow) -> Bool {
-            if case .taskList(_, false) = r { true } else { false }
+            "\(r.id)|\(r.offsets.count)|\(hidesBar(r))|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())|\(transcript.editing == r.id)|\(sideChats.signature(of: r.id))"
         }
 
         /// While a reply streams in, the transcript's last row doesn't show the reply bar: the streaming reply
@@ -306,7 +305,8 @@ struct TranscriptTable: NSViewRepresentable {
                               sendPrompt: { [weak self] text in self?.onSendPrompt(text) },
                               rerunShell: { [intents] command in intents.rerunShellCommand(command) },
                               sideChats: sideChats.byRow[r.id] ?? [], openSideChatID: sideChats.open,
-                              openSideChat: { [intents] in intents.openSideChat($0) })
+                              openSideChat: { [intents] in intents.openSideChat($0) },
+                              runningStep: transcript.runningStep(of: r))
                 .readableColumn(theme, trailing: 0)
                 .environment(\.replyTextRow, "\(transcript.sessionID.rawValue)|\(r.id)|\(r.offsets.count)")
                 .id(r.id)

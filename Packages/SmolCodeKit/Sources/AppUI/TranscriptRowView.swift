@@ -31,6 +31,9 @@ struct TranscriptRowView: View {
     var sideChats: [SideChatItem] = []
     var openSideChatID: SessionID? = nil
     var openSideChat: (SessionID) -> Void = { _ in }
+    /// The step of this group still running while a turn runs (ADR 0105): the group reads as that step, with
+    /// working dots and a timer.
+    var runningStep: Int? = nil
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
@@ -87,8 +90,11 @@ struct TranscriptRowView: View {
 
             case .toolRun(let summary, let steps, let hasError):
                 let onlyThinking = steps.allSatisfy { !$0.isToolCall && $0.name == "Thinking" }
-                Disclosure(title: summary, systemImage: hasError ? "exclamationmark.triangle.fill" : onlyThinking ? "brain" : "hammer",
-                           tint: hasError ? .red : .secondary, expanded: expanded || hasError, toggle: hasError ? {} : toggle) {
+                let running = runningStep.flatMap { steps.indices.contains($0) ? steps[$0] : nil }
+                Disclosure(title: running.map { $0.activity ?? Self.withoutEllipsis(summary) } ?? summary,
+                           systemImage: hasError ? "exclamationmark.triangle.fill" : onlyThinking ? "brain" : "hammer",
+                           tint: hasError ? .red : .secondary, expanded: expanded || hasError, toggle: hasError ? {} : toggle,
+                           running: running != nil, since: running?.startedAt) {
                     VStack(alignment: .leading, spacing: theme.spacing.m) {
                         ForEach(steps.indices, id: \.self) { i in
                             StepView(step: steps[i], open: openSteps.contains(i) != steps[i].isError, openChange: openChange) { toggleStep(i) }
@@ -137,8 +143,8 @@ struct TranscriptRowView: View {
                     }
                 }
 
-            case .taskList(let list, let isLatest):
-                TaskListView(list: list, isLatest: isLatest, expanded: expanded, toggle: toggle)
+            case .taskList(let list):
+                TaskListView(list: list)
 
             case .missing:
                 Text("This line couldn't be read.").font(.ui(.caption)).foregroundStyle(.secondary)
@@ -155,6 +161,9 @@ struct TranscriptRowView: View {
     }
 
     private var isPrompt: Bool { if case .prompt = content { true } else { false } }
+
+    /// A running group's summary without its trailing "…": the dots say it.
+    static func withoutEllipsis(_ s: String) -> String { s.hasSuffix(" …") ? String(s.dropLast(2)) : s }
 
     private var replyHovered: Bool {
         guard let hover, let actions, case .reply(let group, _) = actions.kind else { return false }
@@ -176,6 +185,9 @@ struct Disclosure<Content: View>: View {
     var tint: Color = .secondary
     var expanded: Bool
     var toggle: () -> Void
+    /// Still working (ADR 0105): working dots instead of the symbol, and the time since `since`.
+    var running = false
+    var since: Date? = nil
     @ViewBuilder var content: () -> Content
     @State private var hovering = false
     @Environment(\.theme) private var theme
@@ -185,12 +197,22 @@ struct Disclosure<Content: View>: View {
             Button(action: toggle) {
                 // A pill with the symbol in a filled circle (ADR 0092): quiet, but findable as a control.
                 HStack(spacing: theme.spacing.s) {
-                    Image(systemName: systemImage)
-                        .font(.ui(size: theme.type.uiCaption, weight: .semibold))
-                        .foregroundStyle(tint == .secondary ? AnyShapeStyle(theme.palette.onAccentColor) : AnyShapeStyle(.white))
-                        .frame(width: theme.controls.icon - 2, height: theme.controls.icon - 2)
-                        .background(Circle().fill(tint == .secondary ? AnyShapeStyle(.tint) : AnyShapeStyle(tint)))
+                    if running {
+                        WorkingDots().frame(width: theme.controls.icon - 2, height: theme.controls.icon - 2)
+                    } else {
+                        Image(systemName: systemImage)
+                            .font(.ui(size: theme.type.uiCaption, weight: .semibold))
+                            .foregroundStyle(tint == .secondary ? AnyShapeStyle(theme.palette.onAccentColor) : AnyShapeStyle(.white))
+                            .frame(width: theme.controls.icon - 2, height: theme.controls.icon - 2)
+                            .background(Circle().fill(tint == .secondary ? AnyShapeStyle(.tint) : AnyShapeStyle(tint)))
+                    }
                     Text(title).foregroundStyle(tint == .secondary ? .secondary : tint).lineLimit(1)
+                    if running, let since {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Text(Self.elapsed(context.date.timeIntervalSince(since)))
+                                .monospacedDigit().foregroundStyle(.tertiary)
+                        }
+                    }
                     Image(systemName: "chevron.right").font(.ui(.caption2).weight(.semibold)).foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
@@ -201,10 +223,61 @@ struct Disclosure<Content: View>: View {
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
-            .accessibilityLabel(title)
+            .accessibilityLabel(running ? "Working: \(title)" : title)
             .accessibilityValue(expanded ? "expanded" : "collapsed")
             if expanded { content().padding(.top, theme.spacing.xxs) }
         }
+    }
+}
+
+extension Disclosure {
+    /// "8s", "1m 44s": whole seconds, like the desktop app's running step.
+    static func elapsed(_ t: TimeInterval) -> String {
+        let s = max(Int(t), 0)
+        return s < 60 ? "\(s)s" : "\(s / 60)m \(s % 60)s"
+    }
+}
+
+/// Four dots in a square that light up in turn while a step runs (ADR 0105): the one looping animation besides
+/// the Attention dot's pulse. Still under Reduce Motion.
+struct WorkingDots: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if reduceMotion {
+            dots(lit: nil)
+        } else {
+            // Steps of a tenth of a second: smooth enough for dots, and a tenth of the redraws of a 60 Hz clock.
+            TimelineView(.animation(minimumInterval: 0.1)) { context in
+                dots(lit: context.date.timeIntervalSinceReferenceDate)
+            }
+        }
+    }
+
+    /// Clockwise from the top left, each dot brightest a quarter of a second after the one before.
+    private func dots(lit time: TimeInterval?) -> some View {
+        let order = [0, 1, 3, 2]
+        return Grid(horizontalSpacing: theme.spacing.xs, verticalSpacing: theme.spacing.xs) {
+            ForEach(0..<2, id: \.self) { row in
+                GridRow {
+                    ForEach(0..<2, id: \.self) { col in
+                        Circle().fill(ThemeColor.activity.color)
+                            .frame(width: theme.spacing.xs + 1, height: theme.spacing.xs + 1)
+                            .opacity(Self.opacity(index: order[row * 2 + col], time: time))
+                    }
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// 1 when lit, fading to 0.3 over the next three quarters of the one-second cycle.
+    static func opacity(index: Int, time: TimeInterval?) -> Double {
+        guard let time else { return 1 }
+        let phase = (time - Double(index) * 0.25).truncatingRemainder(dividingBy: 1)
+        let p = phase < 0 ? phase + 1 : phase
+        return 1 - 0.7 * p
     }
 }
 

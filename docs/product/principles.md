@@ -36,7 +36,8 @@ These rules are binding. A change to them needs an ADR.
   step opens space first, then its content settles in. The transcript/terminal toggle is one surface
   changing content.
 - **Motion responds, never performs.** A slight overshoot on the spring (ADR 0044), but no bouncing or
-  shaking. The one exception is the Attention dot's pulse for the waiting states (ADR 0067).
+  shaking. Two exceptions loop: the Attention dot's pulse for the waiting states (ADR 0067), and a running
+  step's working dots (ADR 0105), which say that something is happening without asking for attention.
 - **Reduce Motion:** when `accessibilityDisplayShouldReduceMotion` is set, the spring token returns no
   animation. It's one switch for the whole app, tested as a first-class path.
 
