@@ -505,6 +505,8 @@ struct SectionHeader: View {
             .help(plusHelp)
             .accessibilityLabel("New Session in \(section.name)")
         }
+        // Room under the header, so the + button's hover wash doesn't touch the first row.
+        .padding(.bottom, theme.spacing.xs)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .contextMenu {
