@@ -155,6 +155,15 @@ public final class AppModel {
     var planLimitsByAccount: [Int64: PlanLimits] = AppModel.storedPlanLimits()
     /// The Account each Session not yet in the index runs under (drafts, new Sessions, forks; ADR 0109).
     var sessionAccounts: [SessionID: Int64] = [:]
+    /// Login and provider variables in the app's environment, read once at launch (it can't change while the
+    /// app runs). They reach every child and override every Account's stored login (ADR 0109).
+    let environmentCredentials: [String] = CredentialEnvironment.active(in: ProcessInfo.processInfo.environment)
+    /// The launch banner about `environmentCredentials` was closed.
+    var environmentCredentialsDismissed = false
+    /// Accounts whose Log In… opened Terminal and haven't been seen logged in since: re-checked when the app
+    /// becomes active again (the app can't see the login finish).
+    var pendingLogins: Set<Int64> = []
+    @ObservationIgnored var activationObserver: NSObjectProtocol?
     /// The Account a turn just found logged out, for the Log In banner (ADR 0109).
     var notLoggedInAccount: AccountRecord?
     /// The last `claude auth status` per Account, while the app runs (ADR 0109).
@@ -274,6 +283,10 @@ public final class AppModel {
         activity.setRegistryFolders(liveSessionFolders((try? store.accounts()) ?? []))
         activity.start()
         startAttentionSignals()
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.recheckPendingLogins() }
+        }
         startProjectsWatcher()
         Task { await indexInBackground() }
         // Orphans from a crash are killed (start time checked) and leaks audited. Reaping spawns nothing.

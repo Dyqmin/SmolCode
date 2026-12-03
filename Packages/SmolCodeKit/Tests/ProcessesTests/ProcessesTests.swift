@@ -273,3 +273,13 @@ import Testing
         }
     }
 }
+
+/// Login and provider variables reach children as they would from the terminal (ADR 0109); other
+/// `CLAUDE_CODE_*` variables are still stripped.
+@Test func credentialVariablesPassThrough() {
+    let base = ["CLAUDE_CODE_OAUTH_TOKEN": "t", "CLAUDE_CODE_USE_BEDROCK": "1", "CLAUDE_CODE_USE_VERTEX": "1",
+                "ANTHROPIC_API_KEY": "k", "CLAUDE_CODE_SESSION_ID": "x"]
+    let env = SpawnEnvironment.child(of: base, session: SessionID("abc"))
+    #expect(env == ["CLAUDE_CODE_OAUTH_TOKEN": "t", "CLAUDE_CODE_USE_BEDROCK": "1", "CLAUDE_CODE_USE_VERTEX": "1",
+                    "ANTHROPIC_API_KEY": "k", AppIdentity.sessionMarkerEnvironmentKey: "abc"])
+}

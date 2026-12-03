@@ -746,10 +746,10 @@ Probed with `claude auth status` and logged-out `-p` runs against scratch config
   `is_error: true`, `subtype: "success"` (sic) and the same text; exit 1, cost 0.
 - ✅ **Environment credentials win over the stored login:** with `ANTHROPIC_API_KEY` set, status says
   `authMethod: "api_key"`, `apiKeySource: "ANTHROPIC_API_KEY"`; `ANTHROPIC_AUTH_TOKEN` and
-  `CLAUDE_CODE_OAUTH_TOKEN` give `oauth_token`; `CLAUDE_CODE_USE_BEDROCK=1` gives `third_party` / `bedrock`.
-  ⚠️ `SpawnEnvironment` strips every `CLAUDE_CODE_*` variable, so `CLAUDE_CODE_OAUTH_TOKEN` and
-  `CLAUDE_CODE_USE_BEDROCK` from the app's environment never reach our children: a user who relies on them
-  gets a different login in the app than in their terminal. Reported to Dominik, not changed.
+  `CLAUDE_CODE_OAUTH_TOKEN` give `oauth_token`; `CLAUDE_CODE_USE_BEDROCK=1` gives `third_party` / `bedrock`,
+  `CLAUDE_CODE_USE_VERTEX=1` gives `third_party` / `vertex`. A provider switch set to `0` or empty is ignored
+  (`none` / `firstParty`). `SpawnEnvironment` lets these through (it used to strip the `CLAUDE_CODE_` ones
+  with the rest of that prefix) and the app warns about them from launch (ADR 0109).
 - ✅ **History is per folder:** `--resume <id>` of a Session in another config folder fails with
   "No conversation found with session ID: …" (`error_during_execution`).
 - ⚠️ **The path is used as given:** a trailing slash is kept in `configDirectory`, a symlink isn't resolved,

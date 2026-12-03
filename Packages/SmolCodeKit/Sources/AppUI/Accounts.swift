@@ -6,6 +6,11 @@ import SessionIndex
 import SwiftUI
 
 /// A `claude auth status` reading, or the check running (ADR 0109).
+struct AccountFormError: Error, CustomStringConvertible {
+    let description: String
+    init(_ description: String) { self.description = description }
+}
+
 enum AccountStatusCheck: Equatable {
     case checking
     case status(AccountAuthStatus, at: Date)
@@ -104,17 +109,20 @@ extension AppModel {
 
     // MARK: Editing
 
-    /// Adds an Account for a folder the user picked. Nothing is written to the folder.
+    /// Adds an Account for a folder path as the user gave it (`~` expanded, nothing else changed). Nothing is
+    /// written to the folder.
+    /// Throws a sentence for the form.
     @discardableResult
-    func addAccount(name: String, folder: URL) -> AccountRecord? {
+    func addAccount(name: String, folder: String) throws -> AccountRecord {
         do {
-            return try store.addAccount(name: name, folder: folder.path)
+            return try store.addAccount(name: name, folder: folder)
         } catch SessionIndexStore.AccountError.folderInUse {
-            processStatus = "Another Account already uses \(folder.path)."
+            throw AccountFormError("Another Account already uses \(folder).")
+        } catch SessionIndexStore.AccountError.notAbsolute {
+            throw AccountFormError("The folder must be a full path, like ~/.claude-work or /Users/you/.claude-work.")
         } catch {
-            processStatus = "Couldn't add the Account: \(error)"
+            throw AccountFormError("Couldn't add the Account: \(error)")
         }
-        return nil
     }
 
     func renameAccount(_ id: Int64, to name: String) {
@@ -143,6 +151,19 @@ extension AppModel {
     }
 
     // MARK: Login
+
+    /// Says when the environment's login wins over the Accounts': from the variables seen at launch, else from
+    /// a status check that reported an environment method (ADR 0109).
+    func environmentLoginWarning(status: AccountStatusCheck? = nil) -> String? {
+        if !environmentCredentials.isEmpty {
+            let names = environmentCredentials.joined(separator: ", ")
+            return "\(names) \(environmentCredentials.count == 1 ? "is" : "are") set in \(AppIdentity.name)'s environment: it overrides every Account's own login."
+        }
+        if case .status(let s, _)? = status, s.isFromEnvironment {
+            return "The CLI reports a login from the environment (\(s.apiKeySource ?? s.method)): it overrides every Account's own login."
+        }
+        return nil
+    }
 
     /// A headless turn failed with `authentication_failed`: the banner names the Account and offers Log In.
     func notLoggedIn(_ id: SessionID) {
@@ -189,7 +210,22 @@ extension AppModel {
         }
         let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
         NSWorkspace.shared.open([script], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
-        if let id = account.id { accountStatus[id] = nil }
+        if let id = account.id {
+            accountStatus[id] = nil
+            pendingLogins.insert(id)
+        }
+    }
+
+    /// Back from Terminal: check the Accounts a Log In… was started for, until one reads logged in.
+    func recheckPendingLogins() {
+        for id in pendingLogins {
+            guard let account = accounts.first(where: { $0.id == id }) else { pendingLogins.remove(id); continue }
+            if accountStatus[id] == .checking { continue }
+            Task {
+                await checkAccountStatus(account)
+                if case .status(let s, _)? = accountStatus[id], s.loggedIn { pendingLogins.remove(id) }
+            }
+        }
     }
 }
 
@@ -203,8 +239,10 @@ struct AccountPicker: View {
     @Binding var accountId: Int64
     @State private var adding = false
     @State private var newName = ""
-    @State private var newFolder: URL?
+    /// Exactly what the terminal passes as `CLAUDE_CONFIG_DIR`: the CLI keeps the login per path string.
+    @State private var newPath = ""
     @State private var confirmRemove = false
+    @State private var formError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
@@ -250,9 +288,15 @@ struct AccountPicker: View {
                 Button("Remove…") { confirmRemove = true }.buttonStyle(.borderless).font(.ui(.caption))
             }
         }
-        if case .status(let s, _)? = model.accountStatus[accountId], s.isFromEnvironment {
-            Label("The login comes from \(s.apiKeySource ?? "the environment") (\(s.method)), for every Account: the app's environment overrides the Accounts' own logins.",
-                  systemImage: "exclamationmark.triangle")
+        if model.pendingLogins.contains(accountId) {
+            HStack(spacing: theme.spacing.s) {
+                Text("Finish logging in in Terminal.").font(.ui(.caption)).foregroundStyle(.secondary)
+                Button("Done? Check Again") { Task { await model.checkAccountStatus(account) } }
+                    .buttonStyle(.borderless).font(.ui(.caption))
+            }
+        }
+        if let warning = model.environmentLoginWarning(status: model.accountStatus[accountId]) {
+            Label(warning, systemImage: "exclamationmark.triangle")
                 .font(.ui(.caption)).foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -271,24 +315,29 @@ struct AccountPicker: View {
 
     private var newAccountForm: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
+            TextField("Account name", text: $newName, prompt: Text("Work"))
             HStack {
-                TextField("Account name", text: $newName, prompt: Text("Work"))
-                Button(newFolder == nil ? "Choose Folder…" : "Change Folder…", action: chooseFolder)
+                TextField("Folder", text: $newPath, prompt: Text("~/.claude-work"))
+                    .font(.ui(.body).monospaced())
+                Button("Choose…", action: chooseFolder)
             }
-            Text(newFolder?.path ?? "A folder of its own for the CLI's login, settings and Sessions, e.g. ~/.claude-work. The CLI fills it at the first run.")
+            Text("The CLI's folder for this login, settings and Sessions. If you already use it in the terminal, type it exactly as CLAUDE_CONFIG_DIR is set there (no symlink resolved, no slash added or removed): the CLI keeps the login per path, so another spelling shows as logged out. A new folder is filled by the CLI at the first run.")
                 .font(.ui(.caption)).foregroundStyle(.secondary)
-                .lineLimit(2).truncationMode(.middle)
+                .fixedSize(horizontal: false, vertical: true)
+            if let formError { Text(formError).font(.ui(.caption)).foregroundStyle(.red) }
             HStack {
                 Spacer()
                 Button("Cancel") { resetForm() }
                 Button("Add Account") {
-                    guard let folder = newFolder else { return }
-                    if let added = model.addAccount(name: newName.trimmingCharacters(in: .whitespaces), folder: folder), let id = added.id {
-                        accountId = id
+                    do {
+                        let added = try model.addAccount(name: newName.trimmingCharacters(in: .whitespaces), folder: newPath)
+                        accountId = added.id ?? AccountRecord.defaultID
                         resetForm()
+                    } catch {
+                        formError = String(describing: error)
                     }
                 }
-                .disabled(newFolder == nil || newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(ClaudeConfigFolder.storedPath(newPath) == nil || newName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .padding(theme.spacing.s)
@@ -298,7 +347,8 @@ struct AccountPicker: View {
     private func resetForm() {
         adding = false
         newName = ""
-        newFolder = nil
+        newPath = ""
+        formError = nil
     }
 
     /// The system panel, which can make the folder: the app itself never writes into a config folder.
@@ -313,7 +363,7 @@ struct AccountPicker: View {
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             MainActor.assumeIsolated {
-                newFolder = url
+                newPath = url.path
                 if newName.isEmpty { newName = url.lastPathComponent.trimmingCharacters(in: CharacterSet(charactersIn: ".")) }
             }
         }

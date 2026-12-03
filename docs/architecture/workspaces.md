@@ -51,8 +51,10 @@ Code: `AccountRecord`, `SessionIndexStore.addAccount` / `removeAccount` / `setWo
 - An Account is a name and a CLI config folder, passed to every `claude` the app spawns for it as
   `CLAUDE_CONFIG_DIR`. The **Default Account** (row 1, no folder) leaves the variable unset, so the CLI uses
   `~/.claude`; it can't be removed. Migration `v14-accounts` puts every Workspace on it.
-- A folder is stored as picked (`ClaudeConfigFolder.storedPath`: `~` expanded, nothing else changed) because
-  the CLI uses the string as given. Each folder belongs to at most one Account.
+- A folder is stored as typed (`ClaudeConfigFolder.storedPath`: `~` expanded, nothing else changed) because
+  the CLI uses the string as given and keeps the login per string. New Account takes the path as text, so it
+  can match the terminal's `CLAUDE_CONFIG_DIR` exactly; Choose… only fills it in. Each folder belongs to at
+  most one Account.
 - **Which Account a Session uses:** the one whose `projects` folder holds its JSONL. Drafts, new Sessions and
   forks take the Account they were started under (`sessionAccounts`; forks and side chats, their parent's).
   The Workspace's Account only picks the Account of new Sessions. When a Session's Account isn't its
@@ -63,10 +65,13 @@ Code: `AccountRecord`, `SessionIndexStore.addAccount` / `removeAccount` / `setWo
   login state, Check, Log In… and Remove…. Removing deletes only our row; its Workspaces go back to the Default
   Account, the folder and its login stay.
 - **Login:** Check runs `claude auth status --json` under the Account (on request only). Log In… opens
-  Terminal with a script in `<support>/Login/` that runs `claude auth login` with the Account's folder (unset
-  for the Default Account). A headless turn whose reply carries `error: "authentication_failed"` raises the
-  "Not logged in to …" banner with Log In…. When the status says the login comes from the environment
-  (`ANTHROPIC_API_KEY`, an auth token, Bedrock or Vertex), the row warns that it overrides every Account.
+  Terminal with a script in `<support>/Login/` that exports the Account's folder, shell-quoted (unset for the
+  Default Account), and runs `claude auth login`. The Account is then pending: checked again each time the app
+  becomes active until it reads logged in, with "Done? Check Again" in the row. A headless turn whose reply
+  carries `error: "authentication_failed"` raises the "Not logged in to …" banner with Log In….
+- **Environment logins** (`CredentialEnvironment`, read once at launch from the app's environment, no
+  process): when one is set, a dismissible banner over the Session and the Account row say it overrides every
+  Account. A status check reporting an environment method says the same.
 - Per Account: transcripts, the live-session registry (session lock, working state), `.claude.json` (MCP
   servers), user-scope commands, skills and plugins, and Plan usage.
 

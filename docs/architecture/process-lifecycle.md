@@ -41,8 +41,9 @@ leave in the background is stopped when they end.
   inside a Claude Code session (common during development), they disable transcript saving and registry
   entries in the child (see [cli-facts](cli-facts.md)). Then add the Session's Account's `CLAUDE_CONFIG_DIR`
   (none for the Default Account; ADR 0109) and the Marker. Code: `SpawnEnvironment`, `ClaudeConfigFolder`.
-  ⚠️ This also drops `CLAUDE_CODE_OAUTH_TOKEN` and `CLAUDE_CODE_USE_BEDROCK` from the app's environment, so
-  a login that relies on them differs from the terminal's (cli-facts, "Config folders and accounts").
+  Login and provider variables are exempt (`CredentialEnvironment`: `CLAUDE_CODE_OAUTH_TOKEN`,
+  `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, and the `ANTHROPIC_` keys the prefix never touched):
+  they pass through as in the terminal, and the app warns that they override every Account.
 - Resolve the `claude` executable once (the login shell's `PATH`, then `~/.local/bin/claude`) and record its
   version in diagnostics.
 - **Marker:** every spawn sets `SMOLCODE_SESSION=<session-id>` (`AppIdentity.sessionMarkerEnvironmentKey`).

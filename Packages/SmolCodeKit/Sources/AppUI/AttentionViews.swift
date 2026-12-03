@@ -149,6 +149,9 @@ struct SessionHeaderView: View {
             if let offer = model.leftBehind {
                 LeftBehindBanner(offer: offer)
             }
+            if id != nil, !model.environmentCredentialsDismissed, let warning = model.environmentLoginWarning() {
+                EnvironmentLoginBanner(text: warning)
+            }
             if id != nil, let account = model.notLoggedInAccount {
                 NotLoggedInBanner(account: account)
             }
@@ -204,6 +207,28 @@ struct TerminalPane: View {
 
 /// After switching Workspaces: "N Sessions from X are still running idle." Floating glass, with Stop and
 /// Keep; never a modal, never automatic (M2 step 30).
+/// Login variables in the app's environment override every Account (ADR 0109): said from launch, before any
+/// Session runs on them.
+struct EnvironmentLoginBanner: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let text: String
+
+    var body: some View {
+        HStack(spacing: theme.spacing.m) {
+            Label(text, systemImage: "exclamationmark.triangle.fill")
+                .labelStyle(TintedIconLabelStyle(tint: .orange))
+                .font(.ui(.callout))
+                .fixedSize(horizontal: false, vertical: true)
+            DismissButton { model.environmentCredentialsDismissed = true }
+        }
+        .padding(.leading, theme.spacing.ml).padding(.trailing, theme.spacing.s).padding(.vertical, theme.spacing.s)
+        .raisedPanel(theme)
+        .padding(.top, theme.spacing.s)
+        .accessibilityElement(children: .contain)
+    }
+}
+
 /// A turn found the Session's Account logged out (ADR 0109): names the Account and opens the CLI's login.
 struct NotLoggedInBanner: View {
     @Environment(AppModel.self) private var model

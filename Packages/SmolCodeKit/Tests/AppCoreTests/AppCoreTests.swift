@@ -37,3 +37,14 @@ struct ClaudeConfigFolderTests {
         #expect(ClaudeConfigFolder.storedPath("relative/x") == nil)
     }
 }
+
+struct CredentialEnvironmentTests {
+    @Test func listsSetVariablesAndIgnoresProviderSwitchesThatAreOff() {
+        #expect(CredentialEnvironment.active(in: ["PATH": "/bin"]).isEmpty)
+        #expect(CredentialEnvironment.active(in: ["CLAUDE_CODE_OAUTH_TOKEN": "t", "ANTHROPIC_API_KEY": "k"])
+                == ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"])
+        #expect(CredentialEnvironment.active(in: ["CLAUDE_CODE_USE_BEDROCK": "0", "CLAUDE_CODE_USE_VERTEX": ""]).isEmpty)
+        #expect(CredentialEnvironment.active(in: ["CLAUDE_CODE_USE_VERTEX": "1", "ANTHROPIC_AUTH_TOKEN": " "])
+                == ["CLAUDE_CODE_USE_VERTEX"])
+    }
+}

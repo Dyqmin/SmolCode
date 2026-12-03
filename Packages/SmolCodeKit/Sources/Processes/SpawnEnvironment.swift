@@ -2,7 +2,11 @@ import AppCore
 
 /// Builds a child's environment: strips inherited Claude Code variables, then adds the Marker.
 ///
-/// `CLAUDE_CONFIG_DIR` is stripped too: which config folder a child uses is the Account's choice, passed in
+/// Login and provider variables (`CredentialEnvironment`: `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`,
+/// `CLAUDE_CODE_USE_VERTEX`, …) pass through, as they would to a `claude` in the terminal; the app warns that
+/// they override every Account (ADR 0109).
+///
+/// `CLAUDE_CONFIG_DIR` is stripped: which config folder a child uses is the Account's choice, passed in
 /// `added` (ADR 0109), never whatever the shell that started the app had.
 ///
 /// A `claude` started from inside another Claude Code session inherits these and, for example, turns
@@ -14,7 +18,8 @@ public enum SpawnEnvironment {
     public static let strippedPrefixes: [String] = ["CLAUDE_CODE_"]
 
     public static func isStripped(_ name: String) -> Bool {
-        strippedNames.contains(name) || strippedPrefixes.contains { name.hasPrefix($0) }
+        if CredentialEnvironment.names.contains(name) { return false }
+        return strippedNames.contains(name) || strippedPrefixes.contains { name.hasPrefix($0) }
     }
 
     public static func child(of base: [String: String], session: SessionID, added: [String: String] = [:]) -> [String: String] {

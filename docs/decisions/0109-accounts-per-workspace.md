@@ -18,9 +18,11 @@ private and another the company's, both logged in at once.
   existing Workspaces are moved onto it by the migration. It is *not* `CLAUDE_CONFIG_DIR=~/.claude`: the CLI
   keeps the login per config path string, so setting the variable to the default folder may not find the
   default login.
-- **Other Accounts** store an absolute path exactly as the user picked it: tilde expanded (the CLI doesn't
+- **Other Accounts** store an absolute path exactly as the user gave it: tilde expanded (the CLI doesn't
   expand `~`), otherwise not standardized, not symlink-resolved, no trailing slash added or removed. The CLI
-  uses the string as given.
+  uses the string as given, and keeps the login per string, so a folder already used in the terminal must be
+  spelled as the terminal's `CLAUDE_CONFIG_DIR`. The New Account form takes the path as typed text (the open
+  panel only fills it in).
 - **Model.** `account(id, name, configDir NULL)` and `workspace.accountId` in the index database (user data,
   like Workspaces). `configDir NULL` is the Default Account.
 - **A Session's Account is where its transcript is**, not its Workspace's: the root that holds its JSONL. It
@@ -42,13 +44,23 @@ private and another the company's, both logged in at once.
   login stay, and the sheet says so.
 - **Login.** The app never touches the Keychain. Status is `claude auth status --json` (exit 0 when logged
   in; it names the method, email and organization), run on the user's request, never on viewing
-  (principle 1). Log In opens Terminal running `claude auth login` with the Account's folder: the CLI's own
-  login, in front of the user (an embedded terminal is built for Sessions, not one-off commands).
+  (principle 1). Log In opens Terminal on a `.command` script in the app's support folder that sets the
+  Account's folder (shell-quoted; unset for the Default Account) and runs `claude auth login`: the CLI's own
+  login, in front of the user (an embedded terminal is built for Sessions, not one-off commands; `open -a
+  Terminal` alone wouldn't carry the variable, and the login would land in the default folder). The app can't
+  see the login finish, so it checks that Account again when it becomes active, and offers "Done? Check
+  Again".
   A headless turn that fails with `error: "authentication_failed"` shows "Not logged in" with Log In for
   that Account.
-- **Credentials from the environment** (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, Bedrock and Vertex
-  variables) win over every Account's stored login. The status shows the method the CLI reports
-  (`api_key`, `oauth_token`, `third_party`), so an override is visible instead of silent.
+- **Credentials from the environment win, and the app says so.** `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
+  `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK` and `CLAUDE_CODE_USE_VERTEX` (`CredentialEnvironment`)
+  override every Account's stored login. They pass through to children as they would in the terminal (the
+  `CLAUDE_CODE_*` scrub used to drop the three `CLAUDE_CODE_` ones, so the app quietly disagreed with the
+  terminal), and the other session-internal `CLAUDE_CODE_*` variables are still stripped. Which ones are set
+  is read once at launch (the app's environment can't change while it runs): a banner says so before any
+  Session runs on them, and the Account row repeats it. A status check that reports an environment method
+  (`api_key`, `oauth_token`, `third_party`) says so too. This mostly matters when the app is started from a
+  shell; a Dock launch doesn't inherit them.
 
 ## Why
 
