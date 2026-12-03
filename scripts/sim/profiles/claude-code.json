@@ -134,9 +134,9 @@
 
   "scenarios": {
     "thinking": {
-      "description": "thinking, then a long Markdown reply",
-      "args": ["--model", "sonnet", "--effort", "high"],
-      "prompt": "Think it through carefully first. Then write a practical guide to choosing a sorting algorithm, in Markdown: a level-2 heading, one short intro paragraph, a bulleted list of 8 tips with a bold lead-in each, a short Python code block, and a one-line bold summary. Don't use any tools."
+      "description": "thinking, then a long Markdown reply (xhigh effort and a question to work out, so the model thinks every time: at high it sometimes skipped thinking, 2026-12-03)",
+      "args": ["--model", "sonnet", "--effort", "xhigh"],
+      "prompt": "Think it through carefully first: work out which of insertion sort, merge sort, quicksort and heapsort are stable, and which need extra memory. Then write a practical guide to choosing a sorting algorithm, in Markdown: a level-2 heading, one short intro paragraph, a bulleted list of 8 tips with a bold lead-in each, a short Python code block, and a one-line bold summary. Don't use any tools."
     },
     "plain": {
       "description": "a long Markdown reply, no thinking",

@@ -220,8 +220,11 @@ their exact timing and structure; the facts below are what they show.
   `system/status`, `rate_limit_event`, `result`) gained an optional `written_at` (a timestamp; the binary
   describes it as when the event was written on the originating process), ignored by the app; (2) the `thinking`
   scenario produced no thinking blocks (`thinking_delta`, `signature_delta`, `system/thinking_tokens` missing):
-  one turn, most likely the model not thinking on that prompt rather than a CLI change. Re-check with
-  `scripts/record-claude thinking` before re-deriving the schema.
+  one turn, most likely the model not thinking on that prompt rather than a CLI change. Re-checked the same day:
+  the next two `thinking` turns thought, so it was the model (Sonnet at `high` effort may skip thinking even
+  when told to think). The scenario now runs at `xhigh` with a question to work out first. All six scenarios
+  re-recorded on 2.1.335 and the schema and skeletons re-derived (`written_at` accepted): **no differences**
+  against the new baseline, privacy test passed.
 
 ## Hooks injected per spawn ✅
 
