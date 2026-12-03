@@ -165,6 +165,10 @@ Verified 2026-11-27 against 2.1.332 with persisted probe sessions (purged afterw
   `memory/`.
 - `claude purge [--dry-run] <path>` removes a folder's transcripts, its `~/.claude.json` entry and its
   `history.jsonl` lines. That's how probes clean up.
+- **A reply stopped mid-stream is never written** (real data, CLI 2.1.335, 2026-12-03): after an interrupt the
+  transcript has the `[Request interrupted by user]` line but no line of the message that was streaming (here a
+  thinking block that had only started). The app drops such an in-flight row 2 s after the turn's `result`
+  (`SessionRuntime.dropUnwritten`).
 
 ## Recordings and drift check ✅
 

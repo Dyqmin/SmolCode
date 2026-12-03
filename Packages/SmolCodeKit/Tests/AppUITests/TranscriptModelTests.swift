@@ -356,3 +356,39 @@ struct StepTitleAndQuestionTests {
         #expect(Questions.answers(in: text, questions: ["Which name?", "New branch?", "Missing?"]) == ["Which name?": "portal", "New branch?": "Yes"])
     }
 }
+
+
+/// Step groups only a left-out Task list split are one group (ADR 0105): a stopped turn read three pills.
+@MainActor
+struct GroupsAcrossTaskListsTests {
+    @Test func groupsSplitByAHiddenListJoin() async throws {
+        func call(_ u: String, _ id: String, _ name: String, _ input: String) -> String {
+            #"{"type":"assistant","uuid":"\#(u)","message":{"id":"m\#(u)","role":"assistant","content":[{"type":"tool_use","id":"\#(id)","name":"\#(name)","input":\#(input)}]}}"#
+        }
+        func result(_ u: String, _ id: String) -> String {
+            #"{"type":"user","uuid":"\#(u)","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"\#(id)","content":"ok"}]}}"#
+        }
+        let lines = [
+            #"{"type":"user","uuid":"u1","message":{"role":"user","content":"Ok do it"},"promptSource":"typed","origin":{"kind":"human"}}"#,
+            #"{"type":"assistant","uuid":"t1","message":{"id":"mt1","role":"assistant","content":[{"type":"thinking","thinking":"","signature":"s"}]}}"#,
+            call("a1", "c1", "TaskCreate", #"{"subject":"one"}"#), result("r1", "c1"),
+            call("a2", "b1", "Bash", #"{"command":"git diff","description":"Show diff"}"#), result("r2", "b1"),
+            call("a3", "c2", "TaskUpdate", #"{"taskId":"1","status":"completed"}"#), result("r3", "c2"),
+            call("a4", "b2", "Bash", #"{"command":"ls","description":"Inspect untracked files"}"#), result("r4", "b2"),
+        ]
+        let u = FileManager.default.temporaryDirectory.appending(path: "join-\(UUID().uuidString).jsonl")
+        defer { try? FileManager.default.removeItem(at: u) }
+        try (lines.joined(separator: "\n") + "\n").write(to: u, atomically: true, encoding: .utf8)
+        let m = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
+        await m.refresh()
+        #expect(m.rows.count == 2)  // the prompt and one group
+        guard case .toolRun(let steps, _) = m.rows[1], case .toolRun(let title, _, _) = m.content(for: m.rows[1]) else {
+            Issue.record("rows: \(m.rows)"); return
+        }
+        #expect(steps.count == 3 && title == "Ran 2 commands")
+
+        // While the turn runs, the newest list shows between the groups.
+        m.turnLive = true
+        #expect(m.rows.count == 4)
+    }
+}

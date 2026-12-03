@@ -180,7 +180,7 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   arrived, so the next row folds on from there. Like the desktop app, only one list shows: the newest row
   (`isLatest`), when it's in the last turn and that turn is running (`turnLive`, from the Session's Attention
   state: working or needs you). Every other Task list row is left out of the published rows, and the list goes
-  once the turn ends. A failed call changes nothing. While one streams in, the tool call isn't shown as a step.
+  once the turn ends; step groups that only a left-out list split are joined into one. A failed call changes nothing. While one streams in, the tool call isn't shown as a step.
 - Group titles (ADR 0107): a group with one visible step, a finished tool call with a `description`, reads as
   that description in the finished form ("Pulled master, temporarily stashing local edits"; `ActivityPhrase`),
   or as written when the call failed, was stopped or doesn't start with a known verb. Other groups keep the

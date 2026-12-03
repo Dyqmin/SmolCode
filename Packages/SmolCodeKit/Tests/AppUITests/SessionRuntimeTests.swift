@@ -112,4 +112,25 @@ struct SessionRuntimeTests {
         #expect(rt.pendingRequests.isEmpty)
         #expect(conn.written.last?.contains("\"behavior\":\"allow\"") == true)
     }
+
+    /// Stopped while a reply streamed: the CLI never writes it, so its row goes once the turn has ended.
+    @Test func aReplyCutOffByTheTurnsEndGoesAway() async throws {
+        let (rt, conn) = try await runtime()
+        rt.unwrittenGrace = .milliseconds(50)
+        func ev(_ event: String) -> String {
+            #"{"type":"stream_event","event":\#(event),"session_id":"s","parent_tool_use_id":null,"uuid":"\#(UUID().uuidString)","api_message_id":"msg_cut"}"#
+        }
+        conn.emit(ev(#"{"type":"message_start","message":{"id":"msg_cut","role":"assistant","content":[],"usage":{}}}"#))
+        conn.emit(ev(#"{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}"#))
+        await settle()
+        #expect(rt.inFlight.count == 1)
+        conn.emit(#"{"type":"result","subtype":"error_during_execution","is_error":true,"session_id":"s","duration_ms":1,"num_turns":1}"#)
+        await settle()
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(rt.inFlight.isEmpty)
+        // Late stream events for it don't bring it back.
+        conn.emit(ev(#"{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"x"}}"#))
+        await settle()
+        #expect(rt.inFlight.isEmpty)
+    }
 }

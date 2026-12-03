@@ -321,10 +321,29 @@ final class SessionRuntime {
                 for k in inFlight[i].blocks.keys { inFlight[i].blocks[k]?.stopped = true }
             }
             dropDone()
+            dropUnwritten(Set(inFlight.map(\.id)))
         default:
             break
         }
     }
+
+    /// A reply the turn ended in the middle of (the user stopped it) is never written to the JSONL, so its row
+    /// would stay. Its lines land within ~20 ms of the turn's end when they come at all (cli-facts, "Persistence
+    /// timing"); what's still unwritten after a grace is dropped: the transcript is the Read model.
+    private func dropUnwritten(_ ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: self?.unwrittenGrace ?? .seconds(2))
+            guard let self else { return }
+            let kept = self.inFlight.filter { !ids.contains($0.id) }
+            if kept != self.inFlight {
+                for m in self.inFlight where ids.contains(m.id) { self.persistedIDs.insert(m.id) }
+                self.inFlight = kept
+            }
+        }
+    }
+
+    @ObservationIgnored var unwrittenGrace: Duration = .seconds(2)
 
     /// Drops in-flight rows (a rewind: the process that streamed them is gone, and so is their branch).
     func clearInFlight() {

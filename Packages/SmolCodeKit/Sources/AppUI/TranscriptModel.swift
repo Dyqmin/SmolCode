@@ -197,13 +197,29 @@ final class TranscriptModel {
     /// The builder's rows minus a pending rewind's hidden range (and a side chat's copied lines), and minus Task
     /// lists: only the running turn's newest one shows, like the desktop app (ADR 0105).
     private func publish() {
-        var visible = builder.rows
-        let lastPrompt = visible.lastIndex { $0.isPromptLike } ?? -1
-        visible = visible.enumerated().compactMap { i, r in
+        let all = builder.rows
+        let lastPrompt = all.lastIndex { $0.isPromptLike } ?? -1
+        var visible: [TranscriptRow] = []
+        var acrossTaskList = false
+        for (i, r) in all.enumerated() {
+            switch r {
             // A question waiting for its answer shows as the live card, not as a row (ADR 0107).
-            if case .question(let step) = r { return turnLive && step.resultOffset == nil ? nil : r }
-            guard case .taskList(_, let latest) = r else { return r }
-            return turnLive && latest && i > lastPrompt ? r : nil
+            case .question(let step) where turnLive && step.resultOffset == nil:
+                continue
+            case .taskList(_, let latest) where !(turnLive && latest && i > lastPrompt):
+                acrossTaskList = true
+                continue
+            // Step groups only a left-out Task list split are one group (ADR 0105).
+            case .toolRun(let steps, false) where acrossTaskList:
+                if case .toolRun(let before, false)? = visible.last {
+                    visible[visible.count - 1] = .toolRun(steps: before + steps, hasError: false)
+                } else {
+                    visible.append(r)
+                }
+            default:
+                visible.append(r)
+            }
+            acrossTaskList = false
         }
         if hiddenBefore > 0 { visible.removeAll { $0.firstOffset < hiddenBefore } }
         if let hidden = hiddenRange {
