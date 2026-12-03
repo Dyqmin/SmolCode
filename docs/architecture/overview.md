@@ -84,6 +84,7 @@ The dependency rule: modules depend downward only. `ReadModel` and `Processes` n
 | Settings | UserDefaults, `com.dominikdonoch.SmolCode` | the app |
 
 Nothing under `~/.claude` is ever written by the app. Facts about the CLI: [cli-facts](cli-facts.md).
+A walkthrough of all of it in one page: [how-it-works](how-it-works.md).
 
 An earlier build ran under the placeholder identity `AppName`. On launch, before any window or setting is
 read, `LegacyIdentityMigration` (AppUI) moves `Application Support/AppName` to `SmolCode` if the new folder
