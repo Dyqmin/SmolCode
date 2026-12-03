@@ -493,8 +493,8 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 
 1. **Second looping animation**, decided by you: the working dots. Coral (`activity` palette color, `#D97757`),
    still under Reduce Motion.
-2. **The desktop's running line reads in the present tense** ("Switching to master and pulling…") and its
-   finished one in the past or imperative; the tool call only carries one `description`, so ours shows that
-   as written. Nothing in the JSONL has the other forms.
+2. **The running line's present tense** ("Switching to master and pulling…") is a rule in the desktop app's
+   web code, not a model call; ours follows the same rules (`ActivityPhrase`, ADR 0106). Its finished form
+   ("Pulled …") exists too, unused until group titles take it.
 3. **Seen in a scratch build**: the dots on a tool call streaming in ("Working"). A step running long enough to
    show its description and timer is covered by a unit test only (the simulator's tools finish instantly).

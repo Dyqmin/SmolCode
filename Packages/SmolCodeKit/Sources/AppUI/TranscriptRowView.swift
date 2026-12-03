@@ -91,7 +91,8 @@ struct TranscriptRowView: View {
             case .toolRun(let summary, let steps, let hasError):
                 let onlyThinking = steps.allSatisfy { !$0.isToolCall && $0.name == "Thinking" }
                 let running = runningStep.flatMap { steps.indices.contains($0) ? steps[$0] : nil }
-                Disclosure(title: running.map { $0.activity ?? Self.withoutEllipsis(summary) } ?? summary,
+                // "Switch to master" reads "Switching to master" while it runs (ADR 0106).
+                Disclosure(title: running.map { r in r.activity.map { ActivityPhrase.forms($0)?.running ?? $0 } ?? Self.withoutEllipsis(summary) } ?? summary,
                            systemImage: hasError ? "exclamationmark.triangle.fill" : onlyThinking ? "brain" : "hammer",
                            tint: hasError ? .red : .secondary, expanded: expanded || hasError, toggle: hasError ? {} : toggle,
                            running: running != nil, since: running?.startedAt) {

@@ -583,6 +583,21 @@ The checklist Claude keeps while it works (glossary, "Task list"; ADR 0104). Thr
 - The task tools also keep the list outside the transcript (`CLAUDE_CODE_TASK_LIST_ID`, files the app never
   reads); the app rebuilds the list from the JSONL alone.
 
+## Step labels ✅ (CLI 2.1.335 binary, desktop app web code from its cache, 2026-12-03)
+
+- **The CLI can label tool batches itself**: with `CLAUDE_CODE_EMIT_TOOL_USE_SUMMARIES=1`, after a batch of tool
+  calls it makes an extra small model call ("Write a short summary label … past tense … truncates around 30
+  characters", query source `tool_use_summary_generation`) and emits `{type: "tool_use_summary", summary,
+  preceding_tool_use_ids}` on stream-json. Not written to the JSONL. Not probed live (it costs a model call per
+  batch).
+- **The desktop app turns that off** (`CLAUDE_CODE_EMIT_TOOL_USE_SUMMARIES: "false"` in the environment it gives
+  the CLI). Its step labels are rules in its web code: a description whose first word is a known verb gets a
+  running form ("Switching to master and pulling latest from origin") and a finished one ("Switched to …"),
+  verbs after "and" / "then" too; a failed `git push` / merge keeps the description as written. Tools without
+  a description get fixed phrases ("Running a command" / "Ran a command"). The app's `ActivityPhrase` follows
+  the same rules (ADR 0106).
+- The desktop also sets `CLAUDE_CODE_ENABLE_ASK_USER_QUESTION_TOOL=true` (AskUserQuestion was already on in `-p`).
+
 ## Rewind ✅
 
 Checked 2026-11-28 against 2.1.332: real data (read-only), the binary, and a persisted Haiku probe session in a
