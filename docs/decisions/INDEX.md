@@ -109,3 +109,4 @@
 - [0105](0105-task-list-only-while-running-and-working-dots.md) — One Task list, only while its turn runs; the running step shows its description, a timer and working dots — accepted
 - [0106](0106-running-step-in-the-running-form.md) — A running step's description reads in the running form, by rules like the desktop app's — accepted
 - [0107](0107-desktop-group-titles-and-answered-questions.md) — One-command groups are titled by their description, and answered questions show in the transcript — accepted
+- [0108](0108-sidebar-rows-like-the-desktop-app.md) — Sidebar rows like the desktop app, collapsible Sections, and time left instead of pace in Plan usage — accepted

@@ -18,6 +18,8 @@ session_assignment(sessionId, workspaceId, sectionId, manual BOOL)   -- manual i
 - Sections default to one per repo (`kind = repo`). Users can add custom Sections (`kind = custom`, no
   repo) and drag Sessions between Sections (M2 step 29: drop on a Section's header or any row in it; the
   row context menu's "Move to" does the same from the keyboard).
+- Any Section can be collapsed from its header (name and chevron; ADR 0108), remembered in the app's defaults
+  (`sectionsCollapsed`); its Sessions then leave the list and the arrow keys skip them.
 - Any Section can be renamed or deleted (header menu, with a confirmation). Deleting takes its Sessions out
   of the Workspace; a repo Section also takes its folder out (`deleteSection`, ADR 0049).
 - New Sessions (ADR 0047): the top bar's New Session (⌘N) preselects the folder picked last; a Section's + preselects the
@@ -124,6 +126,7 @@ Code: `ForkFamilies` (SessionIndex), `FamilyRows` (AppUI).
 - Sessions sharing a `rootUuid` (the uuid of the first user line) are one family. In each list (a Section,
   Unsorted) the family's oldest file (`bornAt`) keeps its place and the others are listed under it, oldest
   first, one level deep. A member whose original is in another list stays on its own there.
-- The disclosure is expanded by default; a collapsed family opens when one of its forks is selected.
+- Forks are indented rows under the original, shown and hidden by a chevron after its title (ADR 0108). They
+  show by default; a collapsed family opens when one of its forks is selected.
 - "Fork Session" (row menu, Session menu) and "Fork from Here" (hover button on a reply) start a pending
   fork in the composer; the sidebar keeps it under the parent's Section until the first prompt creates it.

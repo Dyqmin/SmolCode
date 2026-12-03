@@ -22,6 +22,7 @@ struct SessionListView: View {
         List {
             ForEach(model.sidebar.sections) { section in
                 Section {
+                    if !model.sectionsCollapsed.contains(section.id) {
                     // Rows are identified by `sessionID`, the selection's type: List ignores a `.tag` whose
                     // type differs from the ForEach identity, and clicks then select nothing (macOS 27.2).
                     ForEach(ForkFamilies.group(model.ordered(section.sessions)), id: \.session.sessionID) { family in
@@ -31,6 +32,7 @@ struct SessionListView: View {
                         Text(section.record.kind == .custom ? "Drag Sessions here" : "No Sessions yet")
                             .font(.ui(.caption)).foregroundStyle(theme.textColor(.tertiary))
                             .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
+                    }
                     }
                 } header: {
                     SectionHeader(section: section.record)
@@ -80,8 +82,9 @@ struct SessionListView: View {
     }
 }
 
-/// A Session and, when it has forks, a disclosure listing them under it (ADR 0039). Expanded by default,
-/// like the desktop app; a collapsed family opens when one of its forks is selected.
+/// A Session and, when it has forks, its forks indented under it (ADR 0039), shown and hidden by the chevron
+/// after its title. Expanded by default, like the desktop app; a collapsed family opens when one of its forks
+/// is selected.
 struct FamilyRows: View {
     @Environment(AppModel.self) private var model
     var family: SessionFamily
@@ -89,21 +92,16 @@ struct FamilyRows: View {
     var sectionID: Int64?
 
     var body: some View {
-        if family.forks.isEmpty {
-            row(family.session, forkCount: 0)
-        } else {
-            DisclosureGroup(isExpanded: Binding(
-                get: { model.forksExpanded(family) },
-                set: { model.setForksExpanded(family.session.sessionID, $0) })) {
-                ForEach(family.forks, id: \.sessionID) { row($0, forkCount: 0, isFork: true) }
-            } label: {
-                row(family.session, forkCount: family.forks.count)
-            }
+        let expanded = model.forksExpanded(family)
+        row(SessionRow(session: family.session, forkCount: family.forks.count, forksExpanded: expanded) {
+            model.setForksExpanded(family.session.sessionID, !expanded)
+        }, family.session)
+        if expanded {
+            ForEach(family.forks, id: \.sessionID) { row(SessionRow(session: $0, isFork: true), $0) }
         }
     }
 
-    @ViewBuilder private func row(_ s: SessionSummary, forkCount: Int, isFork: Bool = false) -> some View {
-        let r = SessionRow(session: s, forkCount: forkCount, isFork: isFork)
+    @ViewBuilder private func row(_ r: SessionRow, _ s: SessionSummary) -> some View {
         if let sectionID {
             r.draggable(s.id).dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: sectionID) }
         } else {
@@ -120,7 +118,7 @@ extension AppModel {
 
     /// The Sessions the sidebar shows, top to bottom (for the arrow keys).
     var visibleSidebarSessionIDs: [SessionID] {
-        sidebar.sections.flatMap { section in
+        sidebar.sections.filter { !sectionsCollapsed.contains($0.id) }.flatMap { section in
             ForkFamilies.group(ordered(section.sessions)).flatMap { family in
                 [family.session.sessionID] + (forksExpanded(family) ? family.forks.map(\.sessionID) : [])
             }
@@ -132,38 +130,56 @@ struct SessionRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     var session: SessionSummary
-    /// Forks listed under this Session (shown as a count), and whether this row is itself a fork.
+    /// Forks listed under this Session, whether they show, and what the chevron does; and whether this row is
+    /// itself a fork (indented under its original).
     var forkCount = 0
+    var forksExpanded = true
+    var toggleForks: () -> Void = {}
     var isFork = false
+    @State private var hovering = false
 
     var body: some View {
         let state = model.attention(of: session.sessionID)
         let selected = model.selectedSessionID == session.sessionID
-        // One line: dot and title (ADR 0090). The Section already names the repo; the row's tooltip has the time.
+        let muted = selected ? theme.palette.color(\.onSelection).opacity(0.6) : theme.textColor(.secondary)
+        // One line: title, the forks chevron right after it, and the cache ring at the end (ADR 0108). The
+        // Section already names the repo; the row's tooltip has the time.
         HStack(spacing: theme.spacing.s) {
+            HStack(spacing: theme.spacing.xs) {
+                FadingTitle(text: session.displayName)
+                if forkCount > 0 {
+                    Button(action: toggleForks) {
+                        Image(systemName: forksExpanded ? "chevron.down" : "chevron.right")
+                            .font(.ui(size: theme.type.uiCaption, weight: .semibold))
+                            .foregroundStyle(muted)
+                            .frame(width: theme.controls.icon - theme.spacing.xs, height: theme.controls.icon - theme.spacing.xs)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("\(forksExpanded ? "Hide" : "Show") \(forkCount) fork\(forkCount == 1 ? "" : "s")")
+                    .accessibilityLabel(forksExpanded ? "Hide forks" : "Show forks")
+                }
+            }
+            .layoutPriority(1)
+            Spacer(minLength: 0)
             CacheRingDot(state: state, warmth: CacheWarmth.from(
                 ttl: session.cacheTTL, lastResponse: session.lastResponseAt,
                 usage: session.lastUsageJSON.flatMap { try? JSONDecoder().decode(Usage.self, from: Data($0.utf8)) }))
-            Text(session.displayName).lineLimit(1).truncationMode(.tail)
-            Spacer(minLength: 4)
-            if forkCount > 0 || isFork {
-                HStack(spacing: theme.spacing.xxs) {
-                    Image(systemName: "arrow.triangle.branch")
-                    if forkCount > 0 { Text("\(forkCount)").monospacedDigit() }
-                }
-                .font(.ui(.caption)).foregroundStyle(selected ? theme.palette.color(\.onSelection).opacity(0.7) : theme.textColor(.secondary))
-                .help(isFork ? "A fork" : "\(forkCount) fork\(forkCount == 1 ? "" : "s")")
-            }
         }
         .font(.ui(size: theme.type.ui + 0.5, weight: selected ? .medium : .regular))  // raw: rows a half step above chrome text
         .foregroundStyle(selected ? theme.palette.color(\.onSelection) : theme.textColor(.primary))
+        .padding(.leading, isFork ? theme.spacing.ml : 0)
         .padding(.vertical, theme.spacing.xs + theme.spacing.xxs)
         .contentShape(Rectangle())
         .onTapGesture { model.select(session.sessionID) }
+        .onHover { hovering = $0 }
         .help(session.lastActivityAt.map { "\(state.label) · last active \($0.formatted(date: .abbreviated, time: .shortened))" } ?? state.label)
-        // The selected row is filled with `palette.selection` (ADRs 0090, 0097); the List's own highlight ignores `.tint`.
-        .listRowBackground(selected ? RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
-            .fill(theme.palette.color(\.selection)).padding(.horizontal, theme.spacing.s) : nil)
+        // The selected row is filled with `palette.selection` (ADRs 0090, 0097); the List's own highlight ignores
+        // `.tint`. Hover is a faint wash, and lifts the selected fill a little, like the desktop app (ADR 0108).
+        .listRowBackground(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
+            .fill(selected ? AnyShapeStyle(theme.palette.color(\.selection).opacity(hovering ? 0.88 : 1))
+                           : AnyShapeStyle(theme.textColor(.primary).opacity(hovering ? 0.07 : 0)))
+            .padding(.horizontal, theme.spacing.s))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(session.displayName), \(state.label)\(isFork ? ", fork" : forkCount > 0 ? ", \(forkCount) forks" : "")")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -463,8 +479,22 @@ struct SectionHeader: View {
     }
 
     var body: some View {
+        let expanded = !model.sectionsCollapsed.contains(section.id ?? -1)
         HStack(spacing: theme.spacing.xs) {
-            Text(section.name).font(.ui(size: theme.type.uiSmall)).foregroundStyle(theme.textColor(.tertiary)).lineLimit(1)
+            // The name and its chevron collapse the Section, like the desktop app's folder headers (ADR 0108).
+            Button { model.setSectionExpanded(section.id ?? -1, !expanded) } label: {
+                HStack(spacing: theme.spacing.xs) {
+                    Text(section.name).font(.ui(size: theme.type.uiSmall)).lineLimit(1)
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.ui(size: theme.type.uiCaption - 1, weight: .semibold))  // raw: a step under the name
+                }
+                .foregroundStyle(theme.textColor(.tertiary))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(expanded ? "Collapse “\(section.name)”" : "Expand “\(section.name)”")
+            .accessibilityLabel(section.name)
+            .accessibilityValue(expanded ? "expanded" : "collapsed")
             Spacer(minLength: 4)
             // Shown on hover, like the design's quiet folder headers; VoiceOver always reaches it.
             Button { model.newSession(inSection: section) } label: {
@@ -499,5 +529,29 @@ struct SectionHeader: View {
             Button("Rename") { model.renameSection(section.id!, to: name) }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             Button("Cancel", role: .cancel) {}
         }
+    }
+}
+
+/// A one-line title that fades out at its end instead of an ellipsis when it doesn't fit (like the desktop
+/// app), and takes only its own width when it does, so what follows sits right after it.
+struct FadingTitle: View {
+    @Environment(\.theme) private var theme
+    let text: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(text).lineLimit(1).fixedSize()
+            Text(text).lineLimit(1).fixedSize()
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .clipped()
+                .mask {
+                    HStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: theme.spacing.xl)
+                    }
+                }
+        }
+        .accessibilityLabel(text)
     }
 }

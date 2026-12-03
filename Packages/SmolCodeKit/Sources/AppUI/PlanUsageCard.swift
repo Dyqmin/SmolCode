@@ -4,7 +4,7 @@ import Runners
 import SwiftUI
 
 /// Plan usage at the bottom of the sidebar (ADR 0103): the 5-hour and weekly limits as bars with a pace mark
-/// (how much of the window has passed), when each resets, and whether use runs under or over pace. A refresh
+/// (how much of the window has passed), when each resets, and how long until then (ADR 0108). A refresh
 /// button (a free `claude -p /usage`, ADR 0052) shows only while the reading is stale.
 struct PlanUsageCard: View {
     @Environment(AppModel.self) private var model
@@ -81,10 +81,18 @@ private struct LimitBar: View {
             HStack {
                 Text(fresh?.resetsAt.map { "Resets " + Self.reset($0, now: now) } ?? (window == nil ? "Not read yet" : "Reset since"))
                 Spacer()
-                if let pace, let fresh { Text(fresh.utilization <= pace ? "under pace" : "over pace") }
+                if let resets = fresh?.resetsAt { Text(Self.left(until: resets, now: now)).monospacedDigit() }
             }
             .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary)
         }
+    }
+
+    /// Time to the reset, coarse: "2h 14m left", "3d 4h left", "12m left".
+    static func left(until date: Date, now: Date) -> String {
+        let minutes = max(0, Int(date.timeIntervalSince(now) / 60))
+        let (d, h, m) = (minutes / 1440, minutes % 1440 / 60, minutes % 60)
+        let span = d > 0 ? "\(d)d \(h)h" : h > 0 ? "\(h)h \(m)m" : "\(max(m, 1))m"
+        return span + " left"
     }
 
     /// "21:40" today, else "Mon 09:00".

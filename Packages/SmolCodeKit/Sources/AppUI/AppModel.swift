@@ -109,6 +109,14 @@ public final class AppModel {
     public func setForksExpanded(_ original: SessionID, _ expanded: Bool) {
         if expanded { forksCollapsed.remove(original) } else { forksCollapsed.insert(original) }
     }
+    /// Sidebar Sections the user collapsed (expanded is the default). In the app's defaults.
+    public private(set) var sectionsCollapsed: Set<Int64> =
+        Set((UserDefaults.standard.array(forKey: "sectionsCollapsed") as? [Int64]) ?? [])
+
+    public func setSectionExpanded(_ section: Int64, _ expanded: Bool) {
+        if expanded { sectionsCollapsed.remove(section) } else { sectionsCollapsed.insert(section) }
+        UserDefaults.standard.set(Array(sectionsCollapsed), forKey: "sectionsCollapsed")
+    }
     public private(set) var selectedSession: SessionRecord?
     public private(set) var selectedSessionID: SessionID?
     /// The open transcript (nil when nothing is selected).

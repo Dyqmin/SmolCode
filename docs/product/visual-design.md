@@ -164,11 +164,14 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   height, so a transcript at its end stops above it).
 - **Sidebar** (ADR 0090): the **Workspace card** (tile with the initial, name, "N folders · M Sessions"), which opens the
   Workspace menu (Workspaces with ⌃1…⌃9 and a dot where a Session needs you; Add Folder, Edit, New Workspace,
-  Import Session); then the Sections as quiet captions with a + on hover, and one line per Session: Attention
-  dot and title. The selected row is filled with `palette.selection` (radius 14; ADR 0097). The repo isn't repeated: the Section
+  Import Session); then the Sections as quiet captions (name and a chevron that collapses the Section; ADR 0108) with a + on hover, and
+  one line per Session: title, the forks chevron right after it, and the cache ring (Attention dot) at the end; a
+  title too long fades out at its end (`FadingTitle`). Forks sit indented under their original, no branch
+  symbol. The selected row is filled with `palette.selection` (radius 14; ADR 0097); hover is a faint wash, and
+  lifts the selected fill a little (ADR 0108). The repo isn't repeated: the Section
   says it. At the bottom the **Plan usage** card (ADR 0103): radius `large` on the content shade, "Plan usage",
   then the 5-hour and weekly limits, each a name and share, a full-width `UsageBar` with a pace mark for the
-  share of the window that has passed, and "Resets 21:40" / "under pace" in `tertiary`. A refresh `IconButton` in its header shows only while the
+  share of the window that has passed, and "Resets 21:40" / "2h 14m left" in `tertiary` (ADR 0108). A refresh `IconButton` in its header shows only while the
   reading is stale (none yet, older than 15 minutes, or a window has reset).
 - **Your prompt:** a wash bubble (radius `bubble + xs`, the bottom-trailing corner `small`; ADR 0092) on the trailing side, at most 85% of the column. No "You"
   label (VoiceOver still says it).

@@ -138,7 +138,8 @@ struct ComposerView: View {
                         .font(.uiMono(.callout).weight(.semibold))
                         .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
                         .background(Color.primary.opacity(0.1), in: Capsule(style: .continuous))
-                        .padding(.bottom, theme.spacing.xxs)
+                        // Centered on the first line: the same band as the round buttons (36 pt).
+                        .frame(height: theme.controls.composerSend - 2)
                         .help("Shell mode: Return runs this in the Session's folder. Backspace leaves it.")
                         .accessibilityLabel("Shell mode")
                         .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
@@ -149,7 +150,8 @@ struct ComposerView: View {
                         .foregroundStyle(.tint)
                         .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
                         .background(.tint.opacity(0.15), in: Capsule(style: .continuous))
-                        .padding(.bottom, theme.spacing.xxs)
+                        // Centered on the first line: the same band as the round buttons (36 pt).
+                        .frame(height: theme.controls.composerSend - 2)
                         .accessibilityLabel("Command \(chip.name)")
                         .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
                 }
