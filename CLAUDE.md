@@ -18,7 +18,8 @@ the CLI version it was checked against. Check a fact there before relying on it,
 
 ## Core principles
 1. Viewing spawns zero processes. A `claude` process exists only while a Session is actively run.
-2. The JSONL transcript is the Read model. **Never write to `~/.claude`**: not transcripts, not settings, nothing.
+2. The JSONL transcript is the Read model. **Never write to `~/.claude`** or any Account's config folder (ADR 0109):
+   not transcripts, not settings, nothing.
 3. Unidirectional data flow: state flows down from the JSONL, intents flow up to the process.
 4. Attention-first UI: protect the user's attention and their ability to resume.
 5. Native and calm: system components, one shared spring, no attention-seeking motion.

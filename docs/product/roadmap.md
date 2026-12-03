@@ -142,8 +142,8 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
 
 ## Later (deferred, ADR 0021)
 
-- Several Claude accounts side by side (company and private), chosen per Session, without logging out and
-  in again (in progress, asked 2026-12-03)
+- ~~Several Claude accounts side by side (company and private), without logging out and in again~~: done
+  per Workspace as Accounts (ADR 0109, 2026-12-03)
 - Task queue
 - One-click worktrees (partly done: a new Session can start in a new worktree, ADR 0060, and the
   app's worktrees are listed and removable, ADR 0061; worktrees for existing Sessions remain)

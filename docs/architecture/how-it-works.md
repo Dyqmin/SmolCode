@@ -6,7 +6,7 @@ part has a detailed doc ([read-model](read-model.md), [runners](runners.md),
 version it was checked against (this page: `claude` 2.1.332).
 
 ```
-   you browse  ──►  app reads ~/.claude/projects/*.jsonl      (no claude process needed)
+   you browse  ──►  app reads <account>/projects/*.jsonl      (no claude process needed)
    you type    ──►  app runs `claude -p` for that session     (process only while working)
                          │
                          └─► claude writes the .jsonl ──► app shows it
@@ -26,7 +26,9 @@ Claude Code saves every session to:
   (`/Users/me/repo` → `-Users-me-repo`). The conversion is lossy, so the app reads the real directory from
   inside the file.
 - Each line is one JSON event: your prompt, a reply block, a tool call, a tool result, a title, and so on.
-- The app **only reads** these files. It never writes anything under `~/.claude`.
+- With several Accounts (ADR 0109), each has its own config folder (`CLAUDE_CONFIG_DIR`, e.g.
+  `~/.claude-private`) and its own `projects/`; the app reads all of them. `~/.claude` is the Default Account's.
+- The app **only reads** these files. It never writes anything under `~/.claude` or another Account's folder.
 
 How the app keeps this fast:
 

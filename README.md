@@ -18,7 +18,7 @@ What I didn't like in the official Claude Code desktop app:
 - **Old sessions are hard to search.** There's no quick way to look through old sessions and check what's in
   them, and an archived session can't be read without unarchiving it first.
 - **One Claude account at a time.** A company and a private account can't live side by side; switching
-  means logging out and in again. (SmolCode doesn't do this yet either: it's in progress.)
+  means logging out and in again. SmolCode gives each Workspace its own account instead.
 
 ## The idea in one picture
 
@@ -30,7 +30,8 @@ What I didn't like in the official Claude Code desktop app:
 ```
 
 - **Reading never starts a process.** Every session Claude Code ever ran is already saved as a `.jsonl`
-  file. The app reads those files directly, and never writes anything under `~/.claude`.
+  file. The app reads those files directly, and never writes anything under `~/.claude` (or any other
+  account's config folder).
 - **A `claude` process runs only while a session is being worked on**, and the app stops it after 5 idle
   minutes.
 - **Attention first.** Each session shows whether it needs you, is working, or is done and not yet
@@ -64,11 +65,14 @@ Beyond the desktop app:
   that needs you, and optional sounds.
 - **A Catch-up card** that shows what changed since you last looked.
 - **An embedded terminal** for the same Session, for terminal-only commands.
+- **Accounts per Workspace:** a company and a private Claude account side by side, both logged in. Each
+  Account is a CLI config folder (`CLAUDE_CONFIG_DIR`, e.g. `~/.claude-private`); a Workspace's Sessions run
+  under its Account, and the default is your usual `~/.claude`. Log in from the Workspace editor; a login
+  from the environment (`ANTHROPIC_API_KEY` and the like) is flagged, since it overrides every Account.
 - **Themes:** presets in light and dark.
 
 Planned:
 
-- Several Claude accounts side by side (company and private), without logging out (in progress)
 - Worktrees for existing Sessions
 - Native editors for `/mcp`, `/hooks`, `/agents`, `/permissions` and `/memory`
 - The diff view switching between a Session's own edits and the whole git working tree
@@ -81,7 +85,7 @@ The full plan is in the [roadmap](docs/product/roadmap.md).
 ## Requirements
 
 - macOS 26 or later.
-- The `claude` CLI, installed and signed in.
+- The `claude` CLI, installed and signed in (each extra Account logs in once, from the Workspace editor).
 - A Claude **subscription**. API-key setups aren't supported. `claude -p` currently draws from your
   subscription limits; see [Billing](docs/architecture/how-it-works.md#5-billing).
 
