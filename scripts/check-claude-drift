@@ -14,6 +14,9 @@ ignoring values and the profile's volatile fields:
   - field names per event kind: new ones (against every recording), missing ones (against the same scenario)
   - ordering rules from the profile (e.g. a block's transcript line vs its content_block_stop): an outcome the
     saved recording of the same scenario never showed
+  - tools the app turns on with an environment variable (the profile's launch.required_tools, e.g. the task tools
+    of CLAUDE_CODE_ENABLE_TODO_TOOLS): missing from the init event's tool list. Fresh turns only (the committed
+    skeletons keep no values)
 Exit status 1 when anything differs. When a difference is understood and accepted: scripts/record-claude --all,
 then scripts/sim/derive-schema, and commit the new schema. Findings belong in docs/architecture/cli-facts.md; problems with headless
 mode are reported to Dominik (CLAUDE.md).
@@ -89,6 +92,11 @@ def compare(profile, header, steps, saved):
             if changed:
                 diffs += 1
                 lines.append(f"- ORDER changed: {r['name']}: now {fmt_outcomes(r)}; saved {fmt_outcomes(o) if o else 'n/a'}")
+    missing = missing_tools(profile, steps)
+    if missing:
+        diffs += 1
+        lines.append(f"- MISSING tools: {', '.join(missing)} (the init event doesn't list them; the app turns them on with "
+                     f"{profile['launch']['required_tools'].get('env', 'an environment variable')}; cli-facts \"Task lists\")")
     lines.append("")
     lines.append("Ordering in the fresh turn:")
     for r in simlib.ordering(profile, steps):
@@ -97,6 +105,21 @@ def compare(profile, header, steps, saved):
     lines.append("")
     lines.append(f"{diffs} difference(s)." if diffs else "No differences.")
     return diffs, "\n".join(lines)
+
+
+def missing_tools(profile, steps):
+    """Names in launch.required_tools absent from the event's tool list. None to say when the event or its list
+    isn't there (a skeleton keeps no values)."""
+    req = profile["launch"].get("required_tools")
+    if not req:
+        return []
+    for _, src, obj in simlib.parsed_events(steps):
+        if src == "stdout" and all(obj.get(k) == v for k, v in req["event"].items()):
+            tools = obj.get(req["field"])
+            if not isinstance(tools, list) or not all(isinstance(t, str) for t in tools):
+                return []
+            return [n for n in req["names"] if n not in tools]
+    return []
 
 
 def main():

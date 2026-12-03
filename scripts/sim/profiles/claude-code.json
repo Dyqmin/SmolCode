@@ -14,7 +14,14 @@
     "record_args": ["--safe-mode", "--strict-mcp-config"],
     "env_strip_names": ["CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "AI_AGENT"],
     "env_strip_prefixes": ["CLAUDE_CODE_"],
-    "env_add": {"CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING": "1"}
+    "env_add": {"CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING": "1", "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"},
+    "required_tools": {
+      "about": "Tools the app relies on that an environment variable turns on (cli-facts, \"Task lists\"): the drift check fails when the init event doesn't list them.",
+      "event": {"type": "system", "subtype": "init"},
+      "field": "tools",
+      "env": "CLAUDE_CODE_ENABLE_TODO_TOOLS",
+      "names": ["TaskCreate", "TaskUpdate"]
+    }
   },
 
   "transcripts": {

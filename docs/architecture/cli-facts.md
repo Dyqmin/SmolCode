@@ -212,6 +212,16 @@ their exact timing and structure; the facts below are what they show.
   `init.memory_paths`. So a drift run against the app-like launch reports `memory_paths` as a new field.
 - **Drift check:** `scripts/check-claude-drift` (one real turn) compares event kinds, field names per kind
   and the profile's ordering rules with the committed skeletons. 2026-11-30, 2.1.332: **no differences.**
+  Since 2026-12-03 it also fails when the init event's `tools` lacks a tool the app turns on with an
+  environment variable (the profile's `launch.required_tools`: `TaskCreate`, `TaskUpdate` from
+  `CLAUDE_CODE_ENABLE_TODO_TOOLS`, which the recorder now sets like the app; "Task lists").
+- ⚠️ **Drift run 2026-12-03, CLI 2.1.335 vs skeletons from 2.1.332:** the task tools were listed (with
+  `--safe-mode` too). Two differences, schema not re-recorded: (1) every stdout event (`system/init`,
+  `system/status`, `rate_limit_event`, `result`) gained an optional `written_at` (a timestamp; the binary
+  describes it as when the event was written on the originating process), ignored by the app; (2) the `thinking`
+  scenario produced no thinking blocks (`thinking_delta`, `signature_delta`, `system/thinking_tokens` missing):
+  one turn, most likely the model not thinking on that prompt rather than a CLI change. Re-check with
+  `scripts/record-claude thinking` before re-deriving the schema.
 
 ## Hooks injected per spawn ✅
 
@@ -583,7 +593,8 @@ The checklist Claude keeps while it works (glossary, "Task list"; ADR 0104). Thr
   host's launch option (`todoToolsOptIn`, what the desktop app uses), or with **`CLAUDE_CODE_ENABLE_TODO_TOOLS=1`**;
   `CLAUDE_CODE_ENABLE_TASKS=false` turns them off. With the variable set, `-p` listed `TaskCreate`, `TaskGet`,
   `TaskList`, `TaskUpdate` and the model used them. The app sets it for headless runs (ADR 0104). The TUI was
-  not probed.
+  not probed. Undocumented: `scripts/check-claude-drift` fails if a CLI update stops it working ("Recordings and
+  drift check").
 - The task tools also keep the list outside the transcript (`CLAUDE_CODE_TASK_LIST_ID`, files the app never
   reads); the app rebuilds the list from the JSONL alone.
 

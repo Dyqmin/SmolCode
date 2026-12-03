@@ -482,7 +482,9 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 1. **Headless finding, reported:** `claude -p` (2.1.335) gives current models no task tools (`TodoWrite`,
    `TaskCreate`, …), so Sessions the app runs never kept a checklist. The desktop app opts in with a launch
    option; the app now sets `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` on headless spawns. It's undocumented. To drop it,
-   remove it from `HeadlessCommand.environment`; desktop Sessions still show their lists either way.
+   remove it from `HeadlessCommand.environment`; desktop Sessions still show their lists either way. Kept, and
+   guarded: the recorder sets it like the app and `scripts/check-claude-drift` fails if the task tools go
+   missing (2026-12-03).
 2. **The desktop's checklist is `mcp__ccd_turn__update_plan`**, which we used to hide. Like the desktop app, one
    list shows, at its latest update, only while the turn runs (ADR 0105).
 3. **Seen in a scratch build** (synthetic desktop-style turn): the pills and the newest card. The question card
