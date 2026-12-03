@@ -595,27 +595,66 @@ enum ReplyTextCache {
         return d
     }
 
-    private static let storage = NSTextStorage()
-    private static let layout: ReplyLayoutManager = {
-        let l = ReplyLayoutManager()
-        storage.addLayoutManager(l)
-        let c = NSTextContainer(size: NSSize(width: 600, height: CGFloat.greatestFiniteMagnitude))
-        c.lineFragmentPadding = 0
-        l.addTextContainer(c)
-        return l
-    }()
+    /// One measuring layout per width (up to 8): a row is measured at more than one width per update (SwiftUI's
+    /// proposals), and one shared container flipping between them threw away its layout every time, so a
+    /// streaming reply could never be laid out from its changed paragraph only (`replaceText`).
+    private final class Measurer {
+        let storage = NSTextStorage()
+        let layout = ReplyLayoutManager()
+        let container: NSTextContainer
+        var used = 0
+        init(width: CGFloat) {
+            container = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
+            container.lineFragmentPadding = 0
+            storage.addLayoutManager(layout)
+            layout.addTextContainer(container)
+        }
+    }
+    private static var measurers: [CGFloat: Measurer] = [:]
+    private static var uses = 0
 
     /// The text's height at `width`, as `ReplyNSTextView` lays it out.
     static func height(_ doc: Document, width: CGFloat) -> CGFloat {
         let w = width.rounded()
         if let h = doc.heights[w] { return h }
-        let container = layout.textContainers[0]
-        container.size = NSSize(width: w, height: .greatestFiniteMagnitude)
-        storage.setAttributedString(doc.text)
-        layout.ensureLayout(for: container)
-        let h = ceil(layout.usedRect(for: container).height)
+        uses += 1
+        let m = measurers[w] ?? {
+            if measurers.count >= 8, let oldest = measurers.min(by: { $0.value.used < $1.value.used })?.key {
+                measurers.removeValue(forKey: oldest)
+            }
+            let m = Measurer(width: w)
+            measurers[w] = m
+            return m
+        }()
+        m.used = uses
+        replaceText(of: m.storage, with: doc.text)
+        m.layout.ensureLayout(for: m.container)
+        let h = ceil(m.layout.usedRect(for: m.container).height)
         doc.heights[w] = h
         return h
+    }
+}
+
+extension ReplyTextCache {
+    /// Puts `new` into `storage`, editing only what changed after the paragraph where the two first differ: the layout
+    /// manager keeps the layout before the edit. A streaming reply only grows at its end, and setting its whole text
+    /// laid it all out again on every update (a third of a long turn's CPU).
+    /// Returns whether it kept a prefix.
+    @discardableResult
+    static func replaceText(of storage: NSTextStorage, with new: NSAttributedString) -> Bool {
+        let old = storage.string as NSString, next = new.string as NSString
+        var common = 0
+        let limit = min(old.length, next.length)
+        while common < limit, old.character(at: common) == next.character(at: common) { common += 1 }
+        let start = common == 0 ? 0 : next.paragraphRange(for: NSRange(location: min(common, next.length - 1), length: 0)).location
+        let keep = NSRange(location: 0, length: start)
+        guard start > 0, storage.attributedSubstring(from: keep).isEqual(to: new.attributedSubstring(from: keep)) else {
+            storage.setAttributedString(new)
+            return false
+        }
+        storage.replaceCharacters(in: NSRange(location: start, length: old.length - start),
+                                  with: new.attributedSubstring(from: NSRange(location: start, length: next.length - start)))
+        return true
     }
 }
 
@@ -713,7 +752,7 @@ struct ReplyTextView: NSViewRepresentable {
         view.document = doc
         view.linkTextAttributes = [.foregroundColor: style.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue,
                                    .cursor: NSCursor.pointingHand]
-        view.textStorage?.setAttributedString(doc.text)
+        if let storage = view.textStorage { ReplyTextCache.replaceText(of: storage, with: doc.text) }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ReplyNSTextView, context: Context) -> CGSize? {

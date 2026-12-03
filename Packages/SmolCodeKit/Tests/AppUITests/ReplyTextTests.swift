@@ -35,6 +35,23 @@ struct ReplyTextTests {
         return layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil).minY
     }
 
+    /// A streaming reply only grows: its text is edited from the changed paragraph on, and lays out like new.
+    @Test func aGrowingReplyKeepsItsUnchangedParagraphs() throws {
+        let parts = ["# Plan\n\nFirst paragraph with `code` and **bold**.", "\n\n- one\n- two", "\n- three\n\n```swift\nlet x = 1\n```",
+                     "\n\nLast words", " and more."]
+        let (storage, layout, container) = layout(parts[0])
+        var text = parts[0]
+        for part in parts.dropFirst() {
+            text += part
+            let next = ReplyTextBuilder.attributed(MarkdownBlocks.parse(text), style: style)
+            #expect(ReplyTextCache.replaceText(of: storage, with: next))
+            #expect(storage.isEqual(to: next))
+            layout.ensureLayout(for: container)
+            let fresh = self.layout(text)
+            #expect(layout.usedRect(for: container).height == fresh.1.usedRect(for: fresh.2).height)
+        }
+    }
+
     static let table = "| A | B |\n|---|---|\n| one | two |\n| three | four |"
 
     @Test func aTableEndingTheReplyFitsInItsHeight() throws {

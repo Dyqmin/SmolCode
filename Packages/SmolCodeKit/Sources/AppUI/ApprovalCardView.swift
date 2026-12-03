@@ -43,7 +43,7 @@ struct InFlightRowView: View {
                                  hasError: false))
                 case "text" where !block.text.isEmpty:
                     row(.assistantMessage(messageID: message.id, offsets: [0]), last: index == last,
-                        .assistant(blocks: MarkdownBlocks.parse(block.text), thinking: nil, unsupportedBlocks: []))
+                        .assistant(blocks: StreamingMarkdown.blocks(block.text), thinking: nil, unsupportedBlocks: []))
                 case "tool_use":
                     // As the tool run its line starts (collapsed, "…" while it runs).
                     let name = block.tool ?? "tool"
@@ -67,6 +67,30 @@ struct InFlightRowView: View {
         TranscriptRowView(row: row, content: content, expanded: false, openSteps: [], toggle: {}, toggleStep: { _ in },
                           actions: last ? RowActions(kind: .reply(group: row.id, showsBar: true), timestamp: nil,
                                                      copy: {}, fork: {}, placeholder: true) : nil)
+    }
+}
+
+/// A streaming reply's parsed blocks, by text. Each update is shown twice (measured for the row height, then
+/// drawn) and SwiftUI compares it with the previous update's: parsing once, and reusing the previous update's
+/// blocks where they're unchanged, makes those comparisons pointer checks (`AttributedString` compares equal
+/// storage at once) instead of walks over every paragraph of a growing reply.
+@MainActor
+enum StreamingMarkdown {
+    private static var recent: [(text: String, blocks: [MarkdownBlock])] = []
+
+    static func blocks(_ text: String) -> [MarkdownBlock] {
+        if let hit = recent.first(where: { $0.text == text }) { return hit.blocks }
+        var blocks = MarkdownBlocks.parse(text)
+        // The text a reply had a moment ago: its blocks before the last one are done (only the last one grows).
+        if let previous = recent.first(where: { text.hasPrefix($0.text) })?.blocks {
+            for i in 0..<min(previous.count - 1, blocks.count) {
+                guard blocks[i] == previous[i] else { break }
+                blocks[i] = previous[i]
+            }
+        }
+        recent.insert((text, blocks), at: 0)
+        if recent.count > 4 { recent.removeLast() }
+        return blocks
     }
 }
 
