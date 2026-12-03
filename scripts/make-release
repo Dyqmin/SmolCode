@@ -17,12 +17,28 @@ VERSION=$(xcodebuild -project SmolCode.xcodeproj -scheme SmolCode -configuration
   | awk -F' = ' '/ MARKETING_VERSION /{print $2; exit}')
 DMG=$REPO/dist/SmolCode-$VERSION.dmg
 echo "Building SmolCode $VERSION (Release, universal, ad-hoc signed)…"
+echo "A clean build of both architectures takes about 4 minutes with every core busy. Full log: $WORK/build.log"
 
+# xcodebuild's output goes only to the log, so a heartbeat shows the build is moving: elapsed time and the
+# module most recently handed to the Swift compiler (AppUI's optimized compile alone takes ~2 minutes).
+heartbeat() {
+  while sleep 30 >/dev/null 2>&1 </dev/null; do
+    local mod=$(grep -E '^SwiftDriver\\ Compilation [A-Za-z]' $WORK/build.log 2>/dev/null | tail -1 | cut -d' ' -f3)
+    echo "  ${SECONDS}s${mod:+, compiling $mod}…"
+  done
+}
+heartbeat & HEARTBEAT=$!
+trap 'kill $HEARTBEAT 2>/dev/null' EXIT
+# Package checkouts live outside the work folder: kept between runs, so only the first run clones from GitHub
+# (GRDB's SQLite submodule clone can stall on a bad connection, and a stalled clone looks like a stalled build).
 xcodebuild -project SmolCode.xcodeproj -scheme SmolCode -configuration Release \
   -destination 'generic/platform=macOS' -derivedDataPath $WORK/DerivedData \
+  -clonedSourcePackagesDirPath $REPO/dist/SourcePackages \
   ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
   CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-  build > $WORK/build.log 2>&1 || { tail -30 $WORK/build.log; echo "Build failed; full log: $WORK/build.log"; exit 1; }
+  build > $WORK/build.log 2>&1 || { kill $HEARTBEAT; tail -30 $WORK/build.log; echo "Build failed; full log: $WORK/build.log"; exit 1; }
+kill $HEARTBEAT
+echo "Built; signing check and disk image…"
 
 APP=$WORK/DerivedData/Build/Products/Release/SmolCode.app
 codesign --verify --deep --strict $APP
