@@ -1,0 +1,24 @@
+#!/bin/sh
+# Commit message check: Conventional Commits subject, at most 72 characters, blank line before the body.
+# Enable once per clone: git config core.hooksPath scripts/git-hooks
+msg_file="$1"
+subject=$(grep -v '^#' "$msg_file" | head -n 1)
+second=$(grep -v '^#' "$msg_file" | sed -n 2p)
+
+case "$subject" in
+  "Merge "*|"Revert "*|"fixup! "*|"squash! "*|"amend! "*) exit 0 ;;
+esac
+
+fail() {
+  echo "commit-msg: $1" >&2
+  echo "  subject: $subject" >&2
+  echo "  format:  <type>(<scope>): <imperative summary>   (CLAUDE.md \"Commits\")" >&2
+  echo "  types:   feat fix perf refactor docs test build ci chore" >&2
+  exit 1
+}
+
+echo "$subject" | grep -Eq '^(feat|fix|perf|refactor|docs|test|build|ci|chore)(\([a-z0-9-]+\))?!?: [^ ].*[^.]$' \
+  || fail "subject is not a Conventional Commit (or ends with a period)"
+[ "$(printf %s "$subject" | wc -m)" -le 72 ] || fail "subject is longer than 72 characters; put the detail in the body"
+[ -z "$second" ] || fail "leave a blank line between the subject and the body"
+exit 0

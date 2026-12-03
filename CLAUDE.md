@@ -29,6 +29,7 @@ the CLI version it was checked against. Check a fact there before relying on it,
 - `Packages/SmolCodeKit/` — all code, one module per subsystem. Each module folder has a short `CLAUDE.md`
   pointing to its architecture doc. Modules depend downward only (see `docs/architecture/overview.md`).
 - `scripts/check-docs` — the docs validator (`--fix` regenerates `docs/decisions/INDEX.md`).
+- `scripts/git-hooks/` — the commit-msg hook; `git config core.hooksPath scripts/git-hooks`.
 - `scripts/make-release` — the shareable `dist/SmolCode-<version>.dmg` (ad-hoc signed, not notarized; ADR 0081).
 - `scripts/make-fixtures` — regenerates the synthetic test fixtures (`Packages/SmolCodeKit/Tests/Fixtures`).
   Never put real transcripts in the repo; extend the generator instead.
@@ -56,6 +57,15 @@ scripts/record-claude --all                     # re-record every scenario local
 scripts/sim/derive-schema                       # refresh the committed schema + skeletons from local recordings
 ```
 SwiftTerm ships a build-tool plugin; Xcode asks you to trust it once (Trust & Enable).
+
+## Commits
+Conventional Commits: `<type>(<scope>): <imperative summary>`, at most 72 characters, no final
+period, then a blank line and a body with the detail (what, why, docs touched) and `Refs: ADR NNNN` when the
+commit carries an ADR. Types: `feat fix perf refactor docs test build ci chore`. Scopes: `transcript sidebar
+composer search attention layouts commands runners read-model index processes dictation git highlighting
+diagnostics sim perf release adr`. Example: `fix(transcript): keep the end pinned when side chat markers arrive`.
+`scripts/git-hooks/commit-msg` enforces it; enable it per clone with `git config core.hooksPath scripts/git-hooks`.
+Never bypass it with `--no-verify`.
 
 ## Rules
 - Unit tests use Swift Testing. Memory tests use XCTest (`XCTMemoryMetric`), in `MemoryTests`.
