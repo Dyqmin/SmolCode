@@ -1,0 +1,35 @@
+#!/bin/zsh
+# Publishes the locally built GialloFFI.xcframework (scripts/build-giallo) as a GitHub release asset and points
+# Package.swift at it (ADR 0111), so building SmolCode needs no Rust toolchain. Run after changing the Rust side,
+# then commit the Package.swift change it makes. The release is a prerelease that never becomes "latest", and its
+# tag (giallo-ffi-N) isn't a version tag, so app releases and the changelog ignore it.
+#   scripts/publish-giallo N      # N: the next number, one more than the last giallo-ffi-N release
+set -euo pipefail
+
+ROOT=${0:A:h:h}
+PKG=$ROOT/Packages/SmolCodeKit
+CRATE=$PKG/Rust/GialloFFI
+N=${1:-}
+[[ $N =~ ^[0-9]+$ ]] || { echo "usage: scripts/publish-giallo N" >&2; exit 1; }
+TAG=giallo-ffi-$N
+[[ -d $CRATE/GialloFFI.xcframework ]] || { echo "publish-giallo: run scripts/build-giallo first" >&2; exit 1; }
+lipo -archs $CRATE/GialloFFI.xcframework/macos-*/libgiallo_ffi.a | grep -q 'x86_64 arm64\|arm64 x86_64' \
+  || { echo "publish-giallo: the xcframework must be universal (arm64 and x86_64)" >&2; exit 1; }
+gh release view $TAG >/dev/null 2>&1 && { echo "publish-giallo: $TAG already exists" >&2; exit 1; }
+
+WORK=$(mktemp -d)
+(cd $CRATE && zip -qry $WORK/GialloFFI.xcframework.zip GialloFFI.xcframework)
+CHECKSUM=$(swift package compute-checksum $WORK/GialloFFI.xcframework.zip)
+REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+URL="https://github.com/$REPO/releases/download/$TAG/GialloFFI.xcframework.zip"
+
+gh release create $TAG $WORK/GialloFFI.xcframework.zip --prerelease --latest=false \
+  --title "GialloFFI $N (highlighter binary)" \
+  --notes "Prebuilt syntax highlighter (giallo, ADR 0111) for building SmolCode without Rust. Built by scripts/build-giallo from Packages/SmolCodeKit/Rust/GialloFFI at $(git -C $ROOT rev-parse --short HEAD). Not an app release."
+
+sed -i '' -E \
+  -e "s|url: \"[^\"]*\", // giallo-url|url: \"$URL\", // giallo-url|" \
+  -e "s|checksum: \"[0-9a-f]+\" // giallo-checksum|checksum: \"$CHECKSUM\" // giallo-checksum|" \
+  $PKG/Package.swift
+grep -q "$CHECKSUM" $PKG/Package.swift || { echo "publish-giallo: couldn't update Package.swift" >&2; exit 1; }
+echo "Published $TAG; Package.swift now points at it (checksum $CHECKSUM). Commit Package.swift."

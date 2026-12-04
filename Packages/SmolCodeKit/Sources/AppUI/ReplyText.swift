@@ -217,7 +217,7 @@ enum ReplyTextBuilder {
     private static func codeBlock(_ code: String, language: String?, highlighted: AttributedString?, style s: ReplyTextStyle) -> NSAttributedString {
         let font = s.mono(ofSize: s.code, weight: .regular)
         let text = NSMutableAttributedString(string: code.isEmpty ? " " : code, attributes: [.font: font, .foregroundColor: s.bodyColor])
-        // The colors `MarkdownBlocks.parse` already worked out (tree-sitter runs once per block).
+        // The colors `MarkdownBlocks.parse` already worked out (highlighting runs once per block).
         if let highlighted, String(highlighted.characters) == code {
             var location = 0
             for (color, range) in highlighted.runs[\.foregroundColor] {

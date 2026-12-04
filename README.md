@@ -48,7 +48,8 @@ Ported from the desktop app:
   place or a new worktree) and model in the composer, forks grouped under the original (Fork Session, Fork
   from here), side chats (`/btw`, ⌘;).
 - **Transcript:** step groups with a live running step, the Task list, Markdown replies you can select and
-  copy across paragraphs, code and tables, tree-sitter highlighting, and visuals from the visualize tool.
+  copy across paragraphs, code and tables, syntax highlighting for 200+ languages (VS Code's grammars, through
+  giallo), and visuals from the visualize tool.
 - **Approvals, questions and plans:** inline approval cards, a question card one question at a time, plan
   mode (`/plan`) with comments on the plan.
 - **Composer:** slash commands, skills and custom commands, prompt history, mode, model and effort, shell
@@ -126,4 +127,7 @@ and to Claude Code alike.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The syntax highlighter includes third-party code under other licences, among them giallo (EUPL-1.2)
+and the grammars it runs; see
+[THIRD-PARTY-NOTICES.txt](Packages/SmolCodeKit/Sources/Highlighting/Resources/THIRD-PARTY-NOTICES.txt), which also
+ships inside the app.

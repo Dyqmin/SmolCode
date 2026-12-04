@@ -1,0 +1,5 @@
+# Build outputs (scripts/build-giallo); the xcframework is published as a release zip (ADR 0111), never committed.
+target/
+vendor/
+GialloFFI.xcframework/
+*.zip

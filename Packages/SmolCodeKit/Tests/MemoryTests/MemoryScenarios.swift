@@ -1,6 +1,7 @@
 import AppCore
 import Diagnostics
 import Foundation
+import Highlighting
 import Processes
 import ReadModel
 import XCTest
@@ -129,8 +130,8 @@ final class MemoryScenarioHost: XCTestCase {
                 var lines = 0
                 for change in changes {
                     for edit in change.edits {
-                        lines += SyntaxHighlighting.lines(edit.oldText, language: .typescript).count
-                        lines += SyntaxHighlighting.lines(edit.newText, language: .typescript).count
+                        lines += SyntaxHighlighting.lines(edit.oldText, language: CodeLanguage("typescript")).count
+                        lines += SyntaxHighlighting.lines(edit.newText, language: CodeLanguage("typescript")).count
                     }
                 }
                 await self.phase("highlighted")

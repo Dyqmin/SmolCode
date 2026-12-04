@@ -35,7 +35,7 @@
 - [0031](0031-single-app-instance.md) — Only one copy of the app runs at a time — accepted
 - [0032](0032-cold-first-launch-memory-exception.md) — The first launch after install may exceed the launch memory cap — accepted
 - [0033](0033-visual-design-language.md) — Visual design language (glass chrome, wash content, floating composer) — accepted
-- [0034](0034-tree-sitter-highlighting-module.md) — Syntax highlighting in a Highlighting module with a starter set of tree-sitter grammars — accepted
+- [0034](0034-tree-sitter-highlighting-module.md) — Syntax highlighting in a Highlighting module with a starter set of tree-sitter grammars — superseded by 0111
 - [0035](0035-ink-surface-style.md) — Ink surface style (dark slab window, ink glass), selectable — superseded by 0065
 - [0036](0036-automated-runs-fold-under-parent.md) — Automated runs fold under the Session that started them — superseded by 0038
 - [0037](0037-step-groups-like-desktop.md) — One step group per stretch between prose, like the desktop app; CLI events aren't prompts — accepted
@@ -112,3 +112,4 @@
 - [0108](0108-sidebar-rows-like-the-desktop-app.md) — Sidebar rows like the desktop app, collapsible Sections, and time left instead of pace in Plan usage — accepted
 - [0109](0109-accounts-per-workspace.md) — Accounts per Workspace through CLAUDE_CONFIG_DIR, with a Default Account on ~/.claude — accepted
 - [0110](0110-quote-and-ask-in-side-chat.md) — Quote and Ask in Side Chat from a reply's right-click menu, sent in the desktop app's quote format — accepted
+- [0111](0111-giallo-textmate-highlighting.md) — Syntax highlighting with giallo (TextMate grammars, in Rust) instead of tree-sitter — accepted

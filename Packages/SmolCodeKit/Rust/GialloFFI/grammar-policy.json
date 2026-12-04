@@ -1,0 +1,74 @@
+{
+  "_comment": "Which tm-grammars grammars ship, and what loads with them (ADR 0111). A grammar ships when its licence (the package metadata's, or an override verified by hand) is in `allowed`; GPL grammars and grammars without a known licence stay out. A language loads with what it embeds, except for the `limited_hosts`, which only get the `core` languages they embed (Markdown's fences and Vue's or Svelte's blocks would otherwise load 60+ grammars). Read by build.rs and tools/notices.py.",
+  "tm_grammars_version": "1.32.22",
+  "allowed": [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MPL-2.0",
+    "TextMate-bundle"
+  ],
+  "overrides": {
+    "applescript": {
+      "license": "TextMate-bundle",
+      "url": "https://github.com/textmate/applescript.tmbundle#license"
+    },
+    "erb": {
+      "license": "TextMate-bundle",
+      "url": "https://github.com/textmate/ruby.tmbundle#license"
+    },
+    "logo": {
+      "license": "TextMate-bundle",
+      "url": "https://github.com/textmate/logo.tmbundle#license"
+    },
+    "mipsasm": {
+      "license": "TextMate-bundle",
+      "url": "https://github.com/textmate/mips.tmbundle#license"
+    },
+    "po": {
+      "license": "TextMate-bundle",
+      "url": "https://github.com/textmate/gettext.tmbundle#license"
+    },
+    "ssh-config": {
+      "license": "TextMate-bundle",
+      "url": "https://github.com/textmate/ssh-config.tmbundle#license"
+    },
+    "toml": {
+      "license": "TextMate-bundle",
+      "url": "https://github.com/textmate/toml.tmbundle#license"
+    },
+    "yaml": {
+      "license": "TextMate-bundle",
+      "url": "https://github.com/textmate/yaml.tmbundle#license"
+    }
+  },
+  "textmate_bundle_license": "Permission to copy, use, modify, sell and distribute this software is granted. This software is provided \"as is\" without express or implied warranty, and with no claim as to its suitability for any purpose.",
+  "limited_hosts": [
+    "markdown",
+    "vue",
+    "svelte",
+    "astro",
+    "mdx",
+    "mdc"
+  ],
+  "core": [
+    "javascript",
+    "typescript",
+    "tsx",
+    "json",
+    "html",
+    "css",
+    "scss",
+    "yaml",
+    "shellscript",
+    "python",
+    "swift",
+    "rust",
+    "go",
+    "sql",
+    "diff",
+    "regexp"
+  ]
+}

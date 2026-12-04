@@ -1,0 +1,4 @@
+module GialloFFI {
+    header "giallo_ffi.h"
+    export *
+}

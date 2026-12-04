@@ -1,0 +1,64 @@
+#!/bin/zsh
+# Builds the syntax highlighter's Rust side (ADR 0111): Packages/SmolCodeKit/Rust/GialloFFI → a universal macOS
+# GialloFFI.xcframework next to the crate, which Package.swift then uses instead of the published zip.
+# Also regenerates the Highlighting module's THIRD-PARTY-NOTICES.txt. Only needed when changing the Rust side;
+# everyone else gets the published zip (scripts/publish-giallo).
+#
+# Needs: rustup (targets aarch64-apple-darwin and x86_64-apple-darwin), node (reads the grammar package's
+# metadata), python3, Xcode.
+#   scripts/build-giallo
+set -euo pipefail
+
+ROOT=${0:A:h:h}
+CRATE=$ROOT/Packages/SmolCodeKit/Rust/GialloFFI
+VENDOR=$CRATE/vendor/tm-grammars
+# The grammar package giallo 0.6.0 was built from (its grammars-themes submodule).
+TM_VERSION=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tm_grammars_version"])' $CRATE/grammar-policy.json)
+TM_INTEGRITY="sha512-VKWL+UiqlGqbGHonRbrBc0kkqDIHUUiVO/A2rBTBz5LBXKA8Fe2f34O1YiBI7ED37tTUlT3MGmLf9+0F/H4/Ww=="
+TARGETS=(aarch64-apple-darwin x86_64-apple-darwin)
+
+for tool in cargo rustup node python3 xcodebuild lipo; do
+  command -v $tool >/dev/null || { echo "build-giallo: $tool is missing" >&2; exit 1; }
+done
+for target in $TARGETS; do
+  rustup target list --installed | grep -qx $target || {
+    echo "build-giallo: Rust target $target is missing: rustup target add $target" >&2; exit 1; }
+done
+
+# 1. The grammars, pinned by version and checksum.
+if [[ ! -f $VENDOR/grammars.json || $(cat $VENDOR/VERSION 2>/dev/null) != $TM_VERSION ]]; then
+  echo "Fetching tm-grammars $TM_VERSION…"
+  rm -rf $VENDOR && mkdir -p $VENDOR
+  curl -sfL "https://registry.npmjs.org/tm-grammars/-/tm-grammars-$TM_VERSION.tgz" -o $VENDOR/package.tgz
+  actual="sha512-$(openssl dgst -sha512 -binary $VENDOR/package.tgz | base64)"
+  [[ $actual == $TM_INTEGRITY ]] || { echo "build-giallo: tm-grammars checksum mismatch" >&2; exit 1; }
+  tar -xzf $VENDOR/package.tgz -C $VENDOR && rm $VENDOR/package.tgz
+  # The metadata (names, aliases, licences) is an ES module; export it as JSON for build.rs and the notices.
+  # Injection grammars (Angular control flow, Vue directives, …) are a separate list and ship too.
+  node --input-type=module -e "
+    const { grammars, injections } = await import('file://$VENDOR/package/index.js');
+    process.stdout.write(JSON.stringify([...grammars, ...injections], null, 1));" > $VENDOR/grammars.json
+  echo $TM_VERSION > $VENDOR/VERSION
+fi
+
+# 2. One static library per architecture, merged.
+cd $CRATE
+for target in $TARGETS; do
+  MACOSX_DEPLOYMENT_TARGET=26.0 cargo build --release --locked --target $target
+done
+mkdir -p target/universal
+lipo -create -output target/universal/libgiallo_ffi.a \
+  target/aarch64-apple-darwin/release/libgiallo_ffi.a target/x86_64-apple-darwin/release/libgiallo_ffi.a
+
+# 3. The xcframework Package.swift picks up when it exists.
+rm -rf GialloFFI.xcframework
+xcodebuild -create-xcframework -library target/universal/libgiallo_ffi.a -headers include \
+  -output GialloFFI.xcframework >/dev/null
+
+# 4. Licence notices for everything the library contains.
+python3 tools/notices.py > $ROOT/Packages/SmolCodeKit/Sources/Highlighting/Resources/THIRD-PARTY-NOTICES.txt
+
+echo "Built $CRATE/GialloFFI.xcframework ($(lipo -archs target/universal/libgiallo_ffi.a))."
+echo "Package.swift uses it while it exists; scripts/publish-giallo publishes it for everyone else."
+echo "SwiftPM caches the manifest by its text, not by which files exist: if a build still uses the published zip,"
+echo "refresh once (swift package purge-cache; in Xcode, File › Packages › Reset Package Caches)."

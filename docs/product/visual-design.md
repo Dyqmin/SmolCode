@@ -192,8 +192,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   Columns are sized by content like a browser's auto table: each gets its longest word and its header, and the
   rest goes to the columns with the most text. Every line in a cell is as tall as a line of text
   ([ADR 0088](../decisions/0088-table-columns-sized-by-content.md)).
-- **Highlighting:** code and diffs are colored with tree-sitter ([ADR 0034](../decisions/0034-tree-sitter-highlighting-module.md))
-  using system colors only: keywords pink, strings red, numbers and constants orange, types teal,
+- **Highlighting:** code and diffs are colored with giallo and TextMate grammars
+  ([ADR 0111](../decisions/0111-giallo-textmate-highlighting.md)), by role, using system colors only: keywords pink, strings red, numbers and constants orange, types teal,
   functions blue, properties purple, comments secondary.
 - **Changes sheet (ADR 0095):** a raised panel over the content's trailing side, at most 720 pt wide: file tabs
   (monospaced name and `+N −M` in a capsule, the chosen one washed), a close button, the path, then flat table

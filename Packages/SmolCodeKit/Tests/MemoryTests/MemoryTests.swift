@@ -2,6 +2,7 @@ import AppCore
 import Darwin
 import Diagnostics
 import Foundation
+import Highlighting
 import Processes
 import XCTest
 @testable import AppUI
@@ -126,7 +127,7 @@ final class MemoryTests: XCTestCase {
         model = nil
     }
 
-    /// The diff view's data for 2,000 edits plus tree-sitter highlighting of every snippet. Cap: "Normal use".
+    /// The diff view's data for 2,000 edits plus highlighting of every snippet (giallo, ADR 0111). Cap: "Normal use".
     func testChangesAndHighlightingStayInNormalUseCap() throws {
         let r = try child("changes", previousRun: true)
         XCTAssertEqual(r.notes["files"], 40)
@@ -139,14 +140,14 @@ final class MemoryTests: XCTestCase {
 
     // MARK: 3. Leak checks
 
-    /// Highlight the same 100 snippets 20 times; growth ≤ 5 MB (parsers and trees must be released).
+    /// Highlight the same 100 snippets 20 times; growth ≤ 5 MB (tokens and spans must be released).
     func testHighlightingDoesNotLeak() throws {
         let snippets = (0..<100).map { EditHeavyTranscript.snippet($0, changed: $0 % 2 == 0) }
         runMain {
-            // Warm-up: the grammar loads once, and the allocator settles its caches for parse trees.
-            for _ in 0..<3 { for s in snippets { _ = SyntaxHighlighting.lines(s, language: .typescript) } }
+            // Warm-up: the grammar loads once, and the allocator settles its caches for tokens.
+            for _ in 0..<3 { for s in snippets { _ = SyntaxHighlighting.lines(s, language: CodeLanguage("typescript")) } }
             let before = await self.sample()
-            for _ in 0..<20 { for s in snippets { _ = SyntaxHighlighting.lines(s, language: .typescript) } }
+            for _ in 0..<20 { for s in snippets { _ = SyntaxHighlighting.lines(s, language: CodeLanguage("typescript")) } }
             self.assertNoLeak("highlight-20x", before, await self.sample())
         }
     }

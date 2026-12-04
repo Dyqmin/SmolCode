@@ -1,107 +1,95 @@
 import Foundation
-import Synchronization
-import SwiftTreeSitter
-import TreeSitterBash
-import TreeSitterJavaScript
-import TreeSitterJSON
-import TreeSitterPython
-import TreeSitterSwift
-import TreeSitterTSX
-import TreeSitterTypeScript
+import GialloFFI
 
-/// A language the app can highlight (requirements: tree-sitter, no JavaScriptCore highlighters). Anything
-/// else stays plain text.
-public enum CodeLanguage: String, Sendable, CaseIterable {
-    case swift, python, javascript, typescript, tsx, json, bash
+/// A language the highlighter has a grammar for (giallo's TextMate grammars, ADR 0111): its grammar name or an
+/// alias, such as `swift`, `ts` or `angular-html`. Anything else stays plain text.
+public struct CodeLanguage: Sendable, Hashable, CustomStringConvertible {
+    /// The name or alias as giallo knows it, lowercased.
+    public let id: String
+
+    /// Only languages with a grammar; nil otherwise.
+    public init?(_ id: String) {
+        let id = id.lowercased()
+        guard !id.isEmpty, giallo_has_language(id) else { return nil }
+        self.id = id
+    }
 
     /// From a Markdown fence tag (`ts`, `py`, `sh`, …).
     public init?(fenceTag: String?) {
-        guard let tag = fenceTag?.lowercased().trimmingCharacters(in: .whitespaces), !tag.isEmpty else { return nil }
-        switch tag {
-        case "swift": self = .swift
-        case "py", "python", "python3": self = .python
-        case "js", "javascript", "jsx", "mjs", "cjs", "node": self = .javascript
-        case "ts", "typescript", "mts", "cts": self = .typescript
-        case "tsx": self = .tsx
-        case "json", "jsonc", "json5": self = .json
-        case "sh", "bash", "zsh", "shell", "console", "shellscript": self = .bash
-        default: return nil
-        }
+        guard let tag = fenceTag?.trimmingCharacters(in: .whitespaces), !tag.isEmpty else { return nil }
+        self.init(Self.fenceAliases[tag.lowercased()] ?? tag)
     }
 
-    /// From a file path's extension (the diff view).
+    /// From a file path (the diff view): names a grammar can't be told by extension first, then the extension.
     public init?(path: String) {
-        let ext = (path as NSString).pathExtension.lowercased()
-        switch ext {
-        case "tsx": self = .tsx
-        case "jsx": self = .javascript
-        case "sh", "bash", "zsh": self = .bash
-        default: self.init(fenceTag: ext)
+        let name = (path as NSString).lastPathComponent.lowercased()
+        if let language = Self.fileNames.first(where: { name.hasSuffix($0.suffix) })?.language {
+            self.init(language)
+            return
         }
+        let ext = (name as NSString).pathExtension
+        guard !ext.isEmpty else { return nil }
+        self.init(Self.extensions[ext] ?? ext)
     }
 
-    fileprivate var tsLanguage: OpaquePointer {
-        switch self {
-        case .swift: tree_sitter_swift()
-        case .python: tree_sitter_python()
-        case .javascript: tree_sitter_javascript()
-        case .typescript: tree_sitter_typescript()
-        case .tsx: tree_sitter_tsx()
-        case .json: tree_sitter_json()
-        case .bash: tree_sitter_bash()
-        }
-    }
+    public var description: String { id }
 
-    /// Query files, in order. TypeScript's queries only add to JavaScript's (as in the grammar repos).
-    fileprivate var queryFiles: [String] {
-        switch self {
-        case .typescript, .tsx: ["javascript", "typescript"]
-        default: [rawValue]
-        }
-    }
+    /// Fence tags that aren't a grammar alias.
+    private static let fenceAliases = ["console": "shellscript", "shell-session": "shellscript", "node": "javascript"]
+
+    /// File names that pick a different grammar than their extension (Angular templates are `.html`).
+    private static let fileNames: [(suffix: String, language: String)] = [
+        (".component.html", "angular-html"), (".component.ts", "angular-ts"),
+        ("dockerfile", "docker"), ("makefile", "make"), ("cmakelists.txt", "cmake"),
+    ]
+
+    /// Extensions that aren't a grammar name or alias.
+    private static let extensions = [
+        "h": "c", "hpp": "cpp", "hh": "cpp", "cc": "cpp", "cxx": "cpp", "m": "objective-c", "mm": "objective-cpp",
+        "mjs": "javascript", "cjs": "javascript", "htm": "html",
+        "gradle": "groovy", "plist": "xml", "entitlements": "xml",
+    ]
 }
 
-/// One highlighted range: a UTF-16 range of the source and its capture name (`keyword`, `string.special`, …).
+/// One highlighted range: a UTF-16 range of the source and its role (`keyword`, `string.special`, …), named like
+/// the names `SyntaxPalette` matches (the tree-sitter capture names it was written for). Spans don't overlap.
 public struct HighlightSpan: Sendable, Equatable {
     public var range: NSRange
     public var name: String
+
+    public init(range: NSRange, name: String) {
+        self.range = range
+        self.name = name
+    }
 }
 
-/// Parses text with tree-sitter and runs the language's highlight query. Pure and synchronous: callers pick
-/// the thread. Languages load lazily, once.
+/// Highlights text with giallo (Rust, through `GialloFFI`). Pure and synchronous: callers pick the thread. The
+/// grammars load once, on first use or `warmUp()` (about 25 ms).
 public final class Highlighter: Sendable {
     public static let shared = Highlighter()
     /// Longer text stays plain: highlighting is for reading snippets, not whole generated files.
     public static let maxLength = 200_000
 
-    private let configurations = Mutex<[CodeLanguage: LanguageConfiguration?]>([:])
-
     public init() {}
 
+    /// Loads the grammars ahead of the first highlight.
+    public func warmUp() { giallo_warm_up() }
+
     public func spans(for text: String, language: CodeLanguage) -> [HighlightSpan] {
-        guard !text.isEmpty, text.utf16.count <= Self.maxLength, let config = configuration(language),
-              let query = config.queries[.highlights] else { return [] }
-        let parser = Parser()
-        guard (try? parser.setLanguage(config.language)) != nil, let tree = parser.parse(text) else { return [] }
-        let matches = query.execute(in: tree).resolve(with: .init(string: text))
-        // Sorted less specific first; later spans win where they overlap (the renderer applies them in order).
-        return matches.highlights().map { HighlightSpan(range: $0.range, name: $0.name) }
+        guard !text.isEmpty, text.utf16.count <= Self.maxLength else { return [] }
+        var text = text
+        var result = GialloSpans(spans: nil, count: 0)
+        let status = text.withUTF8 { utf8 in giallo_highlight(utf8.baseAddress, utf8.count, language.id, &result) }
+        guard status == GialloStatusOK else { return [] }
+        defer { giallo_spans_free(result) }
+        return UnsafeBufferPointer(start: result.spans, count: result.count).map { span in
+            HighlightSpan(range: NSRange(location: Int(span.location), length: Int(span.length)),
+                          name: Self.roleNames[Int(span.role)])
+        }
     }
 
-    private func configuration(_ language: CodeLanguage) -> LanguageConfiguration? {
-        if let cached = configurations.withLock({ $0[language] }) { return cached }
-        let config = Self.load(language)
-        configurations.withLock { $0[language] = config }
-        return config
-    }
-
-    private static func load(_ language: CodeLanguage) -> LanguageConfiguration? {
-        let tsLanguage = Language(language.tsLanguage)
-        let source = language.queryFiles.compactMap { name -> String? in
-            Bundle.module.url(forResource: name, withExtension: "scm", subdirectory: "queries")
-                .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
-        }.joined(separator: "\n")
-        guard let query = try? Query(language: tsLanguage, data: Data(source.utf8)) else { return nil }
-        return LanguageConfiguration(tsLanguage, name: language.rawValue, queries: [.highlights: query])
+    /// Role names by index, from the library (index 0 is "no role" and never appears in a span).
+    private static let roleNames: [String] = (0...255).map { role in
+        giallo_role_name(UInt8(role)).map { String(cString: $0) } ?? ""
     }
 }

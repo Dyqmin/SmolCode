@@ -2,7 +2,7 @@ import AppKit
 import Highlighting
 import SwiftUI
 
-/// Colors for tree-sitter capture names, from system colors so they follow light/dark and the user's
+/// Colors for highlight role names (ADR 0111), from system colors so they follow light/dark and the user's
 /// contrast settings (visual-design.md). The first matching prefix wins; unknown captures stay plain.
 enum SyntaxPalette {
     static let table: [(prefix: String, color: NSColor)] = [
@@ -34,7 +34,7 @@ enum SyntaxPalette {
 }
 
 enum SyntaxHighlighting {
-    /// `text` with tree-sitter colors applied; plain when the language is unknown.
+    /// `text` with syntax colors applied; plain when the language is unknown.
     static func attributed(_ text: String, language: CodeLanguage?) -> AttributedString {
         var out = AttributedString(text)
         guard let language else { return out }

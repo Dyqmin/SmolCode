@@ -24,7 +24,9 @@ Features by area. **M1** = Milestone 1, **M2** = Milestone 2, **later** = deferr
 - M1: Catch-up card from `lastSeenOffset`.
 - M1: Session names from `custom-title` / `ai-title` / `agent-name` (the latest wins); fallback is the first
   prompt.
-- M2: Syntax highlighting via tree-sitter (SwiftTreeSitter). No JavaScriptCore-based highlighters.
+- M2: Syntax highlighting, native and in-process (no web views, no JavaScriptCore highlighters), with grammars
+  current enough for today's frameworks: giallo with VS Code's TextMate grammars (ADR 0111, replacing
+  tree-sitter, ADR 0034).
 - M2: Diff view as a primary output, from `file-history-*` entries and tool inputs.
 - M2: Context meter per Session. Cache ring with hit ratio (cache-read tokens / input tokens).
 - M2: The top bar's prompt cache timer with Usage (context with a breakdown, cache time left, Remote Control),

@@ -34,6 +34,10 @@ the CLI version it was checked against. Check a fact there before relying on it,
 - `scripts/bump-version` — sets the release version and build number and regenerates `CHANGELOG.md` (see Versioning).
 - `scripts/release-notes` — GitHub release notes for a tag (git-cliff, `cliff.toml`).
 - `scripts/make-release` — the shareable `dist/SmolCode-<version>.dmg` (ad-hoc signed, not notarized; ADR 0081).
+- `Packages/SmolCodeKit/Rust/GialloFFI` — the syntax highlighter's Rust side (giallo, ADR 0111), a binary target:
+  `scripts/build-giallo` builds it locally (needs Rust; also regenerates the licence notices), `scripts/publish-giallo N`
+  publishes it as a release zip and points `Package.swift` at it. Building the app needs no Rust; never commit the
+  xcframework.
 - `scripts/make-fixtures` — regenerates the synthetic test fixtures (`Packages/SmolCodeKit/Tests/Fixtures`).
   Never put real transcripts in the repo; extend the generator instead.
 - `scripts/sim/` — the CLI simulator: the harness profile (the only Claude-specific description outside the
