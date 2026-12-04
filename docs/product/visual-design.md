@@ -199,6 +199,12 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   (monospaced name and `+N −M` in a capsule, the chosen one washed), a close button, the path, then flat table
   rows, 12 pt monospaced, tertiary number columns as wide as the file's largest number (a column no line uses,
   such as the old one for a new file, is left out), green and red line washes at 12%, context lines at 3% primary.
+- **Files panel (ADR 0112):** its own content panel beside the Session's, viewer leading and tree trailing with a
+  hairline between. Tabs like the Changes sheet's (monospaced name, the chosen one washed, × on hover), the path
+  in tertiary monospace with a ⋯ menu, code 12 pt monospaced with tertiary line numbers. The tree: filter field
+  with a wash, source-list rows on the panel's surface, SF Symbols by file type, a 6 pt dot for git changes
+  (orange modified, green new) on files and the folders holding them. Narrower than 280 pt it says "Not enough
+  room" instead of squeezing.
 - **Plan (ADR 0072):** the approval card for a plan is short (title, "Open plan" link, the decision row:
   Reject and Revise… as wash buttons on the leading side, Accept as a wash button and "Accept and use auto
   mode" as the one prominent button on the trailing side). The Plan view is AppKit text in the transcript's

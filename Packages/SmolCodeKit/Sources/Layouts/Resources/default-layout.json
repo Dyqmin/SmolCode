@@ -68,6 +68,9 @@
               }
             },
             {
+              "component": "filesPanel"
+            },
+            {
               "component": "sideChat"
             }
           ]

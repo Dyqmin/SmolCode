@@ -67,8 +67,9 @@ public struct HighlightSpan: Sendable, Equatable {
 /// grammars load once, on first use or `warmUp()` (about 25 ms).
 public final class Highlighter: Sendable {
     public static let shared = Highlighter()
-    /// Longer text stays plain: highlighting is for reading snippets, not whole generated files.
-    public static let maxLength = 200_000
+    /// Longer text stays plain: about 30,000 lines, which highlight in ~0.2 s off the main thread (the Files
+    /// panel shows files up to 1 MB, ADR 0112).
+    public static let maxLength = 1_000_000
 
     public init() {}
 

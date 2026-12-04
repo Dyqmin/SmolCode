@@ -165,3 +165,9 @@ struct LimitTests {
         #expect(Set(counts).count == 1 && counts[0] > 0)
     }
 }
+
+struct MarkupTests {
+    @Test func markdownHeadings() throws {
+        #expect(try texts("# Title\n\nSome text", "markdown", role: "markup.heading").joined().contains("Title"))
+    }
+}

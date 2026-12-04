@@ -68,6 +68,9 @@ let package = Package(
         .target(name: "Highlighting", dependencies: ["GialloFFI"], exclude: ["CLAUDE.md"],
                 resources: [.copy("Resources/THIRD-PARTY-NOTICES.txt")]),
 
+        // The Files panel's data: listing (git or a walk), tree index, fuzzy filter, reading, watching (ADR 0112).
+        .target(name: "Files", dependencies: ["Git"], exclude: ["CLAUDE.md"]),
+
         // Speaking into the composer: microphone, speech engines, cleanup (ADR 0062).
         .target(name: "Dictation", dependencies: [
             .product(name: "FluidAudio", package: "FluidAudio"),
@@ -82,7 +85,7 @@ let package = Package(
         // App shell and components. The only module the app target imports.
         .target(name: "AppUI", dependencies: [
             "AppCore", "ReadModel", "SessionIndex", "Processes", "Runners",
-            "CommandSystem", "Layouts", "Diagnostics", "Highlighting", "Git", "Dictation",
+            "CommandSystem", "Layouts", "Diagnostics", "Highlighting", "Git", "Files", "Dictation",
             .product(name: "Markdown", package: "swift-markdown"),
         ], exclude: ["CLAUDE.md"]),
 
@@ -101,6 +104,7 @@ let package = Package(
         .testTarget(name: "LayoutsTests", dependencies: ["Layouts"]),
         .testTarget(name: "HighlightingTests", dependencies: ["Highlighting"]),
         .testTarget(name: "GitTests", dependencies: ["Git"]),
+        .testTarget(name: "FilesTests", dependencies: ["Files", "Git"]),
         .testTarget(name: "DictationTests", dependencies: ["Dictation"]),
         .testTarget(name: "AppUITests", dependencies: ["AppUI", "SessionIndex", "TestFixtures"]),
         // XCTMemoryMetric tests (memory budget, ADR 0012). XCTest, not Swift Testing.

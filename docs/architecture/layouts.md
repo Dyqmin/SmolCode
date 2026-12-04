@@ -19,6 +19,7 @@ Native building blocks, each registered under a stable `ComponentID`:
 | `contextMeter` | Context-window usage (M2) |
 | `diffView` | Changes made in the Session (M2): a sheet with a tab per file, in the overlay's `trailing` slot (ADR 0095) |
 | `planView` | A proposed plan, with comments on selected text and the plan decisions (ADR 0072) |
+| `filesPanel` | The Files panel: the Session folder's tree with a filter and a read-only code viewer, beside the Session's panel; no width while closed (ADR 0112) |
 | `sideChat` | The Side chat panel: side chats of the selected Session, as tabs, with a field to ask; no width while closed (ADR 0074) |
 | `debugPanel` | Diagnostics |
 | `sessionHeader` | Sets the window title; floats banners (left-behind Sessions, launch problems) over the transcript |
@@ -73,7 +74,11 @@ from the Layout file.
   insetting the base and reads the overlay's width from `floatingInsets.width` (the changes sheet, ADR 0095). The default Layout is `stack(vertical: [topBar, sidebar(sessionList, stack(horizontal, spacing m, padding "none m m s" (leading s, the sidebar's own inset, so the column's resize edge sits mid-gap):
   [panel(overlay(base: aside(environmentCard, base: overlay(top: [sessionHeader, catchUpCard], base:
   toggle[transcript, terminal, planView], bottom: composer), aside: environmentCard), trailing: diffView)),
-  sideChat]))])` (ADRs 0090, 0095, 0103). The `rail` slot of `sidebar` (ADR 0101) still decodes; the default
+  filesPanel, sideChat]))])` (ADRs 0090, 0095, 0103, 0112).
+- A horizontal `stack` is laid out by `PanelRow` (ADR 0112), not an `HStack`: every child gets its minimum width,
+  then children with a bounded maximum (panels beside the Session: Files, side chat) get the extra up to it, then
+  unbounded ones (the Session's `panel`, which keeps at least `ContentPanelMetrics.minWidth`, 360 pt) the rest; a
+  child that draws nothing gets no gap. The row never overflows the window. The `rail` slot of `sidebar` (ADR 0101) still decodes; the default
   Layout no longer uses it, since the top bar holds the traffic lights.
 - `aside` (ADR 0103): the `aside` child floats at the top-trailing corner, `spacing.m` in; while it shows (not in
   `ToggleState.asidesHidden`) and the base keeps at least 560 pt beside it, a readable column stays centered in the

@@ -96,6 +96,12 @@ struct TopBar: View {
                 .help("Environment & branch (⌘I)")
                 MCPMenu(id: id)
                 TerminalButton(id: id)
+                Button { model.toggleFilesPanel() } label: {
+                    Label(model.filesPanelOpen ? "Hide Files" : "Show Files", systemImage: "folder")
+                }
+                .labelStyle(.iconOnly).buttonStyle(ChromeButtonStyle(on: model.filesPanelOpen, ghost: !model.filesPanelOpen))
+                .disabled(model.selectedSessionFolder == nil)
+                .help("Files in the Session's folder (⌘⇧E)")
             }
             Button { model.sessionSearch = .workspace } label: { Label("Find Session", systemImage: "magnifyingglass") }
                 .labelStyle(.iconOnly).buttonStyle(.chrome)

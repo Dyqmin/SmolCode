@@ -50,14 +50,15 @@ public struct LayoutView: View {
             let gap = theme.spacing.named(spacing)
             Group {
                 if axis == .horizontal {
-                    HStack(spacing: gap) { ForEach(children.indices, id: \.self) { child(children[$0]) } }
+                    PanelRow(spacing: gap) { ForEach(children.indices, id: \.self) { child(children[$0]) } }
                 } else {
                     VStack(spacing: gap) { ForEach(children.indices, id: \.self) { child(children[$0]) } }
                 }
             }
             .padding(theme.spacing.edges(padding))
         case .panel(let content):
-            ContentPanel { child(content) }
+            // Panels beside it (Files, side chat) give way before it gets narrower than this.
+            ContentPanel { child(content) }.frame(minWidth: ContentPanelMetrics.minWidth)
         case .sidebar(let sidebar, let detail, let rail):
             NavigationSplitView(columnVisibility: Binding(
                 get: { toggles.sidebarVisible ? .all : .detailOnly },
@@ -100,6 +101,11 @@ public struct LayoutView: View {
 
 /// `panel` (ADR 0090): the content on a rounded panel a step above the window, clipped to its corners. Ink:
 /// `palette.content`; system: the text background with a hairline edge.
+public enum ContentPanelMetrics {
+    /// The Session's panel keeps at least this width when panels open beside it (ADR 0112).
+    public static let minWidth: CGFloat = 360
+}
+
 public struct ContentPanel<Content: View>: View {
     @ViewBuilder var content: Content
     public init(@ViewBuilder content: () -> Content) { self.content = content() }

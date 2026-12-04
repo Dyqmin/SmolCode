@@ -67,12 +67,19 @@ public struct GitRepo: Sendable, Equatable {
         public init(message: String) { self.message = message }
     }
 
-    /// Runs `git -C <root> <args>` and returns its standard output. A non-zero exit throws git's error text.
+    /// Runs `git -C <root> <args>` and returns its standard output, trimmed. A non-zero exit throws git's error
+    /// text.
     @discardableResult
     func git(_ args: String...) async throws -> String {
+        try await Self.run(in: root, args).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Runs `git -C <folder> <args>` and returns its standard output as is (for `-z` lists, where a name may
+    /// start or end with a space). A non-zero exit throws git's error text.
+    static func run(in folder: URL, _ args: [String]) async throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = ["-C", root.path] + args
+        process.arguments = ["-C", folder.path] + args
         var env = ProcessInfo.processInfo.environment
         env["GIT_TERMINAL_PROMPT"] = "0"
         env["GIT_OPTIONAL_LOCKS"] = "0"  // `status` mustn't take the index lock from an editor or another git
@@ -98,6 +105,6 @@ public struct GitRepo: Sendable, Equatable {
             let text = String(decoding: stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             throw Failure(message: text.isEmpty ? "git \(args.first ?? "") exited with \(status)" : text)
         }
-        return output.trimmingCharacters(in: .whitespacesAndNewlines)
+        return output
     }
 }

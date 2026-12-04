@@ -87,6 +87,14 @@ public final class AppModel {
     var effortVersion = 0
     /// Comments on a proposed plan, per Session, until it's answered (ADR 0072).
     var planReviews: [SessionID: PlanReview] = [:]
+    /// The Files panel beside the Session (ADR 0112), and its data while open.
+    var filesPanelOpen = UserDefaults.standard.bool(forKey: "filesPanelOpen") {
+        didSet { UserDefaults.standard.set(filesPanelOpen, forKey: "filesPanelOpen") }
+    }
+    let files = FilesModel()
+
+    func toggleFilesPanel() { filesPanelOpen.toggle() }
+
     /// Side chats (ADR 0074): whether the panel shows, the selected Session's side chats from the index, where
     /// each branched in its transcript, the open one per Session, and the ones made here that the index hasn't
     /// listed yet.

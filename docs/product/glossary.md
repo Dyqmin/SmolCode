@@ -79,6 +79,12 @@ it opens in the Side chat panel
 beside its Session (⌘;, `/btw`), and a quiet marker in the transcript shows where it branched. Code:
 `SideChatMarker`, `SideChatPanel`. ADR 0074.
 
+## Files panel
+
+The panel beside a Session that shows its folder's files, like the desktop app's: a tree with a filter (fuzzy, by
+path) and a read-only code viewer with a tab per open file. Session ▸ Show Files (⌘⇧E) or the top bar's folder
+button. It never edits: Open in Default App hands a file over. Component `filesPanel`. ADR 0112.
+
 ## Quote
 
 Text selected in a reply, sent in front of your next message so Claude knows what you mean. Right-click a

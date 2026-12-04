@@ -69,7 +69,7 @@ SwiftTerm ships a build-tool plugin; Xcode asks you to trust it once (Trust & En
 Conventional Commits: `<type>(<scope>): <imperative summary>`, at most 72 characters, no final
 period, then a blank line and a body with the detail (what, why, docs touched) and `Refs: ADR NNNN` when the
 commit carries an ADR. Types: `feat fix perf refactor docs test build ci chore`. Scopes: `transcript sidebar
-composer search attention layouts commands runners read-model index processes dictation git highlighting
+composer search attention layouts commands runners read-model index processes dictation git files highlighting
 diagnostics sim perf release adr`. Example: `fix(transcript): keep the end pinned when side chat markers arrive`.
 `scripts/git-hooks/commit-msg` enforces it; enable it per clone with `git config core.hooksPath scripts/git-hooks`.
 Never bypass it with `--no-verify`.

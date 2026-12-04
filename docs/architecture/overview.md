@@ -67,6 +67,7 @@ All code lives in the local Swift package `Packages/SmolCodeKit`
 | `Diagnostics` | Physical footprint, process view data | AppCore, Processes | [process-lifecycle](process-lifecycle.md) |
 | `Git` | A new Session's branch: `HEAD` read from files, branch list, switch, worktrees and the app's worktree list (`git` as a short process, ADRs 0060, 0061) | — | [workspaces](workspaces.md) |
 | `Dictation` | The composer's mic: recording, speech engines (Parakeet via FluidAudio, Apple), text cleanup (ADR 0062) | FluidAudio | [dictation](dictation.md) |
+| `Files` | The Files panel's data: a folder's files (git's view or a walk), the tree index, the fuzzy filter, reading a file, watching the folder (ADR 0112) | Git | [files](files.md) |
 | `Highlighting` | Syntax highlighting: language detection, highlight spans by role (giallo, TextMate grammars, ADR 0111) | GialloFFI (Rust, `Rust/GialloFFI`) | [visual-design](../product/visual-design.md) |
 | `AppUI` | App shell, components, view models, Picker, Chip | all of the above | [layouts](layouts.md), [commands](commands.md) |
 

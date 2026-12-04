@@ -26,10 +26,15 @@ enum SyntaxPalette {
         ("variable.builtin", .systemPink),
         ("label", .systemPurple),
         ("escape", .systemOrange),
+        ("markup.heading", .systemBlue),
     ]
 
     static func color(for capture: String) -> Color? {
-        table.first { capture == $0.prefix || capture.hasPrefix($0.prefix + ".") }.map { Color(nsColor: $0.color) }
+        nsColor(for: capture).map { Color(nsColor: $0) }
+    }
+
+    static func nsColor(for capture: String) -> NSColor? {
+        table.first { capture == $0.prefix || capture.hasPrefix($0.prefix + ".") }?.color
     }
 }
 
@@ -72,8 +77,7 @@ enum SyntaxHighlighting {
         do {
             let length = whole.length
             for span in spans where NSMaxRange(span.range) <= length {
-                guard let color = SyntaxPalette.table.first(where: { span.name == $0.prefix || span.name.hasPrefix($0.prefix + ".") })?.color
-                else { continue }
+                guard let color = SyntaxPalette.nsColor(for: span.name) else { continue }
                 whole.addAttribute(.foregroundColor, value: color, range: span.range)
             }
         }

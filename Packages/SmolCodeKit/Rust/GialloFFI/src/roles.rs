@@ -23,6 +23,7 @@ pub const ROLES: &[(&str, &[&str])] = &[
                    "meta.object-literal.key", "support.type.property-name"]),
     ("variable.builtin", &["variable.language"]),
     ("escape", &["constant.character.escape"]),
+    ("markup.heading", &["markup.heading", "entity.name.section"]),
 ];
 
 pub const THEME_NAME: &str = "smolcode-roles";

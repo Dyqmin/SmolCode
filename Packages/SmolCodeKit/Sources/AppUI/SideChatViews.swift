@@ -63,7 +63,6 @@ struct SideChatPanel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @AppStorage("sideChatWidth") private var width: Double = 420
-    @State private var dragStart: Double?
 
     var body: some View {
         if model.sideChatPanelOpen, model.selectedSessionID != nil {
@@ -76,27 +75,13 @@ struct SideChatPanel: View {
                 }
             }
             .frame(width: width)
-            .overlay(alignment: .leading) { handle.offset(x: -theme.spacing.m / 2 - 4) }
+            // The gap at the leading edge resizes it (300–720 pt, remembered).
+            .overlay(alignment: .leading) {
+                PanelResizeHandle(width: $width, range: 300...720).offset(x: -theme.spacing.m / 2 - theme.spacing.s / 2)
+            }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Side chat")
         }
-    }
-
-    /// The gap at the leading edge: drag it to resize (300–720 pt, remembered).
-    private var handle: some View {
-        Color.clear.frame(width: 8)
-            .overlay {
-                Color.clear.frame(width: 8).contentShape(Rectangle())
-                    .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
-                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                        .onChanged { g in
-                            let start = dragStart ?? width
-                            dragStart = start
-                            width = min(max(start - g.translation.width, 300), 720)
-                        }
-                        .onEnded { _ in dragStart = nil })
-            }
-            .accessibilityHidden(true)
     }
 }
 

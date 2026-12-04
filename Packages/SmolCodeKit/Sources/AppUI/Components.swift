@@ -182,3 +182,26 @@ struct UsageBar: View {
         .frame(width: width, height: Self.height)
     }
 }
+
+/// The gap at a panel's leading edge as a resize handle (side chat, Files panel): dragging left widens the panel,
+/// within `range`, and the width is the caller's (usually remembered in `@AppStorage`).
+struct PanelResizeHandle: View {
+    @Binding var width: Double
+    let range: ClosedRange<Double>
+    @Environment(\.theme) private var theme
+    @State private var dragStart: Double?
+
+    var body: some View {
+        Color.clear.frame(width: theme.spacing.s)
+            .contentShape(Rectangle())
+            .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { g in
+                    let start = dragStart ?? width
+                    dragStart = start
+                    width = min(max(start - g.translation.width, range.lowerBound), range.upperBound)
+                }
+                .onEnded { _ in dragStart = nil })
+            .accessibilityHidden(true)
+    }
+}

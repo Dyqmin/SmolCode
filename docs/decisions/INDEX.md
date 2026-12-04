@@ -113,3 +113,4 @@
 - [0109](0109-accounts-per-workspace.md) — Accounts per Workspace through CLAUDE_CONFIG_DIR, with a Default Account on ~/.claude — accepted
 - [0110](0110-quote-and-ask-in-side-chat.md) — Quote and Ask in Side Chat from a reply's right-click menu, sent in the desktop app's quote format — accepted
 - [0111](0111-giallo-textmate-highlighting.md) — Syntax highlighting with giallo (TextMate grammars, in Rust) instead of tree-sitter — accepted
+- [0112](0112-files-panel.md) — Files panel beside the Session, a native file tree and a read-only code viewer — accepted

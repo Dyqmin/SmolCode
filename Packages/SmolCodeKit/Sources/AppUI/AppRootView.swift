@@ -124,6 +124,7 @@ public enum DefaultComponents {
         r.register(.contextMeter, title: "Context meter") { _ in ContextMeterView() }
         r.register(.diffView, title: "Changes") { _ in DiffView() }
         r.register(.planView, title: "Plan") { _ in PlanView() }
+        r.register(.filesPanel, title: "Files") { _ in FilesPanel() }
         r.register(.sideChat, title: "Side chat") { _ in SideChatPanel() }
         return r
     }
@@ -190,6 +191,9 @@ public struct AppCommands: Commands {
             .disabled(model?.selectedSessionID.flatMap { model?.remoteLinks[$0] } == nil)
             Button("Fork Session") { if let id = model?.selectedSessionID { model?.forkSession(id) } }
                 .disabled(!(model?.canFork(model?.selectedSessionID) ?? false))
+            Button(model?.filesPanelOpen == true ? "Hide Files" : "Show Files") { model?.toggleFilesPanel() }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+                .disabled(model?.selectedSessionFolder == nil)
             Button(model?.sideChatPanelOpen == true ? "Hide Side Chat" : "Show Side Chat") { model?.toggleSideChatPanel() }
                 .keyboardShortcut(";", modifiers: .command)
                 .disabled(model?.selectedSessionID == nil)
