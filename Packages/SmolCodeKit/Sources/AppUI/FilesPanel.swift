@@ -101,10 +101,12 @@ private struct FileViewerPane: View {
 
     @ViewBuilder private func content(_ file: FilesModel.OpenFile) -> some View {
         switch file.content {
-        case nil:
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .text(let text)?:
-            CodeTextView(id: file.path, version: file.version, text: text, spans: file.spans)
+        // One code view while a tab's text is read again: switching tabs must not rebuild it (each rebuilt
+        // NSTextView kept ~2 MB).
+        case nil, .text?:
+            CodeTextView(id: file.path, version: file.version,
+                         text: { if case .text(let text)? = file.content { text } else { "" } }(),
+                         spans: file.content == nil ? nil : file.spans)
         case .binary?:
             note("Binary file", "doc", "This file isn't text.", file.path)
         case .tooLarge(let bytes)?:
