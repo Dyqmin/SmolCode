@@ -2,14 +2,18 @@
 # Set the app's version for a release (CLAUDE.md "Versioning").
 #   scripts/bump-version 0.2.0
 # Sets MARKETING_VERSION to the given X.Y.Z and adds 1 to CURRENT_PROJECT_VERSION (the build number),
-# in every build configuration. Commit the result as "chore(release): X.Y.Z" and tag it vX.Y.Z.
+# in every build configuration, and regenerates CHANGELOG.md with the new version's section (git-cliff,
+# cliff.toml). Commit both as "chore(release): X.Y.Z" and tag it vX.Y.Z.
 set -eu
 cd "$(dirname "$0")/.."
 PBX=SmolCode.xcodeproj/project.pbxproj
 NEW=${1:-}
 echo "$NEW" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "usage: scripts/bump-version X.Y.Z" >&2; exit 1; }
+command -v git-cliff >/dev/null || { echo "git-cliff is missing: brew install git-cliff" >&2; exit 1; }
 OLD=$(awk -F' = ' '/MARKETING_VERSION = /{sub(/;$/,"",$2); print $2; exit}' "$PBX")
 BUILD=$(awk -F' = ' '/CURRENT_PROJECT_VERSION = /{sub(/;$/,"",$2); print $2; exit}' "$PBX")
 NEXT=$((BUILD + 1))
 sed -i '' -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = $NEW;/; s/CURRENT_PROJECT_VERSION = [^;]+;/CURRENT_PROJECT_VERSION = $NEXT;/" "$PBX"
 echo "version $OLD -> $NEW, build $BUILD -> $NEXT"
+git-cliff --tag "v$NEW" -o CHANGELOG.md 2>/dev/null
+echo "CHANGELOG.md has the v$NEW section"

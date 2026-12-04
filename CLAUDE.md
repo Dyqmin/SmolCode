@@ -31,7 +31,8 @@ the CLI version it was checked against. Check a fact there before relying on it,
   pointing to its architecture doc. Modules depend downward only (see `docs/architecture/overview.md`).
 - `scripts/check-docs` — the docs validator (`--fix` regenerates `docs/decisions/INDEX.md`).
 - `scripts/git-hooks/` — the commit-msg hook; `git config core.hooksPath scripts/git-hooks`.
-- `scripts/bump-version` — sets the release version and build number (see Versioning).
+- `scripts/bump-version` — sets the release version and build number and regenerates `CHANGELOG.md` (see Versioning).
+- `scripts/release-notes` — GitHub release notes for a tag (git-cliff, `cliff.toml`).
 - `scripts/make-release` — the shareable `dist/SmolCode-<version>.dmg` (ad-hoc signed, not notarized; ADR 0081).
 - `scripts/make-fixtures` — regenerates the synthetic test fixtures (`Packages/SmolCodeKit/Tests/Fixtures`).
   Never put real transcripts in the repo; extend the generator instead.
@@ -74,10 +75,13 @@ Semantic Versioning, `MAJOR.MINOR.PATCH`, set as `MARKETING_VERSION`; tags are `
 only when a release is cut, never per commit. Before 1.0.0, bump MINOR when the release has any `feat` or a
 breaking change (data the app stores, settings, a required CLI or macOS version), PATCH when it has only
 `fix` / `perf`. Going to 1.0.0 is Dominik's call. To cut a release: `scripts/bump-version X.Y.Z` (also adds
-1 to the build number, `CURRENT_PROJECT_VERSION`), commit it alone as `chore(release): X.Y.Z`, tag that
-commit `vX.Y.Z`, run `scripts/make-release`, then `gh release create vX.Y.Z dist/SmolCode-X.Y.Z.dmg` with
-notes grouped from the commit types since the last tag and the Open Anyway install step. Only cut, tag or
-publish a release when asked.
+1 to the build number, `CURRENT_PROJECT_VERSION`, and regenerates `CHANGELOG.md` with git-cliff from
+`cliff.toml`), commit those two files alone as `chore(release): X.Y.Z`, tag that commit `vX.Y.Z`, run
+`scripts/make-release`, then `scripts/release-notes X.Y.Z [highlights.md] > notes.md` (a short hand-written
+highlights paragraph, the release's changelog section, the Open Anyway install steps) and
+`gh release create vX.Y.Z dist/SmolCode-X.Y.Z.dmg --title "SmolCode X.Y.Z" --notes-file notes.md`.
+The changelog lists `feat`, `fix` and `perf` commits as `**scope:** subject`, so write those subjects for
+users. Only cut, tag or publish a release when asked.
 
 ## Rules
 - Unit tests use Swift Testing. Memory tests use XCTest (`XCTMemoryMetric`), in `MemoryTests`.

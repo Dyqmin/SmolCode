@@ -1,0 +1,18 @@
+#!/bin/sh
+# Release notes for GitHub (CLAUDE.md "Versioning"): an optional hand-written highlights file, then the
+# release's section of the changelog (git-cliff, cliff.toml), then the install steps.
+#   scripts/release-notes X.Y.Z [highlights.md] > notes.md
+#   gh release create vX.Y.Z dist/SmolCode-X.Y.Z.dmg --title "SmolCode X.Y.Z" --notes-file notes.md
+set -eu
+cd "$(dirname "$0")/.."
+VERSION=${1:-}
+echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "usage: scripts/release-notes X.Y.Z [highlights.md]" >&2; exit 1; }
+command -v git-cliff >/dev/null || { echo "git-cliff is missing: brew install git-cliff" >&2; exit 1; }
+git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null || { echo "no tag v$VERSION yet" >&2; exit 1; }
+if [ -n "${2:-}" ]; then cat "$2"; echo; fi
+# Only this release: from the previous tag to vX.Y.Z.
+# The first release starts at the first commit (a range needs a start; the first commit is the scaffold).
+PREVIOUS=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "v$VERSION^" 2>/dev/null || git rev-list --max-parents=0 HEAD)
+RANGE=$PREVIOUS..v$VERSION
+git-cliff --strip header "$RANGE" 2>/dev/null | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}'
+sed "s/{{VERSION}}/$VERSION/g" scripts/release/notes-install.md
