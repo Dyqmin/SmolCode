@@ -33,8 +33,14 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
 - A change in the folder lists it again and reloads an open file whose modification date changed.
 - Tabs: at most 8 (the oldest unselected closes). A tab's file loads when the tab is first selected (tabs
   restored with the folder cost nothing until looked at), off the main thread; it shows plain, then highlights
-  off the main thread (`Highlighter`, up to 1,000,000 UTF-16 units), one file at a time (opening several at once
-  would run their highlights together and raise the peak).
+  off the main thread (`Highlighter.packedSpans`, up to 1,000,000 UTF-16 units), one file at a time (opening
+  several at once would run their highlights together and raise the peak).
+- Only the shown tab holds its text. A tab that's left drops its text and keeps its colours as `PackedSpans`
+  (4 bytes a span: gap, length and role packed in a `UInt32`, a long form for what doesn't fit; `HighlightSpan`
+  is 32). Selected again, it reads the file again (~1 ms for 900 KB) and keeps the spans when the modification
+  date is the same, else highlights again. A highlight still queued when its tab is left is cancelled.
+- The viewer keeps one `CodeTextView` while a tab's text is read again: swapping it for a spinner rebuilt the
+  `NSTextView` on every switch, and each rebuilt one kept ~2 MB.
 - Marks: a file's from `git status`; a folder's is modified when anything in it is, else added.
 
 ## Views
@@ -62,13 +68,28 @@ committed files in 5,520 folders, a few changed, and 8 TypeScript files of ~900 
 |---|---|---|
 | Listed (50,018 paths, marks) | +15 MB | +5 MB |
 | Every folder expanded and scrolled through (55,539 rows) | +25 MB | +19 MB |
-| 8 tabs of the largest files, highlighted (780,000 spans) | +49 MB | +45 MB |
+| 8 tabs of the largest files, highlighted (780,000 spans) | +28–36 MB | +18 MB |
 | Closed | heap back to the window's, +8 MB for TypeScript's grammar and one-time costs | |
 
 Speed, median of 5 (ms): expanding a folder 5.8 with 46 rows shown, 2.2 with 55,429; the longest main-thread
 stretch while an expansion animates ~20 either way; a tree update 0.0 either way. Row count doesn't slow
-expanding or its animation. Most of the tabs' cost is the spans (32 bytes each); each is kept while its tab
-is open.
+expanding or its animation.
+
+The tabs were +49 MB / +45 MB with 32-byte spans and every tab's text kept; packed spans and only the shown
+tab's text brought them to the row above, and switching back to a big tab from 155 to ~65 ms (one colour per
+role instead of a name lookup per span). Colours are identical (checked span by span on TypeScript, Swift,
+Markdown, JSON, Rust, CRLF and emoji files).
+
+Measured and not taken (patches kept outside the repo):
+- **A compact tree:** paths in one byte buffer with offsets, a parent-index tree, outline items as indices
+  instead of `Node` objects, git's output parsed while it streams, a byte-level fuzzy filter. Panel 39 → 22 MB
+  footprint, 364 → 200 B a row, filter 27–41 → 3–6 ms a keystroke (Release) on 50,000 paths; ~700 lines of
+  unsafe-pointer code and small behaviour changes, for a saving only very large repos see. Worth it if they
+  become a target; `fts(3)` would also walk a non-git folder ~9× faster than `FileManager`.
+- **giallo without its per-token Strings** (a patched crate): a highlight's transient memory 20 → 6 MB, but no
+  lower footprint and a fork of an EUPL crate to maintain.
+- **Highlighting only visible lines** from tokenizer checkpoints: under 0.5 MB a tab left to save.
+- `malloc_zone_pressure_relief` after a highlight: frees nothing (the kept pages still hold live blocks).
 
 ## Not yet
 

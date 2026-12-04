@@ -67,8 +67,9 @@ struct FilesModelTests {
         let files = FilesModel()
         files.attach(folder)
         files.open("a.swift")
+        try await eventually { files.selectedFile?.spans != nil }
         files.open("b.swift")
-        try await eventually { files.tabs.allSatisfy { $0.spans != nil } }
+        try await eventually { files.selectedFile?.spans != nil }
         files.detach()
         files.attach(folder)
         try await eventually { files.selectedFile?.spans != nil }
@@ -76,6 +77,25 @@ struct FilesModelTests {
         #expect(files.tabs.first { $0.path == "a.swift" }?.content == nil)
         files.select("a.swift")
         try await eventually { files.selectedFile?.content == .text("let a = 1\n") }
+        files.detach()
+    }
+
+    /// Leaving a tab lets its text go and keeps its colours; coming back reads the text again, colours kept.
+    @Test func leftTabKeepsSpansNotText() async throws {
+        try write("a.swift", "let a = 1\n")
+        try write("b.swift", "let b = 2\n")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = FilesModel()
+        files.attach(folder)
+        files.open("a.swift")
+        try await eventually { files.selectedFile?.spans != nil }
+        let spans = files.selectedFile?.spans
+        files.open("b.swift")
+        let left = try #require(files.tabs.first { $0.path == "a.swift" })
+        #expect(left.content == nil && left.spans == spans)
+        files.select("a.swift")
+        try await eventually { files.selectedFile?.content == .text("let a = 1\n") }
+        #expect(files.selectedFile?.spans == spans)
         files.detach()
     }
 

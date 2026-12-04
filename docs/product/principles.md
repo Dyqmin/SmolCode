@@ -82,7 +82,7 @@ How these rules are drawn (surfaces, radii, type, the button family) is in [visu
   committed git repo of 50,000 files in 5,520 folders): listing +15 MB, every folder expanded and scrolled
   through (55,539 rows) +25 MB, so ~40 MB with the panel's tree (normal-use cap, the test window's own ~15 MB
   left out); 8 tabs of the largest files shown (~900 KB of TypeScript each, 780,000 highlight spans) add
-  ~49 MB more, reported but not capped. Closing the panel returns the live heap to where it was (the footprint
+  ~28–36 MB more (heap +18 MB, packed spans and only the shown tab's text), reported but not capped. Closing the panel returns the live heap to where it was (the footprint
   keeps freed pages malloc reuses), and further open-close rounds stay under 5 MB of heap.
 - Memory grows with what's **visible**, not with transcript length.
 - `claude` processes are **monitored, not capped**: every spawn and exit is recorded, and the debug view shows

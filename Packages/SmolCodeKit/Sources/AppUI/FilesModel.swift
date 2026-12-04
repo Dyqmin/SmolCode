@@ -13,7 +13,7 @@ final class FilesModel {
     struct OpenFile: Identifiable, Equatable {
         var path: String
         var content: FileContent?
-        var spans: [HighlightSpan]?
+        var spans: PackedSpans?
         var modified: Date?
         /// Bumped on every (re)load, so views can tell a new text from the same one; 0 until first loaded.
         var version = 0
@@ -71,6 +71,8 @@ final class FilesModel {
         watcher = nil
         filterTask?.cancel()
         lastHighlight = nil
+        for task in highlights.values { task.cancel() }
+        highlights = [:]
         if let folder { saved[folder] = (tabs.map(\.path), selected, expanded) }
         folder = nil
         listing = nil
@@ -152,6 +154,11 @@ final class FilesModel {
     }
 
     func select(_ path: String) {
+        // The tab left lets its text go but keeps its packed spans (memory: only the shown file's text is held);
+        // it reads the text again when selected, and keeps the spans if the file didn't change.
+        if let previous = selected, previous != path, let i = tabs.firstIndex(where: { $0.path == previous }) {
+            dropText(i)
+        }
         selected = path
         if let i = tabs.firstIndex(where: { $0.path == path }), !tabs[i].requested {
             tabs[i].requested = true
@@ -168,25 +175,39 @@ final class FilesModel {
         }
     }
 
-    /// Reads the file off the main thread, shows it, then highlights it.
+    /// Queued highlights per path, cancelled when their tab is left.
+    @ObservationIgnored private var highlights: [String: Task<PackedSpans, Never>] = [:]
+
+    private func dropText(_ i: Int) {
+        highlights.removeValue(forKey: tabs[i].path)?.cancel()
+        tabs[i].content = nil
+        tabs[i].requested = false
+        tabs[i].version += 1
+    }
+
+    /// Reads the file off the main thread, shows it, then highlights it (unless it kept spans for this version).
     private func load(_ path: String) {
         guard let url = url(path) else { return }
         Task { [weak self] in
             let (content, modified) = await Task.detached(priority: .userInitiated) {
                 (FileContent.read(url), FileContent.modified(url))
             }.value
-            guard let self, let i = self.tabs.firstIndex(where: { $0.path == path }), self.url(path) == url else { return }
+            guard let self, let i = self.tabs.firstIndex(where: { $0.path == path }), self.url(path) == url,
+                  self.tabs[i].requested else { return }
+            let keep = self.tabs[i].spans != nil && modified != nil && modified == self.tabs[i].modified
             self.tabs[i].content = content
             self.tabs[i].modified = modified
-            self.tabs[i].spans = nil
+            if !keep { self.tabs[i].spans = nil }
             self.tabs[i].version += 1
             let version = self.tabs[i].version
-            guard case .text(let text) = content, let language = CodeLanguage(path: path) else { return }
+            guard !keep, case .text(let text) = content, let language = CodeLanguage(path: path) else { return }
             let previous = self.lastHighlight
-            let work = Task.detached(priority: .utility) { () -> [HighlightSpan] in
+            let work = Task.detached(priority: .utility) { () -> PackedSpans in
                 await previous?.value
-                return Highlighter.shared.spans(for: text, language: language)
+                guard !Task.isCancelled else { return PackedSpans() }  // the tab was left before its turn
+                return Highlighter.shared.packedSpans(for: text, language: language)
             }
+            self.highlights[path] = work
             self.lastHighlight = Task { _ = await work.value }
             let spans = await work.value
             guard let j = self.tabs.firstIndex(where: { $0.path == path }), self.tabs[j].version == version else { return }

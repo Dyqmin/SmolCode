@@ -11,7 +11,7 @@ struct CodeTextView: NSViewRepresentable {
     let id: String
     let version: Int
     let text: String
-    let spans: [HighlightSpan]?
+    let spans: PackedSpans?
 
     static var font: NSFont { DiffLineCell.font }
 
@@ -68,7 +68,7 @@ struct CodeTextView: NSViewRepresentable {
         private var shown: (id: String, version: Int)?
         private var colored = false
 
-        func show(id: String, version: Int, text: String, spans: [HighlightSpan]?) {
+        func show(id: String, version: Int, text: String, spans: PackedSpans?) {
             guard let textView, let storage = textView.textStorage else { return }
             let sameFile = shown?.id == id
             if shown?.id != id || shown?.version != version {
@@ -86,10 +86,17 @@ struct CodeTextView: NSViewRepresentable {
                 colored = true
                 storage.beginEditing()
                 let length = storage.length
-                for span in spans where NSMaxRange(span.range) <= length {
-                    if let color = SyntaxPalette.nsColor(for: span.name) {
-                        storage.addAttribute(.foregroundColor, value: color, range: span.range)
-                    }
+                var colors: [UInt8: NSColor?] = [:]
+                var spans = spans.makeIterator()
+                while let (location, spanLength, role) = spans.nextRaw() {
+                    let range = NSRange(location: Int(location), length: Int(spanLength))
+                    guard NSMaxRange(range) <= length else { continue }
+                    let color = colors[role] ?? {
+                        let color = SyntaxPalette.nsColor(for: PackedSpans.roleName(role))
+                        colors[role] = color
+                        return color
+                    }()
+                    if let color { storage.addAttribute(.foregroundColor, value: color, range: range) }
                 }
                 storage.endEditing()
             }

@@ -89,8 +89,24 @@ public final class Highlighter: Sendable {
         }
     }
 
+    /// The same spans as `spans(for:language:)`, packed 4 bytes each (`PackedSpans`), for text kept a while.
+    public func packedSpans(for text: String, language: CodeLanguage) -> PackedSpans {
+        guard !text.isEmpty, text.utf16.count <= Self.maxLength else { return PackedSpans() }
+        var text = text
+        var result = GialloSpans(spans: nil, count: 0)
+        let status = text.withUTF8 { utf8 in giallo_highlight(utf8.baseAddress, utf8.count, language.id, &result) }
+        guard status == GialloStatusOK else { return PackedSpans() }
+        defer { giallo_spans_free(result) }
+        var packed = PackedSpans()
+        packed.reserve(result.count)
+        for span in UnsafeBufferPointer(start: result.spans, count: result.count) {
+            packed.append(location: span.location, length: span.length, role: span.role)
+        }
+        return packed
+    }
+
     /// Role names by index, from the library (index 0 is "no role" and never appears in a span).
-    private static let roleNames: [String] = (0...255).map { role in
+    static let roleNames: [String] = (0...255).map { role in
         giallo_role_name(UInt8(role)).map { String(cString: $0) } ?? ""
     }
 }

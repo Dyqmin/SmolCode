@@ -159,8 +159,11 @@ final class FilesPanelTests: XCTestCase {
             host!.scrollThrough()
             await phase("expanded-all")
 
-            for path in Self.bigFiles { files.open(path) }
-            try await until(.seconds(120)) { files.tabs.count == Self.bigFiles.count && files.tabs.allSatisfy { $0.spans != nil } }
+            // One at a time, as a person opens files: a tab left before its highlight runs drops it.
+            for path in Self.bigFiles {
+                files.open(path)
+                try await until(.seconds(60)) { files.selectedFile?.spans != nil }
+            }
             result.notes["spans"] = Double(files.tabs.reduce(0) { $0 + ($1.spans?.count ?? 0) })
             await phase("tabs-loaded")
             for path in Self.bigFiles { files.select(path); host!.show() }
@@ -176,8 +179,10 @@ final class FilesPanelTests: XCTestCase {
             for round in 1...2 {
                 files.attach(repo)
                 try await until(.seconds(60)) { files.tree != nil }
-                for path in Self.bigFiles { files.select(path) }
-                try await until(.seconds(120)) { files.tabs.allSatisfy { $0.spans != nil } }
+                for path in Self.bigFiles {
+                    files.select(path)
+                    try await until(.seconds(60)) { files.selectedFile?.spans != nil }
+                }
                 host = Host(files)
                 host!.expandAll()
                 for path in Self.bigFiles { files.select(path); host!.show() }
@@ -361,8 +366,11 @@ final class FilesPanelTests: XCTestCase {
     private struct Viewer: View {
         let files: FilesModel
         var body: some View {
-            if let file = files.selectedFile, case .text(let text)? = file.content {
-                CodeTextView(id: file.path, version: file.version, text: text, spans: file.spans)
+            // Like `FilesPanel`: one code view, also while the tab's text is read again.
+            if let file = files.selectedFile {
+                CodeTextView(id: file.path, version: file.version,
+                             text: { if case .text(let text)? = file.content { text } else { "" } }(),
+                             spans: file.content == nil ? nil : file.spans)
             } else {
                 Color.clear
             }
