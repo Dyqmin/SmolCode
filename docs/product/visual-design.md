@@ -197,8 +197,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   functions blue, properties purple, comments secondary.
 - **Changes sheet (ADR 0095):** a raised panel over the content's trailing side, at most 720 pt wide: file tabs
   (monospaced name and `+N −M` in a capsule, the chosen one washed), a close button, the path, then flat table
-  rows, 12 pt monospaced, two tertiary number columns (36 pt each), green and red line washes at 12%, context
-  lines at 3% primary.
+  rows, 12 pt monospaced, tertiary number columns as wide as the file's largest number (a column no line uses,
+  such as the old one for a new file, is left out), green and red line washes at 12%, context lines at 3% primary.
 - **Plan (ADR 0072):** the approval card for a plan is short (title, "Open plan" link, the decision row:
   Reject and Revise… as wash buttons on the leading side, Accept as a wash button and "Accept and use auto
   mode" as the one prominent button on the trailing side). The Plan view is AppKit text in the transcript's

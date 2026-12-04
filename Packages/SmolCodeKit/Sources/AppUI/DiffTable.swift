@@ -73,6 +73,8 @@ struct DiffTable: NSViewRepresentable {
         var focused: String?
         private var rows: [DiffRow] = []
         private var signature: [String] = []
+        /// The line-number columns for these rows.
+        private var gutter = DiffGutter.none
         /// Heights of hosted rows at `measuredWidth`, by row id and content.
         private var hostedHeights: [String: CGFloat] = [:]
         private var measuredWidth: CGFloat = 0
@@ -87,6 +89,7 @@ struct DiffTable: NSViewRepresentable {
             let wasEmpty = rows.isEmpty
             rows = new
             signature = sig
+            gutter = DiffGutter(rows: new)
             guard let table else { return }
             // Keep the scroll position: reloads happen when a comment is added or a file folds.
             let origin = table.enclosingScrollView?.contentView.bounds.origin
@@ -112,7 +115,7 @@ struct DiffTable: NSViewRepresentable {
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
             let r = rows[row]
             if case .line(_, let edit, let index) = r.kind {
-                return DiffLineCell.height(edit.lines[index].text, numbered: edit.startLine != nil, width: width)
+                return DiffLineCell.height(edit.lines[index].text, gutter: gutter(edit), width: width)
             }
             if abs(width - measuredWidth) > 0.5 { hostedHeights.removeAll(); measuredWidth = width }
             if let h = hostedHeights[r.signature] { return h }
@@ -121,6 +124,9 @@ struct DiffTable: NSViewRepresentable {
             hostedHeights[r.signature] = h
             return h
         }
+
+        /// Edits without line numbers (an edit whose place in the file isn't known) get no number columns.
+        private func gutter(_ edit: FileEdit) -> DiffGutter { edit.startLine != nil ? gutter : .none }
 
         func tableViewColumnDidResize(_ notification: Notification) {
             guard let table, table.numberOfRows > 0 else { return }
@@ -139,7 +145,7 @@ struct DiffTable: NSViewRepresentable {
                 let cell = tableView.makeView(withIdentifier: id, owner: nil) as? DiffLineCell ?? DiffLineCell(identifier: id)
                 let line = edit.lines[index]
                 cell.configure(line: line, text: text(edit, index: index, path: path),
-                               numbered: edit.startLine != nil, failed: edit.failed)
+                               gutter: gutter(edit), failed: edit.failed)
                 return cell
             }
             let id = NSUserInterfaceItemIdentifier("host")
@@ -189,19 +195,56 @@ extension DiffRow {
     var signature: String { id }
 }
 
+/// The line-number columns of the diff shown: each as wide as its longest number, and left out when no line has
+/// one (a new file has no old numbers), so the code starts near the edge.
+@MainActor
+struct DiffGutter: Equatable {
+    /// Digits in the largest old and new line numbers; 0 drops the column.
+    var oldDigits = 0
+    var newDigits = 0
+
+    static let none = DiffGutter()
+
+    init() {}
+
+    init(rows: [DiffRow]) {
+        var seen = Set<String>()
+        var (old, new) = (0, 0)
+        for row in rows {
+            guard case .line(_, let edit, _) = row.kind, edit.startLine != nil, seen.insert(edit.id).inserted else { continue }
+            for line in edit.lines {
+                old = max(old, line.oldNumber ?? 0)
+                new = max(new, line.newNumber ?? 0)
+            }
+        }
+        oldDigits = old > 0 ? String(old).count : 0
+        newDigits = new > 0 ? String(new).count : 0
+    }
+
+    /// Space after each number column: one character, as between words.
+    static let spacing = DiffLineCell.charWidth
+
+    var oldWidth: CGFloat { CGFloat(oldDigits) * DiffLineCell.charWidth }
+    var newWidth: CGFloat { CGFloat(newDigits) * DiffLineCell.charWidth }
+    /// Both columns and the space after them (0 without numbers).
+    var width: CGFloat {
+        let columns = [oldWidth, newWidth].filter { $0 > 0 }
+        return columns.isEmpty ? 0 : columns.reduce(0, +) + CGFloat(columns.count) * Self.spacing
+    }
+}
+
 /// One diff line, drawn directly: line numbers, marker and code, wrapped by character. Its context menu copies
 /// it.
 final class DiffLineCell: NSView {
     static let font = NSFont.uiMono(size: 12)  // raw: the diff's line size (visual-design.md)
     static let lineHeight: CGFloat = ceil(font.ascender - font.descender + font.leading) + 2
     static let charWidth: CGFloat = ("M" as NSString).size(withAttributes: [.font: font]).width
-    static let numberWidth: CGFloat = 36
     static let readingWidth: CGFloat = 960
     static let margin: CGFloat = 12
 
     private var line = DiffLine(kind: .context, text: "")
     private var text = NSAttributedString()
-    private var numbered = false
+    private var gutter = DiffGutter.none
     private var failed = false
 
     init(identifier: NSUserInterfaceItemIdentifier) {
@@ -213,10 +256,10 @@ final class DiffLineCell: NSView {
 
     override var isFlipped: Bool { true }
 
-    func configure(line: DiffLine, text: NSAttributedString, numbered: Bool, failed: Bool) {
+    func configure(line: DiffLine, text: NSAttributedString, gutter: DiffGutter, failed: Bool) {
         self.line = line
         self.text = text
-        self.numbered = numbered
+        self.gutter = gutter
         self.failed = failed
         needsDisplay = true
     }
@@ -229,11 +272,12 @@ final class DiffLineCell: NSView {
         return ((width - w) / 2, max(w, 100))
     }
 
-    private static func gutter(numbered: Bool) -> CGFloat { 12 + (numbered ? 2 * numberWidth + 8 : 0) }
-    private static func textX(numbered: Bool) -> CGFloat { gutter(numbered: numbered) + 18 }
+    /// Where the +/− marker goes, after the number columns.
+    private static func markerX(_ gutter: DiffGutter) -> CGFloat { 12 + gutter.width }
+    private static func textX(_ gutter: DiffGutter) -> CGFloat { markerX(gutter) + 18 }
 
-    static func height(_ text: String, numbered: Bool, width: CGFloat) -> CGFloat {
-        let available = column(width).width - textX(numbered: numbered) - 12
+    static func height(_ text: String, gutter: DiffGutter, width: CGFloat) -> CGFloat {
+        let available = column(width).width - textX(gutter) - 12
         let columns = max(1, Int(available / charWidth))
         let count = text.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
         let lines = max(1, (count + columns - 1) / columns)
@@ -249,22 +293,22 @@ final class DiffLineCell: NSView {
         rect.fill()
         let alpha: CGFloat = failed ? 0.6 : 1
         let small: [NSAttributedString.Key: Any] = [.font: Self.font, .foregroundColor: ThemeText.color(.tertiary).withAlphaComponent(0.85 * alpha)]
-        if numbered {
-            for (i, n) in [line.oldNumber, line.newNumber].enumerated() {
-                guard let n else { continue }
-                let s = String(n) as NSString
-                let size = s.size(withAttributes: small)
-                s.draw(at: NSPoint(x: x0 + 12 + CGFloat(i + 1) * Self.numberWidth - size.width, y: 1), withAttributes: small)
-            }
+        // Numbers right-aligned in their columns.
+        let oldEnd = x0 + 12 + gutter.oldWidth
+        let newEnd = oldEnd + (gutter.oldDigits > 0 ? DiffGutter.spacing : 0) + gutter.newWidth
+        for (n, end, shown) in [(line.oldNumber, oldEnd, gutter.oldDigits > 0), (line.newNumber, newEnd, gutter.newDigits > 0)] {
+            guard shown, let n else { continue }
+            let s = String(n) as NSString
+            s.draw(at: NSPoint(x: end - s.size(withAttributes: small).width, y: 1), withAttributes: small)
         }
         let marker: (String, NSColor) = switch line.kind {
         case .added: ("+", .systemGreen)
         case .removed: ("−", .systemRed)
         case .context: (" ", ThemeText.color(.secondary))
         }
-        (marker.0 as NSString).draw(at: NSPoint(x: x0 + Self.gutter(numbered: numbered), y: 1),
+        (marker.0 as NSString).draw(at: NSPoint(x: x0 + Self.markerX(gutter), y: 1),
                                     withAttributes: [.font: Self.font, .foregroundColor: marker.1.withAlphaComponent(alpha)])
-        let tx = x0 + Self.textX(numbered: numbered)
+        let tx = x0 + Self.textX(gutter)
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byCharWrapping
         let body = NSMutableAttributedString(attributedString: text)
