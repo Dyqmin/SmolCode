@@ -15,8 +15,10 @@ final class FilesModel {
         var content: FileContent?
         var spans: [HighlightSpan]?
         var modified: Date?
-        /// Bumped on every (re)load, so views can tell a new text from the same one.
+        /// Bumped on every (re)load, so views can tell a new text from the same one; 0 until first loaded.
         var version = 0
+        /// Its first load has started (it was selected).
+        var requested = false
         var id: String { path }
     }
 
@@ -39,6 +41,8 @@ final class FilesModel {
 
     @ObservationIgnored private var watcher: FolderWatcher?
     @ObservationIgnored private var filterTask: Task<Void, Never>?
+    /// The last highlight started: the next one waits for it, so only one runs at a time.
+    @ObservationIgnored private var lastHighlight: Task<Void, Never>?
     /// Open tabs, the selected one and expanded folders per folder, restored when its panel opens again.
     @ObservationIgnored private var saved: [URL: (tabs: [String], selected: String?, expanded: Set<String>)] = [:]
 
@@ -58,7 +62,7 @@ final class FilesModel {
         self.watcher = watcher
         Task { await reload() }
         for path in state?.tabs ?? [] { open(path, select: false) }
-        selected = state?.selected ?? tabs.last?.path
+        if let path = state?.selected ?? tabs.last?.path { select(path) }
     }
 
     /// Stops watching and lets the folder's data go (the panel closed or the Session changed).
@@ -66,6 +70,7 @@ final class FilesModel {
         watcher?.stop()
         watcher = nil
         filterTask?.cancel()
+        lastHighlight = nil
         if let folder { saved[folder] = (tabs.map(\.path), selected, expanded) }
         folder = nil
         listing = nil
@@ -136,22 +141,31 @@ final class FilesModel {
 
     var selectedFile: OpenFile? { tabs.first { $0.path == selected } }
 
-    /// Opens `path` in a tab (or selects its tab) and loads it.
+    /// Opens `path` in a tab (or selects its tab). A tab's file loads when it's first selected, so tabs
+    /// restored with the folder cost nothing until they're looked at.
     func open(_ path: String, select: Bool = true) {
         if !tabs.contains(where: { $0.path == path }) {
             if tabs.count >= Self.maxTabs, let oldest = tabs.first(where: { $0.path != selected }) { close(oldest.path) }
             tabs.append(OpenFile(path: path))
-            load(path)
         }
-        if select { selected = path }
+        if select { self.select(path) }
     }
 
-    func select(_ path: String) { selected = path }
+    func select(_ path: String) {
+        selected = path
+        if let i = tabs.firstIndex(where: { $0.path == path }), !tabs[i].requested {
+            tabs[i].requested = true
+            load(path)
+        }
+    }
 
     func close(_ path: String) {
         guard let i = tabs.firstIndex(where: { $0.path == path }) else { return }
         tabs.remove(at: i)
-        if selected == path { selected = tabs.isEmpty ? nil : tabs[min(i, tabs.count - 1)].path }
+        if selected == path {
+            selected = nil
+            if !tabs.isEmpty { select(tabs[min(i, tabs.count - 1)].path) }
+        }
     }
 
     /// Reads the file off the main thread, shows it, then highlights it.
@@ -168,7 +182,13 @@ final class FilesModel {
             self.tabs[i].version += 1
             let version = self.tabs[i].version
             guard case .text(let text) = content, let language = CodeLanguage(path: path) else { return }
-            let spans = await Task.detached(priority: .utility) { Highlighter.shared.spans(for: text, language: language) }.value
+            let previous = self.lastHighlight
+            let work = Task.detached(priority: .utility) { () -> [HighlightSpan] in
+                await previous?.value
+                return Highlighter.shared.spans(for: text, language: language)
+            }
+            self.lastHighlight = Task { _ = await work.value }
+            let spans = await work.value
             guard let j = self.tabs.firstIndex(where: { $0.path == path }), self.tabs[j].version == version else { return }
             self.tabs[j].spans = spans
         }
@@ -180,7 +200,7 @@ final class FilesModel {
         guard folder != nil else { return }
         Task { await reload() }
         // Open files that changed on disk load again (their folder changed; the date tells).
-        for tab in tabs {
+        for tab in tabs where tab.requested {
             guard let url = url(tab.path) else { continue }
             if FileContent.modified(url) != tab.modified { load(tab.path) }
         }

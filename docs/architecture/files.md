@@ -31,8 +31,10 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
   tabs; `detach()` when it hides: stops watching and drops the listing and open files, keeping only which files
   were open and which folders expanded, per folder, for this run.
 - A change in the folder lists it again and reloads an open file whose modification date changed.
-- Tabs: at most 8 (the oldest unselected closes). A file loads off the main thread, shows plain, then highlights
-  off the main thread (`Highlighter`, up to 1,000,000 UTF-16 units).
+- Tabs: at most 8 (the oldest unselected closes). A tab's file loads when the tab is first selected (tabs
+  restored with the folder cost nothing until looked at), off the main thread; it shows plain, then highlights
+  off the main thread (`Highlighter`, up to 1,000,000 UTF-16 units), one file at a time (opening several at once
+  would run their highlights together and raise the peak).
 - Marks: a file's from `git status`; a folder's is modified when anything in it is, else added.
 
 ## Views
@@ -48,6 +50,25 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
   Copy Path, Copy Relative Path. While filtering it shows the matches as a flat list.
 - `CodeTextView`: TextKit 1 `NSTextView`, non-contiguous layout, read-only and selectable, find bar, wrapping, 12 pt
   monospaced; `LineNumberRuler` numbers each line's first fragment, drawing only visible lines.
+- The tree keeps every row it made by path, so finding the open file's row (on every SwiftUI update) is a
+  lookup, not a walk over the rows (14 ms with 55,000 rows open, before).
+
+## Measured
+
+`FilesPanelTests` (MemoryTests, `swift test --filter FilesPanelTests`, ~50 s): a synthetic git repo of 50,000
+committed files in 5,520 folders, a few changed, and 8 TypeScript files of ~900 KB. 2026-12-04, Debug:
+
+| | Footprint | Live heap |
+|---|---|---|
+| Listed (50,018 paths, marks) | +15 MB | +5 MB |
+| Every folder expanded and scrolled through (55,539 rows) | +25 MB | +19 MB |
+| 8 tabs of the largest files, highlighted (780,000 spans) | +49 MB | +45 MB |
+| Closed | heap back to the window's, +8 MB for TypeScript's grammar and one-time costs | |
+
+Speed, median of 5 (ms): expanding a folder 5.8 with 46 rows shown, 2.2 with 55,429; the longest main-thread
+stretch while an expansion animates ~20 either way; a tree update 0.0 either way. Row count doesn't slow
+expanding or its animation. Most of the tabs' cost is the spans (32 bytes each); each is kept while its tab
+is open.
 
 ## Not yet
 

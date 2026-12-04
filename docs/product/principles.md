@@ -78,7 +78,12 @@ How these rules are drawn (surfaces, radii, type, the button family) is in [visu
   ([ADR 0032](../decisions/0032-cold-first-launch-memory-exception.md)). M2 (step 33): the Changes view
   over 2,000 edits with every snippet highlighted settles at +31 MB (normal-use cap), and highlighting
   the same 100 snippets 20× doesn't grow. With giallo (ADR 0111, 2026-12-04) it settles at +27 MB; grammars
-  load per language in use (1–8 MB each).
+  load per language in use (1–8 MB each). Files panel (ADR 0112, `FilesPanelTests`, 2026-12-04, Debug, a
+  committed git repo of 50,000 files in 5,520 folders): listing +15 MB, every folder expanded and scrolled
+  through (55,539 rows) +25 MB, so ~40 MB with the panel's tree (normal-use cap, the test window's own ~15 MB
+  left out); 8 tabs of the largest files shown (~900 KB of TypeScript each, 780,000 highlight spans) add
+  ~49 MB more, reported but not capped. Closing the panel returns the live heap to where it was (the footprint
+  keeps freed pages malloc reuses), and further open-close rounds stay under 5 MB of heap.
 - Memory grows with what's **visible**, not with transcript length.
 - `claude` processes are **monitored, not capped**: every spawn and exit is recorded, and the debug view shows
   each process group's age and footprint.

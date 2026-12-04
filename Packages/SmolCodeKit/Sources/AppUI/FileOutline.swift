@@ -62,6 +62,8 @@ struct FileOutline: NSViewRepresentable {
         let files: FilesModel
         weak var outline: NSOutlineView?
         private var roots: [Node] = []
+        /// Every node made so far, by path: finds the open file's row without walking the rows.
+        private var nodes: [String: Node] = [:]
         private var shown: (generation: Int, results: [FuzzyMatch.Result], folder: URL?) = (-1, [], nil)
         private var restoring = false
         /// The open file the tree last scrolled to.
@@ -83,6 +85,7 @@ struct FileOutline: NSViewRepresentable {
                 return
             }
             shown = (files.generation, files.results, files.folder)
+            nodes = [:]
             if filtering {
                 roots = files.results.map { r in
                     Node(entry: FileTree.Entry(name: (r.path as NSString).lastPathComponent, path: r.path, isFolder: false), match: r)
@@ -90,6 +93,7 @@ struct FileOutline: NSViewRepresentable {
             } else {
                 roots = (files.tree?.children(of: "") ?? []).map { Node(entry: $0) }
             }
+            remember(roots)
             restoring = true
             outline.reloadData()
             if !filtering { expandSaved(roots) }
@@ -126,12 +130,15 @@ struct FileOutline: NSViewRepresentable {
             if files.selected != node.entry.path { files.open(node.entry.path) }
         }
 
+        /// The row showing `path`, if it's made and its folders are open.
         private func rowOf(_ path: String) -> Int? {
-            guard let outline else { return nil }
-            for row in 0..<outline.numberOfRows {
-                if let node = outline.item(atRow: row) as? Node, node.entry.path == path { return row }
-            }
-            return nil
+            guard let outline, let node = nodes[path] else { return nil }
+            let row = outline.row(forItem: node)
+            return row >= 0 ? row : nil
+        }
+
+        private func remember(_ made: [Node]) {
+            for node in made { nodes[node.entry.path] = node }
         }
 
         // MARK: Data source
@@ -140,6 +147,7 @@ struct FileOutline: NSViewRepresentable {
             guard let node = item as? Node else { return roots }
             if node.children == nil {
                 node.children = (files.tree?.children(of: node.entry.path) ?? []).map { Node(entry: $0) }
+                remember(node.children ?? [])
             }
             return node.children ?? []
         }
