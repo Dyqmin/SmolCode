@@ -111,3 +111,4 @@
 - [0107](0107-desktop-group-titles-and-answered-questions.md) — One-command groups are titled by their description, and answered questions show in the transcript — accepted
 - [0108](0108-sidebar-rows-like-the-desktop-app.md) — Sidebar rows like the desktop app, collapsible Sections, and time left instead of pace in Plan usage — accepted
 - [0109](0109-accounts-per-workspace.md) — Accounts per Workspace through CLAUDE_CONFIG_DIR, with a Default Account on ~/.claude — accepted
+- [0110](0110-quote-and-ask-in-side-chat.md) — Quote and Ask in Side Chat from a reply's right-click menu, sent in the desktop app's quote format — accepted

@@ -79,6 +79,13 @@ it opens in the Side chat panel
 beside its Session (⌘;, `/btw`), and a quiet marker in the transcript shows where it branched. Code:
 `SideChatMarker`, `SideChatPanel`. ADR 0074.
 
+## Quote
+
+Text selected in a reply, sent in front of your next message so Claude knows what you mean. Right-click a
+selection: **Quote** puts it above the composer, **Ask in Side Chat** opens a new side chat with it. Written in
+the desktop app's format (`<!-- reply 1 -->` and `> ` lines; `<!-- attach -->` in a side chat), so both apps show
+it as a quote. Code: `PromptQuotes`, `QuoteChip`. ADR 0110.
+
 ## Dictation
 
 Speaking into the composer: the mic left of Send records, an engine transcribes on this Mac, the text is

@@ -88,7 +88,9 @@ extension TranscriptContent {
             openPlan: { model.showPlan() },
             planComments: { model.planComments($0).count },
             decidePlan: { decision, request in Task { await model.decide(decision, on: request) } },
-            openSideChat: { model.showSideChat($0) })
+            openSideChat: { model.showSideChat($0) },
+            quote: { model.quote($0) },
+            askInSideChat: { model.askInSideChat($0) })
     }
 
     /// Side chats under the row they branched after (ADR 0074): the last row starting at or before the branch
@@ -313,6 +315,7 @@ struct TranscriptTable: NSViewRepresentable {
                               runningStep: transcript.runningStep(of: r))
                 .readableColumn(theme, trailing: 0)
                 .environment(\.replyTextRow, "\(transcript.sessionID.rawValue)|\(r.id)|\(r.offsets.count)")
+                .environment(\.replyQuoteActions, ReplyQuoteActions(quote: intents.quote, askInSideChat: intents.askInSideChat))
                 .id(r.id)
         }
 
@@ -726,6 +729,9 @@ struct TranscriptIntents {
     var decidePlan: (PlanDecision, ToolPermissionRequest) -> Void = { _, _ in }
     /// Side chat markers open their side chat (ADR 0074).
     var openSideChat: (SessionID) -> Void = { _ in }
+    /// A reply's right-click menu (ADR 0110); nil leaves the item out.
+    var quote: ((String) -> Void)? = nil
+    var askInSideChat: ((String) -> Void)? = nil
 }
 
 /// A reusable table cell hosting one SwiftUI row view.

@@ -180,7 +180,7 @@ private struct SideChatContent: View {
                             tail: tail(runtime), runtime: runtime, theme: .default,
                             reduceMotion: model.motion.reduceMotion, insets: FloatingInsets(),
                             onOpenChange: { model.showChanges(focus: $0) },
-                            intents: TranscriptIntents(), onSendPrompt: { _ in }, onSeenEnd: { _ in })
+                            intents: TranscriptIntents(quote: { model.quoteInSideChat($0) }), onSendPrompt: { _ in }, onSeenEnd: { _ in })
                 .id(ObjectIdentifier(t))
                 .overlay {
                     if t.rows.isEmpty, runtime?.pendingPrompt == nil { ProgressView().controlSize(.small) }
@@ -223,19 +223,27 @@ private struct SideChatField: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        MessageField(placeholder: model.openSideChat == nil ? "Ask on the side…" : "Follow up…",
-                     enabled: model.openSideChat != nil || model.canStartSideChat,
-                     busy: model.runtime(for: model.openSideChat)?.isTurnActive == true,
-                     onStop: { Task { await model.interruptSideChat() } },
-                     focusKey: FocusKey(chat: model.openSideChat, open: model.sideChatPanelOpen)) { q in
-            Task { await model.askSideChat(q) }
+        VStack(spacing: theme.spacing.s) {
+            // A quote from Ask in Side Chat or Quote waits here for the question (ADR 0110).
+            if let quote = model.pendingSideChatQuote {
+                QuoteChip(text: quote) { model.removeSideChatQuote() }
+            }
+            MessageField(placeholder: model.openSideChat == nil ? "Ask on the side…" : "Follow up…",
+                         enabled: model.openSideChat != nil || model.canStartSideChat,
+                         busy: model.runtime(for: model.openSideChat)?.isTurnActive == true,
+                         onStop: { Task { await model.interruptSideChat() } },
+                         focusKey: FocusKey(chat: model.openSideChat, open: model.sideChatPanelOpen,
+                                            request: model.sideChatFocusRequest)) { q in
+                Task { await model.askSideChat(q) }
+            }
+            .messageFieldSurface(theme)
         }
-        .messageFieldSurface(theme)
         .padding(theme.spacing.m)
     }
 
     private struct FocusKey: Hashable {
         var chat: SessionID?
         var open: Bool
+        var request: Int
     }
 }

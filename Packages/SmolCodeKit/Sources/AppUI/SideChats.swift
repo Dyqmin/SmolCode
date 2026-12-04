@@ -92,7 +92,7 @@ extension AppModel {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, let parent = selectedSessionID else { return }
         if let id = openSideChat {
-            await sendToSideChat(id, text)
+            await sendToSideChat(id, takingSideChatQuote(into: text))
             return
         }
         guard canStartSideChat, let cwd = cwd(of: parent) else {
@@ -111,7 +111,8 @@ extension AppModel {
         activeSideChat[parent] = id
         sideChatPanelOpen = true
         loadSideTranscript()
-        await sendToSideChat(id, SideChatMarker.reminder + text)
+        // A quote from Ask in Side Chat goes after the reminder, as the desktop app's `<!-- attach -->` (ADR 0110).
+        await sendToSideChat(id, SideChatMarker.reminder + takingSideChatQuote(into: text))
         // The title the desktop app gives side chats, written by the CLI once the process runs.
         try? await runtimes[id]?.runner.renameSession(SideChatMarker.title(for: text))
     }

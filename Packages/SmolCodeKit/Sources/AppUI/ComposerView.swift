@@ -56,6 +56,7 @@ struct ComposerView: View {
                             .floatingGlass(theme)
                     } else {
                         ShellAttachments()
+                        QuoteAttachments()
                         OpenPlanLink()
                         field(runtime).glassEffectID("composer", in: glass)
                             // The Picker floats above the field (its bottom 8 pt over the field's top), so opening
@@ -103,6 +104,7 @@ struct ComposerView: View {
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: runtime?.pendingRequests.first?.requestID)
             .onChange(of: text) { _, new in textChanged(new) }
             .onChange(of: historyAll) { history?.refresh() }
+            .onChange(of: model.composerFocusRequest) { focusRequest += 1 }
             .onChange(of: model.composerInsert) { _, new in
                 guard let new else { return }
                 let gap = text.isEmpty || text.last?.isWhitespace == true ? "" : " "
@@ -773,6 +775,24 @@ private struct ShellAttachments: View {
                     Text("goes with your next message").font(.ui(.caption)).foregroundStyle(.tertiary).fixedSize()
                 }
                 .padding(.horizontal, theme.spacing.s)
+            }
+            .transition(.opacity)
+        }
+    }
+}
+
+/// Quotes from replies waiting to go with the next message (ADR 0110).
+private struct QuoteAttachments: View {
+    @Environment(\.theme) private var theme
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let quotes = model.pendingQuotes
+        if !quotes.isEmpty {
+            VStack(spacing: theme.spacing.xs) {
+                ForEach(quotes.indices, id: \.self) { i in
+                    QuoteChip(text: quotes[i]) { model.removeQuote(at: i) }
+                }
             }
             .transition(.opacity)
         }

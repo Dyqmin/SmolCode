@@ -174,6 +174,14 @@ public final class AppModel {
     var composerPrefill: String?
     /// Dictated text to add to the composer's text (consumed by `ComposerView`).
     var composerInsert: String?
+    /// Text quoted from replies, waiting in the composer to go with the next message, per Session (ADR 0110).
+    var composerQuotes: [SessionID: [String]] = [:]
+    /// Text quoted for a side chat question, waiting in the side chat field, per Session (ADR 0110).
+    var sideChatQuotes: [SessionID: String] = [:]
+    /// Bumped to give the composer the keyboard (Quote).
+    var composerFocusRequest = 0
+    /// Bumped to give the side chat field the keyboard (Ask in Side Chat).
+    var sideChatFocusRequest = 0
     /// The composer's mic (ADR 0062), made on first use.
     @ObservationIgnored private var _dictation: DictationModel?
     var dictation: DictationModel {
@@ -753,7 +761,8 @@ public final class AppModel {
         }
         // Finished `!` commands go with the prompt, in the TUI's tags (ADR 0068); diff comments in the
         // desktop app's format (ADR 0071).
-        await send(takingShell(into: text))
+        // Quotes go in front of the message in the desktop app's format (ADR 0110).
+        await send(takingShell(into: takingQuotes(into: text)))
     }
 
     /// Terminal fallback: switches the Session to the terminal (between turns) and runs `line` there.

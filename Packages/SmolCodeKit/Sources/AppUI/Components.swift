@@ -128,6 +128,29 @@ struct RemoveButton: View {
     }
 }
 
+/// A quote waiting to go with the next message (ADR 0110), above the composer or the side chat field: the reply
+/// arrow, the quoted text on one line, and × to drop it.
+struct QuoteChip: View {
+    let text: String
+    let onRemove: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: theme.spacing.s) {
+            Image(systemName: "arrowshape.turn.up.left").foregroundStyle(.secondary)
+            Text("“\(text.split(whereSeparator: \.isNewline).joined(separator: " "))”")
+                .lineLimit(1).truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            RemoveButton(help: "Don't send this quote", accessibilityLabel: "Remove quote", action: onRemove)
+        }
+        .font(.ui(.callout))
+        .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.s)
+        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Quote: \(text)")
+    }
+}
+
 /// Every usage bar in the app (context under the field, the context meter, plan usage): one height, a faint
 /// track, a fill colored by `UsageLevel`, and optional marks (compactions, the plan window's pace) drawn as thin
 /// lines the bar's own height. Width: fixed, or the space it's given.

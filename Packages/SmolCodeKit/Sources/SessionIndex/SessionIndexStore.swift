@@ -200,6 +200,19 @@ public final class SessionIndexStore: Sendable {
                 t.add(column: "accountId", .integer).notNull().defaults(to: AccountRecord.defaultID)
             }
         }
+        m.registerMigration("v15-prompt-quotes") { db in
+            // ADR 0110: titles and stored prompts are the message without the quotes in front (`<!-- reply -->`,
+            // `<!-- attach -->`). Re-read only Sessions with such a prompt; user data is kept, as in v6.
+            let quoted = "SELECT DISTINCT sessionId FROM prompt WHERE text LIKE '<!-- %'"
+            let ids = try String.fetchAll(db, sql: quoted)
+            guard !ids.isEmpty else { return }
+            let list = "SELECT value FROM json_each(?)"
+            let json = String(data: try JSONEncoder().encode(ids), encoding: .utf8) ?? "[]"
+            try db.execute(sql: "DELETE FROM prompt WHERE sessionId IN (\(list))", arguments: [json])
+            try db.execute(sql: "DELETE FROM unsupported_entry WHERE sessionId IN (\(list))", arguments: [json])
+            try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL WHERE id IN (\(list))",
+                           arguments: [json])
+        }
         return m
     }
 }

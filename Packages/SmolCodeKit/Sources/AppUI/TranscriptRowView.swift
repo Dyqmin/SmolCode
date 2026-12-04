@@ -338,19 +338,78 @@ struct PromptBubble: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        HStack(spacing: 0) {
-            Spacer(minLength: 72)  // keeps the bubble at most ~85% of the readable column
-            Text(text)
-                .font(.reply(size: theme.type.prose))
-                .lineSpacing(theme.type.proseLineSpacing - 2)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+        // Quotes in front of the message (ADR 0110): Quote's in the bubble, a side chat's as an Excerpt above it.
+        let parsed = PromptQuotes.parse(text)
+        let replies = parsed.quotes.filter { $0.kind == .reply }.map(\.text)
+        let excerpts = parsed.quotes.filter { $0.kind == .attach }.map(\.text)
+        VStack(alignment: .trailing, spacing: theme.spacing.s) {
+            ForEach(excerpts.indices, id: \.self) { i in
+                HStack(spacing: 0) {
+                    Spacer(minLength: 72)
+                    ExcerptCard(text: excerpts[i])
+                }
+            }
+            HStack(spacing: 0) {
+                Spacer(minLength: 72)  // keeps the bubble at most ~85% of the readable column
+                VStack(alignment: .leading, spacing: theme.spacing.s) {
+                    ForEach(replies.indices, id: \.self) { i in QuoteBar(text: replies[i]) }
+                    if !parsed.body.isEmpty {
+                        Text(parsed.body)
+                            .font(.reply(size: theme.type.prose))
+                            .lineSpacing(theme.type.proseLineSpacing - 2)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 .padding(.horizontal, theme.spacing.ml + theme.spacing.xxs).padding(.vertical, theme.spacing.m)
                 // Rounded but for a small corner toward the speaker's side (ADR 0092).
                 .background(PromptBubble.shape(theme).fill(Color.primary.opacity(0.08)))
+            }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("You: \(text)")
+        .accessibilityLabel(Self.accessibilityText(parsed))
+    }
+
+    static func accessibilityText(_ p: PromptQuotes) -> String {
+        let quotes = p.quotes.map { "quoting “\($0.text)”" }
+        return (["You"] + quotes).joined(separator: ", ") + ": " + p.body
+    }
+}
+
+/// A quote in a prompt or the composer: a thin bar, then the quoted text, secondary (ADR 0110).
+struct QuoteBar: View {
+    let text: String
+    var lineLimit: Int? = nil
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(alignment: .top, spacing: theme.spacing.s) {
+            RoundedRectangle(cornerRadius: 1, style: .continuous).fill(Color.secondary.opacity(0.5)).frame(width: 2)
+            Text(text)
+                .font(.reply(size: theme.type.prose))
+                .lineSpacing(theme.type.proseLineSpacing - 2)
+                .foregroundStyle(.secondary)
+                .lineLimit(lineLimit)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The text a side chat question was asked about, above it, like the desktop app's "Excerpt" card.
+struct ExcerptCard: View {
+    let text: String
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
+            QuoteBar(text: text, lineLimit: 6)
+            Text("Excerpt").font(.ui(.caption)).foregroundStyle(.secondary)
+        }
+        .padding(theme.spacing.m)
+        .frame(maxWidth: 260, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
+            .strokeBorder(Color.primary.opacity(0.15)))
     }
 }
 

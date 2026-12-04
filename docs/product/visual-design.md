@@ -175,7 +175,9 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   share of the window that has passed, and "Resets 21:40" / "2h 14m left" in `tertiary` (ADR 0108). A refresh `IconButton` in its header shows only while the
   reading is stale (none yet, older than 15 minutes, or a window has reset).
 - **Your prompt:** a wash bubble (radius `bubble + xs`, the bottom-trailing corner `small`; ADR 0092) on the trailing side, at most 85% of the column. No "You"
-  label (VoiceOver still says it).
+  label (VoiceOver still says it). Quotes in front of it (ADR 0110) sit in the bubble above the message: a
+  2 pt bar and the quote in secondary text. A side chat's quote is an "Excerpt" card (hairline border, radius
+  `bubble`) above the bubble. Waiting quotes show as `QuoteChip`s (reply arrow, one line, ×) above the field.
 - **Agent prose:** no container. Full weight, full column width. A whole reply (prose, lists, code, tables) is
   one selectable text, so a selection runs across its blocks ([ADR 0082](../decisions/0082-reply-text-in-appkit.md));
   cards, chips, bars, list markers and the code label are drawn behind it by `ReplyLayoutManager`, not

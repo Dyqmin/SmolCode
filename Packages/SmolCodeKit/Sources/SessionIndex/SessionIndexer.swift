@@ -191,7 +191,9 @@ public actor SessionIndexer {
         for m in result.items {
             Self.apply(m, to: &record)
             if m.isRealPrompt, let text = m.promptText {
-                prompts.append(PromptRecord(sessionId: record.id, uuid: m.uuid, timestamp: m.timestamp, cwd: m.cwd, text: text))
+                // A quoted prompt's message, without the quote (ADR 0110), like its title.
+                prompts.append(PromptRecord(sessionId: record.id, uuid: m.uuid, timestamp: m.timestamp, cwd: m.cwd,
+                                            text: PromptQuotes.body(of: text)))
             }
         }
         record.readOffset = Int64(result.newOffset)
@@ -277,7 +279,7 @@ public actor SessionIndexer {
             if r.lastActivityAt == nil || ts > r.lastActivityAt! { r.lastActivityAt = ts }
         }
         if m.isRealPrompt, r.firstPrompt == nil {
-            r.firstPrompt = m.promptText
+            r.firstPrompt = m.promptText.map(PromptQuotes.body(of:))
             r.gitBranch = m.gitBranch
         }
         if let title = m.title {

@@ -579,6 +579,22 @@ Probed 2026-11-29, CLI 2.1.332 (headless, Haiku), and read from a desktop Side c
   this point to ask something on the side". The last copied line is the point in the parent where it
   branched.
 
+## Quotes in prompts (desktop app) ✅
+
+Seen 2026-12-04 in desktop app transcripts (CLI 2.1.334), testing its selection popover ("Ask in side chat",
+"Quote"; Quote offers "Add to prompt" ↩ and "Send reply" ⌘↩). A quote is **plain prompt text**, no field or
+block of its own; the desktop app parses it back to draw the bubble:
+
+- Quote → Send reply: `<!-- reply -->\n> Hey! Doing well, thanks\n\nthis is a quote with "Send Reply"`.
+- Quote → Add to prompt (a chip over the composer, sent with the next message):
+  `<!-- reply 1 -->\n> Doing well, thanks\n\n<message>`. The number suggests several quotes can wait; a prompt
+  with two wasn't seen yet (we write `<!-- reply 1 -->`, `<!-- reply 2 -->`, each block followed by a blank line).
+- Ask in side chat: a side chat fork (see above) whose first user line is the side chat reminder, then
+  `<!-- attach -->\n> <quote>\n\n<question>`; drawn as an "Excerpt" card over the bubble. The title
+  ("btw: …") is the question only.
+- The quote is the selected text as plain text, one `> ` per line. The model sees the comment and the
+  blockquote (it answered "I can see the quote").
+
 ## Task lists ✅ (probed with CLI 2.1.335 and seen in real data, 2026-12-03)
 
 The checklist Claude keeps while it works (glossary, "Task list"; ADR 0104). Three sources:

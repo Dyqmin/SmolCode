@@ -745,12 +745,45 @@ final class ReplyNSTextView: NSTextView {
         return true
     }
 
-    /// Only what makes sense on read-only text: Copy and Select All.
+    /// Quote and Ask in Side Chat (ADR 0110), set by `ReplyTextView`.
+    var quoteActions = ReplyQuoteActions()
+
+    /// Only what makes sense on read-only text: Quote and Ask in Side Chat (with a selection), Copy and Select All.
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()
+        if quoteActions.quote != nil {
+            menu.addItem(withTitle: "Quote", action: #selector(quoteSelection(_:)), keyEquivalent: "")
+        }
+        if quoteActions.askInSideChat != nil {
+            menu.addItem(withTitle: "Ask in Side Chat", action: #selector(askInSideChat(_:)), keyEquivalent: "")
+        }
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
         menu.addItem(withTitle: "Copy", action: #selector(copy(_:)), keyEquivalent: "")
         menu.addItem(withTitle: "Select All", action: #selector(selectAll(_:)), keyEquivalent: "")
         return menu
+    }
+
+    /// The selected text, plain (`QuoteText` drops what the layout added).
+    private var selectedPlainText: String? {
+        let range = selectedRange()
+        guard range.length > 0, let storage = textStorage, NSMaxRange(range) <= storage.length else { return nil }
+        let text = QuoteText.clean((storage.string as NSString).substring(with: range))
+        return text.isEmpty ? nil : text
+    }
+
+    @objc func quoteSelection(_ sender: Any?) {
+        if let text = selectedPlainText { quoteActions.quote?(text) }
+    }
+
+    @objc func askInSideChat(_ sender: Any?) {
+        if let text = selectedPlainText { quoteActions.askInSideChat?(text) }
+    }
+
+    override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(quoteSelection(_:)) || item.action == #selector(askInSideChat(_:)) {
+            return selectedPlainText != nil
+        }
+        return super.validateMenuItem(item)
     }
 
     /// A click elsewhere in the transcript clears this reply's selection, as in a single document.
@@ -765,6 +798,14 @@ extension EnvironmentValues {
     /// The transcript row a reply's text belongs to (Session, offset, line count), for `ReplyTextCache`; nil while
     /// it streams in.
     @Entry var replyTextRow: String? = nil
+    /// Quote and Ask in Side Chat in a reply's right-click menu (ADR 0110); none while it streams in.
+    @Entry var replyQuoteActions = ReplyQuoteActions()
+}
+
+/// What a reply's right-click menu can do with the selection, besides Copy (ADR 0110).
+struct ReplyQuoteActions {
+    var quote: ((String) -> Void)? = nil
+    var askInSideChat: ((String) -> Void)? = nil
 }
 
 /// A reply's Markdown as one selectable AppKit text (ADR 0082).
@@ -772,6 +813,7 @@ struct ReplyTextView: NSViewRepresentable {
     let blocks: [MarkdownBlock]
     @Environment(\.theme) private var theme
     @Environment(\.replyTextRow) private var row
+    @Environment(\.replyQuoteActions) private var quoteActions
 
     private var document: ReplyTextCache.Document { ReplyTextCache.document(blocks, style: ReplyTextStyle(theme), row: row) }
 
@@ -781,6 +823,7 @@ struct ReplyTextView: NSViewRepresentable {
     func makeNSView(context: Context) -> ReplyNSTextView { ReplyNSTextView() }
 
     func updateNSView(_ view: ReplyNSTextView, context: Context) {
+        view.quoteActions = quoteActions
         let style = ReplyTextStyle(theme)
         let doc = document
         guard context.coordinator.shown !== doc else { return }
