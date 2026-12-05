@@ -226,6 +226,19 @@ public final class SessionIndexStore: Sendable {
             try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL WHERE id IN (\(list))",
                            arguments: [json])
         }
+        m.registerMigration("v17-attached-excerpts") { db in
+            // ADR 0117: `<!-- attach: /path:L17 -->` is a quote too; titles and stored prompts lose it. Re-read only
+            // Sessions with such a prompt, as in v15.
+            let attached = "SELECT DISTINCT sessionId FROM prompt WHERE text LIKE '<!-- attach: %'"
+            let ids = try String.fetchAll(db, sql: attached)
+            guard !ids.isEmpty else { return }
+            let list = "SELECT value FROM json_each(?)"
+            let json = String(data: try JSONEncoder().encode(ids), encoding: .utf8) ?? "[]"
+            try db.execute(sql: "DELETE FROM prompt WHERE sessionId IN (\(list))", arguments: [json])
+            try db.execute(sql: "DELETE FROM unsupported_entry WHERE sessionId IN (\(list))", arguments: [json])
+            try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL WHERE id IN (\(list))",
+                           arguments: [json])
+        }
         return m
     }
 }

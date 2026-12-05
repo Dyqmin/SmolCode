@@ -118,3 +118,4 @@
 - [0114](0114-code-comments-from-the-files-panel.md) — Code comments on lines in the Files panel, sent in the desktop app's format — accepted
 - [0115](0115-sent-code-comments-as-cards.md) — Sent code comments drawn as cards in the prompt bubble, and left out of titles and prompt search — accepted
 - [0116](0116-code-comments-on-a-range-of-lines.md) — Code comments on a range of lines, from the code view's right-click menu — accepted
+- [0117](0117-attach-code-as-context.md) — Attach as Context from the Files panel, sent as an Excerpt with its file and line — accepted

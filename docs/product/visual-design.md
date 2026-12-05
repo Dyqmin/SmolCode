@@ -210,7 +210,9 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   hairline and a faint wash ("Line N" caption, the field or the note; pencil and trash as ghost icons on hover);
   waiting comments as chips above the composer like Quotes (`text.bubble`, file:line in monospace, ×). Sent,
   each is a card in the prompt bubble under any quotes (ADR 0115): file:line and the code in secondary monospace,
-  the note in prose, a radius-8 wash that deepens on hover; a click opens the line. Narrower than 280 pt it says "Not enough
+  the note in prose, a radius-8 wash that deepens on hover; a click opens the line. Code attached as context
+  (ADR 0117): a Quote chip with `text.quote` and file:line in monospace; sent, the Excerpt card adds file:line
+  after "Excerpt" and opens the line on click. Narrower than 280 pt it says "Not enough
   room" instead of squeezing.
 - **Plan (ADR 0072):** the approval card for a plan is short (title, "Open plan" link, the decision row:
   Reject and Revise… as wash buttons on the leading side, Accept as a wash button and "Accept and use auto

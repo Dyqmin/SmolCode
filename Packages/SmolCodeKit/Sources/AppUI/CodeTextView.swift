@@ -20,6 +20,8 @@ struct CodeTextView: NSViewRepresentable {
     var reveal: (line: Int, token: Int)? = nil
     /// The gutter's + on a hovered line, and Add Comment on a selection; nil hides them. Gets the lines, 1-based.
     var onAddComment: ((ClosedRange<Int>) -> Void)? = nil
+    /// Attach as Context on a selection (ADR 0117): its lines and its text.
+    var onAttach: ((ClosedRange<Int>, String) -> Void)? = nil
 
     static var font: NSFont { DiffLineCell.font }
 
@@ -74,6 +76,7 @@ struct CodeTextView: NSViewRepresentable {
         coordinator.theme = context.environment.theme
         coordinator.ruler?.onAdd = onAddComment.map { add in { line in add(line...line) } }
         coordinator.onAddComment = onAddComment
+        coordinator.onAttach = onAttach
         coordinator.show(id: id, version: version, text: text, spans: spans)
         coordinator.setCards(cards)
         if let reveal { coordinator.reveal(line: reveal.line, token: reveal.token) }
@@ -85,16 +88,25 @@ struct CodeTextView: NSViewRepresentable {
         weak var ruler: LineNumberRuler?
         var theme = Theme.current
         var onAddComment: ((ClosedRange<Int>) -> Void)?
+        var onAttach: ((ClosedRange<Int>, String) -> Void)?
 
-        /// Add Comment first in the right-click menu: on the selected lines, or the clicked one without a selection.
+        /// First in the right-click menu: Attach as Context (with a selection) and Add Comment, on the selected
+        /// lines or the clicked one without a selection.
         func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
-            guard let onAddComment, let ruler else { return menu }
+            guard let ruler, onAddComment != nil || onAttach != nil else { return menu }
             let selection = view.selectedRange()
             let lines = selection.length > 0 ? ruler.lines(of: selection)
                 : ruler.lines(of: NSRange(location: min(charIndex, max(0, (view.string as NSString).length - 1)), length: 0))
-            let title = lines.count > 1 ? "Add Comment on Lines \(lines.lowerBound)–\(lines.upperBound)" : "Add Comment"
-            menu.insertItem(ClosureMenuItem(title: title) { onAddComment(lines) }, at: 0)
-            menu.insertItem(.separator(), at: 1)
+            var items: [NSMenuItem] = []
+            if let onAttach, selection.length > 0 {
+                let text = (view.string as NSString).substring(with: selection)
+                items.append(ClosureMenuItem(title: "Attach as Context") { onAttach(lines, text) })
+            }
+            if let onAddComment {
+                let title = lines.count > 1 ? "Add Comment on Lines \(lines.lowerBound)–\(lines.upperBound)" : "Add Comment"
+                items.append(ClosureMenuItem(title: title) { onAddComment(lines) })
+            }
+            for (i, item) in (items + [.separator()]).enumerated() { menu.insertItem(item, at: i) }
             return menu
         }
         private var shown: (id: String, version: Int)?

@@ -108,6 +108,37 @@ extension AppModel {
     }
 }
 
+/// Code attached as context from the Files panel (ADR 0117): the selected text, sent as an Excerpt with its
+/// file and lines (`<!-- attach: /abs/path:L17 -->`).
+struct CodeExcerpt: Identifiable, Equatable, Sendable {
+    var id = UUID()
+    /// Relative to the Session's folder.
+    var path: String
+    var line: Int
+    var lastLine: Int
+    var text: String
+}
+
+extension AppModel {
+    var pendingExcerpts: [CodeExcerpt] {
+        selectedSessionID.flatMap { composerExcerpts[$0] } ?? []
+    }
+
+    /// Attach as Context: the selection waits in the composer and goes with the next message.
+    func attachExcerpt(path: String, lines: ClosedRange<Int>, text: String) {
+        let text = text.trimmingCharacters(in: .newlines)
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty, let id = selectedSessionID else { return }
+        composerExcerpts[id, default: []].append(CodeExcerpt(path: path, line: lines.lowerBound, lastLine: lines.upperBound, text: text))
+        composerFocusRequest += 1
+    }
+
+    func removeExcerpt(_ excerpt: CodeExcerpt.ID) {
+        guard let id = selectedSessionID, var list = composerExcerpts[id] else { return }
+        list.removeAll { $0.id == excerpt }
+        composerExcerpts[id] = list.isEmpty ? nil : list
+    }
+}
+
 /// How a comment's lines are named in the UI: "14" or "16–18".
 enum CommentLines {
     static func short(_ line: Int, _ last: Int) -> String { last > line ? "\(line)–\(last)" : "\(line)" }

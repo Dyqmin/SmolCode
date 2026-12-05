@@ -619,8 +619,12 @@ In `tools/collect_assets.py` at line 16:
 - A range (seen 2026-12-05, selecting text and choosing "Add comment" from the desktop app's selection popover,
   which also offers "Attach as context"): ``In `tools/collect_assets.py` at lines 16-18:`` (ASCII hyphen), the
   block holding the three whole lines although the selection ended mid-line; its card reads "Lines 16–18".
+- "Attach as context" (seen 2026-12-05, one line selected): the side chat's Excerpt marker with a source,
+  ``<!-- attach: /Users/…/metin2-ui/tools/collect_assets.py:L17 -->`` (absolute path, `:L` and the line), the
+  selection as `> ` lines, a blank line, the message; the desktop app draws it as an "Excerpt" card over the
+  bubble.
 - Not seen yet: comments with a message (we put the message after the comments, separated by a blank line), and
-  what "Attach as context" sends.
+  an attached range (we write `:L16-L18`, GitHub's style, and read `:L16-18` too).
 
 ## Task lists ✅ (probed with CLI 2.1.335 and seen in real data, 2026-12-03)
 

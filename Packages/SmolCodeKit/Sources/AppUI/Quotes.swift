@@ -25,10 +25,20 @@ extension AppModel {
     }
 
     /// The prompt with the waiting quotes in front; they leave the composer.
+    /// Also the code attached as context (ADR 0117), after the replies' quotes, each with its file and lines.
     func takingQuotes(into prompt: String) -> String {
-        guard let id = selectedSessionID, let list = composerQuotes[id], !list.isEmpty else { return prompt }
+        guard let id = selectedSessionID else { return prompt }
+        let replies = (composerQuotes[id] ?? []).map { PromptQuotes.Quote(kind: .reply, text: $0) }
+        let folder = selectedSessionFolder
+        let excerpts = (composerExcerpts[id] ?? []).map { e in
+            let path = folder.map { $0.appending(path: e.path).path } ?? e.path
+            return PromptQuotes.Quote(kind: .attach, text: e.text,
+                                      source: PromptQuotes.Location(path: path, line: e.line, lastLine: e.lastLine).source)
+        }
+        guard !replies.isEmpty || !excerpts.isEmpty else { return prompt }
         composerQuotes[id] = nil
-        return PromptQuotes.prompt(prompt, quoting: list, kind: .reply)
+        composerExcerpts[id] = nil
+        return PromptQuotes.prompt(prompt, quotes: replies + excerpts)
     }
 
     /// Ask in Side Chat: a new side chat, with the selection waiting in its field for the question.

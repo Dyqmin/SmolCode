@@ -42,4 +42,27 @@ struct PromptQuotesTests {
         #expect(PromptQuotes.body(of: "<!-- reply 1 -->\n> quoted\n\nthe message") == "the message")
         #expect(PromptQuotes.body(of: "<!-- reply 1 -->\n> only a quote") == "<!-- reply 1 -->\n> only a quote")
     }
+
+    /// "Attach as context" in the desktop app's file viewer (CLI 2.1.335, 2026-12-05).
+    @Test func readsCodeAttachedAsContext() {
+        let text = "<!-- attach: /Users/me/projects/app/tools/collect_assets.py:L17 -->\n> MANIFEST = os.path.join(ROOT, \"tools\", \"assets.txt\")\n\nhmm?"
+        let p = PromptQuotes.parse(text)
+        #expect(p.quotes == [.init(kind: .attach, text: "MANIFEST = os.path.join(ROOT, \"tools\", \"assets.txt\")",
+                                   source: "/Users/me/projects/app/tools/collect_assets.py:L17")])
+        #expect(p.body == "hmm?")
+        #expect(PromptQuotes.Location("/Users/me/projects/app/tools/collect_assets.py:L17")
+                == .init(path: "/Users/me/projects/app/tools/collect_assets.py", line: 17))
+        #expect(PromptQuotes.prompt("hmm?", quotes: p.quotes) == text)
+    }
+
+    @Test func rangesAndMixedQuotes() {
+        #expect(PromptQuotes.Location("/a/b c.ts:L16-L18") == .init(path: "/a/b c.ts", line: 16, lastLine: 18))
+        #expect(PromptQuotes.Location("/a/b.ts:L16-18") == .init(path: "/a/b.ts", line: 16, lastLine: 18))
+        #expect(PromptQuotes.Location("/a/b.ts") == nil)
+        let text = PromptQuotes.prompt("both", quotes: [
+            .init(kind: .reply, text: "said"), .init(kind: .attach, text: "a\nb", source: "/x.ts:L1-L2"),
+        ])
+        #expect(text == "<!-- reply 1 -->\n> said\n\n<!-- attach: /x.ts:L1-L2 -->\n> a\n> b\n\nboth")
+        #expect(PromptQuotes.parse(text).quotes.count == 2)
+    }
 }

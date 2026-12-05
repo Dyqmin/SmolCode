@@ -341,14 +341,14 @@ struct PromptBubble: View {
         // Quotes in front of the message (ADR 0110): Quote's in the bubble, a side chat's as an Excerpt above it.
         let parsed = PromptQuotes.parse(text)
         let replies = parsed.quotes.filter { $0.kind == .reply }.map(\.text)
-        let excerpts = parsed.quotes.filter { $0.kind == .attach }.map(\.text)
+        let excerpts = parsed.quotes.filter { $0.kind == .attach }
         // Then code comments (ADR 0114), as cards in the bubble above the message.
         let commented = PromptComments.parse(parsed.body)
         VStack(alignment: .trailing, spacing: theme.spacing.s) {
             ForEach(excerpts.indices, id: \.self) { i in
                 HStack(spacing: 0) {
                     Spacer(minLength: 72)
-                    ExcerptCard(text: excerpts[i])
+                    ExcerptCard(text: excerpts[i].text, source: excerpts[i].source)
                 }
             }
             HStack(spacing: 0) {
@@ -441,17 +441,41 @@ struct QuoteBar: View {
 /// The text a side chat question was asked about, above it, like the desktop app's "Excerpt" card.
 struct ExcerptCard: View {
     let text: String
+    /// Code attached as context from a file (ADR 0117): `/abs/path:L17`.
+    var source: String? = nil
     @Environment(\.theme) private var theme
+    @Environment(AppModel.self) private var model: AppModel?
+
+    private var location: PromptQuotes.Location? { source.flatMap(PromptQuotes.Location.init) }
+
+    /// The file relative to the Session's folder, when it's inside it (the Files panel can show it).
+    private var relativePath: String? {
+        guard let location, let folder = model?.selectedSessionFolder?.standardizedFileURL.path else { return nil }
+        let prefix = folder.hasSuffix("/") ? folder : folder + "/"
+        return location.path.hasPrefix(prefix) ? String(location.path.dropFirst(prefix.count)) : nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             QuoteBar(text: text, lineLimit: 6)
-            Text("Excerpt").font(.ui(.caption)).foregroundStyle(.secondary)
+            HStack(spacing: theme.spacing.xs) {
+                Text("Excerpt").font(.ui(.caption))
+                if let location {
+                    Text((location.path as NSString).lastPathComponent + ":" + CommentLines.short(location.line, location.lastLine))
+                        .font(.uiMono(size: theme.type.uiCaption)).lineLimit(1).truncationMode(.middle)
+                }
+            }
+            .foregroundStyle(.secondary)
         }
         .padding(theme.spacing.m)
         .frame(maxWidth: 260, alignment: .leading)
         .overlay(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
             .strokeBorder(Color.primary.opacity(0.15)))
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if let relativePath, let location { model?.showFile(relativePath, line: location.line) }
+        }
+        .help(location.map { $0.path + ", " + CommentLines.label($0.line, $0.lastLine).lowercased() } ?? "")
     }
 }
 

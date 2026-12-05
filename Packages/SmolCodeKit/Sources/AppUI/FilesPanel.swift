@@ -149,6 +149,9 @@ struct FileViewerPane: View {
                          onAddComment: model.selectedSessionID == nil ? nil : { lines in
                              editing = nil
                              draft = (file.path, lines)
+                         },
+                         onAttach: model.selectedSessionID == nil ? nil : { lines, selected in
+                             model.attachExcerpt(path: file.path, lines: lines, text: selected)
                          })
         case .binary?:
             note("Binary file", "doc", "This file isn't text.", file.path)

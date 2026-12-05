@@ -187,6 +187,8 @@ public final class AppModel {
     /// Comments on lines of files in the Files panel, waiting in the composer to go with the next message, per
     /// Session (ADR 0114).
     var composerComments: [SessionID: [CodeComment]] = [:]
+    /// Code attached as context from the Files panel, waiting in the composer, per Session (ADR 0117).
+    var composerExcerpts: [SessionID: [CodeExcerpt]] = [:]
     /// Text quoted for a side chat question, waiting in the side chat field, per Session (ADR 0110).
     var sideChatQuotes: [SessionID: String] = [:]
     /// Bumped to give the composer the keyboard (Quote).

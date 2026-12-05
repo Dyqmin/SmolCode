@@ -790,10 +790,17 @@ private struct QuoteAttachments: View {
 
     var body: some View {
         let quotes = model.pendingQuotes
-        if !quotes.isEmpty {
+        let excerpts = model.pendingExcerpts
+        if !quotes.isEmpty || !excerpts.isEmpty {
             VStack(spacing: theme.spacing.xs) {
                 ForEach(quotes.indices, id: \.self) { i in
                     QuoteChip(text: quotes[i]) { model.removeQuote(at: i) }
+                }
+                // Code attached as context (ADR 0117).
+                ForEach(excerpts) { excerpt in
+                    QuoteChip(text: excerpt.text,
+                              place: (excerpt.path as NSString).lastPathComponent + ":" + CommentLines.short(excerpt.line, excerpt.lastLine),
+                              show: { model.showFile(excerpt.path, line: excerpt.line) }) { model.removeExcerpt(excerpt.id) }
                 }
             }
             .transition(.opacity)

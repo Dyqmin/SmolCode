@@ -132,17 +132,25 @@ struct RemoveButton: View {
 /// arrow, the quoted text on one line, and × to drop it.
 struct QuoteChip: View {
     let text: String
+    /// Code attached as context (ADR 0117): its file and lines, shown before the text; a click shows them.
+    var place: String? = nil
+    var show: (() -> Void)? = nil
     let onRemove: () -> Void
     @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: theme.spacing.s) {
-            Image(systemName: "arrowshape.turn.up.left").foregroundStyle(.secondary)
-            Text("“\(text.split(whereSeparator: \.isNewline).joined(separator: " "))”")
+            Image(systemName: place == nil ? "arrowshape.turn.up.left" : "text.quote").foregroundStyle(.secondary)
+            if let place {
+                Text(place).font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+            }
+            Text("“\(text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " "))”")
                 .lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
             RemoveButton(help: "Don't send this quote", accessibilityLabel: "Remove quote", action: onRemove)
         }
+        .contentShape(Rectangle())
+        .onTapGesture { show?() }
         .font(.ui(.callout))
         .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.s)
         .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous))

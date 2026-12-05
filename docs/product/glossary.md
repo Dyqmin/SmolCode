@@ -98,7 +98,9 @@ format (``In `path` at line N:`` or ``at lines N-M:``, the lines in a code block
 Text selected in a reply, sent in front of your next message so Claude knows what you mean. Right-click a
 selection: **Quote** puts it above the composer, **Ask in Side Chat** opens a new side chat with it. Written in
 the desktop app's format (`<!-- reply 1 -->` and `> ` lines; `<!-- attach -->` in a side chat), so both apps show
-it as a quote. Code: `PromptQuotes`, `QuoteChip`. ADR 0110.
+it as a quote. Code from the Files panel can be quoted too: right-click a selection ▸ **Attach as Context**, sent as
+an Excerpt with its file and line (`<!-- attach: /path/file.py:L17 -->`). Code: `PromptQuotes`, `QuoteChip`,
+`CodeExcerpt`. ADRs 0110, 0117.
 
 ## Dictation
 

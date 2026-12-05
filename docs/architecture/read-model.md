@@ -93,7 +93,7 @@ something on the side", or the desktop app's title "Side chat"); it re-reads onl
 `rootUuid` with another. Side chats are left out of the sidebar, Unsorted and Session search queries (ADR 0100). `v13-mode-and-effort`
 adds `session.permissionMode` and `session.effort` (ADR 0103), without a re-read. `v15-prompt-quotes` re-reads
 Sessions with a stored prompt starting with a quote marker, so their titles and prompts lose the quotes (ADR 0110). `v16-prompt-comments` does the same for prompts starting with a code comment (``In `path` at line N:``,
-ADR 0115).
+ADR 0115), and `v17-attached-excerpts` for `<!-- attach: … -->` (ADR 0117).
 
 The index is derived and safe to delete, except for the Workspace tables and `lastSeenOffset`, which only
 exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.
@@ -170,7 +170,9 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
 - `<pasted_content id="…">` tags around pasted text (cli-facts, "Pasted content in prompts") are dropped; the
   text stays.
 - Quotes in front of a prompt (`<!-- reply N -->` / `<!-- attach -->` and `> ` lines; cli-facts, "Quotes in
-  prompts") are split off by `PromptQuotes` and drawn apart from the message (ADR 0110). Titles, prompt search
+  prompts") are split off by `PromptQuotes` and drawn apart from the message (ADR 0110). An `attach` marker can
+  name its source (`<!-- attach: /abs/path:L17 -->`, code attached as context; `PromptQuotes.Location`), shown on
+  the Excerpt card, which then opens the line (ADR 0117). Titles, prompt search
   and history keep only the message. Anything that doesn't match exactly stays text.
 - Code comments after them (``In `path` at line N:``, the line in a fenced block, the note; cli-facts, "Code
   comments in prompts") are split off by `PromptComments` and drawn as cards in the bubble (`SentCommentCard`;
