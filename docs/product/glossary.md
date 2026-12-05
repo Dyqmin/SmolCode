@@ -87,6 +87,13 @@ filter (fuzzy, by path) that can be hidden. Session ▸ Show Files (⌘⇧E) or 
 edits: Open in Default App hands a file over; Code comments and Attach as Context send code to Claude. Component
 `filesPanel`. ADRs 0112, 0113.
 
+## Find in Files
+
+The dialog that searches the text of the selected Session's folder with ripgrep (Session ▸ Find in Files…, ⌘⇧F,
+or the Files panel's 🔍): a field with Match Case, Words and Regex, the matching lines, and the highlighted one's
+file below. ↵ opens it in the Files panel at that line. Code: `FindInFilesView`, `FindInFilesModel`,
+`ContentSearch`. ADR 0118.
+
 ## Code comment
 
 A note on a line, or lines, of a file in the Files panel, sent with your next message (or alone) so Claude knows

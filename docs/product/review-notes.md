@@ -500,3 +500,13 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    ("Pulled …") exists too, unused until group titles take it.
 3. **Seen in a scratch build**: the dots on a tool call streaming in ("Working"). A step running long enough to
    show its description and timer is covered by a unit test only (the simulator's tools finish instantly).
+
+## Find in Files (ADR 0118, 2026-12-05)
+
+1. **ripgrep isn't bundled:** without `rg` on `PATH` or in Homebrew's folders the dialog asks to install it.
+   Bundling it (~5 MB) or a `git grep` fallback are open if that matters.
+2. **Flat list, not grouped by file** (JetBrains, not Zed); match rows aren't syntax-coloured.
+3. **Opening goes to the line**, not the exact match (the match isn't selected in the Files panel).
+4. **Seen in a scratch build:** typing, streaming results, the preview with marks, Open into the Files panel at
+   the line. Not driven there: the ⌥⌘ toggles and the ↑↓/↵/esc keys (no keystrokes into the scratch app); a
+   regex error and a missing `rg` are covered by unit tests only.

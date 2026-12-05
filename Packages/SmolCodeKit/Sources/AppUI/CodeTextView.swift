@@ -22,6 +22,8 @@ struct CodeTextView: NSViewRepresentable {
     var onAddComment: ((ClosedRange<Int>) -> Void)? = nil
     /// Attach as Context on a selection (ADR 0117): its lines and its text.
     var onAttach: ((ClosedRange<Int>, String) -> Void)? = nil
+    /// Matches washed in the text (Find in Files' preview, ADR 0118); the current one stronger.
+    var marks: [TextMark] = []
 
     static var font: NSFont { DiffLineCell.font }
 
@@ -79,6 +81,7 @@ struct CodeTextView: NSViewRepresentable {
         coordinator.onAttach = onAttach
         coordinator.show(id: id, version: version, text: text, spans: spans)
         coordinator.setCards(cards)
+        coordinator.setMarks(marks)
         if let reveal { coordinator.reveal(line: reveal.line, token: reveal.token) }
     }
 
@@ -111,6 +114,28 @@ struct CodeTextView: NSViewRepresentable {
         }
         private var shown: (id: String, version: Int)?
         private var colored = false
+
+        // MARK: Marks
+
+        /// The marks applied, and to which text; temporary attributes, so the text and its colours stay as they are.
+        private var marked: (marks: [TextMark], id: String, version: Int)?
+
+        func setMarks(_ marks: [TextMark]) {
+            guard let textView, let layout = textView.layoutManager, let ruler, let shown,
+                  marked.map({ $0.marks != marks || $0.id != shown.id || $0.version != shown.version }) ?? !marks.isEmpty
+            else { return }
+            marked = (marks, shown.id, shown.version)
+            let length = (textView.string as NSString).length
+            layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: length))
+            for mark in marks {
+                guard let line = ruler.paragraphRange(mark.line - 1, length: length) else { continue }
+                let lower = line.location + mark.range.lowerBound
+                let upper = min(NSMaxRange(line), line.location + mark.range.upperBound)
+                guard lower < upper else { continue }
+                let color = NSColor.findHighlightColor.withAlphaComponent(mark.current ? 0.55 : 0.25)
+                layout.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: NSRange(location: lower, length: upper - lower))
+            }
+        }
 
         // MARK: Cards under lines
 
@@ -283,6 +308,13 @@ struct CodeTextView: NSViewRepresentable {
             }
         }
     }
+}
+
+/// A run of text washed in a `CodeTextView`: a line (1-based) and UTF-16 offsets in it.
+struct TextMark: Equatable {
+    var line: Int
+    var range: Range<Int>
+    var current = false
 }
 
 /// A view under a line of a `CodeTextView` (a code comment, or one being written).

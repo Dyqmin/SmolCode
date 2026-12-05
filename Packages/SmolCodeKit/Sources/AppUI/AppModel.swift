@@ -72,6 +72,8 @@ public final class AppModel {
     public private(set) var sidebar = SidebarSnapshot()
     /// Session search, when open, and which Sessions it starts with (ADR 0046).
     var sessionSearch: SessionSearchScope?
+    /// The Find in Files dialog, over a folder (ADR 0118).
+    var findInFilesRequest: FindInFilesRequest?
     /// Fork families the user collapsed in the sidebar (expanded is the default, ADR 0039).
     public private(set) var forksCollapsed: Set<SessionID> = []
     /// `!` commands per Session, until they go with a prompt (ADR 0068). Kept in memory only.

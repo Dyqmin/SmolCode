@@ -52,6 +52,10 @@ public struct AppRootView: View {
                         SessionSearchView(search: SessionSearchModel(app: model, scope: scope)).environment(model)
                             .themedPresentation(theme)
                     }
+                    .sheet(item: $model.findInFilesRequest) { request in
+                        FindInFilesView(find: FindInFilesModel(folder: request.folder)).environment(model)
+                            .themedPresentation(theme)
+                    }
                     .focusedSceneValue(\.appModel, model)
                     .environment(model)
                     .environment(model.toggles)
@@ -193,6 +197,9 @@ public struct AppCommands: Commands {
                 .disabled(!(model?.canFork(model?.selectedSessionID) ?? false))
             Button(model?.filesPanelOpen == true ? "Hide Files" : "Show Files") { model?.toggleFilesPanel() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
+                .disabled(model?.selectedSessionFolder == nil)
+            Button("Find in Files…") { model?.findInFiles() }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(model?.selectedSessionFolder == nil)
             Button(model?.sideChatPanelOpen == true ? "Hide Side Chat" : "Show Side Chat") { model?.toggleSideChatPanel() }
                 .keyboardShortcut(";", modifiers: .command)

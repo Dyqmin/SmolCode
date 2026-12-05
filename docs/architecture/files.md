@@ -1,7 +1,7 @@
 # Files panel
 
 Modules: `Files` (data, no UI) and `AppUI` (`FilesModel`, `FilesPanel`, `FilesPathBar`, `FileOutline`,
-`CodeTextView`, `FileComments`, `CodeComments`). ADRs: [0112](../decisions/0112-files-panel.md), [0113](../decisions/0113-files-panel-header-path-segments-and-hideable-tree.md),
+`CodeTextView`, `FileComments`, `CodeComments`, `FindInFiles`). ADRs: [0112](../decisions/0112-files-panel.md), [0113](../decisions/0113-files-panel-header-path-segments-and-hideable-tree.md),
 [0114](../decisions/0114-code-comments-from-the-files-panel.md) (code comments). Highlighting: [ADR 0111](../decisions/0111-giallo-textmate-highlighting.md).
 
 ## What it shows
@@ -25,6 +25,14 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
 - `FileContent.read`: text up to 1 MB; a NUL in the first 8 KB means binary; invalid UTF-8 decodes with
   replacement characters.
 - `FolderWatcher`: FSEvents on the folder, folder-level events coalesced over 1 s.
+- `ContentSearch` (Find in Files, ADR 0118): `rg --json` in the folder (`--hidden`, the walk's skipped folders as
+  `!name/` globs, `--max-filesize` 1 MB, `--max-count` 200, `--no-config`, `--fixed-strings` unless Regex, `-i`
+  unless Match Case, `-w` for Words, the query after `--regexp`). Output is read as it comes, split on `\n`
+  (not `AsyncLineSequence`, which also splits on U+2028, which JSON leaves raw), each `match` event decoded;
+  byte offsets become UTF-16 offsets of the line; lines over 600 units keep a part around the first match
+  (`textOffset`). Stops the process at 2,000 matches or when the caller stops listening; exit 2 with nothing
+  found throws ripgrep's message (a bad pattern). `ContentSearch.ripgrep()` finds `rg` on `PATH`, then in
+  `/opt/homebrew/bin`, `/usr/local/bin`, `~/.cargo/bin` and the like.
 
 ## State (`FilesModel`, AppUI)
 
@@ -81,6 +89,16 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
   centred 2 pt below the row's middle, since symbols sit on the text's baseline; measured, the chevron, glyph and
   name centres then agree within half a point.
 
+## Find in Files (ADR 0118)
+
+`FindInFilesModel` (AppUI) holds one dialog's query, options (remembered in `UserDefaults`), the matches sorted by
+path then line as batches arrive, and the highlighted one (it follows the first match until the user moves).
+A search starts 120 ms after the last change and cancels the previous one (which stops its process). The
+preview reads the highlighted match's file only when it differs from the shown one, then highlights it off the
+main thread like a tab; `CodeTextView.marks` washes the matches with layout-manager temporary attributes (the text
+and its colours are untouched). Opening calls `AppModel.showFile(path, line:)`, the code-comment chips' path.
+Presented from `AppModel.findInFilesRequest` (the selected Session's folder).
+
 ## Measured
 
 `FilesPanelTests` (MemoryTests, `swift test --filter FilesPanelTests`, ~50 s): a synthetic git repo of 50,000
@@ -115,5 +133,5 @@ Measured and not taken:
 
 ## Not yet
 
-Content search (`?` in the filter, ADR 0112). Not planned: highlighting a file when its row is hovered (a
+Selecting the match (not just its line) when Find in Files opens a file. Not planned: highlighting a file when its row is hovered (a
 prefetch); files of 3–5k lines are already large and highlight quickly enough (decided by @Dyqmin, 2026-12-05).

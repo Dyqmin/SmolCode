@@ -26,7 +26,7 @@ struct FilesPanel: View {
                                            description: Text("Widen the window or hide the sidebar (⌘B) to see the files."))
                 } else {
                     VStack(spacing: 0) {
-                        FilesHeader(files: model.files, treeShown: $treeShown) { model.filesPanelOpen = false }
+                        FilesHeader(files: model.files, treeShown: $treeShown, find: model.findInFiles) { model.filesPanelOpen = false }
                         Divider()
                         HStack(spacing: 0) {
                             FileViewerPane(files: model.files, treeShown: treeShown).frame(maxWidth: .infinity)
@@ -60,6 +60,8 @@ struct FilesPanel: View {
 struct FilesHeader: View {
     let files: FilesModel
     @Binding var treeShown: Bool
+    /// Opens Find in Files (ADR 0118).
+    let find: () -> Void
     let close: () -> Void
     @Environment(\.theme) private var theme
 
@@ -76,6 +78,10 @@ struct FilesHeader: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 Spacer(minLength: 0)
+                Button(action: find) { Label("Find in Files", systemImage: "text.magnifyingglass") }
+                    .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                    .environment(\.chromeCircle, theme.controls.send)
+                    .help("Search the files' text (⌘⇧F)")
                 Button { treeShown.toggle() } label: {
                     Label(treeShown ? "Hide File Tree" : "Show File Tree", systemImage: "sidebar.right")
                 }
