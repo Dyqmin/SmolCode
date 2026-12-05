@@ -213,6 +213,19 @@ public final class SessionIndexStore: Sendable {
             try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL WHERE id IN (\(list))",
                            arguments: [json])
         }
+        m.registerMigration("v16-prompt-comments") { db in
+            // ADR 0114: titles and stored prompts are the message without the code comments in front
+            // ("In `path` at line N:"). Re-read only Sessions with such a prompt, as in v15.
+            let commented = "SELECT DISTINCT sessionId FROM prompt WHERE text LIKE 'In `%'"
+            let ids = try String.fetchAll(db, sql: commented)
+            guard !ids.isEmpty else { return }
+            let list = "SELECT value FROM json_each(?)"
+            let json = String(data: try JSONEncoder().encode(ids), encoding: .utf8) ?? "[]"
+            try db.execute(sql: "DELETE FROM prompt WHERE sessionId IN (\(list))", arguments: [json])
+            try db.execute(sql: "DELETE FROM unsupported_entry WHERE sessionId IN (\(list))", arguments: [json])
+            try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL WHERE id IN (\(list))",
+                           arguments: [json])
+        }
         return m
     }
 }

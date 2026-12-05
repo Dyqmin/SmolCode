@@ -69,7 +69,7 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
   as its cards (heights reported by the cards themselves), and each card's `NSHostingController` view is placed in
   that space, below the line's last fragment; widths follow the text container. `FileViewerPane` builds the cards
   from `AppModel.pendingComments` for the shown file, plus the comment being written or edited.
-  `CodeCommentText` writes the desktop app's text; `AppModel.takingComments` puts it before the message when
+  `CodeCommentText` writes the desktop app's text (through `PromptComments`, ReadModel, which reads it back); `AppModel.takingComments` puts it before the message when
   sending. A chip's click calls `showFile(path, line:)`: the panel opens, the file opens (after attaching, if
   the panel was closed) and `FilesModel.reveal` scrolls the line to the middle.
 - The tree keeps every row it made by path, so finding the chosen row again after a rebuild is a lookup, not a

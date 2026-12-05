@@ -342,6 +342,8 @@ struct PromptBubble: View {
         let parsed = PromptQuotes.parse(text)
         let replies = parsed.quotes.filter { $0.kind == .reply }.map(\.text)
         let excerpts = parsed.quotes.filter { $0.kind == .attach }.map(\.text)
+        // Then code comments (ADR 0114), as cards in the bubble above the message.
+        let commented = PromptComments.parse(parsed.body)
         VStack(alignment: .trailing, spacing: theme.spacing.s) {
             ForEach(excerpts.indices, id: \.self) { i in
                 HStack(spacing: 0) {
@@ -353,8 +355,9 @@ struct PromptBubble: View {
                 Spacer(minLength: 72)  // keeps the bubble at most ~85% of the readable column
                 VStack(alignment: .leading, spacing: theme.spacing.s) {
                     ForEach(replies.indices, id: \.self) { i in QuoteBar(text: replies[i]) }
-                    if !parsed.body.isEmpty {
-                        Text(parsed.body)
+                    ForEach(commented.comments.indices, id: \.self) { i in SentCommentCard(comment: commented.comments[i]) }
+                    if !commented.body.isEmpty {
+                        Text(commented.body)
                             .font(.reply(size: theme.type.prose))
                             .lineSpacing(theme.type.proseLineSpacing - 2)
                             .textSelection(.enabled)
@@ -367,12 +370,51 @@ struct PromptBubble: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Self.accessibilityText(parsed))
+        .accessibilityLabel(Self.accessibilityText(parsed, commented))
     }
 
-    static func accessibilityText(_ p: PromptQuotes) -> String {
+    static func accessibilityText(_ p: PromptQuotes, _ c: PromptComments) -> String {
         let quotes = p.quotes.map { "quoting “\($0.text)”" }
-        return (["You"] + quotes).joined(separator: ", ") + ": " + p.body
+        let comments = c.comments.map { "on \(($0.path as NSString).lastPathComponent) line \($0.line): “\($0.text)”" }
+        return (["You"] + quotes + comments).joined(separator: ", ") + (c.body.isEmpty ? "" : ": " + c.body)
+    }
+}
+
+/// A code comment sent in a prompt (ADR 0114): file and line, the line's code, the note. Clicking it opens the
+/// file at the line in the Files panel.
+struct SentCommentCard: View {
+    let comment: PromptComments.Comment
+    @Environment(\.theme) private var theme
+    @Environment(AppModel.self) private var model: AppModel?
+    @State private var hovering = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.xs) {
+            HStack(spacing: theme.spacing.xs) {
+                Image(systemName: "text.bubble")
+                Text("\((comment.path as NSString).lastPathComponent):\(comment.line)")
+                    .font(.uiMono(size: theme.type.uiSmall))
+            }
+            .font(.ui(.caption)).foregroundStyle(.secondary)
+            if !comment.code.isEmpty {
+                Text(comment.code.trimmingCharacters(in: .whitespaces))
+                    .font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.secondary)
+                    .lineLimit(3).truncationMode(.tail)
+            }
+            Text(comment.text)
+                .font(.reply(size: theme.type.prose))
+                .lineSpacing(theme.type.proseLineSpacing - 2)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.s)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous)
+            .fill(Color.primary.opacity(hovering ? 0.08 : 0.05)))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 && model != nil }
+        .onTapGesture { model?.showFile(comment.path, line: comment.line) }
+        .help("\(comment.path), line \(comment.line)")
     }
 }
 

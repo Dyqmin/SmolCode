@@ -92,7 +92,8 @@ index on `prompt.uuid` (`v7-forks`: fork families, ADR 0039; prompt search keeps
 something on the side", or the desktop app's title "Side chat"); it re-reads only Sessions that share their
 `rootUuid` with another. Side chats are left out of the sidebar, Unsorted and Session search queries (ADR 0100). `v13-mode-and-effort`
 adds `session.permissionMode` and `session.effort` (ADR 0103), without a re-read. `v15-prompt-quotes` re-reads
-Sessions with a stored prompt starting with a quote marker, so their titles and prompts lose the quotes (ADR 0110).
+Sessions with a stored prompt starting with a quote marker, so their titles and prompts lose the quotes (ADR 0110). `v16-prompt-comments` does the same for prompts starting with a code comment (``In `path` at line N:``,
+ADR 0115).
 
 The index is derived and safe to delete, except for the Workspace tables and `lastSeenOffset`, which only
 exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.
@@ -171,6 +172,10 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
 - Quotes in front of a prompt (`<!-- reply N -->` / `<!-- attach -->` and `> ` lines; cli-facts, "Quotes in
   prompts") are split off by `PromptQuotes` and drawn apart from the message (ADR 0110). Titles, prompt search
   and history keep only the message. Anything that doesn't match exactly stays text.
+- Code comments after them (``In `path` at line N:``, the line in a fenced block, the note; cli-facts, "Code
+  comments in prompts") are split off by `PromptComments` and drawn as cards in the bubble (`SentCommentCard`;
+  ADRs 0114, 0115). Titles, prompt search and history keep the message, or the notes when there's none. A note
+  ends at its first blank line; the app writes notes without blank lines.
 - Markdown via `swift-markdown`: paragraphs, headings, code blocks, lists, quotes, tables and inline styles,
   parsed into `MarkdownBlock`s. A reply is drawn as one selectable AppKit text (`ReplyTextView`, ADR 0082),
   built and measured by `ReplyTextCache` without a view, so row heights stay cheap. A streaming reply only grows:

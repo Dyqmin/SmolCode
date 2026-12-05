@@ -191,9 +191,10 @@ public actor SessionIndexer {
         for m in result.items {
             Self.apply(m, to: &record)
             if m.isRealPrompt, let text = m.promptText {
-                // A quoted prompt's message, without the quote (ADR 0110), like its title.
+                // A quoted prompt's message, without the quote (ADR 0110) or code comments (ADR 0114), like its
+                // title.
                 prompts.append(PromptRecord(sessionId: record.id, uuid: m.uuid, timestamp: m.timestamp, cwd: m.cwd,
-                                            text: PromptQuotes.body(of: text)))
+                                            text: Self.message(of: text)))
             }
         }
         record.readOffset = Int64(result.newOffset)
@@ -268,6 +269,11 @@ public actor SessionIndexer {
     }
 
     /// Folds one metadata entry into a Session row. Order matters: later entries win.
+    /// A prompt's message without the quotes and code comments in front (ADRs 0110, 0114).
+    static func message(of text: String) -> String {
+        PromptComments.body(of: PromptQuotes.body(of: text))
+    }
+
     static func apply(_ m: EntryMetadata, to r: inout SessionRecord) {
         if r.cwd == nil, let cwd = m.cwd { r.cwd = cwd; RunClassifier.apply(to: &r) }
         // A fork starts with a copy of its parent's lines, uuids included: the first user line's uuid is
@@ -279,7 +285,7 @@ public actor SessionIndexer {
             if r.lastActivityAt == nil || ts > r.lastActivityAt! { r.lastActivityAt = ts }
         }
         if m.isRealPrompt, r.firstPrompt == nil {
-            r.firstPrompt = m.promptText.map(PromptQuotes.body(of:))
+            r.firstPrompt = m.promptText.map(Self.message(of:))
             r.gitBranch = m.gitBranch
         }
         if let title = m.title {

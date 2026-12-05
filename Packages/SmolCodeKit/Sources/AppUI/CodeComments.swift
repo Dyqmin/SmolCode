@@ -1,5 +1,6 @@
 import AppCore
 import Foundation
+import ReadModel
 
 /// A comment on a line of a file in the Files panel (ADR 0114), waiting in the composer for the next message.
 struct CodeComment: Identifiable, Equatable, Sendable {
@@ -15,15 +16,12 @@ struct CodeComment: Identifiable, Equatable, Sendable {
 
 /// The desktop app's prompt text for code comments (cli-facts, "Code comments in prompts").
 enum CodeCommentText {
-    /// Each comment as "In `path` at line N:", the line in a fenced block, then the comment; blocks separated by a
-    /// blank line, the message (if any) after them.
+    /// Each comment as "In `path` at line N:", the line in a fenced block, then the note; the message (if any)
+    /// after them (`PromptComments`, which also reads them back).
     static func prompt(_ message: String, commenting comments: [CodeComment]) -> String {
-        guard !comments.isEmpty else { return message }
-        let blocks = comments.map { c in
-            "In `\(c.path)` at line \(c.line):\n```\(fence(for: c.path))\n\(c.code)\n```\n\(c.text)"
-        }
-        let message = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (blocks + (message.isEmpty ? [] : [message])).joined(separator: "\n\n")
+        PromptComments.prompt(message, commenting: comments.map {
+            PromptComments.Comment(path: $0.path, line: $0.line, language: fence(for: $0.path), code: $0.code, text: $0.text)
+        })
     }
 
     /// The fence tag for a file: Markdown's usual names by extension (`python` for `.py`, as the desktop app
@@ -65,13 +63,13 @@ extension AppModel {
 
     /// Adds a comment on `line` of `path` (the line's text is `code`); empty text adds nothing.
     func addComment(path: String, line: Int, code: String, text: String) {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = PromptComments.note(text)
         guard !text.isEmpty, let id = selectedSessionID else { return }
         composerComments[id, default: []].append(CodeComment(path: path, line: line, code: code, text: text))
     }
 
     func editComment(_ comment: CodeComment.ID, text: String) {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = PromptComments.note(text)
         guard let id = selectedSessionID, let i = composerComments[id]?.firstIndex(where: { $0.id == comment }) else { return }
         if text.isEmpty { removeComment(comment) } else { composerComments[id]?[i].text = text }
     }

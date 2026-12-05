@@ -208,7 +208,9 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   6 pt dot for git changes (orange modified, green new) on files and the folders holding them. Code comments
   (ADR 0114): + in an accent circle before the hovered line's number; cards under the line with a radius-10
   hairline and a faint wash ("Line N" caption, the field or the note; pencil and trash as ghost icons on hover);
-  waiting comments as chips above the composer like Quotes (`text.bubble`, file:line in monospace, ×). Narrower than 280 pt it says "Not enough
+  waiting comments as chips above the composer like Quotes (`text.bubble`, file:line in monospace, ×). Sent,
+  each is a card in the prompt bubble under any quotes (ADR 0115): file:line and the code in secondary monospace,
+  the note in prose, a radius-8 wash that deepens on hover; a click opens the line. Narrower than 280 pt it says "Not enough
   room" instead of squeezing.
 - **Plan (ADR 0072):** the approval card for a plan is short (title, "Open plan" link, the decision row:
   Reject and Revise… as wash buttons on the leading side, Accept as a wash button and "Accept and use auto
