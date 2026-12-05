@@ -184,6 +184,9 @@ public final class AppModel {
     var composerInsert: String?
     /// Text quoted from replies, waiting in the composer to go with the next message, per Session (ADR 0110).
     var composerQuotes: [SessionID: [String]] = [:]
+    /// Comments on lines of files in the Files panel, waiting in the composer to go with the next message, per
+    /// Session (ADR 0114).
+    var composerComments: [SessionID: [CodeComment]] = [:]
     /// Text quoted for a side chat question, waiting in the side chat field, per Session (ADR 0110).
     var sideChatQuotes: [SessionID: String] = [:]
     /// Bumped to give the composer the keyboard (Quote).
@@ -770,7 +773,8 @@ public final class AppModel {
         // Finished `!` commands go with the prompt, in the TUI's tags (ADR 0068); diff comments in the
         // desktop app's format (ADR 0071).
         // Quotes go in front of the message in the desktop app's format (ADR 0110).
-        await send(takingShell(into: takingQuotes(into: text)))
+        // Code comments go before the message, also in the desktop app's format (ADR 0114).
+        await send(takingShell(into: takingQuotes(into: takingComments(into: text))))
     }
 
     /// Terminal fallback: switches the Session to the terminal (between turns) and runs `line` there.

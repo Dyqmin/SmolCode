@@ -205,7 +205,10 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   segments (a wash on hover; each opens a small tree of its folder) and a ⋯ menu. Then a hairline and the viewer
   leading, the tree trailing (it can hide). Code 12 pt monospaced with tertiary line numbers. The tree: filter
   field with a wash, source-list rows on the panel's surface, SF Symbols by file type centred on the chevron, a
-  6 pt dot for git changes (orange modified, green new) on files and the folders holding them. Narrower than 280 pt it says "Not enough
+  6 pt dot for git changes (orange modified, green new) on files and the folders holding them. Code comments
+  (ADR 0114): + in an accent circle before the hovered line's number; cards under the line with a radius-10
+  hairline and a faint wash ("Line N" caption, the field or the note; pencil and trash as ghost icons on hover);
+  waiting comments as chips above the composer like Quotes (`text.bubble`, file:line in monospace, ×). Narrower than 280 pt it says "Not enough
   room" instead of squeezing.
 - **Plan (ADR 0072):** the approval card for a plan is short (title, "Open plan" link, the decision row:
   Reject and Revise… as wash buttons on the leading side, Accept as a wash button and "Accept and use auto

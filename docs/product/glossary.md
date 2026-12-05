@@ -85,6 +85,14 @@ The panel beside a Session that shows its folder's files, like the desktop app's
 path) and a read-only code viewer with a tab per open file. Session ▸ Show Files (⌘⇧E) or the top bar's folder
 button. It never edits: Open in Default App hands a file over. Component `filesPanel`. ADR 0112.
 
+## Code comment
+
+A note on a line of a file in the Files panel, sent with your next message (or alone) so Claude knows which code
+you mean. Hover a line and click **+** in its gutter; the comment waits under the line ("Added to prompt") and as a
+chip above the composer. Not a Quote (text from a reply) and not a Plan comment. Written in the desktop app's
+format (``In `path` at line N:``, the line in a code block, the note). Code: `CodeComment`, `CodeCommentText`.
+ADR 0114.
+
 ## Quote
 
 Text selected in a reply, sent in front of your next message so Claude knows what you mean. Right-click a

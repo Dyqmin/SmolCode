@@ -595,6 +595,29 @@ block of its own; the desktop app parses it back to draw the bubble:
 - The quote is the selected text as plain text, one `> ` per line. The model sees the comment and the
   blockquote (it answered "I can see the quote").
 
+## Code comments in prompts (desktop app) ✅
+
+Seen 2026-12-05 in a desktop app transcript (CLI 2.1.335), from its file viewer: hovering a line shows + ("Add
+comment"); the comment waits under the line ("Line 14 · Added to prompt", editable, removable) and as a "Comment"
+card over the composer. Sent as **plain prompt text**, no marker:
+
+~~~
+In `tools/collect_assets.py` at line 14:
+```python
+import sys
+```
+Hmm very interesting
+
+In `tools/collect_assets.py` at line 16:
+...
+~~~
+
+- The path is relative to the Session's folder; the line is 1-based; the fence tag was `python` for `.py`; the
+  line's text as in the file. Blocks are separated by a blank line.
+- Sent with no message, the prompt is just the comments (nothing like "Address the comments above" is added).
+- Not seen yet: a comment on a range of lines, and comments with a message (we put the message after the
+  comments, separated by a blank line).
+
 ## Task lists ✅ (probed with CLI 2.1.335 and seen in real data, 2026-12-03)
 
 The checklist Claude keeps while it works (glossary, "Task list"; ADR 0104). Three sources:

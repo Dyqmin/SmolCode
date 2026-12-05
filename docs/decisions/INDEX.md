@@ -115,3 +115,4 @@
 - [0111](0111-giallo-textmate-highlighting.md) — Syntax highlighting with giallo (TextMate grammars, in Rust) instead of tree-sitter — accepted
 - [0112](0112-files-panel.md) — Files panel beside the Session, a native file tree and a read-only code viewer — accepted
 - [0113](0113-files-panel-header-path-segments-and-hideable-tree.md) — Files panel header across the panel, the path as segments listing their folder, and a tree that hides — accepted
+- [0114](0114-code-comments-from-the-files-panel.md) — Code comments on lines in the Files panel, sent in the desktop app's format — accepted

@@ -6,12 +6,19 @@ import SwiftUI
 /// The Files panel's code viewer (ADR 0112): a read-only, selectable AppKit text view with line numbers in a
 /// ruler, wrapped lines and the find bar (⌘F). The text shows plain at once; `spans` color it when highlighting
 /// finishes. TextKit 1 with non-contiguous layout, so a long file lays out only what's on screen.
+/// With `onAddComment`, hovering a line shows + in the gutter (ADR 0114); `cards` are SwiftUI views shown under
+/// their lines, pushing the lines after them down (paragraph spacing on the line, the view laid over the gap).
 struct CodeTextView: NSViewRepresentable {
     /// What's shown; a new `id` or `version` replaces the text, the same keeps the scroll position.
     let id: String
     let version: Int
     let text: String
     let spans: PackedSpans?
+    var cards: [LineCard] = []
+    /// Scrolls to this line (1-based) once it's shown; a new token scrolls again.
+    var reveal: (line: Int, token: Int)? = nil
+    /// The gutter's + on a hovered line; nil hides it. Gets the line, 1-based.
+    var onAddComment: ((Int) -> Void)? = nil
 
     static var font: NSFont { DiffLineCell.font }
 
@@ -54,19 +61,162 @@ struct CodeTextView: NSViewRepresentable {
         scroll.rulersVisible = true
         context.coordinator.textView = textView
         context.coordinator.ruler = ruler
+        textView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.widthChanged),
+                                               name: NSView.frameDidChangeNotification, object: textView)
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        context.coordinator.show(id: id, version: version, text: text, spans: spans)
+        let coordinator = context.coordinator
+        coordinator.theme = context.environment.theme
+        coordinator.ruler?.onAdd = onAddComment
+        coordinator.show(id: id, version: version, text: text, spans: spans)
+        coordinator.setCards(cards)
+        if let reveal { coordinator.reveal(line: reveal.line, token: reveal.token) }
     }
 
     @MainActor
-    final class Coordinator {
+    final class Coordinator: NSObject {
         weak var textView: NSTextView?
         weak var ruler: LineNumberRuler?
+        var theme = Theme.current
         private var shown: (id: String, version: Int)?
         private var colored = false
+
+        // MARK: Cards under lines
+
+        private final class Host {
+            let controller: NSHostingController<AnyView>
+            var line: Int
+            var height: CGFloat = 0
+            init(controller: NSHostingController<AnyView>, line: Int) {
+                self.controller = controller
+                self.line = line
+            }
+        }
+
+        private var cards: [LineCard] = []
+        private var hosts: [String: Host] = [:]
+        /// Lines (0-based) given paragraph spacing for cards, and how much.
+        private var spaced: [Int: CGFloat] = [:]
+        private var width: CGFloat = 0
+        private var revealed: Int?
+
+        /// The space between a line and its card, and between cards.
+        private var gap: CGFloat { theme.spacing.xs }
+
+        private var cardWidth: CGFloat {
+            guard let container = textView?.textContainer else { return 0 }
+            return max(0, container.size.width - 2 * container.lineFragmentPadding)
+        }
+
+        func setCards(_ cards: [LineCard]) {
+            guard let textView else { return }
+            self.cards = cards
+            var kept = Set<String>()
+            for card in cards {
+                kept.insert(card.id)
+                let host = hosts[card.id] ?? {
+                    let controller = NSHostingController(rootView: AnyView(EmptyView()))
+                    controller.sizingOptions = []
+                    controller.view.frame = NSRect(x: 0, y: 0, width: cardWidth, height: 1)
+                    textView.addSubview(controller.view)
+                    let host = Host(controller: controller, line: card.line)
+                    hosts[card.id] = host
+                    return host
+                }()
+                host.line = card.line
+                host.controller.rootView = wrap(card)
+            }
+            for (id, host) in hosts where !kept.contains(id) {
+                host.controller.view.removeFromSuperview()
+                hosts[id] = nil
+            }
+            layoutCards()
+        }
+
+        private func wrap(_ card: LineCard) -> AnyView {
+            let id = card.id
+            return AnyView(card.view
+                .environment(\.theme, theme)
+                .frame(width: cardWidth)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [weak self] height in
+                    self?.heightChanged(id, height)
+                })
+        }
+
+        private func heightChanged(_ id: String, _ height: CGFloat) {
+            guard let host = hosts[id], abs(host.height - height) > 0.5 else { return }
+            host.height = height
+            layoutCards()
+        }
+
+        @objc func widthChanged() {
+            guard cardWidth != width else { return }
+            width = cardWidth
+            setCards(cards)
+        }
+
+        /// Gives each line with cards the room for them (paragraph spacing) and lays the cards over it.
+        private func layoutCards() {
+            guard let textView, let storage = textView.textStorage, let layout = textView.layoutManager,
+                  let ruler else { return }
+            var wanted: [Int: CGFloat] = [:]
+            for card in cards {
+                guard let host = hosts[card.id], host.height > 0 else { continue }
+                wanted[card.line - 1, default: gap] += host.height + gap
+            }
+            if wanted != spaced {
+                storage.beginEditing()
+                for line in spaced.keys where wanted[line] == nil {
+                    if let range = ruler.paragraphRange(line, length: storage.length) {
+                        storage.removeAttribute(.paragraphStyle, range: range)
+                    }
+                }
+                for (line, space) in wanted where spaced[line] != space {
+                    guard let range = ruler.paragraphRange(line, length: storage.length) else { continue }
+                    let style = NSMutableParagraphStyle()
+                    style.paragraphSpacing = space
+                    storage.addAttribute(.paragraphStyle, value: style, range: range)
+                }
+                storage.endEditing()
+                spaced = wanted
+            }
+            let origin = textView.textContainerOrigin
+            let padding = textView.textContainer?.lineFragmentPadding ?? 0
+            var next: [Int: CGFloat] = [:]
+            for card in cards {
+                guard let host = hosts[card.id] else { continue }
+                let line = card.line - 1
+                guard let range = ruler.paragraphRange(line, length: storage.length), range.length > 0 || storage.length == 0 else {
+                    host.controller.view.isHidden = true
+                    continue
+                }
+                let y = next[line] ?? {
+                    let glyph = layout.glyphIndexForCharacter(at: max(range.location, NSMaxRange(range) - 1))
+                    return layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil).maxY + origin.y + gap
+                }()
+                host.controller.view.isHidden = host.height == 0
+                host.controller.view.frame = NSRect(x: origin.x + padding, y: y, width: cardWidth, height: max(host.height, 1))
+                next[line] = y + host.height + gap
+            }
+            ruler.needsDisplay = true
+        }
+
+        /// Scrolls `line` (1-based) into the middle of the view, once per token, when it's there.
+        func reveal(line: Int, token: Int) {
+            guard revealed != token, let textView, let storage = textView.textStorage, let layout = textView.layoutManager,
+                  let ruler, let range = ruler.paragraphRange(line - 1, length: storage.length), storage.length > 0 else { return }
+            revealed = token
+            let glyph = layout.glyphIndexForCharacter(at: min(range.location, storage.length - 1))
+            var rect = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            rect.origin.y += textView.textContainerOrigin.y
+            let visible = textView.visibleRect.height
+            rect = rect.insetBy(dx: 0, dy: -max(0, (visible - rect.height) / 2))
+            textView.scrollToVisible(rect)
+        }
 
         func show(id: String, version: Int, text: String, spans: PackedSpans?) {
             guard let textView, let storage = textView.textStorage else { return }
@@ -79,6 +229,9 @@ struct CodeTextView: NSViewRepresentable {
                 shown = (id, version)
                 colored = false
                 ruler?.textChanged(text)
+                spaced = [:]  // the new text has no paragraph spacing; the cards get it again
+                if !sameFile { revealed = nil }
+                layoutCards()
                 if sameFile, let origin { textView.enclosingScrollView?.contentView.scroll(to: origin) }
                 else { textView.scrollToBeginningOfDocument(nil) }
             }
@@ -104,12 +257,34 @@ struct CodeTextView: NSViewRepresentable {
     }
 }
 
+/// A view under a line of a `CodeTextView` (a code comment, or one being written).
+struct LineCard {
+    let id: String
+    /// 1-based.
+    let line: Int
+    let view: AnyView
+}
+
 /// Line numbers beside a text view: the first line fragment of each line gets its number, right-aligned,
-/// tertiary. Only the visible lines are drawn.
+/// tertiary. Only the visible lines are drawn. With `onAdd`, the line under the pointer (in the text or the
+/// gutter) gets a + before its number, and clicking its gutter calls `onAdd` with the line (1-based).
 final class LineNumberRuler: NSRulerView {
     private weak var textView: NSTextView?
     /// UTF-16 offsets where each line starts.
     private var lineStarts: [Int] = [0]
+    var onAdd: ((Int) -> Void)? {
+        didSet { if (onAdd == nil) != (oldValue == nil) { updateThickness() } }
+    }
+    /// The line (0-based) under the pointer, while `onAdd` is set.
+    private var hovered: Int? {
+        didSet {
+            guard hovered != oldValue else { return }
+            toolTip = hovered == nil ? nil : "Add comment"
+            needsDisplay = true
+        }
+    }
+    /// The + column before the numbers.
+    private static let addWidth: CGFloat = 18  // raw: a 14 pt symbol and its margin
 
     init(textView: NSTextView, scrollView: NSScrollView) {
         self.textView = textView
@@ -119,6 +294,11 @@ final class LineNumberRuler: NSRulerView {
         NotificationCenter.default.addObserver(self, selector: #selector(boundsChanged),
                                                name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
         scrollView.contentView.postsBoundsChangedNotifications = true
+        textView.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited,
+                                                                       .activeInActiveApp, .inVisibleRect],
+                                                owner: self))
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp,
+                                                              .inVisibleRect], owner: self))
     }
 
     required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -133,9 +313,54 @@ final class LineNumberRuler: NSRulerView {
             if unit == 0x0A { starts.append(offset) }
         }
         lineStarts = starts
-        let digits = max(2, String(starts.count).count)
-        ruleThickness = ceil(CGFloat(digits) * DiffLineCell.charWidth + 2 * DiffLineCell.margin)
+        hovered = nil
+        updateThickness()
+    }
+
+    private func updateThickness() {
+        let digits = max(2, String(lineStarts.count).count)
+        ruleThickness = ceil(CGFloat(digits) * DiffLineCell.charWidth + 2 * DiffLineCell.margin
+                             + (onAdd == nil ? 0 : Self.addWidth))
         needsDisplay = true
+    }
+
+    /// Line `line`'s characters (0-based), its line break included; nil past the end.
+    func paragraphRange(_ line: Int, length: Int) -> NSRange? {
+        guard line >= 0, line < lineStarts.count, lineStarts[line] <= length else { return nil }
+        let end = line + 1 < lineStarts.count ? lineStarts[line + 1] : length
+        return NSRange(location: lineStarts[line], length: min(end, length) - lineStarts[line])
+    }
+
+    // MARK: Hover and +
+
+    /// The line whose text is at the pointer's height; nil over a card under a line, or past the text.
+    private func line(at event: NSEvent) -> Int? {
+        guard onAdd != nil, let textView, let layout = textView.layoutManager, let container = textView.textContainer
+        else { return nil }
+        let length = (textView.string as NSString).length
+        guard length > 0 else { return nil }
+        let point = textView.convert(event.locationInWindow, from: nil)
+        let y = point.y - textView.textContainerOrigin.y
+        guard y >= 0 else { return nil }
+        let glyph = layout.glyphIndex(for: NSPoint(x: 0, y: y), in: container)
+        let used = layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
+        guard y >= used.minY, y <= used.maxY else { return nil }
+        return lineIndex(containing: layout.characterIndexForGlyph(at: glyph))
+    }
+
+    override func mouseMoved(with event: NSEvent) { hovered = line(at: event) }
+
+    override func mouseEntered(with event: NSEvent) { hovered = line(at: event) }
+
+    override func mouseExited(with event: NSEvent) { hovered = nil }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let line = line(at: event) else { return }
+        onAdd?(line + 1)
+    }
+
+    override func resetCursorRects() {
+        if onAdd != nil { addCursorRect(bounds, cursor: .pointingHand) }
     }
 
     override var isFlipped: Bool { true }
@@ -160,9 +385,18 @@ final class LineNumberRuler: NSRulerView {
             let label = String(line + 1) as NSString
             let size = label.size(withAttributes: attributes)
             label.draw(at: NSPoint(x: ruleThickness - DiffLineCell.margin - size.width, y: y), withAttributes: attributes)
+            if line == hovered, let plus = Self.plus {
+                let side = Self.addWidth - DiffLineCell.margin / 2
+                plus.draw(in: NSRect(x: DiffLineCell.margin / 2, y: y + (size.height - side) / 2, width: side, height: side))
+            }
             line += 1
         }
     }
+
+    /// The gutter's +: the accent circle with a white plus, as in the desktop app.
+    private static let plus: NSImage? = NSImage(systemSymbolName: "plus.circle.fill", accessibilityDescription: "Add comment")?
+        .withSymbolConfiguration(.init(pointSize: NSFont.smallSystemFontSize, weight: .semibold)
+            .applying(.init(paletteColors: [.white, .controlAccentColor])))
 
     private func lineIndex(containing offset: Int) -> Int {
         var (low, high) = (0, lineStarts.count - 1)

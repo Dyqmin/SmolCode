@@ -116,10 +116,16 @@ struct FilesHeader: View {
     }
 }
 
-/// The shown file's contents (or why they aren't shown).
+/// The shown file's contents (or why they aren't shown), with the Session's code comments under their lines and
+/// + in the gutter to add one (ADR 0114).
 struct FileViewerPane: View {
     let files: FilesModel
     let treeShown: Bool
+    @Environment(AppModel.self) private var model
+    /// The line a new comment is being written on, in which file.
+    @State private var draft: (path: String, line: Int)?
+    /// The comment being edited.
+    @State private var editing: CodeComment.ID?
 
     var body: some View {
         if let file = files.selectedFile {
@@ -135,9 +141,15 @@ struct FileViewerPane: View {
         // One code view while a tab's text is read again: switching tabs must not rebuild it (each rebuilt
         // NSTextView kept ~2 MB).
         case nil, .text?:
-            CodeTextView(id: file.path, version: file.version,
-                         text: { if case .text(let text)? = file.content { text } else { "" } }(),
-                         spans: file.content == nil ? nil : file.spans)
+            let text = { if case .text(let text)? = file.content { text } else { "" } }()
+            CodeTextView(id: file.path, version: file.version, text: text,
+                         spans: file.content == nil ? nil : file.spans,
+                         cards: cards(file.path, text: text),
+                         reveal: files.reveal.flatMap { $0.path == file.path ? ($0.line, $0.token) : nil },
+                         onAddComment: model.selectedSessionID == nil ? nil : { line in
+                             editing = nil
+                             draft = (file.path, line)
+                         })
         case .binary?:
             note("Binary file", "doc", "This file isn't text.", file.path)
         case .tooLarge(let bytes)?:
@@ -147,6 +159,33 @@ struct FileViewerPane: View {
         case .unreadable(let message)?:
             note("Can't read this file", "exclamationmark.triangle", message, file.path)
         }
+    }
+
+    /// The cards under the shown file's lines: its comments (one of them maybe being edited) and a new one.
+    private func cards(_ path: String, text: String) -> [LineCard] {
+        var cards: [LineCard] = model.pendingComments.filter { $0.path == path }.map { comment in
+            if comment.id == editing {
+                return LineCard(id: "edit-" + comment.id.uuidString, line: comment.line, view: AnyView(
+                    CommentEditorCard(line: comment.line, text: comment.text, save: { text in
+                        model.editComment(comment.id, text: text)
+                        editing = nil
+                    }, cancel: { editing = nil })))
+            }
+            return LineCard(id: comment.id.uuidString, line: comment.line, view: AnyView(
+                CommentCard(comment: comment, edit: {
+                    draft = nil
+                    editing = comment.id
+                }, remove: { model.removeComment(comment.id) })))
+        }
+        if let draft, draft.path == path {
+            let line = draft.line
+            cards.append(LineCard(id: "draft-\(line)", line: line, view: AnyView(
+                CommentEditorCard(line: line, save: { comment in
+                    model.addComment(path: path, line: line, code: CodeCommentText.line(line, of: text) ?? "", text: comment)
+                    self.draft = nil
+                }, cancel: { self.draft = nil }))))
+        }
+        return cards
     }
 
     private func note(_ title: String, _ symbol: String, _ detail: String, _ path: String) -> some View {

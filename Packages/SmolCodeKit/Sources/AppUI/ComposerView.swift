@@ -57,6 +57,7 @@ struct ComposerView: View {
                     } else {
                         ShellAttachments()
                         QuoteAttachments()
+                        CommentAttachments()
                         OpenPlanLink()
                         field(runtime).glassEffectID("composer", in: glass)
                             // The Picker floats above the field (its bottom 8 pt over the field's top), so opening
@@ -176,7 +177,7 @@ struct ComposerView: View {
                     .buttonStyle(WashButtonStyle(prominent: true, shape: .circle, size: theme.controls.composerSend - 2))  // raw: 36 pt
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                              && (shellMode || model.attachedShell.isEmpty))
+                              && (shellMode || (model.attachedShell.isEmpty && model.pendingComments.isEmpty)))
                     .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
                     .padding(.leading, theme.spacing.xxs)
             }
@@ -355,8 +356,9 @@ struct ComposerView: View {
             model.runShell(args)  // stays in shell mode for the next command; Backspace leaves it
             return
         }
-        // Return on an empty field with commands attached sends just them: Claude looks at the output.
-        guard !args.isEmpty || !model.attachedShell.isEmpty else { return }
+        // Return on an empty field with commands or code comments attached sends just them: Claude looks at the
+        // output, or reads the comments as what to do (ADR 0114).
+        guard !args.isEmpty || !model.attachedShell.isEmpty || !model.pendingComments.isEmpty else { return }
         text = ""
         pickerDismissed = false
         Task { await model.sendTyped(args) }
@@ -796,6 +798,53 @@ private struct QuoteAttachments: View {
             }
             .transition(.opacity)
         }
+    }
+}
+
+/// Comments on lines in the Files panel waiting to go with the next message (ADR 0114).
+private struct CommentAttachments: View {
+    @Environment(\.theme) private var theme
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let comments = model.pendingComments
+        if !comments.isEmpty {
+            VStack(spacing: theme.spacing.xs) {
+                ForEach(comments) { comment in
+                    CommentChip(comment: comment, show: { model.showFile(comment.path, line: comment.line) },
+                                remove: { model.removeComment(comment.id) })
+                }
+            }
+            .transition(.opacity)
+        }
+    }
+}
+
+/// A waiting code comment: where (file and line), the comment, × to drop it. Clicking it shows the line.
+private struct CommentChip: View {
+    let comment: CodeComment
+    let show: () -> Void
+    let remove: () -> Void
+    @Environment(\.theme) private var theme
+
+    private var place: String { (comment.path as NSString).lastPathComponent + ":" + String(comment.line) }
+    private var oneLine: String { comment.text.split(whereSeparator: \.isNewline).joined(separator: " ") }
+
+    var body: some View {
+        HStack(spacing: theme.spacing.s) {
+            Image(systemName: "text.bubble").foregroundStyle(.secondary)
+            Text(place).font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+            Text(oneLine).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+            RemoveButton(help: "Don't send this comment", accessibilityLabel: "Remove comment", action: remove)
+        }
+        .font(.ui(.callout))
+        .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.s)
+        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: show)
+        .help(comment.path + ", line " + String(comment.line))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Comment on " + place + ": " + comment.text)
     }
 }
 

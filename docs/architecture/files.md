@@ -1,7 +1,8 @@
 # Files panel
 
 Modules: `Files` (data, no UI) and `AppUI` (`FilesModel`, `FilesPanel`, `FilesPathBar`, `FileOutline`,
-`CodeTextView`). ADRs: [0112](../decisions/0112-files-panel.md), [0113](../decisions/0113-files-panel-header-path-segments-and-hideable-tree.md). Highlighting: [ADR 0111](../decisions/0111-giallo-textmate-highlighting.md).
+`CodeTextView`, `FileComments`, `CodeComments`). ADRs: [0112](../decisions/0112-files-panel.md), [0113](../decisions/0113-files-panel-header-path-segments-and-hideable-tree.md),
+[0114](../decisions/0114-code-comments-from-the-files-panel.md) (code comments). Highlighting: [ADR 0111](../decisions/0111-giallo-textmate-highlighting.md).
 
 ## What it shows
 
@@ -62,6 +63,15 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
   Copy Path, Copy Relative Path. While filtering it shows the matches as a flat list.
 - `CodeTextView`: TextKit 1 `NSTextView`, non-contiguous layout, read-only and selectable, find bar, wrapping, 12 pt
   monospaced; `LineNumberRuler` numbers each line's first fragment, drawing only visible lines.
+- Code comments (ADR 0114): `CodeTextView` takes `cards` (a SwiftUI view per line) and `onAddComment`.
+  `LineNumberRuler` tracks the pointer over the text and the gutter, draws + before the hovered line's number
+  and calls `onAddComment` on a gutter click (not over a card). Each line with cards gets paragraph spacing as tall
+  as its cards (heights reported by the cards themselves), and each card's `NSHostingController` view is placed in
+  that space, below the line's last fragment; widths follow the text container. `FileViewerPane` builds the cards
+  from `AppModel.pendingComments` for the shown file, plus the comment being written or edited.
+  `CodeCommentText` writes the desktop app's text; `AppModel.takingComments` puts it before the message when
+  sending. A chip's click calls `showFile(path, line:)`: the panel opens, the file opens (after attaching, if
+  the panel was closed) and `FilesModel.reveal` scrolls the line to the middle.
 - The tree keeps every row it made by path, so finding the chosen row again after a rebuild is a lookup, not a
   walk over the rows (14 ms with 55,000 rows open, when it followed the open file on every update).
 - A row's icon isn't the cell's `imageView`: the source list sizes that by depth (top-level icons larger). It's
@@ -102,4 +112,5 @@ Measured and not taken (patches kept outside the repo):
 
 ## Not yet
 
-Content search (`?` in the filter, ADR 0112), highlighting a file when its row is hovered, Quote from the viewer.
+Content search (`?` in the filter, ADR 0112), highlighting a file when its row is hovered, comments on a range of
+lines.

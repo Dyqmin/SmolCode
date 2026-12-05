@@ -38,6 +38,10 @@ final class FilesModel {
     private(set) var selected: String?
     /// Expanded folders (relative paths), kept across re-lists.
     var expanded: Set<String> = []
+    /// A line to scroll to in a file (a code comment's chip); a new token scrolls again.
+    private(set) var reveal: (path: String, line: Int, token: Int)?
+    /// A file to open when the panel attaches (asked for while it was closed); survives `detach`.
+    @ObservationIgnored private var openOnAttach: String?
 
     @ObservationIgnored private var watcher: FolderWatcher?
     @ObservationIgnored private var filterTask: Task<Void, Never>?
@@ -63,6 +67,16 @@ final class FilesModel {
         Task { await reload() }
         for path in state?.tabs ?? [] { open(path, select: false) }
         if let path = state?.selected ?? tabs.last?.path { select(path) }
+        if let path = openOnAttach {
+            openOnAttach = nil
+            open(path)
+        }
+    }
+
+    /// Opens `path` and scrolls to `line`; while the panel is closed, once it opens.
+    func show(_ path: String, line: Int) {
+        if folder == nil { openOnAttach = path } else { open(path) }
+        reveal = (path, line, (reveal?.token ?? 0) + 1)
     }
 
     /// Stops watching and lets the folder's data go (the panel closed or the Session changed).
