@@ -623,8 +623,9 @@ In `tools/collect_assets.py` at line 16:
   ``<!-- attach: /Users/…/metin2-ui/tools/collect_assets.py:L17 -->`` (absolute path, `:L` and the line), the
   selection as `> ` lines, a blank line, the message; the desktop app draws it as an "Excerpt" card over the
   bubble.
-- Not seen yet: comments with a message (we put the message after the comments, separated by a blank line), and
-  an attached range (we write `:L16-L18`, GitHub's style, and read `:L16-18` too).
+- An attached range (seen 2026-12-05, lines 11–14 selected, the last only partly): `:L11-L14`, and the quote is
+  exactly the selection, so its last line was cut (`> import s`); not widened to whole lines as comments are.
+- Not seen yet: comments with a message (we put the message after the comments, separated by a blank line).
 
 ## Task lists ✅ (probed with CLI 2.1.335 and seen in real data, 2026-12-03)
 

@@ -65,4 +65,14 @@ struct PromptQuotesTests {
         #expect(text == "<!-- reply 1 -->\n> said\n\n<!-- attach: /x.ts:L1-L2 -->\n> a\n> b\n\nboth")
         #expect(PromptQuotes.parse(text).quotes.count == 2)
     }
+
+    /// An attached range, as the desktop app sent it (CLI 2.1.335, 2026-12-05): the selection as is, cut mid-line.
+    @Test func readsAnAttachedRange() {
+        let text = "<!-- attach: /Users/me/app/tools/collect_assets.py:L11-L14 -->\n> import glob\n> import os\n> import shutil\n> import s\n\nokay?"
+        let p = PromptQuotes.parse(text)
+        #expect(p.quotes.first?.text == "import glob\nimport os\nimport shutil\nimport s" && p.body == "okay?")
+        #expect(p.quotes.first?.source.flatMap(PromptQuotes.Location.init)
+                == .init(path: "/Users/me/app/tools/collect_assets.py", line: 11, lastLine: 14))
+        #expect(PromptQuotes.prompt("okay?", quotes: p.quotes) == text)
+    }
 }
