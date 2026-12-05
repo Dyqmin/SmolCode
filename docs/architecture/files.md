@@ -115,5 +115,5 @@ Measured and not taken (patches kept outside the repo):
 
 ## Not yet
 
-Content search (`?` in the filter, ADR 0112), highlighting a file when its row is hovered, attaching a range as
-context (its format isn't seen yet).
+Content search (`?` in the filter, ADR 0112). Not planned: highlighting a file when its row is hovered (a
+prefetch); files of 3–5k lines are already large and highlight quickly enough (decided by @Dyqmin, 2026-12-05).
