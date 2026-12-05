@@ -6,7 +6,8 @@ import SwiftUI
 
 /// The Files panel's tree (ADR 0112): an `NSOutlineView` over `FileTree`, so only visible rows exist and a
 /// folder's children are looked up when it opens. While the filter has text it shows the matches as a flat list,
-/// matched letters in bold. Clicking a file opens it; clicking a folder opens or closes it.
+/// matched letters in bold. Clicking a file opens it; clicking a folder opens or closes it. The tree's selection
+/// is only what was chosen in it: selecting a tab doesn't move it or scroll the tree (ADR 0113).
 struct FileOutline: NSViewRepresentable {
     let files: FilesModel
 
@@ -62,12 +63,12 @@ struct FileOutline: NSViewRepresentable {
         let files: FilesModel
         weak var outline: NSOutlineView?
         private var roots: [Node] = []
-        /// Every node made so far, by path: finds the open file's row without walking the rows.
+        /// Every node made so far, by path: finds the chosen row again without walking the rows.
         private var nodes: [String: Node] = [:]
         private var shown: (generation: Int, results: [FuzzyMatch.Result], folder: URL?) = (-1, [], nil)
         private var restoring = false
-        /// The open file the tree last scrolled to.
-        private var scrolledTo: String?
+        /// The path last chosen in the tree, selected again when the rows are rebuilt.
+        private var chosen: String?
         lazy var menu: NSMenu = {
             let menu = NSMenu()
             menu.delegate = self
@@ -80,10 +81,7 @@ struct FileOutline: NSViewRepresentable {
         func update() {
             guard let outline else { return }
             let filtering = !files.query.isEmpty
-            if shown.generation == files.generation, shown.folder == files.folder, shown.results == files.results {
-                selectOpenFile()
-                return
-            }
+            if shown.generation == files.generation, shown.folder == files.folder, shown.results == files.results { return }
             shown = (files.generation, files.results, files.folder)
             nodes = [:]
             if filtering {
@@ -97,8 +95,8 @@ struct FileOutline: NSViewRepresentable {
             restoring = true
             outline.reloadData()
             if !filtering { expandSaved(roots) }
+            restoreChosen()
             restoring = false
-            selectOpenFile()
         }
 
         private func expandSaved(_ nodes: [Node]) {
@@ -108,26 +106,22 @@ struct FileOutline: NSViewRepresentable {
             }
         }
 
-        private func selectOpenFile() {
+        /// Selects the chosen row again after a rebuild, without scrolling to it.
+        private func restoreChosen() {
             guard let outline else { return }
-            restoring = true
-            defer { restoring = false }
-            guard let path = files.selected, let row = rowOf(path) else {
+            if let chosen, let row = rowOf(chosen) {
+                outline.selectRowIndexes([row], byExtendingSelection: false)
+            } else {
                 outline.deselectAll(nil)
-                return
-            }
-            if outline.selectedRow != row { outline.selectRowIndexes([row], byExtendingSelection: false) }
-            if path != scrolledTo {
-                scrolledTo = path
-                outline.scrollRowToVisible(row)
             }
         }
 
         /// Moving the selection (arrow keys, VoiceOver) opens the file, like a click.
         func outlineViewSelectionDidChange(_ notification: Notification) {
             guard !restoring, let outline, outline.selectedRow >= 0,
-                  let node = outline.item(atRow: outline.selectedRow) as? Node, !node.entry.isFolder else { return }
-            if files.selected != node.entry.path { files.open(node.entry.path) }
+                  let node = outline.item(atRow: outline.selectedRow) as? Node else { return }
+            chosen = node.entry.path
+            if !node.entry.isFolder, files.selected != node.entry.path { files.open(node.entry.path) }
         }
 
         /// The row showing `path`, if it's made and its folders are open.
@@ -234,6 +228,8 @@ final class FileCell: NSTableCellView {
         self.identifier = identifier
         icon.symbolConfiguration = .init(scale: .small)
         icon.contentTintColor = .secondaryLabelColor
+        // Only a wider symbol than the column shrinks (the folder, 19 pt, keeps its size).
+        icon.imageScaling = .scaleProportionallyDown
         label.lineBreakMode = .byTruncatingMiddle
         label.cell?.truncatesLastVisibleLine = true
         dot.wantsLayer = true
@@ -242,13 +238,15 @@ final class FileCell: NSTableCellView {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
-        imageView = icon
+        // Not the cell's `imageView`: the source list would size it by row depth (top-level icons larger).
         textField = label
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: leadingAnchor),
-            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 16),  // raw: the icon column, as in Finder's list
-            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),  // raw: icon-to-name gap
+            // Symbols sit on the text's baseline, so centred they ride high; 2 pt down puts the glyph's middle on
+            // the disclosure chevron's (measured on the rendered rows).
+            icon.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 2),  // raw: the measured offset
+            icon.widthAnchor.constraint(equalToConstant: 20),  // raw: the icon column, as wide as the widest symbol
+            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 4),  // raw: icon-to-name gap
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
             dot.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 6),  // raw: name-to-dot gap
             dot.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),  // raw: the row's trailing inset

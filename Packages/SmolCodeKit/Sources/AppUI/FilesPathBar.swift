@@ -1,0 +1,185 @@
+import Files
+import Layouts
+import SwiftUI
+
+/// The shown file's path as segments (ADR 0113): each opens a list of its folder (the file's own segment, of the
+/// folder it's in), with the folders on the way to the file open and the file marked. Choosing a file opens it.
+struct PathBar: View {
+    let files: FilesModel
+    let path: String
+    @Environment(\.theme) private var theme
+
+    private var parts: [String] { path.split(separator: "/").map(String.init) }
+
+    var body: some View {
+        // Leading when it fits; scrolled to its end (the file's name) when it doesn't.
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                segments
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onAppear { proxy.scrollTo(path, anchor: .trailing) }
+            .onChange(of: path) { proxy.scrollTo(path, anchor: .trailing) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Path")
+    }
+
+    private var segments: some View {
+            HStack(spacing: 0) {
+                ForEach(Array(parts.enumerated()), id: \.offset) { i, name in
+                    if i > 0 {
+                        Text("/").font(.uiMono(size: theme.type.uiCaption)).foregroundStyle(.quaternary)
+                    }
+                    let last = i == parts.count - 1
+                    PathSegment(files: files, name: name, current: path, last: last,
+                                folder: last ? parts.dropLast().joined(separator: "/")
+                                             : parts.prefix(i + 1).joined(separator: "/"))
+                }
+            }
+            .id(path)
+    }
+}
+
+private struct PathSegment: View {
+    let files: FilesModel
+    let name: String
+    let current: String
+    let last: Bool
+    /// The folder its list shows ("" is the Session's folder).
+    let folder: String
+    @Environment(\.theme) private var theme
+    @State private var hovering = false
+    @State private var showing = false
+
+    var body: some View {
+        Button { showing.toggle() } label: {
+            Text(name).font(.uiMono(size: theme.type.uiCaption))
+                .foregroundStyle(last || hovering || showing ? .primary : .secondary)
+                .lineLimit(1)
+                .padding(.horizontal, theme.spacing.xs).padding(.vertical, theme.spacing.xxs)
+                .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
+                    .fill(Color.primary.opacity(showing ? 0.1 : hovering ? 0.06 : 0)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(last ? "Files beside \(name)" : "Files in \(name)")
+        .popover(isPresented: $showing, arrowEdge: .bottom) {
+            FolderList(files: files, folder: folder, current: current) { showing = false }
+        }
+    }
+}
+
+/// A folder's contents as a small tree: folders open in place, a file opens in a tab.
+struct FolderList: View {
+    let files: FilesModel
+    let folder: String
+    let current: String
+    let done: () -> Void
+    @Environment(\.theme) private var theme
+    @State private var expanded: Set<String>
+
+    init(files: FilesModel, folder: String, current: String, done: @escaping () -> Void) {
+        self.files = files
+        self.folder = folder
+        self.current = current
+        self.done = done
+        // The folders between this one and the shown file start open.
+        var open: Set<String> = []
+        var up = (current as NSString).deletingLastPathComponent
+        while up.count > folder.count, up.hasPrefix(folder) {
+            open.insert(up)
+            up = (up as NSString).deletingLastPathComponent
+        }
+        _expanded = State(initialValue: open)
+    }
+
+    private struct Row: Identifiable {
+        let entry: FileTree.Entry
+        let depth: Int
+        var id: String { entry.path }
+    }
+
+    private var rows: [Row] {
+        var out: [Row] = []
+        func add(_ path: String, _ depth: Int) {
+            for entry in files.tree?.children(of: path) ?? [] {
+                out.append(Row(entry: entry, depth: depth))
+                if entry.isFolder, expanded.contains(entry.path) { add(entry.path, depth + 1) }
+            }
+        }
+        add(folder, 0)
+        return out
+    }
+
+    private var rowHeight: CGFloat { theme.controls.icon + theme.spacing.xxs }
+
+    var body: some View {
+        let rows = rows
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(rows) { row in
+                        FolderListRow(entry: row.entry, depth: row.depth, current: row.entry.path == current,
+                                      open: expanded.contains(row.entry.path), height: rowHeight) {
+                            if row.entry.isFolder {
+                                if expanded.contains(row.entry.path) { expanded.remove(row.entry.path) } else { expanded.insert(row.entry.path) }
+                            } else {
+                                files.open(row.entry.path)
+                                done()
+                            }
+                        }
+                    }
+                }
+                .padding(theme.spacing.xs)
+            }
+            .onAppear { proxy.scrollTo(current, anchor: .center) }
+        }
+        .frame(width: 300)  // raw: the list's width, about the desktop app's
+        .frame(height: min(CGFloat(max(rows.count, 1)) * rowHeight + theme.spacing.s, 360))  // raw: at most ~14 rows
+    }
+}
+
+struct FolderListRow: View {
+    let entry: FileTree.Entry
+    let depth: Int
+    let current: Bool
+    let open: Bool
+    let height: CGFloat
+    let action: () -> Void
+    @Environment(\.theme) private var theme
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: theme.spacing.xs) {
+                Image(systemName: "chevron.right")
+                    .font(.ui(size: theme.type.uiCaption, weight: .semibold))
+                    .rotationEffect(.degrees(open ? 90 : 0))
+                    .opacity(entry.isFolder ? 1 : 0)
+                    .frame(width: theme.spacing.m)
+                Image(systemName: entry.isFolder ? "folder" : FileIcons.symbol(for: entry.name))
+                    .frame(width: theme.spacing.ml)
+                    .foregroundStyle(.secondary)
+                Text(entry.name).lineLimit(1).truncationMode(.middle)
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 0)
+            }
+            .font(.ui(size: theme.type.uiSmall))
+            .foregroundStyle(.secondary)
+            .padding(.leading, theme.spacing.xs + CGFloat(depth) * theme.spacing.m)
+            .padding(.trailing, theme.spacing.s)
+            .frame(height: height)
+            .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
+                .fill(Color.primary.opacity(current ? 0.1 : hovering ? 0.06 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .id(entry.path)
+        .accessibilityLabel(entry.name)
+        .accessibilityAddTraits(current ? .isSelected : [])
+        .accessibilityValue(entry.isFolder ? (open ? "expanded" : "collapsed") : "")
+    }
+}

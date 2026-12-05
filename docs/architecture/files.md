@@ -1,7 +1,7 @@
 # Files panel
 
-Modules: `Files` (data, no UI) and `AppUI` (`FilesModel`, `FilesPanel`, `FileOutline`, `CodeTextView`). ADR:
-[0112](../decisions/0112-files-panel.md). Highlighting: [ADR 0111](../decisions/0111-giallo-textmate-highlighting.md).
+Modules: `Files` (data, no UI) and `AppUI` (`FilesModel`, `FilesPanel`, `FilesPathBar`, `FileOutline`,
+`CodeTextView`). ADRs: [0112](../decisions/0112-files-panel.md), [0113](../decisions/0113-files-panel-header-path-segments-and-hideable-tree.md). Highlighting: [ADR 0111](../decisions/0111-giallo-textmate-highlighting.md).
 
 ## What it shows
 
@@ -45,19 +45,28 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
 
 ## Views
 
-- `FilesPanel`: a `ContentPanel` with the viewer (leading) and the tree (trailing), a resize handle at the panel's
-  leading edge (480–1400 pt, default 640) and one between viewer and tree (180–480 pt, at most half the panel).
+- `FilesPanel`: a `ContentPanel` with `FilesHeader` across the top (tabs, the tree's toggle, close; the path bar
+  and ⋯ actions), then the viewer (leading) and the tree (trailing; hidden when `filesTreeShown` is off), a resize
+  handle at the panel's leading edge (480–1400 pt, default 640) and one between viewer and tree (180–480 pt, at
+  most half the panel).
   It takes its remembered width when there's room and narrows first; below 280 pt it shows "Not enough room".
 - The Layout's horizontal stack is `PanelRow` (Layouts): every child gets its minimum, then bounded children
   (Files, side chat) get the extra up to their maximum, then the Session's panel (minimum 360 pt) the rest, so the
   row never overflows the window.
+- `PathBar` (`FilesPathBar.swift`): the shown file's path as segments; each opens a popover with `FolderList`, a
+  small lazy tree of the segment's folder (the file's own segment: the folder it's in) built from `FileTree`, the
+  folders down to the shown file open and the file marked. Choosing a file opens it.
 - `FileOutline`: `NSOutlineView` (source-list style on the panel's surface); a click opens a file or toggles a
-  folder; moving the selection opens a file; the context menu has Open, Open in Default App, Reveal in Finder,
+  folder; moving the selection opens a file; the selection is only what was chosen in the tree (selecting a tab
+  doesn't move it), restored without scrolling when the rows are rebuilt; the context menu has Open, Open in Default App, Reveal in Finder,
   Copy Path, Copy Relative Path. While filtering it shows the matches as a flat list.
 - `CodeTextView`: TextKit 1 `NSTextView`, non-contiguous layout, read-only and selectable, find bar, wrapping, 12 pt
   monospaced; `LineNumberRuler` numbers each line's first fragment, drawing only visible lines.
-- The tree keeps every row it made by path, so finding the open file's row (on every SwiftUI update) is a
-  lookup, not a walk over the rows (14 ms with 55,000 rows open, before).
+- The tree keeps every row it made by path, so finding the chosen row again after a rebuild is a lookup, not a
+  walk over the rows (14 ms with 55,000 rows open, when it followed the open file on every update).
+- A row's icon isn't the cell's `imageView`: the source list sizes that by depth (top-level icons larger). It's
+  centred 2 pt below the row's middle, since symbols sit on the text's baseline; measured, the chevron, glyph and
+  name centres then agree within half a point.
 
 ## Measured
 

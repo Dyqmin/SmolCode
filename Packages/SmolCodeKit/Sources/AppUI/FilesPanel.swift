@@ -2,13 +2,15 @@ import Files
 import Layouts
 import SwiftUI
 
-/// The Files panel (component `filesPanel`, ADR 0112): beside the Session, a read-only code viewer with a tab per
-/// open file, and the Session folder's tree with a filter. No width while closed; both edges resize.
+/// The Files panel (component `filesPanel`, ADR 0112, 0113): a header across the panel (the open files' tabs, the
+/// shown file's path as segments), then a read-only code viewer and, trailing, the Session folder's tree with a
+/// filter, which can be hidden. No width while closed; both edges resize.
 struct FilesPanel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @AppStorage("filesPanelWidth") private var width: Double = 640
     @AppStorage("filesTreeWidth") private var treeWidth: Double = 260
+    @AppStorage("filesTreeShown") private var treeShown = true
 
     @State private var shownWidth: CGFloat = .infinity
 
@@ -23,12 +25,18 @@ struct FilesPanel: View {
                     ContentUnavailableView("Not enough room", systemImage: "arrow.left.and.right",
                                            description: Text("Widen the window or hide the sidebar (⌘B) to see the files."))
                 } else {
-                    HStack(spacing: 0) {
-                        FileViewerPane(files: model.files).frame(maxWidth: .infinity)
+                    VStack(spacing: 0) {
+                        FilesHeader(files: model.files, treeShown: $treeShown) { model.filesPanelOpen = false }
                         Divider()
-                            .overlay { PanelResizeHandle(width: $treeWidth, range: 180...480) }
-                        // No minimums inside: the panel takes exactly the width it's offered.
-                        FileTreePane(files: model.files).frame(width: min(treeWidth, shownWidth / 2))
+                        HStack(spacing: 0) {
+                            FileViewerPane(files: model.files, treeShown: treeShown).frame(maxWidth: .infinity)
+                            if treeShown {
+                                Divider()
+                                    .overlay { PanelResizeHandle(width: $treeWidth, range: 180...480) }
+                                // No minimums inside: the panel takes exactly the width it's offered.
+                                FileTreePane(files: model.files).frame(width: min(treeWidth, shownWidth / 2))
+                            }
+                        }
                     }
                 }
             }
@@ -47,17 +55,17 @@ struct FilesPanel: View {
     }
 }
 
-/// Tabs, the open file's path with actions, and its contents (or why they aren't shown).
-private struct FileViewerPane: View {
+/// Across the top of the panel: the tabs with the tree's toggle and the close button, then the shown file's path
+/// as segments (each lists its folder) with the file's actions.
+struct FilesHeader: View {
     let files: FilesModel
+    @Binding var treeShown: Bool
+    let close: () -> Void
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if files.tabs.isEmpty {
-                ContentUnavailableView("No file open", systemImage: "doc.text",
-                                       description: Text("Choose a file in the tree."))
-            } else {
+        VStack(alignment: .leading, spacing: theme.spacing.xs) {
+            HStack(spacing: theme.spacing.xs) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: theme.spacing.xxs) {
                         ForEach(files.tabs) { tab in
@@ -65,38 +73,61 @@ private struct FileViewerPane: View {
                                           select: { files.select(tab.path) }, close: { files.close(tab.path) })
                         }
                     }
-                    .padding(.horizontal, theme.spacing.m)
                 }
-                .padding(.top, theme.spacing.m)
-                if let file = files.selectedFile {
-                    header(file.path)
-                    Divider()
-                    content(file).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .scrollBounceBehavior(.basedOnSize)
+                Spacer(minLength: 0)
+                Button { treeShown.toggle() } label: {
+                    Label(treeShown ? "Hide File Tree" : "Show File Tree", systemImage: "sidebar.right")
                 }
+                .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                .environment(\.chromeCircle, theme.controls.send)
+                .help(treeShown ? "Hide the file tree" : "Show the file tree")
+                Button(action: close) { Label("Close Files", systemImage: "xmark") }
+                    .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                    .environment(\.chromeCircle, theme.controls.send)
+                    .help("Close the Files panel (⌘⇧E)")
+            }
+            if let path = files.selected {
+                HStack(spacing: theme.spacing.s) {
+                    PathBar(files: files, path: path)
+                    Spacer(minLength: 0)
+                    actions(path)
+                }
+                .padding(.leading, theme.spacing.s)
             }
         }
+        .padding(.horizontal, theme.spacing.m).padding(.top, theme.spacing.m).padding(.bottom, theme.spacing.xs)
     }
 
-    private func header(_ path: String) -> some View {
-        HStack(spacing: theme.spacing.s) {
-            Text(path).font(.uiMono(size: theme.type.uiCaption)).foregroundStyle(.tertiary)
-                .lineLimit(1).truncationMode(.head)
-                .textSelection(.enabled)
-            Spacer(minLength: 0)
-            Menu {
-                Button("Open in Default App") { files.openInDefaultApp(path) }
-                Button("Reveal in Finder") { files.revealInFinder(path) }
-                Divider()
-                Button("Copy Path") { files.copyPath(path, relative: false) }
-                Button("Copy Relative Path") { files.copyPath(path, relative: true) }
-            } label: {
-                Label("File actions", systemImage: "ellipsis")
-            }
-            .menuStyle(.button).menuIndicator(.hidden).labelStyle(.iconOnly).buttonStyle(.chrome)
-            .fixedSize()
-            .help("Open, reveal or copy the path")
+    private func actions(_ path: String) -> some View {
+        Menu {
+            Button("Open in Default App") { files.openInDefaultApp(path) }
+            Button("Reveal in Finder") { files.revealInFinder(path) }
+            Divider()
+            Button("Copy Path") { files.copyPath(path, relative: false) }
+            Button("Copy Relative Path") { files.copyPath(path, relative: true) }
+        } label: {
+            Label("File actions", systemImage: "ellipsis")
         }
-        .padding(.leading, theme.spacing.l).padding(.trailing, theme.spacing.m).padding(.vertical, theme.spacing.xs)
+        .menuStyle(.button).menuIndicator(.hidden).labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+        .environment(\.chromeCircle, theme.controls.send)
+        .fixedSize()
+        .help("Open, reveal or copy the path")
+    }
+}
+
+/// The shown file's contents (or why they aren't shown).
+struct FileViewerPane: View {
+    let files: FilesModel
+    let treeShown: Bool
+
+    var body: some View {
+        if let file = files.selectedFile {
+            content(file).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ContentUnavailableView("No file open", systemImage: "doc.text",
+                                   description: Text(treeShown ? "Choose a file in the tree." : "Show the file tree to choose a file."))
+        }
     }
 
     @ViewBuilder private func content(_ file: FilesModel.OpenFile) -> some View {
@@ -129,8 +160,8 @@ private struct FileViewerPane: View {
     }
 }
 
-/// An open file's tab: its name in monospace; the selected one has a wash; × closes (shown on hover and for the
-/// selected tab).
+/// An open file's tab: its name in monospace, the selected one washed. Hovering shows × over the name's end,
+/// the name fading out under it; the tab keeps its width, with no room set aside for ×.
 private struct FileViewerTab: View {
     let path: String
     let selected: Bool
@@ -138,43 +169,62 @@ private struct FileViewerTab: View {
     let close: () -> Void
     @Environment(\.theme) private var theme
     @State private var hovering = false
+    @State private var hoveringClose = false
+
+    private var name: String { (path as NSString).lastPathComponent }
 
     var body: some View {
-        HStack(spacing: theme.spacing.xs) {
-            Button(action: select) {
-                Text((path as NSString).lastPathComponent).font(.uiMono(size: theme.type.uiSmall))
-                    .foregroundStyle(selected ? .primary : .secondary)
-                    .lineLimit(1)
+        Text(name).font(.uiMono(size: theme.type.uiSmall))
+            .foregroundStyle(selected ? .primary : .secondary)
+            .lineLimit(1)
+            .padding(.horizontal, theme.spacing.m)
+            .frame(height: theme.controls.send)
+            .mask {
+                HStack(spacing: 0) {
+                    Rectangle()
+                    if hovering {
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: theme.spacing.m)
+                        Color.clear.frame(width: theme.controls.icon - theme.spacing.xxs)
+                    }
+                }
             }
-            .buttonStyle(.plain)
-            Button(action: close) { Image(systemName: "xmark").font(.ui(size: theme.type.uiCaption)) }
-                .buttonStyle(.plain).foregroundStyle(.tertiary)
-                .opacity(selected || hovering ? 1 : 0)
-                .accessibilityLabel("Close \((path as NSString).lastPathComponent)")
-        }
-        .padding(.leading, theme.spacing.m + theme.spacing.xxs).padding(.trailing, theme.spacing.s)
-        .frame(minHeight: theme.controls.bar + theme.spacing.xs)
-        .background(Capsule(style: .continuous).fill(Color.primary.opacity(selected ? 0.1 : hovering ? 0.05 : 0)))
-        .contentShape(Capsule(style: .continuous))
-        .onTapGesture(perform: select)
-        .onHover { hovering = $0 }
-        .help(path)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+            .background(Capsule(style: .continuous).fill(Color.primary.opacity(selected ? 0.1 : hovering ? 0.05 : 0)))
+            .overlay(alignment: .trailing) {
+                if hovering {
+                    Button(action: close) {
+                        Image(systemName: "xmark").font(.ui(size: theme.type.uiCaption, weight: .semibold))
+                            .frame(width: theme.controls.icon - theme.spacing.xs, height: theme.controls.icon - theme.spacing.xs)
+                            .background(Circle().fill(Color.primary.opacity(hoveringClose ? 0.12 : 0)))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain).foregroundStyle(hoveringClose ? .primary : .secondary)
+                    .onHover { hoveringClose = $0 }
+                    .padding(.trailing, theme.spacing.xs)
+                    .help("Close \(name)")
+                }
+            }
+            .contentShape(Capsule(style: .continuous))
+            .onTapGesture(perform: select)
+            .onHover { hovering = $0 }
+            .help(path)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(name)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction(.default, select)
+            .accessibilityAction(named: "Close", close)
     }
 }
 
-/// The filter field (and the panel's close button) over the tree or the matches.
-private struct FileTreePane: View {
+/// The filter field over the tree or the matches.
+struct FileTreePane: View {
     @Bindable var files: FilesModel
-    @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @FocusState private var filterFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: theme.spacing.s) {
-                HStack(spacing: theme.spacing.xs) {
+            HStack(spacing: theme.spacing.xs) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
                     TextField("Filter files", text: $files.query)
                         .textFieldStyle(.plain)
@@ -191,14 +241,10 @@ private struct FileTreePane: View {
                             .accessibilityLabel("Clear filter")
                     }
                 }
-                .padding(.horizontal, theme.spacing.s)
-                .frame(minHeight: theme.controls.bar)
-                .background(RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous)
-                    .fill(Color.primary.opacity(0.05)))
-                Button { model.filesPanelOpen = false } label: { Label("Close Files", systemImage: "xmark") }
-                    .labelStyle(.iconOnly).buttonStyle(.chrome)
-                    .help("Close the Files panel (⌘⇧E)")
-            }
+            .padding(.horizontal, theme.spacing.s)
+            .frame(minHeight: theme.controls.bar)
+            .background(RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous)
+                .fill(Color.primary.opacity(0.05)))
             .padding(theme.spacing.m)
             if files.tree == nil, files.loading {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
