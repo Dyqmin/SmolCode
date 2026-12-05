@@ -6,7 +6,8 @@ import SwiftUI
 /// The Files panel's code viewer (ADR 0112): a read-only, selectable AppKit text view with line numbers in a
 /// ruler, wrapped lines and the find bar (⌘F). The text shows plain at once; `spans` color it when highlighting
 /// finishes. TextKit 1 with non-contiguous layout, so a long file lays out only what's on screen.
-/// With `onAddComment`, hovering a line shows + in the gutter (ADR 0114); `cards` are SwiftUI views shown under
+/// With `onAddComment`, hovering a line shows + in the gutter and the right-click menu has Add Comment for the
+/// selected lines (ADRs 0114, 0116); `cards` are SwiftUI views shown under
 /// their lines, pushing the lines after them down (paragraph spacing on the line, the view laid over the gap).
 struct CodeTextView: NSViewRepresentable {
     /// What's shown; a new `id` or `version` replaces the text, the same keeps the scroll position.
@@ -17,8 +18,8 @@ struct CodeTextView: NSViewRepresentable {
     var cards: [LineCard] = []
     /// Scrolls to this line (1-based) once it's shown; a new token scrolls again.
     var reveal: (line: Int, token: Int)? = nil
-    /// The gutter's + on a hovered line; nil hides it. Gets the line, 1-based.
-    var onAddComment: ((Int) -> Void)? = nil
+    /// The gutter's + on a hovered line, and Add Comment on a selection; nil hides them. Gets the lines, 1-based.
+    var onAddComment: ((ClosedRange<Int>) -> Void)? = nil
 
     static var font: NSFont { DiffLineCell.font }
 
@@ -61,6 +62,7 @@ struct CodeTextView: NSViewRepresentable {
         scroll.rulersVisible = true
         context.coordinator.textView = textView
         context.coordinator.ruler = ruler
+        textView.delegate = context.coordinator
         textView.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.widthChanged),
                                                name: NSView.frameDidChangeNotification, object: textView)
@@ -70,17 +72,31 @@ struct CodeTextView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let coordinator = context.coordinator
         coordinator.theme = context.environment.theme
-        coordinator.ruler?.onAdd = onAddComment
+        coordinator.ruler?.onAdd = onAddComment.map { add in { line in add(line...line) } }
+        coordinator.onAddComment = onAddComment
         coordinator.show(id: id, version: version, text: text, spans: spans)
         coordinator.setCards(cards)
         if let reveal { coordinator.reveal(line: reveal.line, token: reveal.token) }
     }
 
     @MainActor
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, NSTextViewDelegate {
         weak var textView: NSTextView?
         weak var ruler: LineNumberRuler?
         var theme = Theme.current
+        var onAddComment: ((ClosedRange<Int>) -> Void)?
+
+        /// Add Comment first in the right-click menu: on the selected lines, or the clicked one without a selection.
+        func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
+            guard let onAddComment, let ruler else { return menu }
+            let selection = view.selectedRange()
+            let lines = selection.length > 0 ? ruler.lines(of: selection)
+                : ruler.lines(of: NSRange(location: min(charIndex, max(0, (view.string as NSString).length - 1)), length: 0))
+            let title = lines.count > 1 ? "Add Comment on Lines \(lines.lowerBound)–\(lines.upperBound)" : "Add Comment"
+            menu.insertItem(ClosureMenuItem(title: title) { onAddComment(lines) }, at: 0)
+            menu.insertItem(.separator(), at: 1)
+            return menu
+        }
         private var shown: (id: String, version: Int)?
         private var colored = false
 
@@ -322,6 +338,13 @@ final class LineNumberRuler: NSRulerView {
         ruleThickness = ceil(CGFloat(digits) * DiffLineCell.charWidth + 2 * DiffLineCell.margin
                              + (onAdd == nil ? 0 : Self.addWidth))
         needsDisplay = true
+    }
+
+    /// The lines (1-based) a range of the text touches; a range ending just after a line break stops at that line.
+    func lines(of range: NSRange) -> ClosedRange<Int> {
+        let first = lineIndex(containing: range.location)
+        let last = range.length > 0 ? lineIndex(containing: NSMaxRange(range) - 1) : first
+        return (first + 1)...(max(first, last) + 1)
     }
 
     /// Line `line`'s characters (0-based), its line break included; nil past the end.

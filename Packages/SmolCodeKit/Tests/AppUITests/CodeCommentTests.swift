@@ -7,7 +7,7 @@ import Testing
 /// Code comments from the Files panel (ADR 0114), in the desktop app's prompt text (cli-facts).
 struct CodeCommentTests {
     private func comment(_ path: String, _ line: Int, _ code: String, _ text: String) -> CodeComment {
-        CodeComment(path: path, line: line, code: code, text: text)
+        CodeComment(path: path, line: line, lastLine: line, code: code, text: text)
     }
 
     /// Byte for byte what the desktop app sent (CLI 2.1.335, 2026-12-05): two comments and no message.
@@ -20,6 +20,19 @@ struct CodeCommentTests {
         #expect(prompt == "In `tools/collect_assets.py` at line 14:\n```python\nimport sys\n```\nHmm very interesting\n\n"
             + "In `tools/collect_assets.py` at line 16:\n```python\nROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\n```\n"
             + "this is also nice")
+    }
+
+    /// The desktop app's comment on a selection of three lines (CLI 2.1.335, 2026-12-05).
+    @Test func matchesTheDesktopAppsRange() {
+        let text = "ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\nMANIFEST = os.path.join(ROOT, \"tools\", \"assets.txt\")\nASSETS = os.path.join(ROOT, \"assets\")"
+        let file = "import sys\n\n" + text + "\n\nprint()\n"
+        let code = CodeCommentText.lines(3...5, of: file)
+        #expect(code == text)
+        let prompt = CodeCommentText.prompt("", commenting: [
+            CodeComment(path: "tools/collect_assets.py", line: 16, lastLine: 18, code: text, text: "my comment"),
+        ])
+        #expect(prompt == "In `tools/collect_assets.py` at lines 16-18:\n```python\n" + text + "\n```\nmy comment")
+        #expect(CommentLines.label(16, 18) == "Lines 16–18" && CommentLines.label(4, 4) == "Line 4")
     }
 
     @Test func theMessageFollowsTheComments() {
@@ -51,10 +64,10 @@ struct CodeCommentGutterTests {
     @Test func clickingTheGutterNamesTheLineUnderIt() async throws {
         let text = (1...40).map { "line \($0)" }.joined(separator: "\n")
         var added: [Int] = []
-        let comment = CodeComment(path: "a.txt", line: 3, code: "line 3", text: "a note")
+        let comment = CodeComment(path: "a.txt", line: 3, lastLine: 3, code: "line 3", text: "a note")
         let view = CodeTextView(id: "a.txt", version: 1, text: text, spans: nil,
                                 cards: [LineCard(id: "c", line: 3, view: AnyView(CommentCard(comment: comment, edit: {}, remove: {})))],
-                                onAddComment: { added.append($0) })
+                                onAddComment: { added.append($0.lowerBound) })
             .frame(width: 400, height: 600)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 600), styleMask: [.titled],
                               backing: .buffered, defer: false)
@@ -82,6 +95,27 @@ struct CodeCommentGutterTests {
         click(line: 4)  // below the card on line 3
         click(line: 30)
         #expect(added == [2, 4, 30])
+
+        // A selection names the lines it touches; ending just after a line break stops at that line.
+        let ns = text as NSString
+        let from = ns.range(of: "line 6\n").location + 2
+        let to = NSMaxRange(ns.range(of: "line 8\n"))
+        #expect(ruler.lines(of: NSRange(location: from, length: to - from)) == 6...8)
+        #expect(ruler.lines(of: NSRange(location: from, length: 0)) == 6...6)
+
+        // Right-click on a selection: Add Comment on its lines comes first.
+        textView.setSelectedRange(NSRange(location: from, length: to - from))
+        let inside = layout.lineFragmentUsedRect(forGlyphAt: layout.glyphIndexForCharacter(at: ns.range(of: "line 7\n").location + 2),
+                                                 effectiveRange: nil)
+        let point = NSPoint(x: inside.minX + textView.textContainerOrigin.x + 20, y: inside.midY + textView.textContainerOrigin.y)
+        let event = NSEvent.mouseEvent(with: .rightMouseDown, location: textView.convert(point, to: nil),
+                                       modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                       eventNumber: 0, clickCount: 1, pressure: 1)!
+        let menu = try #require(textView.menu(for: event))
+        #expect(menu.items.first?.title == "Add Comment on Lines 6–8")
+        added = []
+        menu.performActionForItem(at: 0)
+        #expect(added == [6])
 
         // The card's own height pushed line 4 down: there's a gap after line 3's text.
         let line3 = layout.lineFragmentUsedRect(forGlyphAt: layout.glyphIndexForCharacter(at: (text as NSString).range(of: "line 3\n").location), effectiveRange: nil)

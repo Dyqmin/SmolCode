@@ -12,23 +12,28 @@ import Foundation
 ///
 ///     the message
 ///
+/// A range of lines is "at lines 16-18", the block holding all of them.
+///
 /// Plain prompt text: the model reads Markdown. A note ends at the first blank line (the app writes notes without
 /// blank lines). Parsing is lenient: anything that doesn't match exactly is left as the prompt's text.
 public struct PromptComments: Equatable, Sendable {
     public struct Comment: Equatable, Sendable {
         /// Relative to the Session's folder.
         public var path: String
-        /// 1-based.
+        /// The first line, 1-based.
         public var line: Int
+        /// The last line; `line` for a comment on one line.
+        public var lastLine: Int
         /// The fence's tag (`python`), empty when it has none.
         public var language: String
         /// The commented code, as in the file.
         public var code: String
         public var text: String
 
-        public init(path: String, line: Int, language: String, code: String, text: String) {
+        public init(path: String, line: Int, lastLine: Int? = nil, language: String, code: String, text: String) {
             self.path = path
             self.line = line
+            self.lastLine = max(line, lastLine ?? line)
             self.language = language
             self.code = code
             self.text = text
@@ -41,7 +46,8 @@ public struct PromptComments: Equatable, Sendable {
 
     public init(comments: [Comment], body: String) { self.comments = comments; self.body = body }
 
-    nonisolated(unsafe) private static let header = /^In `([^`\n]+)` at line (\d+):$/
+    /// One line ("at line 14") or a range, as the desktop app writes it ("at lines 16-18").
+    nonisolated(unsafe) private static let header = /^In `([^`\n]+)` at (?:line (\d+)|lines (\d+)-(\d+)):$/
     nonisolated(unsafe) private static let fence = /^```([\w+#.-]*)$/
 
     /// The comments at the start of `text` and the message after them; none when it doesn't start with one.
@@ -50,7 +56,7 @@ public struct PromptComments: Equatable, Sendable {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         var comments: [Comment] = []
         var i = 0
-        while i < lines.count, let h = lines[i].wholeMatch(of: header), let line = Int(h.2),
+        while i < lines.count, let h = lines[i].wholeMatch(of: header), let line = Int(h.2 ?? h.3 ?? ""),
               i + 1 < lines.count, let f = lines[i + 1].wholeMatch(of: fence) {
             var j = i + 2
             var code: [Substring] = []
@@ -66,7 +72,7 @@ public struct PromptComments: Equatable, Sendable {
                 j += 1
             }
             guard !note.isEmpty else { break }
-            comments.append(Comment(path: String(h.1), line: line, language: String(f.1),
+            comments.append(Comment(path: String(h.1), line: line, lastLine: h.4.flatMap { Int($0) }, language: String(f.1),
                                     code: code.joined(separator: "\n"), text: note.joined(separator: "\n")))
             while j < lines.count, lines[j].allSatisfy(\.isWhitespace) { j += 1 }
             i = j
@@ -80,7 +86,7 @@ public struct PromptComments: Equatable, Sendable {
     public static func prompt(_ body: String, commenting comments: [Comment]) -> String {
         guard !comments.isEmpty else { return body }
         let blocks = comments.map { c in
-            "In `\(c.path)` at line \(c.line):\n```\(c.language)\n\(c.code)\n```\n\(note(c.text))"
+            "In `\(c.path)` at \(c.lastLine > c.line ? "lines \(c.line)-\(c.lastLine)" : "line \(c.line)"):\n```\(c.language)\n\(c.code)\n```\n\(note(c.text))"
         }
         let body = body.trimmingCharacters(in: .whitespacesAndNewlines)
         return (blocks + (body.isEmpty ? [] : [body])).joined(separator: "\n\n")

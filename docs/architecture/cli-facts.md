@@ -614,9 +614,13 @@ In `tools/collect_assets.py` at line 16:
 
 - The path is relative to the Session's folder; the line is 1-based; the fence tag was `python` for `.py`; the
   line's text as in the file. Blocks are separated by a blank line.
-- Sent with no message, the prompt is just the comments (nothing like "Address the comments above" is added).
-- Not seen yet: a comment on a range of lines, and comments with a message (we put the message after the
-  comments, separated by a blank line).
+- Sent with no message, the prompt is just the comments. The desktop app *shows* "Address the comment above" in
+  the bubble then, but that text isn't in the transcript.
+- A range (seen 2026-12-05, selecting text and choosing "Add comment" from the desktop app's selection popover,
+  which also offers "Attach as context"): ``In `tools/collect_assets.py` at lines 16-18:`` (ASCII hyphen), the
+  block holding the three whole lines although the selection ended mid-line; its card reads "Lines 16–18".
+- Not seen yet: comments with a message (we put the message after the comments, separated by a blank line), and
+  what "Attach as context" sends.
 
 ## Task lists ✅ (probed with CLI 2.1.335 and seen in real data, 2026-12-03)
 

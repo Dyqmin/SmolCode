@@ -122,8 +122,8 @@ struct FileViewerPane: View {
     let files: FilesModel
     let treeShown: Bool
     @Environment(AppModel.self) private var model
-    /// The line a new comment is being written on, in which file.
-    @State private var draft: (path: String, line: Int)?
+    /// The lines a new comment is being written on, in which file.
+    @State private var draft: (path: String, lines: ClosedRange<Int>)?
     /// The comment being edited.
     @State private var editing: CodeComment.ID?
 
@@ -146,9 +146,9 @@ struct FileViewerPane: View {
                          spans: file.content == nil ? nil : file.spans,
                          cards: cards(file.path, text: text),
                          reveal: files.reveal.flatMap { $0.path == file.path ? ($0.line, $0.token) : nil },
-                         onAddComment: model.selectedSessionID == nil ? nil : { line in
+                         onAddComment: model.selectedSessionID == nil ? nil : { lines in
                              editing = nil
-                             draft = (file.path, line)
+                             draft = (file.path, lines)
                          })
         case .binary?:
             note("Binary file", "doc", "This file isn't text.", file.path)
@@ -165,23 +165,23 @@ struct FileViewerPane: View {
     private func cards(_ path: String, text: String) -> [LineCard] {
         var cards: [LineCard] = model.pendingComments.filter { $0.path == path }.map { comment in
             if comment.id == editing {
-                return LineCard(id: "edit-" + comment.id.uuidString, line: comment.line, view: AnyView(
-                    CommentEditorCard(line: comment.line, text: comment.text, save: { text in
+                return LineCard(id: "edit-" + comment.id.uuidString, line: comment.lastLine, view: AnyView(
+                    CommentEditorCard(label: CommentLines.label(comment.line, comment.lastLine), text: comment.text, save: { text in
                         model.editComment(comment.id, text: text)
                         editing = nil
                     }, cancel: { editing = nil })))
             }
-            return LineCard(id: comment.id.uuidString, line: comment.line, view: AnyView(
+            return LineCard(id: comment.id.uuidString, line: comment.lastLine, view: AnyView(
                 CommentCard(comment: comment, edit: {
                     draft = nil
                     editing = comment.id
                 }, remove: { model.removeComment(comment.id) })))
         }
         if let draft, draft.path == path {
-            let line = draft.line
-            cards.append(LineCard(id: "draft-\(line)", line: line, view: AnyView(
-                CommentEditorCard(line: line, save: { comment in
-                    model.addComment(path: path, line: line, code: CodeCommentText.line(line, of: text) ?? "", text: comment)
+            let lines = draft.lines
+            cards.append(LineCard(id: "draft-\(lines)", line: lines.upperBound, view: AnyView(
+                CommentEditorCard(label: CommentLines.label(lines.lowerBound, lines.upperBound), save: { comment in
+                    model.addComment(path: path, lines: lines, code: CodeCommentText.lines(lines, of: text) ?? "", text: comment)
                     self.draft = nil
                 }, cancel: { self.draft = nil }))))
         }

@@ -827,7 +827,9 @@ private struct CommentChip: View {
     let remove: () -> Void
     @Environment(\.theme) private var theme
 
-    private var place: String { (comment.path as NSString).lastPathComponent + ":" + String(comment.line) }
+    private var place: String {
+        (comment.path as NSString).lastPathComponent + ":" + CommentLines.short(comment.line, comment.lastLine)
+    }
     private var oneLine: String { comment.text.split(whereSeparator: \.isNewline).joined(separator: " ") }
 
     var body: some View {
@@ -842,7 +844,7 @@ private struct CommentChip: View {
         .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture(perform: show)
-        .help(comment.path + ", line " + String(comment.line))
+        .help(comment.path + ", " + CommentLines.label(comment.line, comment.lastLine).lowercased())
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Comment on " + place + ": " + comment.text)
     }

@@ -65,7 +65,9 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
   monospaced; `LineNumberRuler` numbers each line's first fragment, drawing only visible lines.
 - Code comments (ADR 0114): `CodeTextView` takes `cards` (a SwiftUI view per line) and `onAddComment`.
   `LineNumberRuler` tracks the pointer over the text and the gutter, draws + before the hovered line's number
-  and calls `onAddComment` on a gutter click (not over a card). Each line with cards gets paragraph spacing as tall
+  and calls `onAddComment` on a gutter click (not over a card). The text view's delegate puts Add Comment first in
+  its right-click menu, for the lines the selection touches (or the clicked line); a range's card sits under its
+  last line (ADR 0116). Each line with cards gets paragraph spacing as tall
   as its cards (heights reported by the cards themselves), and each card's `NSHostingController` view is placed in
   that space, below the line's last fragment; widths follow the text container. `FileViewerPane` builds the cards
   from `AppModel.pendingComments` for the shown file, plus the comment being written or edited.
@@ -112,5 +114,5 @@ Measured and not taken (patches kept outside the repo):
 
 ## Not yet
 
-Content search (`?` in the filter, ADR 0112), highlighting a file when its row is hovered, comments on a range of
-lines.
+Content search (`?` in the filter, ADR 0112), highlighting a file when its row is hovered, "Attach as context"
+(the desktop app's other selection action; its format isn't known yet).

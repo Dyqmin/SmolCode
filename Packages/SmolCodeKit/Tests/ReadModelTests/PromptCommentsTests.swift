@@ -27,6 +27,14 @@ struct PromptCommentsTests {
         #expect(PromptComments.body(of: text) == "fix it\n\nplease")
     }
 
+    @Test func readsARangeOfLines() {
+        let text = "In `tools/collect_assets.py` at lines 16-18:\n```python\nROOT = 1\nMANIFEST = 2\nASSETS = 3\n```\nmy comment"
+        let p = PromptComments.parse(text)
+        #expect(p.comments == [.init(path: "tools/collect_assets.py", line: 16, lastLine: 18, language: "python",
+                                     code: "ROOT = 1\nMANIFEST = 2\nASSETS = 3", text: "my comment")])
+        #expect(PromptComments.prompt("", commenting: p.comments) == text)
+    }
+
     @Test func notesLoseBlankLines() {
         #expect(PromptComments.note("  one\n\n  \ntwo  ") == "one\ntwo")
     }

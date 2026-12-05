@@ -2,14 +2,17 @@ import AppCore
 import Foundation
 import ReadModel
 
-/// A comment on a line of a file in the Files panel (ADR 0114), waiting in the composer for the next message.
+/// A comment on a line, or lines, of a file in the Files panel (ADRs 0114, 0116), waiting in the composer for the
+/// next message.
 struct CodeComment: Identifiable, Equatable, Sendable {
     var id = UUID()
     /// Relative to the Session's folder, as the Files panel shows it.
     var path: String
-    /// 1-based.
+    /// The first line, 1-based.
     var line: Int
-    /// The line's text as it is in the file.
+    /// The last line; `line` for a comment on one line.
+    var lastLine: Int
+    /// The lines' text as it is in the file.
     var code: String
     var text: String
 }
@@ -20,7 +23,7 @@ enum CodeCommentText {
     /// after them (`PromptComments`, which also reads them back).
     static func prompt(_ message: String, commenting comments: [CodeComment]) -> String {
         PromptComments.prompt(message, commenting: comments.map {
-            PromptComments.Comment(path: $0.path, line: $0.line, language: fence(for: $0.path), code: $0.code, text: $0.text)
+            PromptComments.Comment(path: $0.path, line: $0.line, lastLine: $0.lastLine, language: fence(for: $0.path), code: $0.code, text: $0.text)
         })
     }
 
@@ -36,6 +39,16 @@ enum CodeCommentText {
         "jsx": "jsx", "rb": "ruby", "rs": "rust", "sh": "bash", "zsh": "bash", "md": "markdown", "yml": "yaml",
         "kt": "kotlin", "cs": "csharp", "h": "c", "hpp": "cpp", "cc": "cpp", "m": "objectivec", "htm": "html",
     ]
+
+    /// Lines `lines` (1-based) of `text`, joined by line breaks; nil when they start past the end.
+    static func lines(_ lines: ClosedRange<Int>, of text: String) -> String? {
+        var out: [String] = []
+        for n in lines {
+            guard let line = line(n, of: text) else { break }
+            out.append(line)
+        }
+        return out.isEmpty ? nil : out.joined(separator: "\n")
+    }
 
     /// The text of line `line` (1-based) of `text`, without its line break; nil past the end.
     static func line(_ line: Int, of text: String) -> String? {
@@ -61,11 +74,12 @@ extension AppModel {
         selectedSessionID.flatMap { composerComments[$0] } ?? []
     }
 
-    /// Adds a comment on `line` of `path` (the line's text is `code`); empty text adds nothing.
-    func addComment(path: String, line: Int, code: String, text: String) {
+    /// Adds a comment on `lines` of `path` (their text is `code`); empty text adds nothing.
+    func addComment(path: String, lines: ClosedRange<Int>, code: String, text: String) {
         let text = PromptComments.note(text)
         guard !text.isEmpty, let id = selectedSessionID else { return }
-        composerComments[id, default: []].append(CodeComment(path: path, line: line, code: code, text: text))
+        composerComments[id, default: []].append(CodeComment(path: path, line: lines.lowerBound, lastLine: lines.upperBound,
+                                                                 code: code, text: text))
     }
 
     func editComment(_ comment: CodeComment.ID, text: String) {
@@ -92,4 +106,12 @@ extension AppModel {
         composerComments[id] = nil
         return CodeCommentText.prompt(message, commenting: list)
     }
+}
+
+/// How a comment's lines are named in the UI: "14" or "16–18".
+enum CommentLines {
+    static func short(_ line: Int, _ last: Int) -> String { last > line ? "\(line)–\(last)" : "\(line)" }
+
+    /// "Line 14" or "Lines 16–18".
+    static func label(_ line: Int, _ last: Int) -> String { (last > line ? "Lines " : "Line ") + short(line, last) }
 }

@@ -375,7 +375,7 @@ struct PromptBubble: View {
 
     static func accessibilityText(_ p: PromptQuotes, _ c: PromptComments) -> String {
         let quotes = p.quotes.map { "quoting “\($0.text)”" }
-        let comments = c.comments.map { "on \(($0.path as NSString).lastPathComponent) line \($0.line): “\($0.text)”" }
+        let comments = c.comments.map { "on \(($0.path as NSString).lastPathComponent) \(CommentLines.label($0.line, $0.lastLine).lowercased()): “\($0.text)”" }
         return (["You"] + quotes + comments).joined(separator: ", ") + (c.body.isEmpty ? "" : ": " + c.body)
     }
 }
@@ -392,7 +392,7 @@ struct SentCommentCard: View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
             HStack(spacing: theme.spacing.xs) {
                 Image(systemName: "text.bubble")
-                Text("\((comment.path as NSString).lastPathComponent):\(comment.line)")
+                Text("\((comment.path as NSString).lastPathComponent):\(CommentLines.short(comment.line, comment.lastLine))")
                     .font(.uiMono(size: theme.type.uiSmall))
             }
             .font(.ui(.caption)).foregroundStyle(.secondary)
@@ -414,7 +414,7 @@ struct SentCommentCard: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 && model != nil }
         .onTapGesture { model?.showFile(comment.path, line: comment.line) }
-        .help("\(comment.path), line \(comment.line)")
+        .help(comment.path + ", " + CommentLines.label(comment.line, comment.lastLine).lowercased())
     }
 }
 

@@ -4,15 +4,16 @@ import SwiftUI
 /// Writing a code comment under its line (ADR 0114): "Line N", the field, and the button that adds it to the
 /// prompt. Return adds it, Esc cancels; an existing comment is edited in the same card.
 struct CommentEditorCard: View {
-    let line: Int
+    /// "Line 14" or "Lines 16–18".
+    let label: String
     let save: (String) -> Void
     let cancel: () -> Void
     @State private var text: String
     @FocusState private var focused: Bool
     @Environment(\.theme) private var theme
 
-    init(line: Int, text: String = "", save: @escaping (String) -> Void, cancel: @escaping () -> Void) {
-        self.line = line
+    init(label: String, text: String = "", save: @escaping (String) -> Void, cancel: @escaping () -> Void) {
+        self.label = label
         self.save = save
         self.cancel = cancel
         _text = State(initialValue: text)
@@ -22,7 +23,7 @@ struct CommentEditorCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
-            Text("Line \(line)").font(.ui(.caption)).foregroundStyle(.secondary)
+            Text(label).font(.ui(.caption)).foregroundStyle(.secondary)
             HStack(alignment: .bottom, spacing: theme.spacing.s) {
                 TextField("Add a comment", text: $text, axis: .vertical)
                     .textFieldStyle(.plain).font(.ui(.body))
@@ -60,7 +61,7 @@ struct CommentCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
-            Text("Line \(comment.line) · Added to prompt").font(.ui(.caption)).foregroundStyle(.secondary)
+            Text(CommentLines.label(comment.line, comment.lastLine) + " · Added to prompt").font(.ui(.caption)).foregroundStyle(.secondary)
             HStack(alignment: .lastTextBaseline, spacing: theme.spacing.s) {
                 Text(comment.text).font(.ui(.body)).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -75,7 +76,7 @@ struct CommentCard: View {
         .commentCard(theme, raised: false)
         .onHover { hovering = $0 }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Comment on line \(comment.line)")
+        .accessibilityLabel("Comment on " + CommentLines.label(comment.line, comment.lastLine).lowercased())
     }
 }
 

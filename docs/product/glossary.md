@@ -87,11 +87,11 @@ button. It never edits: Open in Default App hands a file over. Component `filesP
 
 ## Code comment
 
-A note on a line of a file in the Files panel, sent with your next message (or alone) so Claude knows which code
-you mean. Hover a line and click **+** in its gutter; the comment waits under the line ("Added to prompt") and as a
-chip above the composer. Not a Quote (text from a reply) and not a Plan comment. Written in the desktop app's
-format (``In `path` at line N:``, the line in a code block, the note). Code: `CodeComment`, `CodeCommentText`.
-ADR 0114.
+A note on a line, or lines, of a file in the Files panel, sent with your next message (or alone) so Claude knows
+which code you mean. Hover a line and click **+** in its gutter, or right-click a selection ▸ **Add Comment**; the
+comment waits under its last line ("Added to prompt") and as a chip above the composer. Not a Quote (text from a reply) and not a Plan comment. Written in the desktop app's
+format (``In `path` at line N:`` or ``at lines N-M:``, the lines in a code block, the note). Code: `CodeComment`,
+`CodeCommentText`, `PromptComments`. ADRs 0114, 0115, 0116.
 
 ## Quote
 
