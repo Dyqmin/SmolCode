@@ -102,7 +102,8 @@ tab's text brought them to the row above, and switching back to a big tab from 1
 role instead of a name lookup per span). Colours are identical (checked span by span on TypeScript, Swift,
 Markdown, JSON, Rust, CRLF and emoji files).
 
-Measured and not taken (patches kept outside the repo):
+Measured and not taken (the compact tree is kept on the local branch `experiment/compact-file-tree`, with its
+measurement harness in `experiments/compact-file-tree/`; the other patches weren't kept):
 - **A compact tree:** paths in one byte buffer with offsets, a parent-index tree, outline items as indices
   instead of `Node` objects, git's output parsed while it streams, a byte-level fuzzy filter. Panel 39 → 22 MB
   footprint, 364 → 200 B a row, filter 27–41 → 3–6 ms a keystroke (Release) on 50,000 paths; ~700 lines of

@@ -81,9 +81,11 @@ beside its Session (⌘;, `/btw`), and a quiet marker in the transcript shows wh
 
 ## Files panel
 
-The panel beside a Session that shows its folder's files, like the desktop app's: a tree with a filter (fuzzy, by
-path) and a read-only code viewer with a tab per open file. Session ▸ Show Files (⌘⇧E) or the top bar's folder
-button. It never edits: Open in Default App hands a file over. Component `filesPanel`. ADR 0112.
+The panel beside a Session that shows its folder's files, like the desktop app's: a header with a tab per open
+file and the shown file's path as segments (each lists its folder), then a read-only code viewer and a tree with a
+filter (fuzzy, by path) that can be hidden. Session ▸ Show Files (⌘⇧E) or the top bar's folder button. It never
+edits: Open in Default App hands a file over; Code comments and Attach as Context send code to Claude. Component
+`filesPanel`. ADRs 0112, 0113.
 
 ## Code comment
 
