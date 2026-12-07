@@ -112,7 +112,10 @@ user's (`<Application Support>/SmolCode/Themes/*.json`, FSEvents hot reload). A 
 tone (UserDefaults `appearance`: `dark`, `light` or `system`, ADR 0124; `Theme.resolved(tone:)` swaps in
 `lightPalette` for light ink). The Appearance also sets `NSApp.appearance` (nil to follow the system), and
 `SystemAppearance` observes the system's tone for Match system. `AppearanceMode.migrate` moves the old
-`surfaceStyle` + `inkTone` settings once. The app mirrors the theme in `Theme.current` and rebuilds its views when it
+`surfaceStyle` + `inkTone` settings once. The code theme (UserDefaults `codeThemePreset`, `inherit` by default, ADR 0125)
+is another preset in the same tone, handed down as `codeTheme` in the environment (nil while it inherits) and kept
+in `Theme.code`; `codeThemed()` makes it the `theme` of the Files panel and the Find in Files sheet, and
+`SyntaxColors` keeps its code colors as a second table (`SyntaxScope.code`, falling back to the app's). The app mirrors the theme in `Theme.current` and rebuilds its views when it
 changes. Code colors are `palette.syntax` (role → hex, ink only, ADR 0123): `Theme.current` copies them into
 `SyntaxColors`, readable off the main actor, and `SyntaxPalette`'s dynamic colors read it when drawn. Bundled fonts (Geist, Geist Mono, JetBrains Mono, `Resources/Fonts`) are registered for the process on first use.
 How they're used is in [visual-design](../product/visual-design.md).

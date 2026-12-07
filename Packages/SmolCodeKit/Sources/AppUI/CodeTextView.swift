@@ -27,6 +27,12 @@ struct CodeTextView: NSViewRepresentable {
 
     static var font: NSFont { DiffLineCell.font }
 
+    /// Code's own color, before highlighting: the (code) theme's reply body in ink, like an editor's foreground;
+    /// the label color on the system surface.
+    @MainActor static func textColor(_ theme: Theme) -> NSColor {
+        theme.surface == .ink ? NSColor(hex: theme.palette.body) : .labelColor
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -46,7 +52,7 @@ struct CodeTextView: NSViewRepresentable {
         textView.isIncrementalSearchingEnabled = true
         textView.drawsBackground = false
         textView.font = Self.font
-        textView.textColor = .labelColor
+        textView.textColor = Self.textColor(context.environment.theme)
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
@@ -76,6 +82,7 @@ struct CodeTextView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let coordinator = context.coordinator
         coordinator.theme = context.environment.theme
+        coordinator.ruler?.theme = context.environment.theme
         coordinator.ruler?.onAdd = onAddComment.map { add in { line in add(line...line) } }
         coordinator.onAddComment = onAddComment
         coordinator.onAttach = onAttach
@@ -300,7 +307,7 @@ struct CodeTextView: NSViewRepresentable {
             if shown?.id != id || shown?.version != version {
                 let origin = textView.enclosingScrollView?.contentView.bounds.origin
                 storage.setAttributedString(NSAttributedString(string: text, attributes: [
-                    .font: CodeTextView.font, .foregroundColor: NSColor.labelColor,
+                    .font: CodeTextView.font, .foregroundColor: CodeTextView.textColor(theme),
                 ]))
                 shown = (id, version)
                 colored = false
@@ -321,7 +328,7 @@ struct CodeTextView: NSViewRepresentable {
                     let range = NSRange(location: Int(location), length: Int(spanLength))
                     guard NSMaxRange(range) <= length else { continue }
                     let color = colors[role] ?? {
-                        let color = SyntaxPalette.nsColor(for: PackedSpans.roleName(role))
+                        let color = SyntaxPalette.nsColor(for: PackedSpans.roleName(role), scope: .code)
                         colors[role] = color
                         return color
                     }()
@@ -353,6 +360,8 @@ struct LineCard {
 /// gutter) gets a + before its number, and clicking its gutter calls `onAdd` with the line (1-based).
 final class LineNumberRuler: NSRulerView {
     private weak var textView: NSTextView?
+    /// The (code) theme the view is drawn in, for the numbers' color.
+    var theme = Theme.current
     /// UTF-16 offsets where each line starts.
     private var lineStarts: [Int] = [0]
     var onAdd: ((Int) -> Void)? {
@@ -461,7 +470,7 @@ final class LineNumberRuler: NSRulerView {
         let glyphs = layout.glyphRange(forBoundingRect: visible, in: container)
         let characters = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: DiffLineCell.font, .foregroundColor: ThemeText.color(.tertiary).withAlphaComponent(0.85),
+            .font: DiffLineCell.font, .foregroundColor: ThemeText.color(.tertiary, in: theme).withAlphaComponent(0.85),
         ]
         let inset = textView.textContainerInset.height
         var line = lineIndex(containing: characters.location)

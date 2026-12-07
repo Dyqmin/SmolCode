@@ -15,7 +15,9 @@ The look is data: a **theme preset** (Settings › Theme) is a JSON file of the 
 Support › SmolCode › Themes ([ADR 0089](../decisions/0089-design-system-presets-monochrome-geist.md)). The preset's
 `Theme.surface` picks how the window and glass are drawn; Settings › Appearance picks the tone for every preset:
 **Dark** (default), **Light** or **Match system** ([ADR 0124](../decisions/0124-appearance-is-a-tone-macos-is-a-theme.md)).
-The colors are in `Theme.palette`:
+Settings › Code theme picks a preset for the code views only, the Files panel (code view, path bar, tree) and Find in
+Files: **Inherit** (default) uses the app's theme; another preset brings its colors, text levels, accent and code
+colors there, in the same tone ([ADR 0125](../decisions/0125-code-theme.md)). The colors are in `Theme.palette`:
 
 - **Ink** (every preset but macOS): warm stone shades instead of borders (ADR 0098), dark unless the Appearance is
   light (ADR 0102, 0124: `Theme.inkTone`; the shades come from the preset's `lightPalette`, see below). Window `#1C1A17` (opaque)
@@ -197,7 +199,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   ([ADR 0088](../decisions/0088-table-columns-sized-by-content.md)).
 - **Highlighting:** code and diffs are colored with giallo and TextMate grammars
   ([ADR 0111](../decisions/0111-giallo-textmate-highlighting.md)), by role: in ink, the theme's `palette.syntax` colors (ADR 0123; a role it lacks takes its parent's, then the
-  system color); otherwise system colors: keywords pink, strings red, numbers and constants orange, types teal,
+  system color; the Files panel and Find in Files take the code theme's); otherwise system colors: keywords pink, strings red, numbers and constants orange, types teal,
   functions blue, properties purple, comments secondary. The JetBrains Islands preset sets them.
 - **Changes sheet (ADR 0095):** a raised panel over the content's trailing side, at most 720 pt wide: file tabs
   (monospaced name and `+N −M` in a capsule, the chosen one washed), a close button, the path, then flat table

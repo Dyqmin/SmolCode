@@ -81,6 +81,24 @@ extension View {
     }
 }
 
+extension View {
+    /// The code theme (ADR 0125) for the Files panel and Find in Files: its colors, text levels and accent in place of
+    /// the app theme's. Nothing changes while it inherits.
+    func codeThemed() -> some View { modifier(CodeThemed()) }
+}
+
+private struct CodeThemed: ViewModifier {
+    @Environment(\.codeTheme) private var codeTheme
+
+    func body(content: Content) -> some View {
+        if let codeTheme {
+            content.environment(\.theme, codeTheme).themedText(codeTheme).tint(codeTheme.palette.accentColor)
+        } else {
+            content
+        }
+    }
+}
+
 private struct ThemedText: ViewModifier {
     let theme: Theme
 
@@ -120,8 +138,7 @@ extension Theme {
 enum ThemeText {
     enum Level { case primary, secondary, tertiary, quaternary }
 
-    @MainActor static func color(_ level: Level) -> NSColor {
-        let theme = Theme.current
+    @MainActor static func color(_ level: Level, in theme: Theme = Theme.current) -> NSColor {
         guard theme.surface == .ink else {
             switch level {
             case .primary: return .labelColor

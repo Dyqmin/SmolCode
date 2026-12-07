@@ -13,6 +13,7 @@ public struct AppRootView: View {
     @AppStorage(AppearanceMode.key) private var appearance: AppearanceMode = .dark
     @State private var systemAppearance = SystemAppearance()
     @AppStorage(ThemeStore.selectionKey) private var presetID = ThemeStore.defaultPresetID
+    @AppStorage(ThemeStore.codeSelectionKey) private var codePresetID = ThemeStore.inheritID
     @State private var themes = ThemeStore(folder: AppPaths.launch.themes)
 
     public init() { AppearanceMode.migrate() }
@@ -55,7 +56,8 @@ public struct AppRootView: View {
                     }
                     .sheet(item: $model.findInFilesRequest) { request in
                         FindInFilesView(find: FindInFilesModel(folder: request.folder)).environment(model)
-                            .themedPresentation(theme)
+                            .codeThemed()
+                            .themedPresentation(codeTheme ?? theme)
                     }
                     .focusedSceneValue(\.appModel, model)
                     .environment(model)
@@ -70,9 +72,10 @@ public struct AppRootView: View {
         }
         .frame(minWidth: 720, minHeight: 440)
         // A new preset rebuilds the views: fonts read from `Theme.current` aren't observed (ADR 0089).
-        .id("\(presetID)-\(tone.rawValue)")
+        .id("\(presetID)-\(codePresetID)-\(tone.rawValue)")
         .font(.ui(.body))
         .environment(\.theme, theme)
+        .environment(\.codeTheme, codeTheme)
         .modifier(WindowSurface(theme: theme))
         // The app's appearance, Settings included: forced dark or light, or nil to follow the system (ADR 0124).
         .onChange(of: appearance, initial: true) {
@@ -111,6 +114,13 @@ extension AppRootView {
     private var theme: Theme {
         let t = themes.preset(presetID).theme.resolved(tone: tone)
         if Theme.current != t { Theme.current = t }
+        return t
+    }
+
+    /// The code theme's preset in the same tone (ADR 0125), or nil while it inherits the app's. Kept in `Theme.code`.
+    private var codeTheme: Theme? {
+        let t = codePresetID == ThemeStore.inheritID ? nil : themes.preset(codePresetID).theme.resolved(tone: tone)
+        if Theme.code != t { Theme.code = t }
         return t
     }
 

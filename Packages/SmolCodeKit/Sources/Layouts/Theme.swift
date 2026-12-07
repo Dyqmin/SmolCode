@@ -252,19 +252,38 @@ public struct Palette: Sendable, Codable, Equatable {
     @MainActor public static var current = Palette()
 }
 
-/// The theme's code colors (`Palette.syntax`, ADR 0123), readable from any thread: code is highlighted off the main
+/// Where code is drawn (ADR 0125): with the app's theme (replies, diffs) or the code theme (the Files panel and
+/// Find in Files), which inherits the app's unless Settings › Code theme names another preset.
+public enum SyntaxScope: Sendable {
+    case app, code
+}
+
+/// The themes' code colors (`Palette.syntax`, ADR 0123), readable from any thread: code is highlighted off the main
 /// actor and its colors are resolved when drawn, so a theme switch recolors code already laid out.
 public enum SyntaxColors {
-    private static let colors = Mutex<[String: NSColor]>([:])
-
-    /// The colors in use; empty (system colors) on the system surface. Set with `Theme.current`.
-    public static func set(_ hex: [String: String]) {
-        colors.withLock { $0 = hex.mapValues { NSColor(hex: $0) } }
+    private struct Tables {
+        var app: [String: NSColor] = [:]
+        /// nil while the code theme inherits the app's.
+        var code: [String: NSColor]?
     }
 
-    /// The color for `role`, or for its nearest parent role (`string.special` → `string`); nil when the theme has none.
-    public static func color(for role: String) -> NSColor? {
-        colors.withLock { table in
+    private static let tables = Mutex(Tables())
+
+    /// The app theme's colors; empty (system colors) on the system surface. Set with `Theme.current`.
+    public static func set(_ hex: [String: String]) {
+        tables.withLock { $0.app = hex.mapValues { NSColor(hex: $0) } }
+    }
+
+    /// The code theme's colors, or nil to inherit the app's. Set with `Theme.code`.
+    public static func setCode(_ hex: [String: String]?) {
+        tables.withLock { $0.code = hex?.mapValues { NSColor(hex: $0) } }
+    }
+
+    /// The color for `role` in `scope`, or for its nearest parent role (`string.special` → `string`); nil when the
+    /// theme has none.
+    public static func color(for role: String, scope: SyntaxScope = .app) -> NSColor? {
+        tables.withLock { tables in
+            let table = scope == .code ? tables.code ?? tables.app : tables.app
             var name = Substring(role)
             while true {
                 if let c = table[String(name)] { return c }
@@ -445,6 +464,11 @@ public struct Theme: Sendable, Codable, Equatable {
         }
     }
 
+    /// The code theme (ADR 0125) when Settings › Code theme names a preset; nil when it inherits `current`.
+    @MainActor public static var code: Theme? {
+        didSet { SyntaxColors.setCode(code.map { $0.surface == .ink ? $0.palette.syntax : [:] }) }
+    }
+
     /// Slightly underdamped (ζ = 0.8, ADR 0044): a small overshoot, settled in about 0.45 s.
     public static let `default` = Theme(spring: SpringToken(mass: 1, stiffness: 320, damping: 0.8 * 2 * 320.0.squareRoot()))
 }
@@ -517,6 +541,8 @@ public struct FloatingInsets: Sendable, Equatable {
 
 extension EnvironmentValues {
     @Entry public var theme: Theme = .default
+    /// The code theme (ADR 0125) for the Files panel and Find in Files; nil while it inherits `theme`.
+    @Entry public var codeTheme: Theme? = nil
     @Entry public var floatingInsets = FloatingInsets()
     /// The `aside` card's room at the trailing edge, for content centered in the readable column (ADR 0103).
     @Entry public var asideInset: CGFloat = 0

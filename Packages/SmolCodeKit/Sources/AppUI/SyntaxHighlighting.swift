@@ -6,10 +6,15 @@ import SwiftUI
 /// Colors for highlight role names (ADR 0111): the theme's `palette.syntax` in ink (ADR 0123), else system colors, so
 /// they follow light/dark and the user's contrast settings (visual-design.md). The first matching prefix wins;
 /// unknown captures stay plain. The colors are dynamic: they read the theme when drawn, so code highlighted before a
-/// theme switch takes the new colors.
+/// theme switch takes the new colors. Code in the Files panel and Find in Files uses the code theme's (ADR 0125).
 enum SyntaxPalette {
-    static let table: [(prefix: String, color: NSColor)] = system.map { entry in
-        (entry.prefix, NSColor(name: nil) { _ in SyntaxColors.color(for: entry.prefix) ?? entry.color })
+    static let table = dynamic(.app)
+    static let codeTable = dynamic(.code)
+
+    private static func dynamic(_ scope: SyntaxScope) -> [(prefix: String, color: NSColor)] {
+        system.map { entry in
+            (entry.prefix, NSColor(name: nil) { _ in SyntaxColors.color(for: entry.prefix, scope: scope) ?? entry.color })
+        }
     }
 
     /// The system colors, used where the theme names none.
@@ -37,12 +42,12 @@ enum SyntaxPalette {
         ("markup.heading", .systemBlue),
     ]
 
-    static func color(for capture: String) -> Color? {
-        nsColor(for: capture).map { Color(nsColor: $0) }
+    static func color(for capture: String, scope: SyntaxScope = .app) -> Color? {
+        nsColor(for: capture, scope: scope).map { Color(nsColor: $0) }
     }
 
-    static func nsColor(for capture: String) -> NSColor? {
-        table.first { capture == $0.prefix || capture.hasPrefix($0.prefix + ".") }?.color
+    static func nsColor(for capture: String, scope: SyntaxScope = .app) -> NSColor? {
+        (scope == .code ? codeTable : table).first { capture == $0.prefix || capture.hasPrefix($0.prefix + ".") }?.color
     }
 }
 

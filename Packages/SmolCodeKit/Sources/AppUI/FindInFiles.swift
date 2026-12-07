@@ -395,7 +395,7 @@ struct MatchRow: View {
             return a..<b
         }
         for span in spans {
-            guard let color = SyntaxPalette.color(for: span.name), let r = slice(span.range.location, NSMaxRange(span.range)) else { continue }
+            guard let color = SyntaxPalette.color(for: span.name, scope: .code), let r = slice(span.range.location, NSMaxRange(span.range)) else { continue }
             out[r].foregroundColor = color
         }
         for range in match.ranges {

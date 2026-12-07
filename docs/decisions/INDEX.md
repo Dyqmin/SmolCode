@@ -126,3 +126,4 @@
 - [0122](0122-no-catch-up-card.md) — No Catch-up card when a Session opens — accepted
 - [0123](0123-syntax-colors-in-the-theme.md) — Code colors are a theme token (palette.syntax), with a JetBrains Islands preset — accepted
 - [0124](0124-appearance-is-a-tone-macos-is-a-theme.md) — Appearance is Dark, Light or Match system for every theme; the System look is the macOS theme — accepted
+- [0125](0125-code-theme.md) — A code theme for the Files panel and Find in Files, inheriting the app's theme by default — accepted

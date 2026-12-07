@@ -49,6 +49,7 @@ struct FilesPanel: View {
             .overlay(alignment: .leading) {
                 PanelResizeHandle(width: $width, range: 480...1400).offset(x: -theme.spacing.m / 2 - theme.spacing.s / 2)
             }
+            .codeThemed()
             .task(id: folder) { model.files.attach(folder) }
             .onDisappear { model.files.detach() }
             .accessibilityElement(children: .contain)

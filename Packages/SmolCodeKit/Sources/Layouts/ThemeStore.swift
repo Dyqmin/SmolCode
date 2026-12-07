@@ -37,6 +37,10 @@ public final class ThemeStore {
     nonisolated public static let macOSPresetID = "macos"
     /// The UserDefaults key of the preset in use.
     nonisolated public static let selectionKey = "themePreset"
+    /// The UserDefaults key of the code theme's preset (ADR 0125): `inheritID`, or a preset's id.
+    nonisolated public static let codeSelectionKey = "codeThemePreset"
+    /// The code theme's default: the app's theme.
+    nonisolated public static let inheritID = "inherit"
 
     public private(set) var presets: [ThemePreset] = [ThemePreset.fallback]
     /// User files that didn't decode, by file name (shown in the debug view).

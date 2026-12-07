@@ -84,6 +84,21 @@ struct ThemePresetTests {
         #expect(defaults.object(forKey: "inkTone") == nil)
     }
 
+    /// ADR 0125: code in the Files panel and Find in Files takes the code theme's colors, the app's while it inherits.
+    @Test func theCodeThemeHasItsOwnSyntaxColors() throws {
+        let islands = try #require(ThemeStore.bundled().first { $0.id == "jetbrains-islands" })
+        defer { Theme.current = .default; Theme.code = nil }
+        Theme.current = .default.resolved(tone: .dark)
+        Theme.code = nil
+        #expect(SyntaxColors.color(for: "keyword", scope: .code) == nil)  // inherits the default: system colors
+        Theme.code = islands.theme.resolved(tone: .dark)
+        #expect(SyntaxColors.color(for: "keyword", scope: .code) == NSColor(hex: "#CF8E6D"))
+        #expect(SyntaxColors.color(for: "keyword", scope: .app) == nil)
+        Theme.current = islands.theme.resolved(tone: .light)
+        Theme.code = nil
+        #expect(SyntaxColors.color(for: "keyword", scope: .code) == NSColor(hex: "#0033B3"))
+    }
+
     @Test func theDefaultKeepsRepliesOnTheSystemFont() {
         #expect(Theme.default.fonts.reply == FontTokens.system)
         #expect(Theme.default.fonts.chrome == "Geist")
