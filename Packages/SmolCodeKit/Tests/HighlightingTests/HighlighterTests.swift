@@ -22,6 +22,32 @@ struct LanguageTests {
         #expect(CodeLanguage(fenceTag: " ") == nil)
     }
 
+    /// A Markdown line in a fenced block takes the block's language (Find in Files rows highlight one line).
+    @Test func fencedBlockAroundAMarkdownLine() {
+        let md = """
+        # Title
+        ```ts
+        export class A {}
+        ``` not a close
+        still ts
+        ```
+        prose
+          ~~~~ python extra
+          def f(): pass
+          ~~~~
+        ```nosuchlanguage
+        x
+        """
+        #expect(CodeLanguage(path: "notes.md")?.isMarkdown == true)
+        #expect(CodeLanguage.fenced(line: 1, in: md) == nil)
+        #expect(CodeLanguage.fenced(line: 2, in: md) == nil)  // the fence itself
+        #expect(CodeLanguage.fenced(line: 3, in: md)?.id == "ts")
+        #expect(CodeLanguage.fenced(line: 5, in: md)?.id == "ts")  // a fence with text after it doesn't close
+        #expect(CodeLanguage.fenced(line: 7, in: md) == nil)
+        #expect(CodeLanguage.fenced(line: 9, in: md)?.id == "python")
+        #expect(CodeLanguage.fenced(line: 12, in: md) == nil)  // no grammar
+    }
+
     @Test func paths() {
         #expect(CodeLanguage(path: "/a/b/CartTotal.tsx")?.id == "tsx")
         #expect(CodeLanguage(path: "/a/Package.swift")?.id == "swift")

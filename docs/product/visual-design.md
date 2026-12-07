@@ -230,7 +230,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   a monospaced location line, Open ↵ and a footer of keys.
 - **Find in Files** (ADR 0118, 0119): a 980 × 680 sheet, top to bottom: the 44 pt bar with the 13 pt monospaced field,
   the count and the Aa, W and .* toggles (chrome buttons, tinted while on); 250 pt of rows (the line in 12 pt
-  monospace from its first non-blank character, syntax-coloured, matches in the find highlight colour at 45% in
+  monospace from its first non-blank character, syntax-coloured (a Markdown line inside a fenced block in the
+  block's language), matches in the find highlight colour at 45% in
   the text colour, "first/…/file.ts 113" secondary on the
   trailing side, the highlighted row washed); the file's name and folder with Open ↵; the code view with matches
   washed (find highlight at 25%, the current one at 55%, in the text colour); a footer with the folder and the keys.

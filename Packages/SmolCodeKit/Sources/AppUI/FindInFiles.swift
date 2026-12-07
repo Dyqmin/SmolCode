@@ -256,7 +256,7 @@ struct FindInFilesView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(find.matches) { match in
-                        MatchRow(match: match, highlighted: match.id == find.highlighted)
+                        MatchRow(match: match, highlighted: match.id == find.highlighted, folder: find.folder)
                             .id(match.id)
                             .onTapGesture(count: 2) { model.openMatch(match) }
                             .simultaneousGesture(TapGesture().onEnded { find.choose(match.id) })
@@ -329,6 +329,8 @@ struct FindInFilesView: View {
 struct MatchRow: View {
     let match: ContentMatch
     let highlighted: Bool
+    /// The searched folder, to read a Markdown match's file for the fenced block around it.
+    let folder: URL
     @Environment(\.theme) private var theme
     /// The line's syntax colours, highlighted off the main thread once the row shows (only visible rows exist).
     @State private var spans: [HighlightSpan] = []
@@ -350,8 +352,14 @@ struct MatchRow: View {
         .help(match.path)
         .task(id: match.id) {
             guard let language = CodeLanguage(path: match.path) else { return }
-            let text = match.text
-            spans = await Task.detached(priority: .utility) { Highlighter.shared.spans(for: text, language: language) }.value
+            let (text, line, url) = (match.text, match.line, folder.appending(path: match.path))
+            spans = await Task.detached(priority: .utility) {
+                // A line of Markdown is plain on its own; code in a fenced block takes the block's language.
+                var language = language
+                if language.isMarkdown, case .text(let file) = FileContent.read(url),
+                   let fenced = CodeLanguage.fenced(line: line, in: file) { language = fenced }
+                return Highlighter.shared.spans(for: text, language: language)
+            }.value
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(highlighted ? .isSelected : [])

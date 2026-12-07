@@ -34,6 +34,33 @@ public struct CodeLanguage: Sendable, Hashable, CustomStringConvertible {
 
     public var description: String { id }
 
+    /// Markdown, whose code is in fenced blocks of other languages.
+    public var isMarkdown: Bool { id == "md" || id == "markdown" }
+
+    /// The language of the fenced code block that line `line` (1-based) of Markdown `text` sits in: nil outside a
+    /// block, on a fence line, or for a tag without a grammar. A line highlighted alone (a Find in Files row) has no
+    /// fence around it, so Markdown would leave its code plain.
+    public static func fenced(line: Int, in text: String) -> CodeLanguage? {
+        var open: (marker: Character, length: Int, language: CodeLanguage?)?
+        var number = 0
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            number += 1
+            if number > line { break }
+            let trimmed = raw.drop { $0 == " " || $0 == "\t" }
+            guard let marker = trimmed.first, marker == "`" || marker == "~" else { continue }
+            let length = trimmed.prefix { $0 == marker }.count
+            guard length >= 3 else { continue }
+            let rest = trimmed.dropFirst(length).trimmingCharacters(in: .whitespacesAndNewlines)
+            if let o = open {
+                if marker == o.marker, length >= o.length, rest.isEmpty { open = nil; if number == line { return nil } }
+            } else if !(marker == "`" && rest.contains("`")) {
+                open = (marker, length, CodeLanguage(fenceTag: rest.split(separator: " ").first.map(String.init)))
+                if number == line { return nil }
+            }
+        }
+        return open?.language
+    }
+
     /// Fence tags that aren't a grammar alias.
     private static let fenceAliases = ["console": "shellscript", "shell-session": "shellscript", "node": "javascript"]
 
