@@ -1,11 +1,19 @@
 import AppKit
 import Highlighting
+import Layouts
 import SwiftUI
 
-/// Colors for highlight role names (ADR 0111), from system colors so they follow light/dark and the user's
-/// contrast settings (visual-design.md). The first matching prefix wins; unknown captures stay plain.
+/// Colors for highlight role names (ADR 0111): the theme's `palette.syntax` in ink (ADR 0123), else system colors, so
+/// they follow light/dark and the user's contrast settings (visual-design.md). The first matching prefix wins;
+/// unknown captures stay plain. The colors are dynamic: they read the theme when drawn, so code highlighted before a
+/// theme switch takes the new colors.
 enum SyntaxPalette {
-    static let table: [(prefix: String, color: NSColor)] = [
+    static let table: [(prefix: String, color: NSColor)] = system.map { entry in
+        (entry.prefix, NSColor(name: nil) { _ in SyntaxColors.color(for: entry.prefix) ?? entry.color })
+    }
+
+    /// The system colors, used where the theme names none.
+    private static let system: [(prefix: String, color: NSColor)] = [
         ("comment", .secondaryLabelColor),
         ("string.special", .systemOrange),
         ("string", .systemRed),

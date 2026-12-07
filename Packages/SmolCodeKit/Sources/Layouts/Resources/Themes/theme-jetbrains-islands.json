@@ -1,0 +1,33 @@
+{
+  "name": "JetBrains Islands",
+  "theme": {
+    "palette": {
+      "accent": "#3574F0", "accentLight": "#3574F0", "onAccent": "#FFFFFF", "onAccentLight": "#FFFFFF",
+      "selection": "#43454A", "onSelection": "#DFE1E5",
+      "window": "#26282C", "sidebar": "#26282C", "content": "#191A1C", "panel": "#313337", "raised": "#26282B",
+      "body": "#BCBEC4", "heading": "#EDEEF0", "text": "#DFE1E5", "textSecondary": "#B0B1B3", "textTertiary": "#868A91", "textQuaternary": "#4B5059",
+      "field": "#1F2024", "fieldEdge": "#393B40",
+      "working": "#868A91", "needsYou": "#F2C55C", "done": "#73BD7A",
+      "link": "#548AF7", "added": "#73BD7A", "removed": "#F75464",
+      "syntax": {
+        "comment": "#7A7E85", "string": "#6AAB73", "number": "#2AACB8", "constant.builtin": "#CF8E6D", "constant": "#C77DBB",
+        "keyword": "#CF8E6D", "operator": "#BCBEC4", "type": "#86985D", "function": "#56A8F5", "attribute": "#B3AE60",
+        "tag": "#D5B778", "property": "#C77DBB", "variable.builtin": "#D98EB3", "escape": "#CF8E6D", "markup.heading": "#C77DBB"
+      }
+    },
+    "lightPalette": {
+      "accent": "#3574F0", "accentLight": "#3574F0", "onAccent": "#FFFFFF", "onAccentLight": "#FFFFFF",
+      "selection": "#DFE1E5", "onSelection": "#000000",
+      "window": "#E9EAEE", "sidebar": "#E9EAEE", "content": "#FFFFFF", "panel": "#F0F1F4", "raised": "#FFFFFF",
+      "body": "#080808", "heading": "#000000", "text": "#000000", "textSecondary": "#4C4F57", "textTertiary": "#818594", "textQuaternary": "#AEB3C2",
+      "field": "#FFFFFF", "fieldEdge": "#D3D5DB",
+      "working": "#818594", "needsYou": "#E08A0B", "done": "#55A76A",
+      "link": "#006DCC", "added": "#077D18", "removed": "#CF5B56",
+      "syntax": {
+        "comment": "#8C8C8C", "string": "#067D17", "number": "#1750EB", "constant.builtin": "#0033B3", "constant": "#871094",
+        "keyword": "#0033B3", "operator": "#080808", "type": "#A04908", "function": "#00627A", "attribute": "#9E880D",
+        "tag": "#0033B3", "property": "#871094", "variable.builtin": "#1C5DFE", "escape": "#0037A6", "markup.heading": "#871094"
+      }
+    }
+  }
+}

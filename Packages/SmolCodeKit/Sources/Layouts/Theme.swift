@@ -2,6 +2,7 @@ import AppCore
 import AppKit
 import CoreGraphics
 import SwiftUI
+import Synchronization
 
 /// The one spring used for all motion, in physical terms. Derived into both SwiftUI and Core Animation
 /// so AppKit and SwiftUI parts settle identically (docs/product/principles.md).
@@ -187,6 +188,9 @@ public struct Palette: Sendable, Codable, Equatable {
     public var added = "#4ADE80"
     /// Lines removed in a diff.
     public var removed = "#F87171"
+    /// Code colors by highlight role (`keyword`, `string`, `string.special`…; ADR 0123), ink only. A role missing
+    /// here takes its parent's color (`string.special` → `string`), then the system color `SyntaxPalette` gives it.
+    public var syntax: [String: String] = [:]
 
     public init() {}
 
@@ -227,6 +231,7 @@ public struct Palette: Sendable, Codable, Equatable {
         done = try v(.done, d.done); link = try v(.link, d.link)
         added = try v(.added, d.added); removed = try v(.removed, d.removed)
         activity = try v(.activity, d.activity)
+        syntax = try c.decodeIfPresent([String: String].self, forKey: .syntax) ?? d.syntax
     }
 
     /// The accent, in its light-appearance variant on light backgrounds.
@@ -245,6 +250,29 @@ public struct Palette: Sendable, Codable, Equatable {
     /// The palette of the theme in use, for colors read outside a view's environment (Attention dots in AppKit
     /// rows). The app sets it whenever the theme changes.
     @MainActor public static var current = Palette()
+}
+
+/// The theme's code colors (`Palette.syntax`, ADR 0123), readable from any thread: code is highlighted off the main
+/// actor and its colors are resolved when drawn, so a theme switch recolors code already laid out.
+public enum SyntaxColors {
+    private static let colors = Mutex<[String: NSColor]>([:])
+
+    /// The colors in use; empty (system colors) on the system surface. Set with `Theme.current`.
+    public static func set(_ hex: [String: String]) {
+        colors.withLock { $0 = hex.mapValues { NSColor(hex: $0) } }
+    }
+
+    /// The color for `role`, or for its nearest parent role (`string.special` → `string`); nil when the theme has none.
+    public static func color(for role: String) -> NSColor? {
+        colors.withLock { table in
+            var name = Substring(role)
+            while true {
+                if let c = table[String(name)] { return c }
+                guard let dot = name.lastIndex(of: ".") else { return nil }
+                name = name[..<dot]
+            }
+        }
+    }
 }
 
 extension NSColor {
@@ -377,7 +405,10 @@ public struct Theme: Sendable, Codable, Equatable {
     /// The theme in use, for code outside a view's environment (AppKit rows, `Font.ui`). The app sets it whenever
     /// the theme changes and rebuilds its views, so nothing keeps an old value.
     @MainActor public static var current = Theme.default {
-        didSet { Palette.current = current.palette }
+        didSet {
+            Palette.current = current.palette
+            SyntaxColors.set(current.surface == .ink ? current.palette.syntax : [:])
+        }
     }
 
     /// Slightly underdamped (ζ = 0.8, ADR 0044): a small overshoot, settled in about 0.45 s.

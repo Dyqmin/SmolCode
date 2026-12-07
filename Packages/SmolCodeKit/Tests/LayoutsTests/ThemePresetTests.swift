@@ -36,6 +36,20 @@ struct ThemePresetTests {
         #expect(partial.window == Palette.light.window)
     }
 
+    /// Code colors by role (ADR 0123): ink only, a missing role takes its parent's, then none (the system color).
+    @Test func syntaxColorsComeFromTheInkPaletteWithParentFallback() throws {
+        let islands = try #require(ThemeStore.bundled().first { $0.id == "jetbrains-islands" })
+        #expect(islands.theme.palette.syntax["keyword"] == "#CF8E6D")
+        #expect(islands.theme.resolved(surface: .ink, tone: .light).palette.syntax["keyword"] == "#0033B3")
+        #expect(Theme.default.palette.syntax.isEmpty)
+        defer { Theme.current = .default }
+        Theme.current = islands.theme.resolved(surface: .ink, tone: .dark)
+        #expect(SyntaxColors.color(for: "string.special") == NSColor(hex: "#6AAB73"))
+        #expect(SyntaxColors.color(for: "label") == nil)
+        Theme.current = islands.theme.resolved(surface: .system, tone: .dark)
+        #expect(SyntaxColors.color(for: "keyword") == nil)
+    }
+
     @Test func theDefaultKeepsRepliesOnTheSystemFont() {
         #expect(Theme.default.fonts.reply == FontTokens.system)
         #expect(Theme.default.fonts.chrome == "Geist")

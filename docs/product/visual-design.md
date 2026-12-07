@@ -96,7 +96,7 @@ Color is used where it carries information (ADR 0065). Light and dark come from 
 ink is dark or light by its tone, ADR 0102). Values below are the dark ink ones; light ink's are in `Palette.light`.
 
 - **One accent:** warm near-white (`palette.accent` `#F3EFE8`, `#1C1A17` in light appearance), never system
-  blue (ADR 0098; amber in the Amber preset). It's the window's tint: Send and the one primary action, focus, a
+  blue (ADR 0098; amber in the Amber preset, blue in JetBrains Islands). It's the window's tint: Send and the one primary action, focus, a
   chrome button's "on" fill. Text on it uses `palette.onAccent`. The selected Session row uses
   `palette.selection` with `onSelection` text (the accent, filled). Code uses `.tint`,
   not `Color.accentColor`.
@@ -194,8 +194,9 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   rest goes to the columns with the most text. Every line in a cell is as tall as a line of text
   ([ADR 0088](../decisions/0088-table-columns-sized-by-content.md)).
 - **Highlighting:** code and diffs are colored with giallo and TextMate grammars
-  ([ADR 0111](../decisions/0111-giallo-textmate-highlighting.md)), by role, using system colors only: keywords pink, strings red, numbers and constants orange, types teal,
-  functions blue, properties purple, comments secondary.
+  ([ADR 0111](../decisions/0111-giallo-textmate-highlighting.md)), by role: in ink, the theme's `palette.syntax` colors (ADR 0123; a role it lacks takes its parent's, then the
+  system color); otherwise system colors: keywords pink, strings red, numbers and constants orange, types teal,
+  functions blue, properties purple, comments secondary. The JetBrains Islands preset sets them.
 - **Changes sheet (ADR 0095):** a raised panel over the content's trailing side, at most 720 pt wide: file tabs
   (monospaced name and `+N −M` in a capsule, the chosen one washed), a close button, the path, then flat table
   rows, 12 pt monospaced, tertiary number columns as wide as the file's largest number (a column no line uses,
