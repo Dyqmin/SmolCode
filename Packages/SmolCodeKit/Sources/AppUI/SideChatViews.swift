@@ -162,7 +162,7 @@ private struct SideChatContent: View {
         if model.openSideChat != nil, let t = model.sideTranscript {
             let runtime = model.runtime(for: t.sessionID)
             TranscriptTable(transcript: t, generation: t.generation, editingHeight: t.editingHeightChanged,
-                            tail: tail(runtime), runtime: runtime, theme: .default,
+                            tail: tail(runtime), runtime: runtime, theme: theme,
                             reduceMotion: model.motion.reduceMotion, insets: FloatingInsets(),
                             onOpenChange: { model.showChanges(focus: $0) },
                             intents: TranscriptIntents(quote: { model.quoteInSideChat($0) }), onSendPrompt: { _ in }, onSeenEnd: { _ in })
