@@ -108,8 +108,11 @@ default.
 **Theme presets** (ADR 0089): `ThemeStore` lists the bundled presets (`Resources/Themes/theme-<id>.json`) and the
 user's (`<Application Support>/SmolCode/Themes/*.json`, FSEvents hot reload). A preset file is
 `{"name": …, "theme": {…only the tokens it changes…}}`. The app applies the chosen one (UserDefaults
-`themePreset`) with the surface style and ink tone on top (`Theme.resolved(surface:tone:)`, which swaps in
-`lightPalette` for light ink), mirrors it in `Theme.current`, and rebuilds its views when it
+`themePreset`) on its own surface (`Theme.surface`: `ink`, or `system` for the macOS preset) in the Appearance's
+tone (UserDefaults `appearance`: `dark`, `light` or `system`, ADR 0124; `Theme.resolved(tone:)` swaps in
+`lightPalette` for light ink). The Appearance also sets `NSApp.appearance` (nil to follow the system), and
+`SystemAppearance` observes the system's tone for Match system. `AppearanceMode.migrate` moves the old
+`surfaceStyle` + `inkTone` settings once. The app mirrors the theme in `Theme.current` and rebuilds its views when it
 changes. Code colors are `palette.syntax` (role → hex, ink only, ADR 0123): `Theme.current` copies them into
 `SyntaxColors`, readable off the main actor, and `SyntaxPalette`'s dynamic colors read it when drawn. Bundled fonts (Geist, Geist Mono, JetBrains Mono, `Resources/Fonts`) are registered for the process on first use.
 How they're used is in [visual-design](../product/visual-design.md).

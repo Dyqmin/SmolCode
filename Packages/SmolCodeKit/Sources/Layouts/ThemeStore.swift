@@ -33,6 +33,8 @@ public struct ThemePreset: Sendable, Identifiable, Equatable {
 @MainActor @Observable
 public final class ThemeStore {
     nonisolated public static let defaultPresetID = "default"
+    /// The preset drawn with macOS's colors and Liquid Glass (ADR 0124), the old System appearance.
+    nonisolated public static let macOSPresetID = "macos"
     /// The UserDefaults key of the preset in use.
     nonisolated public static let selectionKey = "themePreset"
 

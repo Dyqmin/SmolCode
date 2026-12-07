@@ -1,0 +1,6 @@
+{
+  "name": "macOS (system colors)",
+  "theme": {
+    "surface": "system"
+  }
+}

@@ -23,13 +23,14 @@ struct ThemePresetTests {
 
     /// Light ink (ADR 0102): the preset's light palette replaces the dark one; missing colors take the stone light.
     @Test func lightInkTakesThePresetsLightPalette() throws {
-        let light = Theme.default.resolved(surface: .ink, tone: .light)
+        let light = Theme.default.resolved(tone: .light)
         #expect(light.palette == Palette.light)
         #expect(!light.isDarkInk)
-        #expect(Theme.default.resolved(surface: .ink, tone: .dark).palette == Theme.default.palette)
-        #expect(Theme.default.resolved(surface: .system, tone: .light).palette == Theme.default.palette)
+        #expect(Theme.default.resolved(tone: .dark).palette == Theme.default.palette)
+        let macOS = try #require(ThemeStore.bundled().first { $0.id == ThemeStore.macOSPresetID })
+        #expect(macOS.theme.resolved(tone: .light).palette == Theme.default.palette)  // system surface: no light palette
         let mono = try #require(ThemeStore.bundled().first { $0.id == "monochrome" })
-        #expect(mono.theme.resolved(surface: .ink, tone: .light).palette.window == "#F4F4F5")
+        #expect(mono.theme.resolved(tone: .light).palette.window == "#F4F4F5")
         let data = Data(##"{"theme": {"lightPalette": {"accent": "#FF0000"}}}"##.utf8)
         let partial = try #require(ThemePreset.decode(data, id: "x", isBundled: false)).theme.lightPalette
         #expect(partial.accent == "#FF0000")
@@ -40,14 +41,47 @@ struct ThemePresetTests {
     @Test func syntaxColorsComeFromTheInkPaletteWithParentFallback() throws {
         let islands = try #require(ThemeStore.bundled().first { $0.id == "jetbrains-islands" })
         #expect(islands.theme.palette.syntax["keyword"] == "#CF8E6D")
-        #expect(islands.theme.resolved(surface: .ink, tone: .light).palette.syntax["keyword"] == "#0033B3")
+        #expect(islands.theme.resolved(tone: .light).palette.syntax["keyword"] == "#0033B3")
         #expect(Theme.default.palette.syntax.isEmpty)
         defer { Theme.current = .default }
-        Theme.current = islands.theme.resolved(surface: .ink, tone: .dark)
+        Theme.current = islands.theme.resolved(tone: .dark)
         #expect(SyntaxColors.color(for: "string.special") == NSColor(hex: "#6AAB73"))
         #expect(SyntaxColors.color(for: "label") == nil)
-        Theme.current = islands.theme.resolved(surface: .system, tone: .dark)
+        var onSystem = islands.theme.resolved(tone: .dark)
+        onSystem.surface = .system
+        Theme.current = onSystem
         #expect(SyntaxColors.color(for: "keyword") == nil)
+    }
+
+    /// ADR 0124: the surface comes from the preset; Appearance is dark, light or the system's.
+    @Test func theMacOSPresetDrawsTheSystemSurface() throws {
+        let presets = ThemeStore.bundled()
+        #expect(presets.first { $0.id == ThemeStore.macOSPresetID }?.theme.surface == .system)
+        #expect(presets.filter { $0.id != ThemeStore.macOSPresetID }.allSatisfy { $0.theme.surface == .ink })
+        #expect(AppearanceMode.system.tone(system: .light) == .light)
+        #expect(AppearanceMode.dark.tone(system: .light) == .dark)
+    }
+
+    @Test func oldAppearanceSettingsMigrateOnce() throws {
+        let name = "migrate-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        // The old System surface becomes the macOS preset, following the system.
+        defaults.set("system", forKey: "surfaceStyle")
+        defaults.set("jetbrains-islands", forKey: ThemeStore.selectionKey)
+        AppearanceMode.migrate(defaults)
+        #expect(defaults.string(forKey: ThemeStore.selectionKey) == ThemeStore.macOSPresetID)
+        #expect(defaults.string(forKey: AppearanceMode.key) == "system")
+        #expect(defaults.object(forKey: "surfaceStyle") == nil)
+        // Ink keeps its preset and tone.
+        defaults.removeObject(forKey: AppearanceMode.key)
+        defaults.set("ink", forKey: "surfaceStyle")
+        defaults.set("light", forKey: "inkTone")
+        defaults.set("amber", forKey: ThemeStore.selectionKey)
+        AppearanceMode.migrate(defaults)
+        #expect(defaults.string(forKey: AppearanceMode.key) == "light")
+        #expect(defaults.string(forKey: ThemeStore.selectionKey) == "amber")
+        #expect(defaults.object(forKey: "inkTone") == nil)
     }
 
     @Test func theDefaultKeepsRepliesOnTheSystemFont() {

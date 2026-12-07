@@ -10,17 +10,18 @@ public struct AppRootView: View {
     @State private var registry = DefaultComponents.makeRegistry()
 
     @State private var providedModel = false
-    @AppStorage("surfaceStyle") private var surface: SurfaceStyle = .ink
-    @AppStorage("inkTone") private var inkTone: InkTone = .dark
+    @AppStorage(AppearanceMode.key) private var appearance: AppearanceMode = .dark
+    @State private var systemAppearance = SystemAppearance()
     @AppStorage(ThemeStore.selectionKey) private var presetID = ThemeStore.defaultPresetID
     @State private var themes = ThemeStore(folder: AppPaths.launch.themes)
 
-    public init() {}
+    public init() { AppearanceMode.migrate() }
 
     /// Hosts a given model (tests, previews). The default init builds one with the standard paths.
     public init(model: AppModel) {
         _model = State(initialValue: model)
         _providedModel = State(initialValue: true)
+        AppearanceMode.migrate()
     }
 
     public var body: some View {
@@ -69,10 +70,19 @@ public struct AppRootView: View {
         }
         .frame(minWidth: 720, minHeight: 440)
         // A new preset rebuilds the views: fonts read from `Theme.current` aren't observed (ADR 0089).
-        .id("\(presetID)-\(inkTone.rawValue)")
+        .id("\(presetID)-\(tone.rawValue)")
         .font(.ui(.body))
         .environment(\.theme, theme)
         .modifier(WindowSurface(theme: theme))
+        // The app's appearance, Settings included: forced dark or light, or nil to follow the system (ADR 0124).
+        .onChange(of: appearance, initial: true) {
+            NSApp.appearance = switch appearance {
+            case .dark: NSAppearance(named: .darkAqua)
+            case .light: NSAppearance(named: .aqua)
+            case .system: nil
+            }
+            systemAppearance.refresh()
+        }
         .task {
             if providedModel, let model { model.start(); return }
             themes.startWatching()
@@ -93,10 +103,13 @@ public struct AppRootView: View {
 }
 
 extension AppRootView {
-    /// The chosen preset in the chosen surface style and ink tone. Kept in `Theme.current` for code outside the
-    /// environment.
+    /// Dark or light: the Appearance, or the system's when it follows the system.
+    private var tone: InkTone { appearance.tone(system: systemAppearance.tone) }
+
+    /// The chosen preset, on its own surface, in the Appearance's tone (ADR 0124). Kept in `Theme.current` for
+    /// code outside the environment.
     private var theme: Theme {
-        let t = themes.preset(presetID).theme.resolved(surface: surface, tone: inkTone)
+        let t = themes.preset(presetID).theme.resolved(tone: tone)
         if Theme.current != t { Theme.current = t }
         return t
     }
@@ -226,5 +239,32 @@ public struct AppCommands: Commands {
                 .keyboardShortcut("i", modifiers: [.command, .option])
                 .disabled(model == nil)
         }
+    }
+}
+
+/// The system's light or dark (ADR 0124), observed: `NSApp.effectiveAppearance` while the app's own appearance is
+/// unset (Appearance › Match system). Forced dark or light don't read it.
+@MainActor @Observable
+final class SystemAppearance {
+    private(set) var tone: InkTone = .dark
+    @ObservationIgnored private var observation: NSKeyValueObservation?
+
+    init() {
+        guard let app = NSApp else { return }
+        tone = Self.tone(of: app.effectiveAppearance)
+        observation = app.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+    }
+
+    /// Reads the system's tone again; also after the app's appearance is unset (it may have changed meanwhile).
+    func refresh() {
+        guard let app = NSApp, app.appearance == nil else { return }
+        let tone = Self.tone(of: app.effectiveAppearance)
+        if self.tone != tone { self.tone = tone }
+    }
+
+    static func tone(of appearance: NSAppearance) -> InkTone {
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .aqua ? .light : .dark
     }
 }

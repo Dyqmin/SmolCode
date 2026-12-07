@@ -8,8 +8,7 @@ import UniformTypeIdentifiers
 /// The Settings window. Values live in the app's own UserDefaults (never in `~/.claude`).
 public struct AppSettingsView: View {
     @AppStorage("terminalByDefault") private var terminalByDefault = false
-    @AppStorage("surfaceStyle") private var surface: SurfaceStyle = .ink
-    @AppStorage("inkTone") private var inkTone: InkTone = .dark
+    @AppStorage(AppearanceMode.key) private var appearance: AppearanceMode = .dark
     @AppStorage(ThemeStore.selectionKey) private var presetID = ThemeStore.defaultPresetID
     @State private var themes = ThemeStore(folder: AppPaths.launch.themes)
     @AppStorage(DictationModel.engineKey) private var dictationEngine = DictationEngineID.parakeet
@@ -20,15 +19,15 @@ public struct AppSettingsView: View {
 
     public var body: some View {
         Form {
-            Picker("Appearance", selection: appearance) {
-                Text("Ink dark").tag(Appearance.inkDark)
-                Text("Ink light").tag(Appearance.inkLight)
-                Text("System (light or dark)").tag(Appearance.system)
+            Picker("Appearance", selection: $appearance) {
+                Text("Dark").tag(AppearanceMode.dark)
+                Text("Light").tag(AppearanceMode.light)
+                Text("Match system").tag(AppearanceMode.system)
             }
             Picker("Theme", selection: $presetID) {
                 ForEach(themes.presets) { Text($0.name).tag($0.id) }
             }
-            Text("Colors, fonts and sizes as data (ADR 0089). Add your own as JSON in Application Support › \(AppIdentity.supportFolderName) › Themes: only the tokens you change, the rest stays default.")
+            Text("Colors, fonts and sizes as data (ADR 0089); macOS draws with the system's colors and Liquid Glass. Add your own as JSON in Application Support › \(AppIdentity.supportFolderName) › Themes: only the tokens you change, the rest stays default.")
                 .font(.ui(.caption)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("Use the terminal by default for all Sessions", isOn: $terminalByDefault)
@@ -66,21 +65,6 @@ public struct AppSettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 460)
-    }
-
-    private enum Appearance: Hashable { case inkDark, inkLight, system }
-
-    /// One picker over two settings: the surface style and, for ink, its tone (ADR 0102).
-    private var appearance: Binding<Appearance> {
-        Binding {
-            surface == .system ? .system : inkTone == .light ? .inkLight : .inkDark
-        } set: {
-            switch $0 {
-            case .system: surface = .system
-            case .inkDark: surface = .ink; inkTone = .dark
-            case .inkLight: surface = .ink; inkTone = .light
-            }
-        }
     }
 }
 

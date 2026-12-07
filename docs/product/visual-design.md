@@ -11,12 +11,14 @@ button family, a 4 pt grid, and containers that make room before their content a
 ## Surface style
 
 The look is data: a **theme preset** (Settings › Theme) is a JSON file of the `Theme` tokens it changes, bundled
-(Default, Amber, Monochrome, Geist replies, Classic) or the user's own in Application Support › SmolCode › Themes
-([ADR 0089](../decisions/0089-design-system-presets-monochrome-geist.md)). `Theme.surface` picks how the window and
-glass are drawn (Settings › Appearance). The colors are in `Theme.palette`:
+(Default, Amber, Monochrome, JetBrains Islands, Geist replies, Classic, macOS) or the user's own in Application
+Support › SmolCode › Themes ([ADR 0089](../decisions/0089-design-system-presets-monochrome-geist.md)). The preset's
+`Theme.surface` picks how the window and glass are drawn; Settings › Appearance picks the tone for every preset:
+**Dark** (default), **Light** or **Match system** ([ADR 0124](../decisions/0124-appearance-is-a-tone-macos-is-a-theme.md)).
+The colors are in `Theme.palette`:
 
-- **Ink** (default): warm stone shades instead of borders (ADR 0098), dark unless Settings › Appearance says
-  **Ink light** (ADR 0102: `Theme.inkTone`; the shades come from the preset's `lightPalette`, see below). Window `#1C1A17` (opaque)
+- **Ink** (every preset but macOS): warm stone shades instead of borders (ADR 0098), dark unless the Appearance is
+  light (ADR 0102, 0124: `Theme.inkTone`; the shades come from the preset's `lightPalette`, see below). Window `#1C1A17` (opaque)
   with the sidebar on it, the content panel `#252320`, tiles `#33302C`, raised panels `#2B2926`. The Amber
   preset has ADR 0097's cooler shades and amber accent; Monochrome the neutral near-black ones.
   The composer's glass is tinted with the window's shade at 80% (ADR 0098) and gets a 1 pt edge, white 18% at the top to 8% at the bottom
@@ -24,7 +26,7 @@ glass are drawn (Settings › Appearance). The colors are in `Theme.palette`:
 - **Ink light** (ADR 0102): the same surfaces from `Palette.light`: window and sidebar `#EFEBE4`, content panel
   `#FAF8F4`, tiles `#E9E4DC`, raised panels and fields white. Edges and shadows that were white or deep turn
   dark and faint (raised edge black 8%, shadow 14%; glass edge black 6% → 12%). Amber and Monochrome have their own.
-- **System**: system backgrounds, clear glass, no stroke, light and dark from the system.
+- **System** (the macOS preset, ADR 0124): system backgrounds, clear glass, no stroke, in the Appearance's tone.
 
 The rules below hold for both, except where they say "system".
 

@@ -323,18 +323,52 @@ public enum ThemeColor: String, Sendable, Codable, CaseIterable {
     }
 }
 
-/// How the window and floating chrome are drawn (visual-design.md, "Surfaces"; ADR 0065).
+/// How the window and floating chrome are drawn (visual-design.md, "Surfaces"; ADR 0065), chosen by the theme
+/// (ADR 0124).
 public enum SurfaceStyle: String, Sendable, Codable, CaseIterable {
-    /// System window backgrounds and clear Liquid Glass; light and dark follow the system.
+    /// System window backgrounds and clear Liquid Glass (the macOS preset), in the Appearance's tone.
     case system
     /// The window and sidebar are close opaque shades from `Palette`, cards are filled panels, floating chrome is
-    /// ink glass with an edge (ADR 0065). Dark by default; light with `InkTone.light` (ADR 0102).
+    /// ink glass with an edge (ADR 0065), dark or light by the Appearance (ADR 0102, 0124).
     case ink
 }
 
-/// The shade of the `ink` surface (ADR 0102): the dark stone shades, or the light ones from `Theme.lightPalette`.
+/// The tone in use (ADR 0102, 0124): dark, or light with `Theme.lightPalette` on the ink surface.
 public enum InkTone: String, Sendable, Codable, CaseIterable {
     case dark, light
+}
+
+/// Settings › Appearance (ADR 0124): dark, light, or the system's, for every theme. Which surface (the theme's own
+/// colors or macOS's) is the theme's choice (`Theme.surface`; the macOS preset picks `system`).
+public enum AppearanceMode: String, Sendable, Codable, CaseIterable {
+    case dark, light, system
+
+    /// The UserDefaults key.
+    public static let key = "appearance"
+
+    /// The tone to draw in, given the system's.
+    public func tone(system: InkTone) -> InkTone {
+        switch self {
+        case .dark: .dark
+        case .light: .light
+        case .system: system
+        }
+    }
+
+    /// Moves the settings from before ADR 0124 (`surfaceStyle` + `inkTone`) once: the System surface becomes the
+    /// macOS preset with the system's appearance; ink keeps its preset and tone.
+    public static func migrate(_ defaults: UserDefaults = .standard) {
+        guard defaults.string(forKey: key) == nil,
+              let surface = defaults.string(forKey: "surfaceStyle").flatMap(SurfaceStyle.init(rawValue:)) else { return }
+        if surface == .system {
+            defaults.set(ThemeStore.macOSPresetID, forKey: ThemeStore.selectionKey)
+            defaults.set(AppearanceMode.system.rawValue, forKey: key)
+        } else {
+            defaults.set(defaults.string(forKey: "inkTone") == InkTone.light.rawValue ? "light" : "dark", forKey: key)
+        }
+        defaults.removeObject(forKey: "surfaceStyle")
+        defaults.removeObject(forKey: "inkTone")
+    }
 }
 
 /// Theme tokens shared by every Layout (and later, mods).
@@ -344,13 +378,14 @@ public struct Theme: Sendable, Codable, Equatable {
     public var radius: Radius
     /// The transcript's readable column: content is at most this wide, centered.
     public var readableWidth: CGFloat
+    /// The preset's surface (ADR 0124): its own colors (`ink`, the default) or macOS's (`system`, the macOS preset).
     public var surface: SurfaceStyle
     public var type: Typography
-    /// The colors in use. For light ink the app copies `lightPalette` here (`resolved(surface:tone:)`).
+    /// The colors in use. For light ink the app copies `lightPalette` here (`resolved(tone:)`).
     public var palette: Palette
     /// The preset's colors for light ink (ADR 0102); missing ones take `Palette.light`.
     public var lightPalette: Palette
-    /// Dark or light, for the `ink` surface only.
+    /// Dark or light: the resolved Appearance (ADR 0124). Picks the palette on the `ink` surface.
     public var inkTone: InkTone
     public var controls: ControlMetrics
     /// Font families for chrome and for replies (ADR 0089): switchable without touching a view.
@@ -390,10 +425,9 @@ public struct Theme: Sendable, Codable, Equatable {
         fonts = try c.decodeIfPresent(FontTokens.self, forKey: .fonts) ?? d.fonts
     }
 
-    /// This theme drawn in `surface`, with light ink taking the light palette.
-    public func resolved(surface: SurfaceStyle, tone: InkTone) -> Theme {
+    /// This theme in `tone`, on its own surface (ADR 0124); light ink takes the light palette.
+    public func resolved(tone: InkTone) -> Theme {
         var t = self
-        t.surface = surface
         t.inkTone = tone
         if surface == .ink && tone == .light { t.palette = lightPalette }
         return t
