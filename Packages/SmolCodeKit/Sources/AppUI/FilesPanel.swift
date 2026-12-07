@@ -37,6 +37,8 @@ struct FilesPanel: View {
                                 FileTreePane(files: model.files).frame(width: min(treeWidth, shownWidth / 2))
                             }
                         }
+                        // Fills the panel even with no file open and the tree hidden, so the header stays on top.
+                        .frame(maxHeight: .infinity)
                     }
                 }
             }
