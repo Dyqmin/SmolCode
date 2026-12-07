@@ -267,12 +267,19 @@ struct CodeTextView: NSViewRepresentable {
             guard revealed != token, let textView, let storage = textView.textStorage, let layout = textView.layoutManager,
                   let ruler, let range = ruler.paragraphRange(line - 1, length: storage.length), storage.length > 0 else { return }
             revealed = token
-            let glyph = layout.glyphIndexForCharacter(at: min(range.location, storage.length - 1))
-            var rect = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-            rect.origin.y += textView.textContainerOrigin.y
-            let visible = textView.visibleRect.height
-            rect = rect.insetBy(dx: 0, dy: -max(0, (visible - rect.height) / 2))
-            textView.scrollToVisible(rect)
+            // After this layout pass: a view that just appeared (a sheet's preview) may not have its width yet.
+            DispatchQueue.main.async { [weak textView] in
+                guard let textView, range.location < storage.length else { return }
+                // Non-contiguous layout only estimates where text it hasn't laid out sits: lay out up to the line,
+                // or the scroll lands lines away from it.
+                layout.ensureLayout(forCharacterRange: NSRange(location: 0, length: NSMaxRange(range)))
+                let glyph = layout.glyphIndexForCharacter(at: range.location)
+                var rect = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                rect.origin.y += textView.textContainerOrigin.y
+                let visible = textView.visibleRect.height
+                rect = rect.insetBy(dx: 0, dy: -max(0, (visible - rect.height) / 2))
+                textView.scrollToVisible(rect)
+            }
         }
 
         func show(id: String, version: Int, text: String, spans: PackedSpans?) {
