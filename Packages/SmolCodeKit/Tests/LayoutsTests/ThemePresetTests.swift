@@ -56,6 +56,9 @@ struct ThemePresetTests {
     @Test func bundledFontsResolveAndUnknownFamiliesFallBack() {
         #expect(FontFamily.nsFont("Geist", size: 13).familyName == "Geist")
         #expect(FontFamily.nsFont("Geist Mono", size: 13).familyName == "Geist Mono")
+        #expect(FontFamily.nsFont("JetBrains Mono", size: 13).familyName == "JetBrains Mono")
+        #expect(FontFamily.nsFont("JetBrains Mono", size: 13, weight: .semibold).fontName.contains("SemiBold"))
+        #expect(FontTokens().chromeMono == "JetBrains Mono")
         #expect(FontFamily.nsFont("Geist", size: 13, weight: .semibold).fontName.contains("SemiBold"))
         let fallback = FontFamily.nsFont("No Such Font", size: 13)
         #expect(fallback.familyName == NSFont.systemFont(ofSize: 13).familyName)

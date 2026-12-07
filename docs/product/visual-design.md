@@ -72,7 +72,8 @@ Five kinds, and nothing else:
 
 ## Typography
 
-Fonts are tokens (`Theme.fonts`, ADR 0089): chrome is **Geist** and **Geist Mono** (bundled), replies and
+Fonts are tokens (`Theme.fonts`, ADR 0089): chrome is **Geist** and **JetBrains Mono** (bundled; ADR 0120:
+paths, key caps, diffs, the Files panel's code, Find in Files), replies and
 prompts keep the **system font** (SF Pro, SF Mono). Views use `Font.ui`/`uiMono` for chrome and
 `Font.reply`/`replyMono` for transcript text, never `.system(…)`, so a preset can swap either. The transcript
 reads at the sizes of the `Typography` theme token (ADR 0040), tuned against the desktop app. Chrome uses the system text styles, or `type.ui` (13), `type.uiSmall` (12),

@@ -111,7 +111,7 @@ user's (`<Application Support>/SmolCode/Themes/*.json`, FSEvents hot reload). A 
 `{"name": …, "theme": {…only the tokens it changes…}}`. The app applies the chosen one (UserDefaults
 `themePreset`) with the surface style and ink tone on top (`Theme.resolved(surface:tone:)`, which swaps in
 `lightPalette` for light ink), mirrors it in `Theme.current`, and rebuilds its views when it
-changes. Bundled fonts (Geist, Geist Mono, `Resources/Fonts`) are registered for the process on first use.
+changes. Bundled fonts (Geist, Geist Mono, JetBrains Mono, `Resources/Fonts`) are registered for the process on first use.
 How they're used is in [visual-design](../product/visual-design.md).
 
 ### The spring

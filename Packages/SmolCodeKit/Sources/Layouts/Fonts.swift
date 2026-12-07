@@ -4,13 +4,13 @@ import SwiftUI
 import os
 
 /// Font families (ADR 0089). "system" is SF Pro, "system-mono" SF Mono; any other value is a family name,
-/// bundled (Geist, Geist Mono) or installed. A family that can't be found falls back to the system font, so a
+/// bundled (Geist, Geist Mono, JetBrains Mono) or installed. A family that can't be found falls back to the system font, so a
 /// typo in a theme file shows as the default look instead of breaking text.
 public struct FontTokens: Sendable, Codable, Equatable {
     /// App chrome: sidebar, header, popovers, composer, buttons.
     public var chrome = "Geist"
     /// Monospaced text in chrome: paths, branches, commands in cards, diff lines, key caps.
-    public var chromeMono = "Geist Mono"
+    public var chromeMono = "JetBrains Mono"  // ADR 0120
     /// Replies and prompts in the transcript. Kept on the system font, tuned in ADRs 0040 and 0084–0088.
     public var reply = FontTokens.system
     /// Code in replies (inline chips, code blocks).
@@ -102,7 +102,8 @@ extension Font.Weight {
     }
 }
 
-/// Fonts shipped in the Layouts bundle (Geist and Geist Mono, SIL Open Font License 1.1, `Fonts/Geist-OFL.txt`).
+/// Fonts shipped in the Layouts bundle, SIL Open Font License 1.1: Geist and Geist Mono (`Fonts/Geist-OFL.txt`),
+/// JetBrains Mono (`Fonts/JetBrainsMono-OFL.txt`).
 /// Registered for this process only, the first time a font is asked for.
 enum BundledFonts {
     nonisolated(unsafe) private static var registered = false
