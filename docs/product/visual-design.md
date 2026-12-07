@@ -225,11 +225,11 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Popovers** (ADR 0093): the command Picker, prompt history and MCP servers. Rows at least 40 pt, a neutral
   highlight (radius 14); commands are `/name  summary` in one line with the source as a pill; history has its
   scope as a chrome button with ⇥ beside the search field; MCP has a switch per server.
-- **Session search** (ADR 0094): a sheet of results and a preview. The field sits in the search dialogs' 44 pt
-  bar (`SearchDialogBar`, ADR 0119). The scope is a chrome button with ⇥ beside the
+- **Session search** (ADR 0094): a sheet of results and a preview. The field (13 pt, ADR 0121) sits in the search
+  dialogs' 44 pt bar (`SearchDialogBar`, ADR 0119). The scope is a chrome button with ⇥ beside the
   field; rows have the Attention dot and the matched prompt with marked words; the preview has the status pill,
   a monospaced location line, Open ↵ and a footer of keys.
-- **Find in Files** (ADR 0118, 0119): a 980 × 680 sheet, top to bottom: the 44 pt bar with the monospaced field,
+- **Find in Files** (ADR 0118, 0119): a 980 × 680 sheet, top to bottom: the 44 pt bar with the 13 pt monospaced field,
   the count and the Aa, W and .* toggles (chrome buttons, tinted while on); 250 pt of rows (the line in 12 pt
   monospace from its first non-blank character, syntax-coloured, matches in the find highlight colour at 45% in
   the text colour, "first/…/file.ts 113" secondary on the

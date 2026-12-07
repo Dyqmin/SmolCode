@@ -246,7 +246,7 @@ struct SessionSearchView: View {
         SearchDialogBar {
             TextField("Search Sessions by name, folder, branch or anything you asked", text: $search.query)
                 .textFieldStyle(.plain)
-                .font(.ui(size: theme.type.prose))
+                .font(.ui(size: theme.type.ui))
                 .focused($fieldFocused)
                 .onKeyPress(.downArrow) { search.move(1); return .handled }
                 .onKeyPress(.upArrow) { search.move(-1); return .handled }

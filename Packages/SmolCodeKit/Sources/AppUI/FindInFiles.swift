@@ -216,7 +216,7 @@ struct FindInFilesView: View {
         SearchDialogBar {
             TextField("Find in \(find.folder.lastPathComponent)", text: $find.text)
                 .textFieldStyle(.plain)
-                .font(.uiMono(size: theme.type.prose))
+                .font(.uiMono(size: theme.type.ui))
                 .focused($fieldFocused)
                 .onKeyPress(.downArrow) { find.move(1); return .handled }
                 .onKeyPress(.upArrow) { find.move(-1); return .handled }

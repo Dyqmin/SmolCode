@@ -122,3 +122,4 @@
 - [0118](0118-find-in-files.md) — Find in Files searches the Session's folder with ripgrep, in a dialog of matching lines and a preview — accepted
 - [0119](0119-search-dialog-bar-colored-matches-no-bundled-ripgrep.md) — Search dialogs get a lower bar, Find in Files rows are syntax-coloured, and ripgrep is never bundled — accepted
 - [0120](0120-jetbrains-mono-for-chrome-mono.md) — Monospaced chrome text is JetBrains Mono instead of Geist Mono — accepted
+- [0121](0121-search-dialog-fields-at-ui-size.md) — The search dialogs' fields use the UI text size, not the prose size — accepted
