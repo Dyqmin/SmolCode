@@ -267,18 +267,30 @@ struct CodeTextView: NSViewRepresentable {
             guard revealed != token, let textView, let storage = textView.textStorage, let layout = textView.layoutManager,
                   let ruler, let range = ruler.paragraphRange(line - 1, length: storage.length), storage.length > 0 else { return }
             revealed = token
-            // After this layout pass: a view that just appeared (a sheet's preview) may not have its width yet.
-            DispatchQueue.main.async { [weak textView] in
-                guard let textView, range.location < storage.length else { return }
+            scroll(to: range, token: token, attempts: 20)
+        }
+
+        /// Centres `range`'s first line. A view that just appeared (a sheet's preview) may not have its size yet:
+        /// the scroll waits for a height, a little at a time, and gives up when another reveal or text came.
+        private func scroll(to range: NSRange, token: Int, attempts: Int) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (attempts == 20 ? 0 : 0.03)) { [weak self] in
+                guard let self, self.revealed == token, let textView = self.textView, let layout = textView.layoutManager,
+                      let clip = textView.enclosingScrollView?.contentView, range.location < (textView.string as NSString).length
+                else { return }
+                let visible = clip.bounds.height
+                guard visible > 0 && textView.bounds.width > 0 || attempts <= 0 else {
+                    self.scroll(to: range, token: token, attempts: attempts - 1)
+                    return
+                }
                 // Non-contiguous layout only estimates where text it hasn't laid out sits: lay out up to the line,
                 // or the scroll lands lines away from it.
                 layout.ensureLayout(forCharacterRange: NSRange(location: 0, length: NSMaxRange(range)))
                 let glyph = layout.glyphIndexForCharacter(at: range.location)
-                var rect = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-                rect.origin.y += textView.textContainerOrigin.y
-                let visible = textView.visibleRect.height
-                rect = rect.insetBy(dx: 0, dy: -max(0, (visible - rect.height) / 2))
-                textView.scrollToVisible(rect)
+                let line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                let y = line.midY + textView.textContainerOrigin.y - visible / 2
+                let top = max(0, min(y, textView.bounds.height - visible))
+                clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: top))
+                textView.enclosingScrollView?.reflectScrolledClipView(clip)
             }
         }
 
