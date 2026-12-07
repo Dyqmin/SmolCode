@@ -20,8 +20,7 @@ These rules are binding. A change to them needs an ADR.
 
 ## Reading and resuming
 
-- Opening a Session shows the Catch-up card ("since you last looked") first. It's built deterministically
-  with no model call.
+- Opening a Session shows its transcript at the end, with nothing floating over it (no Catch-up card; ADR 0122).
 - Consecutive tool calls collapse into one step ("Read 6 files · edited 2 · ran tests ✓"). Agent prose and
   questions stay at full weight. **Errors never collapse.**
 - The diff is a primary output, alongside the chat.

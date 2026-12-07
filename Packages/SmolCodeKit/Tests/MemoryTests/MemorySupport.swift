@@ -170,14 +170,13 @@ func settledMB(wait: Duration = .milliseconds(300)) async -> Double {
 @MainActor
 extension AppModel {
     /// Opens a Session and waits until its outline is fully read; decodes the bottom `visible` rows (what
-    /// the table view decodes for a window scrolled to the end) and waits for the catch-up card.
+    /// the table view decodes for a window scrolled to the end).
     func open(_ id: SessionID, size: Int64? = nil, visible: Int = 40) async throws {
         select(id)
         let t = try XCTUnwrap(transcript)
         let end = try size ?? (store.session(id)?.size ?? 0)
         try await until { Int64(t.readOffset) >= end && !t.rows.isEmpty }
         for row in t.rows.suffix(visible) { _ = t.content(for: row) }
-        try? await until(.seconds(5)) { catchUp != nil }
     }
 }
 

@@ -14,7 +14,7 @@
    ┌──────────── UI (AppUI + Layouts) ──┐
    │ Layout file → Component registry   │
    │ sidebar · transcript · terminal ·  │
-   │ composer · Picker · Catch-up card  │
+   │ composer · Picker                  │
    └──────────────┬─────────────────────┘
                   │ intents flow up (prompt, keystrokes, approval, SIGINT)
                   ▼

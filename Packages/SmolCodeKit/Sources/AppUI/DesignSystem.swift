@@ -17,7 +17,7 @@ extension View {
         }
     }
 
-    /// Floating chrome (composer, Picker, Catch-up card, banners): Liquid Glass in the Theme's surface style.
+    /// Floating chrome (composer, Picker, banners): Liquid Glass in the Theme's surface style.
     /// `ink` is glass tinted near-black with a hairline edge lit from above.
     func floatingGlass(_ theme: Theme) -> some View {
         let shape = RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)

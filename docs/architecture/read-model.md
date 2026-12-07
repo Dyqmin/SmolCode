@@ -34,7 +34,7 @@ File format facts: [cli-facts](cli-facts.md).
 - **Branches.** A rewind or an edit leaves the old branch in the file (cli-facts, "Rewind"). The outline
   shows only the current one: a user line (not a tool result) whose `parentUuid` isn't the previous main-chain
   line drops the rows after its parent (`TranscriptOutlineBuilder`, ADR 0059). It keeps a hash of each line's
-  uuid → offset. The index, prompt search and the Catch-up card still see the old branch's prompts.
+  uuid → offset. The index and prompt search still see the old branch's prompts.
 - **Pending rewind.** Until the rewound Session's next prompt lands, `TranscriptModel` hides the rows starting
   in a byte range (from the rewound prompt to what was read); lines appended later show.
 
@@ -45,7 +45,7 @@ Per Session the index stores:
 | Field | Meaning |
 |---|---|
 | `readOffset` | How far the index has consumed the file |
-| `lastSeenOffset` | Where the user last looked (feeds the Catch-up card) |
+| `lastSeenOffset` | Where the user last looked (recorded; unused since ADR 0122) |
 | `size`, `inode`, `mtime` | For change and rewrite detection |
 
 - On an FSEvents change for a file: if `inode` changed or `size < readOffset`, **rescan** (reset offsets to
@@ -162,9 +162,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   before it ran; only what the user said after "the user said:" is shown), never the red CLI text. The
   outline still marks it `isError`; `TranscriptModel` reads the result text when the row is shown.
 - CLI events are never the user's prompts (`isRealPrompt` requires `origin.kind` missing or `human` and
-  `promptSource` other than `system`), so they don't appear as bubbles, titles, prompt history or in the
-  Catch-up card's counts. Migration `v6-cli-events-not-prompts` re-reads every Session once to rebuild the
-  stored prompts.
+  `promptSource` other than `system`), so they don't appear as bubbles, titles or prompt history.
+  Migration `v6-cli-events-not-prompts` re-reads every Session once to rebuild the stored prompts.
 - `<system-reminder>…</system-reminder>` spans a client adds to a prompt (cli-facts, "System reminders in
   prompts") are left out of its text everywhere: bubble, title, search. A line of reminders only is not a prompt.
 - `<pasted_content id="…">` tags around pasted text (cli-facts, "Pasted content in prompts") are dropped; the
@@ -228,13 +227,10 @@ A user line whose text is only `<bash-input>` / `<bash-stdout>` / `<bash-stderr>
 such blocks (the app's attached commands) stays a `.prompt` row and renders them as shell cards above the
 bubble (`ShellBlocks.split`). Both count as prompts when matching a sent message (`isPromptLike`).
 
-## Catch-up card
+## Last seen
 
-Built when a Session opens by reading `[lastSeenOffset, end)`: files changed (Edit/Write tool inputs),
-commands run with pass/fail (Bash tool results, exit status), and the last assistant question or
-conclusion. It's deterministic: no model call, and the same bytes always give the same card.
-Code: `TranscriptFileReader.catchUp(from:upTo:)` → `CatchUp` (one streaming pass with `forEachEntry`).
-The card is built once when the Session opens and stays until "Done", which marks its range as seen.
+`lastSeenOffset` advances when the transcript's end is on screen in the key window. The Catch-up card that read
+`[lastSeenOffset, end)` is gone (ADR 0122, superseding 0017); the offset is still recorded but nothing reads it.
 
 ## Context meter (M2 step 23)
 
@@ -296,8 +292,7 @@ a sheet in the content overlay's `trailing` slot, ADR 0095).
   edit whose snippet is gone has no numbers, and a `Write` is numbered from 1. A `Write` shows its whole content as
   added (the earlier content isn't in the JSONL; `file-history-*` could add it later). A failed call is
   shown, marked "not applied", and not counted.
-- Opened from the header's changes count, from an edit step's "Show diff", and from file names in the
-  Catch-up card (that file's tab). Loaded when a Session opens and after each turn (for the header's count),
+- Opened from the header's changes count and from an edit step's "Show diff". Loaded when a Session opens and after each turn (for the header's count),
   and reloaded while the sheet is open as the transcript grows.
 - A tab per file; the chosen file is drawn as rows (`DiffRows`: note, line, gap, "Show all") in an
   `NSTableView` (`DiffTable`, ADR 0073, kept by ADR 0095). Lines are `DiffLineCell`s with arithmetic heights (monospaced

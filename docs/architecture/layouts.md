@@ -15,7 +15,6 @@ Native building blocks, each registered under a stable `ComponentID`:
 | `transcript` | The grouped transcript (`NSTableView`) |
 | `terminal` | The Runner-owned SwiftTerm view, or the "start terminal" placeholder |
 | `composer` | The text field with Chip and Picker |
-| `catchUpCard` | "Since you last looked" |
 | `contextMeter` | Context-window usage (M2) |
 | `diffView` | Changes made in the Session (M2): a sheet with a tab per file, in the overlay's `trailing` slot (ADR 0095) |
 | `planView` | A proposed plan, with comments on selected text and the plan decisions (ADR 0072) |
@@ -68,13 +67,13 @@ from the Layout file.
 - `overlay` ([ADR 0033](../decisions/0033-visual-design-language.md)): `top` and `bottom` are optional and
   size to their content; `base` fills the space and runs under them. The base reads how much is covered
   from the `floatingInsets` environment value (plus any top safe area as `safeTop`, 0 under the header)
-  and insets its scrolling content by it; the transcript does, so it scrolls under the Catch-up card and the
+  and insets its scrolling content by it; the transcript does, so it scrolls under the header's banners and the
   composer. Added to schema v1 without a version bump: older files still decode, and an older app shows an
   unknown `overlay` as a placeholder. `trailing` floats at the top-trailing corner without
   insetting the base and reads the overlay's width from `floatingInsets.width` (the changes sheet, ADR 0095). The default Layout is `stack(vertical: [topBar, sidebar(sessionList, stack(horizontal, spacing m, padding "none m m s" (leading s, the sidebar's own inset, so the column's resize edge sits mid-gap):
-  [panel(overlay(base: aside(environmentCard, base: overlay(top: [sessionHeader, catchUpCard], base:
+  [panel(overlay(base: aside(environmentCard, base: overlay(top: [sessionHeader], base:
   toggle[transcript, terminal, planView], bottom: composer), aside: environmentCard), trailing: diffView)),
-  filesPanel, sideChat]))])` (ADRs 0090, 0095, 0103, 0112).
+  filesPanel, sideChat]))])` (ADRs 0090, 0095, 0103, 0112, 0122).
 - A horizontal `stack` is laid out by `PanelRow` (ADR 0112), not an `HStack`: every child gets its minimum width,
   then children with a bounded maximum (panels beside the Session: Files, side chat) get the extra up to it, then
   unbounded ones (the Session's `panel`, which keeps at least `ContentPanelMetrics.minWidth`, 360 pt) the rest; a

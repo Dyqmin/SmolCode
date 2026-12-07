@@ -64,16 +64,6 @@ enum MarkdownBlocks {
         }
     }
 
-    /// One paragraph of a message as inline text, for previews like the Catch-up card: the first
-    /// paragraph (where a reply states its conclusion), or the last one when the message ends with a
-    /// question (that's what the user has to answer).
-    static func plainSummary(_ text: String, preferLast: Bool = false) -> AttributedString {
-        let paragraphs = parse(text).compactMap { block -> AttributedString? in
-            if case .paragraph(let s) = block { s } else { nil }
-        }
-        return (preferLast ? paragraphs.last : paragraphs.first) ?? AttributedString(text)
-    }
-
     /// Walks inline children into one AttributedString.
     static func inline(_ markup: any Markup) -> AttributedString {
         var out = AttributedString()

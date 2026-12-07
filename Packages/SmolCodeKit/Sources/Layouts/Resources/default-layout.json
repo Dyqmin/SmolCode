@@ -33,9 +33,6 @@
                       "children": [
                         {
                           "component": "sessionHeader"
-                        },
-                        {
-                          "component": "catchUpCard"
                         }
                       ]
                     },

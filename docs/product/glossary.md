@@ -33,12 +33,6 @@ since the last API response, measured against the cache TTL (5 minutes or 1 hour
 One thing a Strategy can do (`streamingDeltas`, `nativeApprovals`, `nativeComposer`, `embeddedTerminal`).
 The UI adapts to Capabilities, never to a concrete Strategy type. Code: `StrategyCapabilities`.
 
-## Catch-up card
-
-The "since you last looked" summary shown when a Session opens. It's built deterministically by reading
-the JSONL from `lastSeenOffset` to the end: files changed, commands with pass/fail, and the last question or
-conclusion. No model call.
-
 ## Chip
 
 An accepted command shown as a token at the leading edge of the composer: a separate view to the left of
@@ -46,7 +40,7 @@ the text view, not a text attachment. It serializes to `/name args` on send.
 
 ## Component registry
 
-The set of native building blocks (session list, transcript, terminal, composer, Catch-up card, context
+The set of native building blocks (session list, transcript, terminal, composer, context
 meter, diff view, …) that a Layout can place. Code: `ComponentRegistry`, `ComponentID`.
 
 ## Changes sheet

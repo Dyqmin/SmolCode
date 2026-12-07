@@ -4,7 +4,7 @@ import Foundation
 /// Per-session file bookkeeping kept by the index.
 public struct TranscriptFileState: Sendable, Equatable {
     public var readOffset: ByteOffset      // how far the index has read
-    public var lastSeenOffset: ByteOffset  // where the user last looked (feeds the Catch-up card)
+    public var lastSeenOffset: ByteOffset  // where the user last looked (recorded; nothing shows it since ADR 0122)
     public var inode: UInt64               // a changed inode means the file was rewritten → rescan
     public var size: UInt64                // a size below readOffset means the file was rewritten → rescan
 

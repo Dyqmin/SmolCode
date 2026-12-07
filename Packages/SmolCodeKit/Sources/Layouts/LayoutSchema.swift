@@ -24,7 +24,6 @@ public struct ComponentID: Sendable, Hashable, Codable, RawRepresentable, Expres
     public static let transcript: ComponentID = "transcript"
     public static let terminal: ComponentID = "terminal"
     public static let composer: ComponentID = "composer"
-    public static let catchUpCard: ComponentID = "catchUpCard"
     public static let contextMeter: ComponentID = "contextMeter"
     public static let diffView: ComponentID = "diffView"
     /// A proposed plan, with comments on selected text (ADR 0072).
@@ -47,7 +46,7 @@ public enum Axis: String, Sendable, Codable, CaseIterable { case horizontal, ver
 /// - `{"kind": "sidebar", "sidebar": node, "detail": node}`
 /// - `{"kind": "toggle", "id": "mainSurface", "children": [...]}`: one surface whose content switches.
 /// - `{"kind": "overlay", "base": node, "top": node, "bottom": node}`: `top` and `bottom` (both optional)
-///   float over `base`, which scrolls under them (the composer, the Catch-up card).
+///   float over `base`, which scrolls under them (the composer, the session header).
 /// - `{"kind": "aside", "id": "environmentCard", "base": node, "aside": node}`: `aside` floats at the top-trailing
 ///   corner and `base` makes room for it while it fits (ADR 0103).
 ///

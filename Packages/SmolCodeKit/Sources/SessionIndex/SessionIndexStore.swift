@@ -324,7 +324,7 @@ extension SessionIndexStore {
         }
     }
 
-    /// Records that the user has seen the Session up to `offset` (feeds the Catch-up card). Never moves back.
+    /// Records that the user has seen the Session up to `offset`. Never moves back.
     public func markSeen(_ id: SessionID, upTo offset: ByteOffset) throws {
         try db.write { db in
             try db.execute(sql: "UPDATE session SET lastSeenOffset = MAX(lastSeenOffset, ?) WHERE id = ?",

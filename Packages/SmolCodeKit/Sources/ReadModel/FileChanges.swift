@@ -2,7 +2,7 @@ import AppCore
 import Foundation
 
 /// The files a Session changed, assembled from its `Edit` / `MultiEdit` / `Write` tool calls (requirements:
-/// "the diff as a primary output"). Read-only and deterministic, like the Catch-up card.
+/// "the diff as a primary output"). Read-only and deterministic.
 ///
 /// An `Edit` only knows the replaced snippet, not where it sits in the file, so diffs have no line numbers.
 /// A `Write` doesn't record what the file held before; it shows as the full new content.

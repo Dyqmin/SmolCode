@@ -35,7 +35,7 @@ Five kinds, and nothing else:
 | Surface | Used for | Look |
 |---|---|---|
 | **Window** | sidebar, transcript, terminal | system: system backgrounds; ink: `#141416`, the sidebar `#1A1A1D`. Content runs under the composer |
-| **Glass** | floating chrome: composer, Catch-up card | Liquid Glass (`glassEffect`), regular variant |
+| **Glass** | floating chrome: composer | Liquid Glass (`glassEffect`), regular variant |
 | **Panel** | the content panel (`panel` Layout node, ADR 0090) and tiles inside popovers | ink: `palette.content` for the content panel, `palette.panel` for tiles; system: the text background with a hairline |
 | **Raised** | chrome over the transcript that must read at a glance: alerts, the command Picker, prompt history, the undo pill (ADR 0063) | ink: opaque `#2A2A2F`, 1 pt edge white 10%, soft shadow; system: glass |
 | **Wash** | things inside content: your prompts, code, tool results, approval cards, buttons | flat fill, `primary` at 6–10% opacity, no stroke |
@@ -49,7 +49,7 @@ Five kinds, and nothing else:
 - Every corner is continuous (`.continuous`). Radii (`Radius`): **3.5** (inline code chips), **6** `small` (tool
   rows, small buttons), **8** `control` (tabs, icon buttons' hover wash, comment cards), **10** `medium` (code
   blocks, wash cards), **14** `bubble` (prompt bubbles, message fields, sidebar and popover rows), **22** `large`
-  (popovers, raised panels, Catch-up card, Picker), **28** `panel` (the content panel, the composer; ADR 0089).
+  (popovers, raised panels, Picker), **28** `panel` (the content panel, the composer; ADR 0089).
   Nested shapes are concentric: inner radius = outer radius − padding.
 
 ## Layout
@@ -220,8 +220,6 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   mode" as the one prominent button on the trailing side). The Plan view is AppKit text in the transcript's
   type sizes; commented text gets a 22% accent mark, and "Add a comment" is a native popover under the
   selection. Plan mode shows as an accent-tinted `Plan mode` capsule above the text bar.
-- **Catch-up card:** glass, radius 18, floats at the top of the transcript. A close button (xmark in a
-  wash circle) and Esc dismiss it.
 - **Popovers** (ADR 0093): the command Picker, prompt history and MCP servers. Rows at least 40 pt, a neutral
   highlight (radius 14); commands are `/name  summary` in one line with the source as a pill; history has its
   scope as a chrome button with ⇥ beside the search field; MCP has a switch per server.
@@ -261,7 +259,7 @@ package, `SmolCode/AppIcon.icon`; Xcode builds the glass icon and the `.icns` fr
 ## Motion
 
 - The one spring overshoots slightly, like Droppy's (ζ = 0.8, ADR 0044); it never bounces back and forth.
-- **Room first, then content:** a container (expanding step, Picker, Catch-up card) changes size on the
+- **Room first, then content:** a container (expanding step, Picker) changes size on the
   spring; its content fades in on the same spring from 98% scale, never cross-fading two boxes.
 - Hover and press: a pressed button scales to 97% on the spring and comes back.
 - **Working dots** (ADR 0105): a running step shows four dots in a square, in the palette's `activity` color

@@ -64,7 +64,6 @@ Beyond the desktop app:
 - **Session search** (⌘K) across every Session on the machine, with a transcript preview.
 - **Attention states** on every Session (needs you, working, done but not reviewed), a jump to the next one
   that needs you, and optional sounds.
-- **A Catch-up card** that shows what changed since you last looked.
 - **An embedded terminal** for the same Session, for terminal-only commands.
 - **Accounts per Workspace:** a company and a private Claude account side by side, both logged in. Each
   Account is a CLI config folder (`CLAUDE_CONFIG_DIR`, e.g. `~/.claude-private`); a Workspace's Sessions run

@@ -139,8 +139,6 @@ public final class AppModel {
             t.onRowsChanged = { [weak self, weak t] rows in self?.runtimes[id]?.reconcile(with: rows, lines: t?.recentMessageLines ?? [:]) }
         }
     }
-    /// "Since you last looked", built once when the Session opens (nil when nothing is new).
-    private(set) var catchUp: CatchUp?
     public private(set) var indexing = false
     public private(set) var lastIndexError: String?
 
@@ -400,7 +398,6 @@ public final class AppModel {
         if let id { markReviewed(id) }
         transcript?.stopWatching()
         transcript = nil
-        catchUp = nil
         changes = nil
         changesOpen = false
         observeSelection()
@@ -421,13 +418,6 @@ public final class AppModel {
         if let rewind = pendingRewinds[id] { t.hide(rewind.hidden) }
         Task { await t.refresh() }
         t.startWatching()
-        // The card covers [lastSeenOffset, end) as of opening, and stays put while the Session is open.
-        let from = ByteOffset(record.lastSeenOffset)
-        Task {
-            let card = await Task.detached(priority: .userInitiated) { try? TranscriptFileReader(fileURL: url).catchUp(from: from) }.value
-            guard selectedSessionID == id, let card, !card.isEmpty else { return }
-            catchUp = card
-        }
         Task { _ = try? await indexer.consume(id) }
     }
 
@@ -1079,11 +1069,6 @@ public final class AppModel {
     func markSeen(_ id: SessionID, upTo offset: ByteOffset) {
         guard let current = selectedSession, current.id == id.rawValue, Int64(offset) > current.lastSeenOffset else { return }
         try? store.markSeen(id, upTo: offset)
-    }
-
-    func dismissCatchUp() {
-        if let card = catchUp, let id = selectedSessionID { markSeen(id, upTo: card.endOffset) }
-        motion.animate { catchUp = nil }
     }
 
     public func switchWorkspace(_ id: Int64) {

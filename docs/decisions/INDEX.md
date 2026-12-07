@@ -18,7 +18,7 @@
 - [0014](0014-command-registry-terminal-fallback.md) — Command registry with terminal fallback; skills and custom commands first — accepted
 - [0015](0015-inline-picker-and-leading-chip.md) — Inline Picker and leading Chip for commands; one Picker component for all lists — accepted
 - [0016](0016-attention-states-static-dots.md) — Four Attention states as static dots, no pulsing — accepted
-- [0017](0017-deterministic-catch-up-card.md) — Deterministic Catch-up card from last-seen offset — accepted
+- [0017](0017-deterministic-catch-up-card.md) — Deterministic Catch-up card from last-seen offset — superseded by 0122
 - [0018](0018-one-spring-motion-token.md) — One spring motion token, morph-not-pop, Reduce Motion stops all motion — superseded by 0044
 - [0019](0019-workspace-section-session.md) — Workspace › Section › Session, named "Workspace" — accepted
 - [0020](0020-docs-structure-and-affects.md) — Docs structure product / architecture / ADRs, kept in sync via "affects" — accepted
@@ -123,3 +123,4 @@
 - [0119](0119-search-dialog-bar-colored-matches-no-bundled-ripgrep.md) — Search dialogs get a lower bar, Find in Files rows are syntax-coloured, and ripgrep is never bundled — accepted
 - [0120](0120-jetbrains-mono-for-chrome-mono.md) — Monospaced chrome text is JetBrains Mono instead of Geist Mono — accepted
 - [0121](0121-search-dialog-fields-at-ui-size.md) — The search dialogs' fields use the UI text size, not the prose size — accepted
+- [0122](0122-no-catch-up-card.md) — No Catch-up card when a Session opens — accepted

@@ -92,7 +92,7 @@ public struct Radius: Sendable, Codable, Equatable {
     public var medium: CGFloat = 10
     /// Prompt bubbles, message fields, sidebar rows, popover rows.
     public var bubble: CGFloat = 14
-    /// Popovers, raised panels, the Picker, the Catch-up card (ADR 0089).
+    /// Popovers, raised panels, the Picker (ADR 0089).
     public var large: CGFloat = 22
     /// The content panel and the composer: the largest, outermost shapes (ADR 0089).
     public var panel: CGFloat = 28

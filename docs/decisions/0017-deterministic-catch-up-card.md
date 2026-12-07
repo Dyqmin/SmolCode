@@ -1,7 +1,7 @@
 ---
 number: 0017
 title: Deterministic Catch-up card from last-seen offset
-status: accepted
+status: superseded by 0122
 date: 2026-11-27
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/read-model.md, docs/product/requirements.md, docs/architecture/cli-facts.md]

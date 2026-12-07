@@ -38,7 +38,6 @@ How the app keeps this fast:
 | Remember how far each file was read (`readOffset`) | Only new lines are read when a file grows |
 | Skip `api-request*` lines without parsing them | They make up ~30 % of the data and can be 2 MB per line |
 | Unknown line types become "unsupported" rows | The format changes between CLI versions; nothing crashes |
-| Remember where you last looked (`lastSeenOffset`) | The "since you last looked" card shows what changed |
 
 ---
 

@@ -2,7 +2,7 @@ import AppCore
 import Foundation
 
 /// The Task list: the checklist Claude keeps while it works (glossary). Rebuilt from the calls that change it
-/// (cli-facts, "Task lists"), deterministically, like the Catch-up card.
+/// (cli-facts, "Task lists"), deterministically.
 public struct TaskList: Sendable, Equatable {
     public var items: [TaskListItem] = []
 
