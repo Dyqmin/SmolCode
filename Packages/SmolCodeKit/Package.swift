@@ -32,6 +32,8 @@ let package = Package(
         // Parakeet speech-to-text on the Neural Engine (ADR 0062). `traits: []`: speech-to-text only, without its
         // TTS, diarization and the prebuilt text-normalization binary.
         .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.3", traits: []),
+        // In-app updates from GitHub Releases (ADR 0127).
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.10.1"),
     ],
     // Each module folder has a CLAUDE.md for agents; it is excluded from the build.
     targets: [
@@ -87,6 +89,7 @@ let package = Package(
             "AppCore", "ReadModel", "SessionIndex", "Processes", "Runners",
             "CommandSystem", "Layouts", "Diagnostics", "Highlighting", "Git", "Files", "Dictation",
             .product(name: "Markdown", package: "swift-markdown"),
+            .product(name: "Sparkle", package: "Sparkle"),
         ], exclude: ["CLAUDE.md"]),
 
         // Synthetic fixtures from scripts/make-fixtures, shared by test targets.

@@ -15,10 +15,13 @@ git status --short            # must be empty
 git branch --show-current     # must be main
 git fetch origin && git status -sb   # main must not be behind origin/main
 command -v git-cliff gh       # both installed (brew install git-cliff gh)
+security find-certificate -c "SmolCode Release Signing" >/dev/null && echo cert-ok   # release identity
+/usr/libexec/PlistBuddy -c "Print :SUPublicEDKey" SmolCode/Info.plist              # Sparkle key is set
 git describe --tags --abbrev=0 --match 'v[0-9]*'   # the last release
 ```
 
-Anything off (dirty tree, other branch, behind, missing tool): say so and stop.
+Anything off (dirty tree, other branch, behind, missing tool, no certificate or key): say so and stop. The
+certificate and key come from `scripts/setup-release-signing`, which Dominik runs himself (keychain prompts).
 
 ## 2. Pick the version
 
@@ -58,10 +61,12 @@ The release commit carries only those two files. Never `--no-verify`.
 ## 5. Build
 
 ```sh
-scripts/make-release          # ~4 min; writes dist/SmolCode-X.Y.Z.dmg (universal, ad-hoc signed)
+scripts/make-release          # ~4 min; dist/SmolCode-X.Y.Z.dmg, .zip and dist/appcast.xml (ADR 0127)
 ```
 
-Run it with a long timeout. Check the DMG exists and the script printed `x86_64 arm64`.
+Run it with a long timeout. Check the DMG and zip exist, the script printed `x86_64 arm64`, and
+`dist/appcast.xml` names X.Y.Z, the new build number, the zip's release URL and an `sparkle:edSignature`.
+macOS may ask once to let `codesign` or `sign_update` use the keychain; that needs Dominik.
 
 ## 6. Notes
 
@@ -78,9 +83,13 @@ Read `notes.md` before publishing: highlights, the `## [X.Y.Z]` section from the
 
 ```sh
 git push origin main vX.Y.Z
-gh release create vX.Y.Z dist/SmolCode-X.Y.Z.dmg --title "SmolCode X.Y.Z" --notes-file <scratchpad>/notes.md
-gh release view vX.Y.Z        # the DMG is attached, the notes render
+gh release create vX.Y.Z dist/SmolCode-X.Y.Z.dmg dist/SmolCode-X.Y.Z.zip dist/appcast.xml \
+  --title "SmolCode X.Y.Z" --notes-file <scratchpad>/notes.md
+gh release view vX.Y.Z        # DMG, zip and appcast.xml attached, the notes render
+curl -sL https://github.com/Dyqmin/SmolCode/releases/latest/download/appcast.xml | grep X.Y.Z   # the feed apps read
 ```
+
+The release must be GitHub's "latest" (the default): installed apps read the latest release's `appcast.xml`.
 
 ## 8. Report
 

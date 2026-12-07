@@ -1178,6 +1178,11 @@ public final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
         super.init()
     }
 
+    /// Starts the updater (ADR 0127) once the app is up; it checks only if the user allowed it.
+    public func applicationDidFinishLaunching(_ notification: Notification) {
+        _ = AppUpdater.shared
+    }
+
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model = AppModel.current else { return .terminateNow }
         Task { @MainActor in

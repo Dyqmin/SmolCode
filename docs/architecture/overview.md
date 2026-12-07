@@ -69,7 +69,7 @@ All code lives in the local Swift package `Packages/SmolCodeKit`
 | `Dictation` | The composer's mic: recording, speech engines (Parakeet via FluidAudio, Apple), text cleanup (ADR 0062) | FluidAudio | [dictation](dictation.md) |
 | `Files` | The Files panel's data: a folder's files (git's view or a walk), the tree index, the fuzzy filter, reading a file, watching the folder (ADR 0112), content search with ripgrep (ADR 0118) | Git | [files](files.md) |
 | `Highlighting` | Syntax highlighting: language detection, highlight spans by role (giallo, TextMate grammars, ADR 0111) | GialloFFI (Rust, `Rust/GialloFFI`) | [visual-design](../product/visual-design.md) |
-| `AppUI` | App shell, components, view models, Picker, Chip | all of the above | [layouts](layouts.md), [commands](commands.md) |
+| `AppUI` | App shell, components, view models, Picker, Chip; in-app updates (`AppUpdater`, Sparkle, ADR 0127) | all of the above, Sparkle | [layouts](layouts.md), [commands](commands.md) |
 
 The dependency rule: modules depend downward only. `ReadModel` and `Processes` never import each other. Only
 `AppUI` knows both the read side and the write side.
@@ -83,6 +83,7 @@ The dependency rule: modules depend downward only. `ReadModel` and `Processes` n
 | Index, Ledger, locks | `~/Library/Application Support/SmolCode/` | the app |
 | User Layouts and theme | `~/Library/Application Support/SmolCode/Layouts/` | the user |
 | Settings | UserDefaults, `com.dominikdonoch.SmolCode` | the app |
+| Updater state, downloaded updates | the same UserDefaults (`SU…` keys), `~/Library/Caches/com.dominikdonoch.SmolCode/org.sparkle-project.Sparkle/` | Sparkle (ADR 0127) |
 
 Nothing under `~/.claude` is ever written by the app. Facts about the CLI: [cli-facts](cli-facts.md).
 A walkthrough of all of it in one page: [how-it-works](how-it-works.md).

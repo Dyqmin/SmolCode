@@ -1,0 +1,79 @@
+#!/bin/zsh
+# One-time setup on the Mac that cuts releases (ADR 0127). Idempotent: what already exists is kept.
+#
+#   scripts/setup-release-signing
+#
+# 1. The release identity: a self-signed code-signing certificate "SmolCode Release Signing" in the login
+#    keychain. scripts/release/sign-app signs every version with it, so the app's designated requirement stays the
+#    same and macOS keeps microphone and speech permission across updates. Gatekeeper treats it like ad hoc.
+# 2. Sparkle's EdDSA key (generate_keys, default account): signs each update; its public half goes into
+#    SmolCode/Info.plist as SUPublicEDKey (commit that change).
+#
+# macOS may ask once to let codesign or generate_keys use the keychain: choose Always Allow.
+# Back up both (see the end of the output). Sparkle accepts an update if either still matches, so losing one is
+# recoverable; losing both means everyone reinstalls by hand.
+set -e
+REPO=${0:A:h:h}
+IDENTITY="SmolCode Release Signing"
+PLIST=$REPO/SmolCode/Info.plist
+BIN=$($REPO/scripts/release/sparkle-bin)
+
+# 1. Certificate
+if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
+  echo "✓ Certificate \"$IDENTITY\" is already in the keychain."
+else
+  TMP=$(mktemp -d)
+  trap 'rm -rf "$TMP"' EXIT
+  cat > $TMP/cert.cnf <<CNF
+[req]
+distinguished_name = dn
+x509_extensions = ext
+prompt = no
+[dn]
+CN = $IDENTITY
+[ext]
+basicConstraints = critical,CA:false
+keyUsage = critical,digitalSignature
+extendedKeyUsage = critical,codeSigning
+CNF
+  # The system's LibreSSL: Homebrew's OpenSSL 3+ writes PKCS#12 files the keychain can't import.
+  /usr/bin/openssl req -x509 -newkey rsa:3072 -nodes -days 7300 -config $TMP/cert.cnf \
+    -keyout $TMP/key.pem -out $TMP/cert.pem 2>/dev/null
+  PASS=$(/usr/bin/openssl rand -hex 16)
+  /usr/bin/openssl pkcs12 -export -inkey $TMP/key.pem -in $TMP/cert.pem -name "$IDENTITY" \
+    -out $TMP/id.p12 -passout pass:$PASS
+  security import $TMP/id.p12 -P $PASS -T /usr/bin/codesign >/dev/null
+  echo "✓ Created certificate \"$IDENTITY\" (valid 20 years) in the login keychain."
+fi
+security find-identity -p codesigning | grep -q "\"$IDENTITY\"" || {
+  echo "The certificate is there but has no private key; delete it in Keychain Access and run this again." >&2; exit 1; }
+
+# 2. Sparkle key
+# -p prints the public key, or an error on stdout with a non-zero exit when there is no key yet.
+KEY=$($BIN/generate_keys -p 2>/dev/null) || KEY=""
+if [[ -z $KEY ]]; then
+  $BIN/generate_keys >/dev/null
+  KEY=$($BIN/generate_keys -p)
+  echo "✓ Created Sparkle's EdDSA key in the login keychain."
+else
+  echo "✓ Sparkle's EdDSA key is already in the keychain."
+fi
+CURRENT=$(/usr/libexec/PlistBuddy -c "Print :SUPublicEDKey" $PLIST 2>/dev/null || true)
+if [[ -z $CURRENT ]]; then
+  plutil -insert SUPublicEDKey -string "$KEY" $PLIST
+  echo "✓ Wrote SUPublicEDKey to SmolCode/Info.plist: commit it."
+elif [[ $CURRENT != $KEY ]]; then
+  echo "✗ SmolCode/Info.plist has a different SUPublicEDKey than this keychain's key." >&2
+  echo "  Released apps trust the key in Info.plist: import that private key here instead of changing it:" >&2
+  echo "  $BIN/generate_keys -f <exported key file>" >&2
+  exit 1
+else
+  echo "✓ SmolCode/Info.plist already has this key."
+fi
+
+cat <<NOTE
+
+Back up both, somewhere safe and private (a password manager):
+  • Sparkle key:  $BIN/generate_keys -x ~/Desktop/smolcode-sparkle-key   (then move the file)
+  • Certificate:  Keychain Access › login › My Certificates › "$IDENTITY" › File › Export Items… (.p12)
+NOTE

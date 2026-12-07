@@ -1,7 +1,7 @@
 ---
 number: 0081
 title: Builds are shared as an ad-hoc-signed, un-notarized disk image made by scripts/make-release
-status: accepted
+status: superseded by 0127
 date: 2026-11-30
 decided-by: "@Dyqmin"
 affects: [CLAUDE.md, README.md]

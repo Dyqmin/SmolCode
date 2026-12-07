@@ -1,0 +1,10 @@
+#!/bin/zsh
+# Prints the folder with Sparkle's tools (generate_keys, sign_update), from the package checkout that
+# scripts/make-release or `swift build` already downloaded.
+REPO=${0:A:h:h:h}
+for dir in $REPO/dist/SourcePackages/artifacts/sparkle/Sparkle/bin \
+           $REPO/Packages/SmolCodeKit/.build/artifacts/sparkle/Sparkle/bin; do
+  [[ -x $dir/sign_update ]] && { echo $dir; exit 0 }
+done
+echo "Sparkle's tools aren't downloaded yet: run (cd Packages/SmolCodeKit && swift build) first." >&2
+exit 1

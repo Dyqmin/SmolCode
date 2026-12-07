@@ -1,0 +1,57 @@
+#!/bin/zsh
+# Writes the Sparkle feed for one release (ADR 0127): dist/appcast.xml with a single item, the new version.
+# Each GitHub release carries its own appcast.xml, and the app reads the one on the latest release
+# (releases/latest/download/appcast.xml), so every older version updates straight to the newest.
+#
+#   scripts/release/make-appcast path/to/SmolCode-X.Y.Z.zip path/to/SmolCode.app [notes.md]
+#
+# The zip is signed with the EdDSA key in the login keychain (scripts/setup-release-signing), or with the key
+# file in SPARKLE_KEY_FILE. FEED_DOWNLOAD_BASE overrides the download URL prefix (the end-to-end test serves
+# the zip locally). notes.md, if given, becomes the release notes Sparkle shows (Markdown).
+set -e
+REPO=${0:A:h:h:h}
+ZIP=${1:?usage: make-appcast zip app [notes.md]}
+APP=${2:?usage: make-appcast zip app [notes.md]}
+NOTES=${3:-}
+BIN=$($REPO/scripts/release/sparkle-bin)
+
+plist() { /usr/libexec/PlistBuddy -c "Print :$1" $APP/Contents/Info.plist }
+VERSION=$(plist CFBundleShortVersionString)
+BUILD=$(plist CFBundleVersion)
+MIN_OS=$(plist LSMinimumSystemVersion)
+NAME=${ZIP:t}
+BASE=${FEED_DOWNLOAD_BASE:-https://github.com/Dyqmin/SmolCode/releases/download/v$VERSION}
+
+if [[ -n $SPARKLE_KEY_FILE ]]; then
+  SIGNATURE=$($BIN/sign_update --ed-key-file $SPARKLE_KEY_FILE $ZIP)
+else
+  SIGNATURE=$($BIN/sign_update $ZIP)
+fi
+# sign_update prints: sparkle:edSignature="…" length="…"
+[[ $SIGNATURE == *'sparkle:edSignature="'* ]] || { echo "make-appcast: sign_update failed: $SIGNATURE" >&2; exit 1; }
+
+DESCRIPTION=""
+if [[ -n $NOTES ]]; then
+  DESCRIPTION="      <description sparkle:format=\"markdown\"><![CDATA[$(sed 's/]]>/]]]]><![CDATA[>/g' $NOTES)]]></description>"
+fi
+
+OUT=${ZIP:h}/appcast.xml
+cat > $OUT <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>SmolCode</title>
+    <item>
+      <title>SmolCode $VERSION</title>
+      <pubDate>$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')</pubDate>
+      <sparkle:version>$BUILD</sparkle:version>
+      <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>$MIN_OS</sparkle:minimumSystemVersion>
+$DESCRIPTION
+      <enclosure url="$BASE/$NAME" type="application/octet-stream" $SIGNATURE />
+    </item>
+  </channel>
+</rss>
+XML
+xmllint --noout $OUT
+echo $OUT

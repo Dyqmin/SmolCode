@@ -177,6 +177,7 @@ public struct AppCommands: Commands {
     public init() {}
 
     public var body: some Commands {
+        CommandGroup(after: .appInfo) { CheckForUpdatesButton() }
         CommandGroup(replacing: .newItem) {
             Button("New Session") { model?.newSessionFromTopBar() }
                 .keyboardShortcut("n", modifiers: .command)

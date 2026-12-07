@@ -33,7 +33,10 @@ the CLI version it was checked against. Check a fact there before relying on it,
 - `scripts/git-hooks/` — the commit-msg hook; `git config core.hooksPath scripts/git-hooks`.
 - `scripts/bump-version` — sets the release version and build number and regenerates `CHANGELOG.md` (see Versioning).
 - `scripts/release-notes` — GitHub release notes for a tag (git-cliff, `cliff.toml`).
-- `scripts/make-release` — the shareable `dist/SmolCode-<version>.dmg` (ad-hoc signed, not notarized; ADR 0081).
+- `scripts/make-release` — the release: `dist/SmolCode-<version>.dmg` (first install), `.zip` and `appcast.xml`
+  (Sparkle updates), signed with the self-signed release identity, not notarized (ADR 0127). Needs
+  `scripts/setup-release-signing` once per machine (certificate + Sparkle EdDSA key in the login keychain; back
+  both up). `scripts/release/` holds its parts (`sign-app`, `make-appcast`, `sparkle-bin`).
 - `Packages/SmolCodeKit/Rust/GialloFFI` — the syntax highlighter's Rust side (giallo, ADR 0111), a binary target:
   `scripts/build-giallo` builds it locally (needs Rust; also regenerates the licence notices), `scripts/publish-giallo N`
   publishes it as a release zip and points `Package.swift` at it. Building the app needs no Rust; never commit the
@@ -83,7 +86,9 @@ breaking change (data the app stores, settings, a required CLI or macOS version)
 `cliff.toml`), commit those two files alone as `chore(release): X.Y.Z`, tag that commit `vX.Y.Z`, run
 `scripts/make-release`, then `scripts/release-notes X.Y.Z [highlights.md] > notes.md` (a short hand-written
 highlights paragraph, the release's changelog section, the Open Anyway install steps) and
-`gh release create vX.Y.Z dist/SmolCode-X.Y.Z.dmg --title "SmolCode X.Y.Z" --notes-file notes.md`.
+`gh release create vX.Y.Z dist/SmolCode-X.Y.Z.dmg dist/SmolCode-X.Y.Z.zip dist/appcast.xml --title "SmolCode X.Y.Z"
+--notes-file notes.md`. The installed apps read the appcast of GitHub's latest release, so every app release
+must carry `appcast.xml`, and any other release (e.g. GialloFFI) is created with `--latest=false`.
 The changelog lists `feat`, `fix` and `perf` commits as `**scope:** subject`, so write those subjects for
 users. Only cut, tag or publish a release when asked.
 

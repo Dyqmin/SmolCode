@@ -76,6 +76,7 @@ public struct AppSettingsView: View {
                     .font(.ui(.caption)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            UpdatesSettingsSection()
         }
         .formStyle(.grouped)
         .frame(width: 460)

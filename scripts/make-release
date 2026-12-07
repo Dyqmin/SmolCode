@@ -1,12 +1,16 @@
 #!/bin/zsh
-# Build a shareable disk image of the app (ADR 0081): Release, universal (arm64 + x86_64), ad-hoc signed,
-# not notarized. Friends open it once with System Settings > Privacy & Security > Open Anyway
-# (scripts/release/Read Me First.txt, copied into the image).
+# Build a release of the app (ADR 0081, 0127): Release, universal (arm64 + x86_64), signed with the self-signed
+# release identity, not notarized. Friends open the first version once with System Settings > Privacy & Security >
+# Open Anyway (scripts/release/Read Me First.txt, copied into the image); later versions arrive through Sparkle.
 #
-#   scripts/make-release            writes dist/SmolCode-<MARKETING_VERSION>.dmg
+#   scripts/make-release            writes, in dist/:
+#     SmolCode-<MARKETING_VERSION>.dmg   the first install
+#     SmolCode-<MARKETING_VERSION>.zip   the update Sparkle downloads
+#     appcast.xml                        the feed, with this version only (signed with the EdDSA key)
 #
-# Ad-hoc signing (identity "-") on purpose: no paid developer account, and a development certificate would
-# put the developer's Apple ID into every copy.
+# Needs the release identity and the EdDSA key in the login keychain: scripts/setup-release-signing, once per
+# machine. A self-signed certificate on purpose: no paid developer account, the same identity on every version
+# (permissions survive updates), and no Apple ID in every copy as a development certificate would put there.
 set -e
 REPO=${0:A:h:h}
 cd $REPO
@@ -16,7 +20,13 @@ rm -rf $WORK && mkdir -p $WORK/stage
 VERSION=$(xcodebuild -project SmolCode.xcodeproj -scheme SmolCode -configuration Release -showBuildSettings 2>/dev/null \
   | awk -F' = ' '/ MARKETING_VERSION /{print $2; exit}')
 DMG=$REPO/dist/SmolCode-$VERSION.dmg
-echo "Building SmolCode $VERSION (Release, universal, ad-hoc signed)…"
+ZIP=$REPO/dist/SmolCode-$VERSION.zip
+# Fail before the 4-minute build if a key is missing.
+security find-certificate -c "SmolCode Release Signing" >/dev/null 2>&1 || {
+  echo "No release signing certificate: run scripts/setup-release-signing once."; exit 1; }
+/usr/libexec/PlistBuddy -c "Print :SUPublicEDKey" $REPO/SmolCode/Info.plist >/dev/null 2>&1 || {
+  echo "SmolCode/Info.plist has no SUPublicEDKey: run scripts/setup-release-signing once."; exit 1; }
+echo "Building SmolCode $VERSION (Release, universal, release-signed)…"
 echo "A clean build of both architectures takes about 4 minutes with every core busy. Full log: $WORK/build.log"
 
 # xcodebuild's output goes only to the log, so a heartbeat shows the build is moving: elapsed time and the
@@ -41,8 +51,8 @@ kill $HEARTBEAT
 echo "Built; signing check and disk image…"
 
 APP=$WORK/DerivedData/Build/Products/Release/SmolCode.app
-codesign --verify --deep --strict $APP
-codesign -dv $APP 2>&1 | grep -q "Signature=adhoc" || { echo "Expected an ad-hoc signature"; exit 1; }
+# Xcode signs ad hoc; the release identity replaces that, inside out (scripts/release/sign-app).
+$REPO/scripts/release/sign-app $APP
 lipo -archs $APP/Contents/MacOS/SmolCode
 
 ditto $APP $WORK/stage/SmolCode.app
@@ -52,6 +62,16 @@ cp "$REPO/scripts/release/Read Me First.txt" $WORK/stage/
 rm -f $DMG
 hdiutil create -quiet -volname "SmolCode $VERSION" -srcfolder $WORK/stage -fs HFS+ -format UDZO $DMG
 hdiutil verify -quiet $DMG
+
+# The update: a zip of the app (Sparkle's recommended archive), and the feed that points at it, with this
+# version's changelog section as its release notes.
+rm -f $ZIP
+ditto -c -k --sequesterRsrc --keepParent $APP $ZIP
+# The section `## [X.Y.Z](…)` up to the next one, without the commit links.
+awk -v v="$VERSION" '/^## \[/ {p = index($0, "[" v "]") == 4} p' $REPO/CHANGELOG.md \
+  | sed -E 's/ \(\[[0-9a-f]{7}\]\([^)]*\)\)//' > $WORK/notes.md
+$REPO/scripts/release/make-appcast $ZIP $APP $WORK/notes.md >/dev/null
 rm -rf $WORK
-echo "$DMG ($(du -h $DMG | cut -f1))"
-shasum -a 256 $DMG
+for f in $DMG $ZIP; do echo "$f ($(du -h $f | cut -f1))"; done
+echo $REPO/dist/appcast.xml
+shasum -a 256 $DMG $ZIP

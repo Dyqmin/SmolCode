@@ -101,10 +101,12 @@ Or open `SmolCode.xcodeproj` in Xcode. SwiftTerm ships a build-tool plugin; Xcod
 
 ## Sharing a build
 
-`scripts/make-release` writes `dist/SmolCode-<version>.dmg`: a Release build for Apple silicon and Intel,
-ad-hoc signed, with an Applications shortcut and `scripts/release/Read Me First.txt`.
-It isn't notarized (no paid developer account, ADR 0081), so whoever installs it opens it once with System
-Settings › Privacy & Security › **Open Anyway**. Releases follow Semantic Versioning; set the version with
+`scripts/make-release` writes `dist/SmolCode-<version>.dmg`: a Release build for Apple silicon and Intel with
+an Applications shortcut and `scripts/release/Read Me First.txt`, plus the update zip and `appcast.xml` that
+Sparkle reads (ADR 0127). It's signed with a self-signed certificate (once per machine:
+`scripts/setup-release-signing`) and isn't notarized (no paid developer account), so whoever installs it opens the
+first version once with System Settings › Privacy & Security › **Open Anyway**. Later versions arrive in the app:
+**SmolCode › Check for Updates…**, or automatically once allowed. Releases follow Semantic Versioning; set the version with
 `scripts/bump-version X.Y.Z` (see Versioning in [`CLAUDE.md`](CLAUDE.md)). What changed in each version is in
 [`CHANGELOG.md`](CHANGELOG.md), generated from the commits.
 

@@ -1,0 +1,35 @@
+#!/bin/zsh
+# Signs a built SmolCode.app with the release identity (ADR 0127): a self-signed certificate in the login
+# keychain, made once by scripts/setup-release-signing. The same certificate on every version keeps the app's
+# designated requirement the same, so macOS keeps microphone and speech permission across updates, and Sparkle
+# accepts each update (it also checks the EdDSA signature of the archive).
+#
+#   scripts/release/sign-app path/to/SmolCode.app
+#
+# SIGN_IDENTITY and SIGN_KEYCHAIN override the identity name and keychain (the end-to-end test uses a scratch
+# keychain). Inside out, as Sparkle documents for signing outside Xcode; no --deep. No entitlements: the app
+# isn't sandboxed and has no Hardened Runtime (ADR 0081), so the build's get-task-allow is dropped here.
+set -e
+APP=${1:?usage: scripts/release/sign-app path/to/SmolCode.app}
+IDENTITY=${SIGN_IDENTITY:-"SmolCode Release Signing"}
+KEYCHAIN=()
+[[ -n $SIGN_KEYCHAIN ]] && KEYCHAIN=(--keychain $SIGN_KEYCHAIN)
+
+security find-certificate -c "$IDENTITY" ${SIGN_KEYCHAIN:-} >/dev/null 2>&1 || {
+  echo "sign-app: no certificate \"$IDENTITY\" in the keychain. Run scripts/setup-release-signing once." >&2
+  exit 1
+}
+sign() { codesign --force --timestamp=none --sign "$IDENTITY" $KEYCHAIN "$@" }
+
+SPARKLE=$APP/Contents/Frameworks/Sparkle.framework/Versions/B
+for xpc in $SPARKLE/XPCServices/*.xpc(N); do sign --preserve-metadata=entitlements $xpc; done
+sign $SPARKLE/Autoupdate
+sign $SPARKLE/Updater.app
+# Every framework and dylib the app embeds (Sparkle last of its parts), then the app itself.
+for item in $APP/Contents/Frameworks/*(N); do sign $item; done
+sign $APP
+
+codesign --verify --deep --strict $APP
+codesign -d -r- $APP 2>&1 | grep -q 'certificate leaf = H"' || {
+  echo "sign-app: expected a designated requirement on the certificate leaf" >&2; exit 1
+}

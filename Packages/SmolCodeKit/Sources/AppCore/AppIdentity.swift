@@ -3,6 +3,9 @@
 public enum AppIdentity {
     public static let name = "SmolCode"
 
+    /// The release build's bundle ID. Copies with another one (scratch, perf) don't offer updates (ADR 0127).
+    public static let bundleIdentifier = "com.dominikdonoch.SmolCode"
+
     /// Marker env var set on every spawn (docs/architecture/process-lifecycle.md).
     public static let sessionMarkerEnvironmentKey = "SMOLCODE_SESSION"
 

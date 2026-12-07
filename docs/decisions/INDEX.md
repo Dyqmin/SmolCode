@@ -82,7 +82,7 @@
 - [0078](0078-attention-dots-all-filled.md) — Every Attention dot is a filled dot; states differ by color and motion — accepted
 - [0079](0079-app-icon-stacked-cards.md) — The app icon is a stack of Session cards with one amber "needs you" badge, authored in Icon Composer — accepted
 - [0080](0080-app-name-smolcode.md) — The app is named SmolCode, bundle ID com.dominikdonoch.SmolCode; data from the placeholder identity is carried over once — accepted
-- [0081](0081-shared-builds-ad-hoc-dmg.md) — Builds are shared as an ad-hoc-signed, un-notarized disk image made by scripts/make-release — accepted
+- [0081](0081-shared-builds-ad-hoc-dmg.md) — Builds are shared as an ad-hoc-signed, un-notarized disk image made by scripts/make-release — superseded by 0127
 - [0082](0082-reply-text-in-appkit.md) — A reply's Markdown is one selectable AppKit text, so a selection runs across paragraphs, lists, code and tables — accepted
 - [0083](0083-reply-selection-and-copy.md) — Reply selection is drawn around the text only, and Copy writes HTML and Markdown built from the reply's blocks — accepted
 - [0084](0084-inline-code-size-and-wrapping.md) — Inline code in replies is monospaced at 0.9 of its text's size, and a wrapped span gets a chip per line around its glyphs — accepted
@@ -128,3 +128,4 @@
 - [0124](0124-appearance-is-a-tone-macos-is-a-theme.md) — Appearance is Dark, Light or Match system for every theme; the System look is the macOS theme — accepted
 - [0125](0125-code-theme.md) — A code theme for the Files panel and Find in Files, inheriting the app's theme by default — accepted
 - [0126](0126-code-appearance.md) — The code views have their own appearance, inheriting the app's by default — accepted
+- [0127](0127-sparkle-updates-self-signed-identity.md) — Updates through Sparkle 2 from GitHub Releases; releases signed with a stable self-signed identity — accepted
