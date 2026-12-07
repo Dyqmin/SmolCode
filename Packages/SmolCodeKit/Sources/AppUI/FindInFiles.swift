@@ -213,8 +213,7 @@ struct FindInFilesView: View {
     }
 
     private var header: some View {
-        HStack(spacing: theme.spacing.m) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
+        SearchDialogBar {
             TextField("Find in \(find.folder.lastPathComponent)", text: $find.text)
                 .textFieldStyle(.plain)
                 .font(.uiMono(size: theme.type.prose))
@@ -229,6 +228,7 @@ struct FindInFilesView: View {
                     model.openMatch(match)
                     return .handled
                 }
+        } trailing: {
             if find.searching { ProgressView().controlSize(.small) }
             Text(find.summary).font(.ui(size: theme.type.uiCaption)).monospacedDigit().foregroundStyle(.tertiary).lineLimit(1)
             HStack(spacing: theme.spacing.xxs) {
@@ -237,8 +237,6 @@ struct FindInFilesView: View {
                 toggle(".*", "Regex", "x", $find.regex)
             }
         }
-        .padding(.leading, theme.spacing.xl).padding(.trailing, theme.spacing.m)
-        .frame(height: theme.controls.bar * 2)
     }
 
     /// An option as a small chrome button, tinted while on; ⌥⌘ and its key toggle it.
@@ -328,14 +326,16 @@ struct FindInFilesView: View {
 
 /// A matching line: its text with the matches washed (leading whitespace dropped), and the file and line number
 /// on the trailing side.
-private struct MatchRow: View {
+struct MatchRow: View {
     let match: ContentMatch
     let highlighted: Bool
     @Environment(\.theme) private var theme
+    /// The line's syntax colours, highlighted off the main thread once the row shows (only visible rows exist).
+    @State private var spans: [HighlightSpan] = []
 
     var body: some View {
         HStack(spacing: theme.spacing.l) {
-            Text(Self.attributed(match)).font(.uiMono(size: theme.type.uiSmall)).lineLimit(1)
+            Text(Self.attributed(match, spans: spans)).font(.uiMono(size: theme.type.uiSmall)).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text("\(Self.shortPath(match.path)) \(match.line)")
                 .font(.ui(size: theme.type.uiCaption)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
@@ -348,6 +348,11 @@ private struct MatchRow: View {
             .fill(highlighted ? AnyShapeStyle(Color.primary.opacity(0.1)) : AnyShapeStyle(.clear)))
         .contentShape(Rectangle())
         .help(match.path)
+        .task(id: match.id) {
+            guard let language = CodeLanguage(path: match.path) else { return }
+            let text = match.text
+            spans = await Task.detached(priority: .utility) { Highlighter.shared.spans(for: text, language: language) }.value
+        }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(highlighted ? .isSelected : [])
     }
@@ -360,8 +365,8 @@ private struct MatchRow: View {
     }
 
     /// The row's text: the line from its first non-blank character (a long one from a little before its first
-    /// match, after "…"), with every match washed.
-    static func attributed(_ match: ContentMatch) -> AttributedString {
+    /// match, after "…"), in its syntax colours (`spans`, over the line's text), every match washed in the text colour.
+    static func attributed(_ match: ContentMatch, spans: [HighlightSpan] = []) -> AttributedString {
         let text = match.text as NSString
         var start = 0
         while start < text.length, let s = UnicodeScalar(text.character(at: start)), CharacterSet.whitespaces.contains(s) {
@@ -369,19 +374,27 @@ private struct MatchRow: View {
         }
         let blank = start
         if let first = match.ranges.first.map({ $0.lowerBound - match.textOffset }), first - start > 80 { start = first - 30 }
-        var out = AttributedString(start > blank || match.textOffset > 0 ? "…" : "")
-        var at = start
-        for range in match.ranges {
-            let lower = max(at, range.lowerBound - match.textOffset), upper = min(text.length, range.upperBound - match.textOffset)
-            guard lower < upper else { continue }
-            out += AttributedString(text.substring(with: NSRange(location: at, length: lower - at)))
-            var mark = AttributedString(text.substring(with: NSRange(location: lower, length: upper - lower)))
-            mark.backgroundColor = Color(nsColor: .findHighlightColor).opacity(0.45)
-            mark.foregroundColor = .primary
-            out += mark
-            at = upper
+        let prefix = start > blank || match.textOffset > 0 ? "…" : ""
+        let shown = prefix + text.substring(from: start)
+        var out = AttributedString(shown)
+        let shift = (prefix as NSString).length - start
+        // Offsets in the line's text → a range of `out`.
+        func slice(_ lower: Int, _ upper: Int) -> Range<AttributedString.Index>? {
+            let l = max(lower, start) + shift, u = min(upper, text.length) + shift
+            guard l < u, let r = Range(NSRange(location: l, length: u - l), in: shown),
+                  let a = AttributedString.Index(r.lowerBound, within: out),
+                  let b = AttributedString.Index(r.upperBound, within: out) else { return nil }
+            return a..<b
         }
-        if at < text.length { out += AttributedString(text.substring(from: at)) }
+        for span in spans {
+            guard let color = SyntaxPalette.color(for: span.name), let r = slice(span.range.location, NSMaxRange(span.range)) else { continue }
+            out[r].foregroundColor = color
+        }
+        for range in match.ranges {
+            guard let r = slice(range.lowerBound - match.textOffset, range.upperBound - match.textOffset) else { continue }
+            out[r].backgroundColor = Color(nsColor: .findHighlightColor).opacity(0.45)
+            out[r].foregroundColor = .primary  // a syntax colour on the wash can be unreadable (a string's red)
+        }
         return out
     }
 }

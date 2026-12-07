@@ -213,3 +213,21 @@ struct PanelResizeHandle: View {
             .accessibilityHidden(true)
     }
 }
+
+/// The bar across the top of a search dialog (Session search, Find in Files): the magnifier, the field and what
+/// follows it. One height for both, a field's height plus a little room (ADR 0119).
+struct SearchDialogBar<Field: View, Trailing: View>: View {
+    @ViewBuilder var field: Field
+    @ViewBuilder var trailing: Trailing
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: theme.spacing.m) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
+            field
+            trailing
+        }
+        .padding(.leading, theme.spacing.ml).padding(.trailing, theme.spacing.s)
+        .frame(height: theme.controls.bar + theme.spacing.m)
+    }
+}

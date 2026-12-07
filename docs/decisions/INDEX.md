@@ -120,3 +120,4 @@
 - [0116](0116-code-comments-on-a-range-of-lines.md) — Code comments on a range of lines, from the code view's right-click menu — accepted
 - [0117](0117-attach-code-as-context.md) — Attach as Context from the Files panel, sent as an Excerpt with its file and line — accepted
 - [0118](0118-find-in-files.md) — Find in Files searches the Session's folder with ripgrep, in a dialog of matching lines and a preview — accepted
+- [0119](0119-search-dialog-bar-colored-matches-no-bundled-ripgrep.md) — Search dialogs get a lower bar, Find in Files rows are syntax-coloured, and ripgrep is never bundled — accepted

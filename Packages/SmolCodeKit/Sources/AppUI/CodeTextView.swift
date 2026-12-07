@@ -126,14 +126,18 @@ struct CodeTextView: NSViewRepresentable {
             else { return }
             marked = (marks, shown.id, shown.version)
             let length = (textView.string as NSString).length
-            layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: length))
+            for key in [NSAttributedString.Key.backgroundColor, .foregroundColor] {
+                layout.removeTemporaryAttribute(key, forCharacterRange: NSRange(location: 0, length: length))
+            }
             for mark in marks {
                 guard let line = ruler.paragraphRange(mark.line - 1, length: length) else { continue }
                 let lower = line.location + mark.range.lowerBound
                 let upper = min(NSMaxRange(line), line.location + mark.range.upperBound)
                 guard lower < upper else { continue }
                 let color = NSColor.findHighlightColor.withAlphaComponent(mark.current ? 0.55 : 0.25)
-                layout.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: NSRange(location: lower, length: upper - lower))
+                // In the text colour: a syntax colour on the wash can be unreadable.
+                layout.addTemporaryAttributes([.backgroundColor: color, .foregroundColor: NSColor.labelColor],
+                                              forCharacterRange: NSRange(location: lower, length: upper - lower))
             }
         }
 

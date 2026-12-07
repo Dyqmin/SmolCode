@@ -224,14 +224,16 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Popovers** (ADR 0093): the command Picker, prompt history and MCP servers. Rows at least 40 pt, a neutral
   highlight (radius 14); commands are `/name  summary` in one line with the source as a pill; history has its
   scope as a chrome button with ⇥ beside the search field; MCP has a switch per server.
-- **Session search** (ADR 0094): a sheet of results and a preview. The scope is a chrome button with ⇥ beside the
+- **Session search** (ADR 0094): a sheet of results and a preview. The field sits in the search dialogs' 44 pt
+  bar (`SearchDialogBar`, ADR 0119). The scope is a chrome button with ⇥ beside the
   field; rows have the Attention dot and the matched prompt with marked words; the preview has the status pill,
   a monospaced location line, Open ↵ and a footer of keys.
-- **Find in Files** (ADR 0118): a 980 × 680 sheet, top to bottom: the monospaced field with the count and the
-  Aa, W and .* toggles (chrome buttons, tinted while on); 250 pt of rows (the line in 12 pt monospace from its
-  first non-blank character, matches in the find highlight colour at 45%, "first/…/file.ts 113" secondary on the
+- **Find in Files** (ADR 0118, 0119): a 980 × 680 sheet, top to bottom: the 44 pt bar with the monospaced field,
+  the count and the Aa, W and .* toggles (chrome buttons, tinted while on); 250 pt of rows (the line in 12 pt
+  monospace from its first non-blank character, syntax-coloured, matches in the find highlight colour at 45% in
+  the text colour, "first/…/file.ts 113" secondary on the
   trailing side, the highlighted row washed); the file's name and folder with Open ↵; the code view with matches
-  washed (find highlight at 25%, the current one at 55%); a footer with the folder and the keys.
+  washed (find highlight at 25%, the current one at 55%, in the text colour); a footer with the folder and the keys.
 - **Composer:** an opaque field (ink: `palette.field` with a 1 pt `fieldEdge`; system: glass; ADR 0100), radius
   28 (`panel`), 14 pt chrome text, floats at the bottom with 12 pt around it. Send is a filled accent
   circle of `controls.composerSend` (the one primary action); Stop is a wash circle. The command Picker and

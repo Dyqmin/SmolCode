@@ -96,7 +96,8 @@ path then line as batches arrive, and the highlighted one (it follows the first 
 A search starts 120 ms after the last change and cancels the previous one (which stops its process). The
 preview reads the highlighted match's file only when it differs from the shown one, then highlights it off the
 main thread like a tab; `CodeTextView.marks` washes the matches with layout-manager temporary attributes (the text
-and its colours are untouched). Opening calls `AppModel.showFile(path, line:)`, the code-comment chips' path.
+and its colours are untouched; marked runs take the text colour). Each visible row highlights its own line off
+the main thread when it appears (`MatchRow`, ADR 0119). Opening calls `AppModel.showFile(path, line:)`, the code-comment chips' path.
 Presented from `AppModel.findInFilesRequest` (the selected Session's folder).
 
 ## Measured

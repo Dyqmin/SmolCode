@@ -503,9 +503,8 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 
 ## Find in Files (ADR 0118, 2026-12-05)
 
-1. **ripgrep isn't bundled:** without `rg` on `PATH` or in Homebrew's folders the dialog asks to install it.
-   Bundling it (~5 MB) or a `git grep` fallback are open if that matters.
-2. **Flat list, not grouped by file** (JetBrains, not Zed); match rows aren't syntax-coloured.
+1. **ripgrep isn't bundled**, decided (ADR 0119: SSH later). Without `rg` the dialog asks to install it.
+2. **Flat list, not grouped by file** (JetBrains, not Zed). Rows are syntax-coloured since ADR 0119.
 3. **Opening goes to the line**, not the exact match (the match isn't selected in the Files panel).
 4. **Seen in a scratch build:** typing, streaming results, the preview with marks, Open into the Files panel at
    the line. Not driven there: the ⌥⌘ toggles and the ↑↓/↵/esc keys (no keystrokes into the scratch app); a

@@ -243,8 +243,7 @@ struct SessionSearchView: View {
 
     /// The search field and the scope as a chrome button: ⇥ (or a click) moves to the next scope (ADR 0094).
     private var header: some View {
-        HStack(spacing: theme.spacing.m) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
+        SearchDialogBar {
             TextField("Search Sessions by name, folder, branch or anything you asked", text: $search.query)
                 .textFieldStyle(.plain)
                 .font(.ui(size: theme.type.prose))
@@ -257,6 +256,7 @@ struct SessionSearchView: View {
                     search.open(r.session)
                     return .handled
                 }
+        } trailing: {
             Button { search.scope = search.scope.next } label: {
                 HStack(spacing: theme.spacing.s) {
                     Text(scopeLabel).lineLimit(1)
@@ -267,8 +267,6 @@ struct SessionSearchView: View {
             .buttonStyle(.chrome)
             .help("Switch scope: This Workspace, All Workspaces, Unsorted (⇥)")
         }
-        .padding(.leading, theme.spacing.xl).padding(.trailing, theme.spacing.m)
-        .frame(height: theme.controls.bar * 2)
         .background(TabKeyMonitor { search.scope = search.scope.next; return true })
     }
 
