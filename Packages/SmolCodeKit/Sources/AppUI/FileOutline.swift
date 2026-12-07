@@ -43,6 +43,9 @@ struct FileOutline: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
+        // The code theme's tone may differ from the window's (ADR 0126).
+        let appearance = context.environment.theme.nsAppearance
+        if scroll.appearance?.name != appearance?.name { scroll.appearance = appearance }
         context.coordinator.update()
     }
 

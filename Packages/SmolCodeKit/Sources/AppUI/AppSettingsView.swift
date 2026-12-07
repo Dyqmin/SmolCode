@@ -11,6 +11,7 @@ public struct AppSettingsView: View {
     @AppStorage(AppearanceMode.key) private var appearance: AppearanceMode = .dark
     @AppStorage(ThemeStore.selectionKey) private var presetID = ThemeStore.defaultPresetID
     @AppStorage(ThemeStore.codeSelectionKey) private var codePresetID = ThemeStore.inheritID
+    @AppStorage(ThemeStore.codeAppearanceKey) private var codeAppearance = ThemeStore.inheritID
     @State private var themes = ThemeStore(folder: AppPaths.launch.themes)
     @AppStorage(DictationModel.engineKey) private var dictationEngine = DictationEngineID.parakeet
     @AppStorage(DictationModel.languageKey) private var dictationLanguage = DictationModel.defaultLanguage
@@ -33,7 +34,14 @@ public struct AppSettingsView: View {
                 Divider()
                 ForEach(themes.presets) { Text($0.name).tag($0.id) }
             }
-            Text("Colors, fonts and sizes as data (ADR 0089); macOS draws with the system's colors and Liquid Glass. The code theme colors the Files panel and Find in Files; Inherit uses the theme above. Add your own as JSON in Application Support › \(AppIdentity.supportFolderName) › Themes: only the tokens you change, the rest stays default.")
+            Picker("Code appearance", selection: $codeAppearance) {
+                Text("Inherit").tag(ThemeStore.inheritID)
+                Divider()
+                Text("Dark").tag(AppearanceMode.dark.rawValue)
+                Text("Light").tag(AppearanceMode.light.rawValue)
+                Text("Match system").tag(AppearanceMode.system.rawValue)
+            }
+            Text("Colors, fonts and sizes as data (ADR 0089); macOS draws with the system's colors and Liquid Glass. The code theme and appearance apply to the Files panel and Find in Files; Inherit uses the ones above. Add your own as JSON in Application Support › \(AppIdentity.supportFolderName) › Themes: only the tokens you change, the rest stays default.")
                 .font(.ui(.caption)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("Use the terminal by default for all Sessions", isOn: $terminalByDefault)

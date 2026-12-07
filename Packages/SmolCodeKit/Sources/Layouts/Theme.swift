@@ -452,6 +452,12 @@ public struct Theme: Sendable, Codable, Equatable {
         return t
     }
 
+    /// The color scheme of this theme's tone, for a subtree drawn in another tone than the window (ADR 0126).
+    public var colorScheme: ColorScheme { inkTone == .light ? .light : .dark }
+
+    /// The AppKit appearance of this theme's tone, for AppKit views in such a subtree.
+    @MainActor public var nsAppearance: NSAppearance? { NSAppearance(named: inkTone == .light ? .aqua : .darkAqua) }
+
     /// Ink in its dark tone: light text on dark shades (white edges, deep shadows, dark web content).
     public var isDarkInk: Bool { surface == .ink && inkTone == .dark }
 

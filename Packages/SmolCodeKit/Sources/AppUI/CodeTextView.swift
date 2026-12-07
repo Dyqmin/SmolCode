@@ -83,6 +83,13 @@ struct CodeTextView: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.theme = context.environment.theme
         coordinator.ruler?.theme = context.environment.theme
+        // The code theme's tone may differ from the window's (ADR 0126): system and syntax colors resolve in it.
+        let appearance = context.environment.theme.nsAppearance
+        if scroll.appearance?.name != appearance?.name { scroll.appearance = appearance }
+        if let text = coordinator.textView {
+            let color = CodeTextView.textColor(context.environment.theme)
+            if text.textColor != color { text.textColor = color }
+        }
         coordinator.ruler?.onAdd = onAddComment.map { add in { line in add(line...line) } }
         coordinator.onAddComment = onAddComment
         coordinator.onAttach = onAttach

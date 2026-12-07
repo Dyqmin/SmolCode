@@ -14,6 +14,7 @@ public struct AppRootView: View {
     @State private var systemAppearance = SystemAppearance()
     @AppStorage(ThemeStore.selectionKey) private var presetID = ThemeStore.defaultPresetID
     @AppStorage(ThemeStore.codeSelectionKey) private var codePresetID = ThemeStore.inheritID
+    @AppStorage(ThemeStore.codeAppearanceKey) private var codeAppearance = ThemeStore.inheritID
     @State private var themes = ThemeStore(folder: AppPaths.launch.themes)
 
     public init() { AppearanceMode.migrate() }
@@ -72,7 +73,7 @@ public struct AppRootView: View {
         }
         .frame(minWidth: 720, minHeight: 440)
         // A new preset rebuilds the views: fonts read from `Theme.current` aren't observed (ADR 0089).
-        .id("\(presetID)-\(codePresetID)-\(tone.rawValue)")
+        .id("\(presetID)-\(codePresetID)-\(tone.rawValue)-\(codeTone.rawValue)")
         .font(.ui(.body))
         .environment(\.theme, theme)
         .environment(\.codeTheme, codeTheme)
@@ -117,9 +118,17 @@ extension AppRootView {
         return t
     }
 
-    /// The code theme's preset in the same tone (ADR 0125), or nil while it inherits the app's. Kept in `Theme.code`.
+    /// The code views' tone (ADR 0126): the app's, or their own Appearance.
+    private var codeTone: InkTone {
+        AppearanceMode(rawValue: codeAppearance)?.tone(system: systemAppearance.tone) ?? tone
+    }
+
+    /// The code theme's preset in the code tone (ADR 0125, 0126), or nil while both inherit the app's. Kept in
+    /// `Theme.code`.
     private var codeTheme: Theme? {
-        let t = codePresetID == ThemeStore.inheritID ? nil : themes.preset(codePresetID).theme.resolved(tone: tone)
+        let inheritsPreset = codePresetID == ThemeStore.inheritID
+        let t = inheritsPreset && codeTone == tone ? nil
+            : themes.preset(inheritsPreset ? presetID : codePresetID).theme.resolved(tone: codeTone)
         if Theme.code != t { Theme.code = t }
         return t
     }
@@ -252,25 +261,35 @@ public struct AppCommands: Commands {
     }
 }
 
-/// The system's light or dark (ADR 0124), observed: `NSApp.effectiveAppearance` while the app's own appearance is
-/// unset (Appearance › Match system). Forced dark or light don't read it.
+/// The system's light or dark (ADR 0124), observed. While the app's own appearance is unset it's
+/// `NSApp.effectiveAppearance`; while it's forced (Appearance › Dark or Light) the code views may still match the
+/// system (ADR 0126), so it's read from the system's setting, which posts a notification when it changes.
 @MainActor @Observable
 final class SystemAppearance {
     private(set) var tone: InkTone = .dark
     @ObservationIgnored private var observation: NSKeyValueObservation?
+    @ObservationIgnored private var themeChanged: (any NSObjectProtocol)?
 
     init() {
-        guard let app = NSApp else { return }
-        tone = Self.tone(of: app.effectiveAppearance)
-        observation = app.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+        refresh()
+        observation = NSApp?.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+        themeChanged = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main
+        ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
     }
 
-    /// Reads the system's tone again; also after the app's appearance is unset (it may have changed meanwhile).
+    /// Reads the system's tone again (also after the app's appearance changes).
     func refresh() {
-        guard let app = NSApp, app.appearance == nil else { return }
-        let tone = Self.tone(of: app.effectiveAppearance)
+        let tone: InkTone
+        if let app = NSApp, app.appearance == nil {
+            tone = Self.tone(of: app.effectiveAppearance)
+        } else {
+            tone = UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark" ? .dark : .light
+        }
         if self.tone != tone { self.tone = tone }
     }
 

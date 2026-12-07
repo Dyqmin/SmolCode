@@ -17,7 +17,8 @@ Support › SmolCode › Themes ([ADR 0089](../decisions/0089-design-system-pres
 **Dark** (default), **Light** or **Match system** ([ADR 0124](../decisions/0124-appearance-is-a-tone-macos-is-a-theme.md)).
 Settings › Code theme picks a preset for the code views only, the Files panel (code view, path bar, tree) and Find in
 Files: **Inherit** (default) uses the app's theme; another preset brings its colors, text levels, accent and code
-colors there, in the same tone ([ADR 0125](../decisions/0125-code-theme.md)). The colors are in `Theme.palette`:
+colors there ([ADR 0125](../decisions/0125-code-theme.md)). Settings › Code appearance does the same for the tone:
+**Inherit** (default), Dark, Light or Match system ([ADR 0126](../decisions/0126-code-appearance.md)). The colors are in `Theme.palette`:
 
 - **Ink** (every preset but macOS): warm stone shades instead of borders (ADR 0098), dark unless the Appearance is
   light (ADR 0102, 0124: `Theme.inkTone`; the shades come from the preset's `lightPalette`, see below). Window `#1C1A17` (opaque)

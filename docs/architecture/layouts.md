@@ -115,7 +115,11 @@ tone (UserDefaults `appearance`: `dark`, `light` or `system`, ADR 0124; `Theme.r
 `surfaceStyle` + `inkTone` settings once. The code theme (UserDefaults `codeThemePreset`, `inherit` by default, ADR 0125)
 is another preset in the same tone, handed down as `codeTheme` in the environment (nil while it inherits) and kept
 in `Theme.code`; `codeThemed()` makes it the `theme` of the Files panel and the Find in Files sheet, and
-`SyntaxColors` keeps its code colors as a second table (`SyntaxScope.code`, falling back to the app's). The app mirrors the theme in `Theme.current` and rebuilds its views when it
+`SyntaxColors` keeps its code colors as a second table (`SyntaxScope.code`, falling back to the app's). The code
+views' tone is their own (UserDefaults `codeAppearance`, `inherit` by default, ADR 0126): a code theme is made when
+either setting differs, the app's preset in the code tone if only the tone does; `codeThemed()` sets its
+`colorScheme`, and `CodeTextView` and the tree set their AppKit `appearance` from it. `SystemAppearance` reads the
+system's tone from `AppleInterfaceStyle` (and its change notification) while the app's appearance is forced. The app mirrors the theme in `Theme.current` and rebuilds its views when it
 changes. Code colors are `palette.syntax` (role → hex, ink only, ADR 0123): `Theme.current` copies them into
 `SyntaxColors`, readable off the main actor, and `SyntaxPalette`'s dynamic colors read it when drawn. Bundled fonts (Geist, Geist Mono, JetBrains Mono, `Resources/Fonts`) are registered for the process on first use.
 How they're used is in [visual-design](../product/visual-design.md).

@@ -82,8 +82,8 @@ extension View {
 }
 
 extension View {
-    /// The code theme (ADR 0125) for the Files panel and Find in Files: its colors, text levels and accent in place of
-    /// the app theme's. Nothing changes while it inherits.
+    /// The code theme (ADR 0125) for the Files panel and Find in Files: its colors, text levels, accent and tone
+    /// (ADR 0126) in place of the app theme's. Nothing changes while both inherit.
     func codeThemed() -> some View { modifier(CodeThemed()) }
 }
 
@@ -93,6 +93,7 @@ private struct CodeThemed: ViewModifier {
     func body(content: Content) -> some View {
         if let codeTheme {
             content.environment(\.theme, codeTheme).themedText(codeTheme).tint(codeTheme.palette.accentColor)
+                .environment(\.colorScheme, codeTheme.colorScheme)  // its own tone (ADR 0126)
         } else {
             content
         }
