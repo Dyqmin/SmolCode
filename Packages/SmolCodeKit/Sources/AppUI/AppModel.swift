@@ -224,6 +224,9 @@ public final class AppModel {
     var mcpSignIns: [String: MCPSignIn] = [:]
     /// Helper processes started by a click (Check, Sign in) for folders with no running Session process.
     @ObservationIgnored var mcpHelpers: [String: MCPHelperProcess] = [:]
+    /// Per-tool MCP permissions (ADR 0132), `"<account>|<server>|<tool>"` → `MCPToolPolicy` raw value. App-owned
+    /// (defaults key `mcpToolPolicies`); passed as flags at each spawn, never written to Claude Code's settings.
+    var mcpToolPolicyStore: [String: String] = UserDefaults.standard.dictionary(forKey: "mcpToolPolicies") as? [String: String] ?? [:]
     /// The MCP servers editor's Session (`/mcp`, the popover's Edit…; ADR 0130).
     var mcpEditor: MCPEditorRequest?
     /// The model Picker (`/model` with no argument).

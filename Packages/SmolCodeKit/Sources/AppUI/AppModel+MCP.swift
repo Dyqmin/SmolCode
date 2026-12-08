@@ -69,15 +69,51 @@ extension AppModel {
         mcpStatus(for: id)?.servers.filter(\.isUnavailable).map(\.name) ?? []
     }
 
-    /// The flags for the next spawn of this Session. Servers known to need a sign-in (or to have failed) are
-    /// switched off too: they offer only a sign-in stub a headless Session can't finish (ADR 0131).
+    /// The flags for the next spawn of this Session: the Session's choice (ADRs 0093, 0129), servers known to
+    /// need a sign-in or to have failed (ADR 0131), and the per-tool permissions (ADR 0132).
     func mcpArguments(for id: SessionID) -> [String] {
         let selection = mcpSelection(for: id)
-        let unavailable = mcpUnavailable(for: id)
+        var strict: [String] = []
+        var deny = selection.excludedServers.map(MCPServer.toolPattern)
         switch selection {
-        case .all: return MCPSelection.excluding(unavailable).arguments(servers: [])
-        case .excluding(let off): return MCPSelection.excluding(off + unavailable.filter { !off.contains($0) }).arguments(servers: [])
-        case .none, .only: return selection.arguments(servers: mcpServers(for: id))
+        case .none, .only: strict = selection.arguments(servers: mcpServers(for: id))
+        case .all, .excluding: deny += mcpUnavailable(for: id).map(MCPServer.toolPattern)
+        }
+        let policies = mcpToolPolicies(account: account(of: id).id ?? 0)
+        deny += policies.filter { $0.value == .block }.keys.sorted()
+        let allow = policies.filter { $0.value == .allow }.keys.sorted()
+        return strict + MCPLaunchRules.arguments(deny: deny, allow: allow)
+    }
+
+    // MARK: Tool permissions (ADR 0132)
+
+    private func policyKey(_ account: Int64, _ server: String, _ tool: String) -> String { "\(account)|\(server)|\(tool)" }
+
+    /// The Account's chosen policies as permission rules (`mcp__server__tool`) → policy.
+    func mcpToolPolicies(account: Int64) -> [String: MCPToolPolicy] {
+        var out: [String: MCPToolPolicy] = [:]
+        for (key, raw) in mcpToolPolicyStore {
+            let parts = key.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 3, parts[0] == String(account), let policy = MCPToolPolicy(rawValue: raw) else { continue }
+            out[MCPTool.rule(server: parts[1], tool: parts[2])] = policy
+        }
+        return out
+    }
+
+    func mcpToolPolicy(_ server: String, _ tool: String, for id: SessionID) -> MCPToolPolicy {
+        mcpToolPolicyStore[policyKey(account(of: id).id ?? 0, server, tool)].flatMap(MCPToolPolicy.init) ?? .ask
+    }
+
+    /// Sets the policy of some tools of a server. An idle process of the Session restarts with it; other
+    /// Sessions pick it up when they next start.
+    func setMCPToolPolicy(_ policy: MCPToolPolicy, server: String, tools: [String], for id: SessionID) async {
+        let account = account(of: id).id ?? 0
+        for tool in tools { mcpToolPolicyStore[policyKey(account, server, tool)] = policy == .ask ? nil : policy.rawValue }
+        UserDefaults.standard.set(mcpToolPolicyStore, forKey: "mcpToolPolicies")
+        if let rt = runtimes[id], rt.runner.isProcessRunning, rt.runner.currentState == .idle {
+            await rt.runner.shutdown()
+            services.pool.remove(id)
+            restartForRemoteControl(id)
         }
     }
 
@@ -240,6 +276,35 @@ extension AppModel {
             return "This server's sign-in doesn't accept Claude Code as a client. It needs a client ID set in its config."
         }
         return "Couldn't start the sign-in: " + text
+    }
+
+    /// Refresh tools list: `mcp_reconnect`, then the status again (the running process, or a helper).
+    func refreshMCPServer(_ name: String, for id: SessionID) async {
+        guard let key = mcpKey(id) else { return }
+        mcpChecking.insert(key)
+        defer { mcpChecking.remove(key) }
+        do {
+            guard let controller = try await mcpController(id, start: true) else { return }
+            try await controller.reconnectMCP(name)
+            mcpStatuses[key] = MCPStatusSnapshot(at: Date(), servers: try await controller.settledMCPStatus())
+        } catch {
+            processStatus = "Couldn't refresh \(name): \(error)"
+        }
+        await releaseMCPHelperIfDone(key)
+    }
+
+    /// Where claude.ai connectors are disconnected: the CLI can't do it locally (`mcp_clear_auth` refuses
+    /// `claudeai-proxy`, cli-facts), and its own TUI sends people there too.
+    static let claudeAIConnectorsURL = URL(string: "https://claude.ai/settings/connectors")!
+
+    /// Disconnect: a claude.ai connector opens claude.ai's connector settings; any other server forgets its
+    /// sign-in with `claude mcp logout`. Returns the CLI's error, or nil.
+    func disconnectMCP(_ status: MCPServerStatus, for id: SessionID) async -> String? {
+        if status.origin == .claudeAI {
+            NSWorkspace.shared.open(Self.claudeAIConnectorsURL)
+            return nil
+        }
+        return await runMCPConfig(.logout(name: status.name), for: id)
     }
 
     // MARK: Editor (ADR 0130)

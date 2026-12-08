@@ -123,8 +123,34 @@ struct MCPStatusTests {
         let list = MCPServerStatus.list(reply)
         #expect(list[0].displayName == "Google Calendar" && list[0].pluginName == "Design")
         #expect(list[0].host == "gcal.example.com" && list[0].isUnavailable)
-        #expect(list[1].displayName == "Claude Data" && list[1].host == nil && !list[1].isUnavailable)
+        #expect(list[1].displayName == "Claude Data" && list[1].host == "proxy.example" && !list[1].isUnavailable)
         #expect(list[2].displayName == "db" && list[2].isUnavailable)
+    }
+
+    @Test func toolsAddressAndNeverConnected() throws {
+        let reply = try JSONDecoder().decode(JSONValue.self, from: Data(#"""
+        {"mcpServers":[
+          {"name":"claude.ai Atlassian","status":"connected","source":"claudeai","scope":"claudeai",
+           "config":{"type":"claudeai-proxy","url":"https://u:p@mcp.example.com/v1/mcp?token=secret#x","id":"i"},
+           "tools":[{"name":"getJiraIssue","description":"Get issue","annotations":{"readOnly":true}},
+                    {"name":"createJiraIssue","annotations":{"readOnly":false,"destructive":true}},{"description":"no name"}]},
+          {"name":"claude.ai Atlassian MCP","status":"needs-auth","source":"claudeai","neverConnected":true,
+           "config":{"type":"claudeai-proxy","url":"https://mcp.example.com/v2/mcp"}}
+        ]}
+        """#.utf8))
+        let list = MCPServerStatus.list(reply)
+        #expect(list[0].address == "https://mcp.example.com/v1/mcp" && list[0].host == "mcp.example.com")
+        #expect(list[0].tools == [MCPTool(name: "getJiraIssue", description: "Get issue", readOnly: true),
+                                  MCPTool(name: "createJiraIssue", readOnly: false)])
+        #expect(!list[0].neverConnected && list[1].neverConnected)
+        #expect(MCPTool.rule(server: "claude.ai Atlassian", tool: "getJiraIssue") == "mcp__claude_ai_Atlassian__getJiraIssue")
+    }
+
+    @Test func launchRulesAreTwoSingleArgumentsDenyWinning() {
+        #expect(MCPLaunchRules.arguments(deny: [], allow: []).isEmpty)
+        #expect(MCPLaunchRules.arguments(deny: ["mcp__a", "mcp__a", "mcp__b__x"], allow: ["mcp__b__x", "mcp__b__y"])
+                == ["--disallowedTools=mcp__a,mcp__b__x", "--allowedTools=mcp__b__y"])
+        #expect(MCPSelection.excluding(["s"]).excludedServers == ["s"] && MCPSelection.none.excludedServers.isEmpty)
     }
 
     @Test func toolNameShowsItsServer() {

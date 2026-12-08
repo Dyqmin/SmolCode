@@ -536,3 +536,9 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 6. **2026-12-09, ADR 0131 (your call):** the popover now lists only usable servers, with readable names and no
    Sign In; servers needing a sign-in or failed are denied at spawn; the sheet has Active / Not active with
    Connect. Not seen live yet.
+7. **2026-12-09, ADR 0132:** the ⋯ menu (Refresh Tools List, Disconnect, Remove…), server pages with per-tool
+   Needs approval / Always allow / Blocked. **Disconnecting a claude.ai connector can't be done by the CLI**
+   (`mcp_clear_auth` refuses them), so it opens claude.ai's connector settings, like the TUI. "Atlassian MCP" is a
+   second, never-connected Atlassian connector on your claude.ai account (`/v2/mcp`). To check: Always allow on a
+   tool really skips the approval card (needs a model call). Not seen live yet.
+

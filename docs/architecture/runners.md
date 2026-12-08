@@ -213,6 +213,10 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
   or `failed` are added to the deny list at every spawn (`AppModel.mcpArguments`), and the status is re-read
   from the running process after turns (`noteTurnEndedForMCP`, at most once a minute). Connect lives in the MCP
   Servers sheet (Active / Not active).
+- ADR 0132: per-tool permissions (`MCPToolPolicy`, app defaults `mcpToolPolicies`) join the spawn flags through
+  `MCPLaunchRules` (one `--disallowedTools=` and one `--allowedTools=` argument). The sheet's ⋯ menu does
+  Refresh Tools List (`mcp_reconnect`) and Disconnect (claude.ai: opens claude.ai's connector settings; others:
+  `claude mcp logout`).
 - The MCP editor (ADR 0130) changes servers only with `MCPConfigCommand` (`claude mcp add-json / remove /
   logout`, one supervised process per click, in the Session's folder under its Account); the app never writes the
   CLI's config.

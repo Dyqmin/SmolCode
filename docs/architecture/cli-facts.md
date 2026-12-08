@@ -451,6 +451,17 @@ is not, it is hidden (found in the binary).
     `mcp_redirect_uri_unusable`, `mcp_policy_blocked`.
   - It doesn't open a browser itself in `-p`.
 - ✅ `mcp_reconnect {serverName}` and `mcp_toggle {serverName, enabled}` exist (SDK typings).
+- ✅ **claude.ai connectors** (2.1.339, 2026-12-09): `config.url` is the connector's own URL
+  (`https://mcp.atlassian.com/v1/mcp`; first-party ones are on `api.anthropic.com`), `config.id` is `mcpsrv_…`,
+  `sessionProxied: true`; never-connected ones carry `neverConnected: true`. The account can hold several for one
+  service (here "Atlassian" `/v1/mcp` and "Atlassian MCP" `/v2/mcp`). `tools[]` rows have `name`, `description`,
+  `annotations.readOnly / destructive / openWorld`.
+- ⚠️ **`mcp_clear_auth {serverName}` refuses claude.ai connectors**: `Cannot clear auth for server type
+  "claudeai-proxy"`. The TUI sends people to claude.ai to disconnect one ("This will open claude.ai in the
+  browser. Find the MCP server in the list and click 'Disconnect'.", binary). For other servers `claude mcp
+  logout` clears the stored sign-in.
+- ❔ `--allowedTools=mcp__<server>__<tool>` should let the tool run without asking (documented); not checked with a
+  real tool call.
 - ✅ **A server that needs a sign-in offers only stub tools**: `mcp__<server>__authenticate` and
   `mcp__<server>__complete_authentication` (seen in a 2.1.339 session's deferred tools, for example
   `mcp__claude_ai_Asana__authenticate`). In `-p` the model can't finish that flow and says the session is

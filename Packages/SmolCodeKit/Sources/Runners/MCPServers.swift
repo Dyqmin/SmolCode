@@ -93,22 +93,36 @@ public struct MCPServerStatus: Sendable, Equatable, Identifiable {
     public var error: String?
     /// For example `CLIENT_REGISTRATION_UNAVAILABLE`: signing in can't work.
     public var errorCode: String?
-    public var toolCount: Int
-    /// The host of an HTTP or SSE server's URL (`mcp.asana.com`); nil for stdio and claude.ai's proxy. Only the
-    /// host is kept: the rest of the config can hold secrets.
-    public var host: String?
+    /// The server's tools (when connected), in the CLI's order.
+    public var tools: [MCPTool]
+    public var toolCount: Int { tools.count }
+    /// An HTTP or SSE server's URL without its query or user info (`https://mcp.atlassian.com/v1/mcp`; for a
+    /// claude.ai connector, the connector's own URL). Nil for stdio. The rest of the config can hold secrets.
+    public var address: String?
+    /// A claude.ai connector that was never signed in (`neverConnected`).
+    public var neverConnected: Bool
     public var id: String { name }
 
+    public var host: String? { address.flatMap { URL(string: $0)?.host() } }
+
     public init(name: String, state: State, origin: Origin, scope: String? = nil, error: String? = nil,
-                errorCode: String? = nil, toolCount: Int = 0, host: String? = nil) {
+                errorCode: String? = nil, tools: [MCPTool] = [], address: String? = nil, neverConnected: Bool = false) {
         self.name = name
         self.state = state
         self.origin = origin
         self.scope = scope
         self.error = error
         self.errorCode = errorCode
-        self.toolCount = toolCount
-        self.host = host
+        self.tools = tools
+        self.address = address
+        self.neverConnected = neverConnected
+    }
+
+    /// A URL with its query, fragment and user info dropped.
+    static func address(_ url: String?) -> String? {
+        guard let url, var parts = URLComponents(string: url), parts.host != nil else { return nil }
+        parts.query = nil; parts.fragment = nil; parts.user = nil; parts.password = nil
+        return parts.string
     }
 
     /// The name people know: `claude.ai Claude Data` → `Claude Data`, `plugin:design:google calendar` →
@@ -155,10 +169,59 @@ public struct MCPServerStatus: Sendable, Equatable, Identifiable {
             return MCPServerStatus(name: name, state: State(row["status"]?.stringValue ?? "unknown"), origin: origin,
                                    scope: scope, error: row["error"]?.stringValue,
                                    errorCode: row["error_code"]?.stringValue,
-                                   toolCount: row["tools"]?.arrayValue?.count ?? 0,
-                                   host: row["config"]?["type"]?.stringValue == "claudeai-proxy" ? nil
-                                       : row["config"]?["url"]?.stringValue.flatMap { URL(string: $0)?.host() })
+                                   tools: (row["tools"]?.arrayValue ?? []).compactMap(MCPTool.init),
+                                   address: address(row["config"]?["url"]?.stringValue),
+                                   neverConnected: row["neverConnected"]?.boolValue ?? false)
         }
+    }
+}
+
+/// One tool of a connected server, as `mcp_status` lists it.
+public struct MCPTool: Sendable, Equatable, Identifiable {
+    public var name: String
+    public var description: String?
+    /// The server marks it read-only (`annotations.readOnly`); the rest are "interactive", as the desktop app
+    /// groups them.
+    public var readOnly: Bool
+    public var id: String { name }
+
+    public init(name: String, description: String? = nil, readOnly: Bool = false) {
+        self.name = name
+        self.description = description
+        self.readOnly = readOnly
+    }
+
+    init?(_ json: JSONValue) {
+        guard let name = json["name"]?.stringValue else { return nil }
+        self.init(name: name, description: json["description"]?.stringValue,
+                  readOnly: json["annotations"]?["readOnly"]?.boolValue ?? false)
+    }
+
+    /// The permission rule for this tool of `server` (`mcp__claude_ai_Atlassian__getJiraIssue`).
+    public static func rule(server: String, tool: String) -> String { MCPServer.toolPattern(server) + "__" + tool }
+}
+
+/// When Claude may use an MCP tool, chosen in the MCP Servers sheet (ADR 0132). The app keeps it and passes it
+/// at every spawn; nothing is written to Claude Code's settings.
+public enum MCPToolPolicy: String, Sendable, Codable, CaseIterable {
+    /// No flag: Claude Code's own settings and the Session's mode decide (in Manual, it asks).
+    case ask
+    /// `--allowedTools`: runs without asking.
+    case allow
+    /// `--disallowedTools`: removed from the Session.
+    case block
+}
+
+/// The MCP part of a spawn's flags: one `--disallowedTools=` and one `--allowedTools=` argument, each a single
+/// argument so it can't swallow a positional prompt (cli-facts).
+public enum MCPLaunchRules {
+    public static func arguments(deny: [String], allow: [String]) -> [String] {
+        func unique(_ xs: [String]) -> [String] { var seen = Set<String>(); return xs.filter { seen.insert($0).inserted } }
+        var out: [String] = []
+        let d = unique(deny), a = unique(allow).filter { !d.contains($0) }
+        if !d.isEmpty { out.append("--disallowedTools=" + d.joined(separator: ",")) }
+        if !a.isEmpty { out.append("--allowedTools=" + a.joined(separator: ",")) }
+        return out
     }
 }
 
@@ -212,6 +275,13 @@ public enum MCPSelection: Sendable, Equatable, Codable {
         if off.isEmpty { return .all }
         if on.isEmpty { return .none }
         return .excluding(off)
+    }
+
+    /// The servers this choice switches off by deny rule (`excluding`); `none` and `only` use
+    /// `--strict-mcp-config` instead.
+    public var excludedServers: [String] {
+        if case .excluding(let names) = self { return names }
+        return []
     }
 
     /// Flags for a spawn. The config goes inline (no file with secrets at rest) and `--strict-mcp-config`

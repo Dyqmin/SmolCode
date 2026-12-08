@@ -9,7 +9,7 @@ struct MCPRowTests {
         let config = [MCPServer(name: "zeta", scope: .local, config: ["command": "z"])]
         let snapshot = MCPStatusSnapshot(at: Date(), servers: [
             MCPServerStatus(name: "claude.ai Slack", state: .needsAuth, origin: .claudeAI),
-            MCPServerStatus(name: "plugin:design:asana", state: .connected, origin: .plugin, toolCount: 3, host: "mcp.asana.com"),
+            MCPServerStatus(name: "plugin:design:asana", state: .connected, origin: .plugin, tools: [MCPTool(name: "a")], address: "https://mcp.asana.com/sse"),
             MCPServerStatus(name: "zeta", state: .failed, origin: .config, error: "Connection closed"),
         ])
         let rows = MCPRow.rows(config: config, status: snapshot)

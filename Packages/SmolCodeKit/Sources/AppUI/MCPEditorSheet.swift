@@ -5,9 +5,10 @@ import SwiftUI
 /// Opens the MCP servers editor for a Session.
 struct MCPEditorRequest: Identifiable, Equatable { let id: SessionID }
 
-/// The MCP servers editor (`/mcp`, the MCP popover's Edit Servers…; ADR 0130). It reads the config files
-/// like the popover does; adding, removing and signing out run `claude mcp …`, so the CLI writes its own
-/// config and the app never does (principle 2).
+/// The MCP servers editor (`/mcp`, the MCP popover's Edit Servers…; ADRs 0130–0132), laid out like the desktop
+/// app's connectors page: Active and Not active, a ⋯ menu per server (Refresh Tools List, Disconnect, Remove…),
+/// and a page per server with its tools and when Claude may use each. Adding, removing and signing out run
+/// `claude mcp …`, so the CLI writes its own config and the app never does (principle 2).
 struct MCPEditorSheet: View {
     @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
@@ -18,40 +19,25 @@ struct MCPEditorSheet: View {
     @State private var problem: String?
     @State private var busy: String?
     @State private var confirming: MCPServer?
+    /// The server whose page is open.
+    @State private var detail: String?
 
     var body: some View {
+        let rows = MCPRow.rows(config: model.mcpServers(for: id), status: model.mcpStatus(for: id))
         VStack(alignment: .leading, spacing: 0) {
-            Text("MCP Servers").font(.ui(.title3).weight(.semibold)).padding([.horizontal, .top], theme.spacing.l)
-            Text(intro).font(.ui(.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, theme.spacing.l).padding(.top, theme.spacing.xs).padding(.bottom, theme.spacing.m)
-            Divider()
-            if adding {
-                form
+            if let name = detail, let row = rows.first(where: { $0.name == name }) {
+                detailHeader(row)
+                Divider()
+                MCPServerDetail(id: id, row: row)
             } else {
-                let rows = MCPRow.rows(config: model.mcpServers(for: id), status: model.mcpStatus(for: id))
-                let active = rows.filter { !$0.isUnavailable }
-                let inactive = rows.filter(\.isUnavailable)
-                List {
-                    Section {
-                        if active.isEmpty { Text("None.").foregroundStyle(.secondary) }
-                        ForEach(active) { row in line(row) }
-                    } header: {
-                        HStack {
-                            Text("Active")
-                            Spacer()
-                            checkButton
-                        }
-                    }
-                    if !inactive.isEmpty {
-                        Section("Not active") {
-                            ForEach(inactive) { row in line(row) }
-                        }
-                    }
-                }
-                .frame(minHeight: 300)
+                Text("MCP Servers").font(.ui(.title3).weight(.semibold)).padding([.horizontal, .top], theme.spacing.l)
+                Text(intro).font(.ui(.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, theme.spacing.l).padding(.top, theme.spacing.xs).padding(.bottom, theme.spacing.m)
+                Divider()
+                if adding { form } else { list(rows) }
             }
             if let problem {
-                Label(problem, systemImage: "exclamationmark.triangle").font(.ui(.callout)).foregroundStyle(.secondary)
+                Label(problem, systemImage: "info.circle").font(.ui(.callout)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, theme.spacing.l).padding(.top, theme.spacing.m)
             }
@@ -62,18 +48,20 @@ struct MCPEditorSheet: View {
                     if busy == "add" { ProgressView().controlSize(.small) }
                     Button("Add Server") { add() }.keyboardShortcut(.defaultAction).disabled(busy != nil)
                 } else {
-                    Button("Add Server…") { draft = MCPServerDraft(); problem = nil; adding = true }
+                    if detail == nil {
+                        Button("Add Server…") { draft = MCPServerDraft(); problem = nil; adding = true }
+                    }
                     Spacer()
                     Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
                 }
             }
             .padding(theme.spacing.l)
         }
-        .frame(width: 600)
+        .frame(width: 640)
         .confirmationDialog("Remove \(confirming?.name ?? "server")?",
                             isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
                             presenting: confirming) { server in
-            Button("Remove Server", role: .destructive) { remove(server) }
+            Button("Remove Server", role: .destructive) { remove(server); detail = nil }
             Button("Cancel", role: .cancel) {}
         } message: { server in
             Text(removeMessage(server))
@@ -86,6 +74,29 @@ struct MCPEditorSheet: View {
     }
 
     // MARK: List
+
+    private func list(_ rows: [MCPRow]) -> some View {
+        let active = rows.filter { !$0.isUnavailable }
+        let inactive = rows.filter(\.isUnavailable)
+        return List {
+            Section {
+                if active.isEmpty { Text("None.").foregroundStyle(.secondary) }
+                ForEach(active) { row in line(row) }
+            } header: {
+                HStack {
+                    Text("Active")
+                    Spacer()
+                    checkButton
+                }
+            }
+            if !inactive.isEmpty {
+                Section("Not active") {
+                    ForEach(inactive) { row in line(row) }
+                }
+            }
+        }
+        .frame(minHeight: 360)
+    }
 
     @ViewBuilder private var checkButton: some View {
         if let key = model.mcpKey(id), model.mcpChecking.contains(key) {
@@ -101,35 +112,79 @@ struct MCPEditorSheet: View {
 
     private func line(_ row: MCPRow) -> some View {
         HStack(alignment: .center, spacing: theme.spacing.m) {
-            MCPStatusDot(state: row.status?.state)
-            VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-                Text(row.title).font(.ui(.body))
-                Text(caption(row)).font(.ui(.caption)).foregroundStyle(.secondary)
-                    .lineLimit(2).truncationMode(.middle)
+            Button { problem = nil; detail = row.name } label: {
+                HStack(alignment: .center, spacing: theme.spacing.m) {
+                    MCPStatusDot(state: row.status?.state)
+                    VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+                        Text(row.title).font(.ui(.body))
+                        Text(caption(row)).font(.ui(.caption)).foregroundStyle(.secondary)
+                            .lineLimit(2).truncationMode(.middle)
+                    }
+                    Spacer(minLength: theme.spacing.s)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .help(row.name)
-            Spacer()
             if busy == row.name {
                 ProgressView().controlSize(.small)
             } else {
                 signIn(row)
-                if let server = row.config {
-                    if server.transport != "stdio", row.status?.state != .needsAuth {
-                        Button("Sign Out") { run(.logout(name: server.name), busy: server.name) }
-                            .controlSize(.small)
-                            .help("Forget the server's stored sign-in (claude mcp logout)")
-                    }
-                    Button("Remove…") { confirming = server }.controlSize(.small)
-                }
+                menu(row)
             }
         }
         .padding(.vertical, theme.spacing.xs)
     }
 
-    /// "claude.ai connector", "Design plugin · mcp.asana.com", "Local server · npx …", then what's wrong.
+    /// The ⋯ menu, like the desktop app's: Refresh Tools List, Disconnect, and Remove… for config servers.
+    private func menu(_ row: MCPRow) -> some View {
+        Menu {
+            if row.status != nil {
+                Button("Refresh Tools List") { Task { await model.refreshMCPServer(row.name, for: id) } }
+            }
+            if canDisconnect(row) {
+                Button(row.status?.origin == .claudeAI ? "Disconnect on claude.ai…" : "Disconnect") { disconnect(row) }
+            }
+            Button("Details") { problem = nil; detail = row.name }
+            if let server = row.config {
+                Divider()
+                Button("Remove…", role: .destructive) { confirming = server }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("More")
+    }
+
+    /// Connected, and signed in with OAuth (an HTTP or SSE server, or a claude.ai connector).
+    private func canDisconnect(_ row: MCPRow) -> Bool {
+        guard let status = row.status, status.state == .connected else { return false }
+        if status.origin == .claudeAI { return !(status.address?.contains("api.anthropic.com") ?? false) }
+        return status.address != nil
+    }
+
+    private func detailHeader(_ row: MCPRow) -> some View {
+        VStack(alignment: .leading, spacing: theme.spacing.xs) {
+            Button { detail = nil; problem = nil } label: { Label("MCP Servers", systemImage: "chevron.left") }
+                .buttonStyle(.link)
+            HStack(alignment: .center, spacing: theme.spacing.m) {
+                VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+                    Text(row.title).font(.ui(.title2).weight(.semibold))
+                    Text([row.kind, row.status?.host ?? row.place].compactMap { $0 }.joined(separator: " · "))
+                        .font(.ui(.callout)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
+                Spacer()
+                if busy == row.name { ProgressView().controlSize(.small) } else { signIn(row); menu(row) }
+            }
+        }
+        .padding([.horizontal, .top], theme.spacing.l).padding(.bottom, theme.spacing.m)
+    }
+
+    /// "claude.ai connector · mcp.asana.com", "Design plugin · mcp.asana.com", "Local server · npx …", then state.
     private func caption(_ row: MCPRow) -> String {
         var parts = [row.kind]
-        if let place = row.place { parts.append(place) }
+        if let place = row.status?.host ?? row.place { parts.append(place) }
         if let signIn = model.mcpSignIn(row.name, for: id) {
             switch signIn.phase {
             case .starting: break
@@ -137,22 +192,12 @@ struct MCPEditorSheet: View {
             case .failed(let why): parts.append(why)
             }
         } else if let status = row.status {
-            switch status.state {
-            case .connected: parts.append(status.toolCount == 1 ? "1 tool" : "\(status.toolCount) tools")
-            case .needsAuth where !status.canSignIn: parts.append("its sign-in doesn't accept Claude Code; set a client ID in its config")
-            case .failed: parts.append(status.error ?? "failed")
-            case .pending: parts.append("connecting…")
-            case .disabled: parts.append("disabled in Claude Code's config")
-            default: break
-            }
-        }
-        if let config = row.config, !config.summary.keys.isEmpty {
-            parts.append((config.transport == "stdio" ? "environment: " : "headers: ") + config.summary.keys.joined(separator: ", "))
+            parts.append(MCPServerDetail.stateText(status))
         }
         return parts.joined(separator: " · ")
     }
 
-    /// Connect (ADR 0129, moved here by ADR 0131): the sign-in page opens in the browser.
+    /// Connect (ADR 0129, in the sheet since ADR 0131): the sign-in page opens in the browser.
     @ViewBuilder private func signIn(_ row: MCPRow) -> some View {
         switch model.mcpSignIn(row.name, for: id)?.phase {
         case .starting?:
@@ -212,7 +257,7 @@ struct MCPEditorSheet: View {
                     TextEditor(text: $draft.pairs).font(.ui(.body).monospaced())
                         .frame(height: theme.controls.bar * 2.5)
                 }
-                Text("One Name: value per line. Most servers need none: use Sign In from the MCP menu after adding it.")
+                Text("One Name: value per line. Most servers need none: choose Connect after adding it.")
                     .font(.ui(.caption)).foregroundStyle(.secondary)
             }
         }
@@ -231,6 +276,20 @@ struct MCPEditorSheet: View {
 
     private func remove(_ server: MCPServer) {
         run(.remove(name: server.name, scope: server.scope), busy: server.name)
+    }
+
+    private func disconnect(_ row: MCPRow) {
+        guard let status = row.status else { return }
+        busy = row.name
+        problem = nil
+        Task {
+            if let error = await model.disconnectMCP(status, for: id) {
+                problem = "Claude Code said: " + error
+            } else if status.origin == .claudeAI {
+                problem = "claude.ai connectors are disconnected on claude.ai: choose Disconnect next to \(status.displayName) there, then Check Again here."
+            }
+            busy = nil
+        }
     }
 
     private func run(_ command: MCPConfigCommand, busy key: String, then done: @escaping () -> Void = {}) {
