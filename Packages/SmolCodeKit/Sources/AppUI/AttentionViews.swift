@@ -78,9 +78,11 @@ struct CacheRingDot: View {
                 ring(warmth.remaining(at: context.date))
                     .help(Self.help(state, warmth, now: context.date))
             }
-        } else {
+        } else if state != .idle {
             ring(0).help(state.label)
         }
+        // Idle and cold draws nothing, so it takes no room: the row's title fades out at the edge instead of
+        // before an empty slot.
     }
 
     private func ring(_ remaining: Double) -> some View {
