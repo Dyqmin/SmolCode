@@ -106,6 +106,10 @@ extension AppModel {
         sideChatParents[id] = parent
         // The Session's model: the one chosen here, else the one its replies came from.
         if let model = sessionModel(parent) ?? (try? store.session(parent))??.model { storeSessionModel(model, for: id) }
+        // The Session's permission mode, as the desktop app's side chats have it (cli-facts): a fork process
+        // starts in the CLI's default otherwise. Plan becomes the mode it left: the side chat answers on the
+        // side, and approving a plan belongs to the Session.
+        if let mode = sideChatMode(of: parent) { modeWanted[id] = mode }
         let anchor = transcript?.sessionID == parent ? transcript?.rows.last?.firstOffset : nil
         startingSideChats[id] = StartingSideChat(parent: parent, question: text, anchorRow: anchor)
         activeSideChat[parent] = id
@@ -115,6 +119,13 @@ extension AppModel {
         await sendToSideChat(id, SideChatMarker.reminder + takingSideChatQuote(into: text))
         // The title the desktop app gives side chats, written by the CLI once the process runs.
         try? await runtimes[id]?.runner.renameSession(SideChatMarker.title(for: text))
+    }
+
+    /// The mode a new side chat of `parent` starts in: the parent's, or for Plan the mode before it.
+    func sideChatMode(of parent: SessionID) -> SessionMode? {
+        guard let mode = currentMode(parent) else { return nil }
+        guard mode == .plan else { return mode }
+        return modeBeforePlan[parent].flatMap(SessionMode.init(cli:)) ?? modeWanted[parent]
     }
 
     private func sendToSideChat(_ id: SessionID, _ prompt: String) async {

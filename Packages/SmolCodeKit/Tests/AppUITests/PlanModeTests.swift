@@ -46,6 +46,21 @@ struct PlanModeTests {
         #expect(SessionMode(cli: "default") == .manual && SessionMode.manual.cli == "default")
     }
 
+    /// A side chat starts in its Session's mode (ADR 0074), except Plan: there, the mode the Session left.
+    @Test func sideChatsInheritTheSessionsMode() async throws {
+        let support = FileManager.default.temporaryDirectory.appending(path: "side-mode-\(UUID().uuidString)")
+        var paths = AppPaths.standard
+        paths.support = support
+        let model = try AppModel(paths: paths, inMemoryIndex: true)
+        model.newSession(in: FileManager.default.temporaryDirectory)
+        let id = try #require(model.selectedSessionID)
+        #expect(model.sideChatMode(of: id) == nil)
+        await model.setMode(.auto, for: id)
+        #expect(model.sideChatMode(of: id) == .auto)
+        await model.setPlanMode(true, for: id)
+        #expect(model.sideChatMode(of: id) == .auto)
+    }
+
     @Test func thePlanTitleIsItsFirstHeading() {
         let r = ToolPermissionRequest(requestID: "r", ["tool_name": "ExitPlanMode",
                                                      "input": ["plan": "intro\n# Plan: revert `one` JS line\n## Context"]])

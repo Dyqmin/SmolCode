@@ -152,7 +152,8 @@ Code: `SessionIndexStore.recentPrompts` / `searchPrompts(_:cwdPrefix:)`, `AppMod
   `UsageReportView`. The exchange is also in the transcript, as the CLI writes it.
 - `/compact` → sent headless as a prompt (it's in the init event's `slash_commands`).
 - `/btw [question]` → intent `.sideChat` (ADR 0074): asks in a new side chat (a fork shown in the Side chat
-  panel); without a question it opens the panel on a new one. Not the TUI's `/btw` (a side question without
+  panel); without a question it opens the panel on a new one. The side chat starts with its Session's model and
+  permission mode (`--permission-mode`; Plan becomes the mode before it), as the desktop app's do. Not the TUI's `/btw` (a side question without
   tools, cli-facts), which headless only offers as a control request.
 - `/plan [text]` → intent `.planMode` (ADR 0072). Headless has no `/plan`, so the app toggles the mode:
   `set_permission_mode` (`plan`, or back to the mode it had) on a running process, else `--permission-mode
