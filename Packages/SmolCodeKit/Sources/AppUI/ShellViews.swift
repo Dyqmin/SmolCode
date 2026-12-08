@@ -252,6 +252,8 @@ struct WorkspaceEditor: View {
     @State private var suggestions: [(path: String, sessions: Int)] = []
     @State private var error: String?
     @State private var accountId = AccountRecord.defaultID
+    /// The `folders` membership rule (ADR 0128): Sessions from other apps in these folders show up.
+    @State private var showsOtherApps = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
@@ -286,6 +288,11 @@ struct WorkspaceEditor: View {
                 }
             }
             .frame(minHeight: 180)
+            VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+                Toggle("Show Sessions from other apps", isOn: $showsOtherApps)
+                Text("Sessions started in the terminal or the desktop app in these folders appear in their folder's Section. Remove one from the Workspace to hide it.")
+                    .font(.ui(.caption)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Button("Add Folder…", action: addFolder)
                 if case .edit(let id) = mode {
@@ -303,7 +310,7 @@ struct WorkspaceEditor: View {
             if let error { Text(error).foregroundStyle(.red).font(.ui(.caption)) }
         }
         .padding()
-        .frame(width: 520, height: 500)
+        .frame(width: 520, height: 560)
         .onAppear(perform: load)
     }
 
@@ -313,9 +320,12 @@ struct WorkspaceEditor: View {
             let ws = model.sidebar.workspaces.first { $0.id == id }
             name = ws?.name ?? ""
             accountId = ws?.accountId ?? AccountRecord.defaultID
+            showsOtherApps = ws?.membershipRule == .folders
             repos = (try? model.store.repos(of: id)) ?? []
         }
     }
+
+    private var membership: MembershipRule { showsOtherApps ? .folders : .chosen }
 
     private func addFolder() {
         let panel = NSOpenPanel()
@@ -335,8 +345,8 @@ struct WorkspaceEditor: View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         do {
             switch mode {
-            case .create: try model.createWorkspace(name: trimmed, repos: repos, accountId: accountId)
-            case .edit(let id): try model.updateWorkspace(id, name: trimmed, repos: repos, accountId: accountId)
+            case .create: try model.createWorkspace(name: trimmed, repos: repos, accountId: accountId, membership: membership)
+            case .edit(let id): try model.updateWorkspace(id, name: trimmed, repos: repos, accountId: accountId, membership: membership)
             }
             dismiss()
         } catch {

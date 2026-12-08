@@ -1,7 +1,8 @@
 # Workspaces
 
 Module: `SessionIndex` (model and assignment), with the sidebar and the Workspace card in `AppUI`. ADRs:
-[0019](../decisions/0019-workspace-section-session.md), [0049](../decisions/0049-workspaces-hold-only-chosen-sessions.md).
+[0019](../decisions/0019-workspace-section-session.md), [0049](../decisions/0049-workspaces-hold-only-chosen-sessions.md),
+[0128](../decisions/0128-membership-rules-show-sessions-from-other-apps.md).
 
 ## Model
 
@@ -9,10 +10,11 @@ Module: `SessionIndex` (model and assignment), with the sidebar and the Workspac
 
 ```
 account(id, name, configDir?)                      -- ADR 0109; id 1 = Default Account (configDir NULL)
-workspace(id, name, sortOrder, accountId)          -- accountId defaults to 1, no foreign key
+workspace(id, name, sortOrder, accountId, membership)   -- accountId defaults to 1, no foreign key; membership: rule id
 workspace_repo(workspaceId, path)                  -- repo folders, absolute, standardized
 section(id, workspaceId, name, kind, repoPath?, sortOrder, defaultFolder?)   -- kind: repo | custom
 session_assignment(sessionId, workspaceId, sectionId, manual BOOL)   -- manual is always 1 since v11
+session_exclusion(sessionId, workspaceId)          -- removed from a Workspace its rule would add it to (ADR 0128)
 ```
 
 - A Workspace holds a list of repo folders and can span several repos.
@@ -80,15 +82,36 @@ Code: `AccountRecord`, `SessionIndexStore.addAccount` / `removeAccount` / `setWo
 A Session is in a Workspace only when it was put there: started in the app (filed at its first prompt; a
 fork made here joins its parent's Section, `AppModel.fileFork`), imported through Session search, or moved
 or dragged into a Section (`moveSession`). Nothing is assigned by folder: Sessions from the desktop app or
-a terminal stay Unsorted, even in a folder a Section has. A repo Section's folder only steers filing (new
+a terminal stay Unsorted, even in a folder a Section has, unless the Workspace opts in (Membership rules, below). A repo Section's folder only steers filing (new
 Sessions and imports in that folder go there) and its +.
 
-- **Unsorted is the absence of a `session_assignment` row**: the Sessions in no Workspace.
+- **Unsorted is the absence of membership**: no `session_assignment` row, and no Workspace's rule adds the Session (ADR 0128).
 - `session_assignment` has no foreign key to `session`: the index part may be rebuilt, but assignments are
   user data and must survive that. It cascades from `section` and `workspace`.
 - Paths are compared standardized and symlink-resolved, with `/private/tmp` ≡ `/tmp` (`PathNormalizer`).
 - Migration `v11-workspace-membership` sent the old folder auto-assignments back to Unsorted, keeping those of
   Sessions the app ran headless (`sdk-cli`), and dropped `session_removal`.
+
+### Membership rules (ADR 0128)
+
+Code: `MembershipRule`, `Membership.with` (SessionIndex, `Membership.swift`); the toggle in `WorkspaceEditor` (AppUI).
+
+The above is the `chosen` rule, every Workspace's default. A Workspace stores its rule's id in
+`workspace.membership`; the rules are a registry (`MembershipRule.all`), each an SQL query of candidates
+(`sessionId, workspaceId, sectionId, depth`). An unknown id reads as `chosen`.
+
+- **`folders`** ("Show Sessions from other apps" in the Workspace editor): also every Session whose cwd is a repo
+  Section's folder or inside it, in the deepest such Section. `sdk-*` entrypoints (scripted runs) are left out.
+- **Computed when read, never stored.** `Membership.with` is a `WITH` clause defining
+  `membership(sessionId, workspaceId, sectionId, manual)`: the assignments (`manual` 1), then each rule's candidates for
+  the Workspaces using it (`manual` 0), minus assigned and excluded Sessions, one per Session (deepest folder,
+  then the Workspace's order). Every reader goes through it: the sidebar, Workspace counts, Unsorted, Session
+  search, `assignment(of:)` (so forks, the attention dots and the idle-stop offer see synced Sessions too).
+- An assignment wins. `removeSession` deletes the assignment and records an exclusion; `moveSession` clears it.
+- Turning the rule off, deleting a repo Section or removing its folder takes the synced Sessions away; nothing to
+  clean up. GRDB's observation tracks `workspace`, `section` and `session_exclusion`, so the sidebar follows.
+- Folders are compared as stored (the JSONL's cwd against the normalized repo path), in SQL, without resolving
+  symlinks.
 
 ## UI
 

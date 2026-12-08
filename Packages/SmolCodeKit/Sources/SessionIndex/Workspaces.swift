@@ -11,6 +11,10 @@ public struct WorkspaceRecord: Codable, Sendable, Equatable, Identifiable, Fetch
     public var sortOrder: Int
     /// The Account new Sessions start under (ADR 0109). The Default Account until changed.
     public var accountId: Int64 = AccountRecord.defaultID
+    /// The id of the Workspace's `MembershipRule` (ADR 0128).
+    public var membership: String = MembershipRule.chosen.id
+
+    public var membershipRule: MembershipRule { MembershipRule.named(membership) }
 
     public mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 }
@@ -181,13 +185,17 @@ extension SessionIndexStore {
         try db.write { db in
             guard let section = try SectionRecord.fetchOne(db, key: sectionId) else { return }
             try SessionAssignmentRecord(sessionId: id.rawValue, workspaceId: section.workspaceId, sectionId: sectionId, manual: true).upsert(db)
+            try db.execute(sql: "DELETE FROM session_exclusion WHERE sessionId = ?", arguments: [id.rawValue])
         }
     }
 
-    /// Takes a Session out of a Workspace: it goes back to Unsorted until it's imported again.
+    /// Takes a Session out of a Workspace: it goes back to Unsorted until it's imported again. It's also
+    /// excluded there, so the Workspace's rule doesn't add it back (ADR 0128).
     public func removeSession(_ id: SessionID, fromWorkspace workspaceId: Int64) throws {
         try db.write { db in
             try db.execute(sql: "DELETE FROM session_assignment WHERE sessionId = ? AND workspaceId = ?",
+                           arguments: [id.rawValue, workspaceId])
+            try db.execute(sql: "INSERT OR IGNORE INTO session_exclusion (sessionId, workspaceId) VALUES (?, ?)",
                            arguments: [id.rawValue, workspaceId])
         }
     }
@@ -220,8 +228,13 @@ extension SessionIndexStore {
         try db.read { try SectionRecord.filter(Column("workspaceId") == workspaceId).order(Column("sortOrder"), Column("id")).fetchAll($0) }
     }
 
+    /// Where a Session is: assigned, or added by its Workspace's rule (`manual` false, ADR 0128). Nil: Unsorted.
     public func assignment(of id: SessionID) throws -> SessionAssignmentRecord? {
-        try db.read { try SessionAssignmentRecord.fetchOne($0, key: id.rawValue) }
+        try db.read { db in
+            try SessionAssignmentRecord.fetchOne(db, sql: Membership.with + """
+                SELECT sessionId, workspaceId, sectionId, manual FROM membership WHERE sessionId = ?
+                """, arguments: [id.rawValue])
+        }
     }
 
     /// The most used cwds among Unsorted Sessions: suggestions when creating a Workspace.
@@ -237,9 +250,9 @@ extension SessionIndexStore {
 
     public func suggestedRepos(limit: Int = 12) throws -> [(path: String, sessions: Int)] {
         try db.read { db in
-            try Row.fetchAll(db, sql: """
+            try Row.fetchAll(db, sql: Membership.with + """
                 SELECT cwd, COUNT(*) AS n FROM session
-                WHERE cwd IS NOT NULL AND isRun = 0 AND id NOT IN (SELECT sessionId FROM session_assignment)
+                WHERE cwd IS NOT NULL AND isRun = 0 AND id NOT IN (SELECT sessionId FROM membership)
                 GROUP BY cwd ORDER BY n DESC LIMIT ?
                 """, arguments: [limit]).map { (path: $0["cwd"], sessions: $0["n"]) }
         }
@@ -343,21 +356,25 @@ extension SessionIndexStore {
         snap.accounts = try AccountRecord.order(Column("id")).fetchAll(db)
         let ws = workspaceId.flatMap { id in snap.workspaces.contains { $0.id == id } ? id : nil } ?? snap.workspaces.first?.id
         snap.workspaceId = ws
-        snap.unsortedCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM session WHERE isRun = 0 AND isSideChat = 0 AND id NOT IN (SELECT sessionId FROM session_assignment)") ?? 0
-        for row in try Row.fetchAll(db, sql: """
-            SELECT a.workspaceId, COUNT(*) AS n FROM session_assignment a JOIN session s ON s.id = a.sessionId
+        snap.unsortedCount = try Int.fetchOne(db, sql: Membership.with + """
+            SELECT COUNT(*) FROM session WHERE isRun = 0 AND isSideChat = 0 AND id NOT IN (SELECT sessionId FROM membership)
+            """) ?? 0
+        for row in try Row.fetchAll(db, sql: Membership.with + """
+            SELECT a.workspaceId, COUNT(*) AS n FROM membership a JOIN session s ON s.id = a.sessionId
             WHERE s.isRun = 0 AND s.isSideChat = 0 GROUP BY a.workspaceId
             """) {
             snap.sessionCounts[row["workspaceId"]] = row["n"]
         }
         guard let ws else { return snap }
         let sections = try SectionRecord.filter(Column("workspaceId") == ws).order(Column("sortOrder"), Column("id")).fetchAll(db)
-        let summaries = try SessionSummary.fetchAll(db, sql: SessionSummary.selectSQL + """
-             JOIN session_assignment a ON a.sessionId = s.id WHERE a.workspaceId = ? AND s.isRun = 0 AND s.isSideChat = 0 ORDER BY s.lastActivityAt DESC, s.id
+        let rows = try Row.fetchAll(db, sql: Membership.with + """
+            SELECT a.sectionId AS membershipSectionId, x.* FROM (
+            """ + SessionSummary.selectSQL + """
+             ) x JOIN membership a ON a.sessionId = x.id JOIN session s ON s.id = x.id
+            WHERE a.workspaceId = ? AND s.isRun = 0 AND s.isSideChat = 0 ORDER BY x.lastActivityAt DESC, x.id
             """, arguments: [ws])
-        let sectionOf = try Row.fetchAll(db, sql: "SELECT sessionId, sectionId FROM session_assignment WHERE workspaceId = ?", arguments: [ws])
-            .reduce(into: [String: Int64]()) { $0[$1["sessionId"]] = $1["sectionId"] }
-        let grouped = Dictionary(grouping: summaries) { sectionOf[$0.id] ?? -1 }
+        var grouped: [Int64: [SessionSummary]] = [:]
+        for row in rows { grouped[row["membershipSectionId"] ?? -1, default: []].append(try SessionSummary(row: row)) }
         snap.sections = sections.map { SidebarSnapshot.Section(record: $0, sessions: grouped[$0.id ?? -1] ?? []) }
         return snap
     }
@@ -366,11 +383,11 @@ extension SessionIndexStore {
     /// Every Session Session search can find (Automated runs excluded), most recent first, with where it's
     /// assigned (ADR 0046).
     public static func searchableSessions(_ db: Database, limit: Int = 20_000) throws -> [SearchableSession] {
-        let rows = try Row.fetchAll(db, sql: """
+        let rows = try Row.fetchAll(db, sql: Membership.with + """
             SELECT s.id, s.title, substr(s.firstPrompt, 1, 300) AS firstPrompt, s.cwd, s.lastActivityAt,
                    s.entrypointsSeen, s.dirty, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
                    s.path, s.gitBranch, a.workspaceId AS assignedWorkspaceId, a.sectionId AS assignedSectionId
-            FROM session s LEFT JOIN session_assignment a ON a.sessionId = s.id
+            FROM session s LEFT JOIN membership a ON a.sessionId = s.id
             WHERE s.isRun = 0 AND s.isSideChat = 0
             ORDER BY s.lastActivityAt DESC, s.id LIMIT ?
             """, arguments: [limit])
@@ -395,8 +412,8 @@ extension SessionIndexStore {
     }
 
     public static func unsorted(_ db: Database, limit: Int) throws -> [SessionSummary] {
-        try SessionSummary.fetchAll(db, sql: SessionSummary.selectSQL + """
-             WHERE s.isRun = 0 AND s.isSideChat = 0 AND s.id NOT IN (SELECT sessionId FROM session_assignment)
+        try SessionSummary.fetchAll(db, sql: Membership.with + SessionSummary.selectSQL + """
+             WHERE s.isRun = 0 AND s.isSideChat = 0 AND s.id NOT IN (SELECT sessionId FROM membership)
              ORDER BY s.lastActivityAt DESC, s.id LIMIT ?
             """, arguments: [limit])
     }

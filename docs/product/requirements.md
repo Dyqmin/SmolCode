@@ -66,6 +66,8 @@ Features by area. **M1** = Milestone 1, **M2** = Milestone 2, **later** = deferr
 - M1: Workspace › Section › Session in the sidebar. Default Sections, one per repo.
 - M1: A Workspace holds only Sessions started in the app or imported; the rest are "Unsorted" (ADR 0049,
   replacing auto-assignment by cwd). Any Section can be deleted.
+- A Workspace can opt in to "Show Sessions from other apps": the Sessions in its folders show up, computed when
+  read (ADR 0128).
 - M1: New Sessions pick their repo from the Workspace's repos.
 - M1: Workspace switcher (the Workspace menu from the sidebar's Workspace card, ⌃1…⌃9; ADR 0090).
 - M2: Custom Sections and drag-and-drop between them.

@@ -239,6 +239,7 @@ public final class SessionIndexStore: Sendable {
             try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL WHERE id IN (\(list))",
                            arguments: [json])
         }
+        Membership.registerMigrations(&m)
         return m
     }
 }

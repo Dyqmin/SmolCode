@@ -141,6 +141,12 @@ The environment variable `SMOLCODE_SESSION=<session-id>` set on every process th
 inherit it, so the audit can find leaked processes even after they've been reparented. The audit also
 recognizes the Marker of earlier builds, `APPNAME_SESSION` (ADR 0080).
 
+## Membership rule
+
+How Sessions get into a Workspace, chosen per Workspace: `chosen` (started in the app, imported or moved; the
+default, ADR 0049) or `folders` ("Show Sessions from other apps": also every Session in the Workspace's folders).
+What a rule adds is computed when read, never stored. Code: `MembershipRule`. ADR 0128.
+
 ## No folder
 
 A new Session started without a folder: at its first prompt it gets a scratch folder of its own in the app's
@@ -223,9 +229,9 @@ implements a Strategy.
 
 ## Unsorted
 
-The Sessions in no Workspace: everything not started in the app or imported. Not listed in the sidebar;
-they're imported through Session search (ADR 0046, 0049). Unsorted is the absence of an assignment, shared by
-all Workspaces.
+The Sessions in no Workspace: everything not started in the app or imported, nor added by a Workspace's
+Membership rule. Not listed in the sidebar; they're imported through Session search (ADR 0046, 0049, 0128).
+Shared by all Workspaces.
 
 ## Visual
 
@@ -235,7 +241,8 @@ A diagram or widget the agent drew with the desktop app's `visualize` tool, show
 ## Workspace
 
 A user-defined sandbox (for example "Client X" or "Side projects") that holds a list of repo folders and the
-Sessions started in the app or imported into it (ADR 0049). It can span several repos. It's not "Project" (that collides with `~/.claude/projects`),
+Sessions started in the app or imported into it (ADR 0049), plus, when it opts in, the Sessions in its folders
+(Membership rule, ADR 0128). It can span several repos. It's not "Project" (that collides with `~/.claude/projects`),
 not "Context" (the context window), and not "Space" (macOS Spaces).
 
 ## Worktree

@@ -129,3 +129,4 @@
 - [0125](0125-code-theme.md) — A code theme for the Files panel and Find in Files, inheriting the app's theme by default — accepted
 - [0126](0126-code-appearance.md) — The code views have their own appearance, inheriting the app's by default — accepted
 - [0127](0127-sparkle-updates-self-signed-identity.md) — Updates through Sparkle 2 from GitHub Releases; releases signed with a stable self-signed identity — accepted
+- [0128](0128-membership-rules-show-sessions-from-other-apps.md) — A Workspace's membership rule; "Show Sessions from other apps" adds the Sessions in its folders, per Workspace — accepted

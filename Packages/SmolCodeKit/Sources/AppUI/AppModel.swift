@@ -1082,8 +1082,13 @@ public final class AppModel {
     }
 
     @discardableResult
-    public func createWorkspace(name: String, repos: [String], accountId: Int64 = AccountRecord.defaultID) throws -> WorkspaceRecord {
+    public func createWorkspace(name: String, repos: [String], accountId: Int64 = AccountRecord.defaultID,
+                                membership: MembershipRule = .chosen) throws -> WorkspaceRecord {
         var ws = try store.createWorkspace(name: name, repos: repos)
+        if membership != .chosen {
+            try store.setMembership(membership, of: ws.id!)
+            ws.membership = membership.id
+        }
         if accountId != AccountRecord.defaultID {
             try store.setWorkspaceAccount(ws.id!, to: accountId)
             ws.accountId = accountId
@@ -1092,8 +1097,10 @@ public final class AppModel {
         return ws
     }
 
-    public func updateWorkspace(_ id: Int64, name: String, repos: [String], accountId: Int64? = nil) throws {
+    public func updateWorkspace(_ id: Int64, name: String, repos: [String], accountId: Int64? = nil,
+                                membership: MembershipRule? = nil) throws {
         try store.renameWorkspace(id, to: name)
+        if let membership { try store.setMembership(membership, of: id) }
         if let accountId { try store.setWorkspaceAccount(id, to: accountId) }
         let current = Set(try store.repos(of: id))
         let wanted = Set(repos.map(PathNormalizer.normalize))
