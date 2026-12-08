@@ -209,6 +209,10 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
   the Session's running `HeadlessRunner`, else an `MCPHelperProcess` (a prompt-less `claude -p` stream-json with
   `--no-session-persistence`) started only by a click on Check or Sign In and stopped once nothing waits on it,
   and on quit. The last status is kept in memory per folder and Account (`AppModel.mcpStatuses`).
+- ADR 0131: the popover lists only usable servers (no sign-in there); servers the last status shows `needs-auth`
+  or `failed` are added to the deny list at every spawn (`AppModel.mcpArguments`), and the status is re-read
+  from the running process after turns (`noteTurnEndedForMCP`, at most once a minute). Connect lives in the MCP
+  Servers sheet (Active / Not active).
 - The MCP editor (ADR 0130) changes servers only with `MCPConfigCommand` (`claude mcp add-json / remove /
   logout`, one supervised process per click, in the Session's folder under its Account); the app never writes the
   CLI's config.

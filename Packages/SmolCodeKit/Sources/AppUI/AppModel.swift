@@ -834,7 +834,10 @@ public final class AppModel {
         runner.launchArguments = { [weak self] in self?.launchArguments(for: $0) ?? [] }
         let rt = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: cwd, runner: runner)
         rt.onInit = { [weak self] info in self?.commands.learn(from: info) }
-        rt.onResult = { [weak self] result in self?.learnContextWindows(result.contextWindows) }
+        rt.onResult = { [weak self] result in
+            self?.learnContextWindows(result.contextWindows)
+            Task { await self?.noteTurnEndedForMCP(id) }
+        }
         rt.onSyntheticText = { [weak self] text in self?.syntheticText(text) }
         rt.onNotLoggedIn = { [weak self] in self?.notLoggedIn(id) }
         rt.onRateLimit = { [weak self] info in self?.learnPlanLimits(info, for: id) }

@@ -64,10 +64,21 @@ extension AppModel {
         return sel
     }
 
-    /// The flags for the next spawn of this Session.
+    /// Servers the last status says Claude can't use (they wait for a sign-in, or failed).
+    func mcpUnavailable(for id: SessionID) -> [String] {
+        mcpStatus(for: id)?.servers.filter(\.isUnavailable).map(\.name) ?? []
+    }
+
+    /// The flags for the next spawn of this Session. Servers known to need a sign-in (or to have failed) are
+    /// switched off too: they offer only a sign-in stub a headless Session can't finish (ADR 0131).
     func mcpArguments(for id: SessionID) -> [String] {
         let selection = mcpSelection(for: id)
-        return selection == .all ? [] : selection.arguments(servers: mcpServers(for: id))
+        let unavailable = mcpUnavailable(for: id)
+        switch selection {
+        case .all: return MCPSelection.excluding(unavailable).arguments(servers: [])
+        case .excluding(let off): return MCPSelection.excluding(off + unavailable.filter { !off.contains($0) }).arguments(servers: [])
+        case .none, .only: return selection.arguments(servers: mcpServers(for: id))
+        }
     }
 
     /// Whether a change waits for the next start (a process is running a turn, or a terminal is open).
@@ -101,6 +112,13 @@ extension AppModel {
                                                       cwd: folder, accountEnvironment: account(of: id).config.environment)
         mcpHelpers[key] = helper
         return helper
+    }
+
+    /// After a turn: ask the Session's process, at most once a minute, so the next spawn knows which servers
+    /// need a sign-in. Spawns nothing.
+    func noteTurnEndedForMCP(_ id: SessionID) async {
+        if let at = mcpStatus(for: id)?.at, Date().timeIntervalSince(at) < 60 { return }
+        await refreshMCPStatusIfRunning(id)
     }
 
     /// The popover opened: ask a process that runs anyway. Spawns nothing.

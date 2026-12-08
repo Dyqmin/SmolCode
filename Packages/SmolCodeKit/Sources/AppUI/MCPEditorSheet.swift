@@ -20,8 +20,6 @@ struct MCPEditorSheet: View {
     @State private var confirming: MCPServer?
 
     var body: some View {
-        let servers = model.mcpServers(for: id)
-        let managed = (model.mcpStatus(for: id)?.servers ?? []).filter { s in !servers.contains { $0.name == s.name } }
         VStack(alignment: .leading, spacing: 0) {
             Text("MCP Servers").font(.ui(.title3).weight(.semibold)).padding([.horizontal, .top], theme.spacing.l)
             Text(intro).font(.ui(.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -30,16 +28,23 @@ struct MCPEditorSheet: View {
             if adding {
                 form
             } else {
+                let rows = MCPRow.rows(config: model.mcpServers(for: id), status: model.mcpStatus(for: id))
+                let active = rows.filter { !$0.isUnavailable }
+                let inactive = rows.filter(\.isUnavailable)
                 List {
-                    Section("Configured") {
-                        if servers.isEmpty {
-                            Text("None yet.").foregroundStyle(.secondary)
+                    Section {
+                        if active.isEmpty { Text("None.").foregroundStyle(.secondary) }
+                        ForEach(active) { row in line(row) }
+                    } header: {
+                        HStack {
+                            Text("Active")
+                            Spacer()
+                            checkButton
                         }
-                        ForEach(servers) { server in line(server) }
                     }
-                    if !managed.isEmpty {
-                        Section("Plugins and claude.ai") {
-                            ForEach(managed) { status in managedLine(status) }
+                    if !inactive.isEmpty {
+                        Section("Not active") {
+                            ForEach(inactive) { row in line(row) }
                         }
                     }
                 }
@@ -82,52 +87,90 @@ struct MCPEditorSheet: View {
 
     // MARK: List
 
-    private func line(_ server: MCPServer) -> some View {
-        let summary = server.summary
-        let status = model.mcpStatus(for: id)?.status(server.name)
-        return HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
-            MCPStatusDot(state: status?.state)
+    @ViewBuilder private var checkButton: some View {
+        if let key = model.mcpKey(id), model.mcpChecking.contains(key) {
+            ProgressView().controlSize(.small)
+        } else {
+            let at = model.mcpStatus(for: id)?.at
+            Button(at == nil ? "Check Status" : "Check Again") { Task { await model.checkMCPStatus(id) } }
+                .buttonStyle(.link).font(.ui(.caption))
+                .help(at.map { "Status from " + $0.formatted(.relative(presentation: .named)) }
+                      ?? "Start Claude briefly to connect to the servers (no message is sent)")
+        }
+    }
+
+    private func line(_ row: MCPRow) -> some View {
+        HStack(alignment: .center, spacing: theme.spacing.m) {
+            MCPStatusDot(state: row.status?.state)
             VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-                Text(server.name).font(.uiMono(size: theme.type.ui))
-                Text(summary.target).font(.ui(.caption).monospaced()).foregroundStyle(.secondary)
-                    .lineLimit(2).truncationMode(.middle).textSelection(.enabled)
-                Text(details(server, keys: summary.keys)).font(.ui(.caption)).foregroundStyle(.tertiary)
+                Text(row.title).font(.ui(.body))
+                Text(caption(row)).font(.ui(.caption)).foregroundStyle(.secondary)
+                    .lineLimit(2).truncationMode(.middle)
             }
+            .help(row.name)
             Spacer()
-            if busy == server.name {
+            if busy == row.name {
                 ProgressView().controlSize(.small)
             } else {
-                if server.transport != "stdio" {
-                    Button("Sign Out") { run(.logout(name: server.name), busy: server.name) }
-                        .controlSize(.small)
-                        .help("Forget the server's stored sign-in (claude mcp logout)")
+                signIn(row)
+                if let server = row.config {
+                    if server.transport != "stdio", row.status?.state != .needsAuth {
+                        Button("Sign Out") { run(.logout(name: server.name), busy: server.name) }
+                            .controlSize(.small)
+                            .help("Forget the server's stored sign-in (claude mcp logout)")
+                    }
+                    Button("Remove…") { confirming = server }.controlSize(.small)
                 }
-                Button("Remove…") { confirming = server }.controlSize(.small)
             }
         }
         .padding(.vertical, theme.spacing.xs)
     }
 
-    private func details(_ server: MCPServer, keys: [String]) -> String {
-        let scope = switch server.scope {
-        case .local: "Local: this folder, only you"
-        case .project: "Project: .mcp.json, shared with the repo"
-        case .user: "User: every folder"
-        }
-        let what = server.transport == "stdio" ? "environment" : "headers"
-        return keys.isEmpty ? scope : scope + " · " + what + ": " + keys.joined(separator: ", ")
-    }
-
-    private func managedLine(_ status: MCPServerStatus) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
-            MCPStatusDot(state: status.state)
-            VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-                Text(status.name).font(.uiMono(size: theme.type.ui))
-                Text(status.origin == .claudeAI ? "Managed on claude.ai (Settings › Connectors)" : "Comes with its plugin; manage it with the plugin")
-                    .font(.ui(.caption)).foregroundStyle(.tertiary)
+    /// "claude.ai connector", "Design plugin · mcp.asana.com", "Local server · npx …", then what's wrong.
+    private func caption(_ row: MCPRow) -> String {
+        var parts = [row.kind]
+        if let place = row.place { parts.append(place) }
+        if let signIn = model.mcpSignIn(row.name, for: id) {
+            switch signIn.phase {
+            case .starting: break
+            case .waiting(_, let callback): parts.append(callback ? "waiting for the browser…" : "finish on claude.ai, then choose Done")
+            case .failed(let why): parts.append(why)
+            }
+        } else if let status = row.status {
+            switch status.state {
+            case .connected: parts.append(status.toolCount == 1 ? "1 tool" : "\(status.toolCount) tools")
+            case .needsAuth where !status.canSignIn: parts.append("its sign-in doesn't accept Claude Code; set a client ID in its config")
+            case .failed: parts.append(status.error ?? "failed")
+            case .pending: parts.append("connecting…")
+            case .disabled: parts.append("disabled in Claude Code's config")
+            default: break
             }
         }
-        .padding(.vertical, theme.spacing.xs)
+        if let config = row.config, !config.summary.keys.isEmpty {
+            parts.append((config.transport == "stdio" ? "environment: " : "headers: ") + config.summary.keys.joined(separator: ", "))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Connect (ADR 0129, moved here by ADR 0131): the sign-in page opens in the browser.
+    @ViewBuilder private func signIn(_ row: MCPRow) -> some View {
+        switch model.mcpSignIn(row.name, for: id)?.phase {
+        case .starting?:
+            ProgressView().controlSize(.small)
+        case .waiting(_, let callbackExpected)?:
+            if !callbackExpected {
+                Button("Done") { Task { await model.finishMCPSignIn(row.name, for: id) } }.controlSize(.small)
+            }
+            Button("Cancel") { Task { await model.cancelMCPSignIn(row.name, for: id) } }.controlSize(.small)
+        case .failed?:
+            Button("Retry") { Task { await model.signInMCP(row.name, for: id) } }.controlSize(.small)
+        case nil:
+            if row.status?.canSignIn == true {
+                Button("Connect") { Task { await model.signInMCP(row.name, for: id) } }
+                    .controlSize(.small)
+                    .help("Opens the server's sign-in page in your browser")
+            }
+        }
     }
 
     private func removeMessage(_ server: MCPServer) -> String {

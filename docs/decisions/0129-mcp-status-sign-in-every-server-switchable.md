@@ -1,7 +1,7 @@
 ---
 number: 0129
 title: MCP status and sign-in over the control channel; every server switchable per Session by deny rules
-status: proposed
+status: superseded by 0131
 date: 2026-12-08
 decided-by: Claude, accepted by "@Dyqmin"
 affects: [docs/architecture/runners.md, docs/architecture/cli-facts.md, docs/architecture/process-lifecycle.md, docs/product/requirements.md, docs/product/roadmap.md, docs/product/review-notes.md]

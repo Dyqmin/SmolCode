@@ -451,6 +451,10 @@ is not, it is hidden (found in the binary).
     `mcp_redirect_uri_unusable`, `mcp_policy_blocked`.
   - It doesn't open a browser itself in `-p`.
 - ✅ `mcp_reconnect {serverName}` and `mcp_toggle {serverName, enabled}` exist (SDK typings).
+- ✅ **A server that needs a sign-in offers only stub tools**: `mcp__<server>__authenticate` and
+  `mcp__<server>__complete_authentication` (seen in a 2.1.339 session's deferred tools, for example
+  `mcp__claude_ai_Asana__authenticate`). In `-p` the model can't finish that flow and says the session is
+  non-interactive (seen in the app, 2026-12-08).
 - ⚠️ **`mcp_toggle` persists**: disabling a server wrote `projects[<cwd>].disabledMcpServers: ["<name>"]` to
   `~/.claude.json` (enabling it again removed it). So it isn't per-Session; the app never sends it.
 - ✅ **Per-Session switch-off that works for every kind of server: a deny rule.** `--disallowedTools

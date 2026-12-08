@@ -3,9 +3,9 @@ import Layouts
 import Runners
 import SwiftUI
 
-/// Per-Session MCP (M2 step 31, ADRs 0093, 0129): a header button opening a popover with every server the
-/// folder has (config files, plugins, claude.ai connectors), its last known status, a sign-in where it needs
-/// one, and a switch. Switches apply the next time Claude starts for the Session.
+/// Per-Session MCP (M2 step 31, ADRs 0093, 0129, 0131): a header button opening a popover with the servers
+/// Claude can use in the folder (config files, plugins, claude.ai connectors), their last known status and a
+/// switch each. Switches apply the next time Claude starts for the Session.
 struct MCPMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -39,52 +39,53 @@ struct MCPMenu: View {
     }
 }
 
-/// One row of the popover: what the config files say, merged with what the last status said.
+/// One row of the popover or the editor: what the config files say, merged with what the last status said.
 struct MCPRow: Identifiable, Equatable {
-    enum Group: Int, CaseIterable {
-        case folder, plugins, claudeAI, other
-        var title: String {
-            switch self {
-            case .folder: "Configured"
-            case .plugins: "Plugins"
-            case .claudeAI: "claude.ai connectors"
-            case .other: "Other"
-            }
-        }
-    }
     var name: String
-    var group: Group
-    /// The config scope (`user`, `local`, `project`), if the server is in a config file.
-    var scope: String?
+    /// The config server's definition, if it's in a config file.
+    var config: MCPServer?
     var status: MCPServerStatus?
     var id: String { name }
 
-    /// The name without its kind's prefix (`plugin:design:asana` → `design:asana`, `claude.ai Slack` → `Slack`).
-    var shortName: String {
-        switch group {
-        case .plugins where name.hasPrefix("plugin:"): String(name.dropFirst("plugin:".count))
-        case .claudeAI where name.hasPrefix("claude.ai "): String(name.dropFirst("claude.ai ".count))
-        default: name
+    var title: String { status?.displayName ?? name }
+
+    /// Where it comes from, the way the desktop app says it.
+    var kind: String {
+        if let config {
+            return switch config.scope {
+            case .local: "Local server"
+            case .project: "Project server (.mcp.json)"
+            case .user: "User server"
+            }
+        }
+        switch status?.origin {
+        case .claudeAI?: return "claude.ai connector"
+        case .plugin?: return (status?.pluginName).map { "\($0) plugin" } ?? "Plugin server"
+        default: return status?.scope ?? "Server"
         }
     }
 
+    /// Where it runs: the URL's host, or the command.
+    var place: String? {
+        if let config { return config.summary.target.isEmpty ? nil : config.summary.target }
+        return status?.host
+    }
+
+    /// Unavailable per the last status (needs a sign-in, or failed).
+    var isUnavailable: Bool { status?.isUnavailable == true }
+
+    /// Config servers first (as configured), then the rest by name.
     static func rows(config: [MCPServer], status: MCPStatusSnapshot?) -> [MCPRow] {
-        var rows = config.map { s in
-            MCPRow(name: s.name, group: .folder, scope: s.scope.rawValue, status: status?.status(s.name))
-        }
-        for s in status?.servers ?? [] where !rows.contains(where: { $0.name == s.name }) {
-            let group: Group = switch s.origin {
-            case .config: .folder
-            case .plugin: .plugins
-            case .claudeAI: .claudeAI
-            case .other: .other
-            }
-            rows.append(MCPRow(name: s.name, group: group, scope: s.scope, status: s))
-        }
-        return rows
+        let configured = config.map { MCPRow(name: $0.name, config: $0, status: status?.status($0.name)) }
+        let others = (status?.servers ?? []).filter { s in !config.contains { $0.name == s.name } }
+            .map { MCPRow(name: $0.name, config: nil, status: $0) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        return configured + others
     }
 }
 
+/// The servers Claude can use in this Session, each with a switch (ADR 0131). Servers that need a sign-in or
+/// failed aren't listed: they're off, and the MCP Servers sheet is where they're connected.
 private struct MCPPopover: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -94,29 +95,24 @@ private struct MCPPopover: View {
     var body: some View {
         let selection = model.mcpSelection(for: id)
         let snapshot = model.mcpStatus(for: id)
-        let rows = MCPRow.rows(config: model.mcpServers(for: id), status: snapshot)
+        let all = MCPRow.rows(config: model.mcpServers(for: id), status: snapshot)
+        let rows = all.filter { !$0.isUnavailable }
+        let hidden = all.count - rows.count
         VStack(alignment: .leading, spacing: 0) {
             statusHeader(snapshot)
             Divider().padding(.vertical, theme.spacing.xs)
             if rows.isEmpty {
                 Text(snapshot == nil ? "No MCP servers in this folder's config. Check to see plugin servers and claude.ai connectors too."
-                                     : "No MCP servers for this folder.")
+                                     : "No MCP servers Claude can use here.")
                     .font(.ui(size: theme.type.ui)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(theme.spacing.m)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        ForEach(MCPRow.Group.allCases, id: \.self) { group in
-                            let members = rows.filter { $0.group == group }
-                            if !members.isEmpty {
-                                Text(group.title).font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary)
-                                    .padding(.horizontal, theme.spacing.m).padding(.top, theme.spacing.s)
-                                ForEach(members) { row in
-                                    MCPServerRow(id: id, row: row, on: selection.includes(row.name)) {
-                                        set(selection.toggling(row.name, known: rows.map(\.name)))
-                                    }
-                                }
+                        ForEach(rows) { row in
+                            MCPServerRow(row: row, on: selection.includes(row.name)) {
+                                set(selection.toggling(row.name, known: rows.map(\.name)))
                             }
                         }
                     }
@@ -132,13 +128,13 @@ private struct MCPPopover: View {
                 Button("Edit Servers…") { close(); model.mcpEditor = MCPEditorRequest(id: id) }.buttonStyle(.wash)
             }
             .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
-            Text(footnote(selection))
+            Text(footnote(selection, hidden: hidden))
                 .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, theme.spacing.m).padding(.bottom, theme.spacing.s)
         }
         .padding(theme.spacing.s)
-        .frame(width: 380)
+        .frame(width: 360)
         .task { await model.refreshMCPStatusIfRunning(id) }
     }
 
@@ -166,19 +162,27 @@ private struct MCPPopover: View {
         .padding(.horizontal, theme.spacing.m).padding(.top, theme.spacing.xs)
     }
 
-    private func footnote(_ selection: MCPSelection) -> String {
-        if model.mcpChangeIsPending(id) { return "Switches apply the next time Claude starts for this Session." }
-        if case .only = selection { return "For this Session only. Plugin servers and claude.ai connectors are off in this older choice; switch one to update it." }
-        return "For this Session only. A server switched off still connects, but Claude can't use its tools."
+    private func footnote(_ selection: MCPSelection, hidden: Int) -> String {
+        var parts: [String] = []
+        if model.mcpChangeIsPending(id) {
+            parts.append("Switches apply the next time Claude starts for this Session.")
+        } else if case .only = selection {
+            parts.append("For this Session only. Plugin servers and claude.ai connectors are off in this older choice; switch one to update it.")
+        } else {
+            parts.append("For this Session only.")
+        }
+        if hidden > 0 {
+            parts.append(hidden == 1 ? "1 server that needs a sign-in or failed is off; see Edit Servers…"
+                                     : "\(hidden) servers that need a sign-in or failed are off; see Edit Servers…")
+        }
+        return parts.joined(separator: " ")
     }
 
     private func set(_ selection: MCPSelection) { Task { await model.setMCPSelection(selection, for: id) } }
 }
 
 private struct MCPServerRow: View {
-    @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    let id: SessionID
     let row: MCPRow
     let on: Bool
     let toggle: () -> Void
@@ -187,15 +191,13 @@ private struct MCPServerRow: View {
         HStack(alignment: .center, spacing: theme.spacing.s) {
             MCPStatusDot(state: row.status?.state)
             VStack(alignment: .leading, spacing: 0) {
-                Text(row.shortName).font(.uiMono(size: theme.type.ui)).foregroundStyle(on ? .primary : .secondary)
+                Text(row.title).font(.ui(size: theme.type.ui)).foregroundStyle(on ? .primary : .secondary)
                     .lineLimit(1).truncationMode(.middle)
-                Text(caption).font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(caption).font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary).lineLimit(1)
             }
             .help(row.name)
             Spacer(minLength: theme.spacing.s)
-            signIn
-            Toggle("Use \(row.name)", isOn: Binding(get: { on }, set: { _ in toggle() }))
+            Toggle("Use \(row.title)", isOn: Binding(get: { on }, set: { _ in toggle() }))
                 .toggleStyle(.switch).labelsHidden().controlSize(.small)
         }
         .padding(.horizontal, theme.spacing.m)
@@ -203,41 +205,13 @@ private struct MCPServerRow: View {
     }
 
     private var caption: String {
-        if case .failed(let why)? = model.mcpSignIn(row.name, for: id)?.phase { return why }
-        if case .waiting(_, let callback)? = model.mcpSignIn(row.name, for: id)?.phase {
-            return callback ? "Waiting for the browser…" : "Finish on claude.ai, then choose Done"
+        var parts = [row.kind]
+        switch row.status?.state {
+        case .connected?: parts.append(row.status!.toolCount == 1 ? "1 tool" : "\(row.status!.toolCount) tools")
+        case .pending?: parts.append("connecting…")
+        default: break
         }
-        let scope = row.group == .folder ? row.scope : nil
-        guard let status = row.status else { return scope ?? "" }
-        let state: String = switch status.state {
-        case .connected: status.toolCount == 1 ? "1 tool" : "\(status.toolCount) tools"
-        case .needsAuth: status.canSignIn ? "Needs sign-in" : "Needs sign-in; its auth server takes no new clients"
-        case .failed: status.error ?? "Failed"
-        case .pending: "Connecting…"
-        case .disabled: "Disabled in Claude Code's config"
-        case .other(let raw): raw
-        }
-        return [scope, state].compactMap { $0 }.joined(separator: " · ")
-    }
-
-    @ViewBuilder private var signIn: some View {
-        switch model.mcpSignIn(row.name, for: id)?.phase {
-        case .starting?:
-            ProgressView().controlSize(.small)
-        case .waiting(_, let callbackExpected)?:
-            if !callbackExpected {
-                Button("Done") { Task { await model.finishMCPSignIn(row.name, for: id) } }.buttonStyle(.wash)
-            }
-            Button("Cancel") { Task { await model.cancelMCPSignIn(row.name, for: id) } }.buttonStyle(.wash)
-        case .failed?:
-            Button("Retry") { Task { await model.signInMCP(row.name, for: id) } }.buttonStyle(.wash)
-        case nil:
-            if row.status?.canSignIn == true {
-                Button("Sign In") { Task { await model.signInMCP(row.name, for: id) } }
-                    .buttonStyle(.wash)
-                    .help("Opens the server's sign-in page in your browser")
-            }
-        }
+        return parts.joined(separator: " · ")
     }
 }
 

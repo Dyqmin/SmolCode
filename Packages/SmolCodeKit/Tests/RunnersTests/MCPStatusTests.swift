@@ -110,6 +110,23 @@ struct MCPStatusTests {
                 == ["mcp", "add-json", "--scope", "user", "--", "w", #"{"type":"http","url":"https://a/b"}"#])
     }
 
+    @Test func statusNamesLikeTheDesktopApp() throws {
+        let reply = try JSONDecoder().decode(JSONValue.self, from: Data(#"""
+        {"mcpServers":[
+          {"name":"plugin:design:google calendar","status":"failed","error":"No URL configured for this server",
+           "config":{"type":"http","url":"https://gcal.example.com/mcp?k=1"},"scope":"dynamic","source":"plugin"},
+          {"name":"claude.ai Claude Data","status":"connected","config":{"type":"claudeai-proxy","url":"https://proxy.example/x"},
+           "scope":"claudeai","source":"claudeai"},
+          {"name":"db","status":"needs-auth","scope":"local"}
+        ]}
+        """#.utf8))
+        let list = MCPServerStatus.list(reply)
+        #expect(list[0].displayName == "Google Calendar" && list[0].pluginName == "Design")
+        #expect(list[0].host == "gcal.example.com" && list[0].isUnavailable)
+        #expect(list[1].displayName == "Claude Data" && list[1].host == nil && !list[1].isUnavailable)
+        #expect(list[2].displayName == "db" && list[2].isUnavailable)
+    }
+
     @Test func toolNameShowsItsServer() {
         let a = MCPToolName("mcp__claude_ai_Atlassian__getAccessibleAtlassianResources")
         #expect(a?.serverLabel == "Atlassian (claude.ai)" && a?.tool == "getAccessibleAtlassianResources")

@@ -533,4 +533,6 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 5. **Design choices to look at:** the claude.ai connectors group can be long (27 rows here; the list scrolls
    after about ten). No mark on the MCP button for servers needing sign-in, since most connectors stay
    `needs-auth` on purpose.
-
+6. **2026-12-09, ADR 0131 (your call):** the popover now lists only usable servers, with readable names and no
+   Sign In; servers needing a sign-in or failed are denied at spawn; the sheet has Active / Not active with
+   Connect. Not seen live yet.

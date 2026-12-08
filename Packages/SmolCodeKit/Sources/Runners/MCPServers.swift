@@ -94,10 +94,13 @@ public struct MCPServerStatus: Sendable, Equatable, Identifiable {
     /// For example `CLIENT_REGISTRATION_UNAVAILABLE`: signing in can't work.
     public var errorCode: String?
     public var toolCount: Int
+    /// The host of an HTTP or SSE server's URL (`mcp.asana.com`); nil for stdio and claude.ai's proxy. Only the
+    /// host is kept: the rest of the config can hold secrets.
+    public var host: String?
     public var id: String { name }
 
     public init(name: String, state: State, origin: Origin, scope: String? = nil, error: String? = nil,
-                errorCode: String? = nil, toolCount: Int = 0) {
+                errorCode: String? = nil, toolCount: Int = 0, host: String? = nil) {
         self.name = name
         self.state = state
         self.origin = origin
@@ -105,7 +108,34 @@ public struct MCPServerStatus: Sendable, Equatable, Identifiable {
         self.error = error
         self.errorCode = errorCode
         self.toolCount = toolCount
+        self.host = host
     }
+
+    /// The name people know: `claude.ai Claude Data` → `Claude Data`, `plugin:design:google calendar` →
+    /// `Google Calendar`; config servers keep theirs.
+    public var displayName: String {
+        switch origin {
+        case .claudeAI where name.hasPrefix("claude.ai "):
+            return String(name.dropFirst("claude.ai ".count))
+        case .plugin:
+            let server = name.split(separator: ":", maxSplits: 2).last.map(String.init) ?? name
+            return server.split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+        default:
+            return name
+        }
+    }
+
+    /// The plugin a plugin server comes with (`plugin:design:asana` → `Design`).
+    public var pluginName: String? {
+        guard origin == .plugin else { return nil }
+        let parts = name.split(separator: ":", maxSplits: 2)
+        guard parts.count == 3 else { return nil }
+        return parts[1].prefix(1).uppercased() + parts[1].dropFirst()
+    }
+
+    /// A server Claude can't use now: it waits for a sign-in, or it failed. Such a server offers no tools, at most
+    /// a sign-in stub (`authenticate`) that a headless Session can't finish.
+    public var isUnavailable: Bool { state == .needsAuth || state == .failed }
 
     /// Whether `mcp_authenticate` can help: it needs a sign-in, and the auth server takes registrations.
     public var canSignIn: Bool { state == .needsAuth && errorCode != "CLIENT_REGISTRATION_UNAVAILABLE" }
@@ -125,7 +155,9 @@ public struct MCPServerStatus: Sendable, Equatable, Identifiable {
             return MCPServerStatus(name: name, state: State(row["status"]?.stringValue ?? "unknown"), origin: origin,
                                    scope: scope, error: row["error"]?.stringValue,
                                    errorCode: row["error_code"]?.stringValue,
-                                   toolCount: row["tools"]?.arrayValue?.count ?? 0)
+                                   toolCount: row["tools"]?.arrayValue?.count ?? 0,
+                                   host: row["config"]?["type"]?.stringValue == "claudeai-proxy" ? nil
+                                       : row["config"]?["url"]?.stringValue.flatMap { URL(string: $0)?.host() })
         }
     }
 }
