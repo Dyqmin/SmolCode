@@ -9,11 +9,10 @@ affects: [docs/architecture/workspaces.md, docs/product/glossary.md, docs/produc
 ## Decision
 
 Amends ADR 0049, which stays the default. How Sessions get into a Workspace is the Workspace's **membership
-rule**, stored by id in `workspace.membership`. In code it's the Strategy pattern: a `MembershipRule` protocol,
-one type per rule, and a registry (`MembershipRules.all`, SessionIndex):
+rule**, stored by id in `workspace.membership` and kept in a registry (`MembershipRule.all`, SessionIndex):
 
-- **`chosen`** (`ChosenSessions`, default, ADR 0049): Sessions started in the app, imported, or moved.
-- **`folders`** (`SessionsInFolders`), the Workspace editor's opt-in toggle **Show Sessions from other apps**: also every Session whose
+- **`chosen`** (default, ADR 0049): Sessions started in the app, imported, or moved.
+- **`folders`**, the Workspace editor's opt-in toggle **Show Sessions from other apps**: also every Session whose
   folder is inside one of the Workspace's repo Sections, the terminal's and the desktop app's. It goes into the
   deepest repo Section that contains it. Scripted runs (`sdk-*` entrypoints) aren't added; Session search still
   finds them.
@@ -34,7 +33,7 @@ with no migration. Rules:
 ## Why
 
 A beta user asked for the sidebar to show every Session, not only the ones created or imported here. @Dyqmin
-wants this as a Strategy from the code's side (one type per rule, room for more) and a per-Workspace opt-in setting
+wants this as a rule from the code's side (a registry, room for more rules) and a per-Workspace opt-in setting
 from the app's side, so the default stays ADR 0049's calm sidebar.
 
 ADR 0019's folder auto-assignment wrote rows, which is why ADR 0049 had to undo them by migration and why a

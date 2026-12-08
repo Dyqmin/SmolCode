@@ -145,7 +145,7 @@ recognizes the Marker of earlier builds, `APPNAME_SESSION` (ADR 0080).
 
 How Sessions get into a Workspace, chosen per Workspace: `chosen` (started in the app, imported or moved; the
 default, ADR 0049) or `folders` ("Show Sessions from other apps": also every Session in the Workspace's folders).
-What a rule adds is computed when read, never stored. Code: `MembershipRule` (protocol), `MembershipRules`. ADR 0128.
+What a rule adds is computed when read, never stored. Code: `MembershipRule`. ADR 0128.
 
 ## No folder
 

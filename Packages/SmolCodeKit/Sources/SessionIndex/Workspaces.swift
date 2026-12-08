@@ -12,9 +12,9 @@ public struct WorkspaceRecord: Codable, Sendable, Equatable, Identifiable, Fetch
     /// The Account new Sessions start under (ADR 0109). The Default Account until changed.
     public var accountId: Int64 = AccountRecord.defaultID
     /// The id of the Workspace's `MembershipRule` (ADR 0128).
-    public var membership: String = ChosenSessions().id
+    public var membership: String = MembershipRule.chosen.id
 
-    public var membershipRule: any MembershipRule { MembershipRules.named(membership) }
+    public var membershipRule: MembershipRule { MembershipRule.named(membership) }
 
     public mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 }
