@@ -981,15 +981,16 @@ public final class AppModel {
     /// Positions are frozen once seen: nothing reorders while you look. A Session moves only when its
     /// Attention state group changes, or when you re-sort on request.
     @ObservationIgnored private var frozenOrder: [String: Int] = [:]
-    @ObservationIgnored private var nextTop = 0
+    @ObservationIgnored private var topOrder = 0
     private(set) var sortGeneration = 0
 
     func ordered(_ sessions: [SessionSummary]) -> [SessionSummary] {
-        for s in sessions where frozenOrder[s.id] == nil {
-            // First sight: newest activity first (the query order); later arrivals go on top.
-            nextTop -= 1
-            frozenOrder[s.id] = frozenOrder.isEmpty ? 0 : nextTop
-        }
+        // First sight: the Sessions not seen yet go above every one seen so far, among themselves in the query
+        // order (newest activity first). At launch that is the whole list, so the newest is on top.
+        let unseen = sessions.filter { frozenOrder[$0.id] == nil }
+        let base = frozenOrder.isEmpty ? 0 : topOrder - unseen.count
+        for (i, s) in unseen.enumerated() { frozenOrder[s.id] = base + i }
+        if !unseen.isEmpty { topOrder = min(topOrder, base) }
         func rank(_ s: SessionSummary) -> Int {
             switch attention(of: s.sessionID) { case .needsYou: 0; case .working: 1; case .doneUnreviewed: 2; case .idle: 3 }
         }
@@ -1005,7 +1006,7 @@ public final class AppModel {
     /// "Sort by recent activity": re-freeze positions from the index order.
     func resort() {
         frozenOrder = [:]
-        nextTop = 0
+        topOrder = 0
         var i = 0
         for s in sidebar.sections.flatMap(\.sessions) { frozenOrder[s.id] = i; i += 1 }
         sortGeneration += 1
