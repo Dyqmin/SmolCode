@@ -9,21 +9,164 @@ public struct MCPServer: Sendable, Equatable, Identifiable {
     /// The server's definition, verbatim (it can hold secrets in `env` or `headers`; never log it).
     public var config: JSONValue
     public var id: String { name }
+
+    public init(name: String, scope: Scope, config: JSONValue) {
+        self.name = name
+        self.scope = scope
+        self.config = config
+    }
+
+    /// The permission rule that matches every tool of a server: `mcp__` plus the name with each character
+    /// outside `[A-Za-z0-9_-]` as `_` (cli-facts: `claude.ai Atlassian` → `mcp__claude_ai_Atlassian`).
+    public static func toolPattern(_ name: String) -> String {
+        "mcp__" + String(name.unicodeScalars.map { scalar -> Character in
+            let ok = scalar.isASCII && (CharacterSet.alphanumerics.contains(scalar) || scalar == "_" || scalar == "-")
+            return ok ? Character(scalar) : "_"
+        })
+    }
+
+    /// How the server is reached, for the editor: `stdio` (a command), `http`, `sse`.
+    public var transport: String {
+        config["type"]?.stringValue ?? (config["url"] != nil ? "http" : "stdio")
+    }
 }
 
-/// Which MCP servers a Session runs with (M2 step 31). `all` adds no flags: the CLI loads what it would
-/// anyway, plugin servers included.
+/// A server as a running `claude` reports it (`mcp_status`, cli-facts). Built from the reply without its
+/// `config`, which can hold secrets.
+public struct MCPServerStatus: Sendable, Equatable, Identifiable {
+    public enum State: Sendable, Equatable {
+        case connected, failed, needsAuth, pending, disabled
+        case other(String)
+
+        init(_ raw: String) {
+            switch raw {
+            case "connected": self = .connected
+            case "failed": self = .failed
+            case "needs-auth": self = .needsAuth
+            case "pending": self = .pending
+            case "disabled": self = .disabled
+            default: self = .other(raw)
+            }
+        }
+    }
+
+    /// Where a server comes from, for the popover's grouping and what the app can do with it.
+    public enum Origin: Sendable, Equatable {
+        /// `~/.claude.json` or `.mcp.json` (user, local, project scope).
+        case config
+        case plugin
+        /// A claude.ai connector (`claudeai-proxy`): signed in and managed on claude.ai.
+        case claudeAI
+        case other(String)
+    }
+
+    public var name: String
+    public var state: State
+    public var origin: Origin
+    /// `scope` as the CLI gives it (`user`, `local`, `project`, `dynamic`, `claudeai`, `managed`, …).
+    public var scope: String?
+    public var error: String?
+    /// For example `CLIENT_REGISTRATION_UNAVAILABLE`: signing in can't work.
+    public var errorCode: String?
+    public var toolCount: Int
+    public var id: String { name }
+
+    public init(name: String, state: State, origin: Origin, scope: String? = nil, error: String? = nil,
+                errorCode: String? = nil, toolCount: Int = 0) {
+        self.name = name
+        self.state = state
+        self.origin = origin
+        self.scope = scope
+        self.error = error
+        self.errorCode = errorCode
+        self.toolCount = toolCount
+    }
+
+    /// Whether `mcp_authenticate` can help: it needs a sign-in, and the auth server takes registrations.
+    public var canSignIn: Bool { state == .needsAuth && errorCode != "CLIENT_REGISTRATION_UNAVAILABLE" }
+
+    /// The rows of an `mcp_status` reply (lenient: a row without a name is skipped).
+    public static func list(_ reply: JSONValue) -> [MCPServerStatus] {
+        (reply["mcpServers"]?.arrayValue ?? []).compactMap { row in
+            guard let name = row["name"]?.stringValue else { return nil }
+            let source = row["source"]?.stringValue
+            let scope = row["scope"]?.stringValue
+            let origin: Origin = switch source ?? scope {
+            case "plugin": .plugin
+            case "claudeai": .claudeAI
+            case "user", "local", "project", nil: .config
+            case let s?: .other(s)
+            }
+            return MCPServerStatus(name: name, state: State(row["status"]?.stringValue ?? "unknown"), origin: origin,
+                                   scope: scope, error: row["error"]?.stringValue,
+                                   errorCode: row["error_code"]?.stringValue,
+                                   toolCount: row["tools"]?.arrayValue?.count ?? 0)
+        }
+    }
+}
+
+/// `mcp_authenticate`'s answer (hidden control request, cli-facts).
+public struct MCPAuthStart: Sendable, Equatable {
+    public var url: URL
+    /// The CLI waits for the browser on a localhost port: keep its process alive until the server connects.
+    /// False for claude.ai connectors, which finish on claude.ai and need an `mcp_reconnect` afterwards.
+    public var callbackExpected: Bool
+
+    public init(url: URL, callbackExpected: Bool) {
+        self.url = url
+        self.callbackExpected = callbackExpected
+    }
+
+    public init?(_ reply: JSONValue) {
+        guard let s = reply["authUrl"]?.stringValue, let url = URL(string: s) else { return nil }
+        self.init(url: url, callbackExpected: reply["callbackExpected"]?.boolValue ?? false)
+    }
+}
+
+/// Which MCP servers a Session runs with (M2 step 31, ADR 0129). `all` adds no flags: the CLI loads what it
+/// would anyway, plugin servers and claude.ai connectors included.
 public enum MCPSelection: Sendable, Equatable, Codable {
     case all
     case none
+    /// Only these config-file servers, under `--strict-mcp-config` (ADR 0093). Still decoded and honoured for
+    /// choices stored before ADR 0129; the popover no longer makes it.
     case only([String])
+    /// Everything loads, but these servers' tools are denied for the Session (`--disallowedTools mcp__<server>`,
+    /// cli-facts "MCP status, sign-in and switches headless"). Works for plugin servers and claude.ai
+    /// connectors too, and writes nothing.
+    case excluding([String])
+
+    /// Whether the server is switched on in this choice.
+    public func includes(_ name: String) -> Bool {
+        switch self {
+        case .all: true
+        case .none: false
+        case .only(let names): names.contains(name)
+        case .excluding(let names): !names.contains(name)
+        }
+    }
+
+    /// The choice after flipping one server, given every server known for the folder. All on is `.all` again,
+    /// all off is `.none`; anything between is `.excluding` the ones switched off.
+    public func toggling(_ name: String, known: [String]) -> MCPSelection {
+        var on = Set(known.filter(includes))
+        if on.contains(name) { on.remove(name) } else { on.insert(name) }
+        let off = known.filter { !on.contains($0) }
+        if off.isEmpty { return .all }
+        if on.isEmpty { return .none }
+        return .excluding(off)
+    }
 
     /// Flags for a spawn. The config goes inline (no file with secrets at rest) and `--strict-mcp-config`
     /// follows it directly, which also ends the variadic `--mcp-config` before any positional prompt.
+    /// `--disallowedTools=<list>` (one argument) can't swallow a positional prompt either.
     public func arguments(servers: [MCPServer]) -> [String] {
         let chosen: [String: JSONValue]
         switch self {
         case .all: return []
+        case .excluding(let names):
+            guard !names.isEmpty else { return [] }
+            return ["--disallowedTools=" + names.map(MCPServer.toolPattern).joined(separator: ",")]
         case .none: chosen = [:]
         case .only(let names):
             let wanted = Set(names)

@@ -509,3 +509,28 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 4. **Seen in a scratch build:** typing, streaming results, the preview with marks, Open into the Files panel at
    the line. Not driven there: the ⌥⌘ toggles and the ↑↓/↵/esc keys (no keystrokes into the scratch app); a
    regex error and a missing `rg` are covered by unit tests only.
+
+## MCP status, sign-in and the editor (ADRs 0129, 0130, 2026-12-08)
+
+1. **`claude -p` reports (CLI 2.1.339, cli-facts "MCP status, sign-in and switches headless"):**
+   - In a headless Session the model can't sign in to an MCP server ("this session is non-interactive"). The app
+     now does it over the control channel with the **hidden** `mcp_authenticate`. It's undocumented and can
+     change without notice; failures show on the server's row.
+   - **`mcp_toggle` persists**: it writes `disabledMcpServers` into `~/.claude.json` for the folder, so it isn't
+     per-Session. The app never sends it. Per-Session switches are deny rules (`--disallowedTools`) instead; a
+     switched-off server still connects.
+   - `init`'s `mcp_servers` (2.1.332) didn't list claude.ai connectors, but `mcp_status` (2.1.339) does: 27 on
+     this machine, most of them `needs-auth`.
+   - `--no-session-persistence` still adds a `projects[<cwd>]` entry to `~/.claude.json` for a new folder. The
+     helper runs in the Session's own folder, which already has one.
+2. **Not verified (probe blocked by the auto-mode check):** that a deny rule still removes a server's tools in
+   Bypass mode. To check: switch a server off in a Session, set Bypass, ask Claude to use the server.
+3. **The probes changed one thing in your account:** a Linear OAuth client registration (DCR) made by
+   `mcp_authenticate` against `https://mcp.linear.app/mcp`. Nothing was signed in. The probe's
+   `disabledMcpServers` entry was undone, and the probe folders were purged.
+4. **Not seen live yet:** the popover's groups, dots, Check, Sign In (OAuth and claude.ai Done), and the MCP
+   Servers sheet's Add / Remove / Sign Out. Covered by unit tests (`MCPStatusTests`) and the app build only.
+5. **Design choices to look at:** the claude.ai connectors group can be long (27 rows here; the list scrolls
+   after about ten). No mark on the MCP button for servers needing sign-in, since most connectors stay
+   `needs-auth` on purpose.
+

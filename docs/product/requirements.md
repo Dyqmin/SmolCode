@@ -51,6 +51,8 @@ Features by area. **M1** = Milestone 1, **M2** = Milestone 2, **later** = deferr
   4, configurable; at the limit, stop the least recently used idle Session).
 - M1: "Needs you" detection for terminal Sessions (ADR 0029: a `PermissionRequest` hook injected via `--settings`).
 - M2: Per-session MCP (`--mcp-config` + `--strict-mcp-config`).
+- Later (done 2026-12-08): MCP status, sign-in, plugin servers and claude.ai connectors switchable per Session
+  by deny rules (ADR 0129); the native `/mcp` editor through `claude mcp` (ADR 0130).
 
 ## Attention
 
@@ -100,7 +102,7 @@ from the stream-json init event (`slash_commands`, `terminal_slash_commands`); s
 |---|---|---|---|
 | Session controls | `/clear`, `/compact`, `/model`, `/effort`, `/fast`, `/rename`, `/resume`, `/goal` | `/model` intent, `/compact` headless prompt (M2); the rest fallback | intent |
 | Info views | `/context`, `/usage`, `/cost`, `/status`, `/insights`, `/recap` | `/context`, `/usage` nativeView (M2); the rest fallback | nativeView |
-| Config editors | `/mcp`, `/hooks`, `/agents`, `/permissions`, `/memory`, `/config`, `/output-style` | fallback | nativeView (later) |
+| Config editors | `/mcp`, `/hooks`, `/agents`, `/permissions`, `/memory`, `/config`, `/output-style` | `/mcp` nativeView (ADR 0130); the rest fallback | nativeView (later) |
 | Terminal-only | `/doctor`, `/color`, `/focus`, `/reload-plugins`, `/login`, `/logout`, `/ide`, `/terminal-setup` | fallback | fallback (stays) |
 | Other built-ins | `/init`, `/review`, `/security-review`, `/ultrareview`, `/import`, `/autocompact`, … | fallback | prompt or fallback, case by case |
 

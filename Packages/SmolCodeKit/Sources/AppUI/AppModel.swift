@@ -215,7 +215,17 @@ public final class AppModel {
     var changesOpen = false
     /// Bumped when a Session's MCP choice changes (the toolbar menu re-reads it).
     var mcpVersion = 0
-    @ObservationIgnored private var mcpServerCache: [String: (at: Date, servers: [MCPServer])] = [:]
+    @ObservationIgnored var mcpServerCache: [String: (at: Date, servers: [MCPServer])] = [:]
+    /// The last `mcp_status` seen per folder and Account (`mcpKey`), with when (ADR 0129). Never the config.
+    var mcpStatuses: [String: MCPStatusSnapshot] = [:]
+    /// Folders whose status is being checked.
+    var mcpChecking: Set<String> = []
+    /// Sign-ins in progress or failed, by `mcpKey` + server name.
+    var mcpSignIns: [String: MCPSignIn] = [:]
+    /// Helper processes started by a click (Check, Sign in) for folders with no running Session process.
+    @ObservationIgnored var mcpHelpers: [String: MCPHelperProcess] = [:]
+    /// The MCP servers editor's Session (`/mcp`, the popover's Edit…; ADR 0130).
+    var mcpEditor: MCPEditorRequest?
     /// The model Picker (`/model` with no argument).
     var showModelPicker = false
     /// The Worktrees sheet (Session ▸ Worktrees…, ADR 0061).
@@ -743,6 +753,7 @@ public final class AppModel {
             if args.isEmpty { showModelPicker = true } else { await switchModel(to: args) }
         case .nativeView(.context): await showContextReport()
         case .nativeView(.usage): await showUsageReport()
+        case .nativeView(.mcp): mcpEditor = selectedSessionID.map(MCPEditorRequest.init)
         case .intent(.planMode): await planCommand(args: args)
         case .intent(.sideChat): await btw(args)
         case .intent, .nativeView: processStatus = "Couldn't run /\(entry.name): not available yet."
@@ -1169,6 +1180,7 @@ extension AppModel {
     /// the process group) before the app quits. Nothing to do when nothing was ever spawned.
     public func prepareToQuit() async {
         guard let services = _servicesIfCreated else { return }
+        await stopMCPHelpers()
         await services.pool.shutdownAll()
     }
 }
@@ -1404,56 +1416,6 @@ extension AppModel {
     }
 
     func keepLeftBehind() { motion.animate { leftBehind = nil } }
-}
-
-// MARK: Per-Session MCP (M2 step 31)
-
-extension AppModel {
-    func mcpFolder(_ id: SessionID) -> URL? {
-        newSessions[id] ?? runtimes[id]?.cwd ?? (try? store.session(id)?.cwd).flatMap { $0 }.map { URL(fileURLWithPath: $0) }
-    }
-
-    /// Servers the CLI would load for this Session's folder (user, local and project scope). Cached for a few
-    /// seconds per folder: the top bar's MCP menu asks on every redraw, and ~/.claude.json can be large.
-    func mcpServers(for id: SessionID) -> [MCPServer] {
-        guard let folder = mcpFolder(id) else { return [] }
-        let key = "\(account(of: id).id ?? 0):" + folder.standardizedFileURL.path
-        if let hit = mcpServerCache[key], Date().timeIntervalSince(hit.at) < 5 { return hit.servers }
-        let servers = MCPDiscovery.servers(claudeJSON: claudeJSON(of: id), folder: folder)
-        mcpServerCache[key] = (Date(), servers)
-        return servers
-    }
-
-    func mcpSelection(for id: SessionID) -> MCPSelection {
-        _ = mcpVersion
-        guard let json = try? store.mcpSelectionJSON(id),
-              let sel = try? JSONDecoder().decode(MCPSelection.self, from: Data(json.utf8)) else { return .all }
-        return sel
-    }
-
-    /// The flags for the next spawn of this Session.
-    func mcpArguments(for id: SessionID) -> [String] {
-        let selection = mcpSelection(for: id)
-        return selection == .all ? [] : selection.arguments(servers: mcpServers(for: id))
-    }
-
-    /// Whether a change waits for the next start (a process is running a turn, or a terminal is open).
-    func mcpChangeIsPending(_ id: SessionID) -> Bool {
-        runtimes[id]?.runner.isProcessRunning == true || terminals[id]?.isProcessRunning == true
-    }
-
-    /// Saves the choice. An idle headless process is stopped so the next turn starts with it; a busy one
-    /// or an open terminal keeps running and picks it up on its next start.
-    func setMCPSelection(_ selection: MCPSelection, for id: SessionID) async {
-        let json = selection == .all ? nil : (try? JSONEncoder().encode(selection)).map { String(decoding: $0, as: UTF8.self) }
-        try? store.setMCPSelectionJSON(json, for: id)
-        mcpVersion += 1
-        if let rt = runtimes[id], rt.runner.isProcessRunning, rt.runner.currentState == .idle {
-            await rt.runner.shutdown()
-            services.pool.remove(id)
-            restartForRemoteControl(id)
-        }
-    }
 }
 
 // MARK: Remote Control (ADR 0064)

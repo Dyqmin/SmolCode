@@ -130,3 +130,5 @@
 - [0126](0126-code-appearance.md) — The code views have their own appearance, inheriting the app's by default — accepted
 - [0127](0127-sparkle-updates-self-signed-identity.md) — Updates through Sparkle 2 from GitHub Releases; releases signed with a stable self-signed identity — accepted
 - [0128](0128-membership-rules-show-sessions-from-other-apps.md) — A Workspace's membership rule; "Show Sessions from other apps" adds the Sessions in its folders, per Workspace — accepted
+- [0129](0129-mcp-status-sign-in-every-server-switchable.md) — MCP status and sign-in over the control channel; every server switchable per Session by deny rules — proposed
+- [0130](0130-mcp-editor-through-claude-mcp.md) — The native MCP editor changes servers only through `claude mcp`; the app still never writes the CLI's config — accepted

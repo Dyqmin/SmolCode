@@ -32,6 +32,8 @@ public enum BuiltInCommands {
         "btw": .intent(.sideChat),
         "context": .nativeView(.context),
         "usage": .nativeView(.usage),
+        // Status, sign-in and the server list, natively (ADRs 0129, 0130); the TUI's /mcp needs no terminal.
+        "mcp": .nativeView(.mcp),
         "compact": .prompt("/compact"),
     ]
 

@@ -425,6 +425,48 @@ Checked 2026-11-27 against 2.1.332 (probes with `--no-session-persistence`, purg
 - `--mcp-config` is variadic: put a flag right after its value (the app uses `--strict-mcp-config`) so it
   can't swallow a positional prompt.
 
+### MCP status, sign-in and switches headless ✅ / ⚠️
+
+Checked 2026-12-08 against **2.1.339** (stream-json probes with `--no-session-persistence`, control requests only,
+no model call; probe folders purged). Public shapes are in the Agent SDK's `sdk.d.ts` (0.3.220); `mcp_authenticate`
+is not, it is hidden (found in the binary).
+
+- ✅ **`mcp_status`** answers `{mcpServers: [{name, status, scope, source, transport, config, error, error_code,
+  serverInfo, tools, neverConnected, sessionProxied}]}`, before any turn. `status`: `connected`, `failed`,
+  `needs-auth`, `pending`, `disabled`. **It lists plugin servers** (`source: "plugin"`, `scope: "dynamic"`,
+  names like `plugin:design:asana`) **and claude.ai connectors** (`source`/`scope: "claudeai"`, transport
+  `claudeai-proxy`, names like `claude.ai Atlassian`), unlike `init`'s `mcp_servers` (name and status only, and
+  on 2.1.332 no connectors). Inline `--mcp-config` servers come back with `scope`/`source: "dynamic"`.
+  `config` holds the definition with URLs and can hold secrets: never log or store it.
+- Right after start most servers are `pending`; they settle within a few seconds (the probe waited 6–10 s).
+- ✅ **`mcp_authenticate {serverName}`** (hidden) starts a sign-in without the TUI and answers with
+  `{authUrl, requiresUserAction, callbackExpected}`:
+  - an OAuth server (DCR, here Linear's): `callbackExpected: true`, `redirectScheme: "localhost"`,
+    `callbackPort`, `state`. The CLI itself listens on that port, so the process must stay alive until the
+    browser comes back; it then stores the tokens and reconnects (binary: "mcp post-auth reconnect").
+  - a claude.ai connector: `authUrl` on claude.ai (`/mcp/start-auth/<id>`), `callbackExpected: false`. The
+    sign-in finishes on claude.ai; then `mcp_reconnect` picks the server up.
+  - an auth server without client registration: error `mcp_client_registration_unavailable` ("Incompatible auth
+    server: does not support dynamic client registration"); retrying won't help. Other codes (binary):
+    `mcp_redirect_uri_unusable`, `mcp_policy_blocked`.
+  - It doesn't open a browser itself in `-p`.
+- ✅ `mcp_reconnect {serverName}` and `mcp_toggle {serverName, enabled}` exist (SDK typings).
+- ⚠️ **`mcp_toggle` persists**: disabling a server wrote `projects[<cwd>].disabledMcpServers: ["<name>"]` to
+  `~/.claude.json` (enabling it again removed it). So it isn't per-Session; the app never sends it.
+- ✅ **Per-Session switch-off that works for every kind of server: a deny rule.** `--disallowedTools
+  mcp__<server>` (the server name with every character outside `[A-Za-z0-9_-]` as `_`: `claude.ai Atlassian` →
+  `claude_ai_Atlassian`, `plugin:design:asana` → `plugin_design_asana`) removes all of the server's tools from
+  the context (`get_context_usage`'s `mcpTools`: 26 → 0) though the server still connects. Nothing is written.
+  `--disallowedTools` is variadic; the `--disallowedTools=a,b` form doesn't swallow a following positional
+  prompt (checked with `/context`). ❔ Not checked in Bypass mode (the probe was blocked); deny rules are
+  documented to win over every mode.
+- **CLI subcommands** (`claude mcp --help`, 2.1.339): `add`, `add-json <name> <json> [-s scope]`,
+  `remove <name> [-s scope]`, `get`, `list` (health-checks servers, so it starts them), `login <name>
+  [--no-browser]` (HTTP, SSE or claude.ai connector), `logout <name>`, `reset-project-choices`. `add`'s default
+  scope is `local`. These write the CLI's own config (`~/.claude.json`, `.mcp.json`).
+- `--no-session-persistence` still adds a `projects[<cwd>]` entry to `~/.claude.json` for a new folder
+  (`claude purge` removes it).
+
 ### Built-ins headless: control requests and local commands ✅
 
 Checked 2026-11-27 against 2.1.332 (probe with `--no-session-persistence`, plus the opt-in

@@ -27,6 +27,8 @@ Every command is a `CommandEntry` with: `name` (no slash; plugin commands are `p
   **positional prompt** (`claude --resume <id> "/doctor"`), so it can't land in the folder-trust dialog. If
   the TUI is already running and idle, the command is typed into it instead. Port built-ins to native
   handlers one at a time (the porting list is in [requirements](../product/requirements.md)).
+- Native so far: `/model`, `/plan`, `/btw` (intents), `/context`, `/usage` and **`/mcp`** (native views). `/mcp`
+  opens the MCP Servers sheet (ADR 0130); its changes run `claude mcp …`, never a write of the app's own.
 - `BuiltInCommands.entries(learned:fileBased:)` builds the layer; the learned lists are kept in the app's
   defaults (`builtInsLearned`, with the CLI version) so the Picker is right before any process runs.
 - Don't hard-code the built-in list tightly. Ship a small seed list, and in headless mode learn the real

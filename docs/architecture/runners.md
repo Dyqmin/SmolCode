@@ -202,6 +202,16 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
   with `all`. Changing the choice stops an idle headless process (the next turn restarts with it); a
   busy one or an open terminal picks it up on its next start. The header's MCP popover (`MCPMenu`: a switch per server, All, None; ADR 0093) sets it; every server on is
   `all` again.
+- MCP status, sign-in and every server switchable (ADR 0129): the popover switches make
+  `excluding([names])`, which adds one `--disallowedTools=mcp__<server>,…` argument (deny rules; works for plugin
+  servers and claude.ai connectors, writes nothing). `mcp_toggle` is never sent (it persists). Status
+  (`mcp_status`) and sign-in (`mcp_authenticate`, then `mcp_reconnect` for claude.ai) go through `MCPControlling`:
+  the Session's running `HeadlessRunner`, else an `MCPHelperProcess` (a prompt-less `claude -p` stream-json with
+  `--no-session-persistence`) started only by a click on Check or Sign In and stopped once nothing waits on it,
+  and on quit. The last status is kept in memory per folder and Account (`AppModel.mcpStatuses`).
+- The MCP editor (ADR 0130) changes servers only with `MCPConfigCommand` (`claude mcp add-json / remove /
+  logout`, one supervised process per click, in the Session's folder under its Account); the app never writes the
+  CLI's config.
 - Tests replay the recorded fixture streams through an in-memory connection and a fake `claude` shell
   script; the real `claude` is never spawned.
 

@@ -126,6 +126,18 @@ The Cache ring shows warmth independently of process state. A Session with Remot
 (`RunnerPool.pinned`): never timed out or evicted while idle, since closing it would end Remote Control
 (ADR 0064).
 
+## Short-lived helper processes
+
+Not Sessions, so outside the pool, the idle timeout and the concurrency limit, but spawned through the same
+supervisor (process group, Marker, Ledger), so the audit and the reaper see them. Each one starts only on a click
+and gets a fresh random Marker value:
+
+- `UsageCheck`: `claude -p /usage`, exits by itself (ADR 0052).
+- `MCPHelperProcess` (ADR 0129): a prompt-less `claude -p` in stream-json for MCP status and sign-in, when the
+  Session has no running process. It is stopped once its check is done and no sign-in waits on it (a sign-in
+  waits at most 5 minutes), and on quit (`prepareToQuit`).
+- `MCPConfigCommand` (ADR 0130): `claude mcp add-json / remove / logout`, exits by itself (30 s watchdog).
+
 ## Concurrency limit
 
 Code: `RunnerPolicy.admit` applied by `RunnerPool.start` (`RunnerPoolError.atCapacity` when all are busy).

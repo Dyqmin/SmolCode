@@ -19,6 +19,8 @@ public struct ViewID: Sendable, Hashable, RawRepresentable {
     public init(rawValue: String) { self.rawValue = rawValue }
     public static let context = ViewID(rawValue: "context")
     public static let usage = ViewID(rawValue: "usage")
+    /// The MCP servers editor (ADR 0130).
+    public static let mcp = ViewID(rawValue: "mcp")
 }
 
 /// What running a command does (docs/architecture/commands.md).
