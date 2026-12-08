@@ -320,12 +320,12 @@ struct WorkspaceEditor: View {
             let ws = model.sidebar.workspaces.first { $0.id == id }
             name = ws?.name ?? ""
             accountId = ws?.accountId ?? AccountRecord.defaultID
-            showsOtherApps = ws?.membershipRule == .folders
+            showsOtherApps = ws?.membershipRule is SessionsInFolders
             repos = (try? model.store.repos(of: id)) ?? []
         }
     }
 
-    private var membership: MembershipRule { showsOtherApps ? .folders : .chosen }
+    private var membership: any MembershipRule { showsOtherApps ? SessionsInFolders() : ChosenSessions() }
 
     private func addFolder() {
         let panel = NSOpenPanel()

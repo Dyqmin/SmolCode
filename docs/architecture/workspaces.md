@@ -94,11 +94,12 @@ Sessions and imports in that folder go there) and its +.
 
 ### Membership rules (ADR 0128)
 
-Code: `MembershipRule`, `Membership.with` (SessionIndex, `Membership.swift`); the toggle in `WorkspaceEditor` (AppUI).
+Code: `MembershipRule` (a protocol: the Strategy pattern), `ChosenSessions`, `SessionsInFolders`, `MembershipRules`, `Membership.with` (SessionIndex, `Membership.swift`); the toggle in `WorkspaceEditor` (AppUI).
 
 The above is the `chosen` rule, every Workspace's default. A Workspace stores its rule's id in
-`workspace.membership`; the rules are a registry (`MembershipRule.all`), each an SQL query of candidates
-(`sessionId, workspaceId, sectionId, depth`). An unknown id reads as `chosen`.
+`workspace.membership`. Each rule is a type conforming to `MembershipRule`, listed in the registry
+`MembershipRules.all`; it gives an SQL query of candidates (`sessionId, workspaceId, sectionId, depth`), or none.
+A new rule is a new type added to the registry. An unknown id reads as `chosen`.
 
 - **`folders`** ("Show Sessions from other apps" in the Workspace editor): also every Session whose cwd is a repo
   Section's folder or inside it, in the deepest such Section. `sdk-*` entrypoints (scripted runs) are left out.

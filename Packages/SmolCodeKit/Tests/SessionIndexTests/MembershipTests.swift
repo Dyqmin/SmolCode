@@ -81,6 +81,7 @@ struct MembershipTests {
     }
 
     @Test func unknownRuleReadsAsChosen() {
-        #expect(MembershipRule.named("from-the-future") == .chosen)
+        #expect(MembershipRules.named("from-the-future") is ChosenSessions)
+        #expect(MembershipRules.named("folders") is SessionsInFolders)
     }
 }

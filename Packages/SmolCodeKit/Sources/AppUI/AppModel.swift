@@ -1083,9 +1083,9 @@ public final class AppModel {
 
     @discardableResult
     public func createWorkspace(name: String, repos: [String], accountId: Int64 = AccountRecord.defaultID,
-                                membership: MembershipRule = .chosen) throws -> WorkspaceRecord {
+                                membership: any MembershipRule = ChosenSessions()) throws -> WorkspaceRecord {
         var ws = try store.createWorkspace(name: name, repos: repos)
-        if membership != .chosen {
+        if membership.id != ChosenSessions().id {
             try store.setMembership(membership, of: ws.id!)
             ws.membership = membership.id
         }
@@ -1098,7 +1098,7 @@ public final class AppModel {
     }
 
     public func updateWorkspace(_ id: Int64, name: String, repos: [String], accountId: Int64? = nil,
-                                membership: MembershipRule? = nil) throws {
+                                membership: (any MembershipRule)? = nil) throws {
         try store.renameWorkspace(id, to: name)
         if let membership { try store.setMembership(membership, of: id) }
         if let accountId { try store.setWorkspaceAccount(id, to: accountId) }
