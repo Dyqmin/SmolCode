@@ -122,6 +122,10 @@ struct ApprovalCardView: View {
             Label(title, systemImage: request.isQuestion ? "questionmark.bubble" : request.isPlanApproval ? "list.bullet.clipboard" : "hand.raised")
                 .font(.ui(.headline))
                 .labelStyle(TintedIconLabelStyle(tint: ThemeColor.needsYou.color))
+            if let mcp = MCPToolName(request.toolName) {
+                // The CLI's display name drops the server (`GetAccessibleAtlassianResources`); say where it runs.
+                Text("A tool of the MCP server \(mcp.serverLabel)").font(.ui(.callout)).foregroundStyle(.secondary)
+            }
             if request.isQuestion { questions } else if request.isPlanApproval { planSummary } else { toolDetails }
             if let reason, !reason.isEmpty, !request.isQuestion, !request.isPlanApproval {
                 VStack(alignment: .leading, spacing: theme.spacing.xxs) {
@@ -160,7 +164,7 @@ struct ApprovalCardView: View {
             } else if let content = input["content"]?.stringValue {
                 code(String(content.prefix(600)))
             }
-        } else {
+        } else if input.objectValue?.isEmpty != true, input != .null {
             code(compactJSON(input))
         }
     }

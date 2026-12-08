@@ -110,6 +110,14 @@ struct MCPStatusTests {
                 == ["mcp", "add-json", "--scope", "user", "--", "w", #"{"type":"http","url":"https://a/b"}"#])
     }
 
+    @Test func toolNameShowsItsServer() {
+        let a = MCPToolName("mcp__claude_ai_Atlassian__getAccessibleAtlassianResources")
+        #expect(a?.serverLabel == "Atlassian (claude.ai)" && a?.tool == "getAccessibleAtlassianResources")
+        #expect(MCPToolName("mcp__plugin_design_asana__search")?.serverLabel == "design asana")
+        #expect(MCPToolName("mcp__db__query")?.serverLabel == "db")
+        #expect(MCPToolName("Bash") == nil && MCPToolName("mcp__x") == nil)
+    }
+
     @Test func helperStartsNoTurnAndSavesNothing() {
         #expect(MCPHelperProcess.arguments.contains("--no-session-persistence"))
         #expect(!MCPHelperProcess.arguments.contains("--include-partial-messages"))

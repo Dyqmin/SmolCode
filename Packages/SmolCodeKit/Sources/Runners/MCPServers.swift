@@ -31,6 +31,31 @@ public struct MCPServer: Sendable, Equatable, Identifiable {
     }
 }
 
+/// The parts of an MCP tool's name, `mcp__<server>__<tool>` (the server normalized, cli-facts), for showing
+/// where a tool comes from. The server's original spelling can't be recovered exactly; this is for display.
+public struct MCPToolName: Sendable, Equatable {
+    /// The server as shown: `claude_ai_Atlassian` → `Atlassian`, `plugin_design_asana` → `design asana`.
+    public var server: String
+    /// A claude.ai connector (`claude_ai_` prefix).
+    public var isClaudeAI: Bool
+    public var tool: String
+
+    public init?(_ toolName: String) {
+        guard toolName.hasPrefix("mcp__") else { return nil }
+        let rest = toolName.dropFirst("mcp__".count)
+        guard let sep = rest.range(of: "__") else { return nil }
+        var raw = String(rest[..<sep.lowerBound])
+        tool = String(rest[sep.upperBound...])
+        guard !raw.isEmpty, !tool.isEmpty else { return nil }
+        isClaudeAI = raw.hasPrefix("claude_ai_")
+        if isClaudeAI { raw.removeFirst("claude_ai_".count) } else if raw.hasPrefix("plugin_") { raw.removeFirst("plugin_".count) }
+        server = raw.replacingOccurrences(of: "_", with: " ")
+    }
+
+    /// "Atlassian (claude.ai)" or the server.
+    public var serverLabel: String { isClaudeAI ? server + " (claude.ai)" : server }
+}
+
 /// A server as a running `claude` reports it (`mcp_status`, cli-facts). Built from the reply without its
 /// `config`, which can hold secrets.
 public struct MCPServerStatus: Sendable, Equatable, Identifiable {
