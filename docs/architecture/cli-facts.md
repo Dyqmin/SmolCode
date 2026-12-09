@@ -537,8 +537,9 @@ control requests only, one Haiku turn). Typings: Agent SDK `sdk.d.ts` 0.3.220 (`
   the rest of the prefix), and a turn that calls it makes **one more request** (the call's round trip: the
   context read from cache, ~30–100 output tokens). Here 5 requests became 6. Told to call it "right before your
   closing message", it did; told only "after your final message", it wrote the closing text twice.
-- ❔ Not checked: the JSONL lines of such a call with persistence on (expected: ordinary `tool_use` /
-  `tool_result`); the MCP `instructions` field reaching the system prompt; what the CLI does when the host never
+- **In the JSONL** (2.1.341, real SmolCode Sessions, 2026-12-10): an ordinary `tool_use` named
+  `mcp__<name>__<tool>` and a `tool_result` with the host's text; `tools-used` lists it too.
+- ❔ Not checked: the MCP `instructions` field reaching the system prompt; what the CLI does when the host never
   answers an `mcp_message`.
 
 ### No Grep or Glob tool; `grep` and `find` in Bash are the CLI's own ✅
