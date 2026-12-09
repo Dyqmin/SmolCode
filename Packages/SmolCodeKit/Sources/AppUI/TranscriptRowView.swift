@@ -357,11 +357,7 @@ struct PromptBubble: View {
                     ForEach(replies.indices, id: \.self) { i in QuoteBar(text: replies[i]) }
                     ForEach(commented.comments.indices, id: \.self) { i in SentCommentCard(comment: commented.comments[i]) }
                     if !commented.body.isEmpty {
-                        Text(commented.body)
-                            .font(.reply(size: theme.type.prose))
-                            .lineSpacing(theme.type.proseLineSpacing - 2)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
+                        PromptTextView(text: commented.body)
                     }
                 }
                 .padding(.horizontal, theme.spacing.ml + theme.spacing.xxs).padding(.vertical, theme.spacing.m)

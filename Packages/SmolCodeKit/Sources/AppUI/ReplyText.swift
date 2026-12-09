@@ -719,6 +719,13 @@ final class ReplyNSTextView: NSTextView {
 
     var replyLayout: ReplyLayoutManager? { layoutManager as? ReplyLayoutManager }
 
+    /// Claude links files as `[name](relative/or/absolute/path)`: those open in the Files panel (ADR 0141).
+    override func clicked(onLink link: Any, at charIndex: Int) {
+        let url = (link as? URL) ?? (link as? String).flatMap { URL(string: $0) }
+        if let url, quoteActions.openLink?(url) == true { return }
+        super.clicked(onLink: link, at: charIndex)
+    }
+
     // MARK: Fading in (ADR 0138)
 
     // The newest characters fade in under a mask on the view's layer: an opaque part over the settled text, and one
@@ -911,6 +918,11 @@ final class ReplyNSTextView: NSTextView {
     /// Only what makes sense on read-only text: Quote and Ask in Side Chat (with a selection), Copy and Select All.
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()
+        // A link to a file (ADR 0141): its file's items first, like a token's.
+        if let path = linkedFile(at: event), let action = quoteActions.fileAction {
+            for item in FileMentionAction.menuItems({ action(path, $0) }) { menu.addItem(item) }
+            menu.addItem(.separator())
+        }
         if quoteActions.quote != nil {
             menu.addItem(withTitle: "Quote", action: #selector(quoteSelection(_:)), keyEquivalent: "")
         }
@@ -921,6 +933,15 @@ final class ReplyNSTextView: NSTextView {
         menu.addItem(withTitle: "Copy", action: #selector(copy(_:)), keyEquivalent: "")
         menu.addItem(withTitle: "Select All", action: #selector(selectAll(_:)), keyEquivalent: "")
         return menu
+    }
+
+    private func linkedFile(at event: NSEvent) -> String? {
+        guard let resolve = quoteActions.linkedFile, let storage = textStorage, storage.length > 0 else { return nil }
+        let index = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+        guard index < storage.length else { return nil }
+        let link = storage.attribute(.link, at: index, effectiveRange: nil)
+        guard let url = (link as? URL) ?? (link as? String).flatMap({ URL(string: $0) }) else { return nil }
+        return resolve(url)
     }
 
     /// The selected text, plain (`QuoteText` drops what the layout added).
@@ -968,6 +989,11 @@ extension EnvironmentValues {
 struct ReplyQuoteActions {
     var quote: ((String) -> Void)? = nil
     var askInSideChat: ((String) -> Void)? = nil
+    /// A link to a file (ADR 0141): true when it was opened, else the system opens the link.
+    var openLink: ((URL) -> Bool)? = nil
+    /// A link's file in the Session's folder, for its right-click menu; and an action on it.
+    var linkedFile: ((URL) -> String?)? = nil
+    var fileAction: ((String, FileMentionAction) -> Void)? = nil
 }
 
 /// A reply's Markdown as one selectable AppKit text (ADR 0082).

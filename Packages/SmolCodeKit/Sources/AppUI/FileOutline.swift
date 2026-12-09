@@ -10,6 +10,8 @@ import SwiftUI
 /// is only what was chosen in it: selecting a tab doesn't move it or scroll the tree (ADR 0113).
 struct FileOutline: NSViewRepresentable {
     let files: FilesModel
+    /// Attach as Context on a file (ADR 0141); nil without a Session to attach to.
+    var onAttach: ((String) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(files: files) }
 
@@ -52,6 +54,7 @@ struct FileOutline: NSViewRepresentable {
         // The code theme's tone may differ from the window's (ADR 0126).
         let appearance = context.environment.theme.nsAppearance
         if scroll.appearance?.name != appearance?.name { scroll.appearance = appearance }
+        context.coordinator.onAttach = onAttach
         context.coordinator.setStyle(FileRowView.Style(theme: context.environment.theme))
         context.coordinator.update()
     }
@@ -71,6 +74,7 @@ struct FileOutline: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
         let files: FilesModel
+        var onAttach: ((String) -> Void)?
         weak var outline: NSOutlineView?
         private var roots: [Node] = []
         /// Every node made so far, by path: finds the chosen row again without walking the rows.
@@ -216,6 +220,10 @@ struct FileOutline: NSViewRepresentable {
             let path = node.entry.path
             func item(_ title: String, _ action: @escaping () -> Void) {
                 menu.addItem(ClosureMenuItem(title: title, action: action))
+            }
+            if !node.entry.isFolder, let onAttach {
+                item("Attach as Context") { onAttach(path) }
+                menu.addItem(.separator())
             }
             if !node.entry.isFolder { item("Open") { [files] in files.open(path) } }
             item("Open in Default App") { [files] in files.openInDefaultApp(path) }

@@ -103,7 +103,8 @@ selection: **Quote** puts it above the composer, **Ask in Side Chat** opens a ne
 the desktop app's format (`<!-- reply 1 -->` and `> ` lines; `<!-- attach -->` in a side chat), so both apps show
 it as a quote. Code from the Files panel can be quoted too: right-click a selection ▸ **Attach as Context**, sent as
 an Excerpt with its file and line (`<!-- attach: /path/file.py:L17 -->`). Code: `PromptQuotes`, `QuoteChip`,
-`CodeExcerpt`. ADRs 0110, 0117.
+`CodeExcerpt`. ADRs 0110, 0117. A whole file goes with right-click a file in the tree ▸ **Attach as Context**: an
+`@path` mention, shown in the composer as a token with the file's icon and name (`FileMentions`, ADR 0141).
 
 ## Dictation
 

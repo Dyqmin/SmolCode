@@ -273,6 +273,7 @@ private struct FileViewerTab: View {
 struct FileTreePane: View {
     @Bindable var files: FilesModel
     @Environment(\.theme) private var theme
+    @Environment(AppModel.self) private var model
     @FocusState private var filterFocused: Bool
 
     var body: some View {
@@ -304,7 +305,7 @@ struct FileTreePane: View {
             } else if !files.query.isEmpty, files.results.isEmpty {
                 Text("No matches").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                FileOutline(files: files)
+                FileOutline(files: files, onAttach: model.selectedSessionID == nil ? nil : { model.attachFile($0) })
             }
             if files.listing?.truncated == true {
                 Text("Showing the first \(FileListing.walkLimit.formatted()) files")

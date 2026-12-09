@@ -708,6 +708,12 @@ In `tools/collect_assets.py` at line 16:
 - An attached range (seen 2026-12-05, lines 11–14 selected, the last only partly): `:L11-L14`, and the quote is
   exactly the selection, so its last line was cut (`> import s`); not widened to whole lines as comments are.
 - Not seen yet: comments with a message (we put the message after the comments, separated by a blank line).
+- A whole file attached from the desktop app's file tree (Attach as context, seen 2026-12-09, CLI 2.1.337,
+  `entrypoint: claude-desktop`): a plain `@relative/path` mention (relative to the Session's folder) where the
+  cursor was, nothing else: `what do you think about this file @libs/…/ai-chat-shell.component.html`. The desktop
+  draws it as a link with the full path in the field and in the bubble (ADR 0141).
+- Claude's replies (desktop sessions, seen 2026-12-09) link files as Markdown: `[routes.ts](libs/…/routes.ts)`,
+  the path relative to the Session's folder, sometimes absolute (`/Users/…/Plan.md`, spaces as `%20`); folders too.
 
 ## Task lists ✅ (probed with CLI 2.1.335 and seen in real data, 2026-12-03)
 

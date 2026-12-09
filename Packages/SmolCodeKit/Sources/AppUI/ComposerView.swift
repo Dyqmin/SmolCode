@@ -159,7 +159,8 @@ struct ComposerView: View {
                         .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
                 }
                 ComposerTextView(text: $text, height: $height, placeholder: placeholder(runtime), monospaced: shellMode,
-                                 focusRequest: focusRequest, onKey: handleKey)
+                                 focusRequest: focusRequest, folder: model.selectedSessionFolder?.path,
+                                 onFileAction: { model.perform($1, onMention: $0) }, onKey: handleKey)
                     .frame(height: min(max(height, 22), 180))
                     // One line (22 pt) padded to the round buttons' height, so a single line sits centered in the
                     // row; longer text grows upward.
@@ -376,6 +377,10 @@ struct ComposerTextView: NSViewRepresentable {
     var monospaced = false
     /// A change makes the text field first responder again (`ComposerView.focusRequest`).
     var focusRequest = 0
+    /// The Session's folder: `@path` mentions of its files show as tokens (ADR 0141).
+    var folder: String?
+    /// A file token's click or menu item: its `@path` and the action.
+    var onFileAction: (String, FileMentionAction) -> Void = { _, _ in }
     /// Returns true when the key was handled (layered keys live in ComposerView).
     var onKey: (ComposerKey) -> Bool
 
@@ -418,14 +423,18 @@ struct ComposerTextView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let tv = context.coordinator.textView else { return }
-        if tv.string != text {
-            tv.string = text
+        if context.coordinator.plainText != text {
+            // Mentions of files become tokens (ADR 0141); typed text stays plain until it is set from outside.
+            tv.textStorage?.setAttributedString(FileMentions.attributed(text, root: folder, attributes: tv.baseAttributes))
+            tv.setSelectedRange(NSRange(location: (tv.string as NSString).length, length: 0))
+            tv.typingAttributes = tv.baseAttributes
             // Text set from outside (dictation, a prefill, history): measure after this update. Changing the
             // height binding during `updateNSView` is dropped by SwiftUI, which left the field one line tall.
             let coordinator = context.coordinator
             DispatchQueue.main.async { coordinator.measure() }
         }
         tv.onKey = onKey
+        tv.onFileAction = onFileAction
         if context.coordinator.focusRequest != focusRequest {
             context.coordinator.focusRequest = focusRequest
             // Next turn: the view that had the keyboard (the history panel's field) is gone by then.
@@ -435,6 +444,10 @@ struct ComposerTextView: NSViewRepresentable {
         let size = Theme.current.type.secondary
         let font: NSFont = monospaced ? .uiMono(size: size) : .ui(size: size)
         if tv.font != font { tv.font = font; tv.typingAttributes[.font] = font }
+    }
+
+    @MainActor static func baseAttributes(font: NSFont?) -> [NSAttributedString.Key: Any] {
+        [.font: font ?? .ui(size: Theme.current.type.secondary), .foregroundColor: ThemeText.color(.primary)]
     }
 
     @MainActor
@@ -447,11 +460,23 @@ struct ComposerTextView: NSViewRepresentable {
             focusRequest = parent.focusRequest
         }
 
+        /// The message as typed: file tokens as their `@path`.
+        var plainText: String {
+            guard let storage = textView?.textStorage else { return "" }
+            return FileMentions.plain(storage)
+        }
+
         func textDidChange(_ notification: Notification) {
-            guard let tv = textView else { return }
-            parent.text = tv.string
+            parent.text = plainText
             measure()
         }
+
+        /// Text typed after a token must not take its attributes (the attachment, its tooltip).
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard let tv = textView, FileMentions.tokenKeys.contains(where: { tv.typingAttributes[$0] != nil }) else { return }
+            tv.typingAttributes = tv.baseAttributes
+        }
+
 
         func measure() {
             guard let tv = textView, let lm = tv.layoutManager, let tc = tv.textContainer else { return }
@@ -463,9 +488,11 @@ struct ComposerTextView: NSViewRepresentable {
     }
 }
 
-final class SubmittingTextView: NSTextView {
+final class SubmittingTextView: MentionTextView {
     var onKey: ((ComposerKey) -> Bool)?
     var placeholder = ""
+
+    var baseAttributes: [NSAttributedString.Key: Any] { ComposerTextView.baseAttributes(font: font) }
 
     override func keyDown(with event: NSEvent) {
         guard !hasMarkedText() else { return super.keyDown(with: event) }  // input methods first

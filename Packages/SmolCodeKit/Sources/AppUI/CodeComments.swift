@@ -1,3 +1,4 @@
+import AppKit
 import AppCore
 import Foundation
 import ReadModel
@@ -129,6 +130,14 @@ extension AppModel {
         let text = text.trimmingCharacters(in: .newlines)
         guard !text.trimmingCharacters(in: .whitespaces).isEmpty, let id = selectedSessionID else { return }
         composerExcerpts[id, default: []].append(CodeExcerpt(path: path, line: lines.lowerBound, lastLine: lines.upperBound, text: text))
+        composerFocusRequest += 1
+    }
+
+    /// Attach as Context on a file in the tree (ADR 0141): an `@path` mention goes in the composer, the desktop
+    /// app's format, shown there as a token.
+    func attachFile(_ path: String) {
+        guard selectedSessionID != nil else { return }
+        composerInsert = "@" + path + " "
         composerFocusRequest += 1
     }
 

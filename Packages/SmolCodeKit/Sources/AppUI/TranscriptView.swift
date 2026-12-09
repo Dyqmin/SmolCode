@@ -90,7 +90,10 @@ extension TranscriptContent {
             decidePlan: { decision, request in Task { await model.decide(decision, on: request) } },
             openSideChat: { model.showSideChat($0) },
             quote: { model.quote($0) },
-            askInSideChat: { model.askInSideChat($0) })
+            askInSideChat: { model.askInSideChat($0) },
+            openLink: { model.openLinkedFile($0) },
+            linkedFile: { model.linkedFile($0)?.path },
+            fileAction: { model.perform($1, onMention: $0) })
     }
 
     /// Side chats under the row they branched after (ADR 0074): the last row starting at or before the branch
@@ -317,7 +320,9 @@ struct TranscriptTable: NSViewRepresentable {
                               runningStep: transcript.runningStep(of: r))
                 .readableColumn(theme, trailing: 0)
                 .environment(\.replyTextRow, "\(transcript.sessionID.rawValue)|\(r.id)|\(r.offsets.count)")
-                .environment(\.replyQuoteActions, ReplyQuoteActions(quote: intents.quote, askInSideChat: intents.askInSideChat))
+                .environment(\.replyQuoteActions, ReplyQuoteActions(quote: intents.quote, askInSideChat: intents.askInSideChat,
+                                                                    openLink: intents.openLink, linkedFile: intents.linkedFile,
+                                                                    fileAction: intents.fileAction))
                 .id(r.id)
         }
 
@@ -741,6 +746,10 @@ struct TranscriptIntents {
     /// A reply's right-click menu (ADR 0110); nil leaves the item out.
     var quote: ((String) -> Void)? = nil
     var askInSideChat: ((String) -> Void)? = nil
+    /// A link in a reply to a file in the Session's folder opens it (ADR 0141); false: the system opens it.
+    var openLink: (URL) -> Bool = { _ in false }
+    var linkedFile: (URL) -> String? = { _ in nil }
+    var fileAction: (String, FileMentionAction) -> Void = { _, _ in }
 }
 
 /// A reusable table cell hosting one SwiftUI row view.

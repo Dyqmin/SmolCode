@@ -67,7 +67,11 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
   folders down to the shown file open and the file marked. Choosing a file opens it.
 - `FileOutline`: `NSOutlineView` (source-list style on the panel's surface); a click opens a file or toggles a
   folder; moving the selection opens a file; the selection is only what was chosen in the tree (selecting a tab
-  doesn't move it), restored without scrolling when the rows are rebuilt; the context menu has Open, Open in Default App, Reveal in Finder,
+  doesn't move it), restored without scrolling when the rows are rebuilt; the context menu has Attach as Context (files, with a Session; ADR 0141: `AppModel.attachFile` puts `@path` in the
+  composer, whose `ComposerTextView` draws mentions of existing files as `FileMentionAttachment` tokens via
+  `FileMentions`, and opens one on click with `AppModel.openMentionedFile`; `PromptBubble` draws them in `PromptTextView`; both text views are
+  `MentionTextView`s, which give the hand pointer, click-to-open, the file menu and plain `@path` copies; a reply's file links go through `ReplyNSTextView.clicked(onLink:at:)` to
+  `AppModel.openLinkedFile`), Open, Open in Default App, Reveal in Finder,
   Copy Path, Copy Relative Path. While filtering it shows the matches as a flat list.
 - `CodeTextView`: TextKit 1 `NSTextView`, non-contiguous layout, read-only and selectable, find bar, wrapping (not
   in a file with a line over 10,000 characters: a horizontal scroller instead, ADR 0140), 12 pt monospaced; `LineNumberRuler` numbers each line's first fragment, drawing only visible lines.

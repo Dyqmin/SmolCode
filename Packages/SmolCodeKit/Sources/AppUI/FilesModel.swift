@@ -73,6 +73,11 @@ final class FilesModel {
         }
     }
 
+    /// Opens `path`; while the panel is closed, once it opens.
+    func show(_ path: String) {
+        if folder == nil { openOnAttach = path } else { open(path) }
+    }
+
     /// Opens `path` and scrolls to `line`; while the panel is closed, once it opens.
     func show(_ path: String, line: Int) {
         if folder == nil { openOnAttach = path } else { open(path) }
