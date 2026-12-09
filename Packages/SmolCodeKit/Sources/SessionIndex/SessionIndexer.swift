@@ -299,6 +299,11 @@ public actor SessionIndexer {
             r.sideChatBranchUuid = m.parentUuid
         }
         if let last = m.lastPrompt { r.lastPrompt = last }
+        // A next step belongs to the turn it ends: a new prompt starts the next turn (ADR 0144).
+        if !m.isSidechain {
+            if m.isRealPrompt { r.nextStepRecap = nil; r.nextStepBlocked = false }
+            if m.type == "assistant", let step = m.nextStep { r.nextStepRecap = step.recap; r.nextStepBlocked = step.blocked }
+        }
         if !m.isSidechain, let mode = m.permissionMode { r.permissionMode = mode }
         if let e = m.entrypoint {
             r.entrypoint = e

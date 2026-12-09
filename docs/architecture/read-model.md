@@ -93,7 +93,10 @@ something on the side", or the desktop app's title "Side chat"); it re-reads onl
 `rootUuid` with another. Side chats are left out of the sidebar, Unsorted and Session search queries (ADR 0100). `v13-mode-and-effort`
 adds `session.permissionMode` and `session.effort` (ADR 0103), without a re-read. `v15-prompt-quotes` re-reads
 Sessions with a stored prompt starting with a quote marker, so their titles and prompts lose the quotes (ADR 0110). `v16-prompt-comments` does the same for prompts starting with a code comment (``In `path` at line N:``,
-ADR 0115), and `v17-attached-excerpts` for `<!-- attach: … -->` (ADR 0117).
+ADR 0115), and `v17-attached-excerpts` for `<!-- attach: … -->` (ADR 0117). `v19-next-step` adds `session.nextStepRecap` and
+`session.nextStepBlocked` (ADR 0144): the last main-thread `wrap_up`'s recap and `blocked`, read from its block head
+in the metadata pass and cleared by the next real prompt, without a re-read. The sidebar snapshot lists the
+blocked Sessions of every Workspace (`SidebarSnapshot.blocked`): they need you until the user sends anything.
 
 The index is derived and safe to delete, except for the Workspace tables and `lastSeenOffset`, which only
 exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.

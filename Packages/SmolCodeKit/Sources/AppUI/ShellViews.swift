@@ -176,7 +176,7 @@ struct SessionRow: View {
         .contentShape(Rectangle())
         .onTapGesture { model.select(session.sessionID) }
         .onHover { hovering = $0 }
-        .help(session.lastActivityAt.map { "\(state.label) · last active \($0.formatted(date: .abbreviated, time: .shortened))" } ?? state.label)
+        .help(Self.tooltip(state: state, session: session))
         // The selected row is filled with `palette.selection` (ADRs 0090, 0097); the List's own highlight ignores
         // `.tint`. Hover is a faint wash, and lifts the selected fill a little, like the desktop app (ADR 0108).
         .listRowBackground(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
@@ -202,6 +202,17 @@ struct SessionRow: View {
             Divider()
             Button("Re-sort by Recent Activity") { model.resort() }
         }
+    }
+}
+
+extension SessionRow {
+    /// The row's tooltip: the Attention state and when it was last active, then the last turn's recap (ADR 0144),
+    /// which the row's one line has no room for.
+    static func tooltip(state: AttentionState, session: SessionSummary) -> String {
+        let head = session.lastActivityAt.map { "\(state.label) · last active \($0.formatted(date: .abbreviated, time: .shortened))" }
+            ?? state.label
+        guard let recap = session.nextStepRecap, !recap.isEmpty else { return head }
+        return head + "\n\n" + recap
     }
 }
 

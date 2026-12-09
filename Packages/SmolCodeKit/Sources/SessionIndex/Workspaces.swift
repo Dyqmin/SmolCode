@@ -277,6 +277,9 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
     /// The transcript file and branch (Session search's preview and filter).
     public var path: String? = nil
     public var gitBranch: String? = nil
+    /// The last turn's recap and whether it waits on the user (ADR 0144).
+    public var nextStepRecap: String? = nil
+    public var nextStepBlocked: Bool? = nil
 
     public var sessionID: SessionID { SessionID(id) }
     public var displayName: String { title ?? firstPrompt ?? id }
@@ -284,7 +287,7 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
     static let selectSQL = """
         SELECT s.id, s.title, substr(s.firstPrompt, 1, 160) AS firstPrompt, s.cwd, s.lastActivityAt,
                s.entrypointsSeen, s.dirty, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
-               s.path, s.gitBranch
+               s.path, s.gitBranch, s.nextStepRecap, s.nextStepBlocked
         FROM session s
         """
 }
@@ -344,6 +347,8 @@ public struct SidebarSnapshot: Sendable, Equatable {
     public var unsortedCount = 0
     /// Session counts per Workspace (for the switcher).
     public var sessionCounts: [Int64: Int] = [:]
+    /// Sessions whose last turn stopped until the user answers (ADR 0144), in every Workspace.
+    public var blocked: Set<String> = []
 
     public init() {}
 }
@@ -365,6 +370,9 @@ extension SessionIndexStore {
             """) {
             snap.sessionCounts[row["workspaceId"]] = row["n"]
         }
+        snap.blocked = Set(try String.fetchAll(db, sql: """
+            SELECT id FROM session WHERE nextStepBlocked = 1 AND isRun = 0 AND isSideChat = 0
+            """))
         guard let ws else { return snap }
         let sections = try SectionRecord.filter(Column("workspaceId") == ws).order(Column("sortOrder"), Column("id")).fetchAll(db)
         let rows = try Row.fetchAll(db, sql: Membership.with + """

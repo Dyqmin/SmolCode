@@ -154,6 +154,32 @@ struct SessionIndexTests {
         #expect(after.entrypointsSeen == "cli,sdk-cli")
     }
 
+    @Test func nextStepIsKeptUntilTheNextPrompt() async throws {
+        let copy = try ProjectsCopy()
+        let store = try SessionIndexStore()
+        let indexer = SessionIndexer(store: store, projectsRoot: copy.projects)
+        try await indexer.scan()
+        try await indexer.consumeDirty()
+        let url = copy.transcript("mixed", cwd: "repoB")
+        let id = SessionID(m.sessions["mixed"]!)
+        let wrap = #"{"parentUuid":"new-1","isSidechain":false,"type":"assistant","uuid":"w-1","timestamp":"2026-11-21T10:00:01.000Z","sessionId":"x","message":{"id":"mw","role":"assistant","content":[{"type":"tool_use","id":"tw","name":"mcp__ccd_turn__wrap_up","input":{"recap":"Fixed the parser.","ask":"Ship it?","blocked":true}}]}}"#
+
+        try copy.append(prompt("go", uuid: "new-1", cwd: m.cwds["repoB"]!), to: url)
+        try copy.append(wrap, to: url)
+        try await indexer.filesChanged([url])
+        let blocked = try #require(try await indexer.consume(id))
+        #expect(blocked.nextStepRecap == "Fixed the parser.")
+        #expect(blocked.nextStepBlocked)
+        let snapshot = try await store.db.read { try SessionIndexStore.sidebar($0, workspaceId: nil) }
+        #expect(snapshot.blocked.contains(id.rawValue))
+
+        try copy.append(prompt("yes", uuid: "new-2", cwd: m.cwds["repoB"]!), to: url)
+        try await indexer.filesChanged([url])
+        let answered = try #require(try await indexer.consume(id))
+        #expect(answered.nextStepRecap == nil)
+        #expect(!answered.nextStepBlocked)
+    }
+
     @Test func rewrittenFileIsRescanned() async throws {
         let copy = try ProjectsCopy()
         let folder = copy.projects.appending(path: "-Users-test-code-repo-a")

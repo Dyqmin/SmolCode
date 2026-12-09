@@ -111,6 +111,9 @@ public struct EntryMetadata: Sendable, Equatable {
     }
 
     public var endOffset: ByteOffset { offset + ByteOffset(length) }
+
+    /// The line's last next step call (ADR 0144), if it has one.
+    public var nextStep: NextStepHead? { blocks.last { $0.nextStep != nil }?.nextStep }
 }
 
 /// A content block's kind, tool name and tool-use ID, without the payload. Enough to group and summarize.
@@ -121,6 +124,8 @@ public struct BlockHead: Sendable, Equatable {
     public var isError: Bool
     /// A `thinking` block without text: the CLI leaves it out by default (cli-facts.md, "Thinking has no text").
     public var isEmptyThinking = false
+    /// A next step call's recap and `blocked` (ADR 0144), read in the metadata pass for the Session index.
+    public var nextStep: NextStepHead? = nil
 }
 
 /// One content block of an assistant message.

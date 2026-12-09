@@ -14,7 +14,8 @@ always exists. Not "Profile" (that's the simulator's harness profile). Code: `Ac
 
 How much a Session needs the user. One of four values: **needs you**, **working**, **done but not
 reviewed**, **idle**. "Needs you" interrupts. Shown as a filled dot (color; idle has none) that
-pulses while waiting (ADR 0067, 0078). Code: `AttentionState`, `AttentionDot`.
+pulses while waiting (ADR 0067, 0078). A Session also needs you when its last turn ended blocked on the user's
+answer (a Next step with `blocked`, ADR 0144). Code: `AttentionState`, `AttentionDot`.
 
 ## Automated run
 

@@ -56,6 +56,10 @@ public struct SessionRecord: Codable, Sendable, Equatable, FetchableRecord, Pers
     /// reply ran at (ADR 0103). What the controls under the composer show while no process runs.
     public var permissionMode: String?
     public var effort: String?
+    /// The last turn's next step (ADR 0144): its recap, and whether the agent stopped until the user answers.
+    /// Cleared by the next prompt.
+    public var nextStepRecap: String?
+    public var nextStepBlocked: Bool = false
 
     public var sessionID: SessionID { SessionID(id) }
     public var url: URL { URL(fileURLWithPath: path) }

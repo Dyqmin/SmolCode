@@ -34,6 +34,16 @@ public struct NextStep: Sendable, Equatable {
     }
 }
 
+/// A next step call's recap and whether the turn is blocked on the user (ADR 0144): what the sidebar needs.
+public struct NextStepHead: Sendable, Equatable {
+    public var recap: String?
+    public var blocked: Bool
+    public init(recap: String?, blocked: Bool) {
+        self.recap = recap
+        self.blocked = blocked
+    }
+}
+
 public enum NextSteps {
     /// The tools that leave a next step. The desktop app's now; the app's own will join (ADR 0142).
     public static let toolNames: Set<String> = ["mcp__ccd_turn__wrap_up"]
@@ -67,6 +77,12 @@ public enum NextSteps {
         guard question != nil || !answers.isEmpty else { return nil }
         return NextStep(recap: trimmed(input["recap"]?.stringValue) ?? "", question: question, answers: answers,
                         blocked: input["blocked"]?.boolValue ?? false)
+    }
+
+    /// What the Session index keeps of a next step call (ADR 0144): read without its result, so a call the app
+    /// refused counts until the agent's retry replaces it.
+    public static func head(input: JSONValue) -> NextStepHead {
+        NextStepHead(recap: trimmed(input["recap"]?.stringValue), blocked: input["blocked"]?.boolValue ?? false)
     }
 
     private static func trimmed(_ s: String?) -> String? {

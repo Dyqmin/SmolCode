@@ -969,6 +969,8 @@ public final class AppModel {
         // seconds after, which the file signals would take for work (and then for a finish).
         let ownProcess = rt?.runner.isProcessRunning == true
         if rt?.isTurnActive == true || hooks == .working || (!ownProcess && activity.isWorking(id)) { return .working }
+        // The last turn stopped on a question only the user can answer (`wrap_up` with `blocked`, ADR 0144).
+        if sidebar.blocked.contains(id.rawValue) { return .needsYou }
         let done = rt?.unreviewed == true || hooks == .doneUnreviewed || (!ownProcess && activity.finished.contains(id))
         // What the user is looking at in the key window counts as reviewed.
         if done, !(id == selectedSessionID && NSApp?.isActive == true) { return .doneUnreviewed }
@@ -978,7 +980,7 @@ public final class AppModel {
     /// Sessions that may have a non-idle state (everything else is idle by construction).
     var attentionCandidates: Set<SessionID> {
         Set(runtimes.keys).union(_terminalCenter?.attention.keys.map { $0 } ?? []).union(activity.live.keys)
-            .union(activity.lastWrite.keys).union(activity.finished)
+            .union(activity.lastWrite.keys).union(activity.finished).union(sidebar.blocked.map(SessionID.init))
     }
 
     var needsYou: [SessionID] { attentionCandidates.filter { attention(of: $0) == .needsYou }.sorted { $0.rawValue < $1.rawValue } }

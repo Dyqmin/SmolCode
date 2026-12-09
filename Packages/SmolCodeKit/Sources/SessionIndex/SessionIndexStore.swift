@@ -241,6 +241,14 @@ public final class SessionIndexStore: Sendable {
                            arguments: [json])
         }
         Membership.registerMigrations(&m)
+        m.registerMigration("v19-next-step") { db in
+            // ADR 0144: the last turn's next step (recap, blocked). Filled as Sessions are read from now on; no
+            // re-read, so an old Session left blocked doesn't start asking for attention.
+            try db.alter(table: "session") { t in
+                t.add(column: "nextStepRecap", .text)
+                t.add(column: "nextStepBlocked", .boolean).notNull().defaults(to: false)
+            }
+        }
         return m
     }
 }

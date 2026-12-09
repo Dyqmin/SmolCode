@@ -49,9 +49,7 @@ answer. Old cards would repeat the closing message in every turn.
 
 ## Limits
 
-- Not done: `blocked` doesn't change the Attention state (the desktop app marks the Session as waiting), and
-  the recap isn't used as the Session's status in the sidebar. Both need the Attention and sidebar rules to read
-  it; later.
+- Not done here: `blocked` and the recap in the sidebar came next, in ADR 0144.
 - The card shows only once the turn ends, so it never sits above a reply still streaming in.
 - We don't know how the desktop app itself draws the box (its code isn't in its web cache); the card follows
   the tool's own description of it.
