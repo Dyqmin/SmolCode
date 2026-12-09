@@ -689,10 +689,17 @@ struct TranscriptTable: NSViewRepresentable {
             let indexes = IndexSet(integer: index)
             // Height changes run with the one spring, or instantly under Reduce Motion (layouts.md).
             if animated, let spring = theme.spring.caAnimation(keyPath: "bounds", reduceMotion: reduceMotion) {
+                // The cell on screen gets the new content in place, outside the animation. Reloading the row
+                // inside it swapped in a new cell: the row faded out and back in above the expanding block.
+                if let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? HostingCell {
+                    cell.set(rowView(row))
+                    cell.layoutSubtreeIfNeeded()
+                } else {
+                    table.reloadData(forRowIndexes: indexes, columnIndexes: [0])
+                }
                 NSAnimationContext.runAnimationGroup { ctx in
                     ctx.duration = spring.settlingDuration
                     ctx.allowsImplicitAnimation = true
-                    table.reloadData(forRowIndexes: indexes, columnIndexes: [0])
                     table.noteHeightOfRows(withIndexesChanged: indexes)
                 }
             } else {
@@ -756,6 +763,10 @@ final class HostingCell: NSTableCellView {
     }
 
     required init?(coder: NSCoder) { nil }
+
+    /// Flipped, so the content hangs from the cell's top while its height animates. Unflipped, it hung from the
+    /// bottom: an expanding row's header slid in from above the clip instead of staying put.
+    override var isFlipped: Bool { true }
 
     /// Top-aligned: SwiftUI centers content that doesn't fit its frame, so while a row's height animated the row
     /// jumped (up when it expanded, down when it collapsed) and slid back as the spring settled.
