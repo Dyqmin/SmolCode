@@ -17,6 +17,8 @@ struct FileOutline: NSViewRepresentable {
         let outline = FileOutlineView()
         outline.headerView = nil
         outline.style = .sourceList
+        // The source list's selection is a blue effect view that skips `drawSelection`; `FileRowView` draws its own.
+        outline.selectionHighlightStyle = .none
         outline.backgroundColor = .clear  // on the panel's own surface, not the source list's
         outline.rowSizeStyle = .default
         outline.indentationPerLevel = context.environment.theme.spacing.m
@@ -417,7 +419,7 @@ final class FileRowView: NSTableRowView {
     override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
 
     override var isSelected: Bool {
-        didSet { updateText() }
+        didSet { needsDisplay = true; updateText() }
     }
 
     override func didAddSubview(_ subview: NSView) {
@@ -430,16 +432,17 @@ final class FileRowView: NSTableRowView {
         hovering = false
     }
 
-    override func drawSelection(in dirtyRect: NSRect) {
-        guard let colors else { return }
-        let fill = colors.selection
-        fill.withAlphaComponent(fill.alphaComponent * (hovering ? 0.88 : 1)).setFill()  // raw: the Session row's hover lift
-        shape(colors).fill()
-    }
-
+    // The outline's highlight style is `.none` (no system selection), so the selection is drawn here too.
     override func drawBackground(in dirtyRect: NSRect) {
-        guard let colors, hovering, !isSelected else { return }
-        colors.hover.setFill()
+        guard let colors else { return }
+        if isSelected {
+            let fill = colors.selection
+            fill.withAlphaComponent(fill.alphaComponent * (hovering ? 0.88 : 1)).setFill()  // raw: the Session row's hover lift
+        } else if hovering {
+            colors.hover.setFill()
+        } else {
+            return
+        }
         shape(colors).fill()
     }
 
