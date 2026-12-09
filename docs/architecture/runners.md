@@ -167,7 +167,7 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
   Match by `uuid` (stream `uuid` == JSONL `uuid`, verified) and by `message.id` for `stream_event` deltas
   (`api_message_id`). Never render twice. The JSONL gets one line per content block; 2.1.332 writes all of a
   message's lines together ~10–20 ms after `message_stop` (cli-facts, "Recordings and drift check"), so an
-  in-flight row bridges the whole API message. It still hides each block as its line lands and goes once all
+  in-flight row bridges the whole API message. Its text fades in, paced (ADR 0138). It still hides each block as its line lands and goes once all
   are written, which also holds if a later CLI writes lines block by block.
 - **One control channel (ADR 0028).** Approvals, AskUserQuestion and plan approval arrive as
   `control_request {subtype: "can_use_tool"}` (requires `--permission-prompt-tool stdio`). The app answers

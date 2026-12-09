@@ -200,6 +200,10 @@ their exact timing and structure; the facts below are what they show.
   `error_during_execution`.
 - **Thinking:** thinking deltas arrive in large chunks 1–1.5 s apart, each preceded by
   `system/thinking_tokens`; a `signature_delta` ends the block.
+- **Text delta cadence** (the 2.1.335 recordings, measured 2026-12-09): in `plain` (Sonnet, low effort) a
+  `text_delta` every ~35 ms (p90 40 ms) of ~11 characters (at most 30), ~350 characters/s; in `tools` the
+  deltas came in bursts, many within a millisecond, then gaps of ~80 ms. Shown as they land, words jump in
+  (`ReplyFade` paces them, ADR 0138).
 - Transcript lines per turn, besides the conversation: `session-owner` (first line, and again after each
   write), `queue-operation` enqueue/dequeue, `file-history-snapshot`, `atis-latch`, `last-prompt`,
   `api-request-shape`/`api-request-blob`/`api-request` before each API call, `tools-used` with a tool

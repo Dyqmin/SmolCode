@@ -387,15 +387,19 @@ enum ReplyTextBuilder {
 /// Draws what the attributes mark, under the glyphs: code and table cards, inline chips, quote bars, rules.
 final class ReplyLayoutManager: NSLayoutManager {
     var style: ReplyTextStyle?
-
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
         guard let style, let storage = textStorage, let container = textContainers.first else { return }
         let chars = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
         let width = container.size.width
 
-        storage.enumerateAttribute(.replyCodeBlock, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-            guard let label = value as? String, NSIntersectionRange(range, chars).length > 0 || NSLocationInRange(chars.location, range) else { return }
+        // Only the code blocks the drawn glyphs are in, each to its full extent (a card can start above them).
+        // Walking the whole reply instead cost most of each redraw of a long reply (ADR 0138).
+        let all = NSRange(location: 0, length: storage.length)
+        storage.enumerateAttribute(.replyCodeBlock, in: chars) { value, clipped, _ in
+            guard let label = value as? String else { return }
+            var range = clipped
+            _ = storage.attribute(.replyCodeBlock, at: clipped.location, longestEffectiveRange: &range, in: all)
             let rect = blockRect(range, width: width, origin: origin, extraTop: style.cardPadding + labelRoom(label, style),
                                  extraBottom: style.cardPadding)
             style.wash(0.05).setFill()
@@ -703,6 +707,7 @@ final class ReplyNSTextView: NSTextView {
         isSelectable = true
         isRichText = true
         drawsBackground = false
+        wantsLayer = true  // the fade's mask (ADR 0138)
         textContainerInset = .zero
         isVerticallyResizable = false
         isHorizontallyResizable = false
@@ -713,6 +718,161 @@ final class ReplyNSTextView: NSTextView {
     }
 
     var replyLayout: ReplyLayoutManager? { layoutManager as? ReplyLayoutManager }
+
+    // MARK: Fading in (ADR 0138)
+
+    // The newest characters fade in under a mask on the view's layer: an opaque part over the settled text, and one
+    // layer per group of characters whose opacity Core Animation springs from 0 to 1, starting when the group is
+    // due (`ReplyFade` paces the starts). The app does no work per frame; it moves the mask's rects when the text
+    // changes or wraps differently.
+    private var fade: ReplyFade?
+    private var fadeMask: CALayer?
+    private let settledMask = CALayer()
+    /// The layer of each fading group, by its first character, with the start it was made for.
+    private var groupMasks: [Int: (begin: CFTimeInterval, layer: CALayer)] = [:]
+    private var fadeDone: DispatchWorkItem?
+
+    /// The text went from `old` to `new` characters. A streaming reply fades in what it gained; a reply drawn
+    /// for the first time takes over the fade of the streaming text it continues (the in-flight row it replaces,
+    /// or this row's own view before it was made again), and fades in only what that didn't have.
+    func textChanged(from old: Int, to new: Int, first: Bool, streams: Bool, animates: Bool, spring: SpringToken,
+                     text: NSAttributedString) {
+        guard animates else {
+            fade = nil
+            updateMask()
+            return
+        }
+        let now = CACurrentMediaTime()
+        if first {
+            if let (taken, length) = ReplyFadeHandoff.take(continuing: text, at: now) {
+                fade = taken
+                taken.grew(from: length, to: new, at: now)
+            } else if streams, new <= ReplyFade.freshLimit {
+                fade = ReplyFade(spring: spring)
+                fade?.grew(from: 0, to: new, at: now)
+            } else {
+                fade = nil
+            }
+        } else if streams {
+            if fade == nil { fade = ReplyFade(spring: spring) }
+            fade?.grew(from: old, to: new, at: now)
+        } else {
+            fade?.grew(from: min(old, new), to: new, at: now)
+        }
+        if streams, let fade { ReplyFadeHandoff.note(ObjectIdentifier(self), text: text, fade: fade, at: now) }
+        updateMask()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        if fade != nil { updateMask() }
+    }
+
+    private func clearMask() {
+        guard fadeMask != nil else { return }
+        layer?.mask = nil
+        fadeMask = nil
+        groupMasks = [:]
+        settledMask.sublayers = nil
+        fadeDone?.cancel()
+        fadeDone = nil
+    }
+
+    /// Puts the mask's rects where the fading characters are now laid out.
+    private func updateMask() {
+        let now = CACurrentMediaTime()
+        guard let fade, let start = fade.fadingStart(at: now), let layer, let layout = replyLayout,
+              let container = textContainer, let length = textStorage?.length, start < length, bounds.width > 0 else {
+            clearMask()
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let mask = fadeMask ?? {
+            let m = CALayer()
+            m.addSublayer(settledMask)
+            layer.mask = m
+            fadeMask = m
+            return m
+        }()
+        mask.frame = layer.bounds
+        mask.isGeometryFlipped = isFlipped != layer.isGeometryFlipped
+        settledMask.frame = mask.bounds
+
+        layout.ensureLayout(for: container)
+        let origin = textContainerOrigin
+        let width = bounds.width
+        // Settled: everything above the first fading character's line, that line up to it, and below the text.
+        let startGlyph = layout.glyphIndexForCharacter(at: start)
+        let firstLine = layout.lineFragmentRect(forGlyphAt: startGlyph, effectiveRange: nil).offsetBy(dx: origin.x, dy: origin.y)
+        let startX = firstLine.minX + layout.location(forGlyphAt: startGlyph).x
+        let lastLine = layout.lineFragmentRect(forGlyphAt: max(0, layout.numberOfGlyphs - 1), effectiveRange: nil)
+            .offsetBy(dx: origin.x, dy: origin.y)
+        let bottom = max(lastLine.maxY, layout.extraLineFragmentRect.maxY + origin.y)
+        Self.setRects(settledMask, [
+            NSRect(x: 0, y: 0, width: width, height: firstLine.minY),
+            NSRect(x: 0, y: firstLine.minY, width: startX, height: firstLine.height),
+            NSRect(x: 0, y: bottom, width: width, height: max(0, bounds.height - bottom)),
+        ])
+
+        // Each group's part of each line it's on; a group starting a line takes the gutter (list markers, quote
+        // bars, card edges), and the line's last part runs to the edge, so cards fade in with their text.
+        var live = Set<Int>()
+        for (i, group) in fade.groups.enumerated() {
+            let chars = fade.range(of: i, length: length)
+            guard chars.length > 0 else { continue }
+            let glyphs = layout.glyphRange(forCharacterRange: chars, actualCharacterRange: nil)
+            var rects: [NSRect] = []
+            layout.enumerateLineFragments(forGlyphRange: glyphs) { rect, _, _, lineGlyphs, _ in
+                let part = NSIntersectionRange(lineGlyphs, glyphs)
+                guard part.length > 0 else { return }
+                let x0 = part.location == lineGlyphs.location ? 0 : rect.minX + layout.location(forGlyphAt: part.location).x
+                let x1 = NSMaxRange(part) >= NSMaxRange(lineGlyphs) ? width
+                    : rect.minX + layout.location(forGlyphAt: NSMaxRange(part)).x
+                rects.append(NSRect(x: x0, y: rect.minY, width: max(0, x1 - x0), height: rect.height)
+                    .offsetBy(dx: x0 == 0 ? 0 : origin.x, dy: origin.y))
+            }
+            live.insert(group.location)
+            let groupLayer: CALayer
+            if let existing = groupMasks[group.location], existing.begin == group.begin {
+                groupLayer = existing.layer
+            } else {
+                groupMasks[group.location]?.layer.removeFromSuperlayer()
+                groupLayer = CALayer()
+                groupLayer.add(fade.animation(from: group.begin), forKey: "fade")
+                mask.addSublayer(groupLayer)
+                groupMasks[group.location] = (group.begin, groupLayer)
+            }
+            groupLayer.frame = mask.bounds
+            Self.setRects(groupLayer, rects)
+        }
+        for (location, entry) in groupMasks where !live.contains(location) {
+            entry.layer.removeFromSuperlayer()
+            groupMasks[location] = nil
+        }
+
+        // When the last group is at full ink the mask goes.
+        fadeDone?.cancel()
+        let done = DispatchWorkItem { [weak self] in self?.updateMask() }
+        fadeDone = done
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0.02, fade.end - now + 0.02), execute: done)
+    }
+
+    /// `layer`'s sublayers become opaque `rects`, reusing the ones it has.
+    private static func setRects(_ layer: CALayer, _ rects: [NSRect]) {
+        let rects = rects.filter { $0.width > 0 && $0.height > 0 }
+        var subs = layer.sublayers ?? []
+        while subs.count > rects.count { subs.removeLast().removeFromSuperlayer() }
+        while subs.count < rects.count {
+            let r = CALayer()
+            r.backgroundColor = CGColor(gray: 0, alpha: 1)
+            layer.addSublayer(r)
+            subs.append(r)
+        }
+        for (sub, rect) in zip(subs, rects) where sub.frame != rect { sub.frame = rect }
+    }
+
     /// What's shown: Copy writes its blocks' structure, not the drawn text.
     var document: ReplyTextCache.Document?
 
@@ -798,6 +958,8 @@ extension EnvironmentValues {
     /// The transcript row a reply's text belongs to (Session, offset, line count), for `ReplyTextCache`; nil while
     /// it streams in.
     @Entry var replyTextRow: String? = nil
+    /// The reply is streaming in: its new text fades in (ADR 0138).
+    @Entry var replyStreams = false
     /// Quote and Ask in Side Chat in a reply's right-click menu (ADR 0110); none while it streams in.
     @Entry var replyQuoteActions = ReplyQuoteActions()
 }
@@ -814,6 +976,8 @@ struct ReplyTextView: NSViewRepresentable {
     @Environment(\.theme) private var theme
     @Environment(\.replyTextRow) private var row
     @Environment(\.replyQuoteActions) private var quoteActions
+    @Environment(\.replyStreams) private var streams
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var document: ReplyTextCache.Document { ReplyTextCache.document(blocks, style: ReplyTextStyle(theme), row: row) }
 
@@ -827,16 +991,160 @@ struct ReplyTextView: NSViewRepresentable {
         let style = ReplyTextStyle(theme)
         let doc = document
         guard context.coordinator.shown !== doc else { return }
+        let first = context.coordinator.shown == nil
         context.coordinator.shown = doc
         view.replyLayout?.style = style
         view.document = doc
         view.linkTextAttributes = [.foregroundColor: style.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue,
                                    .cursor: NSCursor.pointingHand]
-        if let storage = view.textStorage { ReplyTextCache.replaceText(of: storage, with: doc.text) }
+        if let storage = view.textStorage {
+            let old = storage.length
+            ReplyTextCache.replaceText(of: storage, with: doc.text)
+            view.textChanged(from: old, to: storage.length, first: first, streams: streams, animates: !reduceMotion,
+                             spring: theme.spring, text: doc.text)
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ReplyNSTextView, context: Context) -> CGSize? {
         let width = proposal.width ?? theme.readableWidth
         return CGSize(width: width, height: ReplyTextCache.height(document, width: width))
     }
+}
+
+/// The newest characters of a streaming reply, paced and fading in on the theme's spring (ADR 0138). Each change's
+/// new characters are cut into groups of `groupSize` (bigger for a burst), and each group gets a start: spread over the time the text
+/// takes to arrive (the rate measured as it goes), never more than `maxLag` behind it. From its start a group goes
+/// from clear to full ink along the spring's step response, up to its first crossing (`duration`). The text view
+/// masks the groups (`ReplyNSTextView.updateMask`); Core Animation runs the fades.
+final class ReplyFade {
+    /// A first text this short fades in; longer, it's a reply shown again (scrolled back into view), drawn at once.
+    static let freshLimit = 64
+    /// Characters per mask layer.
+    static let groupSize = 3
+    /// The most groups one change adds: a burst (thousands of characters after a tool call) gets bigger groups,
+    /// not hundreds of layers at once.
+    static let maxGroupsPerChange = 15
+    /// The most a change's last group starts after the change, and the most a change waits for the one before.
+    static let maxLag = 0.2
+    /// Added to the catch-up speed, so a change is never spread thin.
+    static let minRate = 60.0
+    /// How quickly the measured rate follows a change, in seconds.
+    static let smoothing = 0.4
+
+    struct Group: Equatable { var location: Int; var begin: CFTimeInterval }
+    /// Where each group's characters start, and when it starts to fade in; ascending.
+    private(set) var groups: [Group] = []
+    let token: SpringToken
+    let duration: CFTimeInterval
+    private var rate = 0.0
+    private var lastArrival: CFTimeInterval?
+    private var nextFree: CFTimeInterval = 0
+
+    init(spring token: SpringToken) {
+        self.token = token
+        duration = Self.duration(of: Spring(mass: token.mass, stiffness: token.stiffness, damping: token.damping))
+    }
+
+    private init(copying other: ReplyFade) {
+        token = other.token
+        duration = other.duration
+        groups = other.groups
+        rate = other.rate
+        lastArrival = other.lastArrival
+        nextFree = other.nextFree
+    }
+
+    func copy() -> ReplyFade { ReplyFade(copying: self) }
+
+    /// The time the spring first reaches its target (or settles, without overshoot).
+    private static func duration(of spring: Spring) -> CFTimeInterval {
+        let limit = min(spring.settlingDuration, 2)
+        var t = 0.0
+        while t < limit {
+            if spring.value(target: 1.0, time: t) >= 0.995 { return t }
+            t += 1.0 / 240
+        }
+        return limit
+    }
+
+    /// The fade of a group starting at `begin` (host time), on the spring; clear before it starts.
+    func animation(from begin: CFTimeInterval) -> CAAnimation {
+        let a = CASpringAnimation(keyPath: "opacity")
+        a.mass = token.mass
+        a.stiffness = token.stiffness
+        a.damping = token.damping
+        a.fromValue = 0
+        a.toValue = 1
+        a.duration = duration
+        a.beginTime = begin
+        a.fillMode = .backwards
+        return a
+    }
+
+    /// The text went from `old` to `new` characters: what's past `old` is new.
+    func grew(from old: Int, to new: Int, at t: CFTimeInterval) {
+        groups.removeAll { $0.location >= min(old, new) }
+        guard new > old else { return }
+        let added = new - old
+        if let last = lastArrival {
+            let interval = max(t - last, 0.001)
+            // Chunks landing together (a burst) barely move the rate; a pause sets it to the new pace.
+            let instant = min(Double(added) / interval, 5000)
+            rate = rate == 0 ? instant : rate + (instant - rate) * min(1, interval / Self.smoothing)
+        }
+        lastArrival = t
+        let start = max(t, min(nextFree, t + Self.maxLag))
+        let span = Double(added) / max(rate, Double(added) / Self.maxLag + Self.minRate)
+        let size = max(Self.groupSize, (added + Self.maxGroupsPerChange - 1) / Self.maxGroupsPerChange)
+        for k in stride(from: 0, to: added, by: size) {
+            groups.append(Group(location: old + k, begin: start + span * Double(k) / Double(added)))
+        }
+        nextFree = start + span
+    }
+
+    /// When the last character is at full ink.
+    var end: CFTimeInterval { (groups.last?.begin ?? 0) + duration }
+
+    /// Where the characters still fading start, dropping groups that are done.
+    func fadingStart(at now: CFTimeInterval) -> Int? {
+        if let done = groups.lastIndex(where: { now - $0.begin >= duration }) { groups.removeFirst(done + 1) }
+        return groups.first?.location
+    }
+
+    /// The characters of the `i`th group in a text of `length`.
+    func range(of i: Int, length: Int) -> NSRange {
+        let lo = min(groups[i].location, length)
+        let hi = min(i + 1 < groups.count ? groups[i + 1].location : length, length)
+        return NSRange(location: lo, length: max(0, hi - lo))
+    }
+}
+
+/// A streaming reply's fade, for the view that draws its text next: the JSONL row that replaces the in-flight
+/// row, or the in-flight row's view made again. Without it the end of the reply popped to full ink at the swap.
+@MainActor
+enum ReplyFadeHandoff {
+    private struct Entry { var text: NSAttributedString; var fade: ReplyFade; var time: CFTimeInterval }
+    private static var entries: [ObjectIdentifier: Entry] = [:]
+    /// How long after its last change a streaming view's fade can be taken over.
+    static let window: CFTimeInterval = 0.5
+
+    static func note(_ view: ObjectIdentifier, text: NSAttributedString, fade: ReplyFade, at now: CFTimeInterval) {
+        prune(now)
+        entries[view] = Entry(text: text, fade: fade, time: now)
+    }
+
+    /// A copy of the newest fade whose text `text` starts with, and that text's length.
+    static func take(continuing text: NSAttributedString, at now: CFTimeInterval) -> (ReplyFade, Int)? {
+        prune(now)
+        guard !entries.isEmpty else { return nil }
+        let string = text.string as NSString
+        let match = entries.values.filter { $0.text.length > 0 && string.hasPrefix($0.text.string) }.max { $0.time < $1.time }
+        return match.map { ($0.fade.copy(), $0.text.length) }
+    }
+
+    private static func prune(_ now: CFTimeInterval) {
+        entries = entries.filter { now - $0.value.time < window }
+    }
+
+    static func reset() { entries = [:] }
 }

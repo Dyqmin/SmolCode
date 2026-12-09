@@ -62,6 +62,7 @@ struct InFlightRowView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.replyStreams, true)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Reply in progress")
     }

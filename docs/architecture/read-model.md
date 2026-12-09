@@ -186,6 +186,17 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   transcript row's text is cached by the row (Session, offset, line count: `replyTextRow`), so a row decoded
   again after leaving the 200-row decoded cache doesn't compare its blocks with the cached copy's. Every
   character carries its block's index, so Copy rebuilds the selection as HTML and Markdown (`ReplyClipboard`, ADR 0083).
+- Streaming text is paced and fades in (ADR 0138), in the view only: the in-flight rows hold the whole received
+  text, and rows grow as it arrives. `ReplyFade` cuts each change's new characters into groups (3 characters, at
+  most 15 groups per change) and gives each a start, spread over the time the text takes to arrive (its rate
+  measured as it goes) and never more than 0.2 s behind it. `ReplyNSTextView` masks its layer: an opaque part
+  over the settled text, and a layer per group whose opacity Core Animation springs from 0 to 1 from the
+  group's start (the theme spring, up to its first crossing). A group starting a line takes the gutter and a
+  line's last group runs to the edge, so list markers, chips and cards fade in with their text. The app moves the
+  mask's rects only when the text changes or the view resizes; the mask goes when the last group is done. The row
+  that draws the text next (the JSONL row replacing the in-flight one) takes over the fade by text prefix
+  (`ReplyFadeHandoff`), so nothing pops at the swap. Under Reduce Motion there's neither: text shows as it
+  arrives.
 - Visuals (ADR 0053): a `mcp__visualize__show_widget` call closes the step group and becomes a `.visual` row,
   drawn by `VisualRow` in a sandboxed `WKWebView` (SVG sized by its viewBox, HTML by the height it reports).
 - Task lists (ADR 0104, 0105): a call that changes the Task list (`mcp__ccd_turn__update_plan`, `TodoWrite`,
