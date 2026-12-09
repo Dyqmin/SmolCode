@@ -52,8 +52,9 @@ controls come later, each with its own ADR, on this base.
   ≤ 100 characters, only when the next move is the user's), optional `answers` (1–2 button labels, 1–3 words,
   recommendation first), optional `blocked` (the work stops until the user answers).
 - **Description** (`AppTool.wrapUp`, our words): call it once per turn that did real work, right before the
-  closing message, then write that message; skip it for quick answers. The result tells the model to close the
-  turn and not call it again. No MCP `instructions` text: the description carries everything.
+  closing message, then write that message; skip it for quick answers. The result tells the model to end the
+  turn if its reply is already written (models sometimes call it after the reply; told to "write your closing
+  message" then, Haiku wrote the reply twice), else to write it briefly, and not to call it again. No MCP `instructions` text: the description carries everything.
 - **Drawn** as a quiet card at the end of the turn in the transcript: the recap as body text, the question in
   primary weight, the answers as buttons in our button family. It's not an approval card: nothing waits on it
   unless `blocked`.

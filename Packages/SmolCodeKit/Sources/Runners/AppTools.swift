@@ -148,5 +148,9 @@ extension AppTool {
         ],
         alwaysLoad: true,
         approval: .automatic,
-        handler: { _ in ("Shown to the user. Now write your closing message; do not call wrap_up again this turn.", false) })
+        // The model doesn't always call it before its reply: told to "write your closing message" after one it
+        // had already written, it wrote the reply twice (Haiku, 2026-12-09). So the answer covers both orders.
+        handler: { _ in ("Shown to the user. If your reply is already written above, end your turn now without "
+                         + "another message. If not, write it now, briefly, without repeating the recap. Don't "
+                         + "call wrap_up again this turn.", false) })
 }
