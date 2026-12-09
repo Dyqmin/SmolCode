@@ -15,8 +15,8 @@
         "detail": {
           "kind": "stack",
           "axis": "horizontal",
-          "spacing": "m",
-          "padding": "none m m s",
+          "spacing": "panelGap",
+          "padding": "none m m none",
           "children": [
             {
               "kind": "panel",

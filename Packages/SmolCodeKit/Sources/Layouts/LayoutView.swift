@@ -74,6 +74,9 @@ public struct LayoutView: View {
                     if !toggles.sidebarVisible, let rail { child(rail) }
                     child(detail)
                 }
+                // Beside the sidebar, the other half of the `panelGap`, so the divider sits mid-gap (the sidebar keeps
+                // the first half, ADR 0137); without it, `s` from the window's edge.
+                .padding(.leading, toggles.sidebarVisible ? theme.spacing.panelHalfGap : theme.spacing.s)
             }
         case .toggle(let id, let children):
             let index = toggles.selected(id)

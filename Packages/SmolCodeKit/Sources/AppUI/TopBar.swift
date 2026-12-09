@@ -57,8 +57,12 @@ struct TopBar: View {
             Spacer(minLength: 0)
         }
         .frame(width: toggles.sidebarVisible && toggles.sidebarWidth > 0
-               ? max(toggles.sidebarWidth + theme.spacing.m, minLeading) : minLeading)
+               ? max(toggles.sidebarWidth + panelTextInset, minLeading) : minLeading)
     }
+
+    /// Past the sidebar's divider, where the title starts so it keeps its place over the Session's panel (ADR 0137):
+    /// the panel starts half the `panelGap` past the divider, `s - panelGap / 2` closer than it used to.
+    private var panelTextInset: CGFloat { theme.spacing.m - (theme.spacing.s - theme.spacing.panelHalfGap) }
 
     private var minLeading: CGFloat { TitleBar.trafficLightsWidth + (theme.controls.icon + theme.spacing.xxs) * 2 + theme.spacing.m }
 

@@ -40,7 +40,14 @@ public struct Spacing: Sendable, Codable, Equatable {
     public var xxl: CGFloat = 32
     public init() {}
 
-    /// The token called `name` ("xs", "m"…), for Layout files; nil or an unknown name is 0.
+    /// Between panels (sidebar, Session, Files, side chat), each gap centered on its resize edge (ADR 0137).
+    public var panelGap: CGFloat { s }
+    /// Each side's half of `panelGap`: how far a resize edge is from the panels on both sides of it.
+    public var panelHalfGap: CGFloat { panelGap / 2 }
+    /// How wide a resize edge between panels can be grabbed: wider than the gap, into both panels (ADR 0137).
+    public var panelGrab: CGFloat { ml }
+
+    /// The token called `name` ("xs", "m"…, or `panelGap`), for Layout files; nil or an unknown name is 0.
     /// Padding from a token list, CSS order: one name for all edges; two: vertical, horizontal; three: top,
     /// horizontal, bottom; four: top, trailing, bottom, leading. `none` is 0 (ADR 0103).
     public func edges(_ spec: String?) -> EdgeInsets {
@@ -64,6 +71,7 @@ public struct Spacing: Sendable, Codable, Equatable {
         case "l": l
         case "xl": xl
         case "xxl": xxl
+        case "panelGap": panelGap
         default: 0
         }
     }

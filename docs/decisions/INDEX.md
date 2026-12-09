@@ -138,3 +138,4 @@
 - [0134](0134-connectors-only-in-the-session-card.md) — Connectors are switched only from the Session card's Connectors row; no composer button — accepted
 - [0135](0135-connector-switches-per-folder.md) — Connector switches are per folder, shared by every Session in it; no per-Session choice and no folder default — accepted
 - [0136](0136-connectors-chip-in-the-session-card.md) — Connectors are a chip in the Environment card like the folder and branch, and the card's icons share one column — accepted
+- [0137](0137-panel-gaps-8pt-with-16pt-grab-areas.md) — The gaps between panels are 8 pt everywhere, each centered on its resize edge with a 16 pt grab area — accepted

@@ -76,9 +76,7 @@ struct SideChatPanel: View {
             }
             .frame(width: width)
             // The gap at the leading edge resizes it (300–720 pt, remembered).
-            .overlay(alignment: .leading) {
-                PanelResizeHandle(width: $width, range: 300...720).offset(x: -theme.spacing.m / 2 - theme.spacing.s / 2)
-            }
+            .panelResizeEdge(width: $width, range: 300...720)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Side chat")
         }

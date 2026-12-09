@@ -62,7 +62,8 @@ Five kinds, and nothing else:
 - The window opens at 1180 × 760 (minimum 720 × 440). The system title bar is hidden; the sidebar's header
   makes room for the traffic lights, and the content sits in a rounded **content panel** (`radius.panel`,
   `palette.content`) inset `spacing.m` from the window, with its own header (ADR 0090). The side chat is a
-  second panel beside it, with a "Side chat" title and `/btw` pill (ADR 0096). The terminal sits inset in the
+  second panel beside it, with a "Side chat" title and `/btw` pill (ADR 0096). Panels (and the sidebar) are
+  `spacing.panelGap` (8 pt) apart; each gap is a resize edge with a 16 pt grab area (ADR 0137). The terminal sits inset in the
   content panel on the window's shade with a hairline edge.
 - The transcript fills the detail column edge to edge and scrolls **under** the composer
   (scroll edge effect from the system). The floating parts come from the Layout's `overlay` node

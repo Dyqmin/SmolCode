@@ -46,9 +46,7 @@ struct FilesPanel: View {
             // `PanelRow` fills bounded panels first) and never makes the window overflow.
             .frame(minWidth: 0, maxWidth: width)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shownWidth = $0 }
-            .overlay(alignment: .leading) {
-                PanelResizeHandle(width: $width, range: 480...1400).offset(x: -theme.spacing.m / 2 - theme.spacing.s / 2)
-            }
+            .panelResizeEdge(width: $width, range: 480...1400)
             .codeThemed()
             .task(id: folder) { model.files.attach(folder) }
             .onDisappear { model.files.detach() }

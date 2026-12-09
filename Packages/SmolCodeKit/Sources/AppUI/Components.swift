@@ -191,16 +191,39 @@ struct UsageBar: View {
     }
 }
 
-/// The gap at a panel's leading edge as a resize handle (side chat, Files panel): dragging left widens the panel,
-/// within `range`, and the width is the caller's (usually remembered in `@AppStorage`).
+extension View {
+    /// The gap at this panel's leading edge as its resize handle (side chat, Files panel): `spacing.panelGrab` wide,
+    /// centered on the `panelGap` the default Layout puts between panels, so it reaches into the panels on both sides
+    /// (ADR 0137). Dragging left widens the panel within `range`.
+    func panelResizeEdge(width: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        modifier(PanelResizeEdge(width: width, range: range))
+    }
+}
+
+private struct PanelResizeEdge: ViewModifier {
+    @Binding var width: Double
+    let range: ClosedRange<Double>
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .leading) {
+            PanelResizeHandle(width: $width, range: range, grab: theme.spacing.panelGrab)
+                .offset(x: -theme.spacing.panelHalfGap - theme.spacing.panelGrab / 2)
+        }
+    }
+}
+
+/// A resize handle `grab` wide (a panel's leading gap; the Files panel's tree divider, `spacing.s` by default):
+/// dragging left widens the panel, within `range`, and the width is the caller's (usually remembered in `@AppStorage`).
 struct PanelResizeHandle: View {
     @Binding var width: Double
     let range: ClosedRange<Double>
+    var grab: CGFloat?
     @Environment(\.theme) private var theme
     @State private var dragStart: Double?
 
     var body: some View {
-        Color.clear.frame(width: theme.spacing.s)
+        Color.clear.frame(width: grab ?? theme.spacing.s)
             .contentShape(Rectangle())
             .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
