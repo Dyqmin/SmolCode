@@ -174,11 +174,12 @@ struct ComposerView: View {
                         .buttonStyle(WashButtonStyle(shape: .circle, size: theme.controls.composerSend - 2))  // raw: 36 pt
                         .help("Stop this turn (Esc)").accessibilityLabel("Stop")
                 }
-                Button(action: submit) { Image(systemName: "arrow.up").font(.ui(size: theme.type.ui, weight: .bold)) }
+                Button { submit(orAnswer: true) } label: { Image(systemName: "arrow.up").font(.ui(size: theme.type.ui, weight: .bold)) }
                     .buttonStyle(WashButtonStyle(prominent: true, shape: .circle, size: theme.controls.composerSend - 2))  // raw: 36 pt
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                              && (shellMode || (model.attachedShell.isEmpty && model.pendingComments.isEmpty)))
+                              && (shellMode || (model.attachedShell.isEmpty && model.pendingComments.isEmpty
+                                                && nextStepAnswer == nil)))
                     .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
                     .padding(.leading, theme.spacing.xxs)
             }
@@ -342,8 +343,22 @@ struct ComposerView: View {
         return true
     }
 
-    private func submit() {
+    /// The first answer of the next step card at the transcript's end (ADR 0143), while a reply can be sent.
+    private var nextStepAnswer: String? {
+        guard let id = model.selectedSessionID, model.transcript?.sessionID == id,
+              model.runtime(for: id)?.isTurnActive != true else { return nil }
+        return model.transcript?.shownNextStep?.answers.first?.label
+    }
+
+    /// Sends what's typed. `orAnswer` (⌘↩ or the send button, not Return): an empty field with nothing attached
+    /// sends the next step card's first answer instead, like clicking it.
+    private func submit(orAnswer: Bool = false) {
         let args = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if orAnswer, chip == nil, !shellMode, args.isEmpty, model.attachedShell.isEmpty, model.pendingComments.isEmpty,
+           let answer = nextStepAnswer {
+            Task { await model.send(answer) }
+            return
+        }
         if let chip {
             self.chip = nil
             text = ""

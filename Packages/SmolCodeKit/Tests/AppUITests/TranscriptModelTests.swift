@@ -450,4 +450,23 @@ struct NextStepCardTests {
         await m.refresh()
         #expect(!m.rows.contains(where: isCard))
     }
+
+    @Test func closingTheCardHidesItUntilALaterTurnEndsWithOne() async throws {
+        let u = try write(turn("1", after: nil))
+        defer { try? FileManager.default.removeItem(at: u) }
+        let m = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
+        await m.refresh()
+        #expect(m.shownNextStep?.answers.first?.label == "Yes, commit")
+        m.dismissNextStep()
+        #expect(!m.rows.contains(where: isCard))
+        #expect(m.shownNextStep == nil)
+        await m.refresh()
+        #expect(!m.rows.contains(where: isCard))
+        // The next turn's card shows again.
+        let more = (turn("1", after: nil) + turn("2", after: "t1")).joined(separator: "\n") + "\n"
+        try more.write(to: u, atomically: true, encoding: .utf8)
+        await m.refresh()
+        #expect(m.rows.last.map(isCard) == true)
+        #expect(m.shownNextStep != nil)
+    }
 }

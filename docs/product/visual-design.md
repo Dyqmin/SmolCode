@@ -195,10 +195,12 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   that keep lists, bold, code and tables ([ADR 0083](../decisions/0083-reply-selection-and-copy.md)).
 - **Tool runs and Thinking:** a quiet pill: a faint capsule with the symbol in a filled accent circle (red for
   errors), the summary and a chevron; hover strengthens the capsule (ADR 0092). Expanded steps sit in a wash card. Errors use the red wash and are always open.
-- **Next step** (ADR 0143): the transcript's last row when the last turn left a question: the answered-question
-  card's wash (radius `bubble`, padding `ml` × `m`), a caption with `arrow.turn.down.right` ("Next step", or
-  "Waiting for your answer"), the recap in secondary reply text, the question in medium weight, the answers as
-  one `.washProminent` button (the agent's pick) and `.wash` buttons. No motion.
+- **Next step** (ADR 0143): the transcript's last row when the last turn left a question: no fill, a 1 pt
+  hairline outline (`primary` at 10%, radius `bubble`), padding `ml` × `m` with `xxl` on the trailing side for a
+  `.washCircle` close button (`xmark`) in the top corner. No caption, except "Waiting for your answer" (with
+  `arrow.turn.down.right`) when the turn is blocked. The recap is in secondary reply text and the question in
+  regular reply text. The answers are one `.washProminent` button (the agent's pick, with a `⌘↩` KeyCap) and
+  `.wash` buttons. No motion.
 - **Code blocks:** wash (radius 10), 12 pt monospaced, padding 12.
 - **Tables** ([ADR 0087](../decisions/0087-reply-tables-and-wider-column.md)): no card; prose-size text, semibold
   header, a hairline under every row but the last, rows padded `spacing.s` above and below, columns `2 × spacing.m`

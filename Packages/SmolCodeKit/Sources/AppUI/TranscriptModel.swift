@@ -199,6 +199,18 @@ final class TranscriptModel {
     /// The builder's rows minus a pending rewind's hidden range (and a side chat's copied lines), and minus Task
     /// lists: only the running turn's newest one shows, like the desktop app (ADR 0105). Next steps (ADR 0143): only
     /// the last turn's last one, and only once that turn is over, as the transcript's last row.
+    /// The next step card at the transcript's end, if one shows: ⌘↩ on an empty composer sends its first answer.
+    private(set) var shownNextStep: NextStep?
+    /// The card the user closed (its row's offset); a later turn's card shows again.
+    private var dismissedNextStep: ByteOffset?
+
+    /// Closes the card at the transcript's end until a later turn ends with another one.
+    func dismissNextStep() {
+        guard shownNextStep != nil, let last = rows.last, case .nextStep = last else { return }
+        dismissedNextStep = last.firstOffset
+        publish()
+    }
+
     private func publish() {
         let all = builder.rows
         let lastPrompt = all.lastIndex { $0.isPromptLike } ?? -1
@@ -231,9 +243,11 @@ final class TranscriptModel {
             acrossTaskList = false
         }
         // Decoded fresh, not from the cache: the call's result can still turn it down ("Not shown").
-        if let nextStep, !turnLive,
-           case .nextStep = Self.decode(nextStep, reader: TranscriptFileReader(fileURL: fileURL)) {
+        var card: NextStep?
+        if let nextStep, !turnLive, nextStep.firstOffset != dismissedNextStep,
+           case .nextStep(let decoded) = Self.decode(nextStep, reader: TranscriptFileReader(fileURL: fileURL)) {
             visible.append(nextStep)
+            card = decoded
         }
         if hiddenBefore > 0 { visible.removeAll { $0.firstOffset < hiddenBefore } }
         if let hidden = hiddenRange {
@@ -241,6 +255,8 @@ final class TranscriptModel {
             // The CLI branched (the new prompt landed): its own outline hides the old rows from now on.
             if !builder.rows.contains(where: { hidden.contains($0.firstOffset) }) { hiddenRange = nil }
         }
+        if case .nextStep? = visible.last {} else { card = nil }
+        if shownNextStep != card { shownNextStep = card }
         if rows != visible {
             // The last row may have grown (more lines of one message, a tool result): drop its cached content.
             // Only when something changed: evicting on a no-op refresh left the table measuring that row with

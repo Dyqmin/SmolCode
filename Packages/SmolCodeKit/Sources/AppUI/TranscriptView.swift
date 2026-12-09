@@ -320,6 +320,7 @@ struct TranscriptTable: NSViewRepresentable {
                               onVisualHeight: { [weak self] h in self?.visualHeightChanged(r, h) },
                               sendPrompt: { [weak self] text in self?.onSendPrompt(text) },
                               answer: onAnswer.map { send in { send($0) } },
+                              dismiss: { [transcript] in transcript.dismissNextStep() },
                               rerunShell: { [intents] command in intents.rerunShellCommand(command) },
                               sideChats: sideChats.byRow[r.id] ?? [], openSideChatID: sideChats.open,
                               openSideChat: { [intents] in intents.openSideChat($0) },

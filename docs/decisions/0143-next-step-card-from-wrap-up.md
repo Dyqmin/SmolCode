@@ -19,9 +19,15 @@ read-side half of ADR 0142, built before the app serves any tool of its own.
   draws none (the desktop app then uses the recap as the Session's status). A call whose result starts
   "Not shown" (the desktop app refused it, and Claude called again) or that failed draws none. The result is read
   fresh at publish, not from the row cache, since it can arrive after the call.
-- **Drawn** (`NextStepCard`) like an answered question: a faint wash, radius `bubble`. A caption "Next step"
-  ("Waiting for your answer" when `blocked`), the recap in secondary reply text, the question in medium weight,
-  then the answers as `.washProminent` (the agent's pick, first) and `.wash` buttons.
+- **Drawn** (`NextStepCard`) like the desktop app's box: a hairline outline (no fill), radius `bubble`, no
+  caption except "Waiting for your answer" when `blocked`. The recap is in secondary reply text and the question
+  in regular reply text. Then come the answers, as `.washProminent` (the agent's pick, first, with a `⌘↩` key cap)
+  and `.wash` buttons. We keep our accent for the pick where the desktop app uses a light button.
+- **A close button** (top corner) hides the card. `TranscriptModel` remembers the closed card's row for the open
+  transcript only, and a later turn's card shows again.
+- **⌘↩ on an empty composer sends the first answer**, like the desktop app. So does the send button on an empty
+  field with nothing attached. Return alone does not, so an empty Return never sends by accident. The composer
+  owns the shortcut (it already holds ⌘↩), and the card only shows the key cap.
 - **A click sends the answer's label as the next prompt** (`AppModel.send`, the composer's path; quotes and
   comments waiting in the composer stay there). That's what the desktop app does (in real data the prompt after
   a click is exactly the label). The buttons go inert after one click; the card goes as the turn starts.
