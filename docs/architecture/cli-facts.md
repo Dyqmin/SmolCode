@@ -200,6 +200,19 @@ their exact timing and structure; the facts below are what they show.
   `error_during_execution`.
 - **Thinking:** thinking deltas arrive in large chunks 1–1.5 s apart, each preceded by
   `system/thinking_tokens`; a `signature_delta` ends the block.
+- ⚠️ **Thinking has no text by default** (checked 2026-12-09, CLI 2.1.340). Without a flag the session's
+  thinking display is `updates` (the stream shows `thinking_display: "updates"`): `thinking_delta`s carry `""`
+  and the JSONL's `thinking` blocks hold `"thinking": ""` plus a `signature`. In the user's recent transcripts
+  (Opus, Sonnet, Haiku 5.5) roughly 9 in 10 thinking blocks are empty. The hidden flag `--thinking-display
+  <summarized|omitted|highlights>` (not in `--help`; `updates` is refused on the command line) changes it:
+  with `summarized`, one `-p` turn (Sonnet, `xhigh`) streamed 14 `thinking_delta`s, 155 characters, and the
+  assistant message's thinking block had the same text. `highlights` (one short title per stretch) is accepted
+  by the API only from sessions Anthropic hosts. The `showThinkingSummaries` setting and the stream-json control
+  request `set_max_thinking_tokens` (`thinking_display` field) set it too. **The desktop app passes
+  `--thinking-display omitted`** (seen in its launch command 2026-12-09, with `--input-format stream-json`,
+  `--include-partial-messages`, `--await-initialize`, `--replay-user-messages`, `--permission-prompt-tool=stdio`):
+  its thinking has no text either (87% of `entrypoint: claude-desktop` thinking blocks in the user's transcripts
+  are empty).
 - **Text delta cadence** (the 2.1.335 recordings, measured 2026-12-09): in `plain` (Sonnet, low effort) a
   `text_delta` every ~35 ms (p90 40 ms) of ~11 characters (at most 30), ~350 characters/s; in `tools` the
   deltas came in bursts, many within a millisecond, then gaps of ~80 ms. Shown as they land, words jump in
