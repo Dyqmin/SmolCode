@@ -20,7 +20,10 @@ struct FileOutline: NSViewRepresentable {
         // The source list's selection is a blue effect view that skips `drawSelection`; `FileRowView` draws its own.
         outline.selectionHighlightStyle = .none
         outline.backgroundColor = .clear  // on the panel's own surface, not the source list's
-        outline.rowSizeStyle = .default
+        // Not `.default`: that follows the system's sidebar icon size (32 pt rows at Large).
+        outline.rowSizeStyle = .custom
+        outline.rowHeight = 24  // raw: a JetBrains New UI tree row
+        outline.intercellSpacing.height = 0  // rows 24 pt apart, no gap between them
         outline.indentationPerLevel = context.environment.theme.spacing.m
         outline.autoresizesOutlineColumn = false
         let column = NSTableColumn(identifier: .init("file"))
