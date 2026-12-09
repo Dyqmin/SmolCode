@@ -193,6 +193,8 @@ struct MCPEditorSheet: View {
             }
         } else if let status = row.status {
             parts.append(MCPServerDetail.stateText(status))
+        } else if row.notLoaded {
+            parts.append("not loaded by Claude Code")
         }
         return parts.joined(separator: " · ")
     }

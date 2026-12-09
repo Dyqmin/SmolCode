@@ -20,6 +20,12 @@ struct MCPRowTests {
         #expect(rows[2].kind == "claude.ai connector" && rows[2].place == nil)
     }
 
+    @Test func aConfigServerMissingFromACheckedStatusIsNotLoaded() {
+        let config = [MCPServer(name: "esp-evals", scope: .project, config: ["command": "node"])]
+        let rows = MCPRow.rows(config: config, status: MCPStatusSnapshot(at: Date(), servers: []))
+        #expect(rows[0].notLoaded && rows[0].isUnavailable)
+    }
+
     @Test func withoutStatusOnlyConfigServersShowAndNoneIsUnavailable() {
         let rows = MCPRow.rows(config: [MCPServer(name: "db", scope: .project, config: ["url": "https://h.example/mcp"])], status: nil)
         #expect(rows.count == 1 && !rows[0].isUnavailable && rows[0].place == "https://h.example/mcp")

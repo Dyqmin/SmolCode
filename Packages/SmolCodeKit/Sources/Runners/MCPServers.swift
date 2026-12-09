@@ -318,7 +318,14 @@ public enum MCPSelection: Sendable, Equatable, Codable {
 /// Plugin servers aren't listed: their definitions use `${CLAUDE_PLUGIN_ROOT}`, which only the CLI expands,
 /// so they can't be passed through `--mcp-config`. Choosing specific servers therefore leaves them out.
 public enum MCPDiscovery {
-    public static func servers(claudeJSON: URL, folder: URL) -> [MCPServer] {
+    /// The settings files whose `disabledMcpjsonServers` reject project servers (cli-facts): the Account's
+    /// `settings.json`, then the folder's `.claude/settings.json` and `.claude/settings.local.json`.
+    public static func settingsFiles(configFolder: URL, folder: URL) -> [URL] {
+        [configFolder.appending(path: "settings.json"),
+         folder.appending(path: ".claude/settings.json"), folder.appending(path: ".claude/settings.local.json")]
+    }
+
+    public static func servers(claudeJSON: URL, folder: URL, settings: [URL] = []) -> [MCPServer] {
         let root = (try? Data(contentsOf: claudeJSON)).flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
         let path = folder.standardizedFileURL.path
         let project = root?["projects"]?[path]
@@ -333,7 +340,13 @@ public enum MCPDiscovery {
         }
         // Same precedence as the CLI: local over project over user.
         add(project?["mcpServers"], .local)
-        let disabled = Set((project?["disabledMcpjsonServers"]?.arrayValue ?? []).compactMap(\.stringValue))
+        // Rejected project servers: `~/.claude.json`'s project entry and every settings file (the CLI unions them;
+        // `claude mcp get` says "Rejected (see disabledMcpjsonServers in settings)").
+        var disabled = Set((project?["disabledMcpjsonServers"]?.arrayValue ?? []).compactMap(\.stringValue))
+        for file in settings {
+            guard let data = try? Data(contentsOf: file), let json = try? JSONDecoder().decode(JSONValue.self, from: data) else { continue }
+            disabled.formUnion((json["disabledMcpjsonServers"]?.arrayValue ?? []).compactMap(\.stringValue))
+        }
         for dir in ancestors(of: path) {
             let file = URL(fileURLWithPath: dir).appending(path: ".mcp.json")
             if let data = try? Data(contentsOf: file), let json = try? JSONDecoder().decode(JSONValue.self, from: data) {

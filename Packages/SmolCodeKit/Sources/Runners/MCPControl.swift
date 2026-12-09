@@ -17,14 +17,18 @@ extension MCPControlling {
         MCPServerStatus.list(try await request("mcp_status", [:], timeout: .seconds(15)))
     }
 
-    /// `mcp_status` until no server is `pending` any more, or `limit` has passed (servers connect in the
-    /// background after start; cli-facts).
-    public func settledMCPStatus(limit: Duration = .seconds(12)) async throws -> [MCPServerStatus] {
+    /// `mcp_status` until it has settled: nothing `pending`, and the same servers on two answers a second apart, at
+    /// least `minimum` after the first ask, at most `limit`. "Nothing pending" alone isn't enough: a fresh process
+    /// reports its plugin and config servers first and adds the claude.ai connectors about 2 s later (cli-facts).
+    public func settledMCPStatus(minimum: Duration = .seconds(3), limit: Duration = .seconds(15)) async throws -> [MCPServerStatus] {
         let start = ContinuousClock.now
         var list = try await mcpStatus()
-        while list.contains(where: { $0.state == .pending }), ContinuousClock.now - start < limit {
+        while ContinuousClock.now - start < limit {
             try await Task.sleep(for: .seconds(1))
-            list = try await mcpStatus()
+            let next = try await mcpStatus()
+            let stable = Set(next.map(\.name)) == Set(list.map(\.name))
+            list = next
+            if stable, !list.contains(where: { $0.state == .pending }), ContinuousClock.now - start >= minimum { break }
         }
         return list
     }

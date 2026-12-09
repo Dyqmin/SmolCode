@@ -26,6 +26,19 @@ struct MCPServersTests {
         return (claudeJSON, repo, { try? FileManager.default.removeItem(at: root) })
     }
 
+    @Test func settingsFilesRejectProjectServers() throws {
+        let (claudeJSON, repo, cleanup) = try setUp()
+        defer { cleanup() }
+        let folder = repo.appending(path: "sub")
+        try FileManager.default.createDirectory(at: folder.appending(path: ".claude"), withIntermediateDirectories: true)
+        try Data(#"{"enabledMcpjsonServers":["x"],"disabledMcpjsonServers":["db"]}"#.utf8)
+            .write(to: folder.appending(path: ".claude/settings.local.json"))
+        let settings = MCPDiscovery.settingsFiles(configFolder: repo.appending(path: "nowhere"), folder: folder)
+        let names = MCPDiscovery.servers(claudeJSON: claudeJSON, folder: folder, settings: settings).map(\.name)
+        #expect(!names.contains("db") && !names.contains("off"))
+        #expect(MCPDiscovery.servers(claudeJSON: claudeJSON, folder: folder).map(\.name).contains("db"))
+    }
+
     @Test func discoveryFollowsCLIPrecedenceAndSkipsDisabled() throws {
         let (claudeJSON, repo, cleanup) = try setUp()
         defer { cleanup() }

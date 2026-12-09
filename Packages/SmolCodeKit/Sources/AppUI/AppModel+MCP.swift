@@ -42,7 +42,8 @@ extension AppModel {
     func mcpServers(for id: SessionID) -> [MCPServer] {
         guard let folder = mcpFolder(id), let key = mcpKey(id) else { return [] }
         if let hit = mcpServerCache[key], Date().timeIntervalSince(hit.at) < 5 { return hit.servers }
-        let servers = MCPDiscovery.servers(claudeJSON: claudeJSON(of: id), folder: folder)
+        let servers = MCPDiscovery.servers(claudeJSON: claudeJSON(of: id), folder: folder,
+                                           settings: MCPDiscovery.settingsFiles(configFolder: account(of: id).config.folder, folder: folder))
         mcpServerCache[key] = (Date(), servers)
         return servers
     }

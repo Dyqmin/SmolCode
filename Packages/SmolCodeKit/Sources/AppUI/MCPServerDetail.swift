@@ -43,7 +43,7 @@ struct MCPServerDetail: View {
                 label("Status")
                 HStack(spacing: theme.spacing.xs) {
                     MCPStatusDot(state: row.status?.state)
-                    Text(row.status.map(Self.stateText) ?? "Not checked yet").font(.ui(.callout))
+                    Text(row.status.map(Self.stateText) ?? (row.notLoaded ? "Not loaded by Claude Code (rejected or waiting for approval in its settings)" : "Not checked yet")).font(.ui(.callout))
                 }
             }
             GridRow {

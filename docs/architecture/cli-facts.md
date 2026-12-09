@@ -438,7 +438,15 @@ is not, it is hidden (found in the binary).
   `claudeai-proxy`, names like `claude.ai Atlassian`), unlike `init`'s `mcp_servers` (name and status only, and
   on 2.1.332 no connectors). Inline `--mcp-config` servers come back with `scope`/`source: "dynamic"`.
   `config` holds the definition with URLs and can hold secrets: never log or store it.
-- Right after start most servers are `pending`; they settle within a few seconds (the probe waited 6–10 s).
+- Right after start most servers are `pending`; they settle within a few seconds. **The claude.ai connectors
+  arrive later than the rest** (2.1.339, 2026-12-09, in a real project): at 0.3 s `mcp_status` listed 10 servers
+  (9 plugin entries, 1 project server, 8 `pending`) and no connectors; at 2.2 s 31 (27 connectors, nothing
+  pending). In between there can be an answer with nothing pending and no connectors, so "no `pending`" alone
+  doesn't mean settled: the app also waits for the same server names twice, a second apart, at least 3 s in.
+- **Project servers rejected in settings aren't loaded**: `disabledMcpjsonServers` (and `enabledMcpjsonServers`)
+  can sit in the folder's `.claude/settings.local.json` or `.claude/settings.json`, not only in
+  `~/.claude.json`'s project entry; `claude mcp get` then says "✘ Rejected (see disabledMcpjsonServers in
+  settings)", and `mcp_status` leaves them out.
 - ✅ **`mcp_authenticate {serverName}`** (hidden) starts a sign-in without the TUI and answers with
   `{authUrl, requiresUserAction, callbackExpected}`:
   - an OAuth server (DCR, here Linear's): `callbackExpected: true`, `redirectScheme: "localhost"`,

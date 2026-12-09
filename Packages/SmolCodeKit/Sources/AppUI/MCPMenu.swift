@@ -71,12 +71,19 @@ struct MCPRow: Identifiable, Equatable {
         return status?.host
     }
 
-    /// Unavailable per the last status (needs a sign-in, or failed).
-    var isUnavailable: Bool { status?.isUnavailable == true }
+    /// Whether a status was checked; a config server missing from it wasn't loaded by Claude Code.
+    var checked = false
+
+    /// Unavailable per the last status: needs a sign-in, failed, or (a config server) not loaded at all.
+    var isUnavailable: Bool { status?.isUnavailable == true || notLoaded }
+
+    /// A config server the checked status doesn't list: Claude Code didn't load it (for example rejected in a
+    /// settings file we didn't read, or waiting for approval).
+    var notLoaded: Bool { checked && config != nil && status == nil }
 
     /// Config servers first (as configured), then the rest by name.
     static func rows(config: [MCPServer], status: MCPStatusSnapshot?) -> [MCPRow] {
-        let configured = config.map { MCPRow(name: $0.name, config: $0, status: status?.status($0.name)) }
+        let configured = config.map { MCPRow(name: $0.name, config: $0, status: status?.status($0.name), checked: status != nil) }
         let others = (status?.servers ?? []).filter { s in !config.contains { $0.name == s.name } }
             .map { MCPRow(name: $0.name, config: nil, status: $0) }
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
