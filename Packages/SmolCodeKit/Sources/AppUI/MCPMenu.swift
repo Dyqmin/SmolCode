@@ -118,15 +118,14 @@ struct MCPRow: Identifiable, Equatable {
     }
 }
 
-/// The Connectors row's open part in the Session card (ADR 0134): the switches, then Refresh and Manage…, the
-/// folder default, and what's off and why. The only place Connectors are switched (with the sheet, `/mcp`).
+/// The Connectors row's open part in the Session card (ADRs 0134, 0135): the folder's switches, then Refresh and
+/// Manage…, and what's off and why. The only place Connectors are switched (with the sheet, `/mcp`).
 struct ConnectorsPanel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     let id: SessionID
 
     var body: some View {
-        let selection = model.mcpSelection(for: id)
         let snapshot = model.mcpStatus(for: id)
         let (rows, hidden) = model.visibleConnectors(for: id)
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
@@ -146,12 +145,6 @@ struct ConnectorsPanel: View {
                     .help("Connect, disconnect, add or remove connectors, and their tools' permissions")
             }
             .padding(.horizontal, theme.spacing.s)
-            if selection != model.mcpFolderDefault(for: id), let folder = model.mcpFolder(id)?.lastPathComponent {
-                Button("Use for new Sessions in \(folder)") { model.useMCPSelectionForNewSessions(id) }
-                    .buttonStyle(.link).font(.ui(size: theme.type.uiCaption))
-                    .help("New Sessions in this folder start with these switches. Other Sessions keep theirs.")
-                    .padding(.horizontal, theme.spacing.s)
-            }
             Text(footnote(snapshot, hidden: hidden))
                 .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -163,8 +156,8 @@ struct ConnectorsPanel: View {
     private func footnote(_ snapshot: MCPStatusSnapshot?, hidden: Int) -> String {
         var parts: [String] = []
         if let snapshot { parts.append("Status from " + snapshot.at.formatted(.relative(presentation: .named)) + ".") }
-        parts.append(model.mcpChangeIsPending(id) ? "Switches apply when Claude next starts for this Session."
-                                                  : "Switches change this Session only.")
+        let folder = model.mcpFolder(id)?.lastPathComponent ?? "this folder"
+        parts.append("Switches apply to every Session in \(folder)" + (model.mcpChangeIsPending(id) ? ", when Claude next starts." : "."))
         if hidden > 0 {
             parts.append(hidden == 1 ? "1 more needs a sign-in or failed: see Manage…"
                                      : "\(hidden) more need a sign-in or failed: see Manage…")

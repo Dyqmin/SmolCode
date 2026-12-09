@@ -217,9 +217,9 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
   `MCPLaunchRules` (one `--disallowedTools=` and one `--allowedTools=` argument). The sheet's ⋯ menu does
   Refresh Tools List (`mcp_reconnect`) and Disconnect (claude.ai: opens claude.ai's connector settings; others:
   `claude mcp logout`).
-- ADR 0133: `mcpSelection` is the Session's stored choice, else its folder's default (`mcpFolderDefaults`, per
-  folder and Account), else all; `useMCPSelectionForNewSessions` freezes the old default into Sessions without a
-  choice before saving the new one. Statuses are saved (`mcp-status.json`, `MCPStatusArchive`), loaded at
+- ADR 0135 (replacing ADR 0133's folder defaults): `mcpSelection` is the folder's state (`mcpFolderSelections`,
+  per folder and Account; absent = all), shared by every Session there; `setMCPSelection` restarts the folder's
+  idle headless processes. `session_mcp` is no longer read. Statuses are saved (`mcp-status.json`, `MCPStatusArchive`), loaded at
   launch, and their Account-wide part (`mcpAccountStatuses`: claude.ai and plugin servers) fills every folder of
   the Account (`MCPStatusSnapshot.coversFolder` false when only that part is known). `readMCPStatusAtStart`
   reads the status from a Session's process after it starts.

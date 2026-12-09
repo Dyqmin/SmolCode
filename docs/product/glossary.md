@@ -194,10 +194,10 @@ opening an Unsorted one imports it into a Section (ADR 0050). Code: `SessionSear
 ## Connector
 
 A source of tools Claude can use in a Session: an MCP server from a config file (`~/.claude.json`, `.mcp.json`),
-from a plugin, or a claude.ai connector. Switched on or off per Session from the Environment card's **Connectors** row (ADR 0134); a folder can
-have a default for new Sessions. Managed
+from a plugin, or a claude.ai connector. Switched on or off **per folder** (every Session in it shares the state) from the Environment card's
+**Connectors** row (ADRs 0134, 0135). Managed
 (connect, disconnect, add, remove, tool permissions) in the Connectors sheet (`/mcp`). In code the types keep the
-CLI's name: `MCPServer`, `MCPSelection`, `MCPServerStatus`. ADRs 0129–0134.
+CLI's name: `MCPServer`, `MCPSelection`, `MCPServerStatus`. ADRs 0129–0135.
 
 ## Environment card
 

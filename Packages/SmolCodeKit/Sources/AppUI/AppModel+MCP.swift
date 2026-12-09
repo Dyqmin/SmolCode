@@ -110,43 +110,13 @@ extension AppModel {
         return names
     }
 
-    /// The Session's own choice, else its folder's default for new Sessions (ADR 0133), else all.
+    /// The folder's switches (ADR 0135): one choice per folder and Account, shared by every Session there. All on
+    /// when none was saved. (Per-Session choices of ADRs 0093–0134 in `session_mcp` aren't read any more.)
     func mcpSelection(for id: SessionID) -> MCPSelection {
         _ = mcpVersion
-        if let json = try? store.mcpSelectionJSON(id),
-           let sel = try? JSONDecoder().decode(MCPSelection.self, from: Data(json.utf8)) { return sel }
-        return mcpFolderDefault(for: id)
-    }
-
-    // MARK: Folder defaults (ADR 0133)
-
-    /// What new Sessions in the Session's folder start with. `.all` when none was saved.
-    func mcpFolderDefault(for id: SessionID) -> MCPSelection {
-        _ = mcpVersion
-        guard let key = mcpKey(id), let json = mcpFolderDefaults[key],
+        guard let key = mcpKey(id), let json = mcpFolderSelections[key],
               let sel = try? JSONDecoder().decode(MCPSelection.self, from: Data(json.utf8)) else { return .all }
         return sel
-    }
-
-    /// "Use for New Sessions": saves the Session's choice as its folder's default. Sessions there that never had
-    /// a choice keep what they had, so nothing changes behind the user's back.
-    func useMCPSelectionForNewSessions(_ id: SessionID) {
-        guard let key = mcpKey(id), let folder = mcpFolder(id) else { return }
-        let previous = mcpFolderDefault(for: id)
-        let chosen = mcpSelection(for: id)
-        let path = folder.standardizedFileURL.path
-        let accountID = account(of: id).id ?? 0
-        let encode = { (s: MCPSelection) in (try? JSONEncoder().encode(s)).map { String(decoding: $0, as: UTF8.self) } }
-        for record in (try? store.sessions()) ?? [] {
-            let other = SessionID(record.id)
-            guard let cwd = record.cwd, URL(fileURLWithPath: cwd).standardizedFileURL.path == path,
-                  account(of: other).id ?? 0 == accountID, (try? store.mcpSelectionJSON(other)) == nil else { continue }
-            try? store.setMCPSelectionJSON(encode(previous), for: other)
-        }
-        try? store.setMCPSelectionJSON(encode(chosen), for: id)
-        mcpFolderDefaults[key] = chosen == .all ? nil : encode(chosen)
-        UserDefaults.standard.set(mcpFolderDefaults, forKey: "mcpFolderDefaults")
-        mcpVersion += 1
     }
 
     /// Servers the last status says Claude can't use (they wait for a sign-in, or failed).
@@ -154,7 +124,7 @@ extension AppModel {
         mcpStatus(for: id)?.servers.filter(\.isUnavailable).map(\.name) ?? []
     }
 
-    /// The flags for the next spawn of this Session: the Session's choice (ADRs 0093, 0129), servers known to
+    /// The flags for the next spawn of this Session: the folder's switches (ADR 0135), servers known to
     /// need a sign-in or to have failed (ADR 0131), and the per-tool permissions (ADR 0132).
     func mcpArguments(for id: SessionID) -> [String] {
         let selection = mcpSelection(for: id)
@@ -202,22 +172,31 @@ extension AppModel {
         }
     }
 
-    /// Whether a change waits for the next start (a process is running a turn, or a terminal is open).
-    func mcpChangeIsPending(_ id: SessionID) -> Bool {
-        runtimes[id]?.runner.isProcessRunning == true || terminals[id]?.isProcessRunning == true
+    /// The Sessions of this app running in the same folder and Account as `id`, `id` included.
+    private func mcpSiblings(_ id: SessionID) -> [SessionID] {
+        guard let key = mcpKey(id) else { return [id] }
+        let ids = Set(runtimes.keys).union(terminals.keys).union([id])
+        return ids.filter { mcpKey($0) == key }
     }
 
-    /// Saves the choice. An idle headless process is stopped so the next turn starts with it; a busy one
-    /// or an open terminal keeps running and picks it up on its next start.
+    /// Whether a change waits for a start: some Session in the folder has Claude running (a turn, an open
+    /// terminal).
+    func mcpChangeIsPending(_ id: SessionID) -> Bool {
+        mcpSiblings(id).contains { runtimes[$0]?.runner.isProcessRunning == true || terminals[$0]?.isProcessRunning == true }
+    }
+
+    /// Saves the folder's switches. Idle headless processes in the folder are stopped so their next turn starts
+    /// with them; busy ones and open terminals pick them up on their next start.
     func setMCPSelection(_ selection: MCPSelection, for id: SessionID) async {
-        // Stored even when it's `.all`: a Session's own choice wins over its folder's default (ADR 0133).
-        let json = (try? JSONEncoder().encode(selection)).map { String(decoding: $0, as: UTF8.self) }
-        try? store.setMCPSelectionJSON(json, for: id)
+        guard let key = mcpKey(id) else { return }
+        mcpFolderSelections[key] = selection == .all ? nil : (try? JSONEncoder().encode(selection)).map { String(decoding: $0, as: UTF8.self) }
+        UserDefaults.standard.set(mcpFolderSelections, forKey: "mcpFolderSelections")
         mcpVersion += 1
-        if let rt = runtimes[id], rt.runner.isProcessRunning, rt.runner.currentState == .idle {
+        for other in mcpSiblings(id) {
+            guard let rt = runtimes[other], rt.runner.isProcessRunning, rt.runner.currentState == .idle else { continue }
             await rt.runner.shutdown()
-            services.pool.remove(id)
-            restartForRemoteControl(id)
+            services.pool.remove(other)
+            restartForRemoteControl(other)
         }
     }
 

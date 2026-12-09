@@ -136,3 +136,4 @@
 - [0132](0132-mcp-server-pages-disconnect-tool-permissions.md) — MCP server pages with Disconnect and per-tool permissions, kept by the app and passed as flags — accepted
 - [0133](0133-connectors-folder-defaults-composer-button.md) — Connectors — per-Session switches with an explicit folder default, a composer button, a card row, and a saved status — superseded by 0134
 - [0134](0134-connectors-only-in-the-session-card.md) — Connectors are switched only from the Session card's Connectors row; no composer button — accepted
+- [0135](0135-connector-switches-per-folder.md) — Connector switches are per folder, shared by every Session in it; no per-Session choice and no folder default — accepted

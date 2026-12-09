@@ -229,8 +229,8 @@ public final class AppModel {
     var mcpToolPolicyStore: [String: String] = UserDefaults.standard.dictionary(forKey: "mcpToolPolicies") as? [String: String] ?? [:]
     /// The Account-wide part of the last MCP status (claude.ai connectors, plugin servers), by Account (ADR 0133).
     var mcpAccountStatuses: [Int64: MCPStatusSnapshot] = [:]
-    /// Folder defaults for new Sessions' Connectors (ADR 0133): `mcpKey` → `MCPSelection` JSON.
-    var mcpFolderDefaults: [String: String] = UserDefaults.standard.dictionary(forKey: "mcpFolderDefaults") as? [String: String] ?? [:]
+    /// Each folder's Connector switches (ADR 0135): `mcpKey` → `MCPSelection` JSON; absent means all on.
+    var mcpFolderSelections: [String: String] = UserDefaults.standard.dictionary(forKey: "mcpFolderSelections") as? [String: String] ?? [:]
     /// The MCP servers editor's Session (`/mcp`, the popover's Edit…; ADR 0130).
     var mcpEditor: MCPEditorRequest?
     /// The model Picker (`/model` with no argument).

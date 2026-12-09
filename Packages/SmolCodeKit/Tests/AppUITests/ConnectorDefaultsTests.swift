@@ -4,7 +4,7 @@ import Runners
 import Testing
 @testable import AppUI
 
-/// Folder defaults and the shared, saved status of Connectors (ADR 0133). No process is started.
+/// Per-folder switches (ADR 0135) and the shared, saved status (ADR 0133) of Connectors. No process is started.
 @MainActor
 struct ConnectorDefaultsTests {
     private func model() throws -> (AppModel, URL, () -> Void) {
@@ -16,31 +16,35 @@ struct ConnectorDefaultsTests {
         paths.claudeProjects = root.appending(path: ".claude/projects")  // so `.claude.json` is read from root, not ~
         let model = try AppModel(paths: paths, inMemoryIndex: true)
         return (model, folder, {
-            for key in model.mcpFolderDefaults.keys where key.contains(root.path) { model.mcpFolderDefaults[key] = nil }
-            UserDefaults.standard.set(model.mcpFolderDefaults, forKey: "mcpFolderDefaults")
+            for key in model.mcpFolderSelections.keys where key.contains(root.path) { model.mcpFolderSelections[key] = nil }
+            UserDefaults.standard.set(model.mcpFolderSelections, forKey: "mcpFolderSelections")
             try? FileManager.default.removeItem(at: root)
         })
     }
 
-    @Test func newSessionsStartFromTheFolderDefaultAndOthersKeepTheirs() async throws {
+    @Test func everySessionInAFolderSharesItsSwitches() async throws {
         let (model, folder, cleanup) = try model()
         defer { cleanup() }
+        let other = folder.deletingLastPathComponent().appending(path: "other")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
         model.newSession(in: folder)
         let first = try #require(model.selectedSessionID)
-        #expect(model.mcpSelection(for: first) == .all)
-        await model.setMCPSelection(.excluding(["claude.ai Slack"]), for: first)
-        model.useMCPSelectionForNewSessions(first)
-        #expect(model.mcpFolderDefault(for: first) == .excluding(["claude.ai Slack"]))
-
         model.newSession(in: folder)
         let second = try #require(model.selectedSessionID)
-        #expect(second != first)
-        #expect(model.mcpSelection(for: second) == .excluding(["claude.ai Slack"]))
-
-        // The first Session's own choice wins over the default, even "all".
-        await model.setMCPSelection(.all, for: first)
+        model.newSession(in: other)
+        let elsewhere = try #require(model.selectedSessionID)
         #expect(model.mcpSelection(for: first) == .all)
+
+        await model.setMCPSelection(.excluding(["claude.ai Slack"]), for: first)
         #expect(model.mcpSelection(for: second) == .excluding(["claude.ai Slack"]))
+        #expect(model.mcpSelection(for: elsewhere) == .all)
+
+        model.newSession(in: folder)
+        let later = try #require(model.selectedSessionID)
+        #expect(model.mcpSelection(for: later) == .excluding(["claude.ai Slack"]))
+
+        await model.setMCPSelection(.all, for: second)
+        #expect(model.mcpSelection(for: first) == .all)
     }
 
     @Test func theAccountsSharedStatusFillsOtherFoldersAndIsSaved() throws {

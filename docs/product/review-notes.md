@@ -546,4 +546,6 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    shared across the Account's folders, read at Session start. No check at launch (principle 1). Not seen live.
 9. **2026-12-09, ADR 0134 (your call):** the composer button is gone again; the card's Connectors row is the one
    place, holding what the popover had. Not seen live.
+10. **2026-12-09, ADR 0135 (your call):** switches are per folder, shared by every Session in it; the folder default
+    and "Use for new Sessions" are gone. Earlier per-Session choices aren't read any more (every folder starts all on).
 
