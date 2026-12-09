@@ -118,7 +118,9 @@ private struct MCPPopover: View {
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(maxHeight: 420)  // raw: about ten rows, then it scrolls
+                // An explicit height: a ScrollView has no ideal height of its own, so with only a cap the popover
+                // kept the size it first measured when the rows changed (after Check, or on reopening).
+                .frame(height: min(CGFloat(rows.count) * MCPServerRow.height(theme), 420))  // raw: about nine rows, then it scrolls
             }
             Divider().padding(.vertical, theme.spacing.xs)
             HStack(spacing: theme.spacing.s) {
@@ -182,6 +184,9 @@ private struct MCPPopover: View {
 }
 
 private struct MCPServerRow: View {
+    /// Every row is this tall (one-line name and caption), so the list's height is known before it's drawn.
+    static func height(_ theme: Theme) -> CGFloat { theme.controls.bar + theme.spacing.ml }
+
     @Environment(\.theme) private var theme
     let row: MCPRow
     let on: Bool
@@ -201,7 +206,7 @@ private struct MCPServerRow: View {
                 .toggleStyle(.switch).labelsHidden().controlSize(.small)
         }
         .padding(.horizontal, theme.spacing.m)
-        .frame(minHeight: theme.controls.bar + theme.spacing.ml)
+        .frame(height: Self.height(theme))
     }
 
     private var caption: String {
