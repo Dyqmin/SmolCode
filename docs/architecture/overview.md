@@ -57,11 +57,11 @@ All code lives in the local Swift package `Packages/SmolCodeKit`
 
 | Module | Responsibility | Depends on | Doc |
 |---|---|---|---|
-| `AppCore` | Shared value types: `SessionID`, `AttentionState`, `StrategyCapabilities`, `RunnerState`, `JSONValue`, `AppIdentity` | — | this file |
+| `AppCore` | Shared value types: `SessionID`, `AttentionState`, `StrategyCapabilities`, `RunnerState`, `JSONValue`, `AppIdentity`, `AppToolNames` | — | this file |
 | `ReadModel` | JSONL reading, lenient decoding, offsets, rewrite detection | AppCore | [read-model](read-model.md) |
 | `SessionIndex` | GRDB schema, incremental indexing, FTS5, Workspaces/Sections | AppCore, ReadModel, GRDB | [read-model](read-model.md), [workspaces](workspaces.md) |
 | `Processes` | `posix_spawn`/`forkpty` wrapper, process groups, Marker, Ledger, audit, reaper | AppCore | [process-lifecycle](process-lifecycle.md) |
-| `Runners` | `SessionRunner`, Strategies, session lock, Runner-owned terminal view | AppCore, Processes, SwiftTerm | [runners](runners.md) |
+| `Runners` | `SessionRunner`, Strategies, session lock, Runner-owned terminal view, App tools (`AppToolRegistry`) | AppCore, Processes, SwiftTerm | [runners](runners.md) |
 | `CommandSystem` | Command registry, discovery of commands, skills and plugins | AppCore | [commands](commands.md) |
 | `Layouts` | Component registry, Layout files, theme tokens, the spring | AppCore | [layouts](layouts.md) |
 | `Diagnostics` | Physical footprint, process view data | AppCore, Processes | [process-lifecycle](process-lifecycle.md) |

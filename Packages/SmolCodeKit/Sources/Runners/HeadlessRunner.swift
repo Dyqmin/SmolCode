@@ -22,7 +22,7 @@ final class ResumeOnce: Sendable {
 /// process ends.
 @MainActor
 public final class HeadlessRunner: SessionRunner {
-    public let capabilities: StrategyCapabilities = [.streamingDeltas, .nativeApprovals, .nativeComposer, .remoteControl]
+    public let capabilities: StrategyCapabilities = [.streamingDeltas, .nativeApprovals, .nativeComposer, .remoteControl, .appTools]
 
     /// State changes, deduplicated. One consumer.
     public let state: AsyncStream<RunnerState>
@@ -42,6 +42,10 @@ public final class HeadlessRunner: SessionRunner {
     /// Extra flags for each spawn, asked for again on every start (per-Session MCP can change between
     /// starts). Appended after the fixed flags.
     public var launchArguments: @MainActor (SessionID) -> [String] = { _ in [] }
+    /// The App tools this process is served (ADR 0142), asked for on every start like `launchArguments`. Their
+    /// declaration and allow rules are in the launch arguments; the Runner answers their `mcp_message`s.
+    public var appTools: @MainActor (SessionID) -> AppToolRegistry = { _ in AppToolRegistry(servers: []) }
+    private var servedTools = AppToolRegistry(servers: [])
 
     private let stateContinuation: AsyncStream<RunnerState>.Continuation
     private let eventContinuation: AsyncStream<HeadlessEvent>.Continuation
@@ -116,6 +120,7 @@ public final class HeadlessRunner: SessionRunner {
             lease.release()
             throw error
         }
+        servedTools = appTools(launch.sessionID)
         generation += 1
         self.connection = connection
         self.lease = lease
@@ -249,6 +254,11 @@ public final class HeadlessRunner: SessionRunner {
         touch()
     }
 
+    /// Writes the app's own answer to a control request, in order with everything else written.
+    private func answer(_ id: String, _ input: HeadlessInput) {
+        Task { @MainActor [weak self] in try? await self?.write(input) }
+    }
+
     private func receive(_ line: String, generation: Int) {
         guard generation == self.generation, !line.isEmpty else { return }
         sawOutput = true
@@ -266,9 +276,22 @@ public final class HeadlessRunner: SessionRunner {
         case .status, .streamEvent, .assistant, .user:
             markTurnActivity()
         case .controlRequest(let request):
-            guard case .canUseTool(let permission) = request.body else { return }
-            pendingRequests.append(permission)
-            setState(.awaitingApproval)
+            switch request.body {
+            case .canUseTool(let permission):
+                // An automatic App tool is allowed by rule; should the CLI still ask, the answer is the same.
+                if servedTools.isAutomatic(permission.toolName) {
+                    answer(request.requestID, .permissionResponse(requestID: request.requestID, .allow(permission)))
+                    return
+                }
+                pendingRequests.append(permission)
+                setState(.awaitingApproval)
+            case .other(subtype: "mcp_message", let body):
+                let reply = servedTools.respond(server: body["server_name"]?.stringValue ?? "",
+                                                message: body["message"] ?? .null)
+                answer(request.requestID, .controlSuccess(requestID: request.requestID, response: ["mcp_response": reply]))
+            case .other:
+                break
+            }
         case .result:
             pendingRequests = []
             setState(.idle)

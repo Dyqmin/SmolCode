@@ -16,7 +16,7 @@ import Testing
     let dir = try makeTempDir()
     defer { try? FileManager.default.removeItem(at: dir) }
     let runner = HeadlessRunner(launcher: InMemoryLauncher(), lock: try makeLock(dir))
-    #expect(runner.capabilities == [.streamingDeltas, .nativeApprovals, .nativeComposer, .remoteControl])
+    #expect(runner.capabilities == [.streamingDeltas, .nativeApprovals, .nativeComposer, .remoteControl, .appTools])
 }
 
 @Test func headlessCommandLine() {

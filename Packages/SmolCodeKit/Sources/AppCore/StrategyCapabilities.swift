@@ -9,6 +9,8 @@ public struct StrategyCapabilities: OptionSet, Sendable, Hashable {
     public static let embeddedTerminal = Self(rawValue: 1 << 3)
     /// Remote Control can be turned on for a running process (ADR 0064).
     public static let remoteControl    = Self(rawValue: 1 << 4)
+    /// The app serves its own tools to the process, the Next step card's `wrap_up` first (ADR 0142).
+    public static let appTools         = Self(rawValue: 1 << 5)
 }
 
 /// Runner lifecycle as seen by the UI.

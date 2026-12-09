@@ -530,9 +530,16 @@ control requests only, one Haiku turn). Typings: Agent SDK `sdk.d.ts` 0.3.220 (`
 - **Loading up front:** a tool with `_meta: {"anthropic/alwaysLoad": true}` (in `tools/list`) was in `init.tools`
   directly, not behind ToolSearch (typings: equivalent to `defer_loading: false`; the server-level `alwaysLoad`
   also blocks startup until it connects, ≤ 5 s).
+- **An allow rule skips approval** (2.1.340, 2026-12-09, one real turn): with `--allowedTools
+  mcp__<name>__<tool>` no `can_use_tool` arrives for that tool; `tools/call` comes straight away.
+- **Cost of an `alwaysLoad` `wrap_up`** (2.1.340, 2026-12-09, the same small fix-a-bug turn on the default model,
+  with and without the tool, ADR 0142): its definition adds **about 370 tokens to every request** (cached like
+  the rest of the prefix), and a turn that calls it makes **one more request** (the call's round trip: the
+  context read from cache, ~30–100 output tokens). Here 5 requests became 6. Told to call it "right before your
+  closing message", it did; told only "after your final message", it wrote the closing text twice.
 - ❔ Not checked: the JSONL lines of such a call with persistence on (expected: ordinary `tool_use` /
-  `tool_result`); whether `--allowedTools=mcp__<name>` skips the `can_use_tool`; the MCP `instructions` field
-  reaching the system prompt; what the CLI does when the host never answers an `mcp_message`.
+  `tool_result`); the MCP `instructions` field reaching the system prompt; what the CLI does when the host never
+  answers an `mcp_message`.
 
 ### Built-ins headless: control requests and local commands ✅
 

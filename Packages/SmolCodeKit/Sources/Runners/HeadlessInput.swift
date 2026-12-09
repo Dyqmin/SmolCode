@@ -43,6 +43,9 @@ public enum HeadlessInput: Sendable, Equatable {
     /// Any other control request the app sends (`set_model`, `get_context_usage`, …):
     /// `{"type":"control_request","request_id":"…","request":{"subtype":"…", …fields}}`
     case control(requestID: String, subtype: String, fields: [String: JSONValue])
+    /// The app's answer to a control request other than `can_use_tool` (an App tool's `mcp_message`, ADR 0142):
+    /// `{"type":"control_response","response":{"subtype":"success","request_id":"…","response":{…}}}`
+    case controlSuccess(requestID: String, response: JSONValue)
 
     public var json: JSONValue {
         switch self {
@@ -50,6 +53,9 @@ public enum HeadlessInput: Sendable, Equatable {
             var request = fields
             request["subtype"] = .string(subtype)
             return ["type": "control_request", "request_id": .string(id), "request": .object(request)]
+        case .controlSuccess(let id, let response):
+            return ["type": "control_response",
+                    "response": ["subtype": "success", "request_id": .string(id), "response": response]]
         case .userMessage(let text):
             return ["type": "user", "message": ["role": "user", "content": .string(text)]]
         case .interrupt(let id):

@@ -46,7 +46,8 @@ public struct NextStepHead: Sendable, Equatable {
 
 public enum NextSteps {
     /// The tools that leave a next step. The desktop app's now; the app's own will join (ADR 0142).
-    public static let toolNames: Set<String> = ["mcp__ccd_turn__wrap_up"]
+    /// The desktop app's `wrap_up` and our own (ADR 0142), drawn the same way.
+    public static let toolNames: Set<String> = ["mcp__ccd_turn__wrap_up", AppToolNames.wrapUp]
 
     public static func isNextStepTool(_ name: String?) -> Bool { name.map(toolNames.contains) ?? false }
 
@@ -68,12 +69,13 @@ public enum NextSteps {
     public static func card(input: JSONValue, result: ToolResult?) -> NextStep? {
         if let result, result.isError || result.text.hasPrefix("Not shown") { return nil }
         let question = trimmed(input["ask"]?.stringValue)
+        // The desktop app's `actions` ({label} or {action}), or our own `answers` (plain labels, ADR 0142).
         let answers: [NextStep.Answer] = (input["actions"]?.arrayValue ?? []).compactMap { item in
             if let action = item["action"]?.stringValue {
                 return appActionLabels[action].map { NextStep.Answer(label: $0, appAction: action) }
             }
             return trimmed(item["label"]?.stringValue).map { NextStep.Answer(label: $0) }
-        }
+        } + (input["answers"]?.arrayValue ?? []).compactMap { trimmed($0.stringValue).map { NextStep.Answer(label: $0) } }
         guard question != nil || !answers.isEmpty else { return nil }
         return NextStep(recap: trimmed(input["recap"]?.stringValue) ?? "", question: question, answers: answers,
                         blocked: input["blocked"]?.boolValue ?? false)

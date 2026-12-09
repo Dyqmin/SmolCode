@@ -45,7 +45,7 @@ anywhere in UI code.
 
 | Strategy | Milestone | Command line | Capabilities |
 |---|---|---|---|
-| Headless | M1, **default; behind the native composer** | `claude -p --resume <id> --input-format stream-json --output-format stream-json --verbose [--include-partial-messages] --permission-prompt-tool stdio` | `streamingDeltas`, `nativeApprovals`, `nativeComposer` |
+| Headless | M1, **default; behind the native composer** | `claude -p --resume <id> --input-format stream-json --output-format stream-json --verbose [--include-partial-messages] --permission-prompt-tool stdio` | `streamingDeltas`, `nativeApprovals`, `nativeComposer`, `remoteControl`, `appTools` |
 | Embedded terminal | M1, second Strategy (TUI-only built-ins, escape hatch) | `claude --resume <id>`, or `claude --session-id <new-uuid>` for a new Session, in a PTY | `embeddedTerminal` |
 
 - **No hidden-PTY Strategy** (driving the TUI with synthetic keystrokes behind a native UI). Rejected as
@@ -260,6 +260,29 @@ holds the Runners, injected clock). Rules in [process-lifecycle](process-lifecyc
   turn or awaiting approval) it throws `RunnerPoolError.atCapacity(busy:)` so the UI can ask the user
   (`exceedingLimit: true` starts anyway). A busy Session is never stopped by the policy.
 - Pinned Runners (`RunnerPool.pinned`, Remote Control on) count as busy: never swept or evicted.
+
+## App tools (ADR 0142)
+
+The app serves its own tools to headless processes as SDK MCP servers over the control channel (cli-facts, "MCP
+servers hosted by the app"); no process or port of their own.
+
+- `AppToolRegistry` (Runners) holds `AppToolServer`s (`<app>_<group>`, names from `AppToolNames` in AppCore),
+  each with `AppTool`s: name, description, input schema, `alwaysLoad`, approval (`automatic` or `ask`), and a
+  handler that only returns the result text. `AppToolRegistry.standard(nextStep:)` is today's set: `wrap_up`
+  in `<app>_turn`, the Next step card (ADRs 0142, 0143).
+- Spawn flags (`AppModel.mcpArguments(for:appTools:)`): `--mcp-config` with the servers as `type: sdk` (plus
+  `--strict-mcp-config` when the folder's Connectors are all off), and `--allowedTools` rules for the
+  `automatic` tools. Terminal spawns get none (the TUI has no control channel).
+- `HeadlessRunner.appTools` is asked on every start like `launchArguments`. The Runner answers each
+  `mcp_message` control request with `control_response` → `mcp_response` from `AppToolRegistry.respond`
+  (always an answer: a JSON-RPC error when it can't), and allows a `can_use_tool` for an `automatic` App tool
+  itself, without a card.
+- `mcp_status` rows with `source: sdk` are not Connectors (`MCPServerStatus.list` drops them).
+- The Settings switch "End turns with a Next step card" (`nextStepTool`, on by default) leaves `wrap_up` out;
+  it applies from a Session's next start.
+- Tests: `AppToolsTests` (registry, Runner over an in-memory process); `realCLICallsOurWrapUp` runs one real
+  turn with `SMOLCODE_REAL_CLI=<claude>` (`--no-session-persistence`). The CLI simulator doesn't replay
+  `mcp_message` yet.
 
 ## Remote Control (ADR 0064)
 

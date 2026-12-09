@@ -172,10 +172,11 @@ public struct MCPServerStatus: Sendable, Equatable, Identifiable, Codable {
     /// Whether `mcp_authenticate` can help: it needs a sign-in, and the auth server takes registrations.
     public var canSignIn: Bool { state == .needsAuth && errorCode != "CLIENT_REGISTRATION_UNAVAILABLE" }
 
-    /// The rows of an `mcp_status` reply (lenient: a row without a name is skipped).
+    /// The rows of an `mcp_status` reply (lenient: a row without a name is skipped). The app's own servers
+    /// (`source: sdk`, App tools, ADR 0142) aren't Connectors and are left out.
     public static func list(_ reply: JSONValue) -> [MCPServerStatus] {
         (reply["mcpServers"]?.arrayValue ?? []).compactMap { row in
-            guard let name = row["name"]?.stringValue else { return nil }
+            guard let name = row["name"]?.stringValue, row["source"]?.stringValue != "sdk" else { return nil }
             let source = row["source"]?.stringValue
             let scope = row["scope"]?.stringValue
             let origin: Origin = switch source ?? scope {

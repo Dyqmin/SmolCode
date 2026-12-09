@@ -10,6 +10,12 @@ A CLI login the app runs Sessions under: a name and a config folder, passed to `
 Account whose folder holds its transcript. The **Default Account** is `~/.claude` (the variable unset) and
 always exists. Not "Profile" (that's the simulator's harness profile). Code: `Account`. ADR 0109.
 
+## App tool
+
+A tool the app itself serves to the Sessions it runs headless (ADR 0142), as an MCP server inside the app.
+The first is `wrap_up`, which draws the Next step card. Not a Connector: it isn't listed with them. Code:
+`AppTool`, `AppToolRegistry`, `AppToolNames`.
+
 ## Attention state
 
 How much a Session needs the user. One of four values: **needs you**, **working**, **done but not

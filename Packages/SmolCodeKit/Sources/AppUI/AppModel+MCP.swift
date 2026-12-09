@@ -118,15 +118,30 @@ extension AppModel {
 
     /// The flags for the next spawn of this Session: the folder's switches (ADR 0135), servers known to
     /// need a sign-in or to have failed (ADR 0131), and the per-tool permissions (ADR 0132).
-    func mcpArguments(for id: SessionID) -> [String] {
+    func mcpArguments(for id: SessionID, appTools: AppToolRegistry = AppToolRegistry(servers: [])) -> [String] {
         let selection = mcpSelection(for: id)
-        let strict = selection.strictArguments
+        var strict = selection.strictArguments
+        // App tools (ADR 0142) are declared inline; they survive `--strict-mcp-config`, so with every Connector
+        // off they're the only server.
+        if !appTools.isEmpty {
+            strict = ["--mcp-config", appTools.mcpConfig] + (selection == .none ? ["--strict-mcp-config"] : [])
+        }
         var deny = selection.excludedServers.map(MCPServer.toolPattern)
         if selection != .none { deny += mcpUnavailable(for: id).map(MCPServer.toolPattern) }
         let policies = mcpToolPolicies(account: account(of: id).id ?? 0)
         deny += policies.filter { $0.value == .block }.keys.sorted()
-        let allow = policies.filter { $0.value == .allow }.keys.sorted()
+        let allow = policies.filter { $0.value == .allow }.keys.sorted() + appTools.automaticRules
         return strict + MCPLaunchRules.arguments(deny: deny, allow: allow)
+    }
+
+    // MARK: App tools (ADR 0142)
+
+    /// The Settings switch for the Next step card's `wrap_up` (on unless turned off).
+    static let nextStepToolKey = "nextStepTool"
+
+    /// The App tools a headless spawn is served now.
+    func appTools() -> AppToolRegistry {
+        .standard(nextStep: UserDefaults.standard.object(forKey: Self.nextStepToolKey) as? Bool ?? true)
     }
 
     // MARK: Tool permissions (ADR 0132)

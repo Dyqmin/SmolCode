@@ -1,10 +1,10 @@
 ---
 number: 0142
 title: The app serves its own tools to headless Sessions as SDK MCP servers; first tool wrap_up, the Next step card
-status: proposed
+status: accepted
 date: 2026-12-09
-decided-by: Claude (requested by @Dyqmin)
-affects: [docs/architecture/cli-facts.md]
+decided-by: Claude, accepted by @Dyqmin
+affects: [docs/architecture/cli-facts.md, docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/overview.md, docs/product/glossary.md]
 ---
 ## Decision
 
@@ -18,37 +18,42 @@ controls come later, each with its own ADR, on this base.
 
 - **Transport: SDK MCP servers.** Every headless spawn declares the enabled App tool servers in its
   `--mcp-config` as `{"type":"sdk","name":…}`. The CLI's `mcp_message` control requests are answered by the
-  Runner's `AppToolHost` (JSON-RPC `initialize`, `tools/list`, `tools/call`). No extra process, no port, and the
+  Runner from its `AppToolRegistry` (`respond(server:message:)`: JSON-RPC `initialize`, `tools/list`,
+  `tools/call`, `ping`; an error for anything else, an empty result for a notification). No extra process, no port, and the
   server lives exactly as long as the `claude` process (principle 1 holds).
-- **A registry from day one** (principle 6). `AppToolRegistry` holds `AppToolServer`s (a name, its tools, an
-  MCP `instructions` text); an `AppTool` has a name, our own description and input schema, `alwaysLoad`, an
+- **A registry from day one** (principle 6). `AppToolRegistry` holds `AppToolServer`s (a group and its
+  tools); an `AppTool` has a name, our own description and input schema, `alwaysLoad`, an
   approval policy and a handler. Adding a tool is adding an entry. The registry is data the Runner reads, not a
   switch in the Runner.
 - **Names.** One server per group, so a group can be denied as a whole: `<app>_turn`, later `<app>_pr`,
-  `<app>_session`, … with `<app>` from `AppIdentity` (lowercased), never hard-coded. Tools in JSONL read
+  `<app>_session`, … with `<app>` from `AppIdentity` (lowercased, `AppToolNames` in AppCore), never hard-coded. Tools in JSONL read
   `mcp__smolcode_turn__wrap_up`. We don't reuse the desktop app's `ccd_*` names.
-- **Approval.** The CLI asks `can_use_tool` for App tools like any MCP tool (probed). The Runner answers it
-  itself from the tool's policy: `automatic` (UI-only tools like `wrap_up`) is allowed without a card; `ask`
-  (anything that acts, e.g. a later `set_auto_merge`) goes through the normal approval card.
+- **Approval.** The CLI asks `can_use_tool` for App tools like any MCP tool (probed). An `automatic` tool
+  (UI-only, like `wrap_up`) gets an `--allowedTools` rule, which skips the request (probed); should one arrive
+  anyway, the Runner allows it without a card. `ask` (anything that acts, e.g. a later `set_auto_merge`) goes
+  through the normal approval card.
 - **State flows from the JSONL** (principle 3). A UI tool's handler does nothing but return a short text
   ("Shown to the user."). The card is drawn from the persisted `tool_use` input, so it survives restarts,
   works in viewing (zero processes), and the same row also draws the desktop app's own
-  `mcp__ccd_turn__wrap_up` from desktop-run Sessions. The read side keeps a tool-name registry with aliases
-  (ours and `ccd_*`) instead of today's `mcp__ccd_` prefix check (`ToolRunSummary.isHidden`).
+  `mcp__ccd_turn__wrap_up` from desktop-run Sessions: `NextSteps.toolNames` holds both names.
 - **Capability.** `StrategyCapabilities.appTools`. Headless: yes. Terminal: no (the TUI has no control
   channel); the UI shows no Next step card for Sessions run there, except from what the JSONL already holds.
 - **Not Connectors.** App tool servers don't appear in the Connectors chip or the MCP Servers sheet;
-  `mcp_status` rows with `source: "sdk"` are filtered out there. With the folder's `MCPSelection` = `none`, our
-  servers are still in the inline config (they survive `--strict-mcp-config`, probed). A setting per group
-  switches it off (then it isn't declared at all).
+  `mcp_status` rows with `source: "sdk"` are filtered out (`MCPServerStatus.list`). With the folder's
+  `MCPSelection` = `none`, our servers are the inline config (they survive `--strict-mcp-config`, probed). A
+  setting switches the Next step tool off (Settings, "End turns with a Next step card", on by default); then
+  nothing is declared. Terminal spawns never get App tools (`launchArguments(for:appTools: false)`).
 - `MCPHelperProcess` (status and sign-in only) declares no App tools.
 
 ### The first tool: `wrap_up` → the Next step card
 
-- **Input** (our schema; shaped like the desktop app's, which we read from its transcripts): `recap` (2–3
-  sentences: what changed, what was checked, what wasn't), optional `ask` (one question, ≤ 100 characters,
-  only when the next move is the user's), optional `answers` (1–2 button labels, 1–3 words, recommendation
-  first), optional `blocked` (the work stops until the user answers).
+- **Input** (our schema; shaped like the desktop app's, which we read from its transcripts): `recap` (1–3
+  sentences, ≤ 300 characters: what changed, what was checked, what wasn't), optional `ask` (one question,
+  ≤ 100 characters, only when the next move is the user's), optional `answers` (1–2 button labels, 1–3 words,
+  recommendation first), optional `blocked` (the work stops until the user answers).
+- **Description** (`AppTool.wrapUp`, our words): call it once per turn that did real work, right before the
+  closing message, then write that message; skip it for quick answers. The result tells the model to close the
+  turn and not call it again. No MCP `instructions` text: the description carries everything.
 - **Drawn** as a quiet card at the end of the turn in the transcript: the recap as body text, the question in
   primary weight, the answers as buttons in our button family. It's not an approval card: nothing waits on it
   unless `blocked`.
@@ -78,14 +83,13 @@ depends on them, so the risk of them disappearing is lower than for `--permissio
 
 ## Limits
 
-- **Cost per turn.** An `alwaysLoad` tool's definition is in every request (about 1 KB for `wrap_up`), and a
-  `wrap_up` at the end of a turn adds one model round trip (the turn ends after its result). To measure on real
-  turns before accepting; it may be the reason to make `wrap_up` a setting.
+- **Cost per turn** (measured, cli-facts "MCP servers hosted by the app"): about 370 tokens added to every
+  request (cached with the prefix), and one more request per turn that calls it. That's why it's a setting.
 - **Only headless Sessions get App tools.** Terminal Sessions would need a stdio bridge (below).
-- The model calls `wrap_up` only if told to: the tool description and the server's `instructions` carry that,
-  in our own words. Whether `instructions` reaches the system prompt is not yet probed (cli-facts ❔).
-- If the app ever fails to answer an `mcp_message`, the CLI's behavior is unprobed; the host must always
-  answer, with a JSON-RPC error when it has to.
+- The model calls `wrap_up` only because the description says when. Probed on two small turns (default model
+  and Haiku): it did, once, before its closing message.
+- If the app ever fails to answer an `mcp_message`, the CLI's behavior is unprobed; the host always answers,
+  with a JSON-RPC error when it has to.
 - The CLI simulator (`scripts/fake-claude`, recorder, schema) must learn to replay and record `mcp_message`
   exchanges before the live transcript tests can cover App tools.
 

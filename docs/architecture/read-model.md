@@ -211,7 +211,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   (`isLatest`), when it's in the last turn and that turn is running (`turnLive`, from the Session's Attention
   state: working or needs you). Every other Task list row is left out of the published rows, and the list goes
   once the turn ends; step groups that only a left-out list split are joined into one. A failed call changes nothing. While one streams in, the tool call isn't shown as a step.
-- Next steps (ADR 0143): the desktop app's `wrap_up` (`NextSteps.toolNames`) closes the step group and becomes a
+- Next steps (ADR 0143): the desktop app's `wrap_up` and our own (`NextSteps.toolNames`: `mcp__ccd_turn__wrap_up`,
+  `AppToolNames.wrapUp`, ADR 0142; ours gives `answers` as plain labels) closes the step group and becomes a
   `.nextStep` row, not a step. `TranscriptModel.publish` always takes it out of its place (the step groups around
   it are joined, as around a left-out Task list) and shows only the last turn's last one, at the end of the
   transcript, once the turn is over (not while `turnLive`), and only if `NextSteps.card` draws one (a question

@@ -61,3 +61,11 @@ struct NextStepTests {
         #expect(step.toolUseID == "w1" && step.resultOffset != nil)
     }
 }
+
+@Test func ourOwnWrapUpDrawsTheSameCard() {
+    #expect(NextSteps.isNextStepTool(AppToolNames.wrapUp))
+    let input: JSONValue = ["recap": "Fixed it.", "ask": "Ship it?", "answers": ["Yes, ship", "Not yet"], "blocked": true]
+    let card = NextSteps.card(input: input, result: nil)
+    #expect(card?.answers.map(\.label) == ["Yes, ship", "Not yet"])
+    #expect(card?.blocked == true)
+}
