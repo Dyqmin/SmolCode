@@ -191,10 +191,18 @@ The dialog that finds a Session by name, folder, branch, Section or prompt text,
 Unsorted or everywhere, with a preview of its transcript. Opening one in another Workspace switches to it;
 opening an Unsorted one imports it into a Section (ADR 0050). Code: `SessionSearchView`, `SessionSearchModel`. ADR 0046.
 
+## Connector
+
+A source of tools Claude can use in a Session: an MCP server from a config file (`~/.claude.json`, `.mcp.json`),
+from a plugin, or a claude.ai connector. Switched on or off per Session from the **Connectors** button beside the
+composer's + or the Environment card's Connectors row; a folder can have a default for new Sessions. Managed
+(connect, disconnect, add, remove, tool permissions) in the Connectors sheet (`/mcp`). In code the types keep the
+CLI's name: `MCPServer`, `MCPSelection`, `MCPServerStatus`. ADRs 0129–0133.
+
 ## Environment card
 
 The card at the content's top-trailing corner that says where a Session runs: the environment (this Mac,
-"Local"; SSH hosts later), its branch, and its Changes. Before the first prompt it holds the folder and branch
+"Local"; SSH hosts later), its branch, its Changes, and its Connectors (ADR 0133). Before the first prompt it holds the folder and branch
 pickers. ⌘I shows or hides it. Code: `EnvironmentCard`, `SessionEnvironment`. ADR 0103 (with Usage and Plan
 usage, it replaced Session details, ADR 0091).
 

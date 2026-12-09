@@ -94,7 +94,6 @@ struct TopBar: View {
                 }
                 .labelStyle(.iconOnly).buttonStyle(ChromeButtonStyle(on: shown && !model.showsTerminal, ghost: !shown))
                 .help("Environment & branch (⌘I)")
-                MCPMenu(id: id)
                 TerminalButton(id: id)
                 Button { model.toggleFilesPanel() } label: {
                     Label(model.filesPanelOpen ? "Hide Files" : "Show Files", systemImage: "folder")
@@ -310,6 +309,8 @@ extension AppModel {
 struct EnvironmentCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    /// The Connectors row's list is open; remembered across launches.
+    @AppStorage("environmentCardConnectorsOpen") private var connectorsOpen = false
 
     var body: some View {
         if let id = model.selectedSessionID, !model.showsTerminal {
@@ -326,7 +327,7 @@ struct EnvironmentCard: View {
                 }
                 let branch = model.selectedSession?.gitBranch.flatMap { $0.isEmpty || $0 == "HEAD" ? nil : $0 }
                 let totals = model.changeTotals.flatMap { $0.files > 0 ? $0 : nil }
-                if model.drafts[id] != nil || branch != nil || totals != nil {
+                if model.drafts[id] != nil || branch != nil || totals != nil || model.mcpFolder(id) != nil {
                     Divider().padding(.horizontal, theme.spacing.xs)
                 }
                 if let draft = model.drafts[id] {
@@ -365,11 +366,45 @@ struct EnvironmentCard: View {
                     .help("Changes in this Session: \(totals.files) file\(totals.files == 1 ? "" : "s")")
                     .accessibilityLabel("Review changes: \(totals.added) lines added, \(totals.removed) removed")
                 }
+                if model.mcpFolder(id) != nil {
+                    connectors(id)
+                }
             }
             .font(.ui(size: theme.type.ui))
             .padding(theme.spacing.s)
             .frame(width: 280)
             .fieldSurface(theme, radius: theme.radius.l)
+        }
+    }
+
+    /// "Connectors · 5 on", opening into the switches (ADR 0133).
+    @ViewBuilder private func connectors(_ id: SessionID) -> some View {
+        MenuRow(selected: false) {
+            model.motion.animate { connectorsOpen.toggle() }
+        } label: {
+            Image(systemName: "powerplug").foregroundStyle(.tertiary)
+            Text("Connectors")
+            Spacer(minLength: theme.spacing.s)
+            Text(model.connectorSummary(for: id)).foregroundStyle(.secondary)
+                .font(.ui(size: theme.type.uiCaption + 0.5))  // raw: 11.5 pt, like the Changes counts
+            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                .font(.ui(size: theme.type.uiCaption, weight: .semibold))
+                .rotationEffect(.degrees(connectorsOpen ? 90 : 0))
+        }
+        .help("The tools Claude can use in this Session")
+        .accessibilityLabel("Connectors: \(model.connectorSummary(for: id))")
+        .accessibilityValue(connectorsOpen ? "Expanded" : "Collapsed")
+        if connectorsOpen {
+            VStack(alignment: .leading, spacing: 0) {
+                ConnectorSwitches(id: id, maxHeight: 240)  // raw: about five rows in the card, then it scrolls
+                HStack {
+                    ConnectorsRefreshButton(id: id)
+                    Spacer()
+                    Button("Manage…") { model.mcpEditor = MCPEditorRequest(id: id) }.buttonStyle(.wash)
+                }
+                .padding(.horizontal, theme.spacing.s).padding(.top, theme.spacing.xs)
+            }
+            .transition(.opacity)
         }
     }
 

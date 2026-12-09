@@ -227,6 +227,10 @@ public final class AppModel {
     /// Per-tool MCP permissions (ADR 0132), `"<account>|<server>|<tool>"` → `MCPToolPolicy` raw value. App-owned
     /// (defaults key `mcpToolPolicies`); passed as flags at each spawn, never written to Claude Code's settings.
     var mcpToolPolicyStore: [String: String] = UserDefaults.standard.dictionary(forKey: "mcpToolPolicies") as? [String: String] ?? [:]
+    /// The Account-wide part of the last MCP status (claude.ai connectors, plugin servers), by Account (ADR 0133).
+    var mcpAccountStatuses: [Int64: MCPStatusSnapshot] = [:]
+    /// Folder defaults for new Sessions' Connectors (ADR 0133): `mcpKey` → `MCPSelection` JSON.
+    var mcpFolderDefaults: [String: String] = UserDefaults.standard.dictionary(forKey: "mcpFolderDefaults") as? [String: String] ?? [:]
     /// The MCP servers editor's Session (`/mcp`, the popover's Edit…; ADR 0130).
     var mcpEditor: MCPEditorRequest?
     /// The model Picker (`/model` with no argument).
@@ -296,6 +300,7 @@ public final class AppModel {
         indexer = SessionIndexer(store: store, projectsRoots: indexedRoots)
         layouts = LayoutStore(folder: paths.layouts)
         if let saved = defaults.dictionary(forKey: "workspaceRecency") as? [String: Date] { workspaceRecency = saved }
+        if !inMemoryIndex { loadMCPStatuses() }
     }
 
     public var currentWorkspaceID: Int64? { sidebar.workspaceId }
@@ -851,6 +856,7 @@ public final class AppModel {
         // Remote Control lasts as long as the process: a restart (rewind, MCP change, back from the terminal,
         // a crash) turns it back on.
         if remoteWanted.contains(id) { await enableRemoteControl(rt) }
+        Task { [weak self] in await self?.readMCPStatusAtStart(id) }
         return rt
     }
 

@@ -5,7 +5,7 @@ import SwiftUI
 /// Opens the MCP servers editor for a Session.
 struct MCPEditorRequest: Identifiable, Equatable { let id: SessionID }
 
-/// The MCP servers editor (`/mcp`, the MCP popover's Edit Servers…; ADRs 0130–0132), laid out like the desktop
+/// The Connectors sheet (`/mcp`, the Connectors popover's Manage…; ADRs 0130–0133), laid out like the desktop
 /// app's connectors page: Active and Not active, a ⋯ menu per server (Refresh Tools List, Disconnect, Remove…),
 /// and a page per server with its tools and when Claude may use each. Adding, removing and signing out run
 /// `claude mcp …`, so the CLI writes its own config and the app never does (principle 2).
@@ -30,7 +30,7 @@ struct MCPEditorSheet: View {
                 Divider()
                 MCPServerDetail(id: id, row: row)
             } else {
-                Text("MCP Servers").font(.ui(.title3).weight(.semibold)).padding([.horizontal, .top], theme.spacing.l)
+                Text("Connectors").font(.ui(.title3).weight(.semibold)).padding([.horizontal, .top], theme.spacing.l)
                 Text(intro).font(.ui(.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, theme.spacing.l).padding(.top, theme.spacing.xs).padding(.bottom, theme.spacing.m)
                 Divider()
@@ -70,7 +70,7 @@ struct MCPEditorSheet: View {
 
     private var intro: String {
         let folder = model.mcpFolder(id).map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "this folder"
-        return "Servers Claude Code loads in \(folder). Changes are made by Claude Code (claude mcp) and apply to every Session that starts afterwards, here and in the terminal."
+        return "The MCP servers and claude.ai connectors Claude Code loads in \(folder). Adding, removing and signing out are done by Claude Code (claude mcp) and apply to every Session that starts afterwards, here and in the terminal."
     }
 
     // MARK: List
@@ -103,7 +103,7 @@ struct MCPEditorSheet: View {
             ProgressView().controlSize(.small)
         } else {
             let at = model.mcpStatus(for: id)?.at
-            Button(at == nil ? "Check Status" : "Check Again") { Task { await model.checkMCPStatus(id) } }
+            Button("Refresh") { Task { await model.checkMCPStatus(id) } }
                 .buttonStyle(.link).font(.ui(.caption))
                 .help(at.map { "Status from " + $0.formatted(.relative(presentation: .named)) }
                       ?? "Start Claude briefly to connect to the servers (no message is sent)")
@@ -166,7 +166,7 @@ struct MCPEditorSheet: View {
 
     private func detailHeader(_ row: MCPRow) -> some View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
-            Button { detail = nil; problem = nil } label: { Label("MCP Servers", systemImage: "chevron.left") }
+            Button { detail = nil; problem = nil } label: { Label("Connectors", systemImage: "chevron.left") }
                 .buttonStyle(.link)
             HStack(alignment: .center, spacing: theme.spacing.m) {
                 VStack(alignment: .leading, spacing: theme.spacing.xxs) {
@@ -288,7 +288,7 @@ struct MCPEditorSheet: View {
             if let error = await model.disconnectMCP(status, for: id) {
                 problem = "Claude Code said: " + error
             } else if status.origin == .claudeAI {
-                problem = "claude.ai connectors are disconnected on claude.ai: choose Disconnect next to \(status.displayName) there, then Check Again here."
+                problem = "claude.ai connectors are disconnected on claude.ai: choose Disconnect next to \(status.displayName) there, then Refresh here."
             }
             busy = nil
         }

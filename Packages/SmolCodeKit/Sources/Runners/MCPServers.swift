@@ -58,10 +58,28 @@ public struct MCPToolName: Sendable, Equatable {
 
 /// A server as a running `claude` reports it (`mcp_status`, cli-facts). Built from the reply without its
 /// `config`, which can hold secrets.
-public struct MCPServerStatus: Sendable, Equatable, Identifiable {
-    public enum State: Sendable, Equatable {
+public struct MCPServerStatus: Sendable, Equatable, Identifiable, Codable {
+    public enum State: Sendable, Equatable, Codable {
         case connected, failed, needsAuth, pending, disabled
         case other(String)
+
+        /// The CLI's word (`needs-auth`), so stored statuses read back whatever this enum becomes.
+        public var raw: String {
+            switch self {
+            case .connected: "connected"
+            case .failed: "failed"
+            case .needsAuth: "needs-auth"
+            case .pending: "pending"
+            case .disabled: "disabled"
+            case .other(let s): s
+            }
+        }
+
+        public init(from decoder: Decoder) throws { self.init(try decoder.singleValueContainer().decode(String.self)) }
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.singleValueContainer()
+            try c.encode(raw)
+        }
 
         init(_ raw: String) {
             switch raw {
@@ -76,7 +94,7 @@ public struct MCPServerStatus: Sendable, Equatable, Identifiable {
     }
 
     /// Where a server comes from, for the popover's grouping and what the app can do with it.
-    public enum Origin: Sendable, Equatable {
+    public enum Origin: Sendable, Equatable, Codable {
         /// `~/.claude.json` or `.mcp.json` (user, local, project scope).
         case config
         case plugin
@@ -177,7 +195,7 @@ public struct MCPServerStatus: Sendable, Equatable, Identifiable {
 }
 
 /// One tool of a connected server, as `mcp_status` lists it.
-public struct MCPTool: Sendable, Equatable, Identifiable {
+public struct MCPTool: Sendable, Equatable, Identifiable, Codable {
     public var name: String
     public var description: String?
     /// The server marks it read-only (`annotations.readOnly`); the rest are "interactive", as the desktop app

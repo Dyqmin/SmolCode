@@ -541,4 +541,7 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    (`mcp_clear_auth` refuses them), so it opens claude.ai's connector settings, like the TUI. "Atlassian MCP" is a
    second, never-connected Atlassian connector on your claude.ai account (`/v2/mcp`). To check: Always allow on a
    tool really skips the approval card (needs a model call). Not seen live yet.
+8. **2026-12-09, ADR 0133:** Connectors button beside the composer's + (top-bar one removed), titled popover with
+   Refresh and "Use for New Sessions in <folder>", a Connectors row in the Session card, the status saved and
+   shared across the Account's folders, read at Session start. No check at launch (principle 1). Not seen live.
 

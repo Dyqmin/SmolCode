@@ -3,11 +3,21 @@ import AppKit
 import Foundation
 import Runners
 
-/// What the app last heard from `mcp_status` for a folder (ADR 0129).
-struct MCPStatusSnapshot: Equatable {
+/// What the app last heard from `mcp_status` (ADRs 0129, 0133). Kept per folder and Account, saved to disk.
+struct MCPStatusSnapshot: Equatable, Codable {
     var at: Date
     var servers: [MCPServerStatus]
+    /// False when only the Account's shared part is known (claude.ai connectors, plugin servers) and not the
+    /// folder's own config servers.
+    var coversFolder = true
     func status(_ name: String) -> MCPServerStatus? { servers.first { $0.name == name } }
+}
+
+/// The statuses on disk (`mcp-status.json` in the app's support folder): names, states and tool lists only,
+/// never a server's config.
+struct MCPStatusArchive: Codable {
+    var folders: [String: MCPStatusSnapshot] = [:]
+    var accounts: [String: MCPStatusSnapshot] = [:]
 }
 
 /// A sign-in to one server (ADR 0129).
@@ -28,7 +38,7 @@ struct MCPSignIn: Equatable {
 
 extension AppModel {
     func mcpFolder(_ id: SessionID) -> URL? {
-        newSessions[id] ?? runtimes[id]?.cwd ?? (try? store.session(id)?.cwd).flatMap { $0 }.map { URL(fileURLWithPath: $0) }
+        newSessions[id] ?? drafts[id]?.folder ?? runtimes[id]?.cwd ?? (try? store.session(id)?.cwd).flatMap { $0 }.map { URL(fileURLWithPath: $0) }
     }
 
     /// The folder and Account a Session's MCP servers belong to (statuses and helpers are kept per key).
@@ -48,7 +58,49 @@ extension AppModel {
         return servers
     }
 
-    func mcpStatus(for id: SessionID) -> MCPStatusSnapshot? { mcpKey(id).flatMap { mcpStatuses[$0] } }
+    /// The status shown for a Session: its folder's last status, with the Account's shared part (claude.ai
+    /// connectors, plugin servers) from whichever folder answered more recently (ADR 0133).
+    func mcpStatus(for id: SessionID) -> MCPStatusSnapshot? {
+        guard let key = mcpKey(id) else { return nil }
+        let folder = mcpStatuses[key]
+        let shared = mcpAccountStatuses[account(of: id).id ?? 0]
+        guard let folder else { return shared.map { MCPStatusSnapshot(at: $0.at, servers: $0.servers, coversFolder: false) } }
+        guard let shared, shared.at > folder.at else { return folder }
+        return MCPStatusSnapshot(at: shared.at, servers: folder.servers.filter { $0.origin == .config } + shared.servers)
+    }
+
+    /// Keeps a status: the folder's whole list, and its shared part for every folder of the Account. Saved.
+    func recordMCPStatus(_ list: [MCPServerStatus], for id: SessionID) {
+        guard let key = mcpKey(id) else { return }
+        let now = Date()
+        mcpStatuses[key] = MCPStatusSnapshot(at: now, servers: list)
+        mcpAccountStatuses[account(of: id).id ?? 0] = MCPStatusSnapshot(at: now, servers: list.filter { $0.origin != .config })
+        saveMCPStatuses()
+    }
+
+    var mcpStatusFile: URL { paths.support.appending(path: "mcp-status.json") }
+
+    func loadMCPStatuses() {
+        guard let data = try? Data(contentsOf: mcpStatusFile),
+              let archive = try? JSONDecoder().decode(MCPStatusArchive.self, from: data) else { return }
+        mcpStatuses = archive.folders
+        mcpAccountStatuses = Dictionary(uniqueKeysWithValues: archive.accounts.compactMap { k, v in Int64(k).map { ($0, v) } })
+    }
+
+    private func saveMCPStatuses() {
+        let archive = MCPStatusArchive(folders: mcpStatuses,
+                                       accounts: Dictionary(uniqueKeysWithValues: mcpAccountStatuses.map { (String($0.key), $0.value) }))
+        guard let data = try? JSONEncoder().encode(archive) else { return }
+        try? FileManager.default.createDirectory(at: paths.support, withIntermediateDirectories: true)
+        try? data.write(to: mcpStatusFile, options: .atomic)
+    }
+
+    /// Once a Session's Claude has started: its status, after its servers settle. Spawns nothing.
+    func readMCPStatusAtStart(_ id: SessionID) async {
+        guard let rt = runtimes[id], rt.runner.isProcessRunning,
+              let list = try? await rt.runner.settledMCPStatus() else { return }
+        recordMCPStatus(list, for: id)
+    }
 
     /// Every server name known for the Session's folder: its config files, then what the last status added
     /// (plugin servers, claude.ai connectors).
@@ -58,11 +110,43 @@ extension AppModel {
         return names
     }
 
+    /// The Session's own choice, else its folder's default for new Sessions (ADR 0133), else all.
     func mcpSelection(for id: SessionID) -> MCPSelection {
         _ = mcpVersion
-        guard let json = try? store.mcpSelectionJSON(id),
+        if let json = try? store.mcpSelectionJSON(id),
+           let sel = try? JSONDecoder().decode(MCPSelection.self, from: Data(json.utf8)) { return sel }
+        return mcpFolderDefault(for: id)
+    }
+
+    // MARK: Folder defaults (ADR 0133)
+
+    /// What new Sessions in the Session's folder start with. `.all` when none was saved.
+    func mcpFolderDefault(for id: SessionID) -> MCPSelection {
+        _ = mcpVersion
+        guard let key = mcpKey(id), let json = mcpFolderDefaults[key],
               let sel = try? JSONDecoder().decode(MCPSelection.self, from: Data(json.utf8)) else { return .all }
         return sel
+    }
+
+    /// "Use for New Sessions": saves the Session's choice as its folder's default. Sessions there that never had
+    /// a choice keep what they had, so nothing changes behind the user's back.
+    func useMCPSelectionForNewSessions(_ id: SessionID) {
+        guard let key = mcpKey(id), let folder = mcpFolder(id) else { return }
+        let previous = mcpFolderDefault(for: id)
+        let chosen = mcpSelection(for: id)
+        let path = folder.standardizedFileURL.path
+        let accountID = account(of: id).id ?? 0
+        let encode = { (s: MCPSelection) in (try? JSONEncoder().encode(s)).map { String(decoding: $0, as: UTF8.self) } }
+        for record in (try? store.sessions()) ?? [] {
+            let other = SessionID(record.id)
+            guard let cwd = record.cwd, URL(fileURLWithPath: cwd).standardizedFileURL.path == path,
+                  account(of: other).id ?? 0 == accountID, (try? store.mcpSelectionJSON(other)) == nil else { continue }
+            try? store.setMCPSelectionJSON(encode(previous), for: other)
+        }
+        try? store.setMCPSelectionJSON(encode(chosen), for: id)
+        mcpFolderDefaults[key] = chosen == .all ? nil : encode(chosen)
+        UserDefaults.standard.set(mcpFolderDefaults, forKey: "mcpFolderDefaults")
+        mcpVersion += 1
     }
 
     /// Servers the last status says Claude can't use (they wait for a sign-in, or failed).
@@ -126,7 +210,8 @@ extension AppModel {
     /// Saves the choice. An idle headless process is stopped so the next turn starts with it; a busy one
     /// or an open terminal keeps running and picks it up on its next start.
     func setMCPSelection(_ selection: MCPSelection, for id: SessionID) async {
-        let json = selection == .all ? nil : (try? JSONEncoder().encode(selection)).map { String(decoding: $0, as: UTF8.self) }
+        // Stored even when it's `.all`: a Session's own choice wins over its folder's default (ADR 0133).
+        let json = (try? JSONEncoder().encode(selection)).map { String(decoding: $0, as: UTF8.self) }
         try? store.setMCPSelectionJSON(json, for: id)
         mcpVersion += 1
         if let rt = runtimes[id], rt.runner.isProcessRunning, rt.runner.currentState == .idle {
@@ -162,7 +247,7 @@ extension AppModel {
     func refreshMCPStatusIfRunning(_ id: SessionID) async {
         guard let key = mcpKey(id), let controller = try? await mcpController(id, start: false),
               let list = try? await controller.mcpStatus() else { return }
-        mcpStatuses[key] = MCPStatusSnapshot(at: Date(), servers: list)
+        recordMCPStatus(list, for: id)
     }
 
     /// The Check button: the status from the running process, or from a helper started for it and stopped after.
@@ -172,7 +257,7 @@ extension AppModel {
         defer { mcpChecking.remove(key) }
         do {
             guard let controller = try await mcpController(id, start: true) else { return }
-            mcpStatuses[key] = MCPStatusSnapshot(at: Date(), servers: try await controller.settledMCPStatus())
+            recordMCPStatus(try await controller.settledMCPStatus(), for: id)
         } catch {
             processStatus = "Couldn't check the MCP servers: \(error)"
         }
@@ -212,7 +297,7 @@ extension AppModel {
             guard mcpSignIns[slot]?.token == token else { return }  // cancelled or replaced
             guard let controller = try? await mcpController(id, start: false),
                   let list = try? await controller.mcpStatus() else { break }
-            mcpStatuses[key] = MCPStatusSnapshot(at: Date(), servers: list)
+            recordMCPStatus(list, for: id)
             if let s = list.first(where: { $0.name == name }), s.state != .needsAuth, s.state != .pending {
                 mcpSignIns[slot] = nil
                 await releaseMCPHelperIfDone(key)
@@ -232,7 +317,7 @@ extension AppModel {
             if let controller = try await mcpController(id, start: false) {
                 try await controller.reconnectMCP(name)
                 let list = try await controller.settledMCPStatus()
-                mcpStatuses[key] = MCPStatusSnapshot(at: Date(), servers: list)
+                recordMCPStatus(list, for: id)
                 if list.first(where: { $0.name == name })?.state == .needsAuth {
                     mcpSignIns[slot] = MCPSignIn(phase: .failed("Still not signed in. Finish on claude.ai, then try again."))
                 } else {
@@ -287,7 +372,7 @@ extension AppModel {
         do {
             guard let controller = try await mcpController(id, start: true) else { return }
             try await controller.reconnectMCP(name)
-            mcpStatuses[key] = MCPStatusSnapshot(at: Date(), servers: try await controller.settledMCPStatus())
+            recordMCPStatus(try await controller.settledMCPStatus(), for: id)
         } catch {
             processStatus = "Couldn't refresh \(name): \(error)"
         }

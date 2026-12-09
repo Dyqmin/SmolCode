@@ -3,38 +3,92 @@ import Layouts
 import Runners
 import SwiftUI
 
-/// Per-Session MCP (M2 step 31, ADRs 0093, 0129, 0131): a header button opening a popover with the servers
-/// Claude can use in the folder (config files, plugins, claude.ai connectors), their last known status and a
-/// switch each. Switches apply the next time Claude starts for the Session.
-struct MCPMenu: View {
+/// The Connectors button beside the composer's + (ADR 0133; before, a top-bar button, ADR 0093): the MCP servers
+/// Claude can use in this Session, a switch each. Switches apply the next time Claude starts for the Session.
+struct ConnectorsButton: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     let id: SessionID
     @State private var open = false
 
     var body: some View {
-        let selection = model.mcpSelection(for: id)
+        let limited = model.mcpSelection(for: id) != .all
         Button { open.toggle() } label: {
-            Label("MCP Servers", systemImage: "powerplug").labelStyle(.iconOnly)
+            Image(systemName: "powerplug")
                 .overlay(alignment: .topTrailing) {
-                    if selection != .all {
-                        Circle().fill(.secondary).frame(width: 5, height: 5).offset(x: 5, y: -4)  // raw: a small "limited" mark
+                    if limited {
+                        Circle().fill(.tint).frame(width: 6, height: 6).offset(x: 4, y: -3)  // raw: a small "limited" mark
                     }
                 }
         }
-        .buttonStyle(.chrome(on: open))
-        .help(help(selection))
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            MCPPopover(id: id, close: { open = false }).environment(model).themedPresentation(theme)
+        .buttonStyle(WashButtonStyle(shape: .circle, size: theme.controls.composerSend - 2))  // raw: the composer's 36 pt
+        .help(limited ? "Connectors: some are off in this Session" : "Connectors: the tools Claude can use")
+        .accessibilityLabel("Connectors")
+        .popover(isPresented: $open, arrowEdge: .top) {
+            ConnectorsPopover(id: id, close: { open = false }).environment(model).themedPresentation(theme)
         }
     }
+}
 
-    private func help(_ selection: MCPSelection) -> String {
-        switch selection {
-        case .all: "MCP servers: all (the CLI's default)"
-        case .none: "MCP servers: none for this Session"
-        case .only(let n): "MCP servers for this Session: " + n.joined(separator: ", ")
-        case .excluding(let n): "MCP servers switched off for this Session: " + n.joined(separator: ", ")
+extension AppModel {
+    /// The Session's connectors Claude can use (config, plugin, claude.ai), and how many more are off because they
+    /// need a sign-in, failed or weren't loaded (ADR 0131).
+    func visibleConnectors(for id: SessionID) -> (rows: [MCPRow], hidden: Int) {
+        let all = MCPRow.rows(config: mcpServers(for: id), status: mcpStatus(for: id))
+        let rows = all.filter { !$0.isUnavailable }
+        return (rows, all.count - rows.count)
+    }
+
+    /// "5 of 6 on" for the Session card.
+    func connectorSummary(for id: SessionID) -> String {
+        let rows = visibleConnectors(for: id).rows
+        let selection = mcpSelection(for: id)
+        let on = rows.filter { selection.includes($0.name) }.count
+        if rows.isEmpty { return mcpStatus(for: id) == nil ? "Not checked" : "None" }
+        return on == rows.count ? "\(on) on" : "\(on) of \(rows.count) on"
+    }
+}
+
+/// The switches, one per usable connector. In the popover and, expanded, in the Session card (ADR 0133).
+struct ConnectorSwitches: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let id: SessionID
+    var maxHeight: CGFloat = 420  // raw: about nine rows, then it scrolls
+
+    var body: some View {
+        let selection = model.mcpSelection(for: id)
+        let rows = model.visibleConnectors(for: id).rows
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(rows) { row in
+                    MCPServerRow(row: row, on: selection.includes(row.name)) {
+                        let next = selection.toggling(row.name, known: rows.map(\.name))
+                        Task { await model.setMCPSelection(next, for: id) }
+                    }
+                }
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        // An explicit height: a ScrollView has no ideal height of its own, so with only a cap the popover kept the
+        // size it first measured when the rows changed.
+        .frame(height: min(CGFloat(rows.count) * MCPServerRow.height(theme), maxHeight))
+    }
+}
+
+/// Refresh: the status from the Session's running Claude, or from a short helper (ADR 0129). Formerly "Check".
+struct ConnectorsRefreshButton: View {
+    @Environment(AppModel.self) private var model
+    let id: SessionID
+
+    var body: some View {
+        if let key = model.mcpKey(id), model.mcpChecking.contains(key) {
+            ProgressView().controlSize(.small)
+        } else {
+            Button("Refresh") { Task { await model.checkMCPStatus(id) } }
+                .buttonStyle(.wash)
+                .help(model.mcpChangeIsPending(id) ? "Ask the Session's running Claude which connectors work"
+                                                  : "Start Claude briefly to see which connectors work (no message is sent)")
         }
     }
 }
@@ -83,7 +137,7 @@ struct MCPRow: Identifiable, Equatable {
 
     /// Config servers first (as configured), then the rest by name.
     static func rows(config: [MCPServer], status: MCPStatusSnapshot?) -> [MCPRow] {
-        let configured = config.map { MCPRow(name: $0.name, config: $0, status: status?.status($0.name), checked: status != nil) }
+        let configured = config.map { MCPRow(name: $0.name, config: $0, status: status?.status($0.name), checked: status?.coversFolder == true) }
         let others = (status?.servers ?? []).filter { s in !config.contains { $0.name == s.name } }
             .map { MCPRow(name: $0.name, config: nil, status: $0) }
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
@@ -91,9 +145,9 @@ struct MCPRow: Identifiable, Equatable {
     }
 }
 
-/// The servers Claude can use in this Session, each with a switch (ADR 0131). Servers that need a sign-in or
-/// failed aren't listed: they're off, and the MCP Servers sheet is where they're connected.
-private struct MCPPopover: View {
+/// The popover: what Connectors are, the switches, the folder default and the way to the sheet. Connectors that
+/// need a sign-in or failed aren't listed: they're off, and the sheet is where they're connected (ADR 0131).
+private struct ConnectorsPopover: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     let id: SessionID
@@ -102,41 +156,53 @@ private struct MCPPopover: View {
     var body: some View {
         let selection = model.mcpSelection(for: id)
         let snapshot = model.mcpStatus(for: id)
-        let all = MCPRow.rows(config: model.mcpServers(for: id), status: snapshot)
-        let rows = all.filter { !$0.isUnavailable }
-        let hidden = all.count - rows.count
+        let (rows, hidden) = model.visibleConnectors(for: id)
+        let folderDefault = model.mcpFolderDefault(for: id)
         VStack(alignment: .leading, spacing: 0) {
-            statusHeader(snapshot)
+            VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Connectors").font(.ui(.headline))
+                    Spacer()
+                    ConnectorsRefreshButton(id: id)
+                }
+                Text("Tools Claude can use in this Session, from MCP servers and claude.ai.")
+                    .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Group {
+                    if let snapshot {
+                        Text("Status from \(snapshot.at, format: .relative(presentation: .named))")
+                    } else {
+                        Text("Status not known yet: Refresh, or send a message")
+                    }
+                }
+                .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, theme.spacing.m).padding(.top, theme.spacing.xs)
             Divider().padding(.vertical, theme.spacing.xs)
             if rows.isEmpty {
-                Text(snapshot == nil ? "No MCP servers in this folder's config. Check to see plugin servers and claude.ai connectors too."
-                                     : "No MCP servers Claude can use here.")
+                Text(snapshot == nil ? "Only connectors in this folder's config are known until the status is."
+                                     : "No connectors Claude can use here.")
                     .font(.ui(size: theme.type.ui)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(theme.spacing.m)
             } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(rows) { row in
-                            MCPServerRow(row: row, on: selection.includes(row.name)) {
-                                set(selection.toggling(row.name, known: rows.map(\.name)))
-                            }
-                        }
-                    }
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                // An explicit height: a ScrollView has no ideal height of its own, so with only a cap the popover
-                // kept the size it first measured when the rows changed (after Check, or on reopening).
-                .frame(height: min(CGFloat(rows.count) * MCPServerRow.height(theme), 420))  // raw: about nine rows, then it scrolls
+                ConnectorSwitches(id: id)
             }
             Divider().padding(.vertical, theme.spacing.xs)
             HStack(spacing: theme.spacing.s) {
                 Button("All") { set(.all) }.buttonStyle(.wash).disabled(selection == .all)
                 Button("None") { set(.none) }.buttonStyle(.wash).disabled(selection == .none)
                 Spacer()
-                Button("Edit Servers…") { close(); model.mcpEditor = MCPEditorRequest(id: id) }.buttonStyle(.wash)
+                Button("Manage…") { close(); model.mcpEditor = MCPEditorRequest(id: id) }.buttonStyle(.wash)
+                    .help("Connect, disconnect, add or remove connectors, and their tools' permissions")
             }
             .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
+            if selection != folderDefault, let folder = model.mcpFolder(id)?.lastPathComponent {
+                Button("Use for New Sessions in \(folder)") { model.useMCPSelectionForNewSessions(id) }
+                    .buttonStyle(.link).font(.ui(size: theme.type.uiCaption))
+                    .help("New Sessions in this folder start with these switches. Other Sessions keep theirs.")
+                    .padding(.horizontal, theme.spacing.m).padding(.bottom, theme.spacing.xs)
+            }
             Text(footnote(selection, hidden: hidden))
                 .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -147,42 +213,18 @@ private struct MCPPopover: View {
         .task { await model.refreshMCPStatusIfRunning(id) }
     }
 
-    @ViewBuilder private func statusHeader(_ snapshot: MCPStatusSnapshot?) -> some View {
-        let checking = model.mcpKey(id).map { model.mcpChecking.contains($0) } ?? false
-        HStack(spacing: theme.spacing.s) {
-            Group {
-                if let snapshot {
-                    Text("Status from \(snapshot.at, format: .relative(presentation: .named))")
-                } else {
-                    Text("Status not checked yet")
-                }
-            }
-            .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.secondary)
-            Spacer()
-            if checking {
-                ProgressView().controlSize(.small)
-            } else {
-                Button("Check") { Task { await model.checkMCPStatus(id) } }
-                    .buttonStyle(.wash)
-                    .help(model.mcpChangeIsPending(id) ? "Ask the Session's running Claude"
-                                                      : "Start Claude briefly to connect to the servers (no message is sent)")
-            }
-        }
-        .padding(.horizontal, theme.spacing.m).padding(.top, theme.spacing.xs)
-    }
-
     private func footnote(_ selection: MCPSelection, hidden: Int) -> String {
         var parts: [String] = []
         if model.mcpChangeIsPending(id) {
             parts.append("Switches apply the next time Claude starts for this Session.")
         } else if case .only = selection {
-            parts.append("For this Session only. Plugin servers and claude.ai connectors are off in this older choice; switch one to update it.")
+            parts.append("This Session only. Plugin and claude.ai connectors are off in this older choice; switch one to update it.")
         } else {
-            parts.append("For this Session only.")
+            parts.append("Switches change this Session only.")
         }
         if hidden > 0 {
-            parts.append(hidden == 1 ? "1 server that needs a sign-in or failed is off; see Edit Servers…"
-                                     : "\(hidden) servers that need a sign-in or failed are off; see Edit Servers…")
+            parts.append(hidden == 1 ? "1 connector that needs a sign-in or failed is off: see Manage…"
+                                     : "\(hidden) connectors that need a sign-in or failed are off: see Manage…")
         }
         return parts.joined(separator: " ")
     }
@@ -190,7 +232,7 @@ private struct MCPPopover: View {
     private func set(_ selection: MCPSelection) { Task { await model.setMCPSelection(selection, for: id) } }
 }
 
-private struct MCPServerRow: View {
+struct MCPServerRow: View {
     /// Every row is this tall (one-line name and caption), so the list's height is known before it's drawn.
     static func height(_ theme: Theme) -> CGFloat { theme.controls.bar + theme.spacing.ml }
 

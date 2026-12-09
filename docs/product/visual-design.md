@@ -146,14 +146,15 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   the panel: "folder / title" (13 pt; the folder medium `secondary`, a `quaternary` slash, the title semibold),
   and the **prompt cache timer** (no status pill: the sidebar's dot says it) (a 13 pt ring with a pie that empties, "4m" monospaced; amber with an amber
   wash under a minute; "–" when cold), which opens **Usage** (context ring and tokens, cache pie and time left,
-  Remote Control). Trailing: the environment card toggle (⌘I), MCP, Terminal, Search, as round chrome buttons
+  Remote Control). Trailing: the environment card toggle (⌘I), Terminal, Search (Connectors moved beside the composer's +, ADR 0133), as round chrome buttons
   (`ChromeButtonStyle`, which the bar makes true icon-only circles of `controls.icon + xxs` (24 pt, clear of
   the window's edge; `spacing.ml` from the trailing edge) through `chromeCircle`: a faint wash, the accent fill while their surface shows). The window title is still set for
   the Window menu. The sidebar and the content panel start right under it, so its controls have the same
   gap above and below.
 - **Environment card** (ADR 0103): 280 pt at the panel's top-trailing corner, on the field surface (radius
   `l`): this Mac's name with a "Local" pill, a hairline, the branch in monospace (a "worktree" pill when it is
-  one), and a Changes row with `+N −M` in the diff colors that opens the changes sheet. Before the first
+  one), a Changes row with `+N −M` in the diff colors that opens the changes sheet, and a Connectors row ("5 on")
+  that opens into the switches (ADR 0133). Before the first
   prompt the folder and branch pickers sit in it. The transcript and composer column stays centered in the panel
   and moves left only as far as it must to clear the card, while the transcript's scroll view keeps the
   panel's full width, its scroller at the panel's edge and its full height (clear of the corners) and the card left of the scroller's width; narrow

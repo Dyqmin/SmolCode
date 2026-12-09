@@ -131,10 +131,14 @@ struct ComposerView: View {
 
     private func field(_ runtime: SessionRuntime?) -> some View {
         ComposerFieldLayout(multiline: multiline, spacing: theme.spacing.xxs) {
-            Button(action: attachFiles) { Image(systemName: "plus") }
-                .buttonStyle(WashButtonStyle(shape: .circle, size: theme.controls.composerSend - 2))  // raw: the design's 36 pt
-                .help("Attach files: their paths go in the message as @mentions")
-                .accessibilityLabel("Attach files")
+            // One leading child: the layout places exactly three (lead, text, trail).
+            HStack(spacing: theme.spacing.xxs) {
+                Button(action: attachFiles) { Image(systemName: "plus") }
+                    .buttonStyle(WashButtonStyle(shape: .circle, size: theme.controls.composerSend - 2))  // raw: the design's 36 pt
+                    .help("Attach files: their paths go in the message as @mentions")
+                    .accessibilityLabel("Attach files")
+                if let id = model.selectedSessionID, model.mcpFolder(id) != nil { ConnectorsButton(id: id) }
+            }
             HStack(alignment: .bottom, spacing: theme.spacing.s) {
                 if shellMode {
                     Text("!")

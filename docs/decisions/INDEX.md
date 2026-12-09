@@ -134,3 +134,4 @@
 - [0130](0130-mcp-editor-through-claude-mcp.md) — The native MCP editor changes servers only through `claude mcp`; the app still never writes the CLI's config — accepted
 - [0131](0131-mcp-popover-only-usable-servers.md) — The MCP popover lists only servers Claude can use; servers needing a sign-in are off and are connected in the MCP Servers sheet — accepted
 - [0132](0132-mcp-server-pages-disconnect-tool-permissions.md) — MCP server pages with Disconnect and per-tool permissions, kept by the app and passed as flags — accepted
+- [0133](0133-connectors-folder-defaults-composer-button.md) — Connectors — per-Session switches with an explicit folder default, a composer button, a card row, and a saved status — accepted

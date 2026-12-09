@@ -2,7 +2,7 @@ import AppCore
 import Runners
 import SwiftUI
 
-/// One server's page in the MCP Servers sheet (ADR 0132), like the desktop app's: what it is and where it runs,
+/// One server's page in the Connectors sheet (ADR 0132), like the desktop app's: what it is and where it runs,
 /// then its tools in two groups, interactive and read-only, each with when Claude may use it.
 struct MCPServerDetail: View {
     @Environment(\.theme) private var theme
