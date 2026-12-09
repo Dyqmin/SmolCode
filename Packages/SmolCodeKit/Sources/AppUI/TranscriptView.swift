@@ -42,7 +42,7 @@ private struct TranscriptContent: View {
             }
             .onAppear { runtime?.reconcile(with: transcript.rows) }
             // A running turn shows its Task list and its running step (ADR 0105), wherever it runs.
-            .onChange(of: [.working, .needsYou].contains(model.attention(of: transcript.sessionID)), initial: true) { _, live in
+            .onChange(of: model.isTurnLive(transcript.sessionID), initial: true) { _, live in
                 transcript.turnLive = live
             }
             .onChange(of: transcript.editText) { transcript.editingHeightChanged += 1 }

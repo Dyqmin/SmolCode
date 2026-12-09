@@ -208,8 +208,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   calls one after another share it. The outline keeps every such call (`taskListCalls`); a row's list is them
   folded up to its last call (`TaskLists.fold`), which `TranscriptModel` remembers per call whose result has
   arrived, so the next row folds on from there. Like the desktop app, only one list shows: the newest row
-  (`isLatest`), when it's in the last turn and that turn is running (`turnLive`, from the Session's Attention
-  state: working or needs you). Every other Task list row is left out of the published rows, and the list goes
+  (`isLatest`), when it's in the last turn and that turn is running (`turnLive`, `AppModel.isTurnLive`: working, or waiting for an approval or question mid-turn; not a turn that
+  ended blocked, ADR 0144). Every other Task list row is left out of the published rows, and the list goes
   once the turn ends; step groups that only a left-out list split are joined into one. A failed call changes nothing. While one streams in, the tool call isn't shown as a step.
 - Next steps (ADR 0143): the desktop app's `wrap_up` and our own (`NextSteps.toolNames`: `mcp__ccd_turn__wrap_up`,
   `AppToolNames.wrapUp`, ADR 0142; ours gives `answers` as plain labels) closes the step group and becomes a

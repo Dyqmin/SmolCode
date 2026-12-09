@@ -19,7 +19,8 @@ the sidebar can use it without opening the transcript:
 - **Blocked needs you.** `AppModel.attention(of:)` gives **needs you** to a Session whose last turn ended blocked
   (`SidebarSnapshot.blocked`, every Workspace), unless a turn is running. It interrupts like an approval would
   (dot, ⌘J, the sound and notification of a Session newly needing you), until the user sends anything. Closing
-  the card doesn't clear it.
+  the card doesn't clear it. A blocked turn is over, so it doesn't count as a live turn
+  (`AppModel.isTurnLive`: running, or waiting on an approval or question mid-turn), and its card shows.
 - **The recap is in the row's tooltip**, under the Attention state and the time. The row stays one line (ADR 0108).
 
 ## Why

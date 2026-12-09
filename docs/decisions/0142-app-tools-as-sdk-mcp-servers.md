@@ -60,9 +60,10 @@ controls come later, each with its own ADR, on this base.
   decision without reasons or options; `answers` are 1-3 word labels (≤ 24 characters) in the user's voice, a
   second only when it's a realistic alternative.
 - **The result says what the user sees**, as the desktop app's does: "Shown in the Next step card" (don't ask
-  again) or "Nothing is pending, so no card is drawn", then: write the full final message now; if it was already
-  written before the call, end the turn instead of repeating it (our first wording made Haiku write its reply
-  twice); don't call it again. No MCP `instructions` text: the description carries everything.
+  again) or "Nothing is pending, so no card is drawn", then: write the full final message now, and don't call it
+  again. When the Runner saw main-thread text since the last tool result (`AppToolCall.replyWritten`), the reply
+  came first, and the result says so outright: it's written, the user sees it, write nothing more. Asking
+  "if you already wrote it, end your turn" didn't stop Haiku from adding a short second reply. No MCP `instructions` text: the description carries everything.
 - **Drawn** as a quiet card at the end of the turn in the transcript: the recap as body text, the question in
   primary weight, the answers as buttons in our button family. It's not an approval card: nothing waits on it
   unless `blocked`.

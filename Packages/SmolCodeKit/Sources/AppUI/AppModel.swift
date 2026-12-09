@@ -963,9 +963,7 @@ public final class AppModel {
     func attention(of id: SessionID) -> AttentionState {
         let rt = runtimes[id]
         let hooks = _terminalCenter?.state(of: id) ?? .idle
-        if rt?.pendingRequests.isEmpty == false || hooks == .needsYou { return .needsYou }
-        // A side chat run here asks for approval through its Session (ADR 0074): it isn't in the sidebar.
-        if sideChatParents.contains(where: { $0.value == id && runtimes[$0.key]?.pendingRequests.isEmpty == false }) { return .needsYou }
+        if waitsMidTurn(id) { return .needsYou }
         // A process run here says exactly when its turn ends; the CLI keeps appending to the JSONL for a few
         // seconds after, which the file signals would take for work (and then for a finish).
         let ownProcess = rt?.runner.isProcessRunning == true
@@ -976,6 +974,19 @@ public final class AppModel {
         // What the user is looking at in the key window counts as reviewed.
         if done, !(id == selectedSessionID && NSApp?.isActive == true) { return .doneUnreviewed }
         return .idle
+    }
+
+    /// A turn is still going: it runs, or it waits for an approval or a question mid-turn. Not a turn that ended
+    /// blocked on the user's answer (ADR 0144): that one needs you too, but it's over, so its Next step card shows.
+    func isTurnLive(_ id: SessionID) -> Bool {
+        waitsMidTurn(id) || attention(of: id) == .working
+    }
+
+    /// Something in a running turn waits for the user: an approval or question, here or in a side chat.
+    private func waitsMidTurn(_ id: SessionID) -> Bool {
+        if runtimes[id]?.pendingRequests.isEmpty == false || _terminalCenter?.state(of: id) == .needsYou { return true }
+        // A side chat run here asks for approval through its Session (ADR 0074): it isn't in the sidebar.
+        return sideChatParents.contains { $0.value == id && runtimes[$0.key]?.pendingRequests.isEmpty == false }
     }
 
     /// Sessions that may have a non-idle state (everything else is idle by construction).

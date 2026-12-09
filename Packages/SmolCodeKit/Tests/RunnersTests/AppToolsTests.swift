@@ -48,7 +48,40 @@ private let server = AppToolNames.server("turn")
     #expect(AppTool.wrapUpResult(["recap": "Done."]).hasPrefix("Nothing is pending, so no card is drawn"))
     let card = AppTool.wrapUpResult(["recap": "Done.", "ask": "Ship it?", "answers": ["Yes", "Not yet"]])
     #expect(card.hasPrefix("Shown in the Next step card."))
-    #expect(card.contains("If you already wrote it before this call, end your turn"))
+    #expect(card.contains("Now write your final message"))
+    // The reply came before the call: the answer says so, and says to stop.
+    let late = AppTool.wrapUpResult(["recap": "Done.", "ask": "Ship it?"], replyWritten: true)
+    #expect(late.contains("already written above") && late.contains("write nothing more"))
+}
+
+@MainActor
+@Test func theRunnerTellsWrapUpWhetherTheReplyCameFirst() async throws {
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let launcher = InMemoryLauncher()
+    let runner = HeadlessRunner(launcher: launcher, lock: try makeLock(dir))
+    runner.appTools = { _ in turn }
+    var events = runner.events.makeAsyncIterator()
+    try await runner.start(.new(SessionID("2425ce01-42e8-5690-a780-adbc8f6f0494")), cwd: dir)
+    func call(_ id: String) -> String {
+        #"{"type":"control_request","request_id":"\#(id)","request":{"subtype":"mcp_message","server_name":"\#(server)","message":{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wrap_up","arguments":{"recap":"Done."}}}}}"#
+    }
+    let lines = [
+        #"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t0","content":"ok"}]}}"#,
+        call("a"),
+        #"{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"Here is the answer."}]}}"#,
+        call("b"),
+    ]
+    for l in lines { launcher.connection.emit(l) }
+    for _ in lines { _ = await events.next() }
+    for _ in 0..<20 where launcher.connection.written.count < 2 { await Task.yield() }
+    let texts = try launcher.connection.written.map(json).map {
+        $0["response"]?["response"]?["mcp_response"]?["result"]?["content"]?.arrayValue?.first?["text"]?.stringValue ?? ""
+    }
+    #expect(texts.count == 2)
+    #expect(texts.first?.contains("Now write your final message") == true)
+    #expect(texts.last?.contains("already written above") == true)
+    await runner.shutdown()
 }
 
 @Test func alwaysAnswersEvenWhenItCant() {
@@ -111,7 +144,7 @@ func realCLICallsOurWrapUp() async throws {
     let calls = Mutex<[JSONValue]>([])
     var wrapUp = AppTool.wrapUp
     let base = wrapUp.handler
-    wrapUp.handler = { args in calls.withLock { $0.append(args) }; return base(args) }
+    wrapUp.handler = { args, call in calls.withLock { $0.append(args) }; return base(args, call) }
     let tools = AppToolRegistry(servers: [AppToolServer(group: "turn", tools: [wrapUp])])
     let runner = HeadlessRunner(launcher: SupervisedHeadlessLauncher(supervisor: supervisor, executable: exe),
                                 lock: try makeLock(dir))
