@@ -46,6 +46,7 @@ struct FileOutline: NSViewRepresentable {
         // The code theme's tone may differ from the window's (ADR 0126).
         let appearance = context.environment.theme.nsAppearance
         if scroll.appearance?.name != appearance?.name { scroll.appearance = appearance }
+        context.coordinator.setColors(FileRowView.Colors(theme: context.environment.theme))
         context.coordinator.update()
     }
 
@@ -72,6 +73,7 @@ struct FileOutline: NSViewRepresentable {
         private var restoring = false
         /// The path last chosen in the tree, selected again when the rows are rebuilt.
         private var chosen: String?
+        private var colors: FileRowView.Colors?
         lazy var menu: NSMenu = {
             let menu = NSMenu()
             menu.delegate = self
@@ -100,6 +102,13 @@ struct FileOutline: NSViewRepresentable {
             if !filtering { expandSaved(roots) }
             restoreChosen()
             restoring = false
+        }
+
+        /// The rows' selection and hover colors, from the theme; repaints the rows when they change.
+        func setColors(_ new: FileRowView.Colors) {
+            guard new != colors else { return }
+            colors = new
+            outline?.enumerateAvailableRowViews { row, _ in (row as? FileRowView)?.colors = new }
         }
 
         private func expandSaved(_ nodes: [Node]) {
@@ -167,6 +176,12 @@ struct FileOutline: NSViewRepresentable {
             return cell
         }
 
+        func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
+            let row = FileRowView()
+            if let colors { row.colors = colors }
+            return row
+        }
+
         func outlineViewItemDidExpand(_ notification: Notification) {
             guard !restoring, let node = notification.userInfo?["NSObject"] as? Node else { return }
             files.expanded.insert(node.entry.path)
@@ -229,10 +244,7 @@ final class FileCell: NSTableCellView {
     init(identifier: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)
         self.identifier = identifier
-        icon.symbolConfiguration = .init(scale: .small)
-        icon.contentTintColor = .secondaryLabelColor
-        // Only a wider symbol than the column shrinks (the folder, 19 pt, keeps its size).
-        icon.imageScaling = .scaleProportionallyDown
+        icon.imageScaling = .scaleNone  // the icons are drawn at their own 16 pt
         label.lineBreakMode = .byTruncatingMiddle
         label.cell?.truncatesLastVisibleLine = true
         dot.wantsLayer = true
@@ -245,10 +257,8 @@ final class FileCell: NSTableCellView {
         textField = label
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: leadingAnchor),
-            // Symbols sit on the text's baseline, so centred they ride high; 2 pt down puts the glyph's middle on
-            // the disclosure chevron's (measured on the rendered rows).
-            icon.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 2),  // raw: the measured offset
-            icon.widthAnchor.constraint(equalToConstant: 20),  // raw: the icon column, as wide as the widest symbol
+            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 20),  // raw: the icon column, a 16 pt icon and its margin
             label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 4),  // raw: icon-to-name gap
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
             dot.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 6),  // raw: name-to-dot gap
@@ -262,55 +272,132 @@ final class FileCell: NSTableCellView {
 
     required init?(coder: NSCoder) { nil }
 
+    private var node: FileOutline.Node?
+    /// The row's text color and weight while it's selected (`FileRowView` sets it), like the Session list's.
+    var selectedText: NSColor? {
+        didSet { if selectedText != oldValue { showName() } }
+    }
+
     func configure(_ node: FileOutline.Node, mark: FileMark?) {
         let entry = node.entry
-        icon.image = NSImage(systemSymbolName: entry.isFolder ? "folder" : FileIcons.symbol(for: entry.name),
-                             accessibilityDescription: nil)
-        if let match = node.match {
-            // The whole name first; only the folder after it gets cut.
-            label.lineBreakMode = .byTruncatingTail
-            label.attributedStringValue = Self.matchText(match)
-        } else {
-            label.lineBreakMode = .byTruncatingMiddle
-            label.stringValue = entry.name
-        }
+        self.node = node
+        icon.image = entry.isFolder ? FileIcons.folder() : FileIcons.image(for: entry.name)
+        showName()
         dot.isHidden = mark == nil
         dot.layer?.backgroundColor = (mark == .added ? NSColor.systemGreen : NSColor.systemOrange).cgColor
         setAccessibilityLabel(entry.name + (mark == .added ? ", new" : mark == .modified ? ", modified" : ""))
     }
 
+    private func showName() {
+        guard let node else { return }
+        let size = NSFont.systemFontSize
+        let font = NSFont.systemFont(ofSize: size, weight: selectedText == nil ? .regular : .medium)
+        if let match = node.match {
+            // The whole name first; only the folder after it gets cut.
+            label.lineBreakMode = .byTruncatingTail
+            label.attributedStringValue = Self.matchText(match, font: font, color: selectedText)
+        } else {
+            label.lineBreakMode = .byTruncatingMiddle
+            label.font = font
+            label.textColor = selectedText ?? .labelColor
+            label.stringValue = node.entry.name
+        }
+    }
+
     /// "name  folder/" with the matched letters in bold.
-    private static func matchText(_ match: FuzzyMatch.Result) -> NSAttributedString {
+    private static func matchText(_ match: FuzzyMatch.Result, font: NSFont, color: NSColor?) -> NSAttributedString {
         let path = match.path as NSString
         let nameStart = path.length - path.lastPathComponent.utf16.count
         let size = NSFont.systemFontSize
         let out = NSMutableAttributedString(string: path.lastPathComponent, attributes: [
-            .font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor.labelColor,
+            .font: font, .foregroundColor: color ?? NSColor.labelColor,
         ])
         for at in match.matched where at >= nameStart {
             out.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: size), range: NSRange(location: at - nameStart, length: 1))
         }
         if nameStart > 0 {
             out.append(NSAttributedString(string: "  " + path.substring(to: nameStart - 1), attributes: [
-                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.tertiaryLabelColor,
+                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+                .foregroundColor: color?.withAlphaComponent(0.6) ?? NSColor.tertiaryLabelColor,  // raw: dimmed on the selection
             ]))
         }
         return out
     }
 }
 
-/// SF Symbols for files by extension, calm and generic.
-enum FileIcons {
-    static func symbol(for name: String) -> String {
-        switch (name as NSString).pathExtension.lowercased() {
-        case "md", "markdown", "txt", "rst": "doc.text"
-        case "json", "yaml", "yml", "toml", "plist", "ini", "xml", "lock": "doc.badge.gearshape"
-        case "png", "jpg", "jpeg", "gif", "svg", "webp", "heic", "ico", "icns": "photo"
-        case "html", "htm": "globe"
-        case "css", "scss", "sass", "less": "paintbrush"
-        case "sh", "bash", "zsh", "fish": "terminal"
-        case "": "doc"
-        default: "chevron.left.forwardslash.chevron.right"
+/// A tree row's background, like a Session row in the sidebar (ShellViews, ADRs 0090, 0097, 0108): the selected row
+/// is filled with `palette.selection` (lifted a little on hover) and its text is `onSelection`; any other row gets a
+/// faint wash on hover.
+final class FileRowView: NSTableRowView {
+    struct Colors: Equatable {
+        var selection: NSColor
+        var onSelection: NSColor
+        var hover: NSColor
+        var radius: CGFloat
+        var inset: CGFloat
+
+        @MainActor init(theme: Theme) {
+            selection = NSColor(hex: theme.palette.selection)
+            onSelection = NSColor(hex: theme.palette.onSelection)
+            hover = CodeTextView.textColor(theme).withAlphaComponent(0.07)  // raw: the Session row's hover wash
+            radius = theme.radius.bubble
+            inset = theme.spacing.s
         }
+    }
+
+    var colors: Colors? {
+        didSet { needsDisplay = true; updateText() }
+    }
+    private var hovering = false {
+        didSet { if hovering != oldValue { needsDisplay = true } }
+    }
+
+    // The cell's text is colored here, not by the system's emphasized style.
+    override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
+
+    override var isSelected: Bool {
+        didSet { updateText() }
+    }
+
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        updateText()
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        hovering = false
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+                                       owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        guard let colors else { return }
+        let fill = colors.selection
+        fill.withAlphaComponent(fill.alphaComponent * (hovering ? 0.88 : 1)).setFill()  // raw: the Session row's hover lift
+        shape(colors).fill()
+    }
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        guard let colors, hovering, !isSelected else { return }
+        colors.hover.setFill()
+        shape(colors).fill()
+    }
+
+    private func shape(_ colors: Colors) -> NSBezierPath {
+        NSBezierPath(roundedRect: bounds.insetBy(dx: colors.inset, dy: 0), xRadius: colors.radius, yRadius: colors.radius)
+    }
+
+    private func updateText() {
+        let text = isSelected ? colors?.onSelection : nil
+        for case let cell as FileCell in subviews { cell.selectedText = text }
     }
 }

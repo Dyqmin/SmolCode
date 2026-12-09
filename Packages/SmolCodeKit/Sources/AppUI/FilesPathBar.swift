@@ -149,6 +149,7 @@ struct FolderListRow: View {
     let height: CGFloat
     let action: () -> Void
     @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
     @State private var hovering = false
 
     var body: some View {
@@ -159,9 +160,9 @@ struct FolderListRow: View {
                     .rotationEffect(.degrees(open ? 90 : 0))
                     .opacity(entry.isFolder ? 1 : 0)
                     .frame(width: theme.spacing.m)
-                Image(systemName: entry.isFolder ? "folder" : FileIcons.symbol(for: entry.name))
+                let dark = colorScheme == .dark
+                Image(nsImage: entry.isFolder ? FileIcons.folder(dark: dark) : FileIcons.image(for: entry.name, dark: dark))
                     .frame(width: theme.spacing.ml)
-                    .foregroundStyle(.secondary)
                 Text(entry.name).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(.primary)
                 Spacer(minLength: 0)

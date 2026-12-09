@@ -140,3 +140,4 @@
 - [0136](0136-connectors-chip-in-the-session-card.md) — Connectors are a chip in the Environment card like the folder and branch, and the card's icons share one column — accepted
 - [0137](0137-panel-gaps-8pt-with-16pt-grab-areas.md) — The gaps between panels are 8 pt everywhere, each centered on its resize edge with a 16 pt grab area — accepted
 - [0138](0138-streaming-text-paced-and-faded-in.md) — Streaming text is paced and fades in on the spring, run by Core Animation under a mask — accepted
+- [0139](0139-file-type-icons-from-the-jetbrains-set.md) — File-type icons from the JetBrains New UI set, and tree rows selected like Session rows — accepted

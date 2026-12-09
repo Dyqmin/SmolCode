@@ -1,0 +1,8 @@
+File-type icons (the Files panel's tree and path bar)
+
+From "JetBrains New UI Icons Theme for Zed" by ankddev (Andrey), https://github.com/ankddev/zed-jetbrains-newui-icons,
+MIT License / Apache License 2.0. Copyright (c) 2026 Andrey.
+
+The icons themselves are from JetBrains IntelliJ Platform's New UI:
+Copyright 2000-2022 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license
+(https://www.apache.org/licenses/LICENSE-2.0).
