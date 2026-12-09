@@ -278,8 +278,10 @@ struct TranscriptTable: NSViewRepresentable {
 
         private func key(_ r: TranscriptRow) -> String {
             // The line count is part of the key: a row only changes by gaining lines (the last row while it
-            // streams in, a tool result arriving), so a reload keeps every other row's measured height.
-            "\(r.id)|\(r.offsets.count)|\(hidesBar(r))|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())|\(transcript.editing == r.id)|\(sideChats.signature(of: r.id))"
+            // streams in, a tool result arriving), so a reload keeps every other row's measured height. Being the
+            // last row is too: only the last row of a reply shows its bar, so a tool run measured as the last row
+            // (bar room) kept that room once the reply's text landed after it.
+            "\(r.id)|\(r.offsets.count)|\(transcript.rows.last?.id == r.id)|\(hidesBar(r))|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())|\(transcript.editing == r.id)|\(sideChats.signature(of: r.id))"
         }
 
         /// While a reply streams in, the transcript's last row doesn't show the reply bar: the streaming reply
