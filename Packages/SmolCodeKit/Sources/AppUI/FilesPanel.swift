@@ -209,7 +209,7 @@ struct FileViewerPane: View {
     }
 }
 
-/// An open file's tab: its name in monospace, the selected one washed. Hovering shows × over the name's end,
+/// An open file's tab: its file-type icon and name (the tree's icon, font and size), the selected one washed. Hovering shows × over the name's end,
 /// the name fading out under it; the tab keeps its width, with no room set aside for ×.
 private struct FileViewerTab: View {
     let path: String
@@ -217,15 +217,19 @@ private struct FileViewerTab: View {
     let select: () -> Void
     let close: () -> Void
     @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
     @State private var hovering = false
     @State private var hoveringClose = false
 
     private var name: String { (path as NSString).lastPathComponent }
 
     var body: some View {
-        Text(name).font(.ui(size: theme.type.ui))  // the tree's size and font
-            .foregroundStyle(selected ? .primary : .secondary)
-            .lineLimit(1)
+        HStack(spacing: theme.spacing.xs) {
+            Image(nsImage: FileIcons.image(for: name, dark: colorScheme == .dark))
+            Text(name).font(.ui(size: theme.type.ui))  // the tree's size and font
+                .foregroundStyle(selected ? .primary : .secondary)
+                .lineLimit(1)
+        }
             .padding(.horizontal, theme.spacing.m)
             .frame(height: theme.controls.send)
             .mask {
