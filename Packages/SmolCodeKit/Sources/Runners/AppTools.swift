@@ -20,11 +20,11 @@ public struct AppTool: Sendable {
     /// unprompted has to be in its tool list.
     public var alwaysLoad: Bool
     public var approval: Approval
-    /// The call's arguments and context → the text returned as the tool result, and whether it's an error.
-    public var handler: @Sendable (JSONValue, AppToolCall) -> (text: String, isError: Bool)
+    /// The call's arguments → the text returned as the tool result, and whether it's an error.
+    public var handler: @Sendable (JSONValue) -> (text: String, isError: Bool)
 
     public init(name: String, description: String, inputSchema: JSONValue, alwaysLoad: Bool = false,
-                approval: Approval, handler: @escaping @Sendable (JSONValue, AppToolCall) -> (text: String, isError: Bool)) {
+                approval: Approval, handler: @escaping @Sendable (JSONValue) -> (text: String, isError: Bool)) {
         self.name = name
         self.description = description
         self.inputSchema = inputSchema
@@ -32,13 +32,6 @@ public struct AppTool: Sendable {
         self.approval = approval
         self.handler = handler
     }
-}
-
-/// What the Runner knows about the moment of a call, from the stream.
-public struct AppToolCall: Sendable, Equatable {
-    /// The main thread wrote text since the last tool result: the model's reply came before this call.
-    public var replyWritten: Bool
-    public init(replyWritten: Bool = false) { self.replyWritten = replyWritten }
 }
 
 /// One group of App tools, served as one MCP server (`<app>_<group>`), so a group can be switched off whole.
@@ -88,7 +81,7 @@ public struct AppToolRegistry: Sendable {
 
     /// The JSON-RPC answer to one message the CLI sent to `server` (`mcp_message`). Always an answer, an error
     /// when it has to be: the CLI's behavior without one is unprobed (ADR 0142). Notifications get an empty one.
-    public func respond(server: String, message: JSONValue, call: AppToolCall = AppToolCall()) -> JSONValue {
+    public func respond(server: String, message: JSONValue) -> JSONValue {
         let id = message["id"] ?? .number(0)
         func result(_ r: JSONValue) -> JSONValue { ["jsonrpc": "2.0", "id": id, "result": r] }
         func error(_ code: Int, _ text: String) -> JSONValue {
@@ -110,7 +103,7 @@ public struct AppToolRegistry: Sendable {
         case "tools/call":
             let name = message["params"]?["name"]?.stringValue ?? ""
             guard let tool = tool(server, name) else { return error(-32602, "No tool \(name)") }
-            let (text, isError) = tool.handler(message["params"]?["arguments"] ?? .object([:]), call)
+            let (text, isError) = tool.handler(message["params"]?["arguments"] ?? .object([:]))
             return result(["content": [["type": "text", "text": .string(text)]], "isError": .bool(isError)])
         case "ping":
             return result([:])
@@ -174,23 +167,18 @@ extension AppTool {
         ],
         alwaysLoad: true,
         approval: .automatic,
-        handler: { args, call in (wrapUpResult(args, replyWritten: call.replyWritten), false) })
+        handler: { args in (wrapUpResult(args), false) })
 
-    /// The answer tells the model what the user sees (a card, or the recap only as the status) and how to end the
-    /// turn. When its reply came before the call (the Runner saw text since the last tool result), it says so
-    /// outright: told "if you already wrote it, end your turn", Haiku still wrote a short second reply
-    /// (2026-12-09).
-    static func wrapUpResult(_ args: JSONValue, replyWritten: Bool = false) -> String {
+    /// The answer tells the model what the user sees (a card, or the recap only as the status) and to write its
+    /// full answer now, as the desktop app's does. We follow the desktop app here, not a guess of our own
+    /// (runners.md, "Porting a desktop app tool"): a model that wrote its reply first may add a short second one.
+    static func wrapUpResult(_ args: JSONValue) -> String {
         let ask = args["ask"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let answers = (args["answers"]?.arrayValue ?? []).compactMap(\.stringValue).filter { !$0.isEmpty }
         let shown = ask.isEmpty && answers.isEmpty
             ? "Nothing is pending, so no card is drawn; the recap is the session's status."
             : "Shown in the Next step card. The card asks your question, so don't ask it again."
-        if replyWritten {
-            return shown + " Your reply is already written above this call, and the user sees it with the card. "
-                + "End your turn now: write nothing more, not even a summary or a pointer to the reply."
-        }
-        return shown + " Now write your final message: your full answer to the user, as the last thing you say "
-            + "this turn. Don't call wrap_up again this turn."
+        return shown + " Now write your final message: your full answer to the user, in full, as the last thing "
+            + "you say this turn. Don't call wrap_up again this turn."
     }
 }

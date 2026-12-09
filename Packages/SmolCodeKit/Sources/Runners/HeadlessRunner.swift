@@ -46,8 +46,6 @@ public final class HeadlessRunner: SessionRunner {
     /// declaration and allow rules are in the launch arguments; the Runner answers their `mcp_message`s.
     public var appTools: @MainActor (SessionID) -> AppToolRegistry = { _ in AppToolRegistry(servers: []) }
     private var servedTools = AppToolRegistry(servers: [])
-    /// The main thread wrote text since the last tool result (or prompt): told to App tools (`AppToolCall`).
-    private var wroteTextSinceToolResult = false
 
     private let stateContinuation: AsyncStream<RunnerState>.Continuation
     private let eventContinuation: AsyncStream<HeadlessEvent>.Continuation
@@ -149,7 +147,6 @@ public final class HeadlessRunner: SessionRunner {
     public func send(_ prompt: String) async throws {
         try await write(.userMessage(prompt))
         sentPrompt = true
-        wroteTextSinceToolResult = false
         if currentState == .idle { setState(.running) }
     }
 
@@ -276,17 +273,7 @@ public final class HeadlessRunner: SessionRunner {
         case .initialized(let info):
             initInfo = info
             markTurnActivity()
-        case .assistant(let m):
-            if m.parentToolUseID == nil, m.contentBlocks.contains(where: {
-                $0["type"]?.stringValue == "text" && !($0["text"]?.stringValue ?? "").allSatisfy(\.isWhitespace)
-            }) { wroteTextSinceToolResult = true }
-            markTurnActivity()
-        case .user(let m):
-            if m.parentToolUseID == nil, m.contentBlocks.contains(where: { $0["type"]?.stringValue == "tool_result" }) {
-                wroteTextSinceToolResult = false
-            }
-            markTurnActivity()
-        case .status, .streamEvent:
+        case .status, .streamEvent, .assistant, .user:
             markTurnActivity()
         case .controlRequest(let request):
             switch request.body {
@@ -300,8 +287,7 @@ public final class HeadlessRunner: SessionRunner {
                 setState(.awaitingApproval)
             case .other(subtype: "mcp_message", let body):
                 let reply = servedTools.respond(server: body["server_name"]?.stringValue ?? "",
-                                                message: body["message"] ?? .null,
-                                                call: AppToolCall(replyWritten: wroteTextSinceToolResult))
+                                                message: body["message"] ?? .null)
                 answer(request.requestID, .controlSuccess(requestID: request.requestID, response: ["mcp_response": reply]))
             case .other:
                 break
