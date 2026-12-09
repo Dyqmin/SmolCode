@@ -4,7 +4,8 @@ import Layouts
 import SwiftUI
 
 /// The Files panel's code viewer (ADR 0112): a read-only, selectable AppKit text view with line numbers in a
-/// ruler, wrapped lines and the find bar (⌘F). The text shows plain at once; `spans` color it when highlighting
+/// ruler, wrapped lines (not in a file with a line over `Highlighter.maxLineLength`: it scrolls sideways, ADR 0140)
+/// and the find bar (⌘F). The text shows plain at once; `spans` color it when highlighting
 /// finishes. TextKit 1 with non-contiguous layout, so a long file lays out only what's on screen.
 /// With `onAddComment`, hovering a line shows + in the gutter and the right-click menu has Add Comment for the
 /// selected lines (ADRs 0114, 0116); `cards` are SwiftUI views shown under
@@ -76,6 +77,10 @@ struct CodeTextView: NSViewRepresentable {
         textView.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.widthChanged),
                                                name: NSView.frameDidChangeNotification, object: textView)
+        // Unwrapped, the cards follow the visible width, not the text's.
+        scroll.contentView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.widthChanged),
+                                               name: NSView.frameDidChangeNotification, object: scroll.contentView)
         return scroll
     }
 
@@ -178,8 +183,10 @@ struct CodeTextView: NSViewRepresentable {
         private var gap: CGFloat { theme.spacing.xs }
 
         private var cardWidth: CGFloat {
-            guard let container = textView?.textContainer else { return 0 }
-            return max(0, container.size.width - 2 * container.lineFragmentPadding)
+            guard let textView, let container = textView.textContainer else { return 0 }
+            let width = container.widthTracksTextView ? container.size.width
+                : (textView.enclosingScrollView?.contentSize.width ?? 0) - 2 * textView.textContainerInset.width
+            return max(0, width - 2 * container.lineFragmentPadding)
         }
 
         func setCards(_ cards: [LineCard]) {
@@ -308,17 +315,36 @@ struct CodeTextView: NSViewRepresentable {
             }
         }
 
+        /// Wrapping, or one line per line and a horizontal scroller. TextKit 1 lays a paragraph out whole, so a
+        /// wrapped 263,000-character line costs ~320 ms on every width change; unwrapped, a width change is free.
+        private func setWrapping(_ wraps: Bool) {
+            guard let textView, let container = textView.textContainer, let scroll = textView.enclosingScrollView,
+                  container.widthTracksTextView != wraps else { return }
+            container.widthTracksTextView = wraps
+            textView.isHorizontallyResizable = !wraps
+            scroll.hasHorizontalScroller = !wraps
+            if wraps {
+                textView.setFrameSize(NSSize(width: scroll.contentSize.width, height: textView.frame.height))
+                container.size = NSSize(width: max(0, scroll.contentSize.width - 2 * textView.textContainerInset.width),
+                                        height: CGFloat.greatestFiniteMagnitude)
+            } else {
+                container.size = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+            }
+        }
+
         func show(id: String, version: Int, text: String, spans: PackedSpans?) {
             guard let textView, let storage = textView.textStorage else { return }
             let sameFile = shown?.id == id
             if shown?.id != id || shown?.version != version {
                 let origin = textView.enclosingScrollView?.contentView.bounds.origin
+                ruler?.textChanged(text)
+                // Before the text goes in, so a long line is never laid out wrapped.
+                setWrapping((ruler?.longestLine ?? 0) <= Highlighter.maxLineLength)
                 storage.setAttributedString(NSAttributedString(string: text, attributes: [
                     .font: CodeTextView.font, .foregroundColor: CodeTextView.textColor(theme),
                 ]))
                 shown = (id, version)
                 colored = false
-                ruler?.textChanged(text)
                 spaced = [:]  // the new text has no paragraph spacing; the cards get it again
                 if !sameFile { revealed = nil }
                 layoutCards()
@@ -371,6 +397,8 @@ final class LineNumberRuler: NSRulerView {
     var theme = Theme.current
     /// UTF-16 offsets where each line starts.
     private var lineStarts: [Int] = [0]
+    /// The longest line's length in UTF-16 units, without its line break (as `Highlighter.maxLineLength` counts).
+    private(set) var longestLine = 0
     var onAdd: ((Int) -> Void)? {
         didSet { if (onAdd == nil) != (oldValue == nil) { updateThickness() } }
     }
@@ -406,12 +434,16 @@ final class LineNumberRuler: NSRulerView {
 
     func textChanged(_ text: String) {
         var starts = [0]
-        var offset = 0
+        var offset = 0, longest = 0
         for unit in text.utf16 {
             offset += 1
-            if unit == 0x0A { starts.append(offset) }
+            if unit == 0x0A {
+                longest = max(longest, offset - 1 - starts[starts.count - 1])
+                starts.append(offset)
+            }
         }
         lineStarts = starts
+        longestLine = max(longest, offset - starts[starts.count - 1])
         hovered = nil
         updateThickness()
     }

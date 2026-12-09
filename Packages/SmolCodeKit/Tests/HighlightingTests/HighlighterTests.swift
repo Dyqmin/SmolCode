@@ -197,3 +197,37 @@ struct MarkupTests {
         #expect(try texts("# Title\n\nSome text", "markdown", role: "markup.heading").joined().contains("Title"))
     }
 }
+
+/// Lines over `maxLineLength` (minified code) stay plain; the lines around them highlight at their own offsets.
+struct LongLineTests {
+    @Test func aLongLineStaysPlainAndTheOthersKeepTheirPlaces() throws {
+        let long = "var a=\"x\";" + String(repeating: "b=\"y\";", count: Highlighter.maxLineLength / 6)
+        let text = "let s = \"one\"\n" + long + "\nlet t = \"two\"\n"
+        let ns = text as NSString
+        let longRange = ns.range(of: long)
+        let spans = Highlighter.shared.spans(for: text, language: try #require(CodeLanguage("javascript")))
+        #expect(!spans.isEmpty)
+        #expect(spans.allSatisfy { NSIntersectionRange($0.range, longRange).length == 0 })
+        let strings = spans.filter { $0.name.hasPrefix("string") }.map { ns.substring(with: $0.range) }
+        #expect(strings.contains { $0.contains("one") })
+        #expect(strings.contains { $0.contains("two") })
+        #expect(Highlighter.shared.packedSpans(for: text, language: try #require(CodeLanguage("javascript"))).count == spans.count)
+    }
+
+    @Test func cuttingKeepsTheLineBreaks() {
+        let long = String(repeating: "é😀", count: Highlighter.maxLineLength)
+        let text = "a\n" + long + "\nb\n" + long
+        let (cut, cuts) = Highlighter.cuttingLongLines(text)
+        #expect(cut == "a\n\nb\n")
+        #expect(cuts == [.init(at: 2, removed: long.utf16.count), .init(at: 5, removed: long.utf16.count)])
+        #expect(Highlighter.cuttingLongLines("short\nlines").cuts.isEmpty)
+    }
+
+    /// A whole minified file is one long line: no spans, and no time spent on it.
+    @Test func aMinifiedFileIsQuick() throws {
+        let text = String(repeating: "var e=require(\"fs\");function m(){return 1}", count: 6_000)
+        let start = Date()
+        #expect(Highlighter.shared.packedSpans(for: text, language: try #require(CodeLanguage("javascript"))).isEmpty)
+        #expect(Date().timeIntervalSince(start) < 0.5)
+    }
+}

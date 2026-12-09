@@ -42,8 +42,8 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
 - A change in the folder lists it again and reloads an open file whose modification date changed.
 - Tabs: at most 8 (the oldest unselected closes). A tab's file loads when the tab is first selected (tabs
   restored with the folder cost nothing until looked at), off the main thread; it shows plain, then highlights
-  off the main thread (`Highlighter.packedSpans`, up to 1,000,000 UTF-16 units), one file at a time (opening
-  several at once would run their highlights together and raise the peak).
+  off the main thread (`Highlighter.packedSpans`, up to 1,000,000 UTF-16 units; lines over 10,000 stay plain,
+  ADR 0140), one file at a time (opening several at once would run their highlights together and raise the peak).
 - Only the shown tab holds its text. A tab that's left drops its text and keeps its colours as `PackedSpans`
   (4 bytes a span: gap, length and role packed in a `UInt32`, a long form for what doesn't fit; `HighlightSpan`
   is 32). Selected again, it reads the file again (~1 ms for 900 KB) and keeps the spans when the modification
@@ -69,8 +69,8 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
   folder; moving the selection opens a file; the selection is only what was chosen in the tree (selecting a tab
   doesn't move it), restored without scrolling when the rows are rebuilt; the context menu has Open, Open in Default App, Reveal in Finder,
   Copy Path, Copy Relative Path. While filtering it shows the matches as a flat list.
-- `CodeTextView`: TextKit 1 `NSTextView`, non-contiguous layout, read-only and selectable, find bar, wrapping, 12 pt
-  monospaced; `LineNumberRuler` numbers each line's first fragment, drawing only visible lines.
+- `CodeTextView`: TextKit 1 `NSTextView`, non-contiguous layout, read-only and selectable, find bar, wrapping (not
+  in a file with a line over 10,000 characters: a horizontal scroller instead, ADR 0140), 12 pt monospaced; `LineNumberRuler` numbers each line's first fragment, drawing only visible lines.
 - Code comments (ADR 0114): `CodeTextView` takes `cards` (a SwiftUI view per line) and `onAddComment`.
   `LineNumberRuler` tracks the pointer over the text and the gutter, draws + before the hovered line's number
   and calls `onAddComment` on a gutter click (not over a card). The text view's delegate puts Add Comment first in
