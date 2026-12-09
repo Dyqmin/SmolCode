@@ -86,7 +86,7 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
 - The tree keeps every row it made by path, so finding the chosen row again after a rebuild is a lookup, not a
   walk over the rows (14 ms with 55,000 rows open, when it followed the open file on every update).
 - A row's icon isn't the cell's `imageView`: the source list sizes that by depth (top-level icons larger). Icons
-  are the JetBrains set's 16 pt SVGs (`FileIcons`, ADR 0139), loaded once each as `NSImage`; the tree's image draws
+  are the JetBrains set's SVGs (`FileIcons`, ADR 0139), loaded once each as `NSImage` and sized to 16 pt; the tree's image draws
   the light or dark version for the appearance it's drawn in, the path bar's SwiftUI rows pass their color scheme.
 - Rows are `FileRowView`s, which draw the selection and hover like a Session row (ADR 0139) and color the cell's
   name themselves (`interiorBackgroundStyle` stays `.normal`).
