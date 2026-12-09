@@ -27,11 +27,11 @@ struct FilesPanel: View {
                 } else {
                     VStack(spacing: 0) {
                         FilesHeader(files: model.files, treeShown: $treeShown, find: model.findInFiles) { model.filesPanelOpen = false }
-                        Divider()
+                        Hairline()
                         HStack(spacing: 0) {
                             FileViewerPane(files: model.files, treeShown: treeShown).frame(maxWidth: .infinity)
                             if treeShown {
-                                Divider()
+                                Hairline(axis: .vertical)
                                     .overlay { PanelResizeHandle(width: $treeWidth, range: 180...480) }
                                 // No minimums inside: the panel takes exactly the width it's offered.
                                 FileTreePane(files: model.files).frame(width: min(treeWidth, shownWidth / 2))
