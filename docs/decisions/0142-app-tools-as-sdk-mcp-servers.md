@@ -51,10 +51,18 @@ controls come later, each with its own ADR, on this base.
   sentences, ≤ 300 characters: what changed, what was checked, what wasn't), optional `ask` (one question,
   ≤ 100 characters, only when the next move is the user's), optional `answers` (1–2 button labels, 1–3 words,
   recommendation first), optional `blocked` (the work stops until the user answers).
-- **Description** (`AppTool.wrapUp`, our words): call it once per turn that did real work, right before the
-  closing message, then write that message; skip it for quick answers. The result tells the model to end the
-  turn if its reply is already written (models sometimes call it after the reply; told to "write your closing
-  message" then, Haiku wrote the reply twice), else to write it briefly, and not to call it again. No MCP `instructions` text: the description carries everything.
+- **Description** (`AppTool.wrapUp`): the desktop app's rules for its `wrap_up` (read from its tool definition
+  in desktop transcripts, cli-facts), in our own words, minus what needs features we don't have (`update_plan`,
+  app actions). Call it once per turn that did work, when the work is done and **before** the final message;
+  never write the answer before it; the final message is the full answer, which the recap never replaces, and
+  doesn't ask the card's question again. A recap alone draws no card and is the Session's status. The recap is
+  what is true now and what isn't done or verified, no recommendation, standing on its own; `ask` is one
+  decision without reasons or options; `answers` are 1-3 word labels (≤ 24 characters) in the user's voice, a
+  second only when it's a realistic alternative.
+- **The result says what the user sees**, as the desktop app's does: "Shown in the Next step card" (don't ask
+  again) or "Nothing is pending, so no card is drawn", then: write the full final message now; if it was already
+  written before the call, end the turn instead of repeating it (our first wording made Haiku write its reply
+  twice); don't call it again. No MCP `instructions` text: the description carries everything.
 - **Drawn** as a quiet card at the end of the turn in the transcript: the recap as body text, the question in
   primary weight, the answers as buttons in our button family. It's not an approval card: nothing waits on it
   unless `blocked`.

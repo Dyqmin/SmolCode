@@ -41,7 +41,14 @@ private let server = AppToolNames.server("turn")
         "jsonrpc": "2.0", "id": 2, "method": "tools/call",
         "params": ["name": "wrap_up", "arguments": ["recap": "Fixed it."]]])
     #expect(call["result"]?["isError"] == false)
-    #expect(call["result"]?["content"]?.arrayValue?.first?["text"]?.stringValue?.hasPrefix("Shown to the user.") == true)
+    #expect(call["result"]?["content"]?.arrayValue?.first?["text"]?.stringValue?.hasPrefix("Nothing is pending") == true)
+}
+
+@Test func theAnswerSaysWhetherACardShows() {
+    #expect(AppTool.wrapUpResult(["recap": "Done."]).hasPrefix("Nothing is pending, so no card is drawn"))
+    let card = AppTool.wrapUpResult(["recap": "Done.", "ask": "Ship it?", "answers": ["Yes", "Not yet"]])
+    #expect(card.hasPrefix("Shown in the Next step card."))
+    #expect(card.contains("If you already wrote it before this call, end your turn"))
 }
 
 @Test func alwaysAnswersEvenWhenItCant() {

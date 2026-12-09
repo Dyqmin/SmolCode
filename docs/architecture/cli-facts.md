@@ -693,6 +693,14 @@ calls to tools our Runners can't offer; the transcript must render them as gener
   too long, "A reply takes no message: a click sends its label alone").
 - A click on a reply sends **its label alone** as the next prompt (`promptSource: "sdk"`, `origin.kind: "human"`;
   indistinguishable from typing). Most of the time the user typed something else instead.
+- Its description's rules (2.1.340, read 2026-12-09; ADR 0142 follows them): call it once per turn that kept a
+  task list, changed files, ran commands or did multi-step work, *before* any closing message, and never write the
+  answer before the call; the closing message is the full answer (the recap never replaces it) and doesn't repeat
+  the box's question; a reply that names a follow-up is not "brief", so ask it. `recap`: what is now true, then
+  what isn't done or verified, no recommendation, never "see above". `ask`: one decision, no reason, no options
+  listed. Labels: 1–3 words / 24 characters, the user's words; a second button only as a realistic alternative;
+  never re-offer what the user passed over. Every result ends "Your closing message is your answer to the user:
+  write it now, in full, as the last thing you say this turn."
 - The desktop app's web cache only holds its step label ("Wrapping up") and the session list's use of `recap`;
   the box's drawing code is in the app bundle.
 

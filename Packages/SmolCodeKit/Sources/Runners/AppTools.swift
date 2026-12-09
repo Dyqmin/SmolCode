@@ -124,33 +124,62 @@ extension AppToolRegistry {
 
 extension AppTool {
     /// The Next step card (ADRs 0142, 0143): what the turn did and, when the next move is the user's, one
-    /// question with answers to click. Shaped like the desktop app's `wrap_up`, in our own words. Probed: told
-    /// to call it right before the closing message, the model did (cli-facts, "MCP servers hosted by the app").
+    /// question with answers to click. Shaped like the desktop app's `wrap_up` and following the same rules (read
+    /// from its tool definition in desktop transcripts, cli-facts), in our own words. Probed: the model calls it
+    /// once, before its final message.
     public static let wrapUp = AppTool(
         name: "wrap_up",
         description: """
-            Shows the user a short note at the end of your turn: what you did and, if the next move is theirs, \
-            one question with reply buttons. Call it once per turn that did real work (changed files, ran \
-            commands, investigated something), right before your closing message, then write that message and \
-            stop. Skip it for quick answers and conversation. recap: 1-3 plain sentences, what changed, what you \
-            checked, what you didn't. ask: one short question, only when you need the user's decision. answers: \
-            1-2 short replies to ask (1-3 words), your recommendation first; a click sends the label as the \
-            user's message. blocked: true only when you cannot go on without their answer.
+            Fills the Next step card the app shows under your turn's last message: a short recap and, when the \
+            user has a decision to make, one question with 1-2 answer buttons. With nothing pending, give the \
+            recap alone: then no card is drawn and the recap becomes the session's status.
+
+            Call it once in every turn that changed files, ran commands or did multi-step work, as soon as the \
+            work is done and before your final message. Skip it for short answers and conversation; but a reply \
+            that suggests a follow-up leaves the user a decision, so ask it here.
+
+            After the call, write your final message: your full answer to the user, which the recap never \
+            replaces. Never write that answer before the call, and don't ask the card's question again in it.
+
+            Fields, said to the user ("you"):
+            - recap: 2-3 short sentences (at most 300 characters): what is true or changed now, then where it \
+            stands, including what is not done or not verified. No recommendation. It must make sense on its own, \
+            away from the conversation: never "see above" or "below". Its first sentence is the session's status.
+            - ask: only when the next move is the user's call (a choice, a go-ahead, an approval). One decision in \
+            one short sentence (at most 100 characters), without reasons and without listing the options.
+            - answers: 1-2 button labels in the user's voice, 1-3 words each ("Yes, fix it", "Not now"). The first \
+            is your recommendation; add a second only when it's a realistic alternative, not a menu. A click sends \
+            the label as the user's message. Don't offer again what the user already passed over.
+            - blocked: true when you can't go on until the user answers; omit it when the answer can wait.
             """,
         inputSchema: [
             "type": "object", "required": ["recap"], "additionalProperties": false,
             "properties": [
-                "recap": ["type": "string", "maxLength": 300],
-                "ask": ["type": "string", "maxLength": 100],
-                "answers": ["type": "array", "maxItems": 2, "items": ["type": "string", "maxLength": 40]],
-                "blocked": ["type": "boolean"],
+                "recap": ["type": "string", "maxLength": 300,
+                          "description": "2-3 short sentences: what is true now, then what is not done or not verified."],
+                "ask": ["type": "string", "maxLength": 100,
+                        "description": "One decision for the user, only when the next move is theirs."],
+                "answers": ["type": "array", "minItems": 1, "maxItems": 2,
+                            "description": "Button labels answering ask, your recommendation first.",
+                            "items": ["type": "string", "maxLength": 24]],
+                "blocked": ["type": "boolean", "description": "True when you can't go on until the user answers."],
             ],
         ],
         alwaysLoad: true,
         approval: .automatic,
-        // The model doesn't always call it before its reply: told to "write your closing message" after one it
-        // had already written, it wrote the reply twice (Haiku, 2026-12-09). So the answer covers both orders.
-        handler: { _ in ("Shown to the user. If your reply is already written above, end your turn now without "
-                         + "another message. If not, write it now, briefly, without repeating the recap. Don't "
-                         + "call wrap_up again this turn.", false) })
+        handler: { args in (wrapUpResult(args), false) })
+
+    /// The answer tells the model what the user sees (a card, or the recap only as the status) and how to end the
+    /// turn. It also covers a reply written before the call: told to "write your closing message" then, Haiku
+    /// wrote its reply twice (2026-12-09).
+    static func wrapUpResult(_ args: JSONValue) -> String {
+        let ask = args["ask"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let answers = (args["answers"]?.arrayValue ?? []).compactMap(\.stringValue).filter { !$0.isEmpty }
+        let shown = ask.isEmpty && answers.isEmpty
+            ? "Nothing is pending, so no card is drawn; the recap is the session's status."
+            : "Shown in the Next step card. The card asks your question, so don't ask it again."
+        return shown + " Now write your final message: your full answer to the user, as the last thing you say "
+            + "this turn. If you already wrote it before this call, end your turn instead of repeating it. Don't "
+            + "call wrap_up again this turn."
+    }
 }
