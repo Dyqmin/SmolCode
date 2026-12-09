@@ -284,6 +284,26 @@ servers hosted by the app"); no process or port of their own.
   turn with `SMOLCODE_REAL_CLI=<claude>` (`--no-session-persistence`). The CLI simulator doesn't replay
   `mcp_message` yet.
 
+### Porting a desktop app tool
+
+The desktop app's definition is the spec. Its description, field descriptions and results carry lessons from
+real use that we can't predict; our first `wrap_up` was written from scratch and made Claude write its reply
+twice, a case the desktop app's text already covered.
+
+1. **Read theirs first:** `scripts/desktop-tool <name>` prints the newest definition (description, schema,
+   field descriptions), the most common results (including refusals and the advice they add) and real calls,
+   from local desktop transcripts. Read-only; never commit its output.
+2. **Carry over every rule** of the description, field descriptions and results: when to call it, ordering
+   against other output, limits, what the result tells the model to do next. Wording may be ours; a rule may
+   only be dropped when it needs a feature we don't have, and each dropped or changed rule is listed in the
+   tool's ADR with why.
+3. **Answer like they do:** the result says what the user now sees and what the model should do next, per
+   case (shown, not shown, refused), not just "done".
+4. **Record** the definition's rules and the CLI version they were read from in `cli-facts.md`, "Desktop app
+   tool surface", so a later change on their side can be compared.
+5. **Probe on real turns** before shipping (`realCLICallsOurWrapUp` as the pattern): the default model and
+   Haiku at least, checking calls, ordering and the closing message.
+
 ## Remote Control (ADR 0064)
 
 - Headless: `HeadlessRunner.setRemoteControl(_:)` sends the hidden `remote_control` control request and

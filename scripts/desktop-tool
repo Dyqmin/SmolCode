@@ -1,0 +1,111 @@
+#!/usr/bin/env -S python3 -I
+"""Show what the official desktop app tells Claude about one of its own tools (ADR 0142, "Porting a tool").
+
+    scripts/desktop-tool                       list the desktop app's tools seen, with call counts
+    scripts/desktop-tool wrap_up               the newest definition of a tool (name or part of it), how often it
+                                               was called, its most common results and a few real calls
+    options: --projects DIR (default: ~/.claude/projects; repeat for other Accounts' folders)
+             --results N (default 8), --calls N (default 3)
+
+Read-only: it reads transcripts the desktop app's sessions wrote (`api-request-shape` lines hold the full tool
+definitions the model was given) and prints to stdout. Nothing is written anywhere. The output is the desktop
+app's prompt text and your own sessions' content: read it, don't commit it or paste it into the repo.
+
+Why: before an App tool exists, its desktop counterpart's description, schema and results are the spec. Every
+rule in them is a lesson from real use; leaving one out is how our first `wrap_up` made Claude write its reply
+twice (ADR 0142).
+"""
+import collections
+import json
+import os
+import sys
+
+DESKTOP_PREFIXES = ("mcp__ccd_", "mcp__terminal__", "mcp__visualize__", "mcp__scheduled-tasks__", "mcp__mcp-registry__")
+
+
+def args():
+    roots, query, results, calls = [], None, 8, 3
+    a = sys.argv[1:]
+    while a:
+        x = a.pop(0)
+        if x == "--projects": roots.append(os.path.expanduser(a.pop(0)))
+        elif x == "--results": results = int(a.pop(0))
+        elif x == "--calls": calls = int(a.pop(0))
+        elif x in ("-h", "--help"): print(__doc__); sys.exit(0)
+        else: query = x
+    return roots or [os.path.expanduser("~/.claude/projects")], query, results, calls
+
+
+def transcripts(roots):
+    for root in roots:
+        for dp, _, fs in os.walk(root):
+            for f in fs:
+                if f.endswith(".jsonl"): yield os.path.join(dp, f)
+
+
+def text_of(content):
+    if isinstance(content, str): return content
+    return " ".join(x.get("text", "") for x in content or [] if isinstance(x, dict))
+
+
+def main():
+    roots, query, n_results, n_calls = args()
+    defs = {}                       # tool name -> (mtime, version, definition)
+    counts = collections.Counter()
+    results = collections.defaultdict(collections.Counter)
+    samples = collections.defaultdict(list)
+    for path in transcripts(roots):
+        mtime = os.path.getmtime(path)
+        ids = {}
+        try:
+            fh = open(path, errors="replace")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                if "mcp__" not in line: continue
+                try: o = json.loads(line)
+                except ValueError: continue
+                if o.get("type") == "api-request-shape":
+                    for t in (o.get("shape") or {}).get("tools") or []:
+                        name = t.get("name") if isinstance(t, dict) else None
+                        if name and name.startswith(DESKTOP_PREFIXES) and (name not in defs or mtime > defs[name][0]):
+                            defs[name] = (mtime, o.get("version"), t)
+                    continue
+                content = (o.get("message") or {}).get("content")
+                if not isinstance(content, list): continue
+                for b in content:
+                    if b.get("type") == "tool_use" and str(b.get("name", "")).startswith(DESKTOP_PREFIXES):
+                        counts[b["name"]] += 1
+                        ids[b.get("id")] = b["name"]
+                        if len(samples[b["name"]]) < 50: samples[b["name"]].append(b.get("input"))
+                    elif b.get("type") == "tool_result" and b.get("tool_use_id") in ids:
+                        results[ids[b["tool_use_id"]]][text_of(b.get("content"))[:1500]] += 1
+
+    names = sorted(set(defs) | set(counts))
+    if not query:
+        for name in names:
+            print(f"{counts[name]:6}  {name}{'' if name in defs else '   (no definition seen)'}")
+        return
+    match = [n for n in names if n == query or n.endswith("__" + query)] or [n for n in names if query in n]
+    if not match:
+        sys.exit(f"No desktop tool matches {query!r}. Run without arguments to list them.")
+    for name in match:
+        print(f"=== {name}: {counts[name]} calls")
+        if name in defs:
+            _, version, t = defs[name]
+            print(f"--- definition (newest, CLI {version})")
+            print(json.dumps(t, indent=2, ensure_ascii=False))
+        else:
+            print("--- no definition seen (the tool was never loaded in a request that was recorded)")
+        print(f"--- most common results")
+        for text, n in results[name].most_common(n_results):
+            print(f"[{n}x] {text}\n")
+        print(f"--- {min(n_calls, len(samples[name]))} real calls (inputs)")
+        for s in samples[name][-n_calls:]:
+            print(json.dumps(s, ensure_ascii=False)[:800])
+        print()
+
+
+if __name__ == "__main__":
+    main()

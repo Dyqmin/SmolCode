@@ -41,6 +41,8 @@ the CLI version it was checked against. Check a fact there before relying on it,
   `scripts/build-giallo` builds it locally (needs Rust; also regenerates the licence notices), `scripts/publish-giallo N`
   publishes it as a release zip and points `Package.swift` at it. Building the app needs no Rust; never commit the
   xcframework.
+- `scripts/desktop-tool` — what the desktop app tells Claude about one of its tools (definition, results, real
+  calls), read from local transcripts; the spec when porting one (runners.md, "Porting a desktop app tool").
 - `scripts/make-fixtures` — regenerates the synthetic test fixtures (`Packages/SmolCodeKit/Tests/Fixtures`).
   Never put real transcripts in the repo; extend the generator instead.
 - `scripts/sim/` — the CLI simulator: the harness profile (the only Claude-specific description outside the
@@ -105,3 +107,5 @@ users. Only cut, tag or publish a release when asked.
   Dominik explicitly and recorded in `cli-facts.md`, never silently worked around.
 - Use `--no-session-persistence` (or an isolated `CLAUDE_CONFIG_DIR`) for any CLI probe, so probes don't
   create transcripts.
+- An App tool that has a desktop app counterpart starts from the desktop app's definition, never from scratch:
+  `scripts/desktop-tool <name>` first, then every rule carried over (runners.md, "Porting a desktop app tool").
