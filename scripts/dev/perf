@@ -54,9 +54,10 @@ capped() {
   local secs=$1; shift
   "$@" & local pid=$!
   ( sleep $secs; kill -9 $pid 2>/dev/null && echo "TIMEOUT after ${secs}s, killed: $*" >&2 ) & local dog=$!
-  wait $pid; local rc=$?
+  local rc=0; wait $pid || rc=$?  # under set -e a bare failing wait would end the script
   # The watchdog's sleep too: left running, it holds the caller's output pipe open and the caller waits on it.
-  pkill -P $dog 2>/dev/null; kill $dog 2>/dev/null; wait $dog 2>/dev/null
+  # Waiting on the killed watchdog returns its signal status: not a failure.
+  pkill -P $dog 2>/dev/null; kill $dog 2>/dev/null; wait $dog 2>/dev/null || true
   return $rc
 }
 
@@ -77,7 +78,7 @@ launch() {  # NAME SUPPORT PROJECTS SESSION [extra args]
   local n=$1 sup=$2 proj=$3 id=$4; shift 4
   open -n $(app_of $n) --args -supportPath $sup -claudeProjectsPath $proj -claudeExecutable $PERF/sim/claude -openSession $id "$@"
 }
-need_fixtures() { [ -d $PERF/projects ] || $0 fixtures; }
+need_fixtures() { [ -d $PERF/projects ] || $REPO/scripts/dev/perf fixtures; }  # $0 in a zsh function is its name
 transcript_area() {  # the scroll area that is the transcript: the one with the most rows of text
   local p=$1
   for _ in $(seq 1 15); do  # the window may still be opening
