@@ -741,6 +741,9 @@ final class HostingCell: NSTableCellView {
     init(identifier: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)
         self.identifier = identifier
+        // While a row's height animates (a tool run expanding), its content is taller than the cell: clipped, it
+        // is revealed as the row grows instead of drawing over the rows below.
+        clipsToBounds = true
         host.translatesAutoresizingMaskIntoConstraints = false
         host.sizingOptions = [.intrinsicContentSize]
         addSubview(host)
@@ -754,7 +757,9 @@ final class HostingCell: NSTableCellView {
 
     required init?(coder: NSCoder) { nil }
 
-    func set<V: View>(_ view: V) { host.rootView = AnyView(view) }
+    /// Top-aligned: SwiftUI centers content that doesn't fit its frame, so while a row's height animated the row
+    /// jumped (up when it expanded, down when it collapsed) and slid back as the spring settled.
+    func set<V: View>(_ view: V) { host.rootView = AnyView(view.frame(maxHeight: .infinity, alignment: .top)) }
 }
 
 
