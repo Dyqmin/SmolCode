@@ -200,7 +200,8 @@ public struct TranscriptOutlineBuilder: Sendable {
             recentMessageLines[id, default: 0] += 1
         }
         let hasText = m.blocks.contains { $0.type == "text" }
-        let hasThinking = m.blocks.contains { $0.type == "thinking" }
+        // Thinking without text (the CLI's default, cli-facts.md) has nothing to show: no step, like the desktop app.
+        let hasThinking = m.blocks.contains { $0.type == "thinking" && !$0.isEmptyThinking }
         let tools = m.blocks.filter { $0.type == "tool_use" }
         // Thinking on its own joins the tool run; with text it stays part of the message.
         let prose = hasText

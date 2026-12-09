@@ -370,7 +370,7 @@ struct GroupsAcrossTaskListsTests {
         }
         let lines = [
             #"{"type":"user","uuid":"u1","message":{"role":"user","content":"Ok do it"},"promptSource":"typed","origin":{"kind":"human"}}"#,
-            #"{"type":"assistant","uuid":"t1","message":{"id":"mt1","role":"assistant","content":[{"type":"thinking","thinking":"","signature":"s"}]}}"#,
+            #"{"type":"assistant","uuid":"t1","message":{"id":"mt1","role":"assistant","content":[{"type":"thinking","thinking":"Plan the steps.","signature":"s"}]}}"#,
             call("a1", "c1", "TaskCreate", #"{"subject":"one"}"#), result("r1", "c1"),
             call("a2", "b1", "Bash", #"{"command":"git diff","description":"Show diff"}"#), result("r2", "b1"),
             call("a3", "c2", "TaskUpdate", #"{"taskId":"1","status":"completed"}"#), result("r3", "c2"),

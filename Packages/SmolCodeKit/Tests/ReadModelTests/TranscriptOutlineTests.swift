@@ -21,12 +21,12 @@ struct TranscriptOutlineTests {
             if case .assistantMessage(_, let offsets) = r { return offsets }
             return nil
         }
-        // The fixture's split message is a thinking line plus a text line: the thinking joins the step
-        // group right before the text, which stays one prose row.
+        // The fixture's split message is a thinking line plus a text line; the text stays one prose row. Its
+        // thinking has no text (the CLI's default, cli-facts.md), so it gets no step, like the desktop app.
         #expect(!messages.isEmpty)
         let thinkingSteps = rows.flatMap { r -> [ToolStep] in if case .toolRun(let s, _) = r { s } else { [] } }
             .filter { if case .thinking = $0.kind { true } else { false } }
-        #expect(!thinkingSteps.isEmpty)
+        #expect(thinkingSteps.isEmpty)
         guard case .prompt = rows.first else { Issue.record("first row should be the prompt"); return }
         // Every message.id appears in exactly one row.
         let ids = rows.compactMap { r -> String? in if case .assistantMessage(let id, _) = r { id } else { nil } }

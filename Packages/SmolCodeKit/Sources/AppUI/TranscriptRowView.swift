@@ -90,18 +90,14 @@ struct TranscriptRowView: View {
 
             case .toolRun(let summary, let steps, let hasError):
                 let onlyThinking = steps.allSatisfy { !$0.isToolCall && $0.name == "Thinking" }
-                // Thinking without text (the CLI's default, cli-facts.md) has nothing to open: left out, and a run
-                // of only that doesn't expand.
-                let shown = steps.indices.filter { !steps[$0].isEmptyThinking }
                 let running = runningStep.flatMap { steps.indices.contains($0) ? steps[$0] : nil }
                 // "Switch to master" reads "Switching to master" while it runs (ADR 0106).
                 Disclosure(title: running.map { r in r.activity.map { ActivityPhrase.forms($0)?.running ?? $0 } ?? Self.withoutEllipsis(summary) } ?? summary,
                            systemImage: hasError ? "exclamationmark.triangle.fill" : onlyThinking ? "brain" : "hammer",
-                           tint: hasError ? .red : .secondary, expanded: !shown.isEmpty && (expanded || hasError),
-                           toggle: hasError ? {} : toggle, expandable: !shown.isEmpty,
+                           tint: hasError ? .red : .secondary, expanded: expanded || hasError, toggle: hasError ? {} : toggle,
                            running: running != nil, since: running?.startedAt) {
                     VStack(alignment: .leading, spacing: theme.spacing.m) {
-                        ForEach(shown, id: \.self) { i in
+                        ForEach(steps.indices, id: \.self) { i in
                             StepView(step: steps[i], open: openSteps.contains(i) != steps[i].isError, openChange: openChange) { toggleStep(i) }
                         }
                     }
@@ -193,8 +189,6 @@ struct Disclosure<Content: View>: View {
     var tint: Color = .secondary
     var expanded: Bool
     var toggle: () -> Void
-    /// False when there's nothing to open: a plain label, no chevron.
-    var expandable = true
     /// Still working (ADR 0105): working dots instead of the symbol, and the time since `since`.
     var running = false
     var since: Date? = nil
@@ -223,21 +217,18 @@ struct Disclosure<Content: View>: View {
                                 .monospacedDigit().foregroundStyle(.tertiary)
                         }
                     }
-                    if expandable {
-                        Image(systemName: "chevron.right").font(.ui(.caption2).weight(.semibold)).foregroundStyle(.tertiary)
-                            .rotationEffect(.degrees(expanded ? 90 : 0))
-                    }
+                    Image(systemName: "chevron.right").font(.ui(.caption2).weight(.semibold)).foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
                 .font(.ui(size: theme.type.secondary - 1))
                 .padding(.leading, theme.spacing.xs).padding(.trailing, theme.spacing.m).padding(.vertical, theme.spacing.xs)
-                .background(Capsule(style: .continuous).fill(Color.primary.opacity(hovering && expandable ? 0.08 : 0.045)))
+                .background(Capsule(style: .continuous).fill(Color.primary.opacity(hovering ? 0.08 : 0.045)))
                 .contentShape(Capsule(style: .continuous))
             }
             .buttonStyle(.plain)
-            .allowsHitTesting(expandable)
             .onHover { hovering = $0 }
             .accessibilityLabel(running ? "Working: \(title)" : title)
-            .accessibilityValue(expandable ? (expanded ? "expanded" : "collapsed") : "")
+            .accessibilityValue(expanded ? "expanded" : "collapsed")
             if expanded { content().padding(.top, theme.spacing.xxs) }
         }
     }

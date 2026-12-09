@@ -145,11 +145,12 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   layout pass is done; the aside inset's change that follows keeps the first anchor. The transcript ignores `FloatingInsets.width`, so a
   resize doesn't re-run its body.
 - **One step group per stretch between agent prose and prompts**, like the official desktop app (ADR 0037).
-  Tool calls, thinking-only lines and CLI events (a background task finishing, a subagent's hand-back: user
+  Tool calls, thinking-only lines with text and CLI events (a background task finishing, a subagent's hand-back: user
   lines with a non-`human` `origin.kind`) all join the open group; only agent text and real prompts end it.
   The summary lists what happened in order, comma-separated ("Ran 3 commands, fetched a page, finished a
   background command"); thinking and the desktop app's own turn tools (`mcp__ccd_*`) are left out, and a
-  group of thinking only reads "Thinking". **A failing step (or failed background task) stays in its group**,
+  group of thinking only reads "Thinking". Thinking without text (the CLI's default, cli-facts.md) gets no step
+  at all, like the desktop app (`BlockHead.isEmptyThinking`). **A failing step (or failed background task) stays in its group**,
   like the desktop app: no mark on the collapsed group; expanded, the step shows its error and its result
   starts open (ADR 0043). The Debug panel's "Split out failing steps" gives each one its own red, always
   expanded group instead. Tool results are laid out only when

@@ -119,6 +119,8 @@ public struct BlockHead: Sendable, Equatable {
     public var toolName: String?
     public var toolUseID: String?
     public var isError: Bool
+    /// A `thinking` block without text: the CLI leaves it out by default (cli-facts.md, "Thinking has no text").
+    public var isEmptyThinking = false
 }
 
 /// One content block of an assistant message.

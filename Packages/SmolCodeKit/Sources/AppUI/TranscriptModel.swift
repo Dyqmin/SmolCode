@@ -42,8 +42,6 @@ enum RowContent: Sendable, Equatable {
         var changedFile: String? = nil
         /// How a call ended that the user stopped or refused (not a failure): shown instead of the CLI's text.
         var stop: Interruption.ToolStop? = nil
-        /// Thinking whose text the CLI left out (the default display, cli-facts.md): nothing to show when opened.
-        var isEmptyThinking: Bool { !isToolCall && name == "Thinking" && result == nil }
         /// The call's own `description` ("Switch to master and pull"): the running step's line (ADR 0105).
         var activity: String? = nil
         /// When the call was written: the running step's timer.

@@ -209,7 +209,8 @@ struct RawBlockHead: Decodable {
             type: type ?? "",
             toolName: type == "tool_use" ? c.lenient(AnyKey("name")) : nil,
             toolUseID: type == "tool_use" ? c.lenient(AnyKey("id")) : (type == "tool_result" ? c.lenient(AnyKey("tool_use_id")) : nil),
-            isError: type == "tool_result" ? (c.lenient(AnyKey("is_error")) ?? false) : false)
+            isError: type == "tool_result" ? (c.lenient(AnyKey("is_error")) ?? false) : false,
+            isEmptyThinking: type == "thinking" && (c.lenient(AnyKey("thinking")) as String?).map { $0.isEmpty } ?? true)
     }
 }
 
@@ -296,7 +297,8 @@ struct EntryDecoder {
         if heads.isEmpty, let blocks = raw.message?.blocks {
             heads = blocks.map {
                 BlockHead(type: $0.type ?? "", toolName: $0.name, toolUseID: $0.type == "tool_use" ? $0.id : $0.toolUseID,
-                          isError: $0.isError ?? false)
+                          isError: $0.isError ?? false,
+                          isEmptyThinking: $0.type == "thinking" && ($0.thinking ?? "").isEmpty)
             }
         }
         var opensSideChat = false
