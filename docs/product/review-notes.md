@@ -544,4 +544,6 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 8. **2026-12-09, ADR 0133:** Connectors button beside the composer's + (top-bar one removed), titled popover with
    Refresh and "Use for New Sessions in <folder>", a Connectors row in the Session card, the status saved and
    shared across the Account's folders, read at Session start. No check at launch (principle 1). Not seen live.
+9. **2026-12-09, ADR 0134 (your call):** the composer button is gone again; the card's Connectors row is the one
+   place, holding what the popover had. Not seen live.
 

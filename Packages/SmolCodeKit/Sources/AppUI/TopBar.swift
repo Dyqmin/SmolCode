@@ -395,15 +395,7 @@ struct EnvironmentCard: View {
         .accessibilityLabel("Connectors: \(model.connectorSummary(for: id))")
         .accessibilityValue(connectorsOpen ? "Expanded" : "Collapsed")
         if connectorsOpen {
-            VStack(alignment: .leading, spacing: 0) {
-                ConnectorSwitches(id: id, maxHeight: 240)  // raw: about five rows in the card, then it scrolls
-                HStack {
-                    ConnectorsRefreshButton(id: id)
-                    Spacer()
-                    Button("Manage…") { model.mcpEditor = MCPEditorRequest(id: id) }.buttonStyle(.wash)
-                }
-                .padding(.horizontal, theme.spacing.s).padding(.top, theme.spacing.xs)
-            }
+            ConnectorsPanel(id: id)
             .transition(.opacity)
         }
     }

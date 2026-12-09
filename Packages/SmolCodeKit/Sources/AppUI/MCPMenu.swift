@@ -3,33 +3,6 @@ import Layouts
 import Runners
 import SwiftUI
 
-/// The Connectors button beside the composer's + (ADR 0133; before, a top-bar button, ADR 0093): the MCP servers
-/// Claude can use in this Session, a switch each. Switches apply the next time Claude starts for the Session.
-struct ConnectorsButton: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    let id: SessionID
-    @State private var open = false
-
-    var body: some View {
-        let limited = model.mcpSelection(for: id) != .all
-        Button { open.toggle() } label: {
-            Image(systemName: "powerplug")
-                .overlay(alignment: .topTrailing) {
-                    if limited {
-                        Circle().fill(.tint).frame(width: 6, height: 6).offset(x: 4, y: -3)  // raw: a small "limited" mark
-                    }
-                }
-        }
-        .buttonStyle(WashButtonStyle(shape: .circle, size: theme.controls.composerSend - 2))  // raw: the composer's 36 pt
-        .help(limited ? "Connectors: some are off in this Session" : "Connectors: the tools Claude can use")
-        .accessibilityLabel("Connectors")
-        .popover(isPresented: $open, arrowEdge: .top) {
-            ConnectorsPopover(id: id, close: { open = false }).environment(model).themedPresentation(theme)
-        }
-    }
-}
-
 extension AppModel {
     /// The Session's connectors Claude can use (config, plugin, claude.ai), and how many more are off because they
     /// need a sign-in, failed or weren't loaded (ADR 0131).
@@ -49,7 +22,7 @@ extension AppModel {
     }
 }
 
-/// The switches, one per usable connector. In the popover and, expanded, in the Session card (ADR 0133).
+/// The switches, one per usable connector, in the Session card's Connectors row (ADRs 0133, 0134).
 struct ConnectorSwitches: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -145,91 +118,59 @@ struct MCPRow: Identifiable, Equatable {
     }
 }
 
-/// The popover: what Connectors are, the switches, the folder default and the way to the sheet. Connectors that
-/// need a sign-in or failed aren't listed: they're off, and the sheet is where they're connected (ADR 0131).
-private struct ConnectorsPopover: View {
+/// The Connectors row's open part in the Session card (ADR 0134): the switches, then Refresh and Manage…, the
+/// folder default, and what's off and why. The only place Connectors are switched (with the sheet, `/mcp`).
+struct ConnectorsPanel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     let id: SessionID
-    let close: () -> Void
 
     var body: some View {
         let selection = model.mcpSelection(for: id)
         let snapshot = model.mcpStatus(for: id)
         let (rows, hidden) = model.visibleConnectors(for: id)
-        let folderDefault = model.mcpFolderDefault(for: id)
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Connectors").font(.ui(.headline))
-                    Spacer()
-                    ConnectorsRefreshButton(id: id)
-                }
-                Text("Tools Claude can use in this Session, from MCP servers and claude.ai.")
+        VStack(alignment: .leading, spacing: theme.spacing.xs) {
+            if rows.isEmpty {
+                Text(snapshot == nil ? "Only connectors in this folder's config are known until Refresh or the first message."
+                                     : "No connectors Claude can use here.")
                     .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Group {
-                    if let snapshot {
-                        Text("Status from \(snapshot.at, format: .relative(presentation: .named))")
-                    } else {
-                        Text("Status not known yet: Refresh, or send a message")
-                    }
-                }
-                .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, theme.spacing.m).padding(.top, theme.spacing.xs)
-            Divider().padding(.vertical, theme.spacing.xs)
-            if rows.isEmpty {
-                Text(snapshot == nil ? "Only connectors in this folder's config are known until the status is."
-                                     : "No connectors Claude can use here.")
-                    .font(.ui(size: theme.type.ui)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(theme.spacing.m)
+                    .padding(.horizontal, theme.spacing.s)
             } else {
-                ConnectorSwitches(id: id)
+                ConnectorSwitches(id: id, maxHeight: 240)  // raw: about five rows in the card, then it scrolls
             }
-            Divider().padding(.vertical, theme.spacing.xs)
             HStack(spacing: theme.spacing.s) {
-                Button("All") { set(.all) }.buttonStyle(.wash).disabled(selection == .all)
-                Button("None") { set(.none) }.buttonStyle(.wash).disabled(selection == .none)
+                ConnectorsRefreshButton(id: id)
                 Spacer()
-                Button("Manage…") { close(); model.mcpEditor = MCPEditorRequest(id: id) }.buttonStyle(.wash)
+                Button("Manage…") { model.mcpEditor = MCPEditorRequest(id: id) }.buttonStyle(.wash)
                     .help("Connect, disconnect, add or remove connectors, and their tools' permissions")
             }
-            .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
-            if selection != folderDefault, let folder = model.mcpFolder(id)?.lastPathComponent {
-                Button("Use for New Sessions in \(folder)") { model.useMCPSelectionForNewSessions(id) }
+            .padding(.horizontal, theme.spacing.s)
+            if selection != model.mcpFolderDefault(for: id), let folder = model.mcpFolder(id)?.lastPathComponent {
+                Button("Use for new Sessions in \(folder)") { model.useMCPSelectionForNewSessions(id) }
                     .buttonStyle(.link).font(.ui(size: theme.type.uiCaption))
                     .help("New Sessions in this folder start with these switches. Other Sessions keep theirs.")
-                    .padding(.horizontal, theme.spacing.m).padding(.bottom, theme.spacing.xs)
+                    .padding(.horizontal, theme.spacing.s)
             }
-            Text(footnote(selection, hidden: hidden))
-                .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.secondary)
+            Text(footnote(snapshot, hidden: hidden))
+                .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, theme.spacing.m).padding(.bottom, theme.spacing.s)
+                .padding(.horizontal, theme.spacing.s)
         }
-        .padding(theme.spacing.s)
-        .frame(width: 360)
         .task { await model.refreshMCPStatusIfRunning(id) }
     }
 
-    private func footnote(_ selection: MCPSelection, hidden: Int) -> String {
+    private func footnote(_ snapshot: MCPStatusSnapshot?, hidden: Int) -> String {
         var parts: [String] = []
-        if model.mcpChangeIsPending(id) {
-            parts.append("Switches apply the next time Claude starts for this Session.")
-        } else if case .only = selection {
-            parts.append("This Session only. Plugin and claude.ai connectors are off in this older choice; switch one to update it.")
-        } else {
-            parts.append("Switches change this Session only.")
-        }
+        if let snapshot { parts.append("Status from " + snapshot.at.formatted(.relative(presentation: .named)) + ".") }
+        parts.append(model.mcpChangeIsPending(id) ? "Switches apply when Claude next starts for this Session."
+                                                  : "Switches change this Session only.")
         if hidden > 0 {
-            parts.append(hidden == 1 ? "1 connector that needs a sign-in or failed is off: see Manage…"
-                                     : "\(hidden) connectors that need a sign-in or failed are off: see Manage…")
+            parts.append(hidden == 1 ? "1 more needs a sign-in or failed: see Manage…"
+                                     : "\(hidden) more need a sign-in or failed: see Manage…")
         }
         return parts.joined(separator: " ")
     }
-
-    private func set(_ selection: MCPSelection) { Task { await model.setMCPSelection(selection, for: id) } }
 }
 
 struct MCPServerRow: View {

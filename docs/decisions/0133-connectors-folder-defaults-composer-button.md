@@ -1,7 +1,7 @@
 ---
 number: 0133
 title: Connectors — per-Session switches with an explicit folder default, a composer button, a card row, and a saved status
-status: accepted
+status: superseded by 0134
 date: 2026-12-09
 decided-by: Claude, accepted by "@Dyqmin"
 affects: [docs/product/glossary.md, docs/product/visual-design.md, docs/architecture/runners.md, docs/product/review-notes.md]
