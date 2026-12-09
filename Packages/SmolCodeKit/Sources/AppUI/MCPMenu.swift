@@ -12,17 +12,18 @@ extension AppModel {
         return (rows, all.count - rows.count)
     }
 
-    /// "5 of 6 on" for the Session card.
+    /// "6 connectors", "4 of 6 connectors" for the Session card's chip (ADR 0136).
     func connectorSummary(for id: SessionID) -> String {
         let rows = visibleConnectors(for: id).rows
         let selection = mcpSelection(for: id)
         let on = rows.filter { selection.includes($0.name) }.count
-        if rows.isEmpty { return mcpStatus(for: id) == nil ? "Not checked" : "None" }
-        return on == rows.count ? "\(on) on" : "\(on) of \(rows.count) on"
+        if rows.isEmpty { return mcpStatus(for: id) == nil ? "Connectors" : "No connectors" }
+        let noun = rows.count == 1 ? "connector" : "connectors"
+        return on == rows.count ? "\(on) \(noun)" : "\(on) of \(rows.count) \(noun)"
     }
 }
 
-/// The switches, one per usable connector, in the Session card's Connectors row (ADRs 0133, 0134).
+/// The switches, one per usable connector, in the Connectors chip's popover (ADRs 0133–0136).
 struct ConnectorSwitches: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -118,7 +119,7 @@ struct MCPRow: Identifiable, Equatable {
     }
 }
 
-/// The Connectors row's open part in the Session card (ADRs 0134, 0135): the folder's switches, then Refresh and
+/// The Connectors chip's popover in the Session card (ADRs 0134–0136): the folder's switches, then Refresh and
 /// Manage…, and what's off and why. The only place Connectors are switched (with the sheet, `/mcp`).
 struct ConnectorsPanel: View {
     @Environment(AppModel.self) private var model
@@ -136,7 +137,7 @@ struct ConnectorsPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, theme.spacing.s)
             } else {
-                ConnectorSwitches(id: id, maxHeight: 240)  // raw: about five rows in the card, then it scrolls
+                ConnectorSwitches(id: id)
             }
             HStack(spacing: theme.spacing.s) {
                 ConnectorsRefreshButton(id: id)

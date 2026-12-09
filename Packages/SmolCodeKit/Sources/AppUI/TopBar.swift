@@ -309,15 +309,13 @@ extension AppModel {
 struct EnvironmentCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    /// The Connectors row's list is open; remembered across launches.
-    @AppStorage("environmentCardConnectorsOpen") private var connectorsOpen = false
 
     var body: some View {
         if let id = model.selectedSessionID, !model.showsTerminal {
             let env = model.environment(for: id)
             VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                 row {
-                    Image(systemName: "laptopcomputer").foregroundStyle(.tertiary)
+                    CardIcon(symbol: "laptopcomputer")
                     Text(env.name).fontWeight(.medium).lineLimit(1)
                     Text(env.kind.rawValue)
                         .font(.ui(size: theme.type.uiCaption - 0.5)).foregroundStyle(.secondary)  // raw: the design's 10.5 pt pill
@@ -335,10 +333,9 @@ struct EnvironmentCard: View {
                         FolderChip(id: id)
                         if draft.repo != nil { BranchChip(id: id) }
                     }
-                    .padding(.horizontal, theme.spacing.xs)
                 } else if let branch {
                     row {
-                        Image(systemName: "arrow.triangle.branch").foregroundStyle(.tertiary)
+                        CardIcon(symbol: "arrow.triangle.branch")
                         Text(branch).font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
                         if let cwd = model.selectedSession?.cwd, model.worktree(at: cwd) != nil {
@@ -351,11 +348,11 @@ struct EnvironmentCard: View {
                     .help((model.selectedSession?.cwd.map { ($0 as NSString).abbreviatingWithTildeInPath + " · " } ?? "") + branch)
                 }
                 if let totals {
-                    MenuRow(selected: model.showsChanges) {
+                    Button {
                         if model.showsChanges { model.closeChanges() } else { model.showChanges() }
                     } label: {
-                        Image(systemName: "doc.badge.plus").foregroundStyle(.tertiary)
-                        Text("Changes")
+                        CardIcon(symbol: "doc.badge.plus")
+                        Text("Changes").foregroundStyle(.primary)
                         Spacer(minLength: theme.spacing.s)
                         HStack(spacing: theme.spacing.xs) {
                             Text("+\(totals.added)").foregroundStyle(theme.palette.color(\.added))
@@ -363,11 +360,12 @@ struct EnvironmentCard: View {
                         }
                         .font(.uiMono(size: theme.type.uiCaption + 0.5))  // raw: 11.5 pt
                     }
+                    .buttonStyle(CardRowButtonStyle(fill: true, selected: model.showsChanges))
                     .help("Changes in this Session: \(totals.files) file\(totals.files == 1 ? "" : "s")")
                     .accessibilityLabel("Review changes: \(totals.added) lines added, \(totals.removed) removed")
                 }
                 if model.mcpFolder(id) != nil {
-                    connectors(id)
+                    ConnectorsChip(id: id)
                 }
             }
             .font(.ui(size: theme.type.ui))
@@ -377,32 +375,82 @@ struct EnvironmentCard: View {
         }
     }
 
-    /// "Connectors · 5 on", opening into the switches (ADR 0133).
-    @ViewBuilder private func connectors(_ id: SessionID) -> some View {
-        MenuRow(selected: false) {
-            model.motion.animate { connectorsOpen.toggle() }
-        } label: {
-            Image(systemName: "powerplug").foregroundStyle(.tertiary)
-            Text("Connectors")
-            Spacer(minLength: theme.spacing.s)
-            Text(model.connectorSummary(for: id)).foregroundStyle(.secondary)
-                .font(.ui(size: theme.type.uiCaption + 0.5))  // raw: 11.5 pt, like the Changes counts
-            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                .font(.ui(size: theme.type.uiCaption, weight: .semibold))
-                .rotationEffect(.degrees(connectorsOpen ? 90 : 0))
-        }
-        .help("The tools Claude can use in this Session")
-        .accessibilityLabel("Connectors: \(model.connectorSummary(for: id))")
-        .accessibilityValue(connectorsOpen ? "Expanded" : "Collapsed")
-        if connectorsOpen {
-            ConnectorsPanel(id: id)
-            .transition(.opacity)
+    private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: CardRowButtonStyle.gap(theme)) { content() }
+            .frame(height: theme.controls.bar + theme.spacing.xxs)
+            .padding(.horizontal, CardRowButtonStyle.inset(theme))
+    }
+}
+
+/// A row icon of the Environment card, in one column: the same width whatever the symbol, so the Mac, folder,
+/// branch, Changes and Connectors icons line up.
+struct CardIcon: View {
+    @Environment(\.theme) private var theme
+    let symbol: String
+    var body: some View {
+        Image(systemName: symbol).foregroundStyle(.tertiary).frame(width: theme.spacing.ml)
+    }
+}
+
+/// A clickable row or chip of the Environment card: the same inset, gap and height as its plain rows, a wash on
+/// hover. `fill` spans the card (Changes); otherwise it hugs its label (the folder, branch and Connectors chips).
+struct CardRowButtonStyle: ButtonStyle {
+    var fill = false
+    var selected = false
+
+    static func inset(_ theme: Theme) -> CGFloat { theme.spacing.s + theme.spacing.xxs }
+    static func gap(_ theme: Theme) -> CGFloat { theme.spacing.s + theme.spacing.xxs }
+
+    func makeBody(configuration: Configuration) -> some View { RowBody(configuration: configuration, fill: fill, selected: selected) }
+
+    private struct RowBody: View {
+        @Environment(\.theme) private var theme
+        @Environment(\.isEnabled) private var enabled
+        let configuration: Configuration
+        let fill: Bool
+        let selected: Bool
+        @State private var hovering = false
+
+        var body: some View {
+            HStack(spacing: CardRowButtonStyle.gap(theme)) { configuration.label }
+                .font(.ui(size: theme.type.ui))
+                .foregroundStyle(enabled ? .secondary : .quaternary)
+                .padding(.horizontal, CardRowButtonStyle.inset(theme))
+                .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
+                .frame(height: theme.controls.bar + theme.spacing.xxs)
+                .background(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.14 : selected ? 0.1 : hovering && enabled ? 0.06 : 0)))
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
         }
     }
+}
 
-    private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        HStack(spacing: theme.spacing.s + theme.spacing.xxs) { content() }
-            .frame(height: theme.controls.bar + theme.spacing.xxs)
-            .padding(.horizontal, theme.spacing.s + theme.spacing.xxs)
+/// The Environment card's Connectors chip, like the folder and branch chips: "6 connectors ⌄", opening the
+/// folder's switches (ADRs 0134, 0135).
+struct ConnectorsChip: View {
+    @Environment(\.theme) private var theme
+    @Environment(AppModel.self) private var model
+    let id: SessionID
+    @State private var open = false
+
+    var body: some View {
+        let summary = model.connectorSummary(for: id)
+        Button { open = true } label: {
+            CardIcon(symbol: "powerplug")
+            HStack(spacing: theme.spacing.xs) {
+                Text(summary).lineLimit(1)
+                Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
+            }
+        }
+        .buttonStyle(CardRowButtonStyle())
+        .help("Connectors: the tools Claude can use in this folder's Sessions")
+        .accessibilityLabel("Connectors: \(summary)")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            ConnectorsPanel(id: id)
+                .padding(.vertical, theme.spacing.s)
+                .frame(width: 340)
+                .environment(model).themedPresentation(theme)
+        }
     }
 }

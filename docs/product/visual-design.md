@@ -153,8 +153,10 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   gap above and below.
 - **Environment card** (ADR 0103): 280 pt at the panel's top-trailing corner, on the field surface (radius
   `l`): this Mac's name with a "Local" pill, a hairline, the branch in monospace (a "worktree" pill when it is
-  one), a Changes row with `+N −M` in the diff colors that opens the changes sheet, and a Connectors row ("5 on")
-  that opens into the folder's switches, Refresh and Manage…; the only place they're switched (ADRs 0134, 0135). Before the first
+  one), a Changes row with `+N −M` in the diff colors that opens the changes sheet, and a Connectors chip ("6
+  connectors ⌄", like the folder and branch chips) whose popover holds the folder's switches, Refresh and Manage…;
+  the only place they're switched (ADRs 0134–0136). Every row's icon sits in one fixed-width column at the same inset
+  (`CardIcon`, `CardRowButtonStyle`, ADR 0136). Before the first
   prompt the folder and branch pickers sit in it. The transcript and composer column stays centered in the panel
   and moves left only as far as it must to clear the card, while the transcript's scroll view keeps the
   panel's full width, its scroller at the panel's edge and its full height (clear of the corners) and the card left of the scroller's width; narrow

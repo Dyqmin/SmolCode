@@ -541,14 +541,13 @@ struct FolderChip: View {
     var body: some View {
         let folder = model.drafts[id]?.folder
         Button { open = true } label: {
+            CardIcon(symbol: folder == nil ? "folder.badge.questionmark" : "folder")
             HStack(spacing: theme.spacing.xs) {
-                Image(systemName: folder == nil ? "folder.badge.questionmark" : "folder")
                 Text(folder?.lastPathComponent ?? "No folder")
                 Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
             }
-            .padding(.horizontal, theme.spacing.s)
         }
-        .buttonStyle(BarButtonStyle())
+        .buttonStyle(CardRowButtonStyle())
         .help(folder.map { "Works in \($0.path)" } ?? "No folder: Claude works in a scratch folder of its own")
         .popover(isPresented: $open, arrowEdge: .bottom) {
             FolderPicker(model: model, id: id) { open = false }
@@ -618,14 +617,13 @@ struct BranchChip: View {
         let branch = draft?.branch ?? draft?.repo?.currentBranch ?? "Detached"
         let worktree = draft?.worktree == true
         Button { open = true } label: {
+            CardIcon(symbol: worktree ? "square.split.bottomrightquarter" : "arrow.triangle.branch")
             HStack(spacing: theme.spacing.xs) {
-                Image(systemName: worktree ? "square.split.bottomrightquarter" : "arrow.triangle.branch")
                 Text(worktree ? "\(branch) · New worktree" : branch).lineLimit(1)
                 Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
             }
-            .padding(.horizontal, theme.spacing.s)
         }
-        .buttonStyle(BarButtonStyle())
+        .buttonStyle(CardRowButtonStyle())
         .help(worktree ? "Claude works in a new worktree made from \(branch); the folder stays as it is"
                        : "The branch Claude works on. Another branch is checked out at the first message.")
         .popover(isPresented: $open, arrowEdge: .bottom) {
