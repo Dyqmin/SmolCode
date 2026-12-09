@@ -592,7 +592,8 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
   app draws the widget inline ("Made a visual"). ADR 0053.
 - **Desktop turn tools** (real data, 2026-11-27): Sessions run by the official desktop app call
   `mcp__ccd_turn__update_plan` and `mcp__ccd_turn__wrap_up` (an MCP server of the desktop app). Its UI hides
-  them from step summaries; `update_plan` is its checklist (see "Task lists").
+  them from step summaries; `update_plan` is its checklist (see "Task lists"). They are two of ~95 desktop-only
+  tools; see "Desktop app tool surface".
 - **Forks** ✅ (probed with CLI 2.1.332 and seen in real data, 2026-11-27): a fork is a new `<id>.jsonl` that
   starts with a **copy of the parent's lines, with the same `uuid`s and timestamps**, then continues with its
   own. No line says "forked from". Two flavours: `claude --resume <id> --fork-session` rewrites the copied
@@ -605,6 +606,39 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
   session id>/scratchpad/…`) are all labelled `claude-desktop`, like the parent. So `entrypoint` can't tell
   automated runs from the user's own Sessions. The cwd can: they run in a temp folder. Many of them hold
   only the prompt (the run was stopped before a reply).
+
+## Desktop app tool surface ✅ (real data, desktop app on CLI 2.1.331–2.1.336, checked 2026-12-09)
+
+The official desktop app injects its own MCP servers into every Session it runs. Their names show up in the
+JSONL in `attachment` entries `deferred_tools_record` / `deferred_tools_delta` (names only); full definitions
+(description + schema) appear only in `api-request-shape` lines, and only for tools that were loaded. Calls
+are ordinary `tool_use` blocks. None of these exist in a plain `claude -p` run, so a transcript can contain
+calls to tools our Runners can't offer; the transcript must render them as generic tool steps.
+
+| Server | Tools | Calls seen |
+|---|---|---|
+| `ccd_turn` | `update_plan` (checklist under the message), `wrap_up` (end-of-turn recap + question with buttons) | ~2,140 / ~570 |
+| `ccd_session` | `start_session` (`initiation`: `user_asked` / `offer` / `own_initiative`), `list_start_targets`, `dismiss_task`, `hand_off_to_session` (fork the in-progress task so Claude can answer a new message), `spawn_task` (flag out-of-scope work for a background task), `mark_chapter`, `move_to_cloud`, `read_widget_context` | a few |
+| `ccd_session_mgmt` | `list_sessions`, `get_session`, `send_message`, `search_session_transcripts`, `export_transcript`, `list_events`, `get_usage`, `set_session_title`/`_model`/`_effort`/`_fast_mode`/`_permission_mode`/`_output_style`, `set_remote_control`, `stop_session`, `clear_session`, `detach_session`, `archive_session`, `unarchive_session`, `delete_session`, `read_cloud_session` | none |
+| `ccd_pr` | `get_status` (bound PR + CI monitor), `bind_pr` (fork / GHE / GitLab / Gerrit by URL), `unbind_pr`, `set_monitor` (`auto_fix` wakes the Session with a `<ci-monitor-event>`), `set_auto_merge` | ~50 |
+| `ccd_view` | `show_pane` (`diff` and other side panes), `close_pane`, `get_layout`, `set_transcript_view` | 2 |
+| `ccd_window` | `open_session_in`, `get_window_layout`, `close_split`, `set_sidebar_collapsed` | none |
+| `ccd_sidebar` | `list_sections`/`list_groups`, `create_`/`rename_`/`delete_section`, same for `group`, `move_sessions`, `set_pinned`, `set_unread`, `mark_completed`, `set_view` | none |
+| `ccd_host` | `open_in_editor`, `reveal_path`, `request_keep_awake`, `get_storage_usage`, `sync_with_base_branch`, `clean_up_worktrees`, `discard_kept_worktree` | none |
+| `ccd_directory` | `request_directory`, `change_directory`, `propose_branch` | none |
+| `ccd_connectors` | `session_connectors_status`, `set_session_connector_enabled`, `reconnect_session_connector` | none |
+| `ccd_settings` | `get_settings`, `set_setting` | none |
+| `terminal` | `open_terminal_tab`, `run_in_terminal` (types into the user's own login shell), `read_terminal`, `list_terminal_tabs`, `stop_terminal_tab` | ~20 |
+| `visualize` | `read_me`, `show_widget` (see "Visuals") | 4 |
+| `scheduled-tasks` | `create_`/`update_`/`delete_`/`run_`/`list_scheduled_task(s)`, `list_task_runs` | 2 |
+| `mcp-registry` | `list_connectors`, `search_mcp_registry`, `suggest_connectors` | none |
+| `Claude_Code_iOS_Simulator` | `control`, `build` | none |
+
+Plus `Claude_Browser` (the built-in browser pane: `navigate`, `computer`, `javascript_tool`, `preview_start`, …)
+and claude.ai connectors (`mcp__<uuid>__…`), which aren't desktop-app-internal in the same sense. Listings
+vary per Session (some servers appear only on some builds / settings). The tool descriptions are the app's
+real behaviour contract, e.g. `wrap_up` drives the "next step" box, `start_session` with `offer` makes a
+proposal card, `hand_off_to_session` is how a mid-task new message forks.
 
 ## Process memory ✅
 
