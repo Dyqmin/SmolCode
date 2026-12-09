@@ -507,6 +507,33 @@ is not, it is hidden (found in the binary).
 - `--no-session-persistence` still adds a `projects[<cwd>]` entry to `~/.claude.json` for a new folder
   (`claude purge` removes it).
 
+### MCP servers hosted by the app (SDK servers) ✅
+
+Probed 2026-12-09 against **2.1.340** (stream-json, `--no-session-persistence`, cwd this repo: three runs with
+control requests only, one Haiku turn). Typings: Agent SDK `sdk.d.ts` 0.3.220 (`McpSdkServerConfig`,
+`SDKControlMcpMessageRequest`). This is how the desktop app serves its `ccd_*` tools ("Desktop app tool surface").
+
+- **Declaring:** `--mcp-config '{"mcpServers":{"<name>":{"type":"sdk","name":"<name>"}}}'`, or
+  `initialize`'s `sdkMcpServers: ["<name>"]`; either alone works. It survives `--strict-mcp-config` (then it is
+  the only server). `mcp_status` lists it as `transport: "sdk"`, `source: "sdk"`, `scope: "dynamic"`; `init`'s
+  `mcp_servers` as `{name, status: "connected", source: "sdk"}`.
+- **The wire:** the CLI sends the server's JSON-RPC to the host as stdout lines
+  `{"type":"control_request","request_id":…,"request":{"subtype":"mcp_message","server_name":"<name>","message":{jsonrpc…}}}`
+  and the host answers on stdin with
+  `{"type":"control_response","response":{"subtype":"success","request_id":…,"response":{"mcp_response":{jsonrpc…}}}}`.
+  Order seen: `initialize` (id 0, before the `initialize` control response), `notifications/initialized` (no id;
+  answered anyway), `tools/list` (id 1), all within the first second, before any prompt. No extra process.
+- **A call:** the tool is `mcp__<name>__<tool>` in `init.tools` and in `tool_use`. It goes through approval like any
+  MCP tool: a `can_use_tool` with `display_name` from the tool name (`ping` → "Ping"); after allow, `tools/call`
+  arrives with `params: {name, arguments, _meta: {"claudecode/toolUseId": "toolu_…", progressToken}}`, so the
+  host can tie a call to its `tool_use`. The returned `content` became the `tool_result`.
+- **Loading up front:** a tool with `_meta: {"anthropic/alwaysLoad": true}` (in `tools/list`) was in `init.tools`
+  directly, not behind ToolSearch (typings: equivalent to `defer_loading: false`; the server-level `alwaysLoad`
+  also blocks startup until it connects, ≤ 5 s).
+- ❔ Not checked: the JSONL lines of such a call with persistence on (expected: ordinary `tool_use` /
+  `tool_result`); whether `--allowedTools=mcp__<name>` skips the `can_use_tool`; the MCP `instructions` field
+  reaching the system prompt; what the CLI does when the host never answers an `mcp_message`.
+
 ### Built-ins headless: control requests and local commands ✅
 
 Checked 2026-11-27 against 2.1.332 (probe with `--no-session-persistence`, plus the opt-in

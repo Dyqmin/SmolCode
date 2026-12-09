@@ -143,3 +143,4 @@
 - [0139](0139-file-type-icons-from-the-jetbrains-set.md) — File-type icons from the JetBrains New UI set, and tree rows selected like Session rows — accepted
 - [0140](0140-very-long-lines-stay-plain.md) — Lines over 10,000 characters are not highlighted, and their files don't wrap — accepted
 - [0141](0141-attach-a-file-as-context.md) — Attach as Context on a file in the tree, an @ mention shown as its icon and name; file links in replies open in the Files panel — accepted
+- [0142](0142-app-tools-as-sdk-mcp-servers.md) — The app serves its own tools to headless Sessions as SDK MCP servers; first tool wrap_up, the Next step card — proposed
