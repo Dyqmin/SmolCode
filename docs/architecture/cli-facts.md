@@ -541,6 +541,15 @@ control requests only, one Haiku turn). Typings: Agent SDK `sdk.d.ts` 0.3.220 (`
   `tool_result`); the MCP `instructions` field reaching the system prompt; what the CLI does when the host never
   answers an `mcp_message`.
 
+### No Grep or Glob tool; `grep` and `find` in Bash are the CLI's own ✅
+
+Seen 2026-12-09 on **2.1.341** (a headless Session's `api-request-shape`, and this CLI's own Bash tool): the
+model's tool list has no `Grep` or `Glob`. Searching goes through Bash, where `grep` and `find` are shell
+functions from the CLI's shell snapshot (`~/.claude/shell-snapshots/`): `grep` runs an embedded ugrep (7.8.4;
+fast, but rejects some long regexes as "exceeds complexity limits"). So the model doesn't reach for `rg` and
+writes shell pipelines instead; a loop that greps file by file across a big repo (27k files) hits the Bash
+tool's 120 s limit and is moved to the background. Not ours to change; worth knowing when a turn looks stuck.
+
 ### Built-ins headless: control requests and local commands ✅
 
 Checked 2026-11-27 against 2.1.332 (probe with `--no-session-persistence`, plus the opt-in
