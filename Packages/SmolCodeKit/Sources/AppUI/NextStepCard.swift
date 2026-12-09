@@ -72,7 +72,9 @@ struct NextStepCard: View {
             HStack(spacing: theme.spacing.s) {
                 Text(a.label)
                 // ⌘↩ on an empty composer sends the first answer (the composer owns the shortcut).
-                if primary, answer != nil { KeyCap("⌘↩") }
+                if primary, answer != nil {
+                    HStack(spacing: theme.spacing.xxs) { KeyCap("⌘", onFill: true); KeyCap("↩", onFill: true) }
+                }
             }
         }
         .disabled(answer == nil || sent)

@@ -199,7 +199,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   hairline outline (`primary` at 10%, radius `bubble`), padding `ml` × `m` with `xxl` on the trailing side for a
   `.washCircle` close button (`xmark`) in the top corner. No caption, except "Waiting for your answer" (with
   `arrow.turn.down.right`) when the turn is blocked. The recap is in secondary reply text and the question in
-  regular reply text. The answers are one `.washProminent` button (the agent's pick, with a `⌘↩` KeyCap) and
+  regular reply text. The answers are one `.washProminent` button (the agent's pick, with `⌘` and `↩` KeyCaps drawn in the label's color, `onFill`, so they read on any accent) and
   `.wash` buttons. No motion.
 - **Code blocks:** wash (radius 10), 12 pt monospaced, padding 12.
 - **Tables** ([ADR 0087](../decisions/0087-reply-tables-and-wider-column.md)): no card; prose-size text, semibold

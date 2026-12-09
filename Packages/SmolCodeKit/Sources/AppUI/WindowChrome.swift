@@ -119,21 +119,28 @@ struct StatusPill: View {
     private var background: Color { tint?.opacity(0.12) ?? Color.primary.opacity(0.05) }
 }
 
-/// A key cap ("⌃1", "↵", "⇥") in popovers and buttons.
+/// A key cap ("⌃1", "↵", "⇥") in popovers and buttons. `onFill`: inside a filled button (a prominent one's
+/// accent), where the caps take the label's color, so they read on any accent, like the desktop app's.
 struct KeyCap: View {
     let text: String
+    var onFill = false
     @Environment(\.theme) private var theme
 
-    init(_ text: String) { self.text = text }
+    init(_ text: String, onFill: Bool = false) {
+        self.text = text
+        self.onFill = onFill
+    }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
         Text(text)
             .font(.uiMono(size: theme.type.uiCaption - 0.5, weight: .medium))  // raw: key caps a half step below captions
-            .foregroundStyle(.secondary)
+            .foregroundStyle(onFill ? AnyShapeStyle(.foreground.opacity(0.85)) : AnyShapeStyle(.secondary))
             .padding(.horizontal, theme.spacing.xs + 1)
             .padding(.vertical, theme.spacing.xxs)
-            .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous).fill(Color.primary.opacity(0.04)))
-            .overlay(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+            .background(shape.fill(onFill ? AnyShapeStyle(.foreground.opacity(0.08)) : AnyShapeStyle(Color.primary.opacity(0.04))))
+            .overlay(shape.strokeBorder(onFill ? AnyShapeStyle(.foreground.opacity(0.35)) : AnyShapeStyle(Color.primary.opacity(0.12)),
+                                        lineWidth: 1))
             .accessibilityHidden(true)
     }
 }
