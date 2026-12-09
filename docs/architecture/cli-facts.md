@@ -701,6 +701,13 @@ calls to tools our Runners can't offer; the transcript must render them as gener
   listed. Labels: 1–3 words / 24 characters, the user's words; a second button only as a realistic alternative;
   never re-offer what the user passed over. Every result ends "Your closing message is your answer to the user:
   write it now, in full, as the last thing you say this turn."
+- **Haiku with the desktop app's own `wrap_up`** (2.1.341, 2026-12-10; its definition and result texts replayed
+  through an SDK server, read-only `claude -p --model haiku` in a large TS repo, 12 runs): for "Recommend
+  approach to refactor <file>", 5 of 5 runs never called it. With a decision left to the user ("…, then ask me
+  whether to go ahead", "Find me a good small file to refactor in <dir> and propose the change"): 2 called it
+  and then wrote the answer, 2 never called it, and **2 wrote the full answer first, called it, then wrote a
+  second, short reply** (181 and 698 characters). So the repeated reply is the desktop app's behavior too, not a
+  gap in our wording (ADR 0142).
 - The desktop app's web cache only holds its step label ("Wrapping up") and the session list's use of `recap`;
   the box's drawing code is in the app bundle.
 
