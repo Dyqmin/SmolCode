@@ -25,6 +25,8 @@ struct TranscriptRowView: View {
     var onVisualHeight: (CGFloat) -> Void = { _ in }
     /// A visual's `sendPrompt()`: the text goes into the composer, not straight to Claude.
     var sendPrompt: (String) -> Void = { _ in }
+    /// A next step card's answer (ADR 0143): sent straight to Claude. Nil in previews.
+    var answer: ((String) -> Void)? = nil
     /// Runs a shell card's command again (ADR 0070). Nil in previews.
     var rerunShell: ((String) -> Void)? = nil
     /// Side chats that branched after this row (ADR 0074), the one open in the panel, and how to open one.
@@ -149,6 +151,9 @@ struct TranscriptRowView: View {
 
             case .question(let items, let answered):
                 AnsweredQuestionsView(items: items, answered: answered)
+
+            case .nextStep(let step):
+                NextStepCard(step: step, answer: answer)
 
             case .missing:
                 Text("This line couldn't be read.").font(.ui(.caption)).foregroundStyle(.secondary)

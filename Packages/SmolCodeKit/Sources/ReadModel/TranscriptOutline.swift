@@ -55,6 +55,9 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     case taskList(calls: [TaskListCall], isLatest: Bool)
     /// An AskUserQuestion call (ADR 0107): its own row, listing the questions and the answers once they arrive.
     case question(step: ToolStep)
+    /// The desktop app's `wrap_up` (ADR 0143): what the turn leaves the user. Only the latest turn's shows, as a
+    /// card at its end (`TranscriptModel`).
+    case nextStep(step: ToolStep)
 
     /// A message the user sent: a prompt, or a message of only shell blocks (counted alike when matching a sent
     /// prompt to its row).
@@ -75,7 +78,7 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
         case .assistantMessage(_, let offsets), .shell(let offsets): offsets[0]
         case .toolRun(let steps, _): steps[0].callOffset
         case .taskList(let calls, _): calls[0].callOffset
-        case .question(let step): step.callOffset
+        case .question(let step), .nextStep(let step): step.callOffset
         }
     }
 
@@ -87,7 +90,7 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
         case .assistantMessage(_, let offsets), .shell(let offsets): offsets
         case .toolRun(let steps, _): steps.flatMap { [$0.callOffset] + ($0.resultOffset.map { [$0] } ?? []) }
         case .taskList(let calls, _): calls.flatMap { [$0.callOffset] + ($0.resultOffset.map { [$0] } ?? []) }
-        case .question(let step): [step.callOffset] + (step.resultOffset.map { [$0] } ?? [])
+        case .question(let step), .nextStep(let step): [step.callOffset] + (step.resultOffset.map { [$0] } ?? [])
         }
     }
 }
@@ -233,6 +236,13 @@ public struct TranscriptOutlineBuilder: Sendable {
                 if let id = head.toolUseID { pendingResults[id] = (rows.count - 1, 0) }
                 continue
             }
+            // A next step is a card at the end of the turn, not a step (ADR 0143).
+            if NextSteps.isNextStepTool(head.toolName) {
+                closeRun()
+                rows.append(.nextStep(step: ToolStep(name: head.toolName ?? "", toolUseID: head.toolUseID, callOffset: m.offset)))
+                if let id = head.toolUseID { pendingResults[id] = (rows.count - 1, 0) }
+                continue
+            }
             // A Task list change is shown as the list (ADR 0104): it closes the run, and calls in a row share one row.
             if TaskLists.isTaskListTool(head.toolName) {
                 appendTaskListCall(TaskListCall(name: head.toolName ?? "", toolUseID: head.toolUseID, callOffset: m.offset))
@@ -269,6 +279,12 @@ public struct TranscriptOutlineBuilder: Sendable {
             step.resultOffset = offset
             step.isError = head.isError
             rows[rowIndex] = .question(step: step)
+            return
+        }
+        if case .nextStep(var step) = rows[rowIndex] {
+            step.resultOffset = offset
+            step.isError = head.isError
+            rows[rowIndex] = .nextStep(step: step)
             return
         }
         guard case .toolRun(var steps, let hadError) = rows[rowIndex] else { return }
@@ -360,6 +376,9 @@ public struct TranscriptOutlineBuilder: Sendable {
             case .question(var step):
                 if let r = step.resultOffset, r > cut { step.resultOffset = nil; step.isError = false }
                 kept.append(.question(step: step))
+            case .nextStep(var step):
+                if let r = step.resultOffset, r > cut { step.resultOffset = nil; step.isError = false }
+                kept.append(.nextStep(step: step))
             case .taskList(let calls, _):
                 kept.append(.taskList(calls: calls.filter { $0.callOffset <= cut }.map { c in
                     var c = c
@@ -454,7 +473,7 @@ public struct CLIEvent: Sendable, Equatable {
 /// finished a background command". Thinking and the desktop app's own turn tools (`mcp__ccd_*`) are left
 /// out; a run of thinking only reads "Thinking".
 public enum ToolRunSummary {
-    /// Tools the official desktop app adds to every turn (`update_plan`, `wrap_up`). Its UI hides them too.
+    /// Tools the official desktop app adds to every turn (`update_plan`, `wrap_up`, …). Its UI hides them too.
     static func isHidden(_ name: String) -> Bool { name.hasPrefix("mcp__ccd_") }
     public static func isHiddenStep(_ name: String) -> Bool { isHidden(name) }
 

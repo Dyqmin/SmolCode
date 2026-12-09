@@ -392,3 +392,62 @@ struct GroupsAcrossTaskListsTests {
         #expect(m.rows.count == 4)
     }
 }
+
+/// The next step card (ADR 0143): only the last turn's, after its closing message, once the turn is over.
+@MainActor
+struct NextStepCardTests {
+    private func write(_ lines: [String]) throws -> URL {
+        let u = FileManager.default.temporaryDirectory.appending(path: "ns-\(UUID().uuidString).jsonl")
+        try (lines.joined(separator: "\n") + "\n").write(to: u, atomically: true, encoding: .utf8)
+        return u
+    }
+    private func prompt(_ uuid: String, _ parent: String?) -> String {
+        let p = parent.map { #","parentUuid":"\#($0)""# } ?? ""
+        return #"{"type":"user","uuid":"\#(uuid)"\#(p),"message":{"role":"user","content":"go"},"promptSource":"typed","origin":{"kind":"human"}}"#
+    }
+    private func tool(_ uuid: String, _ parent: String, _ id: String, _ name: String, _ input: String) -> String {
+        #"{"type":"assistant","uuid":"\#(uuid)","parentUuid":"\#(parent)","message":{"id":"m\#(uuid)","role":"assistant","content":[{"type":"tool_use","id":"\#(id)","name":"\#(name)","input":\#(input)}]}}"#
+    }
+    private func result(_ uuid: String, _ parent: String, _ id: String, _ text: String) -> String {
+        #"{"type":"user","uuid":"\#(uuid)","parentUuid":"\#(parent)","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"\#(id)","content":"\#(text)"}]}}"#
+    }
+    private func text(_ uuid: String, _ parent: String) -> String {
+        #"{"type":"assistant","uuid":"\#(uuid)","parentUuid":"\#(parent)","message":{"id":"m\#(uuid)","role":"assistant","content":[{"type":"text","text":"Done, here is what changed."}]}}"#
+    }
+    private let ask = #"{"recap":"Changed it.","ask":"Commit it?","actions":[{"label":"Yes, commit"},{"label":"Not yet"}]}"#
+    private func turn(_ n: String, after parent: String?) -> [String] {
+        [prompt("p\(n)", parent),
+         tool("b\(n)", "p\(n)", "bash\(n)", "Bash", #"{"command":"ls"}"#), result("rb\(n)", "b\(n)", "bash\(n)", "ok"),
+         tool("w\(n)", "rb\(n)", "wrap\(n)", "mcp__ccd_turn__wrap_up", ask), result("rw\(n)", "w\(n)", "wrap\(n)", "Shown in the next-step box."),
+         text("t\(n)", "rw\(n)")]
+    }
+    private func isCard(_ r: TranscriptRow) -> Bool { if case .nextStep = r { true } else { false } }
+
+    @Test func onlyTheLastTurnsCardShowsAfterItsClosingMessage() async throws {
+        let u = try write(turn("1", after: nil) + turn("2", after: "t1"))
+        defer { try? FileManager.default.removeItem(at: u) }
+        let m = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
+        await m.refresh()
+        #expect(m.rows.filter(isCard).count == 1)
+        guard let last = m.rows.last, isCard(last), case .nextStep(let card) = m.content(for: last) else {
+            Issue.record("rows: \(m.rows)"); return
+        }
+        #expect(card.question == "Commit it?")
+        // The card stands outside the reply: the reply's bar stays on the closing message.
+        #expect(m.groupEnd(of: m.rows.count - 1) == nil)
+        #expect(m.groupEnd(of: m.rows.count - 2) == m.rows.count - 2)
+        // While a turn runs (the user answered, or Claude is still writing), no card.
+        m.turnLive = true
+        #expect(!m.rows.contains(where: isCard))
+    }
+
+    @Test func aTurnedDownCallShowsNoCard() async throws {
+        var lines = turn("1", after: nil)
+        lines[4] = result("rw1", "w1", "wrap1", "Not shown: commit does not hold right now")
+        let u = try write(lines)
+        defer { try? FileManager.default.removeItem(at: u) }
+        let m = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
+        await m.refresh()
+        #expect(!m.rows.contains(where: isCard))
+    }
+}

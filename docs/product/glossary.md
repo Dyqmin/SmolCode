@@ -148,6 +148,13 @@ How Sessions get into a Workspace, chosen per Workspace: `chosen` (started in th
 default, ADR 0049) or `folders` ("Show Sessions from other apps": also every Session in the Workspace's folders).
 What a rule adds is computed when read, never stored. Code: `MembershipRule`. ADR 0128.
 
+## Next step
+
+The card at the end of the last turn when Claude leaves the user a decision: its recap, one question, and one or
+two answers to click (a click sends the answer as the next message). From the desktop app's `wrap_up` call; a
+turn with only a recap shows none. Code: `NextStep`, `NextSteps`, `NextStepCard`, `TranscriptRow.nextStep`.
+ADR 0143.
+
 ## No folder
 
 A new Session started without a folder: at its first prompt it gets a scratch folder of its own in the app's

@@ -117,17 +117,19 @@ struct TranscriptOutlineTests {
         defer { try? FileManager.default.removeItem(at: file) }
         let rows = try outline(file)
 
-        // prompt, one run (thinking, Bash, thinking, wrap_up), prose, one run (two events), prose, failed event.
+        // prompt, one run (thinking, Bash, thinking), wrap_up's own row (ADR 0143), prose, one run (two events),
+        // prose, failed event.
         let kinds = rows.map { r -> String in
             switch r {
             case .prompt: "prompt"
             case .assistantMessage: "prose"
             case .toolRun(let steps, let err): "run\(steps.count)\(err ? "!" : "")"
+            case .nextStep: "next"
             default: "other"
             }
         }
-        #expect(kinds == ["prompt", "run4", "prose", "run2", "prose", "run1"])  // a failed event stays unmarked (ADR 0043)
-        guard case .toolRun(let first, _) = rows[1], case .toolRun(let events, _) = rows[3] else { return }
+        #expect(kinds == ["prompt", "run3", "next", "prose", "run2", "prose", "run1"])  // a failed event stays unmarked (ADR 0043)
+        guard case .toolRun(let first, _) = rows[1], case .toolRun(let events, _) = rows[4] else { return }
         #expect(ToolRunSummary.text(for: first) == "Ran a command")
         #expect(ToolRunSummary.text(for: events) == "Finished a background command, got a subagent's report")
 
@@ -206,7 +208,8 @@ struct TranscriptOutlineTests {
         #expect(ToolRunSummary.text(for: steps) == "Read visual guidelines")
     }
 
-    @Test func failingDesktopTurnToolsStayInTheirGroup() throws {
+    /// A refused `wrap_up` is its own row (ADR 0143, it draws no card): it never marks the group as failed.
+    @Test func failingDesktopTurnToolsStayOutOfTheirGroup() throws {
         let lines = [
             #"{"type":"user","uuid":"u1","message":{"role":"user","content":"commit it"},"promptSource":"typed","origin":{"kind":"human"}}"#,
             #"{"type":"assistant","uuid":"a1","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"git commit"}}]}}"#,
@@ -218,9 +221,11 @@ struct TranscriptOutlineTests {
         try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         let rows = try outline(file)
-        #expect(rows.count == 2)
-        guard case .toolRun(let steps, let hasError) = rows[1] else { Issue.record("no run"); return }
-        #expect(!hasError && steps.count == 2 && steps[1].isError)
+        #expect(rows.count == 3)
+        guard case .toolRun(let steps, let hasError) = rows[1], case .nextStep(let wrapUp) = rows[2] else {
+            Issue.record("rows: \(rows)"); return
+        }
+        #expect(!hasError && steps.count == 1 && wrapUp.isError)
         #expect(ToolRunSummary.text(for: steps) == "Ran a command")
     }
 }

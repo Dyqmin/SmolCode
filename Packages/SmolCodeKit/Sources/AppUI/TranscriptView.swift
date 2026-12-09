@@ -36,7 +36,8 @@ private struct TranscriptContent: View {
                             runtime: runtime, theme: theme, reduceMotion: model.motion.reduceMotion,
                             insets: insets, onOpenChange: { model.showChanges(focus: $0) },
                             intents: intents(transcript),
-                            onSendPrompt: { model.composerPrefill = $0 }) { offset in
+                            onSendPrompt: { model.composerPrefill = $0 },
+                            onAnswer: { text in Task { await model.send(text) } }) { offset in
                 model.markSeen(transcript.sessionID, upTo: offset)
             }
             .onAppear { runtime?.reconcile(with: transcript.rows) }
@@ -157,6 +158,8 @@ struct TranscriptTable: NSViewRepresentable {
     let intents: TranscriptIntents
     /// A visual's `sendPrompt()` (ADR 0053).
     let onSendPrompt: (String) -> Void
+    /// A next step card's answer (ADR 0143).
+    var onAnswer: ((String) -> Void)? = nil
     /// Called when the end of the transcript is visible in the key window.
     let onSeenEnd: (ByteOffset) -> Void
 
@@ -193,6 +196,7 @@ struct TranscriptTable: NSViewRepresentable {
         context.coordinator.onOpenChange = onOpenChange
         context.coordinator.intents = intents
         context.coordinator.onSendPrompt = onSendPrompt
+        context.coordinator.onAnswer = onAnswer
         context.coordinator.reload(scrollToEnd: true)
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.scrolled),
@@ -265,6 +269,7 @@ struct TranscriptTable: NSViewRepresentable {
         var intents = TranscriptIntents()
         var editingHeight = 0
         var onSendPrompt: (String) -> Void = { _ in }
+        var onAnswer: ((String) -> Void)?
         var tail: [TailRow] = []
         var sideChats = SideChatMarkers()
         weak var runtime: SessionRuntime?
@@ -314,6 +319,7 @@ struct TranscriptTable: NSViewRepresentable {
                               visualHeight: transcript.visualHeights[r.id],
                               onVisualHeight: { [weak self] h in self?.visualHeightChanged(r, h) },
                               sendPrompt: { [weak self] text in self?.onSendPrompt(text) },
+                              answer: onAnswer.map { send in { send($0) } },
                               rerunShell: { [intents] command in intents.rerunShellCommand(command) },
                               sideChats: sideChats.byRow[r.id] ?? [], openSideChatID: sideChats.open,
                               openSideChat: { [intents] in intents.openSideChat($0) },

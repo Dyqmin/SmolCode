@@ -661,6 +661,25 @@ calls to tools our Runners can't offer; the transcript must render them as gener
 | `mcp-registry` | `list_connectors`, `search_mcp_registry`, `suggest_connectors` | none |
 | `Claude_Code_iOS_Simulator` | `control`, `build` | none |
 
+**`wrap_up` in detail** (2.1.340 schema from `api-request-shape`; 553 real calls, 2026-12-09; used by ADR 0143):
+
+- Input: `recap` (required; 2–3 sentences, ≤ 300 characters; "its first sentence is the sidebar status"), `ask`
+  (one question, ≤ 100 characters), `actions` (1–2 items: a reply `{label}` or a desktop action `{action}` with
+  `action` one of `commit`, `create_pr`, `merge`, `fix_ci`, `address_comments`, `resolve_conflicts`, `verify`,
+  `archive`, `new_session`; an action's label is ignored), `blocked` (work stops until the user answers; "the app
+  marks the session as waiting on them"). The description tells Claude to call it once at the end of any turn
+  that changed files, ran commands or kept a task list, *before* the closing message, which "draws under" the box.
+- Seen: 62% with `ask` and actions (306 with two buttons, 36 with one), 38% recap only, 4% `blocked`. Actions:
+  616 replies, 24 `commit`, 7 `create_pr`, 1 `verify`.
+- Results (the desktop app's answer): "Shown in the next-step box. …"; "Nothing is pending, so the app draws no
+  box; the recap is the session's status. …"; "Not shown: commit does not hold right now (app actions available:
+  none) …" (Claude then calls again without it). Some add advice ("Do not call wrap_up again this turn; …", recap
+  too long, "A reply takes no message: a click sends its label alone").
+- A click on a reply sends **its label alone** as the next prompt (`promptSource: "sdk"`, `origin.kind: "human"`;
+  indistinguishable from typing). Most of the time the user typed something else instead.
+- The desktop app's web cache only holds its step label ("Wrapping up") and the session list's use of `recap`;
+  the box's drawing code is in the app bundle.
+
 Plus `Claude_Browser` (the built-in browser pane: `navigate`, `computer`, `javascript_tool`, `preview_start`, …)
 and claude.ai connectors (`mcp__<uuid>__…`), which aren't desktop-app-internal in the same sense. Listings
 vary per Session (some servers appear only on some builds / settings). The tool descriptions are the app's

@@ -208,6 +208,12 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   (`isLatest`), when it's in the last turn and that turn is running (`turnLive`, from the Session's Attention
   state: working or needs you). Every other Task list row is left out of the published rows, and the list goes
   once the turn ends; step groups that only a left-out list split are joined into one. A failed call changes nothing. While one streams in, the tool call isn't shown as a step.
+- Next steps (ADR 0143): the desktop app's `wrap_up` (`NextSteps.toolNames`) closes the step group and becomes a
+  `.nextStep` row, not a step. `TranscriptModel.publish` always takes it out of its place (the step groups around
+  it are joined, as around a left-out Task list) and shows only the last turn's last one, at the end of the
+  transcript, once the turn is over (not while `turnLive`), and only if `NextSteps.card` draws one (a question
+  or answers; a result starting "Not shown" or an error draws none), decoding it fresh since its result can
+  arrive later. It stands outside the reply group (`groupEnd` skips it), so the reply's bar stays on the prose.
 - Group titles (ADR 0107): a group with one visible step, a finished tool call with a `description`, reads as
   that description in the finished form ("Pulled master, temporarily stashing local edits"; `ActivityPhrase`),
   or as written when the call failed, was stopped or doesn't start with a known verb. Other groups keep the

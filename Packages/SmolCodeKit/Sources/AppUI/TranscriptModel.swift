@@ -23,6 +23,8 @@ enum RowContent: Sendable, Equatable {
     /// AskUserQuestion's questions and the answers given (ADR 0107). `answered` is false when the user skipped,
     /// declined or stopped it, or its result hasn't arrived.
     case question(items: [QuestionItem], answered: Bool)
+    /// The card a turn ends with (ADR 0143): the recap, and the question with its answers.
+    case nextStep(NextStep)
 
     struct QuestionItem: Sendable, Equatable {
         var question: String
@@ -195,18 +197,25 @@ final class TranscriptModel {
     }
 
     /// The builder's rows minus a pending rewind's hidden range (and a side chat's copied lines), and minus Task
-    /// lists: only the running turn's newest one shows, like the desktop app (ADR 0105).
+    /// lists: only the running turn's newest one shows, like the desktop app (ADR 0105). Next steps (ADR 0143): only
+    /// the last turn's last one, and only once that turn is over, as the transcript's last row.
     private func publish() {
         let all = builder.rows
         let lastPrompt = all.lastIndex { $0.isPromptLike } ?? -1
         var visible: [TranscriptRow] = []
         var acrossTaskList = false
+        var nextStep: TranscriptRow?
         for (i, r) in all.enumerated() {
             switch r {
             // A question waiting for its answer shows as the live card, not as a row (ADR 0107).
             case .question(let step) where turnLive && step.resultOffset == nil:
                 continue
             case .taskList(_, let latest) where !(turnLive && latest && i > lastPrompt):
+                acrossTaskList = true
+                continue
+            // A next step leaves its place (the steps around it stay one group) and may end the transcript.
+            case .nextStep:
+                if i > lastPrompt { nextStep = r }
                 acrossTaskList = true
                 continue
             // Step groups only a left-out Task list split are one group (ADR 0105).
@@ -220,6 +229,11 @@ final class TranscriptModel {
                 visible.append(r)
             }
             acrossTaskList = false
+        }
+        // Decoded fresh, not from the cache: the call's result can still turn it down ("Not shown").
+        if let nextStep, !turnLive,
+           case .nextStep = Self.decode(nextStep, reader: TranscriptFileReader(fileURL: fileURL)) {
+            visible.append(nextStep)
         }
         if hiddenBefore > 0 { visible.removeAll { $0.firstOffset < hiddenBefore } }
         if let hidden = hiddenRange {
@@ -287,6 +301,8 @@ final class TranscriptModel {
             var end = -1
             for i in rows.indices.reversed() {
                 if Self.isBoundary(rows[i]) { end = -1; continue }
+                // The next step card stands after the reply: the reply's bar stays on its prose.
+                if case .nextStep = rows[i] { continue }
                 if end < 0 { end = i }
                 groupEnds[i] = end
             }
@@ -509,6 +525,16 @@ final class TranscriptModel {
             }
             return .question(items: questions.map { RowContent.QuestionItem(question: $0, answer: answers[$0].flatMap { $0.isEmpty ? nil : $0 }) },
                              answered: !answers.isEmpty)
+        case .nextStep(let step):
+            guard case .assistant(_, let blocks)? = entry(step.callOffset) else { return .missing }
+            var result: ToolResult?
+            if let r = step.resultOffset, case .toolResults(_, let results)? = entry(r) {
+                result = results.first { $0.toolUseID == step.toolUseID }
+            }
+            for case .toolUse(let id, _, let input) in blocks where id == step.toolUseID {
+                if let card = NextSteps.card(input: input, result: result) { return .nextStep(card) }
+            }
+            return .missing
         case .compaction(let o, _, _):
             guard case .system(_, let s)? = entry(o) else { return .compaction(trigger: nil, preTokens: nil) }
             return .compaction(trigger: s.compact?.trigger, preTokens: s.compact?.preTokens)
