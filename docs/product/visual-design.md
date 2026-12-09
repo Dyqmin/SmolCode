@@ -211,11 +211,11 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   rows, 12 pt monospaced, tertiary number columns as wide as the file's largest number (a column no line uses,
   such as the old one for a new file, is left out), green and red line washes at 12%, context lines at 3% primary.
 - **Files panel (ADR 0112, 0113):** its own content panel beside the Session's. A header across it: 26 pt tabs
-  (monospaced name, the chosen one washed; on hover × over the name's end, the name fading under it, × gets a
+  (the name in the UI font at `type.ui`, the tree's size; the chosen one washed; on hover × over the name's end, the name fading under it, × gets a
   circle when hovered), the tree's toggle and the close button as ghost chrome; below, the path as monospaced
   segments (a wash on hover; each opens a small tree of its folder) and a ⋯ menu. Then a hairline and the viewer
   leading, the tree trailing (it can hide). Code 12 pt monospaced with tertiary line numbers. The tree: filter
-  field with a wash, 24 pt rows (a JetBrains New UI tree row, not the system's sidebar size) on the panel's surface selected and hovered like Session rows, full-colour JetBrains file-type icons (ADR 0139), a
+  field with a wash, 24 pt rows (a JetBrains New UI tree row, not the system's sidebar size), names at `type.ui` on the panel's surface selected and hovered like Session rows, full-colour JetBrains file-type icons (ADR 0139), a
   6 pt dot for git changes (orange modified, green new) on files and the folders holding them. Code comments
   (ADR 0114): + in an accent circle before the hovered line's number; cards under the line with a radius-10
   hairline and a faint wash ("Line N" caption, the field or the note; pencil and trash as ghost icons on hover);

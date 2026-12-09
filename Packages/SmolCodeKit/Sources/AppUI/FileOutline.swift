@@ -52,7 +52,7 @@ struct FileOutline: NSViewRepresentable {
         // The code theme's tone may differ from the window's (ADR 0126).
         let appearance = context.environment.theme.nsAppearance
         if scroll.appearance?.name != appearance?.name { scroll.appearance = appearance }
-        context.coordinator.setColors(FileRowView.Colors(theme: context.environment.theme))
+        context.coordinator.setStyle(FileRowView.Style(theme: context.environment.theme))
         context.coordinator.update()
     }
 
@@ -79,7 +79,7 @@ struct FileOutline: NSViewRepresentable {
         private var restoring = false
         /// The path last chosen in the tree, selected again when the rows are rebuilt.
         private var chosen: String?
-        private var colors: FileRowView.Colors?
+        private var style: FileRowView.Style?
         lazy var menu: NSMenu = {
             let menu = NSMenu()
             menu.delegate = self
@@ -110,11 +110,11 @@ struct FileOutline: NSViewRepresentable {
             restoring = false
         }
 
-        /// The rows' selection and hover colors, from the theme; repaints the rows when they change.
-        func setColors(_ new: FileRowView.Colors) {
-            guard new != colors else { return }
-            colors = new
-            outline?.enumerateAvailableRowViews { row, _ in (row as? FileRowView)?.colors = new }
+        /// The rows' text size and selection and hover colors, from the theme; redraws the rows when they change.
+        func setStyle(_ new: FileRowView.Style) {
+            guard new != style else { return }
+            style = new
+            outline?.enumerateAvailableRowViews { row, _ in (row as? FileRowView)?.style = new }
         }
 
         private func expandSaved(_ nodes: [Node]) {
@@ -178,13 +178,14 @@ struct FileOutline: NSViewRepresentable {
             guard let node = item as? Node else { return nil }
             let id = NSUserInterfaceItemIdentifier("file")
             let cell = outlineView.makeView(withIdentifier: id, owner: nil) as? FileCell ?? FileCell(identifier: id)
+            cell.textSize = style?.textSize ?? NSFont.systemFontSize
             cell.configure(node, mark: node.entry.isFolder ? files.folderMark(node.entry.path) : files.mark(node.entry.path))
             return cell
         }
 
         func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
             let row = FileRowView()
-            if let colors { row.colors = colors }
+            if let style { row.style = style }
             return row
         }
 
@@ -283,6 +284,10 @@ final class FileCell: NSTableCellView {
     var selectedText: NSColor? {
         didSet { if selectedText != oldValue { showName() } }
     }
+    /// The theme's `type.ui`, like the open files' tabs.
+    var textSize = NSFont.systemFontSize {
+        didSet { if textSize != oldValue { showName() } }
+    }
 
     func configure(_ node: FileOutline.Node, mark: FileMark?) {
         let entry = node.entry
@@ -296,12 +301,11 @@ final class FileCell: NSTableCellView {
 
     private func showName() {
         guard let node else { return }
-        let size = NSFont.systemFontSize
-        let font = NSFont.systemFont(ofSize: size, weight: selectedText == nil ? .regular : .medium)
+        let font = NSFont.ui(size: textSize, weight: selectedText == nil ? .regular : .medium)
         if let match = node.match {
             // The whole name first; only the folder after it gets cut.
             label.lineBreakMode = .byTruncatingTail
-            label.attributedStringValue = Self.matchText(match, font: font, color: selectedText)
+            label.attributedStringValue = Self.matchText(match, font: font, color: selectedText, smallSize: textSize - 2)  // raw: the folder a step smaller
         } else {
             label.lineBreakMode = .byTruncatingMiddle
             label.font = font
@@ -311,19 +315,19 @@ final class FileCell: NSTableCellView {
     }
 
     /// "name  folder/" with the matched letters in bold.
-    private static func matchText(_ match: FuzzyMatch.Result, font: NSFont, color: NSColor?) -> NSAttributedString {
+    private static func matchText(_ match: FuzzyMatch.Result, font: NSFont, color: NSColor?, smallSize: CGFloat) -> NSAttributedString {
         let path = match.path as NSString
         let nameStart = path.length - path.lastPathComponent.utf16.count
-        let size = NSFont.systemFontSize
+        let bold = NSFont.ui(size: font.pointSize, weight: .bold)
         let out = NSMutableAttributedString(string: path.lastPathComponent, attributes: [
             .font: font, .foregroundColor: color ?? NSColor.labelColor,
         ])
         for at in match.matched where at >= nameStart {
-            out.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: size), range: NSRange(location: at - nameStart, length: 1))
+            out.addAttribute(.font, value: bold, range: NSRange(location: at - nameStart, length: 1))
         }
         if nameStart > 0 {
             out.append(NSAttributedString(string: "  " + path.substring(to: nameStart - 1), attributes: [
-                .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+                .font: NSFont.ui(size: smallSize),
                 .foregroundColor: color?.withAlphaComponent(0.6) ?? NSColor.tertiaryLabelColor,  // raw: dimmed on the selection
             ]))
         }
@@ -394,12 +398,13 @@ final class FileOutlineView: NSOutlineView {
 /// is filled with `palette.selection` (lifted a little on hover) and its text is `onSelection`; any other row gets a
 /// faint wash on hover.
 final class FileRowView: NSTableRowView {
-    struct Colors: Equatable {
+    struct Style: Equatable {
         var selection: NSColor
         var onSelection: NSColor
         var hover: NSColor
         var radius: CGFloat
         var inset: CGFloat
+        var textSize: CGFloat
 
         @MainActor init(theme: Theme) {
             selection = NSColor(hex: theme.palette.selection)
@@ -407,10 +412,11 @@ final class FileRowView: NSTableRowView {
             hover = CodeTextView.textColor(theme).withAlphaComponent(0.07)  // raw: the Session row's hover wash
             radius = theme.radius.bubble
             inset = theme.spacing.s
+            textSize = theme.type.ui
         }
     }
 
-    var colors: Colors? {
+    var style: Style? {
         didSet { needsDisplay = true; updateText() }
     }
     /// Set by `FileOutlineView`, which knows the row under the pointer.
@@ -437,24 +443,27 @@ final class FileRowView: NSTableRowView {
 
     // The outline's highlight style is `.none` (no system selection), so the selection is drawn here too.
     override func drawBackground(in dirtyRect: NSRect) {
-        guard let colors else { return }
+        guard let style else { return }
         if isSelected {
-            let fill = colors.selection
+            let fill = style.selection
             fill.withAlphaComponent(fill.alphaComponent * (hovering ? 0.88 : 1)).setFill()  // raw: the Session row's hover lift
         } else if hovering {
-            colors.hover.setFill()
+            style.hover.setFill()
         } else {
             return
         }
-        shape(colors).fill()
+        shape(style).fill()
     }
 
-    private func shape(_ colors: Colors) -> NSBezierPath {
-        NSBezierPath(roundedRect: bounds.insetBy(dx: colors.inset, dy: 0), xRadius: colors.radius, yRadius: colors.radius)
+    private func shape(_ style: Style) -> NSBezierPath {
+        NSBezierPath(roundedRect: bounds.insetBy(dx: style.inset, dy: 0), xRadius: style.radius, yRadius: style.radius)
     }
 
     private func updateText() {
-        let text = isSelected ? colors?.onSelection : nil
-        for case let cell as FileCell in subviews { cell.selectedText = text }
+        let text = isSelected ? style?.onSelection : nil
+        for case let cell as FileCell in subviews {
+            if let style { cell.textSize = style.textSize }
+            cell.selectedText = text
+        }
     }
 }

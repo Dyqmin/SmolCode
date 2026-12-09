@@ -223,7 +223,7 @@ private struct FileViewerTab: View {
     private var name: String { (path as NSString).lastPathComponent }
 
     var body: some View {
-        Text(name).font(.uiMono(size: theme.type.uiSmall))
+        Text(name).font(.ui(size: theme.type.ui))  // the tree's size and font
             .foregroundStyle(selected ? .primary : .secondary)
             .lineLimit(1)
             .padding(.horizontal, theme.spacing.m)
