@@ -102,16 +102,8 @@ extension AppModel {
         recordMCPStatus(list, for: id)
     }
 
-    /// Every server name known for the Session's folder: its config files, then what the last status added
-    /// (plugin servers, claude.ai connectors).
-    func mcpKnownServers(for id: SessionID) -> [String] {
-        var names = mcpServers(for: id).map(\.name)
-        for s in mcpStatus(for: id)?.servers ?? [] where !names.contains(s.name) { names.append(s.name) }
-        return names
-    }
-
     /// The folder's switches (ADR 0135): one choice per folder and Account, shared by every Session there. All on
-    /// when none was saved. (Per-Session choices of ADRs 0093–0134 in `session_mcp` aren't read any more.)
+    /// when none was saved.
     func mcpSelection(for id: SessionID) -> MCPSelection {
         _ = mcpVersion
         guard let key = mcpKey(id), let json = mcpFolderSelections[key],
@@ -128,12 +120,9 @@ extension AppModel {
     /// need a sign-in or to have failed (ADR 0131), and the per-tool permissions (ADR 0132).
     func mcpArguments(for id: SessionID) -> [String] {
         let selection = mcpSelection(for: id)
-        var strict: [String] = []
+        let strict = selection.strictArguments
         var deny = selection.excludedServers.map(MCPServer.toolPattern)
-        switch selection {
-        case .none, .only: strict = selection.arguments(servers: mcpServers(for: id))
-        case .all, .excluding: deny += mcpUnavailable(for: id).map(MCPServer.toolPattern)
-        }
+        if selection != .none { deny += mcpUnavailable(for: id).map(MCPServer.toolPattern) }
         let policies = mcpToolPolicies(account: account(of: id).id ?? 0)
         deny += policies.filter { $0.value == .block }.keys.sorted()
         let allow = policies.filter { $0.value == .allow }.keys.sorted()

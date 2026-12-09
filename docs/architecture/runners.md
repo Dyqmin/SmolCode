@@ -193,15 +193,12 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
 - The `system/init` event tells us which slash commands work headless (see [commands](commands.md)).
 - In headless mode, "show terminal" means switching Strategy (stop headless, take the lock, start interactive
   `claude --resume <id>`), with a launching state.
-- Per-Session MCP (M2 step 31): each Runner has a `launchArguments` provider, asked on every start.
-  The app answers with the Session's `MCPSelection` (stored in `session_mcp`, migration
-  `v4-session-mcp`): `all` adds nothing; `none` or `only([names])` add `--mcp-config <inline json>
-  --strict-mcp-config` built from the servers `MCPDiscovery` reads (user, local, project scope; read-only).
-  The config goes inline, so no file holds secrets at rest; it's visible to the same user's `ps`, like
-  any argument. Plugin servers can't be passed (their paths need the CLI's expansion), so they load only
-  with `all`. Changing the choice stops an idle headless process (the next turn restarts with it); a
-  busy one or an open terminal picks it up on its next start. The header's MCP popover (`MCPMenu`: a switch per server, All, None; ADR 0093) sets it; every server on is
-  `all` again.
+- Connectors (MCP servers; M2 step 31, ADRs 0129–0136): each Runner has a `launchArguments` provider, asked on
+  every start. The app answers with its folder's `MCPSelection` (`mcpFolderSelections`, ADR 0135): `all` adds
+  nothing; `none` adds `--mcp-config '{"mcpServers":{}}' --strict-mcp-config` (`strictArguments`); `excluding`
+  denies the switched-off servers' tools (below). `MCPDiscovery` reads the config files' servers (user, local,
+  project scope, minus rejected ones; read-only). The per-Session `only([names])` with an inline config (ADR 0093)
+  is gone; its `session_mcp` table isn't read.
 - MCP status, sign-in and every server switchable (ADR 0129): the popover switches make
   `excluding([names])`, which adds one `--disallowedTools=mcp__<server>,…` argument (deny rules; works for plugin
   servers and claude.ai connectors, writes nothing). `mcp_toggle` is never sent (it persists). Status

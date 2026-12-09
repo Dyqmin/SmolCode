@@ -261,17 +261,15 @@ public struct MCPAuthStart: Sendable, Equatable {
     }
 }
 
-/// Which MCP servers a Session runs with (M2 step 31, ADR 0129). `all` adds no flags: the CLI loads what it
+/// Which Connectors a folder's Sessions run with (ADRs 0129, 0135). `all` adds no flags: the CLI loads what it
 /// would anyway, plugin servers and claude.ai connectors included.
 public enum MCPSelection: Sendable, Equatable, Codable {
     case all
+    /// Nothing loads: `--strict-mcp-config` with no servers.
     case none
-    /// Only these config-file servers, under `--strict-mcp-config` (ADR 0093). Still decoded and honoured for
-    /// choices stored before ADR 0129; the popover no longer makes it.
-    case only([String])
-    /// Everything loads, but these servers' tools are denied for the Session (`--disallowedTools mcp__<server>`,
-    /// cli-facts "MCP status, sign-in and switches headless"). Works for plugin servers and claude.ai
-    /// connectors too, and writes nothing.
+    /// Everything loads, but these servers' tools are denied (`--disallowedTools mcp__<server>`, cli-facts "MCP
+    /// status, sign-in and switches headless"). Works for plugin servers and claude.ai connectors too, and writes
+    /// nothing. A server added later is on.
     case excluding([String])
 
     /// Whether the server is switched on in this choice.
@@ -279,7 +277,6 @@ public enum MCPSelection: Sendable, Equatable, Codable {
         switch self {
         case .all: true
         case .none: false
-        case .only(let names): names.contains(name)
         case .excluding(let names): !names.contains(name)
         }
     }
@@ -295,34 +292,17 @@ public enum MCPSelection: Sendable, Equatable, Codable {
         return .excluding(off)
     }
 
-    /// The servers this choice switches off by deny rule (`excluding`); `none` and `only` use
-    /// `--strict-mcp-config` instead.
+    /// The servers this choice switches off by deny rule (`excluding`).
     public var excludedServers: [String] {
         if case .excluding(let names) = self { return names }
         return []
     }
 
-    /// Flags for a spawn. The config goes inline (no file with secrets at rest) and `--strict-mcp-config`
-    /// follows it directly, which also ends the variadic `--mcp-config` before any positional prompt.
-    /// `--disallowedTools=<list>` (one argument) can't swallow a positional prompt either.
-    public func arguments(servers: [MCPServer]) -> [String] {
-        let chosen: [String: JSONValue]
-        switch self {
-        case .all: return []
-        case .excluding(let names):
-            guard !names.isEmpty else { return [] }
-            return ["--disallowedTools=" + names.map(MCPServer.toolPattern).joined(separator: ",")]
-        case .none: chosen = [:]
-        case .only(let names):
-            let wanted = Set(names)
-            chosen = Dictionary(servers.filter { wanted.contains($0.name) }.map { ($0.name, $0.config) },
-                                uniquingKeysWith: { first, _ in first })
-        }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let json = (try? encoder.encode(JSONValue.object(["mcpServers": .object(chosen)])))
-            .map { String(decoding: $0, as: UTF8.self) } ?? #"{"mcpServers":{}}"#
-        return ["--mcp-config", json, "--strict-mcp-config"]
+    /// The flags `none` adds: an empty inline config, strict. `--strict-mcp-config` right after the variadic
+    /// `--mcp-config` ends it before any positional prompt. `all` and `excluding` add none here (their deny rules go
+    /// through `MCPLaunchRules`).
+    public var strictArguments: [String] {
+        self == .none ? ["--mcp-config", #"{"mcpServers":{}}"#, "--strict-mcp-config"] : []
     }
 }
 

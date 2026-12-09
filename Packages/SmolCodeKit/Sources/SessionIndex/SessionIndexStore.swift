@@ -88,7 +88,8 @@ public final class SessionIndexStore: Sendable {
             try db.execute(sql: "UPDATE session SET lastResponseAt = lastCacheWriteAt")
         }
         m.registerMigration("v4-session-mcp") { db in
-            // The user's per-Session MCP choice (app-owned data, like Workspaces). JSON of `MCPSelection`.
+            // The user's per-Session MCP choice (app-owned data, like Workspaces). Not read since ADR 0135
+            // (switches are per folder); kept, as migrations never change.
             try db.create(table: "session_mcp") { t in
                 t.primaryKey("sessionId", .text)
                 t.column("selection", .text).notNull()
@@ -305,23 +306,6 @@ extension SessionIndexStore {
     public func unsupportedEntries(_ id: SessionID) throws -> [UnsupportedEntryRecord] {
         try db.read {
             try UnsupportedEntryRecord.filter(Column("sessionId") == id.rawValue).order(Column("offset")).fetchAll($0)
-        }
-    }
-
-    /// The stored per-Session MCP choice as JSON (decoded by the caller; SessionIndex doesn't know Runners).
-    public func mcpSelectionJSON(_ id: SessionID) throws -> String? {
-        try db.read { try String.fetchOne($0, sql: "SELECT selection FROM session_mcp WHERE sessionId = ?", arguments: [id.rawValue]) }
-    }
-
-    /// Stores the choice; nil removes it (back to the default, all servers).
-    public func setMCPSelectionJSON(_ json: String?, for id: SessionID) throws {
-        try db.write { db in
-            if let json {
-                try db.execute(sql: "INSERT INTO session_mcp(sessionId, selection) VALUES (?, ?) ON CONFLICT(sessionId) DO UPDATE SET selection = excluded.selection",
-                               arguments: [id.rawValue, json])
-            } else {
-                try db.execute(sql: "DELETE FROM session_mcp WHERE sessionId = ?", arguments: [id.rawValue])
-            }
         }
     }
 

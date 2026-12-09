@@ -13,9 +13,8 @@ struct MCPStatusTests {
     }
 
     @Test func excludingDeniesToolsInOneArgument() {
-        #expect(MCPSelection.excluding([]).arguments(servers: []).isEmpty)
-        #expect(MCPSelection.excluding(["claude.ai Slack", "db"]).arguments(servers: [])
-                == ["--disallowedTools=mcp__claude_ai_Slack,mcp__db"])
+        let deny = MCPSelection.excluding(["claude.ai Slack", "db"]).excludedServers.map(MCPServer.toolPattern)
+        #expect(MCPLaunchRules.arguments(deny: deny, allow: []) == ["--disallowedTools=mcp__claude_ai_Slack,mcp__db"])
     }
 
     @Test func togglingCollapsesToAllAndNone() {
@@ -24,8 +23,6 @@ struct MCPStatusTests {
         #expect(MCPSelection.excluding(["b"]).toggling("b", known: known) == .all)
         #expect(MCPSelection.none.toggling("a", known: known) == .excluding(["b", "c"]))
         #expect(MCPSelection.excluding(["b", "c"]).toggling("a", known: known) == .none)
-        // An older `.only` choice: plugin servers (not in it) stay off after the switch.
-        #expect(MCPSelection.only(["a"]).toggling("b", known: known) == .excluding(["c"]))
     }
 
     @Test func excludingSurvivesStorage() throws {

@@ -55,19 +55,11 @@ struct MCPServersTests {
         #expect(MCPDiscovery.servers(claudeJSON: nowhere.appending(path: ".claude.json"), folder: nowhere).isEmpty)
     }
 
-    @Test func selectionFlags() throws {
-        let servers = [MCPServer(name: "db", scope: .project, config: .object(["command": .string("db")])),
-                       MCPServer(name: "web", scope: .user, config: .object(["url": .string("https://x/y")]))]
-        #expect(MCPSelection.all.arguments(servers: servers).isEmpty)
-        #expect(MCPSelection.none.arguments(servers: servers) == ["--mcp-config", #"{"mcpServers":{}}"#, "--strict-mcp-config"])
-        let only = MCPSelection.only(["web", "gone"]).arguments(servers: servers)
-        #expect(only.first == "--mcp-config" && only.last == "--strict-mcp-config")
-        let config = try JSONDecoder().decode(JSONValue.self, from: Data(only[1].utf8))
-        #expect(config["mcpServers"]?.objectValue?.keys.sorted() == ["web"])
-        #expect(config["mcpServers"]?["web"]?["url"]?.stringValue == "https://x/y")
-        // Round trip, as stored per Session.
-        let stored = try JSONEncoder().encode(MCPSelection.only(["a"]))
-        #expect(try JSONDecoder().decode(MCPSelection.self, from: stored) == .only(["a"]))
+    @Test func noneLoadsNothingAndTheOthersAddNoStrictFlags() throws {
+        #expect(MCPSelection.none.strictArguments == ["--mcp-config", #"{"mcpServers":{}}"#, "--strict-mcp-config"])
+        #expect(MCPSelection.all.strictArguments.isEmpty && MCPSelection.excluding(["a"]).strictArguments.isEmpty)
+        let stored = try JSONEncoder().encode(MCPSelection.excluding(["a"]))
+        #expect(try JSONDecoder().decode(MCPSelection.self, from: stored) == .excluding(["a"]))
     }
 
     @Test func ancestorWalkAlwaysEndsAtTheRoot() {
