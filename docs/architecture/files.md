@@ -90,6 +90,8 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
   the light or dark version for the appearance it's drawn in, the path bar's SwiftUI rows pass their color scheme.
 - Rows are `FileRowView`s, which draw the selection and hover like a Session row (ADR 0139) and color the cell's
   name themselves (`interiorBackgroundStyle` stays `.normal`).
+  `FileOutlineView` tracks the row under the pointer, not each row: it updates the hover on mouse moves, scrolls
+  and layout, so rows scrolled under a still pointer don't stay hovered.
 
 ## Find in Files (ADR 0118)
 

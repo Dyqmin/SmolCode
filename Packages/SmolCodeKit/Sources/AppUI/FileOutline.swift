@@ -14,7 +14,7 @@ struct FileOutline: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(files: files) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let outline = NSOutlineView()
+        let outline = FileOutlineView()
         outline.headerView = nil
         outline.style = .sourceList
         outline.backgroundColor = .clear  // on the panel's own surface, not the source list's
@@ -39,6 +39,7 @@ struct FileOutline: NSViewRepresentable {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.documentView = outline
+        outline.watchScrolling()
         return scroll
     }
 
@@ -325,6 +326,65 @@ final class FileCell: NSTableCellView {
     }
 }
 
+/// The tree's outline view. It tracks which row is under the pointer itself, so the hover moves when the rows
+/// scroll or change under a still pointer (a row's own tracking area only hears the pointer move).
+final class FileOutlineView: NSOutlineView {
+    private var hoverArea: NSTrackingArea?
+
+    /// Updates the hover when the clip view scrolls.
+    func watchScrolling() {
+        guard let clip = enclosingScrollView?.contentView else { return }
+        clip.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(clipScrolled), name: NSView.boundsDidChangeNotification,
+                                               object: clip)
+    }
+
+    @objc private func clipScrolled() { updateHover() }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect],
+                                  owner: self)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        updateHover()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        setHovered(-1)
+    }
+
+    override func layout() {
+        super.layout()
+        updateHover()  // rows opened, closed or rebuilt
+    }
+
+    override func didAdd(_ rowView: NSTableRowView, forRow row: Int) {
+        super.didAdd(rowView, forRow: row)
+        (rowView as? FileRowView)?.hovering = row == hoveredRow
+    }
+
+    private var hoveredRow = -1
+
+    /// The row under the pointer, if the app is active and the pointer is over the tree's visible part.
+    func updateHover() {
+        guard let window, NSApp.isActive else { return setHovered(-1) }
+        let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        setHovered(visibleRect.contains(point) ? row(at: point) : -1)
+    }
+
+    private func setHovered(_ row: Int) {
+        hoveredRow = row
+        enumerateAvailableRowViews { view, index in (view as? FileRowView)?.hovering = index == row }
+    }
+}
+
 /// A tree row's background, like a Session row in the sidebar (ShellViews, ADRs 0090, 0097, 0108): the selected row
 /// is filled with `palette.selection` (lifted a little on hover) and its text is `onSelection`; any other row gets a
 /// faint wash on hover.
@@ -348,7 +408,8 @@ final class FileRowView: NSTableRowView {
     var colors: Colors? {
         didSet { needsDisplay = true; updateText() }
     }
-    private var hovering = false {
+    /// Set by `FileOutlineView`, which knows the row under the pointer.
+    var hovering = false {
         didSet { if hovering != oldValue { needsDisplay = true } }
     }
 
@@ -368,16 +429,6 @@ final class FileRowView: NSTableRowView {
         super.prepareForReuse()
         hovering = false
     }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        for area in trackingAreas { removeTrackingArea(area) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
-                                       owner: self))
-    }
-
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
 
     override func drawSelection(in dirtyRect: NSRect) {
         guard let colors else { return }
