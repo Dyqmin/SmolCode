@@ -89,6 +89,8 @@ struct InFlightMessage: Identifiable, Equatable, Sendable {
     /// Content blocks by their index in the message.
     var blocks: [Int: Block] = [:]
     var finished = false
+    /// The stream's `thinking_display` for this message, once an event carried it.
+    var thinkingDisplay: String?
     /// Lines of this message already in the JSONL (its first `persistedBlocks` blocks).
     var persistedBlocks = 0
     /// Set by the view: the transcript ends in an open tool run. Thinking and tool calls before the message's
@@ -281,10 +283,16 @@ final class SessionRuntime {
         case .streamEvent(let ev):
             guard ev.parentToolUseID == nil, let id = ev.apiMessageID else { return }  // subagent streams stay hidden
             var msg = inFlight.first { $0.id == id } ?? InFlightMessage(id: id)
+            if let display = ev.thinkingDisplay { msg.thinkingDisplay = display }
             switch ev.kind {
             case .contentBlockStart(let i, let type): msg.blocks[i] = .init(kind: type ?? "?")
             case .textDelta(let i, let t): msg.blocks[i, default: .init(kind: "text")].text += t
-            case .thinkingDelta(let i, let t): msg.blocks[i, default: .init(kind: "thinking")].text += t
+            case .thinkingDelta(let i, let t):
+                var block = msg.blocks[i, default: .init(kind: "thinking")]
+                // Narration streams as thinking with text: it's the agent's text (cli-facts.md, "Narration").
+                if !t.isEmpty, (ev.thinkingDisplay ?? msg.thinkingDisplay) == "updates" { block.kind = "text" }
+                block.text += t
+                msg.blocks[i] = block
             case .contentBlockStop(let i): msg.blocks[i]?.stopped = true
             case .messageStop: msg.finished = true
             default: return

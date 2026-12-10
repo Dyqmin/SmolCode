@@ -51,6 +51,9 @@ struct RawEnvelope: Decodable {
     /// `permissionMode` of a `user` or `permission-mode` line; `effort` of an `assistant` line (cli-facts).
     var permissionMode: String?
     var effort: String?
+    /// `thinkingDisplay` of an `assistant` line. Under `updates`, a thinking block with text is narration
+    /// (cli-facts.md, "Narration"): shown as the agent's text.
+    var thinkingDisplay: String?
     /// `origin.kind` of a user line: `human`, or a CLI event (`task-notification`, `peer`, `plugin`, …).
     var originKind: String?
     var customTitle: String?
@@ -87,7 +90,10 @@ struct RawEnvelope: Decodable {
         isCompactSummary = c.lenient(AnyKey("isCompactSummary"))
         promptSource = c.lenient(AnyKey("promptSource"))
         if type == "user" || type == "permission-mode" { permissionMode = c.lenient(AnyKey("permissionMode")) }
-        if type == "assistant" { effort = c.lenient(AnyKey("effort")) }
+        if type == "assistant" {
+            effort = c.lenient(AnyKey("effort"))
+            thinkingDisplay = c.lenient(AnyKey("thinkingDisplay"))
+        }
         switch type {
         case "custom-title": customTitle = c.lenient(AnyKey("customTitle"))
         case "ai-title": aiTitle = c.lenient(AnyKey("aiTitle"))
@@ -114,6 +120,11 @@ struct RawEnvelope: Decodable {
         default: break
         }
     }
+}
+
+extension RawEnvelope {
+    /// The line's thinking blocks with text are narration, not thinking (cli-facts.md, "Narration").
+    var narrates: Bool { type == "assistant" && thinkingDisplay == "updates" }
 }
 
 struct RawMessage {
@@ -266,9 +277,11 @@ struct EntryDecoder {
             if let text = m.promptText { return .userPrompt(m, text: text) }
             return .event(m)
         case "assistant":
+            let narrates = raw.narrates
             let blocks = (raw.message?.blocks ?? []).map { b -> ContentBlock in
                 switch b.type {
                 case "text": .text(b.text ?? "")
+                case "thinking" where narrates && !(b.thinking ?? "").isEmpty: .text(b.thinking ?? "")
                 case "thinking": .thinking(b.thinking ?? "")
                 case "tool_use": .toolUse(id: b.id ?? "", name: b.name ?? "", input: b.input ?? .null)
                 default: .unsupported(type: b.type)
@@ -303,6 +316,11 @@ struct EntryDecoder {
                           isError: $0.isError ?? false,
                           isEmptyThinking: $0.type == "thinking" && ($0.thinking ?? "").isEmpty,
                           nextStep: $0.type == "tool_use" && NextSteps.isNextStepTool($0.name) ? $0.input.map(NextSteps.head(input:)) : nil)
+            }
+        }
+        if raw.narrates {
+            for i in heads.indices where heads[i].type == "thinking" && !heads[i].isEmptyThinking {
+                heads[i].type = "text"
             }
         }
         var opensSideChat = false

@@ -124,6 +124,9 @@ public struct StreamEvent: Sendable, Equatable {
     public var apiMessageID: String?
     public var uuid: String?
     public var parentToolUseID: String?
+    /// The session's `thinking_display` (`updates` by default). Under `updates`, thinking with text is
+    /// narration (cli-facts.md, "Narration").
+    public var thinkingDisplay: String?
     public var kind: Kind
 
     public enum Kind: Sendable, Equatable {
@@ -145,6 +148,7 @@ public struct StreamEvent: Sendable, Equatable {
         guard let event = json["event"] else { return nil }
         uuid = json["uuid"]?.stringValue
         parentToolUseID = json["parent_tool_use_id"]?.stringValue
+        thinkingDisplay = json["thinking_display"]?.stringValue
         apiMessageID = json["api_message_id"]?.stringValue ?? event["message"]?["id"]?.stringValue
         let index = event["index"]?.doubleValue.map { Int($0) } ?? 0
         let type = event["type"]?.stringValue

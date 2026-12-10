@@ -97,6 +97,38 @@ struct TranscriptOutlineTests {
         #expect(ToolRunSummary.text(for: [step("mcp__ccd_turn__wrap_up")]) == "Updated the plan")
     }
 
+    @Test func narrationUnderUpdatesIsProse() throws {
+        // ADR 0147: thinking with text under `thinkingDisplay: "updates"` is narration, shown as text; empty
+        // thinking still gets nothing.
+        let lines = [
+            #"{"type":"user","uuid":"u1","message":{"role":"user","content":"go"},"promptSource":"typed","origin":{"kind":"human"}}"#,
+            #"{"type":"assistant","uuid":"a1","thinkingDisplay":"updates","message":{"id":"m1","role":"assistant","content":[{"type":"thinking","thinking":"","signature":"s"}]}}"#,
+            #"{"type":"assistant","uuid":"a2","thinkingDisplay":"updates","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}"#,
+            #"{"type":"user","uuid":"r1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}"#,
+            #"{"type":"assistant","uuid":"a3","thinkingDisplay":"updates","message":{"id":"m2","role":"assistant","content":[{"type":"thinking","thinking":"Checking the branch next.\n\n","signature":"s"}]}}"#,
+            #"{"type":"assistant","uuid":"a4","thinkingDisplay":"updates","message":{"id":"m2","role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"git status"}}]}}"#,
+            #"{"type":"user","uuid":"r2","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"ok"}]}}"#,
+        ]
+        let file = FileManager.default.temporaryDirectory.appending(path: "narration-\(UUID().uuidString).jsonl")
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let rows = try outline(file)
+        let kinds = rows.map { r -> String in
+            switch r {
+            case .prompt: "prompt"
+            case .assistantMessage: "prose"
+            case .toolRun(let steps, _): "run\(steps.count)"
+            default: "other"
+            }
+        }
+        #expect(kinds == ["prompt", "run1", "prose", "run1"])
+        guard case .assistantMessage(_, let offsets) = rows[2],
+              case .assistant(_, let blocks)? = try TranscriptFileReader(fileURL: file).entry(at: offsets[0]) else {
+            Issue.record("no prose row"); return
+        }
+        #expect(blocks == [.text("Checking the branch next.\n\n")])
+    }
+
     @Test func thinkingAndCLIEventsJoinTheRunAndAreNeverPrompts() throws {
         let lines = [
             #"{"type":"user","uuid":"u1","message":{"role":"user","content":"ok do it"},"promptSource":"typed","origin":{"kind":"human"}}"#,

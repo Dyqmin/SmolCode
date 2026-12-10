@@ -213,6 +213,16 @@ their exact timing and structure; the facts below are what they show.
   `--include-partial-messages`, `--await-initialize`, `--replay-user-messages`, `--permission-prompt-tool=stdio`):
   its thinking has no text either (87% of `entrypoint: claude-desktop` thinking blocks in the user's transcripts
   are empty).
+- ⚠️ **Narration is stored as thinking** (checked 2026-12-10 against the user's transcripts, CLI 2.1.292–2.1.341).
+  Under `thinkingDisplay: "updates"` (the default, on each `assistant` line) a `thinking` block **with text** is
+  not thinking: it's the agent's short narration between tool calls ("Scope and prefix look right, so I'm
+  running…"), which the desktop app shows as ordinary text. Its `signature` decodes to a `narration` tag (real
+  thinking: `thinking`) and since 2.1.333 its line also has `staysIfReplyIsCut: true`. Real thinking under
+  `updates` is always empty: of ~16,000 thinking blocks in the last 300 transcripts, every non-empty one under
+  `updates` was narration, every empty one thinking. Under `summarized` the text is a thinking summary. So the
+  "9 in 10 thinking blocks are empty" above means the other one in ten is narration. The app reads `updates` +
+  text as narration (ADR 0147); in the stream it's a `thinking_delta` with text in a message whose events carry
+  `thinking_display: "updates"` (not seen in our recordings yet, which have no narration).
 - **Text delta cadence** (the 2.1.335 recordings, measured 2026-12-09): in `plain` (Sonnet, low effort) a
   `text_delta` every ~35 ms (p90 40 ms) of ~11 characters (at most 30), ~350 characters/s; in `tools` the
   deltas came in bursts, many within a millisecond, then gaps of ~80 ms. Shown as they land, words jump in

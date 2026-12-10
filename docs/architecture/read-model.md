@@ -153,7 +153,11 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   The summary lists what happened in order, comma-separated ("Ran 3 commands, fetched a page, finished a
   background command"); thinking and the desktop app's own turn tools (`mcp__ccd_*`) are left out, and a
   group of thinking only reads "Thinking". Thinking without text (the CLI's default, cli-facts.md) gets no step
-  at all, like the desktop app (`BlockHead.isEmptyThinking`). **A failing step (or failed background task) stays in its group**,
+  at all, like the desktop app (`BlockHead.isEmptyThinking`). **Narration is text** (ADR 0147): on a line with
+  `thinkingDisplay: "updates"` a thinking block with text is the agent's narration (cli-facts, "Narration"), so
+  the decoder turns it into a `text` block (head and content alike, `RawEnvelope.narrates`): it ends the group
+  and shows as prose, like the desktop app. The live stream does the same for a `thinking_delta` with text
+  under `thinking_display: "updates"` (`SessionRuntime`). **A failing step (or failed background task) stays in its group**,
   like the desktop app: no mark on the collapsed group; expanded, the step shows its error and its result
   starts open (ADR 0043). The Debug panel's "Split out failing steps" gives each one its own red, always
   expanded group instead. Tool results are laid out only when

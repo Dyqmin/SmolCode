@@ -148,3 +148,4 @@
 - [0144](0144-next-step-blocked-needs-you.md) — A turn that ends blocked on the user needs you; the last turn's recap is in the sidebar row's tooltip — accepted
 - [0145](0145-files-panel-lists-session-and-git-changes.md) — The Files panel lists the files, the Session's changes or git's, and opens a changed file's diff in a tab of its own with unchanged lines folded; the changes sheet and the tree's filter go — accepted
 - [0146](0146-looping-dots-run-on-core-animation.md) — The Attention dot's pulse and the working dots run on Core Animation, not a SwiftUI timeline — accepted
+- [0147](0147-narration-shows-as-text.md) — Narration, stored as thinking with text under thinkingDisplay updates, shows as the agent's text — accepted
