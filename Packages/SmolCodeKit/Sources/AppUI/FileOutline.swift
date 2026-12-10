@@ -185,8 +185,13 @@ struct FileOutline: NSViewRepresentable {
         /// The rows' text size and selection and hover colors, from the theme; redraws the rows when they change.
         func setStyle(_ new: FileRowView.Style) {
             guard new != style else { return }
+            let resized = style?.textSize != new.textSize
             style = new
             outline?.enumerateAvailableRowViews { row, _ in (row as? FileRowView)?.style = new }
+            // A change row's height follows the text size.
+            if resized, files.mode != .files, let outline, outline.numberOfRows > 0 {
+                outline.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<outline.numberOfRows))
+            }
         }
 
         private func expandSaved(_ nodes: [Node]) {
@@ -267,6 +272,13 @@ struct FileOutline: NSViewRepresentable {
         func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool { (item as? Node)?.entry.isFolder == true }
 
         // MARK: Delegate
+
+        /// A changed file's row has its folder on a second line, so it's as tall as the two lines need.
+        func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
+            guard let change = item as? ChangeNode, !(change.row.path as NSString).deletingLastPathComponent.isEmpty
+            else { return outlineView.rowHeight }
+            return FileCell.twoLineHeight(textSize: style?.textSize ?? NSFont.systemFontSize)
+        }
 
         func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
             guard let node = item as? Node else { return nil }
@@ -377,6 +389,8 @@ final class ClosureMenuItem: NSMenuItem {
 final class FileCell: NSTableCellView {
     private let icon = NSImageView()
     private let label = NSTextField(labelWithString: "")
+    /// A changed file's folder, under its name.
+    private let detail = NSTextField(labelWithString: "")
     private let dot = NSView()
     private let counts = NSTextField(labelWithString: "")
 
@@ -386,10 +400,22 @@ final class FileCell: NSTableCellView {
         icon.imageScaling = .scaleNone  // the icons are drawn at their own 16 pt
         label.lineBreakMode = .byTruncatingMiddle
         label.cell?.truncatesLastVisibleLine = true
+        // One line each: an attributed string's own line break mode would otherwise wrap it past the row.
+        for text in [label, detail] {
+            text.maximumNumberOfLines = 1
+            text.usesSingleLineMode = true
+        }
+        detail.lineBreakMode = .byTruncatingMiddle
+        detail.isHidden = true
+        let lines = NSStackView(views: [label, detail])
+        lines.orientation = .vertical
+        lines.alignment = .leading
+        lines.spacing = 0
+        lines.detachesHiddenViews = true
         dot.wantsLayer = true
         dot.layer?.cornerRadius = 3  // raw: a 6 pt dot (visual-design.md, Files panel)
         counts.alignment = .right
-        for view in [icon, label, dot, counts] {
+        for view in [icon, lines, dot, counts] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -398,25 +424,34 @@ final class FileCell: NSTableCellView {
         // (a deleted file's strikethrough); typing a name selects its row through the delegate instead.
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: leadingAnchor),
-            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            icon.centerYAnchor.constraint(equalTo: label.centerYAnchor),  // beside the name, not between the lines
             icon.widthAnchor.constraint(equalToConstant: 20),  // raw: the icon column, a 16 pt icon and its margin
-            label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 4),  // raw: icon-to-name gap
-            label.centerYAnchor.constraint(equalTo: centerYAnchor),
-            dot.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 6),  // raw: name-to-dot gap
+            lines.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 4),  // raw: icon-to-name gap
+            lines.centerYAnchor.constraint(equalTo: centerYAnchor),
+            dot.leadingAnchor.constraint(greaterThanOrEqualTo: lines.trailingAnchor, constant: 6),  // raw: name-to-dot gap
             dot.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),  // raw: the row's trailing inset
-            dot.centerYAnchor.constraint(equalTo: centerYAnchor),
+            dot.centerYAnchor.constraint(equalTo: label.centerYAnchor),
             dot.widthAnchor.constraint(equalToConstant: 6),  // raw: the dot
             dot.heightAnchor.constraint(equalToConstant: 6),  // raw: the dot
-            counts.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 8),  // raw: name-to-counts gap
+            counts.leadingAnchor.constraint(greaterThanOrEqualTo: lines.trailingAnchor, constant: 8),  // raw: name-to-counts gap
             counts.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),  // raw: the row's trailing inset
             counts.firstBaselineAnchor.constraint(equalTo: label.firstBaselineAnchor),
         ])
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        detail.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        lines.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         counts.setContentCompressionResistancePriority(.required, for: .horizontal)
         counts.setContentHuggingPriority(.required, for: .horizontal)
     }
 
     required init?(coder: NSCoder) { nil }
+
+    /// A changed file's row with its folder under the name: both lines and the one-line row's margin around them.
+    static func twoLineHeight(textSize: CGFloat) -> CGFloat {
+        let measure = NSLayoutManager()
+        let lines = measure.defaultLineHeight(for: .ui(size: textSize)) + measure.defaultLineHeight(for: .ui(size: textSize - 2))
+        return max(24, ceil(lines) + 8)  // raw: a one-line row's height, and 4 pt above and below the lines
+    }
 
     private enum Shown {
         case entry(FileTree.Entry)
@@ -478,6 +513,7 @@ final class FileCell: NSTableCellView {
         let small = NSFont.uiMono(size: textSize - 2)  // raw: the counts a step smaller, as in the header
         switch shown {
         case .entry(let entry)?:
+            detail.isHidden = true
             label.lineBreakMode = .byTruncatingMiddle
             label.attributedStringValue = NSAttributedString(string: entry.name, attributes: [.font: font, .foregroundColor: color])
             counts.stringValue = ""
@@ -487,19 +523,16 @@ final class FileCell: NSTableCellView {
                 attributes[.foregroundColor] = selectedText ?? .secondaryLabelColor
                 attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
             }
-            // The name, then its folder dimmed and a step smaller (files of the same name tell apart; the folder is
-            // what gets cut).
+            // The name, then under it its folder dimmed and a step smaller (files of the same name tell apart).
             let path = row.path as NSString
-            let name = NSMutableAttributedString(string: path.lastPathComponent, attributes: attributes)
-            let folder = path.deletingLastPathComponent
-            if !folder.isEmpty {
-                name.append(NSAttributedString(string: "  " + (folder as NSString).abbreviatingWithTildeInPath, attributes: [
-                    .font: NSFont.ui(size: textSize - 2),  // raw: the folder a step smaller
-                    .foregroundColor: selectedText?.withAlphaComponent(0.6) ?? NSColor.tertiaryLabelColor,  // raw: dimmed on the selection
-                ]))
-            }
             label.lineBreakMode = .byTruncatingTail
-            label.attributedStringValue = name
+            label.attributedStringValue = NSAttributedString(string: path.lastPathComponent, attributes: attributes)
+            let folder = path.deletingLastPathComponent
+            detail.isHidden = folder.isEmpty
+            detail.attributedStringValue = NSAttributedString(string: (folder as NSString).abbreviatingWithTildeInPath, attributes: [
+                .font: NSFont.ui(size: textSize - 2),  // raw: the folder a step smaller
+                .foregroundColor: selectedText?.withAlphaComponent(0.6) ?? NSColor.tertiaryLabelColor,  // raw: dimmed on the selection
+            ])
             let text = NSMutableAttributedString()
             if let added = row.added, row.kind != .deleted || added > 0 {
                 text.append(NSAttributedString(string: "+\(added)", attributes: [.font: small, .foregroundColor: selectedText ?? diffColors.added]))
@@ -510,6 +543,7 @@ final class FileCell: NSTableCellView {
             }
             counts.attributedStringValue = text
         case .untracked(let count)?:
+            detail.isHidden = true
             label.lineBreakMode = .byTruncatingTail
             label.attributedStringValue = NSAttributedString(string: "Unversioned Files", attributes: [.font: font, .foregroundColor: color])
             counts.attributedStringValue = NSAttributedString(string: count.formatted(), attributes: [

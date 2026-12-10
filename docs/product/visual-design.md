@@ -234,7 +234,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   leading, the tree trailing (it can hide). Code 12 pt monospaced with tertiary line numbers. The list: a segmented
   control (Files · Session · Git) over it, 24 pt rows (a JetBrains New UI tree row, not the system's sidebar size), names at `type.ui` on the panel's surface selected and hovered like Session rows, full-colour JetBrains file-type icons (ADR 0139), a
   6 pt dot for git changes (orange modified, green new) on files and the folders holding them. The Session and Git
-  lists (ADR 0145): flat rows of icon and name, then its folder in tertiary a step smaller (the path as tooltip), with `+X −Y` trailing in the theme's
+  lists (ADR 0145): rows of icon and name, its folder under the name in tertiary a step smaller (the row as tall as its two lines, ADR 0154; the path as tooltip), with `+X −Y` trailing in the theme's
   `added` / `removed` colors, a step smaller and monospaced; a deleted name struck through in secondary; untracked
   files under an "Unversioned Files" row with a folder icon and their count. A diff in the code view: added lines
   and their gutter washed in `added` at 14%, removed lines between the lines on `removed` at 14%, syntax-colored;

@@ -155,3 +155,4 @@
 - [0151](0151-step-group-titles-name-the-file-and-count-failures.md) — Step group titles name a single edited file, count failures and auto mode refusals, and show lines changed — accepted
 - [0152](0152-code-cards-copy-and-run.md) — A reply's code card has Copy on hover, and Run for shell code, which runs it as a ! command — accepted
 - [0153](0153-pull-request-links-from-the-transcript.md) — Pull request links get a PR glyph from the transcript alone, with a directory the PR App tools will fill — accepted
+- [0154](0154-change-rows-put-the-folder-under-the-name.md) — A changed file's row in the Session and Git lists puts its folder on a second line under the name, the row as tall as its two lines — accepted
