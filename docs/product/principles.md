@@ -36,7 +36,8 @@ These rules are binding. A change to them needs an ADR.
   changing content.
 - **Motion responds, never performs.** A slight overshoot on the spring (ADR 0044), but no bouncing or
   shaking. Two exceptions loop: the Attention dot's pulse for the waiting states (ADR 0067), and a running
-  step's working dots (ADR 0105), which say that something is happening without asking for attention.
+  step's working dots (ADR 0105), which say that something is happening without asking for attention. Both run
+  on Core Animation (ADR 0146): a loop costs the app no work per frame.
 - **Text arrives calmly.** A streaming reply shows at a steady pace, its newest characters fading in on the
   spring (ADR 0138): no typewriter cursor, no blur or slide per word.
 - **Reduce Motion:** when `accessibilityDisplayShouldReduceMotion` is set, the spring token returns no

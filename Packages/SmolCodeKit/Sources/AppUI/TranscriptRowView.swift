@@ -250,45 +250,20 @@ extension Disclosure {
 }
 
 /// Four dots in a square that light up in turn while a step runs (ADR 0105): the one looping animation besides
-/// the Attention dot's pulse. Still under Reduce Motion.
+/// the Attention dot's pulse, run by Core Animation (`LayerDots`). Still under Reduce Motion.
 struct WorkingDots: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.theme) private var theme
 
     var body: some View {
-        if reduceMotion {
-            dots(lit: nil)
-        } else {
-            // Steps of a tenth of a second: smooth enough for dots, and a tenth of the redraws of a 60 Hz clock.
-            TimelineView(.animation(minimumInterval: 0.1)) { context in
-                dots(lit: context.date.timeIntervalSinceReferenceDate)
-            }
-        }
-    }
-
-    /// Clockwise from the top left, each dot brightest a quarter of a second after the one before.
-    private func dots(lit time: TimeInterval?) -> some View {
-        let order = [0, 1, 3, 2]
-        return Grid(horizontalSpacing: theme.spacing.xs, verticalSpacing: theme.spacing.xs) {
-            ForEach(0..<2, id: \.self) { row in
-                GridRow {
-                    ForEach(0..<2, id: \.self) { col in
-                        Circle().fill(ThemeColor.activity.color)
-                            .frame(width: theme.spacing.xs + 1, height: theme.spacing.xs + 1)
-                            .opacity(Self.opacity(index: order[row * 2 + col], time: time))
-                    }
-                }
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    /// 1 when lit, fading to 0.3 over the next three quarters of the one-second cycle.
-    static func opacity(index: Int, time: TimeInterval?) -> Double {
-        guard let time else { return 1 }
-        let phase = (time - Double(index) * 0.25).truncatingRemainder(dividingBy: 1)
-        let p = phase < 0 ? phase + 1 : phase
-        return 1 - 0.7 * p
+        let side = theme.spacing.xs + 1, step = theme.spacing.xs + 1 + theme.spacing.xs
+        // Clockwise from the top left, each dot brightest a quarter of a second after the one before, fading to
+        // 0.3 over the rest of the one-second cycle.
+        let corners: [(CGFloat, CGFloat)] = [(0, 0), (1, 0), (1, 1), (0, 1)]
+        LayerDots(dots: corners.map { CGRect(x: $0.0 * step, y: $0.1 * step, width: side, height: side) },
+                  box: CGSize(width: step + side, height: step + side), color: ThemeColor.activity.color,
+                  animation: reduceMotion ? nil : LoopingOpacity(period: 1, low: 0.3, stagger: 0.25, curve: .fade))
+            .accessibilityHidden(true)
     }
 }
 

@@ -16,10 +16,11 @@ struct AttentionDot: View {
     var body: some View {
         Group {
             if let pulse = AttentionPulse(state), !reduceMotion {
-                // One clock for every dot: dots in the same state breathe together, which is calmer.
-                TimelineView(.animation(minimumInterval: 1 / 30)) { context in
-                    shape.opacity(pulse.opacity(at: context.date))
-                }
+                // Core Animation runs the pulse (no work in the app per frame); one clock for every dot, so dots in
+                // the same state breathe together, which is calmer.
+                LayerDots(dots: [CGRect(x: 0, y: 0, width: size, height: size)], box: CGSize(width: size, height: size),
+                          color: ThemeColor.attention(state).color,
+                          animation: LoopingOpacity(period: pulse.period, low: pulse.minOpacity, curve: .wave))
             } else {
                 shape
             }
@@ -39,7 +40,8 @@ struct AttentionDot: View {
     }
 }
 
-/// The pulse of a dot that's waiting on something: a smooth opacity wave (ADR 0067).
+/// The pulse of a dot that's waiting on something: a smooth opacity wave (ADR 0067), run by Core Animation
+/// (`LayerDots`); `opacity(at:)` is the curve it follows.
 struct AttentionPulse: Equatable {
     /// Seconds per full cycle.
     let period: Double
