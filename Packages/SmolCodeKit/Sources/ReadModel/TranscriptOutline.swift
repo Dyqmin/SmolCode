@@ -132,6 +132,8 @@ public struct TranscriptOutlineBuilder: Sendable {
     private var pendingTaskListResults: [String: (Int, Int)] = [:]
     /// Index in `rows` of the newest Task list row.
     private var latestTaskList: Int?
+    /// The pull requests the CLI linked to the Session (`pr-link` lines), first seen first (ADR 0153).
+    public private(set) var pullRequests: [PullRequestRef] = []
 
     public init(includeUnsupported: Bool = false, splitErrors: Bool = false) {
         self.includeUnsupported = includeUnsupported
@@ -188,6 +190,8 @@ public struct TranscriptOutlineBuilder: Sendable {
             }
         case "assistant":
             appendAssistant(m)
+        case "pr-link":
+            if let pr = m.pullRequest, !pullRequests.contains(pr) { pullRequests.append(pr) }
         case "system" where m.subtype == "compact_boundary":
             closeRun()
             rows.append(.compaction(offset: m.offset, trigger: nil, preTokens: nil))

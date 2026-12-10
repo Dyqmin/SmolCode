@@ -154,3 +154,4 @@
 - [0150](0150-files-changed-card-ends-the-reply.md) — A reply that changed files ends with a card listing them, each opening its changes — accepted
 - [0151](0151-step-group-titles-name-the-file-and-count-failures.md) — Step group titles name a single edited file, count failures and auto mode refusals, and show lines changed — accepted
 - [0152](0152-code-cards-copy-and-run.md) — A reply's code card has Copy on hover, and Run for shell code, which runs it as a ! command — accepted
+- [0153](0153-pull-request-links-from-the-transcript.md) — Pull request links get a PR glyph from the transcript alone, with a directory the PR App tools will fill — accepted

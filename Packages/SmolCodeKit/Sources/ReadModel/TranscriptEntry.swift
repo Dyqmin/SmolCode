@@ -90,6 +90,8 @@ public struct EntryMetadata: Sendable, Equatable {
     public var permissionMode: String? = nil
     /// The reasoning effort an `assistant` line ran at (ADR 0103).
     public var effort: String? = nil
+    /// A `pr-link` line's pull request (ADR 0153).
+    public var pullRequest: PullRequestRef? = nil
 
     /// A prompt the user typed: a `user` entry that's not meta, not a tool result, not a compact summary,
     /// and not a message the CLI injected (a background task finishing, a subagent's hand-back, a plugin).

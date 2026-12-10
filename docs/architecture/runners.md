@@ -287,6 +287,11 @@ servers hosted by the app"); no process or port of their own.
   turn with `SMOLCODE_REAL_CLI=<claude>` (`--no-session-persistence`). The CLI simulator doesn't replay
   `mcp_message` yet.
 
+- **Ready for the PR tools** (`ccd_pr`, ADR 0153): the Session's PRs are already read from its `pr-link` lines
+  (`TranscriptModel.pullRequests`, `PullRequestRef`), and `PullRequestDirectory.shared.update(_:title:state:)` is
+  where a `get_status` / `bind_pr` answer goes: every reply's links to that PR then show "repo#N · title" (its
+  `version` is in the reply text's cache key). The port adds the tools and whatever asks the forge.
+
 ### Porting a desktop app tool
 
 The desktop app's definition is the spec. Its description, field descriptions and results carry lessons from

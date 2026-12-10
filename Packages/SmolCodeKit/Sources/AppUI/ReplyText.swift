@@ -1,5 +1,6 @@
 import AppKit
 import Layouts
+import ReadModel
 import SwiftUI
 
 /// Which view draws a reply's Markdown. AppKit text (the default) is one selectable text per reply, so a
@@ -21,6 +22,8 @@ struct ReplyTextStyle: Hashable, Sendable {
     var cardPadding: CGFloat
     /// Gap between a list marker and its text, above a heading, under a code label (`spacing.s`).
     var gap: CGFloat
+    /// `PullRequestDirectory.version`: a PR title arriving builds the replies' text again (ADR 0153).
+    var pullRequests = PullRequestDirectory.shared.version
     /// Cell padding and inline chip padding (`spacing.xs`).
     var tight: CGFloat
     /// One nesting step of a list, and a quote's indent (`spacing.ml`).
@@ -353,7 +356,9 @@ enum ReplyTextBuilder {
     /// Inline runs: bold, italic, code (a chip, with a thin space each side), links, strikethrough.
     static func inline(_ s: AttributedString, font: NSFont, color: NSColor, mono: String = FontTokens.systemMono) -> NSAttributedString {
         let out = NSMutableAttributedString()
+        var previousLink: URL?
         for run in s.runs {
+            defer { previousLink = run.link }
             let text = String(s[run.range].characters)
             var f = font
             var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: color]
@@ -376,6 +381,18 @@ enum ReplyTextBuilder {
             if let link = run.link { attrs[.link] = link }
             if run.strikethroughStyle != nil { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             let thin = NSAttributedString(string: "\u{2009}", attributes: [.font: font, .foregroundColor: color])
+            // A pull request link (ADR 0153): the PR glyph before it, "repo#N" for a bare URL, and its title once
+            // the PR App tools know it. Only before the link's first run.
+            if let link = run.link, let pr = PullRequests.ref(link) {
+                let info = PullRequestDirectory.shared.info(for: pr.url)
+                if previousLink != link {
+                    let glyph = NSMutableAttributedString(attributedString: PullRequestDirectory.glyph(for: f))
+                    glyph.addAttribute(.link, value: link, range: NSRange(location: 0, length: glyph.length))
+                    out.append(glyph)
+                }
+                out.append(NSAttributedString(string: PullRequestDirectory.linkText(text, ref: pr, info: info), attributes: attrs))
+                continue
+            }
             if code { out.append(thin) }
             out.append(NSAttributedString(string: code ? codeBreaks(text) : text, attributes: attrs))
             if code { out.append(thin) }

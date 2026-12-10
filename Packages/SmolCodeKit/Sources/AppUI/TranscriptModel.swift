@@ -230,7 +230,12 @@ final class TranscriptModel {
         publish()
     }
 
+    /// The pull requests the CLI linked to this Session (`pr-link`), first first (ADR 0153): what the PR App tools
+    /// start from when they're ported.
+    var pullRequests: [PullRequestRef] { builder.pullRequests }
+
     private func publish() {
+        PullRequestDirectory.shared.note(builder.pullRequests)
         let all = builder.rows
         let lastPrompt = all.lastIndex { $0.isPromptLike } ?? -1
         var visible: [TranscriptRow] = []

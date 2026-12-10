@@ -195,6 +195,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   that keep lists, bold, code and tables ([ADR 0083](../decisions/0083-reply-selection-and-copy.md)).
 - **Tool runs and Thinking:** a quiet pill: a faint capsule with the symbol in a filled accent circle (red for
   errors), the summary and a chevron; hover strengthens the capsule (ADR 0092). Expanded steps sit in a wash card. Errors use the red wash and are always open.
+- **Pull request links** (ADR 0153): `arrow.triangle.pull` in system purple at 85% of the text size before the
+  link, a thin space, then the link in the link color; a bare URL reads "repo#N".
 - **Step group titles** (ADR 0151): after the title, a failure badge in red ("Failed", "2 failed") or a refusal
   badge in tertiary ("Blocked"), then the edits' `+N −M` in the diff colors (a zero side left out). An auto mode
   refusal inside the group is labeled "Blocked" with `shield`, like "Stopped" and "Declined".

@@ -168,6 +168,12 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   badge ("2 failed" / "Failed" in red, "1 blocked" / "Blocked" in tertiary for auto mode refusals,
   `Interruption.ToolStop.blocked`) and the edits' lines added and removed (`DiffCounts`, a zero side left out),
   all from the decoded steps (`StepContent.added`, `removed`, `created`). No badge while a step runs.
+- **Pull request links** (ADR 0153): `pr-link` lines carry the Session's PRs (`EntryMetadata.pullRequest`,
+  collected in order by `TranscriptOutlineBuilder.pullRequests`; `TranscriptModel.publish` notes them in
+  `PullRequestDirectory`). In reply text (`ReplyTextBuilder.inline`), a link `PullRequests.ref` reads as a PR
+  (GitHub `/<owner>/<repo>/pull/<n>`, GitLab `/-/merge_requests/<n>`) gets the PR glyph before it, reads
+  "repo#N" when its text is the bare URL, and " · title" after a reference once the directory has a title (none
+  until the PR App tools exist). Zero processes, no network.
 - **Files changed card** (ADR 0150): `TranscriptModel.turnChanges(for:)` gives the reply group's last row the files
   its Edit, MultiEdit and Write steps changed (steps that didn't fail), in order, with lines added and removed
   (`FileChanges.edits`, the Files panel's diff), decoded from those steps' call lines only and cached per

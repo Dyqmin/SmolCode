@@ -394,7 +394,7 @@ entries (`user`, `assistant`, `attachment`, `system`): `uuid`, `parentUuid`, `is
 | `queue-operation` | 3.9k | `operation` (enqueue/…), `content`. |
 | `mode`, `permission-mode` | 2.9k / 1.4k | Current mode. |
 | `file-history-snapshot`, `file-history-delta` | 2.8k | Checkpoint data. Can feed the diff view. |
-| `pr-link` | 1.2k | `prNumber`, `prUrl`, `prRepository`. |
+| `pr-link` | 1.2k | `prNumber`, `prUrl`, `prRepository`, `timestamp`. No title or state; often written twice in a row (checked 2026-12-10). |
 | `cost-state` | 258 | `totalCostUSD`, `totalLinesAdded/Removed`, `modelUsage{model: {…, cacheCreationEphemeral5m/1hInputTokens, costUSD}}`. |
 | `tools-used`, `relocated`, `atis-latch`, `isolation-latch`, `frame-link`, `artifact-*` | small | `relocated.relocatedCwd` matters (see above). The rest go to the debug view. |
 

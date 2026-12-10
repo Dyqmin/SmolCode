@@ -61,6 +61,8 @@ struct RawEnvelope: Decodable {
     var agentName: String?
     var lastPrompt: String?
     var relocatedCwd: String?
+    /// A `pr-link` line's pull request.
+    var pullRequest: PullRequestRef?
     var message: RawMessage?
     var systemContent: String?
     var compactMetadata: RawCompact?
@@ -100,6 +102,13 @@ struct RawEnvelope: Decodable {
         case "agent-name": agentName = c.lenient(AnyKey("agentName"))
         case "last-prompt": lastPrompt = c.lenient(AnyKey("lastPrompt"))
         case "relocated": relocatedCwd = c.lenient(AnyKey("relocatedCwd"))
+        case "pr-link":
+            if let url: String = c.lenient(AnyKey("prUrl")) {
+                let number: Int? = c.lenient(AnyKey("prNumber"))
+                let repository: String? = c.lenient(AnyKey("prRepository"))
+                if let number, let repository { pullRequest = PullRequestRef(repository: repository, number: number, url: url) }
+                else { pullRequest = PullRequests.ref(url) }
+            }
         case "system":
             systemContent = c.lenient(AnyKey("content"))
             compactMetadata = c.lenient(AnyKey("compactMetadata"))
@@ -348,7 +357,7 @@ struct EntryDecoder {
             usage: raw.message?.usage, title: title, promptText: promptText, isToolResult: isToolResult,
             promptSource: raw.promptSource, lastPrompt: raw.lastPrompt, relocatedCwd: raw.relocatedCwd,
             blocks: heads, originKind: raw.originKind, opensSideChat: opensSideChat,
-            permissionMode: raw.permissionMode, effort: raw.effort)
+            permissionMode: raw.permissionMode, effort: raw.effort, pullRequest: raw.pullRequest)
     }
 }
 

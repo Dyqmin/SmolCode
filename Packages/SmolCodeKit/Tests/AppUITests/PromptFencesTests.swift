@@ -34,3 +34,13 @@ struct StepGroupTitleTests {
         #expect(Interruption.toolStop(text) == .blocked(reason: "Unauthorized Access"))
     }
 }
+
+struct PullRequestLinkTextTests {
+    @Test func bareURLsReadAsReferencesAndTitlesFollowReferences() {
+        let ref = PullRequestRef(repository: "asi/ngx-esp", number: 1, url: "https://github.com/asi/ngx-esp/pull/1")
+        let titled = PullRequestDirectory.Info(ref: ref, title: "feat: add it", state: "draft")
+        #expect(PullRequestDirectory.linkText("https://github.com/asi/ngx-esp/pull/1", ref: ref, info: nil) == "asi/ngx-esp#1")
+        #expect(PullRequestDirectory.linkText("asi/ngx-esp#1", ref: ref, info: titled) == "asi/ngx-esp#1 · feat: add it")
+        #expect(PullRequestDirectory.linkText("the PR", ref: ref, info: titled) == "the PR")
+    }
+}
