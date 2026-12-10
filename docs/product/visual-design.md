@@ -200,7 +200,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   `.washCircle` close button (`xmark`) in the top corner. No caption, except "Waiting for your answer" (with
   `arrow.turn.down.right`) when the turn is blocked. The recap is in secondary reply text and the question in
   regular reply text. The answers are one `.washProminent` button (the agent's pick, with `⌘` and `↩` KeyCaps drawn in the label's color, `onFill`, so they read on any accent) and
-  `.wash` buttons. No motion.
+  `.wash` buttons. No motion. An earlier turn's next step is a quiet disclosure row (ADR 0148): the question with
+  `arrow.turn.down.right`, opening to the recap in secondary reply text and the answers as a plain list.
 - **Code blocks:** wash (radius 10), 12 pt monospaced, padding 12.
 - **Tables** ([ADR 0087](../decisions/0087-reply-tables-and-wider-column.md)): no card; prose-size text, semibold
   header, a hairline under every row but the last, rows padded `spacing.s` above and below, columns `2 × spacing.m`

@@ -38,6 +38,8 @@ struct TranscriptRowView: View {
     /// The step of this group still running while a turn runs (ADR 0105): the group reads as that step, with
     /// working dots and a timer.
     var runningStep: Int? = nil
+    /// A next step row that isn't the card at the transcript's end: an earlier turn's (ADR 0148).
+    var isPastNextStep = false
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
@@ -153,6 +155,12 @@ struct TranscriptRowView: View {
 
             case .question(let items, let answered):
                 AnsweredQuestionsView(items: items, answered: answered)
+
+            case .nextStep(let step) where isPastNextStep:
+                // An earlier turn's next step (ADR 0148): its question, opening to the recap and the answers offered.
+                Disclosure(title: step.question ?? "Recap", systemImage: "arrow.turn.down.right", expanded: expanded, toggle: toggle) {
+                    PastNextStepView(step: step)
+                }
 
             case .nextStep(let step):
                 NextStepCard(step: step, answer: answer, dismiss: dismiss)

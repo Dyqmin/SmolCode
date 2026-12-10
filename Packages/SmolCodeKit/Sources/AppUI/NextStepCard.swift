@@ -82,3 +82,31 @@ struct NextStepCard: View {
         if primary { button.buttonStyle(.washProminent) } else { button.buttonStyle(.wash) }
     }
 }
+
+/// An earlier turn's next step, opened (ADR 0148): the recap, then the answers it offered. Nothing to click: the
+/// turn has moved on.
+struct PastNextStepView: View {
+    let step: NextStep
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
+            if !step.recap.isEmpty {
+                Text(step.recap)
+                    .font(.reply(size: theme.type.secondary)).lineSpacing(3).foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(step.answers.indices, id: \.self) { i in
+                Label {
+                    Text(step.answers[i].label).textSelection(.enabled)
+                } icon: {
+                    Image(systemName: "circle.fill").font(.system(size: 4))
+                }
+                .font(.reply(size: theme.type.secondary)).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, theme.spacing.l)
+    }
+}

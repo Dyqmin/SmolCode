@@ -217,7 +217,10 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   once the turn ends; step groups that only a left-out list split are joined into one. A failed call changes nothing. While one streams in, the tool call isn't shown as a step.
 - Next steps (ADR 0143): the desktop app's `wrap_up` and our own (`NextSteps.toolNames`: `mcp__ccd_turn__wrap_up`,
   `AppToolNames.wrapUp`, ADR 0142; ours gives `answers` as plain labels) closes the step group and becomes a
-  `.nextStep` row, not a step. `TranscriptModel.publish` always takes it out of its place (the step groups around
+  `.nextStep` row, not a step. **An earlier turn's** (before the last prompt) stays in its place as a collapsed
+  row (ADR 0148): its question (or "Recap") as the title, opening to the recap and the answers offered as a
+  plain list; one that draws no card leaves no row (`drawsNextStep`, decoded once per row). The last turn's is
+  taken out of its place (the step groups around
   it are joined, as around a left-out Task list) and shows only the last turn's last one, at the end of the
   transcript, once the turn is over (not while `turnLive`), and only if `NextSteps.card` draws one (a question
   or answers; a result starting "Not shown" or an error draws none), decoding it fresh since its result can

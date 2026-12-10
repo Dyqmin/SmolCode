@@ -149,3 +149,4 @@
 - [0145](0145-files-panel-lists-session-and-git-changes.md) — The Files panel lists the files, the Session's changes or git's, and opens a changed file's diff in a tab of its own with unchanged lines folded; the changes sheet and the tree's filter go — accepted
 - [0146](0146-looping-dots-run-on-core-animation.md) — The Attention dot's pulse and the working dots run on Core Animation, not a SwiftUI timeline — accepted
 - [0147](0147-narration-shows-as-text.md) — Narration, stored as thinking with text under thinkingDisplay updates, shows as the agent's text — accepted
+- [0148](0148-earlier-next-steps-stay-collapsed.md) — An earlier turn's next step stays in its place as a collapsed row — accepted

@@ -197,12 +197,24 @@ final class TranscriptModel {
     }
 
     /// The builder's rows minus a pending rewind's hidden range (and a side chat's copied lines), and minus Task
-    /// lists: only the running turn's newest one shows, like the desktop app (ADR 0105). Next steps (ADR 0143): only
-    /// the last turn's last one, and only once that turn is over, as the transcript's last row.
+    /// lists: only the running turn's newest one shows, like the desktop app (ADR 0105). Next steps (ADR 0143): the
+    /// last turn's last one as the card, only once that turn is over, as the transcript's last row; earlier turns'
+    /// stay in place as collapsed rows (ADR 0148).
     /// The next step card at the transcript's end, if one shows: ⌘↩ on an empty composer sends its first answer.
     private(set) var shownNextStep: NextStep?
     /// The card the user closed (its row's offset); a later turn's card shows again.
     private var dismissedNextStep: ByteOffset?
+
+    /// Whether an earlier turn's next step draws anything, by its row's offset. Its result is in by then.
+    @ObservationIgnored private var nextStepDraws: [ByteOffset: Bool] = [:]
+
+    private func drawsNextStep(_ r: TranscriptRow) -> Bool {
+        if let known = nextStepDraws[r.firstOffset] { return known }
+        let draws: Bool
+        if case .nextStep = Self.decode(r, reader: TranscriptFileReader(fileURL: fileURL)) { draws = true } else { draws = false }
+        nextStepDraws[r.firstOffset] = draws
+        return draws
+    }
 
     /// Closes the card at the transcript's end until a later turn ends with another one.
     func dismissNextStep() {
@@ -225,9 +237,14 @@ final class TranscriptModel {
             case .taskList(_, let latest) where !(turnLive && latest && i > lastPrompt):
                 acrossTaskList = true
                 continue
-            // A next step leaves its place (the steps around it stay one group) and may end the transcript.
-            case .nextStep:
-                if i > lastPrompt { nextStep = r }
+            // The last turn's next step leaves its place (the steps around it stay one group) and may end the
+            // transcript as the card. An earlier turn's stays where it was, as a collapsed row (ADR 0148).
+            case .nextStep where i > lastPrompt:
+                nextStep = r
+                acrossTaskList = true
+                continue
+            // One that draws no card (a recap alone, refused, failed) leaves no row either.
+            case .nextStep where !drawsNextStep(r):
                 acrossTaskList = true
                 continue
             // Step groups only a left-out Task list split are one group (ADR 0105).

@@ -428,7 +428,9 @@ struct NextStepCardTests {
         defer { try? FileManager.default.removeItem(at: u) }
         let m = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
         await m.refresh()
-        #expect(m.rows.filter(isCard).count == 1)
+        // Turn 1's stays in its place as a collapsed row (ADR 0148), turn 2's is the card at the end.
+        #expect(m.rows.filter(isCard).count == 2)
+        #expect(m.rows.firstIndex(where: isCard)! < m.rows.lastIndex { if case .prompt = $0 { true } else { false } }!)
         guard let last = m.rows.last, isCard(last), case .nextStep(let card) = m.content(for: last) else {
             Issue.record("rows: \(m.rows)"); return
         }
@@ -438,7 +440,8 @@ struct NextStepCardTests {
         #expect(m.groupEnd(of: m.rows.count - 2) == m.rows.count - 2)
         // While a turn runs (the user answered, or Claude is still writing), no card.
         m.turnLive = true
-        #expect(!m.rows.contains(where: isCard))
+        #expect(m.rows.filter(isCard).count == 1)
+        #expect(!isCard(m.rows.last!))
     }
 
     @Test func aTurnedDownCallShowsNoCard() async throws {

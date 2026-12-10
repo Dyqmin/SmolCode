@@ -162,8 +162,8 @@ What a rule adds is computed when read, never stored. Code: `MembershipRule`. AD
 
 The card at the end of the last turn when Claude leaves the user a decision: its recap, one question, and one or
 two answers to click (a click sends the answer as the next message). From the desktop app's `wrap_up` call; a
-turn with only a recap shows none. Code: `NextStep`, `NextSteps`, `NextStepCard`, `TranscriptRow.nextStep`.
-ADR 0143.
+turn with only a recap shows none. An earlier turn's stays in its place, collapsed to its question (ADR 0148).
+Code: `NextStep`, `NextSteps`, `NextStepCard`, `PastNextStepView`, `TranscriptRow.nextStep`. ADR 0143.
 
 ## No folder
 

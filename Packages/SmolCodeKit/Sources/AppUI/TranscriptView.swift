@@ -324,7 +324,8 @@ struct TranscriptTable: NSViewRepresentable {
                               rerunShell: { [intents] command in intents.rerunShellCommand(command) },
                               sideChats: sideChats.byRow[r.id] ?? [], openSideChatID: sideChats.open,
                               openSideChat: { [intents] in intents.openSideChat($0) },
-                              runningStep: transcript.runningStep(of: r))
+                              runningStep: transcript.runningStep(of: r),
+                              isPastNextStep: transcript.rows.last?.id != r.id)
                 .readableColumn(theme, trailing: 0)
                 .environment(\.replyTextRow, "\(transcript.sessionID.rawValue)|\(r.id)|\(r.offsets.count)")
                 .environment(\.replyQuoteActions, ReplyQuoteActions(quote: intents.quote, askInSideChat: intents.askInSideChat,
