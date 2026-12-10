@@ -358,8 +358,21 @@ struct PromptBubble: View {
                 VStack(alignment: .leading, spacing: theme.spacing.s) {
                     ForEach(replies.indices, id: \.self) { i in QuoteBar(text: replies[i]) }
                     ForEach(commented.comments.indices, id: \.self) { i in SentCommentCard(comment: commented.comments[i]) }
-                    if !commented.body.isEmpty {
-                        PromptTextView(text: commented.body)
+                    // Fenced code reads as code, like the desktop app; the rest stays plain text with file mentions.
+                    let parts = PromptFences.split(commented.body)
+                    ForEach(parts.indices, id: \.self) { i in
+                        switch parts[i] {
+                        case .text(let t): PromptTextView(text: t)
+                        case .code(let code):
+                            Text(code)
+                                .font(.replyMono(size: theme.type.code))
+                                .lineSpacing(3)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(theme.spacing.m)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .wash(radius: theme.radius.medium, opacity: 0.06)
+                        }
                     }
                 }
                 .padding(.horizontal, theme.spacing.ml + theme.spacing.xxs).padding(.vertical, theme.spacing.m)
@@ -639,5 +652,36 @@ private struct PromptEditor: View {
         .wash(radius: theme.radius.bubble, opacity: 0.08)
         .padding(.leading, 72)  // raw: the editor starts where a long prompt bubble does
         .onAppear { focused = true }
+    }
+}
+
+/// A prompt's text split at fenced code blocks (lines starting with three backticks). An unclosed fence runs to
+/// the end. Nothing else of Markdown applies: the user typed plain text.
+enum PromptFences {
+    enum Part: Equatable { case text(String), code(String) }
+
+    static func split(_ text: String) -> [Part] {
+        guard text.contains("```") else { return text.isEmpty ? [] : [.text(text)] }
+        var parts: [Part] = []
+        var prose: [Substring] = [], code: [Substring] = []
+        var inCode = false
+        func flushProse() {
+            let t = prose.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !t.isEmpty { parts.append(.text(t)) }
+            prose = []
+        }
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+                if inCode { parts.append(.code(code.joined(separator: "\n"))); code = [] } else { flushProse() }
+                inCode.toggle()
+            } else if inCode {
+                code.append(line)
+            } else {
+                prose.append(line)
+            }
+        }
+        if inCode { parts.append(.code(code.joined(separator: "\n"))) }
+        flushProse()
+        return parts
     }
 }

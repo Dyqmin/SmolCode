@@ -203,6 +203,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   `.wash` buttons. No motion. An earlier turn's next step is a quiet disclosure row (ADR 0148): the question with
   `arrow.turn.down.right`, opening to the recap in secondary reply text and the answers as a plain list.
 - **Code blocks:** wash (radius 10), 12 pt monospaced, padding 12.
+  Fenced code in a prompt (`PromptFences`) is the same card inside the bubble (wash 6%); the rest of a prompt
+  stays plain text, no other Markdown.
 - **Tables** ([ADR 0087](../decisions/0087-reply-tables-and-wider-column.md)): no card; prose-size text, semibold
   header, a hairline under every row but the last, rows padded `spacing.s` above and below, columns `2 × spacing.m`
   apart, the outer columns flush with the text around them. Inline code wraps before a `.` and after a `/`.

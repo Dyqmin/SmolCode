@@ -98,10 +98,9 @@ struct PastNextStepView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(step.answers.indices, id: \.self) { i in
-                Label {
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
+                    Text("•")
                     Text(step.answers[i].label).textSelection(.enabled)
-                } icon: {
-                    Image(systemName: "circle.fill").font(.system(size: 4))
                 }
                 .font(.reply(size: theme.type.secondary)).foregroundStyle(.secondary)
             }
