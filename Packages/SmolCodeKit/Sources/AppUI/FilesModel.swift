@@ -28,8 +28,10 @@ final class FilesModel {
     private(set) var folder: URL?
     private(set) var listing: FileListing?
     private(set) var tree: FileTree?
-    /// Bumped when the listing changes (the tree reloads).
+    /// Bumped when the listing's files change (the tree reloads).
     private(set) var generation = 0
+    /// Bumped when only git's marks change (the tree redraws its rows).
+    private(set) var marksGeneration = 0
     private(set) var loading = false
     /// The filter's text; while it isn't empty the tree shows `results` instead of folders.
     var query = "" { didSet { if query != oldValue { refilter() } } }
@@ -111,11 +113,20 @@ final class FilesModel {
         let listing = await FileListing.load(folder)
         guard folder == self.folder else { return }
         if listing != self.listing {
-            self.listing = listing
+            if var kept = self.listing, kept.paths == listing.paths, kept.fromGit == listing.fromGit,
+               kept.truncated == listing.truncated {
+                // Only git's marks moved (a file was edited): keep the paths and the tree, which a rebuild would make
+                // again row by row, every open folder expanded anew.
+                kept.marks = listing.marks
+                self.listing = kept
+                marksGeneration += 1
+            } else {
+                self.listing = listing
+                tree = FileTree(paths: listing.paths)
+                generation += 1
+                refilter()
+            }
             folderMarks = Self.folderMarks(listing.marks)
-            tree = FileTree(paths: listing.paths)
-            generation += 1
-            refilter()
         }
         loading = false
     }

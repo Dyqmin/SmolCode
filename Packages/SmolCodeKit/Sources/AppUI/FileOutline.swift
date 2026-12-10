@@ -80,6 +80,7 @@ struct FileOutline: NSViewRepresentable {
         /// Every node made so far, by path: finds the chosen row again without walking the rows.
         private var nodes: [String: Node] = [:]
         private var shown: (generation: Int, results: [FuzzyMatch.Result], folder: URL?) = (-1, [], nil)
+        private var shownMarks = 0
         private var restoring = false
         /// The path last chosen in the tree, selected again when the rows are rebuilt.
         private var chosen: String?
@@ -96,6 +97,14 @@ struct FileOutline: NSViewRepresentable {
         func update() {
             guard let outline else { return }
             let filtering = !files.query.isEmpty
+            if shownMarks != files.marksGeneration {
+                shownMarks = files.marksGeneration
+                // New git marks: the rows on screen show them again; the others get theirs when they're made.
+                outline.enumerateAvailableRowViews { row, index in
+                    guard let cell = row.view(atColumn: 0) as? FileCell, let node = outline.item(atRow: index) as? Node else { return }
+                    cell.configure(node, mark: node.entry.isFolder ? files.folderMark(node.entry.path) : files.mark(node.entry.path))
+                }
+            }
             if shown.generation == files.generation, shown.folder == files.folder, shown.results == files.results { return }
             shown = (files.generation, files.results, files.folder)
             nodes = [:]

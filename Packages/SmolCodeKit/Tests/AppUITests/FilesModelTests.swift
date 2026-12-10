@@ -46,6 +46,35 @@ struct FilesModelTests {
         files.detach()
     }
 
+    /// Editing a file only moves git's marks: the tree stays (no rebuild of every row); a new file lists anew.
+    @Test func markChangesKeepTheTree() async throws {
+        try write("a.ts", "a\n")
+        try write("b.ts", "b\n")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for args in [["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]] {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            p.arguments = ["-C", folder.path] + args
+            try p.run()
+            p.waitUntilExit()
+        }
+        let files = FilesModel()
+        files.attach(folder)
+        try await eventually { files.tree != nil }
+        let generation = files.generation
+        #expect(files.mark("a.ts") == nil)
+
+        try write("a.ts", "changed\n")
+        await files.reload()
+        #expect(files.mark("a.ts") == .modified)
+        #expect(files.generation == generation && files.marksGeneration > 0)
+
+        try write("c.ts", "c\n")
+        await files.reload()
+        #expect(files.generation == generation + 1 && files.mark("c.ts") == .added)
+        files.detach()
+    }
+
     @Test func tabsAreCappedOldestFirst() throws {
         try write("a.txt", "a")
         defer { try? FileManager.default.removeItem(at: folder) }

@@ -39,7 +39,9 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
 - `attach(folder)` when the panel shows (or the Session changes): starts the watcher, lists, reopens the folder's
   tabs; `detach()` when it hides: stops watching and drops the listing and open files, keeping only which files
   were open and which folders expanded, per folder, for this run.
-- A change in the folder lists it again and reloads an open file whose modification date changed.
+- A change in the folder lists it again and reloads an open file whose modification date changed. When only git's
+  marks changed (a file was edited), the listing keeps its paths and the tree stays (`marksGeneration`): the rows
+  on screen take the new marks. A rebuild would make every row again and expand every open folder anew.
 - Tabs: at most 8 (the oldest unselected closes). A tab's file loads when the tab is first selected (tabs
   restored with the folder cost nothing until looked at), off the main thread; it shows plain, then highlights
   off the main thread (`Highlighter.packedSpans`, up to 1,000,000 UTF-16 units; lines over 10,000 stay plain,
