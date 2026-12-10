@@ -353,6 +353,49 @@ final class TranscriptModel {
         return i
     }
 
+    /// A file the reply group changed, for the card at its end (ADR 0150): lines added and removed by its edits that
+    /// didn't fail, summed over the group.
+    struct TurnChange: Equatable, Sendable {
+        var path: String
+        var added: Int
+        var removed: Int
+    }
+
+    @ObservationIgnored private var turnChangesCache: [ByteOffset: (generation: Int, live: Bool, changes: [TurnChange])] = [:]
+
+    /// The files the reply group ending at `row` changed (ADR 0150): empty unless `row` is the group's last row,
+    /// and for the transcript's last group only once its turn is over.
+    func turnChanges(for row: TranscriptRow) -> [TurnChange] {
+        if let cached = turnChangesCache[row.id], cached.generation == generation, cached.live == turnLive { return cached.changes }
+        var changes: [TurnChange] = []
+        if let index = rows.firstIndex(where: { $0.id == row.id }), groupEnd(of: index) == index,
+           !(turnLive && rows[(index + 1)...].allSatisfy({ if case .nextStep = $0 { true } else { false } })) {
+            var steps: [ToolStep] = []
+            for r in rows[groupStart(of: index)...index] {
+                guard case .toolRun(let s, _) = r else { continue }
+                steps += s.filter { FileChanges.editToolNames.contains($0.name) && !$0.isError && $0.toolUseID != nil }
+            }
+            if !steps.isEmpty {
+                let reader = TranscriptFileReader(fileURL: fileURL)
+                var order: [String] = []
+                var byPath: [String: TurnChange] = [:]
+                for step in steps {
+                    guard case .assistant(_, let blocks)? = try? reader.entry(at: step.callOffset) else { continue }
+                    for case .toolUse(let id, let name, let input) in blocks where id == step.toolUseID {
+                        for (path, edit) in FileChanges.edits(name: name, id: id, input: input, offset: step.callOffset, failed: false) {
+                            if byPath[path] == nil { order.append(path); byPath[path] = TurnChange(path: path, added: 0, removed: 0) }
+                            byPath[path]!.added += edit.lines.filter { $0.kind == .added }.count
+                            byPath[path]!.removed += edit.lines.filter { $0.kind == .removed }.count
+                        }
+                    }
+                }
+                changes = order.compactMap { byPath[$0] }
+            }
+        }
+        turnChangesCache[row.id] = (generation, turnLive, changes)
+        return changes
+    }
+
     /// The text of a reply group's prose, as written (Markdown), for Copy.
     func replyText(endingAt end: Int) -> String {
         let reader = TranscriptFileReader(fileURL: fileURL)

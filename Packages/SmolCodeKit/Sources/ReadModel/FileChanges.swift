@@ -77,7 +77,7 @@ public enum FileChanges {
         return order.map { FileChange(path: $0, edits: byPath[$0] ?? []) }
     }
 
-    static func edits(name: String, id: String, input: JSONValue, offset: ByteOffset, failed: Bool) -> [(String, FileEdit)] {
+    public static func edits(name: String, id: String, input: JSONValue, offset: ByteOffset, failed: Bool) -> [(String, FileEdit)] {
         guard let path = input["file_path"]?.stringValue else { return [] }
         func edit(_ old: String, _ new: String, all: Bool) -> FileEdit {
             FileEdit(kind: .edit, offset: offset, toolUseID: id, replaceAll: all, failed: failed,

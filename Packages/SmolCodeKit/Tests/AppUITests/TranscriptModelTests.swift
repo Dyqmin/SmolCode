@@ -444,6 +444,22 @@ struct NextStepCardTests {
         #expect(!isCard(m.rows.last!))
     }
 
+    @Test func theReplysLastRowListsTheFilesItChanged() async throws {
+        // ADR 0150: the Edit's lines, on the reply's last row only, once the turn is over.
+        let edit = #"{"file_path":"/r/a.ts","old_string":"x\ny\nz","new_string":"x"}"#
+        let lines = [prompt("p1", nil),
+                     tool("e1", "p1", "edit1", "Edit", edit), result("re1", "e1", "edit1", "ok"),
+                     text("t1", "re1")]
+        let u = try write(lines)
+        defer { try? FileManager.default.removeItem(at: u) }
+        let m = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
+        await m.refresh()
+        #expect(m.turnChanges(for: m.rows.last!) == [.init(path: "/r/a.ts", added: 0, removed: 2)])
+        #expect(m.turnChanges(for: m.rows[1]).isEmpty)
+        m.turnLive = true
+        #expect(m.turnChanges(for: m.rows.last!).isEmpty)
+    }
+
     @Test func aTurnedDownCallShowsNoCard() async throws {
         var lines = turn("1", after: nil)
         lines[4] = result("rw1", "w1", "wrap1", "Not shown: commit does not hold right now")

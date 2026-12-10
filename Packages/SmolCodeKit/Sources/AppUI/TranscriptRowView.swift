@@ -38,6 +38,8 @@ struct TranscriptRowView: View {
     /// The step of this group still running while a turn runs (ADR 0105): the group reads as that step, with
     /// working dots and a timer.
     var runningStep: Int? = nil
+    /// The files the reply changed, on its last row (ADR 0150).
+    var turnChanges: [TranscriptModel.TurnChange] = []
     /// A next step row that isn't the card at the transcript's end: an earlier turn's (ADR 0148).
     var isPastNextStep = false
     @State private var hovering = false
@@ -179,6 +181,9 @@ struct TranscriptRowView: View {
 
             case .missing:
                 Text("This line couldn't be read.").font(.ui(.caption)).foregroundStyle(.secondary)
+            }
+            if !turnChanges.isEmpty {
+                TurnChangesCard(changes: turnChanges, open: openChange)
             }
             if let actions, case .reply(_, true) = actions.kind {
                 ReplyActionBar(actions: actions, visible: replyHovered && !actions.placeholder)
@@ -683,5 +688,55 @@ enum PromptFences {
         if inCode { parts.append(.code(code.joined(separator: "\n"))) }
         flushProse()
         return parts
+    }
+}
+
+/// The files a reply changed, at its end (ADR 0150), like the desktop app: one line per file, its name and the
+/// lines added and removed; a click opens the file's changes in the Files panel.
+struct TurnChangesCard: View {
+    let changes: [TranscriptModel.TurnChange]
+    let open: (String) -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(changes.indices, id: \.self) { i in
+                TurnChangeLine(change: changes[i]) { open(changes[i].path) }
+                if i < changes.count - 1 { Divider().opacity(0.5) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 1).allowsHitTesting(false))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Files changed")
+    }
+}
+
+private struct TurnChangeLine: View {
+    let change: TranscriptModel.TurnChange
+    let action: () -> Void
+    @State private var hovering = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: theme.spacing.s) {
+                Image(systemName: "chevron.left.forwardslash.chevron.right").foregroundStyle(.secondary)
+                Text((change.path as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle)
+                DiffCounts(added: change.added, removed: change.removed, hidesZero: true)
+                Spacer(minLength: 0)
+            }
+            .font(.reply(size: theme.type.secondary))
+            .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
+            .contentShape(Rectangle())
+            .background(Color.primary.opacity(hovering ? 0.04 : 0))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .pointerStyle(.link)
+        .help(change.path)
+        .accessibilityLabel("\((change.path as NSString).lastPathComponent), \(change.added) lines added, \(change.removed) removed")
+        .accessibilityHint("Opens its changes")
     }
 }

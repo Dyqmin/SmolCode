@@ -441,11 +441,15 @@ struct DiffCounts: View {
     @Environment(\.theme) private var theme
     let added: Int
     let removed: Int
+    /// Leaves out a side that is zero ("−2" rather than "+0 −2"), as the transcript's change card does.
+    var hidesZero = false
 
     var body: some View {
         HStack(spacing: theme.spacing.s) {
-            Text("+\(added)").foregroundStyle(theme.palette.color(\.added))
-            Text("−\(removed)").foregroundStyle(theme.palette.color(\.removed))
+            if !(hidesZero && added == 0) { Text("+\(added)").foregroundStyle(theme.palette.color(\.added)) }
+            if !(hidesZero && removed == 0) || (added == 0 && removed == 0) {
+                Text("−\(removed)").foregroundStyle(theme.palette.color(\.removed))
+            }
         }
         .monospacedDigit()
         .accessibilityElement()

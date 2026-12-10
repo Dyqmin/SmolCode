@@ -289,7 +289,7 @@ struct TranscriptTable: NSViewRepresentable {
             // streams in, a tool result arriving), so a reload keeps every other row's measured height. Being the
             // last row is too: only the last row of a reply shows its bar, so a tool run measured as the last row
             // (bar room) kept that room once the reply's text landed after it.
-            "\(r.id)|\(r.offsets.count)|\(transcript.rows.last?.id == r.id)|\(hidesBar(r))|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())|\(transcript.editing == r.id)|\(sideChats.signature(of: r.id))"
+            "\(r.id)|\(r.offsets.count)|\(transcript.rows.last?.id == r.id)|\(hidesBar(r))|\(transcript.expanded.contains(r.id))|\((transcript.toggledSteps[r.id] ?? []).sorted())|\(transcript.editing == r.id)|\(sideChats.signature(of: r.id))|\(transcript.turnChanges(for: r).count)"
         }
 
         /// While a reply streams in, the transcript's last row doesn't show the reply bar: the streaming reply
@@ -325,6 +325,7 @@ struct TranscriptTable: NSViewRepresentable {
                               sideChats: sideChats.byRow[r.id] ?? [], openSideChatID: sideChats.open,
                               openSideChat: { [intents] in intents.openSideChat($0) },
                               runningStep: transcript.runningStep(of: r),
+                              turnChanges: transcript.turnChanges(for: r),
                               isPastNextStep: transcript.rows.last?.id != r.id)
                 .readableColumn(theme, trailing: 0)
                 .environment(\.replyTextRow, "\(transcript.sessionID.rawValue)|\(r.id)|\(r.offsets.count)")

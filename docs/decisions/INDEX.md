@@ -151,3 +151,4 @@
 - [0147](0147-narration-shows-as-text.md) — Narration, stored as thinking with text under thinkingDisplay updates, shows as the agent's text — accepted
 - [0148](0148-earlier-next-steps-stay-collapsed.md) — An earlier turn's next step stays in its place as a collapsed row — accepted
 - [0149](0149-tui-slash-commands-read-as-typed.md) — Slash commands typed in the TUI read as the command typed, and their output as a quiet row — accepted
+- [0150](0150-files-changed-card-ends-the-reply.md) — A reply that changed files ends with a card listing them, each opening its changes — accepted

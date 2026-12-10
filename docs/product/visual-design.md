@@ -195,6 +195,11 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   that keep lists, bold, code and tables ([ADR 0083](../decisions/0083-reply-selection-and-copy.md)).
 - **Tool runs and Thinking:** a quiet pill: a faint capsule with the symbol in a filled accent circle (red for
   errors), the summary and a chevron; hover strengthens the capsule (ADR 0092). Expanded steps sit in a wash card. Errors use the red wash and are always open.
+- **Files changed** (ADR 0150): at the end of a reply, above its action bar, a card with the Next step's hairline
+  outline (radius `bubble`, no fill), one line per file changed in the turn: `chevron.left.forwardslash.chevron.right`
+  in secondary, the file name, and the lines added and removed in the diff colors (a zero side left out), secondary
+  reply text, padding `ml` × `m`; hover adds a 4% wash, a pointing hand, the full path as help. A click opens the
+  file's changes in the Files panel.
 - **Next step** (ADR 0143): the transcript's last row when the last turn left a question: no fill, a 1 pt
   hairline outline (`primary` at 10%, radius `bubble`), padding `ml` × `m` with `xxl` on the trailing side for a
   `.washCircle` close button (`xmark`) in the top corner. No caption, except "Waiting for your answer" (with
