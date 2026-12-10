@@ -111,8 +111,10 @@ extension AppModel {
 
     var showsPlan: Bool { toggles.selected("mainSurface") == Self.planSurface }
 
+    /// Back to the transcript, or the terminal if its process runs.
     func closePlan() {
-        closeChanges()  // same way back: the transcript, or the terminal if it runs
+        let terminalRunning = selectedSessionID.flatMap { terminals[$0]?.isProcessRunning } == true
+        motion.animate { toggles.select(terminalRunning ? 1 : 0, in: "mainSurface") }
     }
 
     /// Answers a proposed plan (ADR 0072).
