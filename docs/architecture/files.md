@@ -21,7 +21,8 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
   UTF-8 bytes; `FileListing` keeps an array that comes sorted rather than a sorted copy.
 - `FileTree`: a folder's children by binary search over the sorted paths (everything under `a/` sits together;
   after a subfolder's first path the search jumps to `<name>0`, since `0` follows `/`). Folders first, then files,
-  in Finder's order. Nothing per folder is built ahead.
+  in Finder's order. Nothing per folder is built ahead. An `Entry` holds only its path and whether it's a folder
+  (the name is worked out when asked): a file's path is the listing's own string.
 - `FuzzyMatch`: the query's letters in order; word starts, runs, the file name and an exact name (without
   extension) rank higher; shorter paths win ties. The best 200, with matched offsets for bolding.
 - `FileContent.read`: text up to 1 MB; a NUL in the first 8 KB means binary; invalid UTF-8 decodes with
@@ -91,12 +92,16 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
   `CodeCommentText` writes the desktop app's text (through `PromptComments`, ReadModel, which reads it back); `AppModel.takingComments` puts it before the message when
   sending. A chip's click calls `showFile(path, line:)`: the panel opens, the file opens (after attaching, if
   the panel was closed) and `FilesModel.reveal` scrolls the line to the middle.
-- The tree keeps every row it made by path, so finding the chosen row again after a rebuild is a lookup, not a
-  walk over the rows (14 ms with 55,000 rows open, when it followed the open file on every update).
+- A row (`Node`) holds its entry and, once opened, its children: 48 bytes; a filter match is a `MatchNode`.
+  Finding the chosen row again after a rebuild walks down its folders from the top, through rows already made (a
+  table of rows by path cost 3 MB with 55,000 rows open; walking every row took 14 ms, when it followed the open
+  file on every update).
 - A row's icon isn't the cell's `imageView`: the source list sizes that by depth (top-level icons larger). Icons
   are the JetBrains set's SVGs (`FileIcons`, ADR 0139), loaded once each as `NSImage` and sized to 16 pt; the tree's image draws
   the light or dark version for the appearance it's drawn in, the path bar's SwiftUI rows pass their color scheme.
-- Rows are `FileRowView`s, which draw the selection and hover like a Session row (ADR 0139) in `drawBackground`
+- Rows are `FileRowView`s, taken from the outline's reuse queue (`makeView(withIdentifier:)`; the outline queues
+  every row view scrolled away, so a new one each time kept every row ever shown, ~20 KB each), which draw the
+  selection and hover like a Session row (ADR 0139) in `drawBackground`
   (the outline's `selectionHighlightStyle` is `.none`: the source list's own selection is a blue effect view that
   never calls `drawSelection`), and color the cell's
   name themselves (`interiorBackgroundStyle` stays `.normal`).

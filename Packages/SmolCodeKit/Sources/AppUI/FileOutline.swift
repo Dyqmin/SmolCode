@@ -59,15 +59,23 @@ struct FileOutline: NSViewRepresentable {
         context.coordinator.update()
     }
 
-    /// A row: a folder or file of the tree, or a filter match.
-    final class Node: NSObject {
+    /// A row: a folder or file of the tree. Kept small: with every folder open a large repo has one per path.
+    class Node: NSObject {
         let entry: FileTree.Entry
-        let match: FuzzyMatch.Result?
         var children: [Node]?
+        var match: FuzzyMatch.Result? { nil }
 
-        init(entry: FileTree.Entry, match: FuzzyMatch.Result? = nil) {
-            self.entry = entry
-            self.match = match
+        init(entry: FileTree.Entry) { self.entry = entry }
+    }
+
+    /// A row of the filter's matches.
+    final class MatchNode: Node {
+        private let result: FuzzyMatch.Result
+        override var match: FuzzyMatch.Result? { result }
+
+        init(_ result: FuzzyMatch.Result) {
+            self.result = result
+            super.init(entry: FileTree.Entry(path: result.path, isFolder: false))
         }
     }
 
@@ -77,8 +85,6 @@ struct FileOutline: NSViewRepresentable {
         var onAttach: ((String) -> Void)?
         weak var outline: NSOutlineView?
         private var roots: [Node] = []
-        /// Every node made so far, by path: finds the chosen row again without walking the rows.
-        private var nodes: [String: Node] = [:]
         private var shown: (generation: Int, results: [FuzzyMatch.Result], folder: URL?) = (-1, [], nil)
         private var shownMarks = 0
         private var restoring = false
@@ -107,15 +113,11 @@ struct FileOutline: NSViewRepresentable {
             }
             if shown.generation == files.generation, shown.folder == files.folder, shown.results == files.results { return }
             shown = (files.generation, files.results, files.folder)
-            nodes = [:]
             if filtering {
-                roots = files.results.map { r in
-                    Node(entry: FileTree.Entry(name: (r.path as NSString).lastPathComponent, path: r.path, isFolder: false), match: r)
-                }
+                roots = files.results.map(MatchNode.init)
             } else {
                 roots = (files.tree?.children(of: "") ?? []).map { Node(entry: $0) }
             }
-            remember(roots)
             restoring = true
             outline.reloadData()
             if !filtering { expandSaved(roots) }
@@ -157,13 +159,26 @@ struct FileOutline: NSViewRepresentable {
 
         /// The row showing `path`, if it's made and its folders are open.
         private func rowOf(_ path: String) -> Int? {
-            guard let outline, let node = nodes[path] else { return nil }
+            guard let outline, let node = node(path) else { return nil }
             let row = outline.row(forItem: node)
             return row >= 0 ? row : nil
         }
 
-        private func remember(_ made: [Node]) {
-            for node in made { nodes[node.entry.path] = node }
+        /// The node made for `path`: down its folders from the top, only through children already made (no
+        /// index by path, which would cost a table entry per row).
+        private func node(_ path: String) -> Node? {
+            if roots.first?.match != nil { return roots.first { $0.entry.path == path } }
+            var level = roots
+            var start = path.startIndex
+            while true {
+                let end = path[start...].firstIndex(of: "/") ?? path.endIndex
+                let prefix = path[..<end]
+                guard let node = level.first(where: { $0.entry.path[...] == prefix }) else { return nil }
+                if end == path.endIndex { return node }
+                guard let children = node.children else { return nil }
+                level = children
+                start = path.index(after: end)
+            }
         }
 
         // MARK: Data source
@@ -172,7 +187,6 @@ struct FileOutline: NSViewRepresentable {
             guard let node = item as? Node else { return roots }
             if node.children == nil {
                 node.children = (files.tree?.children(of: node.entry.path) ?? []).map { Node(entry: $0) }
-                remember(node.children ?? [])
             }
             return node.children ?? []
         }
