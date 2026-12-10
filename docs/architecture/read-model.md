@@ -301,26 +301,20 @@ Code: `CacheWarmth` (ReadModel), `CacheRingDot` (AppUI, around the dot in sideba
   cold. The tooltip says it's an estimate and gives the hit ratio of the last call
   (cache read / tokens in context).
 
-## Changes (diff view, M2 step 25)
+## Changes (the Files panel's Session list, ADR 0145)
 
-Code: `FileChanges`, `FileChange`, `FileEdit`, `LineDiff` (ReadModel), `DiffView` (AppUI, component `diffView`,
-a sheet in the content overlay's `trailing` slot, ADR 0095).
+Code: `FileChanges`, `FileChange`, `FileEdit`, `LineDiff` (ReadModel); shown by the Files panel
+([files](files.md), "Changes"), which places the edits in the files (`LineChanges`, AppUI).
 
 - Built from the transcript alone: a metadata pass finds main-thread assistant lines with `Edit`,
   `MultiEdit` or `Write` calls and failed tool results; only those lines are fully decoded.
 - One `FileEdit` per change, grouped by file in first-seen order. Edits are a line diff of `old_string` →
-  `new_string` (`CollectionDifference`). `FileChanges.numbered` then reads each changed file as it is now
-  and numbers an edit from the first place its `new_string` appears (old and new columns, ADR 0071); an
-  edit whose snippet is gone has no numbers, and a `Write` is numbered from 1. A `Write` shows its whole content as
-  added (the earlier content isn't in the JSONL; `file-history-*` could add it later). A failed call is
-  shown, marked "not applied", and not counted.
-- Opened from the header's changes count and from an edit step's "Show diff". Loaded when a Session opens and after each turn (for the header's count),
-  and reloaded while the sheet is open as the transcript grows.
-- A tab per file; the chosen file is drawn as rows (`DiffRows`: note, line, gap, "Show all") in an
-  `NSTableView` (`DiffTable`, ADR 0073, kept by ADR 0095). Lines are `DiffLineCell`s with arithmetic heights (monospaced
-  width); other rows are hosted SwiftUI, measured once per width. Highlighting runs per edit off the main
-  thread when one of its lines first shows.
-- Diff comments (ADR 0071) were removed in ADR 0095. A line's context menu copies it.
+  `new_string` (`CollectionDifference`). A `Write` counts its whole content as added (the earlier content isn't in
+  the JSONL; `file-history-*` could add it later). A failed call is kept, marked failed, and not counted.
+- Read (`AppModel.loadChanges`) when a Session opens and after each turn (the environment card's count), and
+  while the Files panel shows the Session list, half a second after the transcript stops growing.
+- The changes sheet (ADR 0095, its `DiffTable` and ADR 0071's line numbers) was replaced by the Files panel's
+  Session list (ADR 0145).
 
 ## Live tail
 

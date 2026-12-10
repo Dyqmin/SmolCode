@@ -158,7 +158,7 @@ public enum DefaultComponents {
         r.register(.composer, title: "Composer") { _ in ComposerView() }
         r.register(.debugPanel, title: "Debug") { _ in DebugPanelView() }
         r.register(.contextMeter, title: "Context meter") { _ in ContextMeterView() }
-        r.register(.diffView, title: "Changes") { _ in DiffView() }
+        r.register(.diffView, title: "Changes (retired)") { _ in EmptyView() }  // ADR 0145
         r.register(.planView, title: "Plan") { _ in PlanView() }
         r.register(.filesPanel, title: "Files") { _ in FilesPanel() }
         r.register(.sideChat, title: "Side chat") { _ in SideChatPanel() }

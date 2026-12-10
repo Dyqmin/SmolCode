@@ -154,7 +154,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   gap above and below.
 - **Environment card** (ADR 0103): 280 pt at the panel's top-trailing corner, on the field surface (radius
   `l`): this Mac's name with a "Local" pill, a hairline, the branch in monospace (a "worktree" pill when it is
-  one), a Changes row with `+N −M` in the diff colors that opens the changes sheet, and a Connectors chip ("6
+  one), a Changes row with `+N −M` in the diff colors that opens the Files panel's Session list (ADR 0145), and a Connectors chip ("6
   connectors ⌄", like the folder and branch chips) whose popover holds the folder's switches, Refresh and Manage…;
   the only place they're switched (ADRs 0134–0136). Every row's icon sits in one fixed-width column at the same inset
   (`CardIcon`, `CardRowButtonStyle`, ADR 0136). Before the first
@@ -212,17 +212,22 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   ([ADR 0111](../decisions/0111-giallo-textmate-highlighting.md)), by role: in ink, the theme's `palette.syntax` colors (ADR 0123; a role it lacks takes its parent's, then the
   system color; the Files panel and Find in Files take the code theme's); otherwise system colors: keywords pink, strings red, numbers and constants orange, types teal,
   functions blue, properties purple, comments secondary. The JetBrains Islands preset sets them.
-- **Changes sheet (ADR 0095):** a raised panel over the content's trailing side, at most 720 pt wide: file tabs
-  (monospaced name and `+N −M` in a capsule, the chosen one washed), a close button, the path, then flat table
-  rows, 12 pt monospaced, tertiary number columns as wide as the file's largest number (a column no line uses,
-  such as the old one for a new file, is left out), green and red line washes at 12%, context lines at 3% primary.
 - **Files panel (ADR 0112, 0113):** its own content panel beside the Session's. A header across it: 26 pt tabs
   (the file-type icon, then the name in the UI font at `type.ui`, the tree's size; the chosen one washed; on hover × over the name's end, the name fading under it, × gets a
   circle when hovered), the tree's toggle and the close button as ghost chrome; below, the path as monospaced
   segments (a wash on hover; each opens a small tree of its folder) and a ⋯ menu. Then a hairline and the viewer
-  leading, the tree trailing (it can hide). Code 12 pt monospaced with tertiary line numbers. The tree: filter
-  field with a wash, 24 pt rows (a JetBrains New UI tree row, not the system's sidebar size), names at `type.ui` on the panel's surface selected and hovered like Session rows, full-colour JetBrains file-type icons (ADR 0139), a
-  6 pt dot for git changes (orange modified, green new) on files and the folders holding them. Code comments
+  leading, the tree trailing (it can hide). Code 12 pt monospaced with tertiary line numbers. The list: a segmented
+  control (Files · Session · Git) over it, 24 pt rows (a JetBrains New UI tree row, not the system's sidebar size), names at `type.ui` on the panel's surface selected and hovered like Session rows, full-colour JetBrains file-type icons (ADR 0139), a
+  6 pt dot for git changes (orange modified, green new) on files and the folders holding them. The Session and Git
+  lists (ADR 0145): flat rows of icon and name, then its folder in tertiary a step smaller (the path as tooltip), with `+X −Y` trailing in the theme's
+  `added` / `removed` colors, a step smaller and monospaced; a deleted name struck through in secondary; untracked
+  files under an "Unversioned Files" row with a folder icon and their count. A diff in the code view: added lines
+  and their gutter washed in `added` at 14%, removed lines between the lines on `removed` at 14%, syntax-colored;
+  the header's path row adds `+N −M` and chevron ghost buttons for the previous and next change, then Show Whole
+  File / Fold Unchanged Lines (arrows out of / into a line) and Open File (`doc.text`). A diff tab's name is in the
+  accent color with a caption-size ± after it. Folded unchanged lines: a bar a line and `spacing.s` high, the code's
+  text color at 5% (10% hovered, pointing hand), "N unchanged lines" in secondary at `type.uiCaption`; in the gutter
+  a semibold 10 pt `arrow.up.and.down`, or `arrow.down` / `arrow.up`, secondary (primary hovered). Code comments
   (ADR 0114): + in an accent circle before the hovered line's number; cards under the line with a radius-10
   hairline and a faint wash ("Line N" caption, the field or the note; pencil and trash as ghost icons on hover);
   waiting comments as chips above the composer like Quotes (`text.bubble`, file:line in monospace, ×). Sent,

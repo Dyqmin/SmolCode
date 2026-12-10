@@ -117,10 +117,11 @@ struct CodeCommentGutterTests {
         menu.performActionForItem(at: 0)
         #expect(added == [6])
 
-        // The card's own height pushed line 4 down: there's a gap after line 3's text.
+        // The card's own height pushed line 4 down: there's room under line 3's text (inside its fragment, ADR 0145).
+        let line2 = layout.lineFragmentUsedRect(forGlyphAt: layout.glyphIndexForCharacter(at: (text as NSString).range(of: "line 2\n").location), effectiveRange: nil)
         let line3 = layout.lineFragmentUsedRect(forGlyphAt: layout.glyphIndexForCharacter(at: (text as NSString).range(of: "line 3\n").location), effectiveRange: nil)
         let line4 = layout.lineFragmentUsedRect(forGlyphAt: layout.glyphIndexForCharacter(at: (text as NSString).range(of: "line 4\n").location), effectiveRange: nil)
-        #expect(line4.minY - line3.maxY > 30)
+        #expect(line4.minY - line3.minY > (line3.minY - line2.minY) + 30)
     }
 
     private func find<T: NSView>(_ type: T.Type, in view: NSView) -> T? {

@@ -1,7 +1,7 @@
 ---
 number: 0095
 title: The changes open as a sheet over the content, a tab per file; diff comments are dropped
-status: accepted
+status: superseded by 0145
 date: 2026-12-01
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/read-model.md, docs/architecture/layouts.md, docs/product/visual-design.md, docs/product/glossary.md]

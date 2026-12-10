@@ -12,6 +12,19 @@ struct PathBar: View {
     private var parts: [String] { path.split(separator: "/").map(String.init) }
 
     var body: some View {
+        if path.hasPrefix("/") {
+            // A file outside the folder (the Session edited it, ADR 0145): the tree has no folders to list.
+            Text((path as NSString).abbreviatingWithTildeInPath)
+                .font(.uiMono(size: theme.type.uiCaption)).foregroundStyle(.secondary)
+                .lineLimit(1).truncationMode(.head)
+                .padding(.horizontal, theme.spacing.xs)
+                .help(path)
+        } else {
+            segmentsBar
+        }
+    }
+
+    private var segmentsBar: some View {
         // Leading when it fits; scrolled to its end (the file's name) when it doesn't.
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {

@@ -58,9 +58,6 @@
                   "aside": {
                     "component": "environmentCard"
                   }
-                },
-                "trailing": {
-                  "component": "diffView"
                 }
               }
             },

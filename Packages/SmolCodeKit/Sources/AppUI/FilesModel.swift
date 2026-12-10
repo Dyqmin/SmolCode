@@ -3,15 +3,56 @@ import Files
 import Foundation
 import Git
 import Highlighting
+import ReadModel
 
-/// The Files panel's state (ADR 0112): the listing of the Session's folder, the filter, the open files and the
-/// expanded folders. It holds data only while the panel is open (`attach`); `detach` stops watching and lets the
-/// listing and the open files go, keeping just which files were open per folder.
+/// The Files panel's state (ADR 0112, 0145): the listing of the Session's folder, the open tabs and the expanded
+/// folders, what the list beside the viewer shows (the tree, the Session's changes or git's), and the shown tab's
+/// diff when it's a diff tab. It holds data only while the panel is open (`attach`); `detach` stops watching and lets
+/// the listing, git's changes and the open files go, keeping just which tabs were open per folder.
 @MainActor @Observable
 final class FilesModel {
+    /// What the list beside the viewer shows (ADR 0145). Paths elsewhere in the model are relative to the folder,
+    /// or absolute for a file outside it (the Session can edit those).
+    enum Mode: String, CaseIterable, Sendable {
+        /// The folder's tree; files show as they are.
+        case files
+        /// The files the Session edited; a shown file has its edits marked.
+        case session
+        /// What differs from git's `HEAD`; a shown file has its diff marked.
+        case git
+    }
+
+    /// A changed file in the Session or Git list.
+    struct ChangeRow: Equatable, Sendable {
+        enum Kind: Sendable { case modified, added, deleted, untracked }
+        var path: String
+        var kind: Kind
+        /// Lines added and removed; nil when not known (a binary file, an untracked one not counted yet).
+        var added: Int? = nil
+        var removed: Int? = nil
+    }
+
+    /// Git's changes for the folder, or why there are none.
+    enum GitState: Equatable {
+        case idle, loading, notRepository
+        case failed(String)
+        case loaded(tracked: [ChangeRow], untracked: [String])
+    }
+
+    /// A tab: a file, and what it shows of it (ADR 0145): the file as it is (`.files`, opened from the tree), or its
+    /// diff against the Session's edits or `HEAD` (opened from that list). A file can have both.
+    struct TabID: Hashable, Sendable {
+        var path: String
+        var mode = Mode.files
+    }
+
     /// An open file in a tab. `content` is nil while it loads; `spans` nil until highlighted.
     struct OpenFile: Identifiable, Equatable {
         var path: String
+        /// The list it was opened from, which decides what it shows (`TabID`).
+        var mode = Mode.files
+        /// Lines (0-based) shown from folds of the diff (ADR 0145).
+        var expanded = IndexSet()
         var content: FileContent?
         var spans: PackedSpans?
         var modified: Date?
@@ -19,7 +60,8 @@ final class FilesModel {
         var version = 0
         /// Its first load has started (it was selected).
         var requested = false
-        var id: String { path }
+        var id: TabID { TabID(path: path, mode: mode) }
+        var isDiff: Bool { mode != .files }
     }
 
     /// At most this many tabs; opening another closes the oldest.
@@ -33,24 +75,58 @@ final class FilesModel {
     /// Bumped when only git's marks change (the tree redraws its rows).
     private(set) var marksGeneration = 0
     private(set) var loading = false
-    /// The filter's text; while it isn't empty the tree shows `results` instead of folders.
-    var query = "" { didSet { if query != oldValue { refilter() } } }
-    private(set) var results: [FuzzyMatch.Result] = []
+    /// The list beside the viewer: the tree by default, chosen per run. The tabs keep what they show.
+    var mode = Mode.files {
+        didSet { if mode == .git, mode != oldValue { loadGit() } }
+    }
+    /// Diff tabs show the whole file, not just the changes with a few lines around them (ADR 0145); per run.
+    var wholeFile = false
     private(set) var tabs: [OpenFile] = []
-    private(set) var selected: String?
+    private(set) var selected: TabID?
     /// Expanded folders (relative paths), kept across re-lists.
     var expanded: Set<String> = []
-    /// A line to scroll to in a file (a code comment's chip); a new token scrolls again.
-    private(set) var reveal: (path: String, line: Int, token: Int)?
+    /// A line to scroll to in a tab (a code comment's chip, a change); a new token scrolls again. Only that tab
+    /// scrolls, not the file's other one.
+    private(set) var reveal: (tab: TabID, line: Int, token: Int)?
+    /// The Session's changed files as given (`setSessionChanges`; nil until read), and as the Session list's rows.
+    @ObservationIgnored fileprivate(set) var sessionChanges: [FileChange]?
+    fileprivate(set) var sessionRows: [ChangeRow] = []
+    /// Git's changes, listed while the Git list shows.
+    fileprivate(set) var git = GitState.idle
+    /// The git run in flight, and whether another was asked for meanwhile.
+    @ObservationIgnored fileprivate var gitRun: UUID?
+    @ObservationIgnored fileprivate var gitAgain = false
+    /// Bumped after each git run, changed or not.
+    fileprivate(set) var gitRefreshes = 0
+    /// Untracked files' line counts (nil: binary or too large), and the dates they were counted at.
+    fileprivate(set) var lineCounts: [String: Int?] = [:]
+    @ObservationIgnored fileprivate var countDates: [String: Date?] = [:]
+    /// Bumped when line counts come in (the list's rows on screen show them).
+    fileprivate(set) var countsGeneration = 0
+    /// The Git list's untracked files are shown (their row is open).
+    var untrackedExpanded = false
+    @ObservationIgnored fileprivate var countQueue: Set<String> = []
+    @ObservationIgnored fileprivate var countWanted: Set<String> = []
+    /// Bumped when the Session's or git's changes change: the shown file's diff is worked out again.
+    @ObservationIgnored fileprivate var sourceGeneration = 0
+    /// The shown tab's diff, and its file's lines.
+    fileprivate(set) var shownDiff: (id: TabID, changes: LineChanges, lineCount: Int)?
+    @ObservationIgnored fileprivate var diffKey: DiffKey?
+    @ObservationIgnored fileprivate var diffTask: Task<Void, Never>?
+    /// The shown file's visible lines (1-based), as the code view reports them, and the change last scrolled to:
+    /// Previous / Next Change go from there.
+    @ObservationIgnored var visibleLines: (path: String, lines: ClosedRange<Int>)?
+    @ObservationIgnored fileprivate var lastChange: (path: String, line: Int)?
+    /// A diff tab just opened: its first change is scrolled to once its diff is known.
+    @ObservationIgnored fileprivate var revealOnDiff: TabID?
     /// A file to open when the panel attaches (asked for while it was closed); survives `detach`.
-    @ObservationIgnored private var openOnAttach: String?
+    @ObservationIgnored private var openOnAttach: (path: String, change: Bool)?
 
     @ObservationIgnored private var watcher: FolderWatcher?
-    @ObservationIgnored private var filterTask: Task<Void, Never>?
     /// The last highlight started: the next one waits for it, so only one runs at a time.
     @ObservationIgnored private var lastHighlight: Task<Void, Never>?
     /// Open tabs, the selected one and expanded folders per folder, restored when its panel opens again.
-    @ObservationIgnored private var saved: [URL: (tabs: [String], selected: String?, expanded: Set<String>)] = [:]
+    @ObservationIgnored private var saved: [URL: (tabs: [TabID], selected: TabID?, expanded: Set<String>)] = [:]
 
     // MARK: Lifecycle
 
@@ -67,43 +143,60 @@ final class FilesModel {
         watcher.start()
         self.watcher = watcher
         Task { await reload() }
-        for path in state?.tabs ?? [] { open(path, select: false) }
-        if let path = state?.selected ?? tabs.last?.path { select(path) }
-        if let path = openOnAttach {
+        sessionRows = Self.rows(of: sessionChanges ?? [], in: folder)
+        if mode == .git { loadGit() }
+        for tab in state?.tabs ?? [] { open(tab.path, mode: tab.mode, select: false) }
+        if let tab = state?.selected ?? tabs.last?.id { select(tab) }
+        if let pending = openOnAttach {
             openOnAttach = nil
-            open(path)
+            if pending.change { openChange(pending.path) } else { open(pending.path) }
         }
     }
 
-    /// Opens `path`; while the panel is closed, once it opens.
+    /// Opens `path` (its tab shown already stays, a diff tab too); while the panel is closed, once it opens.
     func show(_ path: String) {
-        if folder == nil { openOnAttach = path } else { open(path) }
+        if folder == nil { openOnAttach = (path, false) } else if selected?.path != path { open(path) }
     }
 
-    /// Opens `path` and scrolls to `line`; while the panel is closed, once it opens.
+    /// Opens `path` and scrolls to `line` (1-based); a diff tab shown already shows it, unfolding the lines around it.
     func show(_ path: String, line: Int) {
-        if folder == nil { openOnAttach = path } else { open(path) }
-        reveal = (path, line, (reveal?.token ?? 0) + 1)
+        show(path)
+        if let selected, selected.path == path, selected.mode != .files, let i = tabs.firstIndex(where: { $0.id == selected }) {
+            tabs[i].expanded.insert(integersIn: max(0, line - 1 - LineFolds.context)..<(line + LineFolds.context))
+        }
+        let tab = selected?.path == path ? selected ?? TabID(path: path) : TabID(path: path)
+        reveal = (tab, line, (reveal?.token ?? 0) + 1)
     }
 
     /// Stops watching and lets the folder's data go (the panel closed or the Session changed).
     func detach() {
         watcher?.stop()
         watcher = nil
-        filterTask?.cancel()
         lastHighlight = nil
         for task in highlights.values { task.cancel() }
         highlights = [:]
-        if let folder { saved[folder] = (tabs.map(\.path), selected, expanded) }
+        if let folder { saved[folder] = (tabs.map(\.id), selected, expanded) }
         folder = nil
         listing = nil
         tree = nil
-        results = []
         tabs = []
         selected = nil
         expanded = []
-        query = ""
         loading = false
+        sessionRows = []
+        git = .idle
+        gitRun = nil
+        gitAgain = false
+        lineCounts = [:]
+        countDates = [:]
+        countQueue = []
+        countWanted = []
+        shownDiff = nil
+        diffKey = nil
+        diffTask?.cancel()
+        visibleLines = nil
+        lastChange = nil
+        revealOnDiff = nil
     }
 
     /// Lists the folder again.
@@ -124,32 +217,18 @@ final class FilesModel {
                 self.listing = listing
                 tree = FileTree(paths: listing.paths)
                 generation += 1
-                refilter()
             }
             folderMarks = Self.folderMarks(listing.marks)
         }
         loading = false
     }
 
-    // MARK: Filter
-
-    private func refilter() {
-        filterTask?.cancel()
-        guard !query.isEmpty, let paths = listing?.paths else {
-            results = []
-            return
-        }
-        let query = query
-        filterTask = Task { [weak self] in
-            let found = await Task.detached(priority: .userInitiated) { FuzzyMatch.filter(paths, query: query) }.value
-            guard !Task.isCancelled, let self, self.query == query else { return }
-            self.results = found
-        }
-    }
-
     // MARK: Open files
 
-    func url(_ path: String) -> URL? { folder?.appending(path: path) }
+    /// A file's URL: relative to the folder, or absolute (a file outside it the Session edited).
+    func url(_ path: String) -> URL? {
+        path.hasPrefix("/") ? URL(fileURLWithPath: path) : folder?.appending(path: path)
+    }
 
     func mark(_ path: String) -> FileMark? { listing?.marks[path] }
 
@@ -171,65 +250,91 @@ final class FilesModel {
         return folders
     }
 
-    var selectedFile: OpenFile? { tabs.first { $0.path == selected } }
+    var selectedFile: OpenFile? { tabs.first { $0.id == selected } }
 
-    /// Opens `path` in a tab (or selects its tab). A tab's file loads when it's first selected, so tabs
-    /// restored with the folder cost nothing until they're looked at.
-    func open(_ path: String, select: Bool = true) {
-        if !tabs.contains(where: { $0.path == path }) {
-            if tabs.count >= Self.maxTabs, let oldest = tabs.first(where: { $0.path != selected }) { close(oldest.path) }
-            tabs.append(OpenFile(path: path))
+    /// Opens `path` in a tab showing it as it is (`.files`) or as a diff (or selects that tab). A tab's file loads
+    /// when it's first selected, so tabs restored with the folder cost nothing until they're looked at.
+    func open(_ path: String, mode: Mode = .files, select: Bool = true) {
+        let id = TabID(path: path, mode: mode)
+        if select, revealOnDiff != id { revealOnDiff = nil }
+        if !tabs.contains(where: { $0.id == id }) {
+            if tabs.count >= Self.maxTabs, let oldest = tabs.first(where: { $0.id != selected }) { close(oldest.id) }
+            tabs.append(OpenFile(path: path, mode: mode))
         }
-        if select { self.select(path) }
+        if select { self.select(id) }
     }
 
-    func select(_ path: String) {
+    func select(_ id: TabID) {
+        defer { updateShownDiff() }
         // The tab left lets its text go but keeps its packed spans (memory: only the shown file's text is held);
         // it reads the text again when selected, and keeps the spans if the file didn't change.
-        if let previous = selected, previous != path, let i = tabs.firstIndex(where: { $0.path == previous }) {
+        if let previous = selected, previous != id, let i = tabs.firstIndex(where: { $0.id == previous }) {
             dropText(i)
         }
-        selected = path
-        if let i = tabs.firstIndex(where: { $0.path == path }), !tabs[i].requested {
+        selected = id
+        if id.mode == .git { loadGit() }  // a git diff tab needs git's list, as it is now
+        if let i = tabs.firstIndex(where: { $0.id == id }), !tabs[i].requested {
             tabs[i].requested = true
-            load(path)
+            load(id)
         }
     }
 
-    func close(_ path: String) {
-        guard let i = tabs.firstIndex(where: { $0.path == path }) else { return }
+    func close(_ id: TabID) {
+        guard let i = tabs.firstIndex(where: { $0.id == id }) else { return }
         tabs.remove(at: i)
-        if selected == path {
+        if selected == id {
             selected = nil
-            if !tabs.isEmpty { select(tabs[min(i, tabs.count - 1)].path) }
+            if !tabs.isEmpty { select(tabs[min(i, tabs.count - 1)].id) }
         }
     }
 
-    /// Queued highlights per path, cancelled when their tab is left.
-    @ObservationIgnored private var highlights: [String: Task<PackedSpans, Never>] = [:]
+    /// Opens the shown diff tab's file as it is, in a tab of its own, with the lines in view in the middle.
+    func openFile() {
+        guard let tab = selected, tab.mode != .files else { return }
+        let visible = visibleLines?.path == tab.path ? visibleLines?.lines : nil
+        open(tab.path)
+        if let visible { show(tab.path, line: (visible.lowerBound + visible.upperBound) / 2) }
+    }
+
+    /// Shows folded lines (0-based) of a diff tab.
+    func expand(_ id: TabID, _ lines: Range<Int>) {
+        guard let i = tabs.firstIndex(where: { $0.id == id }) else { return }
+        tabs[i].expanded.insert(integersIn: lines)
+    }
+
+    /// Queued highlights per tab, cancelled when their tab is left.
+    @ObservationIgnored private var highlights: [TabID: Task<PackedSpans, Never>] = [:]
 
     private func dropText(_ i: Int) {
-        highlights.removeValue(forKey: tabs[i].path)?.cancel()
+        highlights.removeValue(forKey: tabs[i].id)?.cancel()
         tabs[i].content = nil
         tabs[i].requested = false
         tabs[i].version += 1
     }
 
-    /// Reads the file off the main thread, shows it, then highlights it (unless it kept spans for this version).
-    private func load(_ path: String) {
+    /// Reads the file off the main thread, shows it, then highlights it (unless it kept spans for this version, or
+    /// the file's other tab has them).
+    private func load(_ id: TabID) {
+        let path = id.path
         guard let url = url(path) else { return }
         Task { [weak self] in
             let (content, modified) = await Task.detached(priority: .userInitiated) {
                 (FileContent.read(url), FileContent.modified(url))
             }.value
-            guard let self, let i = self.tabs.firstIndex(where: { $0.path == path }), self.url(path) == url,
+            guard let self, let i = self.tabs.firstIndex(where: { $0.id == id }), self.url(path) == url,
                   self.tabs[i].requested else { return }
-            let keep = self.tabs[i].spans != nil && modified != nil && modified == self.tabs[i].modified
+            var keep = self.tabs[i].spans != nil && modified != nil && modified == self.tabs[i].modified
+            if !keep, modified != nil,
+               let other = self.tabs.first(where: { $0.path == path && $0.id != id && $0.spans != nil && $0.modified == modified }) {
+                self.tabs[i].spans = other.spans
+                keep = true
+            }
             self.tabs[i].content = content
             self.tabs[i].modified = modified
             if !keep { self.tabs[i].spans = nil }
             self.tabs[i].version += 1
             let version = self.tabs[i].version
+            if id == self.selected { self.updateShownDiff() }
             guard !keep, case .text(let text) = content, let language = CodeLanguage(path: path) else { return }
             let previous = self.lastHighlight
             let work = Task.detached(priority: .utility) { () -> PackedSpans in
@@ -237,10 +342,10 @@ final class FilesModel {
                 guard !Task.isCancelled else { return PackedSpans() }  // the tab was left before its turn
                 return Highlighter.shared.packedSpans(for: text, language: language)
             }
-            self.highlights[path] = work
+            self.highlights[id] = work
             self.lastHighlight = Task { _ = await work.value }
             let spans = await work.value
-            guard let j = self.tabs.firstIndex(where: { $0.path == path }), self.tabs[j].version == version else { return }
+            guard let j = self.tabs.firstIndex(where: { $0.id == id }), self.tabs[j].version == version else { return }
             self.tabs[j].spans = spans
         }
     }
@@ -250,10 +355,11 @@ final class FilesModel {
     private func folderChanged(_ urls: [URL]) {
         guard folder != nil else { return }
         Task { await reload() }
+        if mode == .git || selected?.mode == .git { loadGit() }
         // Open files that changed on disk load again (their folder changed; the date tells).
         for tab in tabs where tab.requested {
             guard let url = url(tab.path) else { continue }
-            if FileContent.modified(url) != tab.modified { load(tab.path) }
+            if FileContent.modified(url) != tab.modified { load(tab.id) }
         }
     }
 
@@ -271,5 +377,262 @@ final class FilesModel {
         guard let url = url(path) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(relative ? path : url.path, forType: .string)
+    }
+}
+
+// MARK: Changes (ADR 0145)
+
+extension FilesModel {
+    /// The Session's changed files (from its transcript, `AppModel.changes`; nil until read), listed by path.
+    func setSessionChanges(_ changes: [FileChange]?) {
+        guard changes != sessionChanges else { return }
+        sessionChanges = changes
+        sessionRows = folder.map { Self.rows(of: changes ?? [], in: $0) } ?? []
+        sourceGeneration += 1
+        updateShownDiff()
+    }
+
+    /// The Session's changes as rows: paths relative to the folder (absolute outside it), by path. A file that's gone
+    /// can't be opened.
+    static func rows(of changes: [FileChange], in folder: URL) -> [ChangeRow] {
+        changes.map { change in
+            let path = ReviewText.relative(change.path, to: folder)
+            let exists = FileManager.default.fileExists(atPath: change.path)
+            let written = change.edits.first { !$0.failed }?.kind == .write
+            return ChangeRow(path: path, kind: !exists ? .deleted : written ? .added : .modified,
+                             added: change.added, removed: change.removed)
+        }
+        .sorted { $0.path.utf8.lexicographicallyPrecedes($1.path.utf8) }
+    }
+
+    /// Lists git's changes again: one run at a time, and one more after it when asked meanwhile (the folder's
+    /// events come every second while Claude works; git's runs aren't stopped by cancelling).
+    func loadGit() {
+        guard let folder else { return }
+        guard let repo = GitRepo.find(containing: folder) else {
+            git = .notRepository
+            return
+        }
+        if case .idle = git { git = .loading }
+        guard gitRun == nil else {
+            gitAgain = true
+            return
+        }
+        let run = UUID()
+        gitRun = run
+        Task { [weak self] in
+            let result: GitState
+            do {
+                let changes = try await repo.changes(in: folder)
+                result = .loaded(tracked: changes.tracked.map { change in
+                    let kind: ChangeRow.Kind = switch change.kind {
+                    case .modified: .modified
+                    case .added: .added
+                    case .deleted: .deleted
+                    }
+                    return ChangeRow(path: change.path, kind: kind, added: change.added, removed: change.removed)
+                }, untracked: changes.untracked)
+            } catch {
+                result = .failed(String(describing: error))
+            }
+            guard let self, self.gitRun == run else { return }
+            self.gitRun = nil
+            guard self.folder == folder else { return }
+            if result != self.git {
+                self.git = result
+                self.sourceGeneration += 1
+                self.updateShownDiff()
+            }
+            self.gitRefreshes += 1  // untracked files on screen are counted again if they changed
+            if self.gitAgain {
+                self.gitAgain = false
+                self.loadGit()
+            }
+        }
+    }
+
+    /// The row for `path` in the list shown (nil in the tree, or when the file didn't change).
+    func changeRow(_ path: String) -> ChangeRow? { changeRow(path, in: mode) }
+
+    /// The row for `path` in a list (nil in the tree, or when the file didn't change).
+    func changeRow(_ path: String, in mode: Mode) -> ChangeRow? {
+        switch mode {
+        case .files: return nil
+        case .session: return sessionRows.first { $0.path == path }
+        case .git:
+            guard case .loaded(let tracked, let untracked) = git else { return nil }
+            if let row = tracked.first(where: { $0.path == path }) { return row }
+            guard untracked.contains(path) else { return nil }
+            return ChangeRow(path: path, kind: .untracked, added: lineCounts[path] ?? nil, removed: 0)
+        }
+    }
+
+    // MARK: Untracked files' lines
+
+    /// Counts the lines of these untracked files off the main thread (the list asks for the rows it shows; a
+    /// folder can hold thousands), batched per turn of the run loop. A file counted already is counted again only
+    /// when its date changed.
+    func countLines(_ paths: [String]) {
+        guard folder != nil else { return }
+        let fresh = paths.filter { !countQueue.contains($0) }
+        guard !fresh.isEmpty else { return }
+        let first = countWanted.isEmpty
+        countWanted.formUnion(fresh)
+        if first { Task { [weak self] in self?.countWantedLines() } }
+    }
+
+    private func countWantedLines() {
+        guard let folder, !countWanted.isEmpty else { return }
+        let wanted = Array(countWanted)
+        countWanted = []
+        countQueue.formUnion(wanted)
+        let known = countDates
+        Task { [weak self] in
+            let counted = await Task.detached(priority: .utility) { () -> [(String, Date?, Int?)] in
+                wanted.compactMap { path in
+                    let url = folder.appending(path: path)
+                    let date = FileContent.modified(url)
+                    if let known = known[path], known == date { return nil }
+                    return (path, date, FileContent.lineCount(url))
+                }
+            }.value
+            guard let self, self.folder == folder else { return }
+            self.countQueue.subtract(wanted)
+            guard !counted.isEmpty else { return }
+            for (path, date, lines) in counted {
+                self.countDates[path] = date
+                self.lineCounts[path] = lines
+            }
+            self.countsGeneration += 1
+        }
+    }
+
+    // MARK: The shown tab's diff
+
+    /// A diff tab's diff (nil for a file's tab, or until it's worked out). While its text is read again (it
+    /// changed, or its tab was left) the last one stays until the new one is worked out, so the removed lines don't
+    /// go and come back. A file that has no changes (any more) has an empty one.
+    func diff(for file: OpenFile) -> LineChanges? {
+        guard let shown = shownDiff, shown.id == file.id else { return nil }
+        return shown.changes
+    }
+
+    /// The lines a diff tab shows while unchanged ones fold (ADR 0145): its changes and the lines around them,
+    /// `keep` (code comments' lines, 0-based) and the lines shown from folds. Nil shows the whole file: a file's tab,
+    /// the whole file asked for, or nothing changed.
+    func folds(for file: OpenFile, keep: IndexSet = IndexSet()) -> LineFolds? {
+        guard file.isDiff, !wholeFile, let shown = shownDiff, shown.id == file.id, !shown.changes.isEmpty else { return nil }
+        return LineFolds(changes: shown.changes, lineCount: shown.lineCount, keep: keep.union(file.expanded))
+    }
+
+    /// A diff tab waiting for its diff: it shows nothing until then (folded, it'd show the whole file first).
+    func waitsForDiff(_ file: OpenFile) -> Bool {
+        file.isDiff && !wholeFile && shownDiff?.id != file.id
+    }
+
+    /// Opens `path`'s diff tab for the list shown (the Session's, when it's the tree) and scrolls to its first change
+    /// once its diff is worked out; while the panel is closed, once it opens.
+    func openChange(_ path: String) {
+        let id = TabID(path: path, mode: mode == .files ? .session : mode)
+        if folder == nil {
+            openOnAttach = (path, true)
+        } else if id == selected, let file = selectedFile, let diff = diff(for: file), let first = Self.lines(diff).first {
+            reveal(path, first)
+        } else {
+            revealOnDiff = id
+            open(path, mode: id.mode)
+        }
+    }
+
+    /// Scrolls to the change after (`step` 1) or before (-1) the one last scrolled to, if it's still in view, else
+    /// the middle of the view; past the last, back to the first.
+    func showChange(_ step: Int) {
+        guard let path = selected?.path, let file = selectedFile, let diff = diff(for: file) else { return }
+        let targets = Self.lines(diff)
+        guard let first = targets.first, let last = targets.last else { return }
+        let visible = visibleLines?.path == path ? visibleLines?.lines : nil
+        let reference: Int = if let lastChange, lastChange.path == path, visible?.contains(lastChange.line) ?? true {
+            lastChange.line
+        } else if let visible {
+            (visible.lowerBound + visible.upperBound) / 2
+        } else {
+            0
+        }
+        let target = step > 0 ? targets.first { $0 > reference } ?? first : targets.last { $0 < reference } ?? last
+        reveal(path, target)
+    }
+
+    private func reveal(_ path: String, _ line: Int) {
+        lastChange = (path, line)
+        show(path, line: line)
+    }
+
+    /// The line each change is scrolled to (1-based): its first added line, in the middle with the removed ones just
+    /// above it; removed lines alone, the line they're drawn under.
+    static func lines(_ diff: LineChanges) -> [Int] {
+        diff.starts.map { diff.added.contains($0) ? $0 + 1 : max(1, $0) }
+    }
+
+    /// Works out the shown diff tab's diff (off the main thread: git, or finding the Session's edits in the text),
+    /// unless it has it for this text already. A git diff tab waits for git's list.
+    func updateShownDiff() {
+        guard let file = selectedFile, file.isDiff, let folder else {
+            diffTask?.cancel()
+            diffKey = nil
+            if shownDiff != nil { shownDiff = nil }
+            return
+        }
+        guard case .text(let text)? = file.content else {
+            // Its text is being read: the last diff of the same tab stays until the new one is worked out.
+            diffTask?.cancel()
+            diffKey = nil
+            if shownDiff != nil, shownDiff?.id != file.id { shownDiff = nil }
+            return
+        }
+        if file.mode == .git, case .idle = git { loadGit() }
+        // Waits for git's list or the Session's changes: their arrival works it out (`sourceGeneration`).
+        if file.mode == .git, git == .loading { return }
+        if file.mode == .session, sessionChanges == nil { return }
+        let key = DiffKey(id: file.id, version: file.version, source: sourceGeneration)
+        guard key != diffKey else { return }
+        diffKey = key
+        diffTask?.cancel()
+        let id = file.id, path = file.path
+        let session = id.mode == .session ? sessionChanges?.first { ReviewText.relative($0.path, to: folder) == path } : nil
+        let row = changeRow(path, in: id.mode)
+        diffTask = Task { [weak self] in
+            let changes: LineChanges
+            switch id.mode {
+            case .files:
+                return
+            case .session:
+                guard let session else { changes = LineChanges(); break }
+                changes = await Task.detached(priority: .userInitiated) { LineChanges(session: session, text: text) }.value
+            case .git:
+                switch row?.kind {
+                case .untracked?, .added?:
+                    changes = .allAdded(lines: LineChanges.lineCount(of: text))
+                case .modified?:
+                    let hunks = try? await GitRepo.find(containing: folder)?.hunks(of: path, in: folder)
+                    changes = hunks.map(LineChanges.init(hunks:)) ?? LineChanges()
+                case .deleted?, nil:
+                    changes = LineChanges()
+                }
+            }
+            let lines = await Task.detached(priority: .userInitiated) { LineChanges.lineCount(of: text) }.value
+            guard let self, !Task.isCancelled, self.diffKey == key else { return }
+            self.shownDiff = (id, changes, lines)
+            // Waits for a diff: the Session's changes may come after the file's text.
+            if self.revealOnDiff == id, let first = Self.lines(changes).first {
+                self.revealOnDiff = nil
+                self.reveal(path, first)
+            }
+        }
+    }
+
+    struct DiffKey: Equatable {
+        var id: TabID
+        var version: Int
+        var source: Int
     }
 }

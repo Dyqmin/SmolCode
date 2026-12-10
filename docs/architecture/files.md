@@ -1,13 +1,14 @@
 # Files panel
 
-Modules: `Files` (data, no UI) and `AppUI` (`FilesModel`, `FilesPanel`, `FilesPathBar`, `FileOutline`,
-`CodeTextView`, `FileComments`, `CodeComments`, `FindInFiles`). ADRs: [0112](../decisions/0112-files-panel.md), [0113](../decisions/0113-files-panel-header-path-segments-and-hideable-tree.md),
-[0114](../decisions/0114-code-comments-from-the-files-panel.md) (code comments). Highlighting: [ADR 0111](../decisions/0111-giallo-textmate-highlighting.md).
+Modules: `Files` (data, no UI), `Git` (`GitChanges`) and `AppUI` (`FilesModel`, `FilesPanel`, `FilesPathBar`,
+`FileOutline`, `CodeTextView`, `LineChanges`, `LineFolds`, `FileComments`, `CodeComments`, `FindInFiles`). ADRs: [0112](../decisions/0112-files-panel.md), [0113](../decisions/0113-files-panel-header-path-segments-and-hideable-tree.md),
+[0114](../decisions/0114-code-comments-from-the-files-panel.md) (code comments), [0145](../decisions/0145-files-panel-lists-session-and-git-changes.md) (the Session and Git lists, diff tabs, folded unchanged lines). Highlighting: [ADR 0111](../decisions/0111-giallo-textmate-highlighting.md).
 
 ## What it shows
 
-The selected Session's folder (`AppModel.selectedSessionFolder`), as a tree with a filter, and the files you open
-from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Session's panel; Session ▸ Show Files
+The selected Session's folder (`AppModel.selectedSessionFolder`), as a tree, or the Session's or git's changed files
+(see Changes), and the files you open from it in a read-only viewer, a tab each: a file as it is from the tree, its
+diff from a change list (a diff tab, unchanged lines folded). Component `filesPanel`, beside the Session's panel; Session ▸ Show Files
 (⌘⇧E) and the top bar's folder button toggle it (`AppModel.filesPanelOpen`, remembered).
 
 ## Data (`Files` module)
@@ -24,9 +25,11 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
   in Finder's order. Nothing per folder is built ahead. An `Entry` holds only its path and whether it's a folder
   (the name is worked out when asked): a file's path is the listing's own string.
 - `FuzzyMatch`: the query's letters in order; word starts, runs, the file name and an exact name (without
-  extension) rank higher; shorter paths win ties. The best 200, with matched offsets for bolding.
+  extension) rank higher; shorter paths win ties. The best 200, with matched offsets for bolding. Unused since the
+  tree's filter went (ADR 0145), kept for when it comes back.
 - `FileContent.read`: text up to 1 MB; a NUL in the first 8 KB means binary; invalid UTF-8 decodes with
-  replacement characters.
+  replacement characters. `FileContent.lineCount`: the same limits, counting line breaks (and a last line without
+  one), for an untracked file's `+N`.
 - `FolderWatcher`: FSEvents on the folder, folder-level events coalesced over 1 s.
 - `ContentSearch` (Find in Files, ADR 0118): `rg --json` in the folder (`--hidden`, the walk's skipped folders as
   `!name/` globs, `--max-filesize` 1 MB, `--max-count` 200, `--no-config`, `--fixed-strings` unless Regex, `-i`
@@ -45,14 +48,16 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
 - A change in the folder lists it again and reloads an open file whose modification date changed. When only git's
   marks changed (a file was edited), the listing keeps its paths and the tree stays (`marksGeneration`): the rows
   on screen take the new marks. A rebuild would make every row again and expand every open folder anew.
-- Tabs: at most 8 (the oldest unselected closes). A tab's file loads when the tab is first selected (tabs
+- Tabs (`TabID`: a path and the list it was opened from, `.files` for the file as it is; a file can have a file
+  tab and diff tabs): at most 8 (the oldest unselected closes). A tab's file loads when the tab is first selected (tabs
   restored with the folder cost nothing until looked at), off the main thread; it shows plain, then highlights
   off the main thread (`Highlighter.packedSpans`, up to 1,000,000 UTF-16 units; lines over 10,000 stay plain,
   ADR 0140), one file at a time (opening several at once would run their highlights together and raise the peak).
 - Only the shown tab holds its text. A tab that's left drops its text and keeps its colours as `PackedSpans`
   (4 bytes a span: gap, length and role packed in a `UInt32`, a long form for what doesn't fit; `HighlightSpan`
   is 32). Selected again, it reads the file again (~1 ms for 900 KB) and keeps the spans when the modification
-  date is the same, else highlights again. A highlight still queued when its tab is left is cancelled.
+  date is the same, else highlights again (or takes the spans of the file's other tab, same date). A highlight still
+  queued when its tab is left is cancelled.
 - The viewer keeps one `CodeTextView` while a tab's text is read again: swapping it for a spinner rebuilt the
   `NSTextView` on every switch, and each rebuilt one kept ~2 MB.
 - Marks: a file's from `git status`; a folder's is modified when anything in it is, else added.
@@ -70,14 +75,15 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
 - `PathBar` (`FilesPathBar.swift`): the shown file's path as segments; each opens a popover with `FolderList`, a
   small lazy tree of the segment's folder (the file's own segment: the folder it's in) built from `FileTree`, the
   folders down to the shown file open and the file marked. Choosing a file opens it.
-- `FileOutline`: `NSOutlineView` (source-list style on the panel's surface); a click opens a file or toggles a
+- `FileOutline`: `NSOutlineView` (source-list style on the panel's surface), under the list's switch (Files ·
+  Session · Git, a segmented control where the filter field was; see Changes); a click opens a file or toggles a
   folder; moving the selection opens a file; the selection is only what was chosen in the tree (selecting a tab
   doesn't move it), restored without scrolling when the rows are rebuilt; the context menu has Attach as Context (files, with a Session; ADR 0141: `AppModel.attachFile` puts `@path` in the
   composer, whose `ComposerTextView` draws mentions of existing files as `FileMentionAttachment` tokens via
   `FileMentions`, and opens one on click with `AppModel.openMentionedFile`; `PromptBubble` draws them in `PromptTextView`; both text views are
   `MentionTextView`s, which give the hand pointer, click-to-open, the file menu and plain `@path` copies; a reply's file links go through `ReplyNSTextView.clicked(onLink:at:)` to
   `AppModel.openLinkedFile`), Open, Open in Default App, Reveal in Finder,
-  Copy Path, Copy Relative Path. While filtering it shows the matches as a flat list.
+  Copy Path, Copy Relative Path.
 - `CodeTextView`: TextKit 1 `NSTextView`, non-contiguous layout, read-only and selectable, find bar, wrapping (not
   in a file with a line over 10,000 characters: a horizontal scroller instead, ADR 0140), 12 pt monospaced; `LineNumberRuler` numbers each line's first fragment, drawing only visible lines.
   Syntax colours are worked out while drawing (the layout manager delegate's temporary attributes, `SpanColors`:
@@ -89,10 +95,11 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
   and calls `onAddComment` on a gutter click (not over a card). The text view's delegate puts Add Comment first in
   its right-click menu, for the lines the selection touches (or the clicked line); a range's card sits under its
   last line (ADR 0116). With a selection the menu also has Attach as Context (ADR 0117): the selected text waits
-  in the composer as a `CodeExcerpt` and is sent as a Quote with its source (`<!-- attach: /abs/path:L17 -->`). Each line with cards gets paragraph spacing as tall
-  as its cards (heights reported by the cards themselves), and each card's `NSHostingController` view is placed in
-  that space, below the line's last fragment; widths follow the text container. `FileViewerPane` builds the cards
-  from `AppModel.pendingComments` for the shown file, plus the comment being written or edited.
+  in the composer as a `CodeExcerpt` and is sent as a Quote with its source (`<!-- attach: /abs/path:L17 -->`). Each line with cards gets room as tall
+  as its cards (heights reported by the cards themselves; made by the layout manager's delegate, like a diff's
+  removed lines, see Changes), and each card's `NSHostingController` view is placed in that space, below the line's
+  text; widths follow the text container. `FileViewerPane` builds the cards from `AppModel.pendingComments` for the
+  shown file, plus the comment being written or edited.
   `CodeCommentText` writes the desktop app's text (through `PromptComments`, ReadModel, which reads it back); `AppModel.takingComments` puts it before the message when
   sending. A chip's click calls `showFile(path, line:)`: the panel opens, the file opens (after attaching, if
   the panel was closed) and `FilesModel.reveal` scrolls the line to the middle.
@@ -111,6 +118,91 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
   name themselves (`interiorBackgroundStyle` stays `.normal`).
   `FileOutlineView` tracks the row under the pointer, not each row: it updates the hover on mouse moves, scrolls
   and layout, so rows scrolled under a still pointer don't stay hovered.
+
+## Changes (ADR 0145)
+
+The list's switch (`FilesModel.mode`: `files`, `session`, `git`; Files by default, per run) picks what the list
+shows. A file opened from the Session or Git list opens in a **diff tab** (`TabID.mode` `.session` or `.git`), which
+keeps showing that diff whatever the list shows; the same file from the tree opens in a tab of its own, as it is.
+
+- **Session list:** `AppModel.changes` (`FileChanges.read`, [read-model](read-model.md), "Changes"), given to the
+  model with `setSessionChanges` and kept as `sessionRows` (`ChangeRow`: path relative to the folder via
+  `ReviewText.relative`, absolute outside it; a kind; `FileChange`'s counts), sorted by UTF-8 bytes. While it
+  shows, `FilesPanel` reads the changes again 0.5 s after the transcript's `generation` stops moving.
+- **Git list:** `GitRepo.changes(in:)` (Git): against `HEAD`, or the empty tree (`git hash-object -t tree
+  /dev/null`) before the first commit, `git diff --numstat` and `--name-status` with `-z --relative --no-renames
+  --no-ext-diff --no-textconv`, and `git ls-files -z --others --exclude-standard`, three runs side by side. Kept
+  as `FilesModel.git` (`GitState`: loading, not a repository, failed, loaded); listed again on the watcher's
+  folder changes while the Git list shows, one run at a time (`gitRun`; a change meanwhile asks for one more,
+  `gitAgain`: cancelling doesn't stop git's processes). `gitRefreshes` counts the runs.
+- **Untracked files** fold under one `UntrackedNode` ("Unversioned Files" and their count), closed by default
+  (`untrackedExpanded`, per run); their `ChangeNode`s are made when it opens, and the node is kept while the untracked
+  files are the same. Every untracked row that shows (and those on screen after each git run) asks `countLines`,
+  batched per turn of the run loop, which reads the files off the main thread (`FileContent.lineCount`) only if
+  their date isn't the one counted (`countDates`); `countsGeneration` makes the rows on screen show them. `detach`
+  forgets the counts and dates.
+- **Rows** (`FileOutline`, one outline for the three lists; each keeps its scroll position): `ChangeNode` holds a
+  `ChangeRow`; `FileCell` shows the icon, the name and its folder dimmed a step smaller (the path as tooltip;
+  the folder is what's cut) and the counts, a deleted name struck through. The cell's name isn't its `textField`: the table set that one's text again in its own font and color,
+  dropping the attributes; type-select names come from `outlineView(_:typeSelectStringFor:item:)`. A click or a
+  moved selection calls `openChange` (the diff tab for the list shown); the row's menu has Open File (the file's
+  tab).
+- **Diff tabs:** the tab's name in the accent color with ± after it, the tooltip saying what it compares with. The
+  header's path row has the diff's `+N −M` (or No changes: a file that didn't change, or not any more, shows whole),
+  Previous / Next Change, Show Whole File / Fold Unchanged Lines (`FilesModel.wholeFile`, every diff tab, per run)
+  and Open File (`openFile()`: the file's tab, the middle of the lines in view revealed). A git diff tab asks for
+  git's list if it isn't loaded (and lists again on the folder's changes while shown); the Session's changes are
+  read again while a Session diff tab shows, as while its list does.
+- **The shown diff tab's diff** (`LineChanges`: added lines as an `IndexSet`, removed lines by the line they sat
+  before, and the Session's edits not found), with the file's line count: worked out off the main thread by
+  `updateShownDiff` for the selected diff tab's text, keyed by tab, tab version and `sourceGeneration` (bumped when
+  the Session's or git's changes change), so it's done once per text; it waits for git's list or the Session's
+  changes until they're read. `diff(for:)` gives the last diff of the same tab while a new text's is worked out (the file changed, or its tab came back): the removed lines' room doesn't go and come back. Git: `GitRepo.hunks(of:in:)` (`git diff -U0`, the path as a `:(literal)`
+  pathspec), each hunk's removed lines before its new ones; untracked and added files are all new. Session:
+  `LineChanges(session:text:)` finds each successful `Edit`'s new text in the file (`memmem` over the text's
+  UTF-8 in place, a third of `NSString`'s search; every place for Replace All; with CRLF line breaks too in a CRLF
+  file), widens it to its whole lines and diffs the old and new lines (`LineDiff`); a `Write` makes every line new
+  (200 edits in a 1.6 MB file: 0.28 s, Debug, off the main thread). `openChange` scrolls to the first change once
+  the diff is known. `showChange(±1)`, the header's Previous / Next Change, goes from the change last shown if
+  it's still in the lines the view reports (`CodeTextView.onVisibleLines` → `visibleLines`), else from the middle
+  of the view, wrapping.
+- **Drawing** (`CodeTextView.diff`): the coordinator keeps the removed lines as `RemovedLines` blocks by the line
+  they go under, or above the first line, made again when the code's color changes (theme). A block's height is
+  arithmetic when its widest line fits (monospaced; a tab as a whole stop, non-ASCII as two characters); its own
+  TextKit stack at the code's container width is made only to measure one that may wrap and to draw it on screen
+  (2,083 blocks in a 25,000-line file: first show 0.26 s, Debug). Each block is highlighted off the main thread on
+  its own. Their room and the comment cards' is made by the layout manager's delegate
+  (`layoutManager(_:shouldSetLineFragmentRect:…)`): a line's last fragment grows by its room, the first line's
+  first fragment by the room above it (its baseline moves down), used rects included so the text view's height
+  takes it (paragraph spacing was ignored after a last line without a line break and before the first line). A
+  change of room invalidates only those lines' layout. `CodeNSTextView.drawBackground` washes the added lines and
+  draws the removed blocks for the lines being drawn, from their laid-out fragments (no positions kept, nothing laid
+  out for lines off screen); `LineNumberRuler` washes the gutter the same way and puts line 1's number under the
+  room above it; its hover hit-test uses each line's text rect, not the room. A selection's fill skips the removed
+  blocks and fold bars (`CodeLayoutManager.fillBackgroundRectArray` clips them out), since the room is part of a
+  line's fragment.
+- **Folded unchanged lines** (ADR 0145): `FilesModel.folds(for:keep:)` gives a diff tab's `LineFolds` unless the
+  whole file is asked for or nothing changed: each change with 3 lines either side (added lines, and the lines either
+  side of where removed lines were), the code comments' lines (and the one being written) and the lines shown from
+  folds (`OpenFile.expanded`); gaps under 4 lines show. The tab shows nothing until its diff is known (folded, it
+  would show the whole file first). `CodeTextView` then holds only the shown lines: `FoldedText` puts them one
+  after another (the last one without its line break when lines fold after it) and maps the shown text's lines and
+  UTF-16 offsets to the file's. Everything given to the view or reported by it stays in the file's lines: cards,
+  the diff, marks, reveals, the ruler's numbers (its width from the file's line count), the gutter's +, the menu's
+  lines, Attach as Context and copying (across a fold: the folded lines' text too, `CodeNSTextView.writeSelection`),
+  the visible lines; the syntax colours are the file's spans, looked up at the file's offset. Each fold is a bar
+  (a line's height and a little more) in the room under the last line before it, after its cards and removed lines,
+  or above the first line, over removed lines there: "N unchanged lines" with a wash, deeper under the pointer
+  (pointing hand), and in the gutter one arrow for a fold of 20 lines or fewer, else ↓ (20 lines under the lines
+  before it) and/or ↑ (20 over the lines after it). Clicking the bar shows all its lines, an arrow its 20
+  (`onExpand` → `FilesModel.expand`). The text view's text is then replaced, the lines above the bar kept where they
+  were; other changes of folds (the whole file asked for, a comment) keep the line at the top of the view in place
+  (an anchor restored once the room is made, laying the text out up to it); a new version of the text alone keeps
+  the scroll position (laying a 50,000-line file out up to a line near its end took ~4 s, Debug, on every reload).
+  Folds worked out for an older text (the new one's diff not known yet) are fitted to the new text's lines. A blank
+  last shown line keeps its line break (else it would be the empty line after the text, with no fragment for the
+  bar), and the ruler numbers no empty line after the shown text. A reveal is for one tab (`reveal.tab`), not the
+  file's other tab. A long file with a few changes is a short text: nothing of the rest is laid out.
 
 ## Find in Files (ADR 0118)
 

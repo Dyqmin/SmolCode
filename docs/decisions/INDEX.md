@@ -96,7 +96,7 @@
 - [0092](0092-composer-approvals-and-transcript-chrome.md) — Approvals wait above the composer; the composer and the transcript's chrome take the design's shapes — accepted
 - [0093](0093-chrome-popovers-history-commands-mcp.md) — Prompt history, commands and MCP servers open as the design's popovers; in history Return inserts and ⇥ switches scope — accepted
 - [0094](0094-session-search-panel.md) — Session search takes the design's results-and-preview panel; ⇥ cycles its scopes — accepted
-- [0095](0095-changes-sheet-without-comments.md) — The changes open as a sheet over the content, a tab per file; diff comments are dropped — accepted
+- [0095](0095-changes-sheet-without-comments.md) — The changes open as a sheet over the content, a tab per file; diff comments are dropped — superseded by 0145
 - [0096](0096-side-chat-row-panel-header-terminal-inset.md) — The selected Session shows a Side chat row in the sidebar; the side chat panel and the terminal take the design's look — accepted
 - [0097](0097-previous-palette-in-the-new-layout.md) — The default palette is the previous amber one again, mapped onto the new layout; monochrome becomes a preset — accepted
 - [0098](0098-warm-stone-palette.md) — The default palette is warm stone, from the updated design; amber becomes a preset — accepted
@@ -146,3 +146,4 @@
 - [0142](0142-app-tools-as-sdk-mcp-servers.md) — The app serves its own tools to headless Sessions as SDK MCP servers; first tool wrap_up, the Next step card — accepted
 - [0143](0143-next-step-card-from-wrap-up.md) — The desktop app's wrap_up shows as a Next step card at the end of the last turn; an answer is sent as the next prompt — accepted
 - [0144](0144-next-step-blocked-needs-you.md) — A turn that ends blocked on the user needs you; the last turn's recap is in the sidebar row's tooltip — accepted
+- [0145](0145-files-panel-lists-session-and-git-changes.md) — The Files panel lists the files, the Session's changes or git's, and opens a changed file's diff in a tab of its own with unchanged lines folded; the changes sheet and the tree's filter go — accepted

@@ -24,6 +24,16 @@ public enum FileContent: Sendable, Equatable {
         }
     }
 
+    /// How many lines a text file has (a last line without a line break counts), for a new file's `+N` (ADR 0145);
+    /// nil for a binary, unreadable or larger file than `limit`.
+    public static func lineCount(_ url: URL, limit: Int = limit) -> Int? {
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= limit,
+              let data = try? Data(contentsOf: url, options: .mappedIfSafe), !data.prefix(8192).contains(0) else { return nil }
+        var lines = 0
+        for byte in data where byte == 0x0A { lines += 1 }
+        return lines + (data.last.map { $0 == 0x0A ? 0 : 1 } ?? 0)
+    }
+
     /// The file's modification date, to tell whether an open file changed on disk.
     public static func modified(_ url: URL) -> Date? {
         try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate

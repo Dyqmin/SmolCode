@@ -4,8 +4,8 @@ import Foundation
 /// The files a Session changed, assembled from its `Edit` / `MultiEdit` / `Write` tool calls (requirements:
 /// "the diff as a primary output"). Read-only and deterministic.
 ///
-/// An `Edit` only knows the replaced snippet, not where it sits in the file, so diffs have no line numbers.
-/// A `Write` doesn't record what the file held before; it shows as the full new content.
+/// An `Edit` only knows the replaced snippet, not where it sits in the file: the Files panel finds its new text in
+/// the file (ADR 0145). A `Write` doesn't record what the file held before; it shows as the full new content.
 public struct FileChange: Sendable, Equatable, Identifiable {
     public var path: String
     public var edits: [FileEdit]
@@ -26,13 +26,9 @@ public struct FileEdit: Sendable, Equatable, Identifiable {
     /// The tool result was an error: the change didn't happen.
     public var failed: Bool
     public var lines: [DiffLine]
-    /// The snippets the lines came from (for highlighting): the edit's old and new strings, or the
-    /// written content as `new`.
+    /// The snippets the lines came from: the edit's old and new strings, or the written content as `new`.
     public var oldText: String = ""
     public var newText: String = ""
-    /// Where the snippet sits in the file now (1-based), set by `FileChanges.numbered`; nil when the file no
-    /// longer contains it (ADR 0071).
-    public var startLine: Int?
     public var id: String { toolUseID + "#" + String(offset) }
 }
 
@@ -40,20 +36,11 @@ public struct DiffLine: Sendable, Equatable {
     public enum Kind: Sendable { case context, added, removed }
     public var kind: Kind
     public var text: String
-    /// The line's index in the old snippet (removed lines) or the new one (added and context lines), so a
-    /// highlighter can color the whole snippets and map them back.
-    public var index: Int = 0
-    /// Line numbers in the file before and after the edit (ADR 0071), when the snippet was found.
-    public var oldNumber: Int?
-    public var newNumber: Int?
 
-    public init(kind: Kind, text: String, index: Int = 0) {
+    public init(kind: Kind, text: String) {
         self.kind = kind
         self.text = text
-        self.index = index
     }
-
-    public static func == (a: DiffLine, b: DiffLine) -> Bool { a.kind == b.kind && a.text == b.text }
 }
 
 public enum FileChanges {
@@ -90,40 +77,6 @@ public enum FileChanges {
         return order.map { FileChange(path: $0, edits: byPath[$0] ?? []) }
     }
 
-    /// Numbers each edit's lines from the files' current content (ADR 0071). `content` reads a file (nil when
-    /// it's gone). An edit is numbered from the first place its new snippet appears; a `Write` from line 1.
-    public static func numbered(_ changes: [FileChange], content: (String) -> String?) -> [FileChange] {
-        changes.map { change in
-            guard let text = content(change.path) else { return change }
-            var change = change
-            for i in change.edits.indices where !change.edits[i].failed {
-                let edit = change.edits[i]
-                let start: Int?
-                if edit.kind == .write {
-                    start = 1
-                } else if !edit.newText.isEmpty, let range = text.range(of: edit.newText) {
-                    start = text[..<range.lowerBound].reduce(1) { $1 == "\n" ? $0 + 1 : $0 }
-                } else {
-                    start = nil
-                }
-                guard let start else { continue }
-                change.edits[i].startLine = start
-                var old = start, new = start
-                for j in change.edits[i].lines.indices {
-                    switch change.edits[i].lines[j].kind {
-                    case .removed: change.edits[i].lines[j].oldNumber = old; old += 1
-                    case .added: change.edits[i].lines[j].newNumber = new; new += 1
-                    case .context:
-                        change.edits[i].lines[j].oldNumber = old
-                        change.edits[i].lines[j].newNumber = new
-                        old += 1; new += 1
-                    }
-                }
-            }
-            return change
-        }
-    }
-
     static func edits(name: String, id: String, input: JSONValue, offset: ByteOffset, failed: Bool) -> [(String, FileEdit)] {
         guard let path = input["file_path"]?.stringValue else { return [] }
         func edit(_ old: String, _ new: String, all: Bool) -> FileEdit {
@@ -141,7 +94,7 @@ public enum FileChanges {
             }
         case "Write":
             guard let content = input["content"]?.stringValue else { return [] }
-            let lines = LineDiff.split(content).enumerated().map { DiffLine(kind: .added, text: $0.element, index: $0.offset) }
+            let lines = LineDiff.split(content).map { DiffLine(kind: .added, text: $0) }
             return [(path, FileEdit(kind: .write, offset: offset, toolUseID: id, replaceAll: false, failed: failed,
                                     lines: lines, newText: content))]
         default:
@@ -173,15 +126,15 @@ public enum LineDiff {
         var i = 0, j = 0
         while i < a.count || j < b.count {
             if i < a.count, removed.contains(i) {
-                out.append(DiffLine(kind: .removed, text: a[i], index: i)); i += 1
+                out.append(DiffLine(kind: .removed, text: a[i])); i += 1
             } else if j < b.count, inserted.contains(j) {
-                out.append(DiffLine(kind: .added, text: b[j], index: j)); j += 1
+                out.append(DiffLine(kind: .added, text: b[j])); j += 1
             } else if i < a.count, j < b.count {
-                out.append(DiffLine(kind: .context, text: b[j], index: j)); i += 1; j += 1
+                out.append(DiffLine(kind: .context, text: b[j])); i += 1; j += 1
             } else if i < a.count {
-                out.append(DiffLine(kind: .removed, text: a[i], index: i)); i += 1
+                out.append(DiffLine(kind: .removed, text: a[i])); i += 1
             } else {
-                out.append(DiffLine(kind: .added, text: b[j], index: j)); j += 1
+                out.append(DiffLine(kind: .added, text: b[j])); j += 1
             }
         }
         return out

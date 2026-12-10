@@ -31,7 +31,8 @@ extension AppModel {
         let replies = (composerQuotes[id] ?? []).map { PromptQuotes.Quote(kind: .reply, text: $0) }
         let folder = selectedSessionFolder
         let excerpts = (composerExcerpts[id] ?? []).map { e in
-            let path = folder.map { $0.appending(path: e.path).path } ?? e.path
+            // A file outside the folder (the Session edited it, ADR 0145) is named by its absolute path already.
+            let path = e.path.hasPrefix("/") ? e.path : folder.map { $0.appending(path: e.path).path } ?? e.path
             return PromptQuotes.Quote(kind: .attach, text: e.text,
                                       source: PromptQuotes.Location(path: path, line: e.line, lastLine: e.lastLine).source)
         }

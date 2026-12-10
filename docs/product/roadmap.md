@@ -155,5 +155,3 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
 - Native config editors: `/mcp`, `/hooks`, `/agents`, `/permissions`, `/memory` (`/mcp` done 2026-12-08 with MCP
   status, sign-in and plugin / claude.ai servers, ADRs 0129, 0130)
 - CLI shortcut mirroring (Shift+Tab, ↑ recall) as remappable bindings
-- Diff view: switch between the Session's own edits and the whole git working tree (ADR 0071, asked
-  2026-11-29)

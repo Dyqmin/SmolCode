@@ -157,11 +157,6 @@ final class FilesPanelTests: XCTestCase {
             result.notes["paths"] = Double(files.listing?.paths.count ?? 0)
             await phase("listed")
 
-            files.query = "mod3prt5src"
-            try await until(.seconds(30)) { !files.results.isEmpty }
-            files.query = ""
-            await phase("filtered")
-
             var host: Host? = Host(files)
             await phase("window")
             host!.expandAll()
@@ -177,7 +172,7 @@ final class FilesPanelTests: XCTestCase {
             }
             result.notes["spans"] = Double(files.tabs.reduce(0) { $0 + ($1.spans?.count ?? 0) })
             await phase("tabs-loaded")
-            for path in Self.bigFiles { files.select(path); host!.show() }
+            for path in Self.bigFiles { files.select(.init(path: path)); host!.show() }
             await phase("tabs")
 
             files.detach()
@@ -191,12 +186,12 @@ final class FilesPanelTests: XCTestCase {
                 files.attach(repo)
                 try await until(.seconds(60)) { files.tree != nil }
                 for path in Self.bigFiles {
-                    files.select(path)
+                    files.select(.init(path: path))
                     try await until(.seconds(60)) { files.selectedFile?.spans != nil }
                 }
                 host = Host(files)
                 host!.expandAll()
-                for path in Self.bigFiles { files.select(path); host!.show() }
+                for path in Self.bigFiles { files.select(.init(path: path)); host!.show() }
                 await phase("reopened-\(round)")
                 files.detach()
                 host!.close()

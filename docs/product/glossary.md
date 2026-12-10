@@ -48,12 +48,16 @@ the text view, not a text attachment. It serializes to `/name args` on send.
 ## Component registry
 
 The set of native building blocks (session list, transcript, terminal, composer, context
-meter, diff view, …) that a Layout can place. Code: `ComponentRegistry`, `ComponentID`.
+meter, Files panel, …) that a Layout can place. Code: `ComponentRegistry`, `ComponentID`.
 
-## Changes sheet
+## Changes
 
-The files a Session changed, as a sheet over the content: a tab per file with its added and removed lines.
-Read-only. Code: `DiffView`, `DiffTable`. ADR 0095 (diff comments, ADR 0071, were dropped).
+The files a Session changed (the **Session list**) or that differ from git's `HEAD` (the **Git list**), listed in the
+Files panel instead of its tree, each with its added and removed lines; opened, a file shows its diff in the code
+viewer, in a **diff tab** (its name in the accent color, ±) apart from the file's own tab, with its unchanged lines
+folded into bars that show them when clicked (or the whole file). Read-only. Code: `FilesModel.Mode`,
+`FilesModel.TabID`, `LineChanges`, `LineFolds`, `FileChanges`, `GitChanges`. ADR 0145 (it replaced the changes sheet
+of ADR 0095).
 
 ## Task list
 
@@ -69,8 +73,7 @@ A note on text selected in a proposed plan (the Plan view). Plan comments go wit
 
 ## Plan view
 
-The main surface that shows a plan Claude proposed (`ExitPlanMode`), beside the transcript like the diff
-view, with Reject, Revise…, Accept and Accept and use auto mode. Component `planView`. ADR 0072.
+The main surface that shows a plan Claude proposed (`ExitPlanMode`), in place of the transcript, with Reject, Revise…, Accept and Accept and use auto mode. Component `planView`. ADR 0072.
 
 ## Side chat
 
@@ -83,8 +86,8 @@ beside its Session (⌘;, `/btw`), and a quiet marker in the transcript shows wh
 ## Files panel
 
 The panel beside a Session that shows its folder's files, like the desktop app's: a header with a tab per open
-file and the shown file's path as segments (each lists its folder), then a read-only code viewer and a tree with a
-filter (fuzzy, by path) that can be hidden. Session ▸ Show Files (⌘⇧E) or the top bar's folder button. It never
+file and the shown file's path as segments (each lists its folder), then a read-only code viewer and a list that can
+be hidden: the folder's tree, or the Session's or git's Changes (Files · Session · Git, ADR 0145). Session ▸ Show Files (⌘⇧E) or the top bar's folder button. It never
 edits: Open in Default App hands a file over; Code comments and Attach as Context send code to Claude. Component
 `filesPanel`. ADRs 0112, 0113.
 

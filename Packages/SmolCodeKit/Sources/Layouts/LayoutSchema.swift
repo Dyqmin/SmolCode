@@ -25,6 +25,8 @@ public struct ComponentID: Sendable, Hashable, Codable, RawRepresentable, Expres
     public static let terminal: ComponentID = "terminal"
     public static let composer: ComponentID = "composer"
     public static let contextMeter: ComponentID = "contextMeter"
+    /// Retired (ADR 0145): the changes sheet. It draws nothing, so a Layout file that still names it shows no
+    /// placeholder over the transcript.
     public static let diffView: ComponentID = "diffView"
     /// A proposed plan, with comments on selected text (ADR 0072).
     public static let planView: ComponentID = "planView"

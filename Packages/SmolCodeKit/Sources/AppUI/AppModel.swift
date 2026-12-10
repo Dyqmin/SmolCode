@@ -207,12 +207,13 @@ public final class AppModel {
     }
     /// A `/usage` check is running (the status strip's limit rows show "…").
     var refreshingPlanLimits = false
-    /// The selected Session's changed files, loaded when the Changes view opens.
-    var changes: [FileChange]?
-    /// The file the Changes view scrolls to when it opens.
-    var changesFocus: String?
-    /// The changes sheet is open (ADR 0095).
-    var changesOpen = false
+    /// The selected Session's changed files: read when it's selected, after each turn, and while the Files panel
+    /// lists them (ADR 0145).
+    var changes: [FileChange]? {
+        didSet { changesVersion += 1 }
+    }
+    /// Bumped when `changes` is set (cheaper to watch than the edits themselves).
+    private(set) var changesVersion = 0
     /// Bumped when a Session's MCP choice changes (the toolbar menu re-reads it).
     var mcpVersion = 0
     @ObservationIgnored var mcpServerCache: [String: (at: Date, servers: [MCPServer])] = [:]
@@ -257,12 +258,11 @@ public final class AppModel {
     /// The Workspace switcher popover (⇧⌘O).
     var showWorkspaceSwitcher = false
 
-    /// Closes the Workspace menu or the changes sheet if one is open. True if it closed one (Esc layering:
-    /// the composer's Esc must not stop a turn while a popover is in front).
+    /// Closes the Workspace menu if it's open. True if it closed it (Esc layering: the composer's Esc must not stop
+    /// a turn while a popover is in front).
     func closeChromePopover() -> Bool {
-        guard showWorkspaceSwitcher || changesOpen else { return false }
+        guard showWorkspaceSwitcher else { return false }
         showWorkspaceSwitcher = false
-        if changesOpen { closeChanges() }
         return true
     }
 
@@ -417,7 +417,6 @@ public final class AppModel {
         transcript?.stopWatching()
         transcript = nil
         changes = nil
-        changesOpen = false
         observeSelection()
         sideChatSelectionChanged()
         guard let id else { return }
@@ -1336,33 +1335,28 @@ extension AppModel {
     }
 }
 
-// MARK: Changes (the diff view, M2 step 25)
+// MARK: Changes (the Files panel's Session list, ADR 0145)
 
 extension AppModel {
-    /// Whether the changes sheet is open over the content (ADR 0095).
-    var showsChanges: Bool { changesOpen }
+    /// Whether the Files panel shows the Session's changes.
+    var showsChanges: Bool { filesPanelOpen && files.mode == .session }
 
-    /// Shows the Session's changed files on the main surface, scrolled to `path` if given. Read-only.
+    /// Opens the Files panel on the Session's changed files, and `path` (absolute, as the transcript names it) with
+    /// its first change in view if given. Read-only.
     func showChanges(focus path: String? = nil) {
-        changesFocus = path
-        motion.animate { changesOpen = true }
+        filesPanelOpen = true
+        files.mode = .session
+        if let path { files.openChange(ReviewText.relative(path, to: selectedSessionFolder)) }
         Task { await loadChanges() }
     }
 
-    /// Back to the transcript (or the terminal, if its process is running).
-    func closeChanges() {
-        motion.animate { changesOpen = false }
-    }
-
-    /// Reads the changes off the main actor; re-run when the transcript grows while they're shown.
+    /// Reads the changes off the main actor.
     func loadChanges() async {
         guard let id = selectedSessionID, let url = selectedSession?.url ?? transcript?.fileURL else { changes = []; return }
         let found = await Task.detached(priority: .userInitiated) {
-            let read = (try? FileChanges.read(TranscriptFileReader(fileURL: url))) ?? []
-            // Line numbers from the files as they are now (the user's project files, ADR 0071).
-            return FileChanges.numbered(read) { try? String(contentsOfFile: $0, encoding: .utf8) }
+            (try? FileChanges.read(TranscriptFileReader(fileURL: url))) ?? []
         }.value
-        guard selectedSessionID == id else { return }
+        guard selectedSessionID == id, found != changes else { return }
         changes = found
     }
 
