@@ -137,6 +137,17 @@ final class FilesPanelTests: XCTestCase {
                 try? p.run()
                 p.waitUntilExit()
             }
+            // FILES_PANEL_HEAP=<dir>: `heap` (live objects by class) per phase.
+            if let dir = env["FILES_PANEL_HEAP"] {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/usr/bin/heap")
+                p.arguments = [String(getpid())]
+                FileManager.default.createFile(atPath: dir + "/\(result.phases.count)-\(name).txt", contents: nil)
+                p.standardOutput = FileHandle(forWritingAtPath: dir + "/\(result.phases.count)-\(name).txt")
+                p.standardError = FileHandle.nullDevice
+                try? p.run()
+                p.waitUntilExit()
+            }
         }
         runMain(timeout: 300) {
             await phase("baseline")

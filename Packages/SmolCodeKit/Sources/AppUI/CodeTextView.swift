@@ -6,7 +6,8 @@ import SwiftUI
 /// The Files panel's code viewer (ADR 0112): a read-only, selectable AppKit text view with line numbers in a
 /// ruler, wrapped lines (not in a file with a line over `Highlighter.maxLineLength`: it scrolls sideways, ADR 0140)
 /// and the find bar (⌘F). The text shows plain at once; `spans` color it when highlighting
-/// finishes. TextKit 1 with non-contiguous layout, so a long file lays out only what's on screen.
+/// finishes, at draw time (`SpanColors`: the text storage holds no attribute per span). TextKit 1 with non-contiguous
+/// layout, so a long file lays out only what's on screen.
 /// With `onAddComment`, hovering a line shows + in the gutter and the right-click menu has Add Comment for the
 /// selected lines (ADRs 0114, 0116); `cards` are SwiftUI views shown under
 /// their lines, pushing the lines after them down (paragraph spacing on the line, the view laid over the gap).
@@ -40,6 +41,7 @@ struct CodeTextView: NSViewRepresentable {
         let storage = NSTextStorage()
         let layout = NSLayoutManager()
         layout.allowsNonContiguousLayout = true
+        layout.delegate = context.coordinator
         storage.addLayoutManager(layout)
         let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
@@ -105,7 +107,7 @@ struct CodeTextView: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, NSTextViewDelegate {
+    final class Coordinator: NSObject, NSTextViewDelegate, @preconcurrency NSLayoutManagerDelegate {
         weak var textView: NSTextView?
         weak var ruler: LineNumberRuler?
         var theme = Theme.current
@@ -133,6 +135,26 @@ struct CodeTextView: NSViewRepresentable {
         }
         private var shown: (id: String, version: Int)?
         private var colored = false
+        /// The shown text's syntax colours, read while drawing.
+        private var colors: SpanColors?
+
+        /// Colours the text being drawn from its spans: temporary attributes worked out at draw time, so a long
+        /// file costs no attribute run per span (a 900 KB file has ~100,000) and showing it adds none. A mark's
+        /// text colour wins.
+        func layoutManager(_ layoutManager: NSLayoutManager, shouldUseTemporaryAttributes attrs: [NSAttributedString.Key: Any] = [:],
+                           forDrawingToScreen toScreen: Bool, atCharacterIndex charIndex: Int,
+                           effectiveRange effectiveCharRange: NSRangePointer?) -> [NSAttributedString.Key: Any]? {
+            guard let colors else { return attrs }
+            let (color, range) = colors.run(at: charIndex, length: layoutManager.textStorage?.length ?? 0)
+            if let effectiveCharRange {
+                let narrowed = NSIntersectionRange(effectiveCharRange.pointee, range)
+                if narrowed.length > 0 { effectiveCharRange.pointee = narrowed }
+            }
+            guard let color, attrs[.foregroundColor] == nil else { return attrs }
+            var colored = attrs
+            colored[.foregroundColor] = color
+            return colored
+        }
 
         // MARK: Marks
 
@@ -345,6 +367,7 @@ struct CodeTextView: NSViewRepresentable {
                 ]))
                 shown = (id, version)
                 colored = false
+                colors = nil
                 spaced = [:]  // the new text has no paragraph spacing; the cards get it again
                 if !sameFile { revealed = nil }
                 layoutCards()
@@ -353,23 +376,71 @@ struct CodeTextView: NSViewRepresentable {
             }
             if let spans, !colored {
                 colored = true
-                storage.beginEditing()
-                let length = storage.length
-                var colors: [UInt8: NSColor?] = [:]
-                var spans = spans.makeIterator()
-                while let (location, spanLength, role) = spans.nextRaw() {
-                    let range = NSRange(location: Int(location), length: Int(spanLength))
-                    guard NSMaxRange(range) <= length else { continue }
-                    let color = colors[role] ?? {
-                        let color = SyntaxPalette.nsColor(for: PackedSpans.roleName(role), scope: .code)
-                        colors[role] = color
-                        return color
-                    }()
-                    if let color { storage.addAttribute(.foregroundColor, value: color, range: range) }
-                }
-                storage.endEditing()
+                colors = SpanColors(spans)
+                textView.needsDisplay = true  // colours change no layout
             }
         }
+    }
+}
+
+/// A text's syntax colours, looked up by offset while drawing (`CodeTextView`): the spans stay packed, with a
+/// checkpoint every 64 spans, and drawing's in-order lookups continue from the last one.
+@MainActor final class SpanColors {
+    private let spans: PackedSpans
+    private let checkpoints: [PackedSpans.Checkpoint]
+    private var roles: [UInt8: NSColor?] = [:]
+    /// Where the last lookup's run started reading: the iterator before its span, and the previous span's end.
+    private var cursor: (iterator: PackedSpans.Iterator, previousEnd: Int)?
+
+    init(_ spans: PackedSpans) {
+        self.spans = spans
+        checkpoints = spans.checkpoints(every: 64)
+    }
+
+    /// The colour at `offset` and the range it holds over: a span's, or (nil, the text's own colour) the gap
+    /// before the next span.
+    func run(at offset: Int, length: Int) -> (color: NSColor?, range: NSRange) {
+        var iterator: PackedSpans.Iterator
+        var previousEnd: Int
+        if let cursor, offset >= cursor.previousEnd {
+            (iterator, previousEnd) = cursor
+        } else {
+            // The last checkpoint whose span starts at or before `offset`.
+            var (low, high) = (0, checkpoints.count)
+            while low < high {
+                let mid = (low + high) / 2
+                if Int(checkpoints[mid].location) <= offset { low = mid + 1 } else { high = mid }
+            }
+            if low == 0 {
+                (iterator, previousEnd) = (spans.makeIterator(), 0)
+            } else {
+                (iterator, previousEnd) = (spans.makeIterator(from: checkpoints[low - 1]), Int(checkpoints[low - 1].end))
+            }
+        }
+        while true {
+            let before = (iterator, previousEnd)
+            guard let (location, spanLength, role) = iterator.nextRaw() else {
+                cursor = before
+                return (nil, NSRange(location: previousEnd, length: max(0, length - previousEnd)))
+            }
+            let start = Int(location), end = start + Int(spanLength)
+            if offset < start {
+                cursor = before
+                return (nil, NSRange(location: previousEnd, length: start - previousEnd))
+            }
+            if offset < end {
+                cursor = before
+                return (color(role), NSRange(location: start, length: end - start))
+            }
+            previousEnd = end
+        }
+    }
+
+    private func color(_ role: UInt8) -> NSColor? {
+        if let color = roles[role] { return color }
+        let color = SyntaxPalette.nsColor(for: PackedSpans.roleName(role), scope: .code)
+        roles[role] = color
+        return color
     }
 }
 

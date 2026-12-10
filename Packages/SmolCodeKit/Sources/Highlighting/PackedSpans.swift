@@ -30,6 +30,36 @@ public struct PackedSpans: Sendable, Equatable, Sequence {
 
     public func makeIterator() -> Iterator { Iterator(words: words) }
 
+    /// A place to start reading other than the first span: the span at `location` and what came before it.
+    public struct Checkpoint: Sendable {
+        let index: Int
+        /// Where the span before it ends (0 for the first).
+        public let end: UInt32
+        /// Where the checkpoint's span starts.
+        public let location: UInt32
+    }
+
+    /// Every `stride`-th span's checkpoint, in order: with them the span at an offset is found without reading
+    /// every span before it.
+    public func checkpoints(every stride: Int) -> [Checkpoint] {
+        var checkpoints: [Checkpoint] = []
+        checkpoints.reserveCapacity(count / stride + 1)
+        var iterator = makeIterator()
+        var n = 0
+        while true {
+            let (index, end) = (iterator.index, iterator.end)
+            guard let span = iterator.nextRaw() else { break }
+            if n % stride == 0 { checkpoints.append(Checkpoint(index: index, end: end, location: span.location)) }
+            n += 1
+        }
+        return checkpoints
+    }
+
+    /// Reads from `checkpoint`'s span on.
+    public func makeIterator(from checkpoint: Checkpoint) -> Iterator {
+        Iterator(words: words, index: checkpoint.index, end: checkpoint.end)
+    }
+
     public struct Iterator: IteratorProtocol {
         let words: [UInt32]
         var index = 0

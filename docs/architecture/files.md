@@ -80,6 +80,10 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
   Copy Path, Copy Relative Path. While filtering it shows the matches as a flat list.
 - `CodeTextView`: TextKit 1 `NSTextView`, non-contiguous layout, read-only and selectable, find bar, wrapping (not
   in a file with a line over 10,000 characters: a horizontal scroller instead, ADR 0140), 12 pt monospaced; `LineNumberRuler` numbers each line's first fragment, drawing only visible lines.
+  Syntax colours are worked out while drawing (the layout manager delegate's temporary attributes, `SpanColors`:
+  the packed spans with a checkpoint every 64 spans, drawing's in-order lookups continuing from the last), so the
+  text storage holds no attribute per span (a 900 KB file has ~100,000, 3 MB) and showing a file applies none. A
+  mark's text colour wins.
 - Code comments (ADR 0114): `CodeTextView` takes `cards` (a SwiftUI view per line) and `onAddComment`.
   `LineNumberRuler` tracks the pointer over the text and the gutter, draws + before the hovered line's number
   and calls `onAddComment` on a gutter click (not over a card). The text view's delegate puts Add Comment first in
@@ -121,18 +125,26 @@ Presented from `AppModel.findInFilesRequest` (the selected Session's folder).
 
 ## Measured
 
-`FilesPanelTests` (MemoryTests, `swift test --filter FilesPanelTests`, ~50 s): a synthetic git repo of 50,000
-committed files in 5,520 folders, a few changed, and 8 TypeScript files of ~900 KB. 2026-12-04, Debug:
+`FilesPanelTests` (MemoryTests, `swift test --filter FilesPanelTests`, ~70 s): a synthetic git repo of 50,000
+committed files in 5,520 folders, a few changed, and 8 TypeScript files of ~900 KB. 2026-12-10, Debug, 3 runs
+(`FILES_PANEL_VMMAP=<dir>` and `FILES_PANEL_HEAP=<dir>` write `vmmap --summary` and `heap` per phase):
 
 | | Footprint | Live heap |
 |---|---|---|
-| Listed (50,018 paths, marks) | +15 MB | +5 MB |
-| Every folder expanded and scrolled through (55,539 rows) | +25 MB | +19 MB |
-| 8 tabs of the largest files, highlighted (780,000 spans) | +28–36 MB | +18 MB |
-| Closed | heap back to the window's, +8 MB for TypeScript's grammar and one-time costs | |
+| Listed (50,018 paths, marks) | +7.3 MB | +5 MB |
+| Every folder expanded and scrolled through (55,539 rows) | +18–19 MB | +12 MB |
+| 8 tabs of the largest files, highlighted (780,000 spans) | +27–29 MB | +12–13 MB |
+| Closed | heap back to the window's, +1–6 MB (TypeScript's grammar, kept) | |
 
-Speed, median of 5 (ms): expanding a folder 5.8 with 46 rows shown, 2.2 with 55,429; the longest main-thread
-stretch while an expansion animates ~20 either way; a tree update 0.0 either way. Row count doesn't slow
+The panel was 149 MB (+112 MB of row views kept, see Views) and before that, 2026-12-04, listed +15 MB, expanded
++25 MB, tabs +28–36 MB (heap +18 MB). Listing from git's bytes in place saved ~8 MB; rows of 48 bytes (path and
+children only) and no table by path −6 MB of heap at 55,000 rows; colours drawn from the spans −3 MB of heap for the
+shown tab and ~10 MB of footprint over 8 tab switches. What's left of the tree is mostly the outline's own (~6.5 MB
+of heap at 55,000 rows); peak 220 → ~90 MB. Of the rest, a highlight in isolation leaves +13 MB of footprint for
++3 MB of heap (freed pages the allocator keeps).
+
+Speed, median of 5 (ms): expanding a folder 4.1 with 46 rows shown, 5.3 with 55,429; the longest main-thread
+stretch while an expansion animates 10–14; a tree update 0.0 either way. Row count doesn't slow
 expanding or its animation.
 
 The tabs were +49 MB / +45 MB with 32-byte spans and every tab's text kept; packed spans and only the shown
@@ -143,7 +155,7 @@ Markdown, JSON, Rust, CRLF and emoji files).
 Measured and not taken:
 - **A compact tree:** paths in one byte buffer with offsets, a parent-index tree, outline items as indices
   instead of `Node` objects, git's output parsed while it streams, a byte-level fuzzy filter. Panel 39 → 22 MB
-  footprint, 364 → 200 B a row, filter 27–41 → 3–6 ms a keystroke (Release) on 50,000 paths; ~700 lines of
+  footprint (2026-12-05; the panel is ~26 MB without it since 2026-12-10), 364 → 200 B a row, filter 27–41 → 3–6 ms a keystroke (Release) on 50,000 paths; ~700 lines of
   unsafe-pointer code and small behaviour changes, for a saving only very large repos see. Worth it if they
   become a target; `fts(3)` would also walk a non-git folder ~9× faster than `FileManager`.
 - **giallo without its per-token Strings** (a patched crate): a highlight's transient memory 20 → 6 MB, but no
