@@ -533,6 +533,19 @@ final class ReplyLayoutManager: NSLayoutManager {
         label.isEmpty ? 0 : ceil(ReplyTextBuilder.labelFont(s).boundingRectForFont.height) + s.gap
     }
 
+    /// Every code card: its characters, its rect in the container (origin zero) and its language label.
+    func codeCards() -> [(range: NSRange, rect: NSRect, label: String)] {
+        guard let style, let storage = textStorage, let container = textContainers.first else { return [] }
+        var cards: [(NSRange, NSRect, String)] = []
+        storage.enumerateAttribute(.replyCodeBlock, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard let label = value as? String else { return }
+            let rect = blockRect(range, width: container.size.width, origin: .zero,
+                                 extraTop: style.cardPadding + labelRoom(label, style), extraBottom: style.cardPadding)
+            cards.append((range, rect, label))
+        }
+        return cards
+    }
+
     /// The rect a block's lines take, full container width, grown by the card's padding above and below.
     private func blockRect(_ chars: NSRange, width: CGFloat, origin: NSPoint, extraTop: CGFloat, extraBottom: CGFloat) -> NSRect {
         let glyphs = glyphRange(forCharacterRange: chars, actualCharacterRange: nil)
@@ -718,6 +731,82 @@ final class ReplyNSTextView: NSTextView {
     }
 
     var replyLayout: ReplyLayoutManager? { layoutManager as? ReplyLayoutManager }
+
+    // MARK: Code card buttons (ADR 0152)
+
+    /// Copy, and Run for a shell block, at the top right of the code card under the pointer.
+    private lazy var codeButtons: NSStackView = {
+        let copy = Self.cardButton("doc.on.doc", "Copy", self, #selector(copyHoveredCode))
+        let run = Self.cardButton("play", "Run in the Session's folder", self, #selector(runHoveredCode))
+        let stack = NSStackView(views: [run, copy])
+        stack.spacing = 2  // raw: AppKit view, the two icons sit close
+        stack.isHidden = true
+        addSubview(stack)
+        return stack
+    }()
+    private var hoveredCode: (range: NSRange, label: String)?
+
+    private static func cardButton(_ symbol: String, _ help: String, _ target: AnyObject, _ action: Selector) -> NSButton {
+        let b = NSButton(image: NSImage(systemSymbolName: symbol, accessibilityDescription: help) ?? NSImage(), target: target, action: action)
+        b.isBordered = false
+        b.bezelStyle = .accessoryBarAction
+        b.contentTintColor = .secondaryLabelColor
+        b.toolTip = help
+        b.setAccessibilityLabel(help)
+        return b
+    }
+
+    static let shellLabels: Set<String> = ["bash", "sh", "zsh", "shell", "console", "fish"]
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas where area.owner === self && area.userInfo?["codeCards"] != nil { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                       owner: self, userInfo: ["codeCards": true]))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        let point = convert(event.locationInWindow, from: nil)
+        let origin = textContainerOrigin
+        let card = replyLayout?.codeCards().first { $0.rect.offsetBy(dx: origin.x, dy: origin.y).contains(point) }
+        guard let card else { hideCodeButtons(); return }
+        hoveredCode = (card.range, card.label)
+        let rect = card.rect.offsetBy(dx: origin.x, dy: origin.y)
+        let runs = quoteActions.runShell != nil && Self.shellLabels.contains(card.label.lowercased())
+        codeButtons.arrangedSubviews.first?.isHidden = !runs
+        let size = codeButtons.fittingSize
+        let inset = replyLayout?.style?.gap ?? 4
+        codeButtons.frame = NSRect(x: rect.maxX - size.width - inset, y: rect.minY + inset, width: size.width, height: size.height)
+        codeButtons.isHidden = false
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        hideCodeButtons()
+    }
+
+    private func hideCodeButtons() {
+        hoveredCode = nil
+        if !codeButtons.isHidden { codeButtons.isHidden = true }
+    }
+
+    private var hoveredCodeText: String? {
+        guard let hovered = hoveredCode, let storage = textStorage, NSMaxRange(hovered.range) <= storage.length else { return nil }
+        let text = (storage.string as NSString).substring(with: hovered.range).trimmingCharacters(in: .newlines)
+        return text.trimmingCharacters(in: .whitespaces).isEmpty ? nil : text
+    }
+
+    @objc private func copyHoveredCode() {
+        guard let text = hoveredCodeText else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    @objc private func runHoveredCode() {
+        guard let text = hoveredCodeText else { return }
+        quoteActions.runShell?(text)
+    }
 
     /// Claude links files as `[name](relative/or/absolute/path)`: those open in the Files panel (ADR 0141).
     override func clicked(onLink link: Any, at charIndex: Int) {
@@ -994,6 +1083,8 @@ struct ReplyQuoteActions {
     /// A link's file in the Session's folder, for its right-click menu; and an action on it.
     var linkedFile: ((URL) -> String?)? = nil
     var fileAction: ((String, FileMentionAction) -> Void)? = nil
+    /// Runs a shell code block's command as a `!` command (ADR 0152). Nil where nothing can run.
+    var runShell: ((String) -> Void)? = nil
 }
 
 /// A reply's Markdown as one selectable AppKit text (ADR 0082).

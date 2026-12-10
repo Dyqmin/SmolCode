@@ -331,7 +331,8 @@ struct TranscriptTable: NSViewRepresentable {
                 .environment(\.replyTextRow, "\(transcript.sessionID.rawValue)|\(r.id)|\(r.offsets.count)")
                 .environment(\.replyQuoteActions, ReplyQuoteActions(quote: intents.quote, askInSideChat: intents.askInSideChat,
                                                                     openLink: intents.openLink, linkedFile: intents.linkedFile,
-                                                                    fileAction: intents.fileAction))
+                                                                    fileAction: intents.fileAction,
+                                                                    runShell: intents.rerunShellCommand))
                 .id(r.id)
         }
 

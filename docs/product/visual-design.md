@@ -210,7 +210,9 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   regular reply text. The answers are one `.washProminent` button (the agent's pick, with `⌘` and `↩` KeyCaps drawn in the label's color, `onFill`, so they read on any accent) and
   `.wash` buttons. No motion. An earlier turn's next step is a quiet disclosure row (ADR 0148): the question with
   `arrow.turn.down.right`, opening to the recap in secondary reply text and the answers as a plain list.
-- **Code blocks:** wash (radius 10), 12 pt monospaced, padding 12.
+- **Code blocks:** wash (radius 10), 12 pt monospaced, padding 12. In a reply, hovering a card shows borderless
+  icon buttons at its top right (ADR 0152): `doc.on.doc` Copy, and `play` Run for a shell fence (`bash`, `sh`,
+  `zsh`, `shell`, `console`, `fish`), in secondary label color.
   Fenced code in a prompt (`PromptFences`) is the same card inside the bubble (wash 6%); the rest of a prompt
   stays plain text, no other Markdown.
 - **Tables** ([ADR 0087](../decisions/0087-reply-tables-and-wider-column.md)): no card; prose-size text, semibold
