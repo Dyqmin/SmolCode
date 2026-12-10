@@ -585,6 +585,19 @@ Checked 2026-11-27 against 2.1.332 (probe with `--no-session-persistence`, plus 
 - `/context`'s text listed claude.ai connector tools (for example Atlassian) under MCP tools, though the
   `init` event's `mcp_servers` didn't list those connectors.
 
+### Slash commands in the JSONL ✅ (the user's transcripts, CLI up to 2.1.341, 2026-12-10)
+
+- A slash command typed in the TUI is a `user` line (`entrypoint: cli`, not meta) whose content is tags only:
+  `<command-name>/effort</command-name>\n            <command-message>effort</command-message>\n
+  <command-args>xhigh</command-args>`. Built-ins put `command-name` first; skills and custom commands
+  (`/review-feedback <url>`) put `command-message` first, and are followed by the model's turn. Both come with a
+  meta line before them, `<local-command-caveat>…</local-command-caveat>`.
+- A command that runs locally (`/effort`, `/model`, `/context`, `/plugin`, …) then writes a line
+  `<local-command-stdout>…</local-command-stdout>` (`stderr` also exists) with what it printed, often empty,
+  sometimes with ANSI escapes. Most common in the user's data: `/clear` (64), `/context` (49), `/plugin` (11).
+- The app shows the command line as the prompt the user typed ("/effort xhigh", `SlashCommandText.clean`) and
+  the output as a quiet row under it (ADR 0149).
+
 ### Shell mode (`!`) ⚠️
 
 Checked 2026-11-28 against 2.1.332: a TUI transcript read read-only, and probes from scratch folders

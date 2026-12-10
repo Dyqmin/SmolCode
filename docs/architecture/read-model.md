@@ -162,6 +162,11 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   starts open (ADR 0043). The Debug panel's "Split out failing steps" gives each one its own red, always
   expanded group instead. Tool results are laid out only when
   expanded (errors start expanded).
+- **Slash commands typed in the TUI** (ADR 0149, cli-facts "Slash commands in the JSONL"): the prompt's text
+  reads as the command typed ("/effort xhigh"; `PromptText.clean` → `SlashCommandText.clean`, so titles and
+  search get it too). A `<local-command-stdout>` line is no prompt (`isCommandOutput`): it's a
+  `.commandOutput` row under the prompt, right-aligned secondary text (4 lines, a click shows all), a boundary
+  like a prompt; one that printed nothing has no row.
 - **A turn the user stopped reads "Stopped", not as an error** (`Interruption`, ReadModel). The CLI's
   `[Request interrupted by user]` / `… for tool use]` line (`rowSource: "harness"`) is no prompt
   (`isInterruptMarker`; it doesn't count for rewind, forks or the index's prompts) but a quiet `stopped` row.

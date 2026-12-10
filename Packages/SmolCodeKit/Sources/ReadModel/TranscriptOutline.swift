@@ -50,6 +50,8 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     case shell(offsets: [ByteOffset])
     /// The user stopped the turn here (the CLI's `[Request interrupted by user]` line). Not a prompt.
     case stopped(offset: ByteOffset)
+    /// What a slash command run in the TUI printed (`<local-command-stdout>`), under its prompt. Not a prompt.
+    case commandOutput(offset: ByteOffset)
     /// Calls that changed the Task list (ADR 0104), one after another: shown as the list, not as steps. Only the
     /// newest Task list row of the transcript (`isLatest`) shows every item; earlier ones show a one-line summary.
     case taskList(calls: [TaskListCall], isLatest: Bool)
@@ -74,7 +76,7 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     public var firstOffset: ByteOffset {
         switch self {
         case .prompt(_, let o), .compaction(let o, _, _), .compactSummary(let o), .unsupported(let o, _), .visual(let o, _),
-             .stopped(let o): o
+             .stopped(let o), .commandOutput(let o): o
         case .assistantMessage(_, let offsets), .shell(let offsets): offsets[0]
         case .toolRun(let steps, _): steps[0].callOffset
         case .taskList(let calls, _): calls[0].callOffset
@@ -86,7 +88,7 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     public var offsets: [ByteOffset] {
         switch self {
         case .prompt(_, let o), .compaction(let o, _, _), .compactSummary(let o), .unsupported(let o, _), .visual(let o, _),
-             .stopped(let o): [o]
+             .stopped(let o), .commandOutput(let o): [o]
         case .assistantMessage(_, let offsets), .shell(let offsets): offsets
         case .toolRun(let steps, _): steps.flatMap { [$0.callOffset] + ($0.resultOffset.map { [$0] } ?? []) }
         case .taskList(let calls, _): calls.flatMap { [$0.callOffset] + ($0.resultOffset.map { [$0] } ?? []) }
@@ -158,6 +160,12 @@ public struct TranscriptOutlineBuilder: Sendable {
             } else if m.isInterruptMarker {
                 closeRun()
                 rows.append(.stopped(offset: m.offset))
+            } else if m.isCommandOutput, !m.isMeta {
+                // A local command's output; one that printed nothing has no row.
+                if SlashCommandText.output(m.promptText ?? "")?.isEmpty == false {
+                    closeRun()
+                    rows.append(.commandOutput(offset: m.offset))
+                }
             } else if m.isCompactSummary {
                 closeRun()
                 rows.append(.compactSummary(offset: m.offset))

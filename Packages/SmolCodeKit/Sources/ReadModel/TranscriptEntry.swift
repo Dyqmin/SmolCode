@@ -96,6 +96,12 @@ public struct EntryMetadata: Sendable, Equatable {
     public var isRealPrompt: Bool {
         type == "user" && !isMeta && !isToolResult && !isCompactSummary && promptText != nil
             && (originKind == nil || originKind == "human") && promptSource != "system" && !isInterruptMarker
+            && !isCommandOutput
+    }
+
+    /// What a slash command run in the TUI printed (`<local-command-stdout>`): not a prompt, a quiet row under it.
+    public var isCommandOutput: Bool {
+        type == "user" && !isToolResult && promptText.map { SlashCommandText.output($0) != nil } == true
     }
 
     /// The CLI's `[Request interrupted by user]` line after the user stopped a turn: shown as "Stopped".

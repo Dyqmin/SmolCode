@@ -65,3 +65,19 @@ struct ShellBlocksTests {
         let allPromptLike = b.rows.allSatisfy { $0.isPromptLike }; #expect(allPromptLike)
     }
 }
+
+struct SlashCommandTextTests {
+    @Test func commandTagsReadAsTheTypedCommand() {
+        #expect(PromptText.clean("<command-name>/effort</command-name>\n            <command-message>effort</command-message>\n            <command-args>xhigh</command-args>") == "/effort xhigh")
+        #expect(PromptText.clean("<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>") == "/clear")
+        #expect(PromptText.clean("<command-message>review-feedback</command-message>\n<command-name>/review-feedback</command-name>\n<command-args>https://x/pull/1</command-args>") == "/review-feedback https://x/pull/1")
+        #expect(PromptText.clean("plain <b>text</b>") == "plain <b>text</b>")
+    }
+
+    @Test func localOutputIsNotAPrompt() {
+        #expect(SlashCommandText.output("<local-command-stdout>Set effort level to xhigh</local-command-stdout>") == "Set effort level to xhigh")
+        #expect(SlashCommandText.output("<local-command-stdout></local-command-stdout>") == "")
+        #expect(SlashCommandText.output("<local-command-stderr>Error: nope</local-command-stderr>") == "Error: nope")
+        #expect(SlashCommandText.output("hello <local-command-stdout>x</local-command-stdout>") == nil)
+    }
+}

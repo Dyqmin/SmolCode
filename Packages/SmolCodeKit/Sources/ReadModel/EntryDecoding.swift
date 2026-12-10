@@ -405,7 +405,7 @@ public enum SideChatMarker {
 /// is left.
 enum PromptText {
     static func clean(_ text: String) -> String? {
-        SystemReminders.strip(PastedContent.unwrap(text))
+        SystemReminders.strip(PastedContent.unwrap(text)).map(SlashCommandText.clean)
     }
 }
 

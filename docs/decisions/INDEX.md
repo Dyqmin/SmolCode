@@ -150,3 +150,4 @@
 - [0146](0146-looping-dots-run-on-core-animation.md) — The Attention dot's pulse and the working dots run on Core Animation, not a SwiftUI timeline — accepted
 - [0147](0147-narration-shows-as-text.md) — Narration, stored as thinking with text under thinkingDisplay updates, shows as the agent's text — accepted
 - [0148](0148-earlier-next-steps-stay-collapsed.md) — An earlier turn's next step stays in its place as a collapsed row — accepted
+- [0149](0149-tui-slash-commands-read-as-typed.md) — Slash commands typed in the TUI read as the command typed, and their output as a quiet row — accepted

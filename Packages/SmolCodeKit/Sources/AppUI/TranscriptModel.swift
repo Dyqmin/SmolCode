@@ -18,6 +18,8 @@ enum RowContent: Sendable, Equatable {
     case shell(runs: [ShellRun])
     /// The user stopped the turn here.
     case stopped
+    /// What a slash command run in the TUI printed, under its prompt.
+    case commandOutput(text: String)
     /// The Task list after the row's calls (ADR 0104).
     case taskList(TaskList)
     /// AskUserQuestion's questions and the answers given (ADR 0107). `answered` is false when the user skipped,
@@ -318,7 +320,7 @@ final class TranscriptModel {
     /// Whether a row starts a new turn: a prompt, or a compaction (its own boundary).
     private static func isBoundary(_ r: TranscriptRow) -> Bool {
         switch r {
-        case .prompt, .shell, .compaction, .compactSummary: true
+        case .prompt, .shell, .compaction, .compactSummary, .commandOutput: true
         default: false  // a stop ends a turn but doesn't start one
         }
     }
@@ -583,6 +585,9 @@ final class TranscriptModel {
             return .missing
         case .stopped:
             return .stopped
+        case .commandOutput(let o):
+            guard case .userPrompt(_, let text)? = entry(o), let out = SlashCommandText.output(text) else { return .missing }
+            return .commandOutput(text: out)
         case .taskList:
             return .missing  // decoded by `content(for:)`, which knows the earlier calls
         case .unsupported(let o, let type):

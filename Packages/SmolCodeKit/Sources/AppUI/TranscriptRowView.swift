@@ -121,6 +121,18 @@ struct TranscriptRowView: View {
                 }
                 .accessibilityElement(children: .combine)
 
+            case .commandOutput(let text):
+                // Under the command's prompt, on the right with it: what the command printed, quiet.
+                Text(text)
+                    .font(.reply(size: theme.type.secondary)).foregroundStyle(.secondary)
+                    .lineLimit(expanded ? nil : 4)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .onTapGesture(perform: toggle)
+                    .accessibilityLabel("Command output: \(text)")
+
             case .stopped:
                 Label("Stopped", systemImage: "stop.circle")
                     .font(.ui(.caption)).foregroundStyle(.secondary)
