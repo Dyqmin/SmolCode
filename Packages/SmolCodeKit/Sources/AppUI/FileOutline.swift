@@ -188,8 +188,11 @@ struct FileOutline: NSViewRepresentable {
         }
 
         func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
-            let row = FileRowView()
-            if let style { row.style = style }
+            // From the reuse queue: the outline queues every row view scrolled away, so a new one each time
+            // would keep one per row ever shown (~20 KB each).
+            let row = outlineView.makeView(withIdentifier: FileRowView.reuseID, owner: nil) as? FileRowView ?? FileRowView()
+            row.identifier = FileRowView.reuseID
+            if let style, row.style != style { row.style = style }
             return row
         }
 
@@ -406,6 +409,8 @@ final class FileOutlineView: NSOutlineView {
 /// is filled with `palette.selection` (lifted a little on hover) and its text is `onSelection`; any other row gets a
 /// faint wash on hover.
 final class FileRowView: NSTableRowView {
+    static let reuseID = NSUserInterfaceItemIdentifier("fileRow")
+
     struct Style: Equatable {
         var selection: NSColor
         var onSelection: NSColor
