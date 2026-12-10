@@ -2,6 +2,7 @@ import AppCore
 import Darwin
 import Foundation
 import Processes
+import Synchronization
 import TestFixtures
 import Testing
 @testable import Runners
@@ -82,6 +83,41 @@ import Testing
                                      registry: LiveSessionRegistry(directory: dir.appending(path: "none")))
     guard case .acquired(let l2) = try noRegistry.acquire(live) else { Issue.record("flock leaked"); return }
     l2.release()
+}
+
+/// A terminal Strategy's `forkpty` child holds a copy of every descriptor until it execs: the lock must not be
+/// one of them, or a lock just released looks held (`liveRegistryEntryMakesTheSessionViewOnly` failed now and
+/// then when the whole suite ran). Without close-on-fork ~2% of these rounds fail.
+@Test func releasedLockIsFreeWhileATerminalProcessSpawns() throws {
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let lock = try makeLock(dir)
+    let stop = Atomic(false)
+    let spawning = Thread {
+        let path = strdup("/usr/bin/true")
+        defer { free(path) }
+        var argv: [UnsafeMutablePointer<CChar>?] = [path, nil]
+        while !stop.load(ordering: .relaxed) {
+            var master: Int32 = -1
+            let pid = forkpty(&master, nil, nil, nil)
+            if pid == 0 { execv(path, &argv); _exit(127) }
+            guard pid > 0 else { continue }
+            var status: Int32 = 0
+            waitpid(pid, &status, 0)
+            close(master)
+        }
+    }
+    spawning.start()
+    defer { stop.store(true, ordering: .relaxed) }
+    var held = 0
+    for _ in 0..<500 {
+        let id = SessionID(UUID().uuidString.lowercased())
+        guard case .acquired(let lease) = try lock.acquire(id) else { held += 1; continue }
+        lease.release()
+        guard case .acquired(let again) = try lock.acquire(id) else { held += 1; continue }
+        again.release()
+    }
+    #expect(held == 0)
 }
 
 @Test func procStartIsUTC() throws {

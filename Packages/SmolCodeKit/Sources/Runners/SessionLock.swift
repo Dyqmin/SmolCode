@@ -58,6 +58,10 @@ public struct FileSessionLock: SessionLocking {
         self.registry = registry
     }
 
+    /// `O_CLOFORK` and `FD_CLOFORK` (sys/fcntl.h, from the macOS 27 SDK).
+    static let openCloseOnFork: Int32 = 0x0800_0000
+    static let closeOnFork: Int32 = 2
+
     public static var defaultLocksDirectory: URL {
         URL.applicationSupportDirectory.appending(path: AppIdentity.supportFolderName).appending(path: "locks")
     }
@@ -69,7 +73,16 @@ public struct FileSessionLock: SessionLocking {
         else { throw SessionLockError(operation: "session id", code: EINVAL) }
         try FileManager.default.createDirectory(at: locksDirectory, withIntermediateDirectories: true)
         let path = locksDirectory.appending(path: "\(session.rawValue).lock").path
-        let fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
+        // Close-on-fork too: a `forkpty` child (terminal Strategy) holds a copy of every descriptor until it execs,
+        // and the flock belongs to the open file, so a lock released meanwhile would still look held. macOS 26
+        // has no `O_CLOFORK`: set the flag right after opening (a kernel without it ignores the bit).
+        let fd: Int32
+        if #available(macOS 27, *) {
+            fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | Self.openCloseOnFork, 0o644)
+        } else {
+            fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
+            if fd >= 0 { _ = fcntl(fd, F_SETFD, FD_CLOEXEC | Self.closeOnFork) }
+        }
         guard fd >= 0 else { throw SessionLockError(operation: "open", code: errno) }
         guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
             let code = errno

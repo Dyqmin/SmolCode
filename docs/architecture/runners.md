@@ -235,7 +235,10 @@ process has exited.
 1. A lockfile per Session in `~/Library/Application Support/SmolCode/locks/<session-id>.lock`, held with
    `flock(LOCK_EX | LOCK_NB)` while the Runner's process lives (`SessionLease`). Another app instance can't
    take it, and the kernel releases it on crash. Session IDs with anything but letters, digits, `-` and `_`
-   are refused.
+   are refused. The lockfile is opened close-on-exec and close-on-fork (`O_CLOFORK`, macOS 27; on 26
+   `FD_CLOFORK` right after opening): a `forkpty` child (terminal Strategy) holds a copy of every descriptor
+   until it execs, and a flock belongs to the open file, so without it a released lock still looked held for
+   that moment and a Session could open view-only.
 2. A live-process check, read-only: scan every Account's `sessions/<pid>.json` (ADR 0109) for an entry with the same
    `sessionId` whose `pid` is alive and whose start time matches (`procStart`, UTC, whole seconds, against
    the kernel's start time; `startedAt` if `procStart` is missing). Stale files stay behind after a crash,
