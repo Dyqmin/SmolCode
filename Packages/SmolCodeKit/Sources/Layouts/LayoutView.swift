@@ -59,6 +59,7 @@ public struct LayoutView: View {
         case .panel(let content):
             // Panels beside it (Files, side chat) give way before it gets narrower than this.
             ContentPanel { child(content) }.frame(minWidth: ContentPanelMetrics.minWidth)
+                .panelWidth(ContentPanelMetrics.minWidth...CGFloat.infinity)
         case .sidebar(let sidebar, let detail, let rail):
             NavigationSplitView(columnVisibility: Binding(
                 get: { toggles.sidebarVisible ? .all : .detailOnly },

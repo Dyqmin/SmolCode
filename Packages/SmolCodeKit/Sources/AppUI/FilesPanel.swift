@@ -61,6 +61,8 @@ struct FilesPanel: View {
             .onDisappear { model.files.detach() }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Files")
+            // Its frame's range, given to `PanelRow`; after `onGeometryChange`, which hides it.
+            .panelWidth(0...max(0, width))
         }
     }
 

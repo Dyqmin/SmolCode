@@ -79,7 +79,12 @@ from the Layout file.
 - A horizontal `stack` is laid out by `PanelRow` (ADR 0112), not an `HStack`: every child gets its minimum width,
   then children with a bounded maximum (panels beside the Session: Files, side chat) get the extra up to it, then
   unbounded ones (the Session's `panel`, which keeps at least `ContentPanelMetrics.minWidth`, 360 pt) the rest; a
-  child that draws nothing gets no gap. The row never overflows the window. The `rail` slot of `sidebar` (ADR 0101) still decodes; the default
+  child that draws nothing gets no gap. The row never overflows the window. Each panel gives its width range as a
+  layout value (`panelWidth`: the Session's `panel` 360…∞, Files 0…its width, the side chat its width), so the row
+  doesn't measure it at no width and at unlimited width: those measurements laid the panels' whole content out at
+  sizes they never take, kept by SwiftUI (~5 MB with the Session's and the Files panel), and ran again on every
+  layout pass. A child without one is measured. The row takes the height it's given and measures heights only when
+  there's none. `onGeometryChange` hides a layout value from the row: `panelWidth` goes after it. The `rail` slot of `sidebar` (ADR 0101) still decodes; the default
   Layout no longer uses it, since the top bar holds the traffic lights.
 - `aside` (ADR 0103): the `aside` child floats at the top-trailing corner, `spacing.m` in; while it shows (not in
   `ToggleState.asidesHidden`) and the base keeps at least 560 pt beside it, a readable column stays centered in the

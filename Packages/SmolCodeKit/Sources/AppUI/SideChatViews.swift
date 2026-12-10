@@ -75,6 +75,7 @@ struct SideChatPanel: View {
                 }
             }
             .frame(width: width)
+            .panelWidth(width...width)
             // The gap at the leading edge resizes it (300–720 pt, remembered).
             .panelResizeEdge(width: $width, range: 300...720)
             .accessibilityElement(children: .contain)

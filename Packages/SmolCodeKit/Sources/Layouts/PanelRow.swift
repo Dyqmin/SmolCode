@@ -4,19 +4,25 @@ import SwiftUI
 /// minimum width; then children with a bounded maximum (panels beside the Session: Files up to its remembered
 /// width, the side chat's fixed width) get the extra space up to that maximum; what's left goes to the unbounded
 /// ones (the Session's panel). An `HStack` splits space between flexible children evenly and lets the row
-/// overflow the window instead. (Layout priority would say the same, but it doesn't pass through the component
-/// registry's `AnyView`.) A child that draws nothing (a closed panel) gets no gap.
+/// overflow the window instead. A child that draws nothing (a closed panel) gets no gap.
+///
+/// A child says its range with `panelWidth(_:)`; one that doesn't is measured at no width and at
+/// unlimited width, which lays its whole content out twice more at sizes it never takes (and SwiftUI keeps those
+/// layouts: ~5 MB with the Session's and the Files panel).
 struct PanelRow: Layout {
     var spacing: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let widths = self.widths(for: proposal.width, subviews)
-        let height = zip(subviews, widths).map { s, w in
-            w > 0 ? s.sizeThatFits(ProposedViewSize(width: w, height: proposal.height)).height : 0
-        }.max() ?? 0
         let shown = widths.filter { $0 > 0 }
         let width = shown.reduce(0, +) + spacing * CGFloat(max(shown.count - 1, 0))
-        return CGSize(width: proposal.width ?? width, height: proposal.height ?? height)
+        // The row takes the height it's given: the children's heights are needed only when there's none (measuring
+        // them at the widths of a minimum or maximum query lays the panels out at sizes they never take).
+        if let height = proposal.height { return CGSize(width: proposal.width ?? width, height: height) }
+        let height = zip(subviews, widths).map { s, w in
+            w > 0 ? s.sizeThatFits(ProposedViewSize(width: w, height: nil)).height : 0
+        }.max() ?? 0
+        return CGSize(width: proposal.width ?? width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -31,8 +37,9 @@ struct PanelRow: Layout {
 
     /// Each child's width in a row `available` wide.
     func widths(for available: CGFloat?, _ subviews: Subviews) -> [CGFloat] {
-        let mins = subviews.map { $0.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width }
-        let maxes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: .infinity, height: nil)).width }
+        let ranges = subviews.map { $0[PanelWidth.self] }
+        let mins = zip(subviews, ranges).map { s, r in r?.lowerBound ?? s.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width }
+        let maxes = zip(subviews, ranges).map { s, r in r?.upperBound ?? s.sizeThatFits(ProposedViewSize(width: .infinity, height: nil)).width }
         guard let available else { return maxes }
         let present = maxes.filter { $0 > 0 }.count
         var widths = mins
@@ -60,5 +67,19 @@ struct PanelRow: Layout {
             }
         }
         return widths
+    }
+}
+
+/// A panel's narrowest and widest width in a `PanelRow`, so the row needn't measure it. It passes through
+/// `AnyView` and modifiers, so a component sets it on its own view.
+public struct PanelWidth: LayoutValueKey {
+    public static let defaultValue: ClosedRange<CGFloat>? = nil
+}
+
+public extension View {
+    /// How narrow and how wide this panel gets in a horizontal `stack` (`PanelRow`): what its frame says, given
+    /// without the row measuring its content. Set it after any `onGeometryChange`, which hides it from the row.
+    func panelWidth(_ range: ClosedRange<CGFloat>) -> some View {
+        layoutValue(key: PanelWidth.self, value: range)
     }
 }
