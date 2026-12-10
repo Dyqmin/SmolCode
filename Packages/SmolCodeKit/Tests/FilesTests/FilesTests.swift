@@ -100,6 +100,27 @@ struct GitListingTests {
         #expect(listing.marks == ["kept.ts": .modified, "new.ts": .added])
     }
 
+    /// git lists the tracked files sorted, then the untracked ones, and a file in a merge conflict once per stage:
+    /// the listing has each file once, all sorted by bytes.
+    @Test func listsAConflictOnceAndSortsUntrackedFilesIn() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "FilesGit-\(UUID().uuidString)")
+        let fm = FileManager.default
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        func write(_ path: String, _ text: String = "x\n") throws { try Data(text.utf8).write(to: root.appending(path: path)) }
+        func git(_ args: String...) async throws { _ = try await GitRepo.run(in: root, ["-c", "user.name=t", "-c", "user.email=t@t"] + args) }
+        try write("b.ts", "base\n"); try write("d.ts")
+        try await git("init", "-q", "-b", "main"); try await git("add", "."); try await git("commit", "-qm", "base")
+        try await git("switch", "-qc", "other"); try write("b.ts", "other\n"); try await git("commit", "-qam", "other")
+        try await git("switch", "-q", "main"); try write("b.ts", "main\n"); try await git("commit", "-qam", "main")
+        _ = try? await git("merge", "-q", "other")  // conflicts: b.ts is listed for stages 1, 2 and 3
+        try write("a.ts"); try write("c.ts")  // untracked, between and before the tracked ones
+
+        let listing = await FileListing.load(root)
+        #expect(listing.paths == ["a.ts", "b.ts", "c.ts", "d.ts"])
+        #expect(listing.marks["b.ts"] == .modified)
+    }
+
     @Test func walksOutsideGitSkippingVendorFolders() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "FilesWalk-\(UUID().uuidString)")
         let fm = FileManager.default

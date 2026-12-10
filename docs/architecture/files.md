@@ -13,10 +13,12 @@ from it in a read-only viewer, a tab each. Component `filesPanel`, beside the Se
 ## Data (`Files` module)
 
 - `FileListing.load(folder)`: in git, `GitRepo.files(in:)` (`git ls-files -z --cached --others --exclude-standard`
-  minus `--deleted`) and `GitRepo.marks(in:)` (`git status --porcelain=v1 -z`, paths made relative to the folder
+  minus `--deleted`, read from git's bytes into an array of the exact size, then sorted and each file kept once in
+  place: no `String` of the whole output, no array of substrings, no copy or set of the paths, which stayed in the
+  footprint as freed pages) and `GitRepo.marks(in:)` (`git status --porcelain=v1 -z`, paths made relative to the folder
   with `rev-parse --show-prefix`). Outside git, or when git fails, a walk that skips `.git`, `node_modules`,
   `.build`, `DerivedData` and the like, stopping at 50,000 files (`truncated`). Paths are relative and sorted by
-  UTF-8 bytes.
+  UTF-8 bytes; `FileListing` keeps an array that comes sorted rather than a sorted copy.
 - `FileTree`: a folder's children by binary search over the sorted paths (everything under `a/` sits together;
   after a subfolder's first path the search jumps to `<name>0`, since `0` follows `/`). Folders first, then files,
   in Finder's order. Nothing per folder is built ahead.

@@ -77,6 +77,11 @@ public struct GitRepo: Sendable, Equatable {
     /// Runs `git -C <folder> <args>` and returns its standard output as is (for `-z` lists, where a name may
     /// start or end with a space). A non-zero exit throws git's error text.
     static func run(in folder: URL, _ args: [String]) async throws -> String {
+        String(decoding: try await runData(in: folder, args), as: UTF8.self)
+    }
+
+    /// `run(in:_:)`'s output as bytes.
+    static func runData(in folder: URL, _ args: [String]) async throws -> Data {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         process.arguments = ["-C", folder.path] + args
@@ -100,11 +105,10 @@ public struct GitRepo: Sendable, Equatable {
         let (stdout, stderr) = await (outData, errData)
         var status: Int32 = -1
         for await code in exit { status = code }
-        let output = String(decoding: stdout, as: UTF8.self)
         guard status == 0 else {
             let text = String(decoding: stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             throw Failure(message: text.isEmpty ? "git \(args.first ?? "") exited with \(status)" : text)
         }
-        return output
+        return stdout
     }
 }

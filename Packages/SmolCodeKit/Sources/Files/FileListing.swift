@@ -20,7 +20,9 @@ public struct FileListing: Sendable, Equatable {
 
     public init(folder: URL, paths: [String], marks: [String: FileMark] = [:], fromGit: Bool, truncated: Bool = false) {
         self.folder = folder
-        self.paths = paths.sorted(by: FileTree.precedes)
+        // git's listing comes sorted: keep its array rather than a sorted copy.
+        let sorted = zip(paths, paths.dropFirst()).allSatisfy { !FileTree.precedes($1, $0) }
+        self.paths = sorted ? paths : paths.sorted(by: FileTree.precedes)
         self.marks = marks
         self.fromGit = fromGit
         self.truncated = truncated

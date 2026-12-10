@@ -10,14 +10,39 @@ public enum FileMark: Sendable, Equatable {
 
 extension GitRepo {
     /// The files under `folder` the way the user's editor shows them: tracked and untracked, without what
-    /// `.gitignore` hides or what's deleted. Paths are relative to `folder`. Two `git ls-files` runs (ADR 0112).
+    /// `.gitignore` hides or what's deleted, each once, sorted by UTF-8 bytes. Paths are relative to `folder`.
+    /// Two `git ls-files` runs (ADR 0112).
     public func files(in folder: URL) async throws -> [String] {
-        async let listed = Self.run(in: folder, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
-        async let deleted = Self.run(in: folder, ["ls-files", "-z", "--deleted"])
-        let gone = Set(try await deleted.split(separator: "\0").map(String.init))
-        var seen = Set<String>()
+        async let listed = Self.runData(in: folder, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+        async let deleted = Self.runData(in: folder, ["ls-files", "-z", "--deleted"])
+        let gone = Set(Self.paths(try await deleted))
+        var paths = Self.paths(try await listed)
+        // In place: a large repo lists tens of thousands of paths, and every copy or set of them stays in the
+        // footprint as freed pages malloc keeps. git prints the tracked files sorted, the untracked ones after.
+        paths.sort { $0.utf8.lexicographicallyPrecedes($1.utf8) }
         // A file both staged and changed is listed once per stage in a conflict; keep one.
-        return try await listed.split(separator: "\0").map(String.init).filter { !gone.contains($0) && seen.insert($0).inserted }
+        var kept = 0
+        for i in paths.indices where (kept == 0 || paths[i] != paths[kept - 1]) && !gone.contains(paths[i]) {
+            paths.swapAt(kept, i)
+            kept += 1
+        }
+        paths.removeLast(paths.count - kept)
+        return paths
+    }
+
+    /// The NUL-separated paths of a `-z` listing, read from its bytes into an array of the exact size (no
+    /// `String` of the whole output, no array of substrings).
+    static func paths(_ output: Data) -> [String] {
+        output.withUnsafeBytes { bytes in
+            var paths: [String] = []
+            paths.reserveCapacity(bytes.reduce(0) { $1 == 0 ? $0 + 1 : $0 })
+            var start = 0
+            for end in bytes.indices where bytes[end] == 0 {
+                if end > start { paths.append(String(decoding: UnsafeRawBufferPointer(rebasing: bytes[start..<end]), as: UTF8.self)) }
+                start = end + 1
+            }
+            return paths
+        }
     }
 
     /// Changed files under `folder`, relative to it, from `git status`. Deleted files aren't listed (they're
