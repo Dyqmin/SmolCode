@@ -3,8 +3,12 @@
 //! colour (src/roles.rs), which is mapped back here.
 //!
 //! Grammars load per language, on its first highlight: a small registry with the language's grammar and the
-//! grammars it embeds (computed by build.rs), kept for later calls. giallo can't add grammars to a linked
-//! registry, so languages don't share one.
+//! grammars it embeds (computed by build.rs), kept for later calls. Languages don't share a registry: grammars
+//! reference and inject into more than the package's metadata says (JavaScript gets the `es-tag-*` injections,
+//! Markdown resolves fences by what's loaded), so in one registry a language's colours would depend on what else was
+//! loaded before it. They share the compiled regexes instead: every registry is a copy of one empty registry, and
+//! giallo's copies keep its regex cache, keyed by pattern, so a pattern in many languages' grammars (JavaScript's
+//! and CSS's are in a dozen registries) compiles once.
 mod roles;
 
 use giallo::{HighlightOptions, Registry, ThemeVariant};
@@ -58,18 +62,28 @@ fn registry(index: usize) -> Option<Arc<Registry>> {
     if let Some(registry) = &registries[index] {
         return Some(registry.clone());
     }
+    let registry = Arc::new(own_registry(index)?);
+    registries[index] = Some(registry.clone());
+    Some(registry)
+}
+
+/// A language's registry: its grammar and its dependencies, linked, in a copy of the empty registry every
+/// language's registry is copied from (so they share its regex cache).
+fn own_registry(index: usize) -> Option<Registry> {
+    static EMPTY: OnceLock<Option<Registry>> = OnceLock::new();
+    let empty = EMPTY.get_or_init(|| {
+        let mut registry = Registry::default();
+        registry.add_theme_from_bytes(roles::theme_json().as_bytes()).ok()?;
+        Some(registry)
+    });
+    let mut registry = empty.as_ref()?.clone();
     let entry = &GRAMMARS[index];
-    let mut registry = Registry::default();
-    let names = std::iter::once(entry.name).chain(entry.dependencies.iter().copied());
-    for name in names {
+    for name in std::iter::once(entry.name).chain(entry.dependencies.iter().copied()) {
         let grammar = GRAMMARS.iter().find(|g| g.name == name)?;
         let json = zstd::decode_all(grammar.json).ok()?;
         registry.add_grammar_from_bytes(&json).ok()?;
     }
-    registry.add_theme_from_bytes(roles::theme_json().as_bytes()).ok()?;
     registry.link_grammars();
-    let registry = Arc::new(registry);
-    registries[index] = Some(registry.clone());
     Some(registry)
 }
 
@@ -98,9 +112,17 @@ pub unsafe extern "C" fn giallo_highlight(text: *const u8, length: usize, lang: 
     let Some(lang) = (unsafe { lang_str(lang) }) else { return INVALID_INPUT };
     let Some(index) = index_of(lang) else { return UNKNOWN_LANGUAGE };
     let Some(registry) = registry(index) else { return FAILED };
+    let Some(spans) = spans(&registry, index, text) else { return FAILED };
+    let mut spans = spans.into_boxed_slice();
+    unsafe { *out = GialloSpans { spans: spans.as_mut_ptr(), count: spans.len() } };
+    std::mem::forget(spans);
+    OK
+}
 
+/// `text` highlighted as language `index` with `registry`: spans of a role, in UTF-16 offsets.
+fn spans(registry: &Registry, index: usize, text: &str) -> Option<Vec<GialloSpan>> {
     let options = HighlightOptions::new(GRAMMARS[index].name, ThemeVariant::Single(roles::THEME_NAME));
-    let Ok(highlighted) = registry.highlight(text, &options) else { return FAILED };
+    let highlighted = registry.highlight(text, &options).ok()?;
 
     // giallo splits on normalized newlines ("\r\n" and "\r" become "\n"); walk the original text's line
     // breaks alongside so offsets stay in the caller's UTF-16 units.
@@ -134,10 +156,7 @@ pub unsafe extern "C" fn giallo_highlight(text: *const u8, length: usize, lang: 
             pos += len;
         }
     }
-    let mut spans = spans.into_boxed_slice();
-    unsafe { *out = GialloSpans { spans: spans.as_mut_ptr(), count: spans.len() } };
-    std::mem::forget(spans);
-    OK
+    Some(spans)
 }
 
 #[unsafe(no_mangle)]
@@ -154,3 +173,6 @@ pub extern "C" fn giallo_role_name(role: u8) -> *const c_char {
         _ => std::ptr::null(),
     }
 }
+
+#[cfg(test)]
+mod tests;
