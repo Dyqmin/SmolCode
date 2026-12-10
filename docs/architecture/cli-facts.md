@@ -585,6 +585,15 @@ Checked 2026-11-27 against 2.1.332 (probe with `--no-session-persistence`, plus 
 - `/context`'s text listed claude.ai connector tools (for example Atlassian) under MCP tools, though the
   `init` event's `mcp_servers` didn't list those connectors.
 
+### Auto mode denials ✅ (the user's transcripts, CLI 2.1.341, 2026-12-10)
+
+- A call auto mode's classifier turns down gets a `tool_result` with `is_error: true` and the text
+  "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Unauthorized
+  Access]. …" (the line's `toolUseResult` has the same text with "Error: " in front). The line also has
+  `toolDenialKind: "automode-blocked"` and `permissionDecision: {decision: "reject", reasonType: "classifier",
+  reasonCode: "classifier:auto-mode", classifierCategory: "unauthorized_access"}`. The desktop app labels the
+  step "Blocked"; so does the app (`Interruption.ToolStop.blocked`, ADR 0151).
+
 ### Slash commands in the JSONL ✅ (the user's transcripts, CLI up to 2.1.341, 2026-12-10)
 
 - A slash command typed in the TUI is a `user` line (`entrypoint: cli`, not meta) whose content is tags only:

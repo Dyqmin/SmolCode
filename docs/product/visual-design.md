@@ -195,6 +195,9 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   that keep lists, bold, code and tables ([ADR 0083](../decisions/0083-reply-selection-and-copy.md)).
 - **Tool runs and Thinking:** a quiet pill: a faint capsule with the symbol in a filled accent circle (red for
   errors), the summary and a chevron; hover strengthens the capsule (ADR 0092). Expanded steps sit in a wash card. Errors use the red wash and are always open.
+- **Step group titles** (ADR 0151): after the title, a failure badge in red ("Failed", "2 failed") or a refusal
+  badge in tertiary ("Blocked"), then the edits' `+N −M` in the diff colors (a zero side left out). An auto mode
+  refusal inside the group is labeled "Blocked" with `shield`, like "Stopped" and "Declined".
 - **Files changed** (ADR 0150): at the end of a reply, above its action bar, a card with the Next step's hairline
   outline (radius `bubble`, no fill), one line per file changed in the turn: `chevron.left.forwardslash.chevron.right`
   in secondary, the file name, and the lines added and removed in the diff colors (a zero side left out), secondary

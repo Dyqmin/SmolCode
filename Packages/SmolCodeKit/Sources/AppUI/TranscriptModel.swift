@@ -50,6 +50,11 @@ enum RowContent: Sendable, Equatable {
         var activity: String? = nil
         /// When the call was written: the running step's timer.
         var startedAt: Date? = nil
+        /// An edit's lines added and removed, for the group's title (ADR 0151). Zero for other steps.
+        var added = 0
+        var removed = 0
+        /// A Write that made a new file ("File created…" result): the title says "Created".
+        var created = false
     }
 }
 
@@ -566,12 +571,19 @@ final class TranscriptModel {
                 var changedFile: String?
                 var activity: String?
                 var startedAt: Date?
+                var added = 0, removed = 0
                 if case .assistant(let m, let blocks)? = entry(step.callOffset) {
                     startedAt = m.timestamp
                     for case .toolUse(let id, let name, let input) in blocks where id == step.toolUseID || step.toolUseID == nil {
                         detail = stepDetail(step.name, input)
                         activity = input["description"]?.stringValue.flatMap { $0.isEmpty ? nil : String($0.prefix(200)) }
-                        if FileChanges.editToolNames.contains(name) { changedFile = input["file_path"]?.stringValue }
+                        if FileChanges.editToolNames.contains(name) {
+                            changedFile = input["file_path"]?.stringValue
+                            for (_, edit) in FileChanges.edits(name: name, id: id, input: input, offset: step.callOffset, failed: false) {
+                                added += edit.lines.filter { $0.kind == .added }.count
+                                removed += edit.lines.filter { $0.kind == .removed }.count
+                            }
+                        }
                     }
                 }
                 var result: String?
@@ -581,12 +593,18 @@ final class TranscriptModel {
                 // The CLI's rejection text speaks to the model ("STOP what you are doing…"): the user sees a quiet
                 // "Stopped" or "Declined", and only what they said themselves.
                 if step.isError, let r = result, let stop = Interruption.toolStop(r) {
-                    let note: String? = if case .declined(let n) = stop { n } else { nil }
+                    let note: String? = switch stop {
+                    case .declined(let n): n
+                    case .blocked(let reason): reason.map { "Auto mode blocked it: \($0)" }
+                    case .stopped: nil
+                    }
                     return .init(name: step.name, detail: detail, result: note.map { String($0.prefix(20_000)) }, isError: false,
                                  changedFile: nil, stop: stop, activity: activity, startedAt: startedAt)
                 }
                 return .init(name: step.name, detail: detail, result: result.map { String($0.prefix(20_000)) }, isError: step.isError,
-                             changedFile: changedFile, activity: activity, startedAt: startedAt)
+                             changedFile: changedFile, activity: activity, startedAt: startedAt,
+                             added: step.isError ? 0 : added, removed: step.isError ? 0 : removed,
+                             created: step.name == "Write" && result?.hasPrefix("File created") == true)
             }
             return .toolRun(summary: Self.title(steps, contents, markFailures: hasError), steps: contents, hasError: hasError)
         case .question(let step):
@@ -642,7 +660,10 @@ final class TranscriptModel {
     /// A group's title: one command reads as its description, finished ("Pulled master", ADR 0107), or as
     /// written when it failed or doesn't start with a known verb; otherwise the summary ("Ran 2 commands, …").
     nonisolated static func title(_ steps: [ToolStep], _ contents: [RowContent.StepContent], markFailures: Bool) -> String {
-        let summary = ToolRunSummary.text(for: steps, markFailures: markFailures)
+        // One file edited reads with its name, like the desktop app (ADR 0151): "edited app-routes.ts".
+        let edits = contents.filter { $0.changedFile != nil }
+        let oneEdit = edits.count == 1 ? edits[0].changedFile.map { (edits[0].created ? "created " : "edited ") + ($0 as NSString).lastPathComponent } : nil
+        let summary = ToolRunSummary.text(for: steps, markFailures: markFailures, oneEdit: oneEdit)
         let visible = steps.indices.filter { i in
             switch steps[i].kind {
             case .thinking: false

@@ -486,7 +486,8 @@ public enum ToolRunSummary {
     public static func isHiddenStep(_ name: String) -> Bool { isHidden(name) }
 
     /// `markFailures` adds "✗" when a step failed (debug split runs only; ADR 0043).
-    public static func text(for steps: [ToolStep], markFailures: Bool = false) -> String {
+    /// `oneEdit` replaces "edited a file" when the run edited exactly one file ("edited app-routes.ts", ADR 0151).
+    public static func text(for steps: [ToolStep], markFailures: Bool = false, oneEdit: String? = nil) -> String {
         var counts: [(String, Int)] = []
         func add(_ key: String) {
             if let i = counts.firstIndex(where: { $0.0 == key }) { counts[i].1 += 1 } else { counts.append((key, 1)) }
@@ -516,7 +517,7 @@ public enum ToolRunSummary {
             let (key, c) = pair
             let phrase: String = switch key {
             case "read": "read " + n(c, "a file", "files")
-            case "edited": "edited " + n(c, "a file", "files")
+            case "edited": c == 1 && oneEdit != nil ? oneEdit! : "edited " + n(c, "a file", "files")
             case "ran": "ran " + n(c, "a command", "commands")
             case "searched": c == 1 ? "searched the code" : "searched the code \(c) times"
             case "fetched": "fetched " + n(c, "a page", "pages")

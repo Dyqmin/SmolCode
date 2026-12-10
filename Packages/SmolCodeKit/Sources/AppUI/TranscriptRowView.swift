@@ -103,7 +103,8 @@ struct TranscriptRowView: View {
                 Disclosure(title: running.map { r in r.activity.map { ActivityPhrase.forms($0)?.running ?? $0 } ?? Self.withoutEllipsis(summary) } ?? summary,
                            systemImage: hasError ? "exclamationmark.triangle.fill" : onlyThinking ? "brain" : "hammer",
                            tint: hasError ? .red : .secondary, expanded: expanded || hasError, toggle: hasError ? {} : toggle,
-                           running: running != nil, since: running?.startedAt) {
+                           running: running != nil, since: running?.startedAt,
+                           badge: running == nil ? Self.badge(steps) : nil, diff: Self.diff(steps)) {
                     VStack(alignment: .leading, spacing: theme.spacing.m) {
                         ForEach(steps.indices, id: \.self) { i in
                             StepView(step: steps[i], open: openSteps.contains(i) != steps[i].isError, openChange: openChange) { toggleStep(i) }
@@ -198,6 +199,24 @@ struct TranscriptRowView: View {
 
     private var isPrompt: Bool { if case .prompt = content { true } else { false } }
 
+    /// A group's failures and auto mode refusals (ADR 0151): "Failed" / "Blocked" for a group of one step, else
+    /// "2 failed", "1 blocked".
+    static func badge(_ steps: [RowContent.StepContent]) -> (text: String, isFailure: Bool)? {
+        let failed = steps.filter(\.isError).count
+        let blocked = steps.filter { if case .blocked? = $0.stop { true } else { false } }.count
+        let single = steps.filter { $0.isToolCall }.count == 1
+        if failed > 0 { return (single ? "Failed" : "\(failed) failed", true) }
+        if blocked > 0 { return (single ? "Blocked" : "\(blocked) blocked", false) }
+        return nil
+    }
+
+    static func diff(_ steps: [RowContent.StepContent]) -> (added: Int, removed: Int)? {
+        let edits = steps.filter { $0.changedFile != nil && !$0.isError }
+        guard !edits.isEmpty else { return nil }
+        let added = edits.reduce(0) { $0 + $1.added }, removed = edits.reduce(0) { $0 + $1.removed }
+        return added + removed > 0 ? (added, removed) : nil
+    }
+
     /// A running group's summary without its trailing "…": the dots say it.
     static func withoutEllipsis(_ s: String) -> String { s.hasSuffix(" …") ? String(s.dropLast(2)) : s }
 
@@ -224,6 +243,9 @@ struct Disclosure<Content: View>: View {
     /// Still working (ADR 0105): working dots instead of the symbol, and the time since `since`.
     var running = false
     var since: Date? = nil
+    /// After the title (ADR 0151): "Failed", "2 failed", "Blocked", and the edits' lines added and removed.
+    var badge: (text: String, isFailure: Bool)? = nil
+    var diff: (added: Int, removed: Int)? = nil
     @ViewBuilder var content: () -> Content
     @State private var hovering = false
     @Environment(\.theme) private var theme
@@ -243,6 +265,10 @@ struct Disclosure<Content: View>: View {
                             .background(Circle().fill(tint == .secondary ? AnyShapeStyle(.tint) : AnyShapeStyle(tint)))
                     }
                     Text(title).foregroundStyle(tint == .secondary ? .secondary : tint).lineLimit(1)
+                    if let badge {
+                        Text(badge.text).foregroundStyle(badge.isFailure ? AnyShapeStyle(.red) : AnyShapeStyle(.tertiary)).fixedSize()
+                    }
+                    if let diff { DiffCounts(added: diff.added, removed: diff.removed, hidesZero: true).fixedSize() }
                     if running, let since {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             Text(Self.elapsed(context.date.timeIntervalSince(since)))
@@ -294,6 +320,20 @@ struct WorkingDots: View {
 
 /// One tool call: its name and key input; the result is laid out only when expanded.
 struct StepView: View {
+    static func stopLabel(_ s: Interruption.ToolStop) -> String {
+        switch s { case .stopped: "Stopped"; case .declined: "Declined"; case .blocked: "Blocked" }
+    }
+    static func stopSymbol(_ s: Interruption.ToolStop) -> String {
+        switch s { case .stopped: "stop.circle"; case .declined: "hand.raised"; case .blocked: "shield" }
+    }
+    static func stopHelp(_ s: Interruption.ToolStop) -> String {
+        switch s {
+        case .stopped: "You stopped it while it ran. It may have run in part."
+        case .declined: "Refused before it ran."
+        case .blocked(let reason): "Auto mode blocked it before it ran" + (reason.map { ": \($0)." } ?? ".")
+        }
+    }
+
     let step: RowContent.StepContent
     /// Errors start open; a toggle flips that.
     let open: Bool
@@ -309,10 +349,9 @@ struct StepView: View {
                     .foregroundStyle(.secondary).lineLimit(2)
                 if step.isError { Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).accessibilityLabel("failed") }
                 if let stop = step.stop {
-                    Label(stop == .stopped ? "Stopped" : "Declined", systemImage: stop == .stopped ? "stop.circle" : "hand.raised")
+                    Label(Self.stopLabel(stop), systemImage: Self.stopSymbol(stop))
                         .font(.ui(.caption)).foregroundStyle(.secondary).fixedSize()
-                        .help(stop == .stopped ? "You stopped it while it ran. It may have run in part."
-                                               : "Refused before it ran.")
+                        .help(Self.stopHelp(stop))
                 }
                 Spacer(minLength: 0)
                 if let file = step.changedFile, !step.isError {

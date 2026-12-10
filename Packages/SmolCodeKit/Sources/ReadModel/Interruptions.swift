@@ -15,12 +15,21 @@ public enum Interruption {
         case stopped
         /// Refused before it ran; `note` is what the user said, if anything (the desktop app's plan comments).
         case declined(note: String?)
+        /// Turned down by auto mode's classifier before it ran (cli-facts, "Auto mode denials"); `reason` is its
+        /// category ("Unauthorized Access").
+        case blocked(reason: String?)
     }
+
+    static let blockedPrefix = "Permission for this action was denied by the Claude Code auto mode classifier."
 
     static let rejectionPrefix = "The user doesn't want to proceed with this tool use."
 
     /// Reads a tool result the CLI wrote for a call the user stopped or refused. Nil for any other result.
     public static func toolStop(_ result: String) -> ToolStop? {
+        if result.hasPrefix(blockedPrefix) || result.hasPrefix("Error: " + blockedPrefix) {
+            let reason = result.firstMatch(of: /Reason: \[([^\]]+)\]/).map { String($0.1) }
+            return .blocked(reason: reason)
+        }
         guard result.hasPrefix(rejectionPrefix) else { return nil }
         if result.contains("stopped while running") { return .stopped }
         let note = result.range(of: "the user said:").map {

@@ -158,10 +158,16 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   the decoder turns it into a `text` block (head and content alike, `RawEnvelope.narrates`): it ends the group
   and shows as prose, like the desktop app. The live stream does the same for a `thinking_delta` with text
   under `thinking_display: "updates"` (`SessionRuntime`). **A failing step (or failed background task) stays in its group**,
-  like the desktop app: no mark on the collapsed group; expanded, the step shows its error and its result
+  like the desktop app: the collapsed group says how many failed ("1 failed", or "Failed" for one step, in red;
+  ADR 0151); expanded, the step shows its error and its result
   starts open (ADR 0043). The Debug panel's "Split out failing steps" gives each one its own red, always
   expanded group instead. Tool results are laid out only when
   expanded (errors start expanded).
+- **Group title extras** (ADR 0151): a group that edited exactly one file names it ("Ran 2 commands, edited
+  app-routes.ts"; "created" for a Write whose result starts "File created"), and the title is followed by a
+  badge ("2 failed" / "Failed" in red, "1 blocked" / "Blocked" in tertiary for auto mode refusals,
+  `Interruption.ToolStop.blocked`) and the edits' lines added and removed (`DiffCounts`, a zero side left out),
+  all from the decoded steps (`StepContent.added`, `removed`, `created`). No badge while a step runs.
 - **Files changed card** (ADR 0150): `TranscriptModel.turnChanges(for:)` gives the reply group's last row the files
   its Edit, MultiEdit and Write steps changed (steps that didn't fail), in order, with lines added and removed
   (`FileChanges.edits`, the Files panel's diff), decoded from those steps' call lines only and cached per
