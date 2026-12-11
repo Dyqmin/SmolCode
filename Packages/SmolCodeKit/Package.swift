@@ -13,8 +13,8 @@ let gialloFFI: Target = FileManager.default.fileExists(atPath: Context.packageDi
     ? .binaryTarget(name: "GialloFFI", path: gialloLocal)
     : .binaryTarget(
         name: "GialloFFI",
-        url: "https://github.com/Dyqmin/SmolCode/releases/download/giallo-ffi-1/GialloFFI.xcframework.zip", // giallo-url
-        checksum: "91bd61d2402c8e4246814d1a924fc01e26ac24b6e89b92864d0e2b23f198d8e1" // giallo-checksum
+        url: "https://github.com/Dyqmin/SmolCode/releases/download/giallo-ffi-2/GialloFFI.xcframework.zip", // giallo-url
+        checksum: "79dfa933c7a270d21ebd7ffc20d2ddf6469039325868d3428b234cb214f7be9b" // giallo-checksum
     )
 
 let package = Package(
