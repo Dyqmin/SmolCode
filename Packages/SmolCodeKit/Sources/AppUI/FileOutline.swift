@@ -449,7 +449,7 @@ final class FileCell: NSTableCellView {
     /// A changed file's row with its folder under the name: both lines and the one-line row's margin around them.
     static func twoLineHeight(textSize: CGFloat) -> CGFloat {
         let measure = NSLayoutManager()
-        let lines = measure.defaultLineHeight(for: .ui(size: textSize)) + measure.defaultLineHeight(for: .ui(size: textSize - 2))
+        let lines = measure.defaultLineHeight(for: .ui(size: textSize)) + measure.defaultLineHeight(for: .ui(size: textSize - 2))  // raw: the folder line, a step smaller
         return max(24, ceil(lines) + 8)  // raw: a one-line row's height, and 4 pt above and below the lines
     }
 
