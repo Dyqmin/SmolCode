@@ -236,11 +236,17 @@ struct TranscriptTable: NSViewRepresentable {
         c.runtime = runtime
         let rewindChanged = c.intents.canRewind != intents.canRewind
         c.intents = intents
+        // When the rows changed, the table still counts the old ones until `reload`. Anything here that reads its
+        // geometry (`isAtEnd`) lays it out against the new rows, so indexes are guarded in the data source, and
+        // nothing below asks for rows by their new index before the reload.
+        let reloads = c.generation != generation || rewindChanged || themeChanged
         if c.editingHeight != editingHeight {
             c.editingHeight = editingHeight
-            c.remeasureEditing()
+            if !reloads { c.remeasureEditing() }
         }
-        if c.sideChats != sideChats {
+        if c.sideChats != sideChats, reloads {
+            c.sideChats = sideChats  // the reload below redraws and re-measures every row
+        } else if c.sideChats != sideChats {
             let changed = Set(c.sideChats.byRow.keys).union(sideChats.byRow.keys)
             // Side chats arrive after the transcript: a marker under the last row makes it taller, so a view
             // at the end stays there (else the marker sat half under the composer until something re-laid out).
@@ -249,7 +255,7 @@ struct TranscriptTable: NSViewRepresentable {
             c.reloadRows(changed)
             if pinned { c.scrollToEnd() }
         }
-        if c.generation != generation || rewindChanged || themeChanged {
+        if reloads {
             c.tail = tail
             c.reload(scrollToEnd: c.isAtEnd)
         } else if c.tail != tail {
@@ -414,6 +420,8 @@ struct TranscriptTable: NSViewRepresentable {
             let width = layoutWidth
             if abs(width - measuredWidth) > 0.5, !resizePending { heights.removeAll(); measuredWidth = width }
             if row >= transcript.rows.count {
+                // A stale index (the table hasn't reloaded the changed rows yet): the reload measures it again.
+                guard row - transcript.rows.count < tail.count else { return Self.estimatedHeight }
                 let t = tail[row - transcript.rows.count]
                 sizer.rootView = tailView(t)
                 return max(ceil(sizer.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height), 1)
@@ -668,6 +676,7 @@ struct TranscriptTable: NSViewRepresentable {
             let id = NSUserInterfaceItemIdentifier("TranscriptCell")
             let cell = (tableView.makeView(withIdentifier: id, owner: nil) as? HostingCell) ?? HostingCell(identifier: id)
             if row >= transcript.rows.count {
+                guard row - transcript.rows.count < tail.count else { cell.set(EmptyView()); return cell }
                 let t = tail[row - transcript.rows.count]
                 cell.set(tailView(t).id(t.id))
                 return cell
