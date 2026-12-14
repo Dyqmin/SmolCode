@@ -66,6 +66,8 @@ public final class AppModel {
     public let layouts: LayoutStore
     public let toggles = ToggleState()
     public let motion = MotionSettings()
+    /// A sent message on its way from the composer to its bubble (ADR 0159).
+    let sendMorph = SendMorph()
     let activity = ActivityMonitor()
     let commands = CommandsModel()
 

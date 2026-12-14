@@ -368,6 +368,7 @@ struct StepView: View {
 struct PromptBubble: View {
     let text: String
     @Environment(\.theme) private var theme
+    @Environment(\.promptBubbleFrame) private var reportFrame
 
     var body: some View {
         // Quotes in front of the message (ADR 0110): Quote's in the bubble, a side chat's as an Excerpt above it.
@@ -408,6 +409,8 @@ struct PromptBubble: View {
                 .padding(.horizontal, theme.spacing.ml + theme.spacing.xxs).padding(.vertical, theme.spacing.m)
                 // Rounded but for a small corner toward the speaker's side (ADR 0092).
                 .background(PromptBubble.shape(theme).fill(Color.primary.opacity(0.08)))
+                // Where a message flying in from the composer lands (ADR 0159).
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { reportFrame?($0) }
             }
         }
         .accessibilityElement(children: .combine)

@@ -13,6 +13,8 @@ struct ComposerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @State private var text = ""
+    /// The field's frame in global space: where a sent message lifts off (ADR 0159).
+    @State private var fieldFrame: CGRect = .zero
     @State private var height: CGFloat = 22
     /// The accepted command, shown as a Chip left of the text view (commands.md, "The Chip").
     @State private var chip: CommandEntry?
@@ -60,6 +62,7 @@ struct ComposerView: View {
                         CommentAttachments()
                         OpenPlanLink()
                         field(runtime).glassEffectID("composer", in: glass)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { fieldFrame = $0 }
                             // The Picker floats above the field (its bottom 8 pt over the field's top), so opening
                             // it doesn't change the composer's height or move the transcript.
                             .overlay(alignment: .topLeading) {
@@ -377,6 +380,11 @@ struct ComposerView: View {
         guard !args.isEmpty || !model.attachedShell.isEmpty || !model.pendingComments.isEmpty else { return }
         text = ""
         pickerDismissed = false
+        // The message lifts off the field and lands as its bubble (ADR 0159). Not for a slash command: it makes no
+        // prompt row.
+        if !model.motion.reduceMotion, !args.isEmpty, !args.hasPrefix("/") {
+            model.sendMorph.takeOff(text: args, from: fieldFrame, radius: multiline ? theme.radius.panel - theme.spacing.xs : theme.radius.panel)
+        }
         Task { await model.sendTyped(args) }
     }
 }

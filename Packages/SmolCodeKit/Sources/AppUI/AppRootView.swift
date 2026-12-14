@@ -37,6 +37,8 @@ public struct AppRootView: View {
                     // The title bar is hidden: the Layout starts at the window's top edge, under the traffic
                     // lights; the top bar makes room for them (ADR 0103).
                     .ignoresSafeArea(.container, edges: .top)
+                    // A sent message flies from the composer to its bubble over both (ADR 0159).
+                    .overlay { SendMorphOverlay(morph: model.sendMorph).ignoresSafeArea(.container, edges: .top) }
                     .inspector(isPresented: $model.showDebug) {
                         DebugPanelView().inspectorColumnWidth(min: 280, ideal: 340)
                     }

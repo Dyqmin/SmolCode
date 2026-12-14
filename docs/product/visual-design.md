@@ -307,5 +307,10 @@ package, `SmolCode/AppIcon.icon`; Xcode builds the glass icon and the `.icns` fr
 - **Streaming text** (ADR 0138): shown at the pace it arrives, smoothed; each new character goes from clear to
   full ink along the spring's step response up to its first crossing (~0.23 s with the default spring), so the
   reply's end is a soft edge while it streams. Cards, chips and list markers fade in with their text.
+- **Morphs** (ADRs 0158, 0159): a surface that becomes another changes its frame and corners on the spring
+  instead of fading one out and the other in. The environment card shrinks into its corner button and grows back
+  out of it (the button stays put). A sent message lifts off the composer's field and flies to its bubble,
+  changing from the field's fill and corners to the bubble's wash and corners while its text fades in, then hands
+  over to the real bubble.
 - Reduce Motion: no animation at all, same as today (no running shine; streaming text shows as it
-  arrives).
+  arrives; no morphs).

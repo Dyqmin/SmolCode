@@ -37,7 +37,8 @@ private struct TranscriptContent: View {
                             insets: insets, onOpenChange: { model.showChanges(focus: $0) },
                             intents: intents(transcript),
                             onSendPrompt: { model.composerPrefill = $0 },
-                            onAnswer: { text in Task { await model.send(text) } }) { offset in
+                            onAnswer: { text in Task { await model.send(text) } },
+                            sendMorph: model.sendMorph) { offset in
                 model.markSeen(transcript.sessionID, upTo: offset)
             }
             .onAppear { runtime?.reconcile(with: transcript.rows) }
@@ -160,6 +161,8 @@ struct TranscriptTable: NSViewRepresentable {
     let onSendPrompt: (String) -> Void
     /// A next step card's answer (ADR 0143).
     var onAnswer: ((String) -> Void)? = nil
+    /// The message flying in from the composer: the pending prompt row hides until it lands (ADR 0159).
+    var sendMorph: SendMorph? = nil
     /// Called when the end of the transcript is visible in the key window.
     let onSeenEnd: (ByteOffset) -> Void
 
@@ -236,6 +239,7 @@ struct TranscriptTable: NSViewRepresentable {
         c.reduceMotion = reduceMotion
         c.onSeenEnd = onSeenEnd
         c.runtime = runtime
+        c.sendMorph = sendMorph
         let rewindChanged = c.intents.canRewind != intents.canRewind
         c.intents = intents
         // When the rows changed, the table still counts the old ones until `reload`. Anything here that reads its
@@ -281,6 +285,7 @@ struct TranscriptTable: NSViewRepresentable {
         var tail: [TailRow] = []
         var sideChats = SideChatMarkers()
         weak var runtime: SessionRuntime?
+        var sendMorph: SendMorph?
         /// Measured heights at `measuredWidth`, keyed by row id and its expansion state.
         private var heights: [String: CGFloat] = [:]
         private var measuredWidth: CGFloat = 0
@@ -688,7 +693,11 @@ struct TranscriptTable: NSViewRepresentable {
             if row >= transcript.rows.count {
                 guard row - transcript.rows.count < tail.count else { cell.set(EmptyView()); return cell }
                 let t = tail[row - transcript.rows.count]
-                cell.set(tailView(t).id(t.id))
+                if case .prompt = t, let sendMorph {
+                    cell.set(tailView(t).modifier(SendMorphTarget(morph: sendMorph, host: { [weak cell] in cell?.hostView })).id(t.id))
+                } else {
+                    cell.set(tailView(t).id(t.id))
+                }
                 return cell
             }
             let r = transcript.rows[row]
@@ -784,6 +793,8 @@ struct TranscriptIntents {
 /// A reusable table cell hosting one SwiftUI row view.
 final class HostingCell: NSTableCellView {
     private let host = NSHostingView(rootView: AnyView(EmptyView()))
+    /// The row's hosting view, whose space a row's SwiftUI frames are in (`SendMorph.land`).
+    var hostView: NSView { host }
 
     init(identifier: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)

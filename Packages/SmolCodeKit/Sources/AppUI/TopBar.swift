@@ -326,7 +326,7 @@ struct EnvironmentCard: View {
                 cornerButton(expanded).padding(collapsedInset)  // one place in both forms: only the surface morphs
             }
             .font(.ui(size: theme.type.ui))
-            .fieldSurface(theme, radius: expanded ? theme.radius.l : button / 2 + collapsedInset)
+            .fieldSurface(theme, radius: expanded ? theme.radius.l : button / 2 + collapsedInset)  // raw: half the collapsed circle, a true circle
             .animation(theme.spring.animation(reduceMotion: reduceMotion), value: expanded)
         }
     }
