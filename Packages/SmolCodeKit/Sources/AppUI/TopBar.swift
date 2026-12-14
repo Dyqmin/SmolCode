@@ -343,7 +343,8 @@ struct EnvironmentCard: View {
     private func card(_ id: SessionID) -> some View {
         let env = model.environment(for: id)
         return VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-            row {
+            // The first row is the corner button's height at its inset, so its line sits on the button's center.
+            row(height: button) {
                 CardIcon(symbol: "laptopcomputer")
                 Text(env.name).fontWeight(.medium).lineLimit(1)
                 Text(env.kind.rawValue)
@@ -352,6 +353,8 @@ struct EnvironmentCard: View {
                     .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.08)))
                 Spacer(minLength: button)  // room for the corner button
             }
+            .padding(.vertical, collapsedInset - theme.spacing.s)
+            .padding(.bottom, theme.spacing.xs)
             let branch = model.selectedSession?.gitBranch.flatMap { $0.isEmpty || $0 == "HEAD" ? nil : $0 }
             let totals = model.changeTotals.flatMap { $0.files > 0 ? $0 : nil }
             if model.drafts[id] != nil || branch != nil || totals != nil || model.mcpFolder(id) != nil {
@@ -401,9 +404,9 @@ struct EnvironmentCard: View {
         .frame(width: 280)
     }
 
-    private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    private func row<Content: View>(height: CGFloat? = nil, @ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: CardRowButtonStyle.gap(theme)) { content() }
-            .frame(height: theme.controls.bar + theme.spacing.xxs)
+            .frame(height: height ?? theme.controls.bar + theme.spacing.xxs)
             .padding(.horizontal, CardRowButtonStyle.inset(theme))
     }
 }
