@@ -248,7 +248,7 @@ struct ControlPillStyle: ButtonStyle {
                 .foregroundStyle(tint.map { AnyShapeStyle($0.mix(with: .white, by: theme.isDarkInk ? 0.3 : 0)) }
                                  ?? (on || hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)))
                 .padding(.horizontal, theme.spacing.m)
-                .frame(height: theme.controls.bar)
+                .frame(height: theme.controls.bar - 6)  // raw: the 26 pt pills under the field
                 .background(Capsule(style: .continuous).fill(fill))
                 .contentShape(Capsule(style: .continuous))
                 .onHover { hovering = $0 }
@@ -478,7 +478,7 @@ struct ContextBar: View {
                 .font(.ui(size: theme.type.uiSmall))
                 .foregroundStyle(.tertiary)
                 .padding(.horizontal, theme.spacing.s)
-                .frame(height: theme.controls.bar - 2)  // raw: aligned with the pills
+                .frame(height: theme.controls.bar - 6)  // raw: as tall as the pills
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

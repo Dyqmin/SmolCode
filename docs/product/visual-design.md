@@ -162,7 +162,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   and moves left only as far as it must to clear the card, while the transcript's scroll view keeps the
   panel's full width, its scroller at the panel's edge and its full height (clear of the corners) and the card left of the scroller's width; narrow
   windows hide the card.
-- **Under the field** (ADR 0103): quiet pills (12.5 pt, `controls.bar` tall, a wash on hover or while open):
+- **Under the field** (ADR 0103): quiet pills (12.5 pt, 26 pt tall, a wash on hover or while open):
   the permission mode (Plan in the link blue, Accept edits in the added green, Bypass in the removed red, each
   with a 13% wash of its color), then the model with the effort's glyph (⇣ low blue, • medium, ⇡ high amber,
   ⇡⇡ xhigh and ⇈ max orange). The model popover lists Opus, Sonnet and Haiku with a line each, "More models",
