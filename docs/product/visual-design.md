@@ -193,8 +193,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   cards, chips, bars, list markers and the code label are drawn behind it by `ReplyLayoutManager`, not
   selectable. The selection is drawn around the text only, line by line, and Copy writes HTML and Markdown
   that keep lists, bold, code and tables ([ADR 0083](../decisions/0083-reply-selection-and-copy.md)).
-- **Tool runs and Thinking:** a quiet pill: a faint capsule with the symbol in a filled accent circle (red for
-  errors), the summary and a chevron; hover strengthens the capsule (ADR 0092). Expanded steps sit in a wash card. Errors use the red wash and are always open.
+- **Tool runs and Thinking:** plain text, like the desktop app (ADR 0155): the summary in secondary ink
+  (primary on hover) and a chevron, no capsule or symbol; a failed group keeps a red symbol before its red title. Expanded steps sit in a wash card. Errors use the red wash and are always open.
 - **Pull request links** (ADR 0153): `arrow.triangle.pull` in system purple at 85% of the text size before the
   link, a thin space, then the link in the link color; a bare URL reads "repo#N".
 - **Step group titles** (ADR 0151): after the title, a failure badge in red ("Failed", "2 failed") or a refusal
@@ -301,11 +301,10 @@ package, `SmolCode/AppIcon.icon`; Xcode builds the glass icon and the `.icns` fr
 - **Room first, then content:** a container (expanding step, Picker) changes size on the
   spring; its content fades in on the same spring from 98% scale, never cross-fading two boxes.
 - Hover and press: a pressed button scales to 97% on the spring and comes back.
-- **Working dots** (ADR 0105): a running step shows four dots in a square, in the palette's `activity` color
-  (Claude's coral), lighting up clockwise once a second, each fading over the second (Core Animation, ADR 0146),
-  with the step's elapsed time.
+- **Running shine** (ADR 0155): a running step's title has a soft band of primary ink sweep across it left to
+  right in 1.6 s, then rest, every 2.8 s (Core Animation, ADR 0146), with the step's elapsed time after it.
 - **Streaming text** (ADR 0138): shown at the pace it arrives, smoothed; each new character goes from clear to
   full ink along the spring's step response up to its first crossing (~0.23 s with the default spring), so the
   reply's end is a soft edge while it streams. Cards, chips and list markers fade in with their text.
-- Reduce Motion: no animation at all, same as today (the working dots stand still; streaming text shows as it
+- Reduce Motion: no animation at all, same as today (no running shine; streaming text shows as it
   arrives).

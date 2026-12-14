@@ -36,7 +36,7 @@ struct TranscriptRowView: View {
     var openSideChatID: SessionID? = nil
     var openSideChat: (SessionID) -> Void = { _ in }
     /// The step of this group still running while a turn runs (ADR 0105): the group reads as that step, with
-    /// working dots and a timer.
+    /// a slow shine and a timer (ADR 0155).
     var runningStep: Int? = nil
     /// The files the reply changed, on its last row (ADR 0150).
     var turnChanges: [TranscriptModel.TurnChange] = []
@@ -240,7 +240,7 @@ struct Disclosure<Content: View>: View {
     var tint: Color = .secondary
     var expanded: Bool
     var toggle: () -> Void
-    /// Still working (ADR 0105): working dots instead of the symbol, and the time since `since`.
+    /// Still working (ADR 0105, 0155): the title shines slowly, followed by the time since `since`.
     var running = false
     var since: Date? = nil
     /// After the title (ADR 0151): "Failed", "2 failed", "Blocked", and the edits' lines added and removed.
@@ -248,23 +248,25 @@ struct Disclosure<Content: View>: View {
     var diff: (added: Int, removed: Int)? = nil
     @ViewBuilder var content: () -> Content
     @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.theme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             Button(action: toggle) {
-                // A pill with the symbol in a filled circle (ADR 0092): quiet, but findable as a control.
+                // Plain tinted text and a chevron, like the desktop app (ADR 0155): no capsule, no symbol, so a
+                // running step and the finished group read the same. Errors keep their symbol (never color alone).
                 HStack(spacing: theme.spacing.s) {
-                    if running {
-                        WorkingDots().frame(width: theme.controls.icon - 2, height: theme.controls.icon - 2)
-                    } else {
-                        Image(systemName: systemImage)
-                            .font(.ui(size: theme.type.uiCaption, weight: .semibold))
-                            .foregroundStyle(tint == .secondary ? AnyShapeStyle(theme.palette.onAccentColor) : AnyShapeStyle(.white))
-                            .frame(width: theme.controls.icon - 2, height: theme.controls.icon - 2)
-                            .background(Circle().fill(tint == .secondary ? AnyShapeStyle(.tint) : AnyShapeStyle(tint)))
+                    if tint != .secondary {
+                        Image(systemName: systemImage).foregroundStyle(tint)
                     }
-                    Text(title).foregroundStyle(tint == .secondary ? .secondary : tint).lineLimit(1)
+                    Text(title).foregroundStyle(tint == .secondary ? AnyShapeStyle(hovering ? .primary : .secondary) : AnyShapeStyle(tint))
+                        .lineLimit(1)
+                        .overlay {
+                            if running && !reduceMotion {
+                                LayerShine(color: .primary).mask { Text(title).lineLimit(1) }
+                            }
+                        }
                     if let badge {
                         Text(badge.text).foregroundStyle(badge.isFailure ? AnyShapeStyle(.red) : AnyShapeStyle(.tertiary)).fixedSize()
                     }
@@ -278,10 +280,9 @@ struct Disclosure<Content: View>: View {
                     Image(systemName: "chevron.right").font(.ui(.caption2).weight(.semibold)).foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
-                .font(.ui(size: theme.type.secondary - 1))
-                .padding(.leading, theme.spacing.xs).padding(.trailing, theme.spacing.m).padding(.vertical, theme.spacing.xs)
-                .background(Capsule(style: .continuous).fill(Color.primary.opacity(hovering ? 0.08 : 0.045)))
-                .contentShape(Capsule(style: .continuous))
+                .font(.ui(size: theme.type.secondary))
+                .padding(.vertical, theme.spacing.xxs)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
@@ -297,24 +298,6 @@ extension Disclosure {
     static func elapsed(_ t: TimeInterval) -> String {
         let s = max(Int(t), 0)
         return s < 60 ? "\(s)s" : "\(s / 60)m \(s % 60)s"
-    }
-}
-
-/// Four dots in a square that light up in turn while a step runs (ADR 0105): the one looping animation besides
-/// the Attention dot's pulse, run by Core Animation (`LayerDots`). Still under Reduce Motion.
-struct WorkingDots: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        let side = theme.spacing.xs + 1, step = theme.spacing.xs + 1 + theme.spacing.xs
-        // Clockwise from the top left, each dot brightest a quarter of a second after the one before, fading to
-        // 0.3 over the rest of the one-second cycle.
-        let corners: [(CGFloat, CGFloat)] = [(0, 0), (1, 0), (1, 1), (0, 1)]
-        LayerDots(dots: corners.map { CGRect(x: $0.0 * step, y: $0.1 * step, width: side, height: side) },
-                  box: CGSize(width: step + side, height: step + side), color: ThemeColor.activity.color,
-                  animation: reduceMotion ? nil : LoopingOpacity(period: 1, low: 0.3, stagger: 0.25, curve: .fade))
-            .accessibilityHidden(true)
     }
 }
 

@@ -258,9 +258,9 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
 - The running step (ADR 0105): while a turn runs, the last step group's last tool call without a result
   (`runningStep(of:)`) makes the group read as that step: its own `description` input in the running form
   ("Switching to master and pulling…", `ActivityPhrase`, ADR 0106; as written when its first word isn't a
-  known verb), else the summary, four
-  working dots in the palette's `activity` color, and the time since the call's line was written ("1m 44s").
-  A tool call still streaming in shows the dots with its summary, or "Working" before its name arrives.
+  known verb), else the summary, a slow
+  shine over the title (ADR 0155), and the time since the call's line was written ("1m 44s").
+  A tool call still streaming in shines with its summary, or "Working" before its name arrives.
 - Compaction: a `system/compact_boundary` entry renders as a marker (trigger, pre-tokens). The following
   `isCompactSummary` user entry is collapsed.
 - Not in M1a yet: tool results offloaded to `<session>/tool-results/*.txt`, and subagent transcripts
