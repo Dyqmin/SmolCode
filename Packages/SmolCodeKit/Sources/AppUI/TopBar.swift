@@ -311,10 +311,8 @@ struct EnvironmentCard: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The corner button, the top bar's circle size.
+    /// The corner button, the top bar's circle size. It sits `collapsedInset` from the corner in both forms.
     private var button: CGFloat { theme.controls.icon + theme.spacing.xxs }
-    /// The card's first row; the corner button is centered on it.
-    private var rowHeight: CGFloat { theme.controls.bar + theme.spacing.xxs }
     /// The collapsed card: the button with a thin ring of surface around it.
     private var collapsedInset: CGFloat { theme.spacing.xs }
 
@@ -325,8 +323,7 @@ struct EnvironmentCard: View {
                 if expanded {
                     card(id).transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .topTrailing)))
                 }
-                cornerButton(expanded)
-                    .padding(expanded ? theme.spacing.s + (rowHeight - button) / 2 : collapsedInset)
+                cornerButton(expanded).padding(collapsedInset)  // one place in both forms: only the surface morphs
             }
             .font(.ui(size: theme.type.ui))
             .fieldSurface(theme, radius: expanded ? theme.radius.l : button / 2 + collapsedInset)
