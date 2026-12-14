@@ -30,34 +30,17 @@ struct InFlightRowView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        // The bar room goes to the last block that draws something: a text block that has started but has no
-        // text yet draws nothing, and taking the room from the thinking row before it shrank the reply.
-        let last = message.shown.last { b in
-            b.block.kind == "text" ? !b.block.text.isEmpty : !(b.block.kind == "tool_use" && (TaskLists.isTaskListTool(b.block.tool) || b.block.tool == Questions.toolName))
-        }?.index
+        let parts = Self.parts(message.shown)
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(message.shown, id: \.index) { index, block in
-                switch block.kind {
-                case "thinking":
-                    row(.assistantMessage(messageID: message.id, offsets: [0]), last: index == last,
-                        .toolRun(summary: "Thinking", steps: [RowContent.StepContent(isToolCall: false, name: "Thinking", detail: "",
-                                                                    result: block.text.isEmpty ? nil : block.text, isError: false)],
-                                 hasError: false))
-                case "text" where !block.text.isEmpty:
-                    row(.assistantMessage(messageID: message.id, offsets: [0]), last: index == last,
-                        .assistant(blocks: StreamingMarkdown.blocks(block.text), thinking: nil, unsupportedBlocks: []))
-                case "tool_use" where TaskLists.isTaskListTool(block.tool) || block.tool == Questions.toolName:
-                    EmptyView()  // shown as the Task list (ADR 0104) or the question card (ADR 0107) instead
-                case "tool_use":
-                    // As the tool run its line starts (collapsed, "…" while it runs).
-                    // The name arrives with the block's start; until then it reads "Working" (ADR 0105).
-                    let name = block.tool ?? "tool"
-                    row(.assistantMessage(messageID: message.id, offsets: [0]), last: index == last,
-                        .toolRun(summary: block.tool == nil ? "Working" : ToolRunSummary.text(for: [ToolStep(name: name, callOffset: 0)]),
-                                 steps: [RowContent.StepContent(name: name, detail: "", result: nil, isError: false)],
-                                 hasError: false), running: true)
-                default:
-                    EmptyView()
+            ForEach(parts.indices, id: \.self) { i in
+                // The bar room goes to the last part: a text block with no text yet is left out of `parts`.
+                let row = TranscriptRow.assistantMessage(messageID: message.id, offsets: [0])
+                switch parts[i] {
+                case .text(let text):
+                    self.row(row, last: i == parts.count - 1,
+                             .assistant(blocks: StreamingMarkdown.blocks(text), thinking: nil, unsupportedBlocks: []))
+                case .run(let blocks):
+                    self.row(row, last: i == parts.count - 1, Self.run(blocks), running: Self.runningStep(blocks))
                 }
             }
         }
@@ -67,13 +50,55 @@ struct InFlightRowView: View {
         .accessibilityLabel("Reply in progress")
     }
 
+    /// A streaming reply in the rows its JSONL lines will make: text, and runs of thinking and tool calls between
+    /// texts, each run one step group as the read model groups it, so a step's line landing doesn't merge two rows
+    /// into one. Task list and question calls are left out (the Task list, ADR 0104, and question card, ADR 0107,
+    /// show them), and so is a text block with no text yet.
+    enum Part { case text(String), run([InFlightMessage.Block]) }
+
+    static func parts(_ shown: [(index: Int, block: InFlightMessage.Block)]) -> [Part] {
+        var parts: [Part] = []
+        for (_, block) in shown {
+            switch block.kind {
+            case "text" where !block.text.isEmpty:
+                parts.append(.text(block.text))
+            case "thinking", "tool_use":
+                if block.kind == "tool_use", TaskLists.isTaskListTool(block.tool) || block.tool == Questions.toolName { continue }
+                if case .run(let run) = parts.last { parts[parts.count - 1] = .run(run + [block]) } else { parts.append(.run([block])) }
+            default:
+                continue
+            }
+        }
+        return parts
+    }
+
+    /// A run's step group: "Thinking" while it holds only thinking, else its tool calls' summary; a call's name
+    /// arrives with its block's start, and until then it reads "Working" (ADR 0105).
+    static func run(_ blocks: [InFlightMessage.Block]) -> RowContent {
+        let steps = blocks.map { b in
+            b.kind == "thinking"
+                ? RowContent.StepContent(isToolCall: false, name: "Thinking", detail: "", result: b.text.isEmpty ? nil : b.text, isError: false)
+                : RowContent.StepContent(name: b.tool ?? "tool", detail: "", result: nil, isError: false)
+        }
+        let tools = blocks.filter { $0.kind == "tool_use" }
+        let summary = tools.isEmpty ? "Thinking"
+            : tools.last?.tool == nil ? "Working"
+            : ToolRunSummary.text(for: tools.enumerated().map { ToolStep(name: $1.tool ?? "tool", callOffset: ByteOffset($0)) })
+        return .toolRun(summary: summary, steps: steps, hasError: false)
+    }
+
+    /// The run's last tool call, still streaming in, is its running step.
+    static func runningStep(_ blocks: [InFlightMessage.Block]) -> Int? {
+        blocks.lastIndex { $0.kind == "tool_use" }
+    }
+
     /// The last block keeps the room of the reply's action bar (hidden, as when not hovered): the reply row
     /// that replaces it has the bar, so the swap doesn't change the height.
-    private func row(_ row: TranscriptRow, last: Bool, _ content: RowContent, running: Bool = false) -> some View {
+    private func row(_ row: TranscriptRow, last: Bool, _ content: RowContent, running: Int? = nil) -> some View {
         TranscriptRowView(row: row, content: content, expanded: false, openSteps: [], toggle: {}, toggleStep: { _ in },
                           actions: last ? RowActions(kind: .reply(group: row.id, showsBar: true), timestamp: nil,
                                                      copy: {}, fork: {}, placeholder: true) : nil,
-                          runningStep: running ? 0 : nil)
+                          runningStep: running)
     }
 }
 
