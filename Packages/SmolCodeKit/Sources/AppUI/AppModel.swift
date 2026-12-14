@@ -83,8 +83,15 @@ public final class AppModel {
     var planModeWanted: Set<SessionID> = []
     /// The mode to go back to when plan mode is turned off.
     var modeBeforePlan: [SessionID: String] = [:]
-    /// The mode picked under the composer, for the next start (ADR 0103). Kept in memory only.
-    var modeWanted: [SessionID: SessionMode] = [:]
+    /// The mode picked under the composer, for the next start (ADR 0103), kept across restarts (ADR 0156).
+    var modeWanted: [SessionID: SessionMode] = ((UserDefaults.standard.dictionary(forKey: "sessionModes") as? [String: String]) ?? [:])
+        .reduce(into: [:]) { all, e in if let mode = SessionMode(rawValue: e.value) { all[SessionID(e.key)] = mode } } {
+        didSet {
+            guard modeWanted != oldValue else { return }
+            UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: modeWanted.map { ($0.key.rawValue, $0.value.rawValue) }),
+                                      forKey: "sessionModes")
+        }
+    }
     /// Bumped when a Session's effort is chosen (stored in UserDefaults, which isn't observed).
     var effortVersion = 0
     /// Comments on a proposed plan, per Session, until it's answered (ADR 0072).
@@ -460,6 +467,9 @@ public final class AppModel {
         sessionAccounts[id] = workspaceAccount.id
         drafts[id] = NewSessionDraft(folder: folder, sectionID: section, model: newSessionModel,
                                      repo: folder.flatMap(GitRepo.find(containing:)))
+        // The effort and mode picked last start the new Session too (ADR 0156).
+        if let effort = newSessionEffort { storeSessionEffort(effort, for: id) }
+        if let mode = newSessionMode { modeWanted[id] = mode }
         if let folder { newSessions[id] = folder }
         select(id)
     }
@@ -1539,6 +1549,7 @@ extension AppModel {
     func switchModel(to name: String) async {
         guard let id = selectedSessionID else { return }
         storeSessionModel(name, for: id)
+        rememberNewSessionModel(name)
         // A running process switches now; otherwise `--model` applies when it starts.
         guard let rt = runtimes[id], rt.runner.isProcessRunning else { return }
         do { try await rt.runner.setModel(name) } catch { processStatus = "Couldn't switch the model: \(error)" }
@@ -1613,14 +1624,21 @@ enum DraftCheckoutError: Error, CustomStringConvertible {
 // MARK: A new Session's model and branch (ADR 0060)
 
 extension AppModel {
-    /// The model new Sessions start with: the one picked last for a new Session (nil: the default).
+    /// The model new Sessions start with: the one picked last, in any Session (nil: the default; ADR 0156).
     var newSessionModel: String? { defaults.string(forKey: "newSessionModel") }
+    /// The effort and mode new Sessions start with: the ones picked last, in any Session (ADR 0156). Plan isn't
+    /// kept: it's picked for a task.
+    var newSessionEffort: EffortLevel? { defaults.string(forKey: "newSessionEffort").flatMap(EffortLevel.init) }
+    var newSessionMode: SessionMode? { defaults.string(forKey: "newSessionMode").flatMap(SessionMode.init(rawValue:)) }
 
     func setDraftModel(_ name: String, for id: SessionID) {
         guard drafts[id] != nil else { return }
-        let model = name == "default" ? nil : name
-        drafts[id]?.model = model
-        defaults.set(model, forKey: "newSessionModel")
+        drafts[id]?.model = name == "default" ? nil : name
+        rememberNewSessionModel(name)
+    }
+
+    func rememberNewSessionModel(_ name: String) {
+        defaults.set(name == "default" ? nil : name, forKey: "newSessionModel")
     }
 
     /// Picks the branch (nil: keep what's checked out) and whether it gets its own worktree. Applied at the
