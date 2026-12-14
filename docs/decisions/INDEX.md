@@ -158,3 +158,4 @@
 - [0154](0154-change-rows-put-the-folder-under-the-name.md) — A changed file's row in the Session and Git lists puts its folder on a second line under the name, the row as tall as its two lines — accepted
 - [0155](0155-step-rows-plain-text-and-a-running-shine.md) — Step rows are plain tinted text and a chevron, like the desktop app; a running step's title shines slowly instead of working dots — accepted
 - [0156](0156-new-sessions-start-with-the-last-model-effort-and-mode.md) — New Sessions start with the model, effort and mode picked last in any Session; each Session keeps its mode across restarts, and one with no effort or mode of its own uses the last picks — accepted
+- [0157](0157-panel-drag-resizes-the-transcript-like-a-live-resize.md) — Dragging a panel's resize edge re-measures the transcript like a window's live resize, visible rows only — accepted

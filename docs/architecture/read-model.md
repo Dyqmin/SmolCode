@@ -141,7 +141,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   Reduce Motion).
 - **Resizing:** heights are measured at the *layout* width, the column capped at the readable column
   (`readableWidth` + 48), so a column change above that re-measures nothing, live or not (zoom, tiling, the
-  sidebar or the aside card toggled, the card's shift). Below it, a live resize
+  sidebar or the aside card toggled, the card's shift). Below it, a live resize (or a drag on a panel's resize
+  edge, which AppKit doesn't count as one: `PanelDrag`, ADR 0157)
   re-measures only the visible rows; the rest are re-measured once when the resize ends, keeping the top
   visible row in place (or the end, if it was showing). A non-live change is re-measured inside the window's frame
   change, after which the scroll view puts its old clip origin back, so the anchor is restored again once that

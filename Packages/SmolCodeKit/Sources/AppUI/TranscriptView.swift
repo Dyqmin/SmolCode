@@ -192,6 +192,8 @@ struct TranscriptTable: NSViewRepresentable {
         context.coordinator.table = table
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.liveResizeEnded),
                                                name: NSWindow.didEndLiveResizeNotification, object: nil)
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.panelDragEnded),
+                                               name: PanelDrag.didEnd, object: nil)
         context.coordinator.onSeenEnd = onSeenEnd
         context.coordinator.onOpenChange = onOpenChange
         context.coordinator.intents = intents
@@ -410,9 +412,9 @@ struct TranscriptTable: NSViewRepresentable {
         /// wide window then re-measures nothing.
         private var layoutWidth: CGFloat { min(columnWidth.rounded(), theme.readableWidth + 48) }
 
-        /// During a live resize only the visible rows are re-measured; the rest keep their old heights until the
-        /// resize ends (`liveResizeEnded`). Re-measuring every row on every frame made resizing lag on long
-        /// transcripts.
+        /// During a live resize (or a panel resize handle's drag) only the visible rows are re-measured; the rest
+        /// keep their old heights until the resize ends (`liveResizeEnded`, `panelDragEnded`). Re-measuring every
+        /// row on every frame made resizing lag on long transcripts.
         private var resizePending = false
         /// The width `remeasureAll` last applied (`measuredWidth` also moves when a row is measured at a new width).
         private var remeasuredWidth: CGFloat = -1
@@ -441,7 +443,8 @@ struct TranscriptTable: NSViewRepresentable {
         func tableViewColumnDidResize(_ notification: Notification) {
             guard let table else { return }
             let width = layoutWidth
-            if table.inLiveResize || table.window?.inLiveResize == true {
+            // A panel resize handle's drag counts as a live resize: AppKit doesn't see it as one (ADR 0157).
+            if table.inLiveResize || table.window?.inLiveResize == true || PanelDrag.isActive {
                 guard abs(width - measuredWidth) > 0.5 || resizePending else { return }
                 resizePending = true
                 let visible = table.rows(in: table.visibleRect)
@@ -516,6 +519,12 @@ struct TranscriptTable: NSViewRepresentable {
 
         @objc func liveResizeEnded(_ note: Notification) {
             guard resizePending, let window = table?.window, note.object as? NSWindow === window else { return }
+            resizePending = false
+            remeasureAll(width: layoutWidth)
+        }
+
+        @objc func panelDragEnded(_ note: Notification) {
+            guard resizePending else { return }
             resizePending = false
             remeasureAll(width: layoutWidth)
         }

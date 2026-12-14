@@ -213,6 +213,14 @@ private struct PanelResizeEdge: ViewModifier {
     }
 }
 
+/// A panel resize handle being dragged. To AppKit that isn't a live resize (`inLiveResize` stays false), so views
+/// that measure by width (the transcript) check `isActive` too and finish their work on `didEnd`, as they do on
+/// `NSWindow.didEndLiveResizeNotification` (ADR 0157).
+@MainActor enum PanelDrag {
+    static fileprivate(set) var isActive = false
+    static let didEnd = Notification.Name("PanelDragDidEnd")
+}
+
 /// A resize handle `grab` wide (a panel's leading gap; the Files panel's tree divider, `spacing.s` by default):
 /// dragging left widens the panel, within `range`, and the width is the caller's (usually remembered in `@AppStorage`).
 struct PanelResizeHandle: View {
@@ -221,18 +229,28 @@ struct PanelResizeHandle: View {
     var grab: CGFloat?
     @Environment(\.theme) private var theme
     @State private var dragStart: Double?
+    /// Resets when the drag ends or is cancelled, so `PanelDrag` always ends.
+    @GestureState private var dragging = false
 
     var body: some View {
         Color.clear.frame(width: grab ?? theme.spacing.s)
             .contentShape(Rectangle())
             .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .updating($dragging) { _, state, _ in state = true }
                 .onChanged { g in
+                    PanelDrag.isActive = true
                     let start = dragStart ?? width
                     dragStart = start
                     width = min(max(start - g.translation.width, range.lowerBound), range.upperBound)
                 }
                 .onEnded { _ in dragStart = nil })
+            .onChange(of: dragging) { _, now in
+                guard !now else { return }
+                dragStart = nil
+                PanelDrag.isActive = false
+                NotificationCenter.default.post(name: PanelDrag.didEnd, object: nil)
+            }
             .accessibilityHidden(true)
     }
 }
