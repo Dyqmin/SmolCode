@@ -93,12 +93,12 @@ struct ComposerView: View {
                 ComposerFade(height: theme.spacing.xl)
                     .padding(.horizontal, -theme.spacing.xl)
                     .padding(.top, -theme.spacing.xl)
-                    .padding(.bottom, -theme.spacing.xs)
+                    .padding(.bottom, -theme.spacing.s)
                     .allowsHitTesting(false)
             }
             .readableColumn(theme)
-            // The controls under the field sit just above the panel's edge (ADR 0103).
-            .padding(.bottom, theme.spacing.xs)
+            // The controls under the field sit centered between the field and the panel's edge (ADR 0103).
+            .padding(.bottom, theme.spacing.s)
             // Room for the fade, counted in the composer's height so a transcript at its end ends above it.
             .padding(.top, theme.spacing.xl)
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: pickerOpen)
