@@ -221,7 +221,7 @@ CLI's name: `MCPServer`, `MCPSelection`, `MCPServerStatus`. ADRs 0129–0136.
 
 The card at the content's top-trailing corner that says where a Session runs: the environment (this Mac,
 "Local"; SSH hosts later), its branch, its Changes, and its Connectors (ADR 0133). Before the first prompt it holds the folder and branch
-pickers. ⌘I shows or hides it. Code: `EnvironmentCard`, `SessionEnvironment`. ADR 0103 (with Usage and Plan
+pickers. ⌘I or the button in its top-trailing corner hides it, morphing it into that button alone, which shows it again (ADR 0158). Code: `EnvironmentCard`, `SessionEnvironment`. ADR 0103 (with Usage and Plan
 usage, it replaced Session details, ADR 0091).
 
 ## Plan usage

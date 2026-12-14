@@ -10,8 +10,8 @@ Native building blocks, each registered under a stable `ComponentID`:
 | ComponentID | What |
 |---|---|
 | `sessionList` | The sidebar: Workspace › Section › Session |
-| `topBar` | The window's full-width top bar (ADR 0103): traffic lights, Show Sidebar, New Session; "folder / title", Attention state, the prompt cache timer (opens Usage); environment card toggle, MCP / Terminal / Search |
-| `environmentCard` | Where the Session runs (ADR 0103): environment, branch (folder and branch pickers before the first prompt), Changes. Placed in an `aside` |
+| `topBar` | The window's full-width top bar (ADR 0103): traffic lights, Show Sidebar, New Session; "folder / title", Attention state, the prompt cache timer (opens Usage); Terminal / Files / Search |
+| `environmentCard` | Where the Session runs (ADR 0103): environment, branch (folder and branch pickers before the first prompt), Changes. Placed in an `aside`; its corner button hides it, leaving that button as a small circle (ADR 0158) |
 | `transcript` | The grouped transcript (`NSTableView`) |
 | `terminal` | The Runner-owned SwiftTerm view, or the "start terminal" placeholder |
 | `composer` | The text field with Chip and Picker |
@@ -93,8 +93,9 @@ from the Layout file.
   (`AsideContainer.columnShift`, as trailing padding) is the `asideInset` environment value, which an `overlay`
   passes on as `floatingInsets.trailing`; `readableColumn` applies it, while scroll views keep their full width
   (the transcript takes it as a trailing content inset, with its scroller put back at the edge, so the column
-  slides live during a resize like any other width change). Otherwise the card hides. A child
-  that draws nothing takes no room.
+  slides live during a resize like any other width change). Without that room the card hides. A child
+  that draws nothing takes no room. A card the user hid is still drawn and takes no room: its component shows a
+  collapsed form, the button that shows it again (ADR 0158).
 - The top bar holds the hidden title bar's strip, so the `sidebar` container's columns start under it (they no
   longer ignore the top safe area).
 - Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the top bar's toggle

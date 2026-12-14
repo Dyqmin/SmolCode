@@ -8,7 +8,7 @@ import SwiftUI
 
 // The window's top bar and the environment card (ADR 0103). The bar has fixed positions that never shift: the
 // traffic lights, Show Sidebar and New Session over the sidebar; the Session's "folder / title", its Attention
-// state and the prompt cache timer over the content; the panel buttons at the trailing edge.
+// state and the prompt cache timer over the content; the panel buttons at the trailing edge. The card hides and shows from its own corner button (ADR 0158).
 
 /// The `aside` id of the environment card (default-layout.json).
 let environmentCardAside = "environmentCard"
@@ -92,12 +92,6 @@ struct TopBar: View {
     @ViewBuilder private var trailing: some View {
         HStack(spacing: theme.spacing.s) {
             if let id = model.selectedSessionID {
-                let shown = toggles.asideVisible(environmentCardAside)
-                Button { toggles.toggleAside(environmentCardAside) } label: {
-                    Label(shown ? "Hide Environment" : "Show Environment", systemImage: "sidebar.right")
-                }
-                .labelStyle(.iconOnly).buttonStyle(ChromeButtonStyle(on: shown && !model.showsTerminal, ghost: !shown))
-                .help("Environment & branch (⌘I)")
                 TerminalButton(id: id)
                 Button { model.toggleFilesPanel() } label: {
                     Label(model.filesPanelOpen ? "Hide Files" : "Show Files", systemImage: "folder")
@@ -309,74 +303,105 @@ extension AppModel {
 }
 
 /// Component `environmentCard`: the environment, the branch (a picker before the first prompt, with the
-/// folder), and the Session's changes. Draws nothing in the terminal or without a Session.
+/// folder), and the Session's changes. Draws nothing in the terminal or without a Session. Its corner button hides
+/// it (ADR 0158): the card then morphs into that button alone, a small circle in the same corner that shows it again.
 struct EnvironmentCard: View {
     @Environment(AppModel.self) private var model
+    @Environment(ToggleState.self) private var toggles
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The corner button, the top bar's circle size.
+    private var button: CGFloat { theme.controls.icon + theme.spacing.xxs }
+    /// The card's first row; the corner button is centered on it.
+    private var rowHeight: CGFloat { theme.controls.bar + theme.spacing.xxs }
+    /// The collapsed card: the button with a thin ring of surface around it.
+    private var collapsedInset: CGFloat { theme.spacing.xs }
 
     var body: some View {
         if let id = model.selectedSessionID, !model.showsTerminal {
-            let env = model.environment(for: id)
-            VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-                row {
-                    CardIcon(symbol: "laptopcomputer")
-                    Text(env.name).fontWeight(.medium).lineLimit(1)
-                    Text(env.kind.rawValue)
-                        .font(.ui(size: theme.type.uiCaption - 0.5)).foregroundStyle(.secondary)  // raw: the design's 10.5 pt pill
-                        .padding(.horizontal, theme.spacing.xs + theme.spacing.xxs).padding(.vertical, 1)
-                        .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.08)))
-                    Spacer(minLength: 0)
+            let expanded = toggles.asideVisible(environmentCardAside)
+            ZStack(alignment: .topTrailing) {
+                if expanded {
+                    card(id).transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .topTrailing)))
                 }
-                let branch = model.selectedSession?.gitBranch.flatMap { $0.isEmpty || $0 == "HEAD" ? nil : $0 }
-                let totals = model.changeTotals.flatMap { $0.files > 0 ? $0 : nil }
-                if model.drafts[id] != nil || branch != nil || totals != nil || model.mcpFolder(id) != nil {
-                    Divider().padding(.horizontal, theme.spacing.xs)
-                }
-                if let draft = model.drafts[id] {
-                    VStack(alignment: .leading, spacing: 0) {
-                        FolderChip(id: id)
-                        if draft.repo != nil { BranchChip(id: id) }
-                    }
-                } else if let branch {
-                    row {
-                        CardIcon(symbol: "arrow.triangle.branch")
-                        Text(branch).font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle)
-                        if let cwd = model.selectedSession?.cwd, model.worktree(at: cwd) != nil {
-                            Text("worktree").font(.ui(size: theme.type.uiCaption - 0.5)).foregroundStyle(.secondary)  // raw: 10.5 pt pill
-                                .padding(.horizontal, theme.spacing.xs + theme.spacing.xxs).padding(.vertical, 1)
-                                .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.08)))
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .help((model.selectedSession?.cwd.map { ($0 as NSString).abbreviatingWithTildeInPath + " · " } ?? "") + branch)
-                }
-                if let totals {
-                    Button {
-                        if model.showsChanges { model.filesPanelOpen = false } else { model.showChanges() }
-                    } label: {
-                        CardIcon(symbol: "doc.badge.plus")
-                        Text("Changes").foregroundStyle(.primary)
-                        Spacer(minLength: theme.spacing.s)
-                        HStack(spacing: theme.spacing.xs) {
-                            Text("+\(totals.added)").foregroundStyle(theme.palette.color(\.added))
-                            Text("−\(totals.removed)").foregroundStyle(theme.palette.color(\.removed))
-                        }
-                        .font(.uiMono(size: theme.type.uiCaption + 0.5))  // raw: 11.5 pt
-                    }
-                    .buttonStyle(CardRowButtonStyle(fill: true, selected: model.showsChanges))
-                    .help("Changes in this Session: \(totals.files) file\(totals.files == 1 ? "" : "s")")
-                    .accessibilityLabel("Review changes: \(totals.added) lines added, \(totals.removed) removed")
-                }
-                if model.mcpFolder(id) != nil {
-                    ConnectorsChip(id: id)
-                }
+                cornerButton(expanded)
+                    .padding(expanded ? theme.spacing.s + (rowHeight - button) / 2 : collapsedInset)
             }
             .font(.ui(size: theme.type.ui))
-            .padding(theme.spacing.s)
-            .frame(width: 280)
-            .fieldSurface(theme, radius: theme.radius.l)
+            .fieldSurface(theme, radius: expanded ? theme.radius.l : button / 2 + collapsedInset)
+            .animation(theme.spring.animation(reduceMotion: reduceMotion), value: expanded)
         }
+    }
+
+    private func cornerButton(_ expanded: Bool) -> some View {
+        Button { toggles.toggleAside(environmentCardAside) } label: {
+            Label(expanded ? "Hide Environment" : "Show Environment", systemImage: "sidebar.right")
+        }
+        .labelStyle(.iconOnly).buttonStyle(ChromeButtonStyle(ghost: true))
+        .environment(\.chromeCircle, button)
+        .help(expanded ? "Hide the environment card (⌘I)" : "Environment & branch (⌘I)")
+    }
+
+    private func card(_ id: SessionID) -> some View {
+        let env = model.environment(for: id)
+        return VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+            row {
+                CardIcon(symbol: "laptopcomputer")
+                Text(env.name).fontWeight(.medium).lineLimit(1)
+                Text(env.kind.rawValue)
+                    .font(.ui(size: theme.type.uiCaption - 0.5)).foregroundStyle(.secondary)  // raw: the design's 10.5 pt pill
+                    .padding(.horizontal, theme.spacing.xs + theme.spacing.xxs).padding(.vertical, 1)
+                    .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.08)))
+                Spacer(minLength: button)  // room for the corner button
+            }
+            let branch = model.selectedSession?.gitBranch.flatMap { $0.isEmpty || $0 == "HEAD" ? nil : $0 }
+            let totals = model.changeTotals.flatMap { $0.files > 0 ? $0 : nil }
+            if model.drafts[id] != nil || branch != nil || totals != nil || model.mcpFolder(id) != nil {
+                Divider().padding(.horizontal, theme.spacing.xs)
+            }
+            if let draft = model.drafts[id] {
+                VStack(alignment: .leading, spacing: 0) {
+                    FolderChip(id: id)
+                    if draft.repo != nil { BranchChip(id: id) }
+                }
+            } else if let branch {
+                row {
+                    CardIcon(symbol: "arrow.triangle.branch")
+                    Text(branch).font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                    if let cwd = model.selectedSession?.cwd, model.worktree(at: cwd) != nil {
+                        Text("worktree").font(.ui(size: theme.type.uiCaption - 0.5)).foregroundStyle(.secondary)  // raw: 10.5 pt pill
+                            .padding(.horizontal, theme.spacing.xs + theme.spacing.xxs).padding(.vertical, 1)
+                            .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.08)))
+                    }
+                    Spacer(minLength: 0)
+                }
+                .help((model.selectedSession?.cwd.map { ($0 as NSString).abbreviatingWithTildeInPath + " · " } ?? "") + branch)
+            }
+            if let totals {
+                Button {
+                    if model.showsChanges { model.filesPanelOpen = false } else { model.showChanges() }
+                } label: {
+                    CardIcon(symbol: "doc.badge.plus")
+                    Text("Changes").foregroundStyle(.primary)
+                    Spacer(minLength: theme.spacing.s)
+                    HStack(spacing: theme.spacing.xs) {
+                        Text("+\(totals.added)").foregroundStyle(theme.palette.color(\.added))
+                        Text("−\(totals.removed)").foregroundStyle(theme.palette.color(\.removed))
+                    }
+                    .font(.uiMono(size: theme.type.uiCaption + 0.5))  // raw: 11.5 pt
+                }
+                .buttonStyle(CardRowButtonStyle(fill: true, selected: model.showsChanges))
+                .help("Changes in this Session: \(totals.files) file\(totals.files == 1 ? "" : "s")")
+                .accessibilityLabel("Review changes: \(totals.added) lines added, \(totals.removed) removed")
+            }
+            if model.mcpFolder(id) != nil {
+                ConnectorsChip(id: id)
+            }
+        }
+        .padding(theme.spacing.s)
+        .frame(width: 280)
     }
 
     private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

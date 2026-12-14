@@ -10,7 +10,7 @@ public final class ToggleState {
     public var sidebarVisible = true
     /// The sidebar column's width, so the top bar can line up with it (ADR 0103).
     public var sidebarWidth: CGFloat = 0
-    /// `aside` nodes the user hid, by id (the top bar's card button flips the environment card's).
+    /// `aside` nodes the user hid, by id (the card's own corner button flips the environment card's).
     public var asidesHidden: Set<String> = []
 
     public func asideVisible(_ id: String) -> Bool { !asidesHidden.contains(id) }
@@ -157,12 +157,14 @@ struct OverlayContainer: View {
 /// `minBase` beside it, a readable column stays centered in the whole base and moves left only as far as it must
 /// to clear the card (`asideInset`, and `floatingInsets.trailing` through an `overlay`); scroll views keep their
 /// full width and their scroller at the edge. In a narrower window the card hides. A card that draws nothing
-/// (width 0) takes no room.
+/// (width 0) takes no room. A hidden card is still drawn and takes no room: the component shows its collapsed
+/// form, the button that shows it again (ADR 0158), reading `ToggleState.asideVisible` itself.
 struct AsideContainer: View {
     let base: LayoutView
     let aside: LayoutView
     let visible: Bool
     @Environment(\.theme) private var theme
+    /// The card's width while it shows; its collapsed form's width doesn't count.
     @State private var asideWidth: CGFloat = 0
     @State private var width: CGFloat = 0
 
@@ -181,18 +183,18 @@ struct AsideContainer: View {
 
     var body: some View {
         let reserve = asideWidth > 0 ? asideWidth + theme.spacing.m * 2 + scroller : 0
-        let fits = visible && width - reserve >= Self.minBase
+        let roomy = width - reserve >= Self.minBase
         base
-            .environment(\.asideInset, fits ? Self.columnShift(width: width, reserve: reserve, theme: theme) : 0)
+            .environment(\.asideInset, visible && roomy ? Self.columnShift(width: width, reserve: reserve, theme: theme) : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .topTrailing) {
                 aside
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { asideWidth = $0 }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if visible { asideWidth = $0 } }
                     .padding(theme.spacing.m)
                     .padding(.trailing, scroller)
-                    .opacity(fits ? 1 : 0)
-                    .allowsHitTesting(fits)
-                    .accessibilityHidden(!fits)
+                    .opacity(roomy ? 1 : 0)
+                    .allowsHitTesting(roomy)
+                    .accessibilityHidden(!roomy)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
