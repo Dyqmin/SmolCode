@@ -34,7 +34,8 @@ session_exclusion(sessionId, workspaceId)          -- removed from a Workspace i
 - A new Session's branch and model (ADR 0060): under the folder picker, a branch picker (git folders only; the
   checked-out branch read from `HEAD`); the model is picked under the composer's field (ADR 0103). The model is stored as the Session's at the first
   prompt and passed as `--model`. The model, effort and mode picked last in any Session start the next new
-  Session (ADR 0156; plan excepted), and each Session keeps its own mode across restarts like its model and effort. The branch applies at the first prompt
+  Session (ADR 0156; plan excepted), and each Session keeps its own mode across restarts like its model and effort; one with no effort or mode of
+  its own shows and starts with the last picks. The branch applies at the first prompt
   (`AppModel.checkOutDraft`, before `commitDraft`): `git switch` in the folder (refused with tracked changes or
   while another of our Sessions runs in the repo; the prompt returns to the composer), or with **New
   worktree** a `git worktree add` on a new branch `appname/<id prefix>` under `<support>/Worktrees/`. The

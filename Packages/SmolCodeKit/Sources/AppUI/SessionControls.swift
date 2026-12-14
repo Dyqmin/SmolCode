@@ -111,11 +111,13 @@ extension AppModel {
     // MARK: Mode
 
     /// The Session's permission mode: what the CLI reports while its process runs, else the mode wanted for the
-    /// next start, else the last one its JSONL records. Nil: unknown (the CLI's default applies).
+    /// next start, else the one picked last in any Session (ADR 0156), else the last one its JSONL records. Nil: unknown (the CLI's default applies).
     func currentMode(_ id: SessionID) -> SessionMode? {
         if let rt = runtimes[id], rt.runner.isProcessRunning, let mode = rt.permissionMode { return SessionMode(cli: mode) }
         if planModeWanted.contains(id) { return .plan }
         if let wanted = modeWanted[id] { return wanted }
+        // No mode of its own: it starts in the one picked last (ADR 0156), so that's what it shows.
+        if let last = newSessionMode { return last }
         guard id == selectedSessionID, let recorded = selectedSession?.permissionMode else { return nil }
         return SessionMode(cli: recorded)
     }
@@ -154,10 +156,11 @@ extension AppModel {
         effortVersion += 1
     }
 
-    /// The chosen effort, else the one the last reply ran at. Nil: the CLI's default.
+    /// The chosen effort, else the one picked last in any Session, else the one the last reply ran at. Nil: the CLI's default.
     func currentEffort(_ id: SessionID) -> EffortLevel? {
         _ = effortVersion
         if let chosen = sessionEffort(id) { return chosen }
+        if let last = newSessionEffort { return last }  // what it starts with (ADR 0156)
         guard id == selectedSessionID else { return nil }
         return selectedSession?.effort.flatMap(EffortLevel.init)
     }
@@ -199,8 +202,9 @@ extension AppModel {
     func modeAndEffortArguments(for id: SessionID) -> [String] {
         var args = ["--allow-dangerously-skip-permissions"]
         if planModeWanted.contains(id) { args += ["--permission-mode", "plan"] }
-        else if let mode = modeWanted[id] { args += ["--permission-mode", mode.flag] }
-        if let effort = sessionEffort(id) { args += ["--effort", effort.rawValue] }
+        else if let mode = modeWanted[id] ?? newSessionMode { args += ["--permission-mode", mode.flag] }
+        // A Session with no effort or mode of its own starts with the ones picked last (ADR 0156).
+        if let effort = sessionEffort(id) ?? newSessionEffort { args += ["--effort", effort.rawValue] }
         return args
     }
 }
