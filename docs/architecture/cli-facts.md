@@ -594,6 +594,19 @@ Checked 2026-11-27 against 2.1.332 (probe with `--no-session-persistence`, plus 
   reasonCode: "classifier:auto-mode", classifierCategory: "unauthorized_access"}`. The desktop app labels the
   step "Blocked"; so does the app (`Interruption.ToolStop.blocked`, ADR 0151).
 
+### Auto mode steers file edits to Bash ⚠️ (the user's transcripts, CLI 2.1.346, 2026-12-14)
+
+- In auto mode the CLI's system prompt (under "While auto mode is active") says: "You can do much of your work
+  through the Bash tool when it is the simpler route: read files with cat, head, or sed -n, … and make small,
+  mechanical file changes with sed, heredocs, or short scripts instead of the dedicated Read, Edit, or Write
+  tools." It isn't an `attachment` line; it's in the prompt itself, so the JSONL records it only where it's echoed.
+- Effect: many files change through `Bash` (`python3 - <<'EOF' … open(p,'w')`, `cat > file <<'EOF'`, `sed -i`)
+  rather than through `Edit` / `MultiEdit` / `Write`. Example: one ngx-esp Session made 1 `Write` and edited
+  about 10 more files with Bash; across the 52 recent transcripts with edits (almost all in auto mode), shell edits
+  outnumber edit-tool calls in most. No call was denied; the edit tools were available.
+- Consequence: `FileChanges` (the Files panel's Session list, the Changes count, the Files changed card) sees
+  only edit-tool calls, so in auto mode it can miss most of a Session's changes.
+
 ### Slash commands in the JSONL ✅ (the user's transcripts, CLI up to 2.1.341, 2026-12-10)
 
 - A slash command typed in the TUI is a `user` line (`entrypoint: cli`, not meta) whose content is tags only:
