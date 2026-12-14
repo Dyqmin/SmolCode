@@ -18,24 +18,32 @@ final class SendMorph {
         /// The field's frame and corner radius, in the overlay's space.
         let from: CGRect
         let fromRadius: CGFloat
-        /// The bubble's frame in the overlay's space, once its row is laid out.
+        /// The bubble's frame in the overlay's space, once its row has settled.
         var to: CGRect?
     }
 
     private(set) var flight: Flight?
-    /// The overlay's origin in SwiftUI's global space, to place the field's frame.
+    /// The overlay's origin in SwiftUI's global space: both ends are measured there.
     @ObservationIgnored var origin: CGPoint = .zero
-    /// A view filling the overlay, to place the bubble's frame from the transcript's AppKit cells.
-    @ObservationIgnored weak var anchor: NSView?
+    @ObservationIgnored private var spring: Animation?
+    @ObservationIgnored private var latest: CGRect?
+    @ObservationIgnored private var reports = 0
+    @ObservationIgnored private weak var host: NSView?
 
-    /// The real bubble stays hidden while its ghost flies.
-    var hidesTarget: Bool { flight != nil }
+    /// The real bubble stays hidden while its ghost flies: the pending prompt row, and the JSONL row with the same
+    /// text if it replaces it before the ghost lands.
+    func hides(_ text: String?) -> Bool {
+        guard let flight else { return false }
+        return text.map { $0.contains(flight.text) } ?? true
+    }
 
     /// The composer sent `text` from a field at `frame` (SwiftUI global space).
-    func takeOff(text: String, from frame: CGRect, radius: CGFloat) {
+    func takeOff(text: String, from frame: CGRect, radius: CGFloat, spring: Animation?) {
         guard frame.width > 0 else { return }
         let flight = Flight(text: text, from: frame.offsetBy(dx: -origin.x, dy: -origin.y), fromRadius: radius)
         self.flight = flight
+        self.spring = spring
+        latest = nil
         // A send that makes no prompt row (a slash command, a failed send) never lands: let go of it.
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.5))
@@ -43,15 +51,33 @@ final class SendMorph {
         }
     }
 
-    /// The pending prompt row laid out its bubble at `rect` in `host` (an AppKit cell's hosting view). Placed on the
-    /// next turn of the run loop, after the table has scrolled to its end.
+    /// The pending prompt row's bubble is at `rect` in its row's space (`SendMorphTarget.space`, the cell's hosting
+    /// view). It reports in bursts while the table lays out, some of them transient (a zero-width pass): once a burst
+    /// has settled the ghost takes off, or turns toward it. Where the cell is in the window is asked of AppKit then,
+    /// after the table has scrolled to its end (SwiftUI's global frames in a cell don't follow the table's scrolling).
     func land(rect: CGRect, in host: NSView) {
-        guard let id = flight?.id, flight?.to == nil, host.window != nil else { return }
-        DispatchQueue.main.async { [weak self, weak host] in
-            guard let self, let host, let anchor = self.anchor, host.window === anchor.window,
-                  self.flight?.id == id, self.flight?.to == nil else { return }
-            self.flight?.to = anchor.convert(rect, from: host)
+        guard let id = flight?.id else { return }
+        latest = rect
+        self.host = host
+        reports += 1
+        let report = reports
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(24)) { [weak self] in
+            guard let self, self.reports == report, self.flight?.id == id, let rect = self.latest,
+                  let target = self.inWindow(rect), self.flight?.to != target else { return }
+            if self.flight?.to == nil {
+                self.flight?.to = target
+            } else {
+                withAnimation(self.spring) { self.flight?.to = target }
+            }
         }
+    }
+
+    /// `rect` in the host's space, in the overlay's: the window's, from its top edge (the overlay covers the hidden
+    /// title bar too).
+    private func inWindow(_ rect: CGRect) -> CGRect? {
+        guard let host, let window = host.window, let content = window.contentView else { return nil }
+        let r = content.convert(rect, from: host)
+        return content.isFlipped ? r : CGRect(x: r.minX, y: content.bounds.height - r.maxY, width: r.width, height: r.height)
     }
 
     func finish(_ id: UUID) {
@@ -60,14 +86,18 @@ final class SendMorph {
 }
 
 extension EnvironmentValues {
-    /// Set on the pending prompt row while a message is in flight: its bubble reports its frame (in the row's
-    /// hosting view) so the ghost knows where to land.
+    /// Set on the pending prompt row while a message is in flight: its bubble reports its frame in the row's space
+    /// (`SendMorphTarget.space`) so the ghost knows where to land.
     @Entry var promptBubbleFrame: (@MainActor @Sendable (CGRect) -> Void)? = nil
 }
 
-/// The pending prompt row while a message may be in flight: hidden until the ghost lands, reporting its bubble.
+/// The pending prompt row while a message may be in flight, or the JSONL row of the last prompt (`text`): hidden
+/// until the ghost lands, reporting its bubble.
 struct SendMorphTarget: ViewModifier {
+    /// The row's coordinate space: its cell's hosting view.
+    static let space = "sendMorphRow"
     let morph: SendMorph
+    var text: String? = nil
     let host: @MainActor @Sendable () -> NSView?
 
     func body(content: Content) -> some View {
@@ -75,7 +105,8 @@ struct SendMorphTarget: ViewModifier {
             .environment(\.promptBubbleFrame) { [morph, host] rect in
                 if let view = host() { morph.land(rect: rect, in: view) }
             }
-            .opacity(morph.hidesTarget ? 0 : 1)
+            .opacity(morph.hides(text) ? 0 : 1)
+            .coordinateSpace(.named(Self.space))
     }
 }
 
@@ -85,7 +116,7 @@ struct SendMorphOverlay: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Anchor(morph: morph)
+            Color.clear
             if let flight = morph.flight, let to = flight.to {
                 SendMorphGhost(morph: morph, flight: flight, to: to).id(flight.id)
                     .transition(.identity)
@@ -95,17 +126,6 @@ struct SendMorphOverlay: View {
         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { morph.origin = $0 }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-
-    private struct Anchor: NSViewRepresentable {
-        let morph: SendMorph
-        func makeNSView(context: Context) -> NSView { FlippedView() }
-        func updateNSView(_ view: NSView, context: Context) { morph.anchor = view }
-    }
-
-    private final class FlippedView: NSView {
-        override var isFlipped: Bool { true }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
 
@@ -150,3 +170,4 @@ private struct SendMorphGhost: View {
         }
     }
 }
+

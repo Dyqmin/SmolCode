@@ -701,7 +701,13 @@ struct TranscriptTable: NSViewRepresentable {
                 return cell
             }
             let r = transcript.rows[row]
-            cell.set(rowView(r))
+            // The last prompt, arriving from the JSONL while its message still flies in (ADR 0159).
+            if let sendMorph, sendMorph.flight != nil, case .prompt = r, row == transcript.rows.lastIndex(where: { if case .prompt = $0 { true } else { false } }),
+               case .prompt(let text, _) = transcript.content(for: r) {
+                cell.set(rowView(r).modifier(SendMorphTarget(morph: sendMorph, text: text, host: { [weak cell] in cell?.hostView })))
+            } else {
+                cell.set(rowView(r))
+            }
             if heights[key(r)] == nil {
                 // It was laid out with the estimate: measure now and fix the height after this pass.
                 heights[key(r)] = max(measure(r, width: layoutWidth), 1)
@@ -793,7 +799,7 @@ struct TranscriptIntents {
 /// A reusable table cell hosting one SwiftUI row view.
 final class HostingCell: NSTableCellView {
     private let host = NSHostingView(rootView: AnyView(EmptyView()))
-    /// The row's hosting view, whose space a row's SwiftUI frames are in (`SendMorph.land`).
+    /// The row's hosting view: a message flying in measures its bubble there (`SendMorph.land`).
     var hostView: NSView { host }
 
     init(identifier: NSUserInterfaceItemIdentifier) {

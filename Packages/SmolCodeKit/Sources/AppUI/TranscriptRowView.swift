@@ -410,7 +410,7 @@ struct PromptBubble: View {
                 // Rounded but for a small corner toward the speaker's side (ADR 0092).
                 .background(PromptBubble.shape(theme).fill(Color.primary.opacity(0.08)))
                 // Where a message flying in from the composer lands (ADR 0159).
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { reportFrame?($0) }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SendMorphTarget.space)) } action: { reportFrame?($0) }
             }
         }
         .accessibilityElement(children: .combine)

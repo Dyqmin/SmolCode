@@ -383,7 +383,8 @@ struct ComposerView: View {
         // The message lifts off the field and lands as its bubble (ADR 0159). Not for a slash command: it makes no
         // prompt row.
         if !model.motion.reduceMotion, !args.isEmpty, !args.hasPrefix("/") {
-            model.sendMorph.takeOff(text: args, from: fieldFrame, radius: multiline ? theme.radius.panel - theme.spacing.xs : theme.radius.panel)
+            model.sendMorph.takeOff(text: args, from: fieldFrame, radius: multiline ? theme.radius.panel - theme.spacing.xs : theme.radius.panel,
+                                    spring: theme.spring.animation(reduceMotion: false))
         }
         Task { await model.sendTyped(args) }
     }
