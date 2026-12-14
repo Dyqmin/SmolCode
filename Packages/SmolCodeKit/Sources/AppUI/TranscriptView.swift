@@ -331,6 +331,7 @@ struct TranscriptTable: NSViewRepresentable {
                               sideChats: sideChats.byRow[r.id] ?? [], openSideChatID: sideChats.open,
                               openSideChat: { [intents] in intents.openSideChat($0) },
                               runningStep: transcript.runningStep(of: r),
+                              working: transcript.turnLive && transcript.rows.last?.id == r.id && !tailHasMessage,
                               turnChanges: transcript.turnChanges(for: r),
                               isPastNextStep: transcript.rows.last?.id != r.id)
                 .readableColumn(theme, trailing: 0)

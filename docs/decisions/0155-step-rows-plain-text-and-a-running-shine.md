@@ -21,12 +21,17 @@ left to right (1.6 s, eased), then rests until the next cycle (2.8 s in all). `L
 Animation (ADR 0146): a `CAGradientLayer` masked by the title, cycles set against the shared clock. Under
 Reduce Motion there is no shine; the timer still says the step is running.
 
+**Still being added to.** The transcript's last step group also shines, without a timer, while the turn runs and
+nothing streams after it: every call has its result, and Claude is thinking or writing its next call, which will
+join the group (`InFlightMessage.joinsOpenRun` hides it from the tail). Its title stays the group's summary.
+
 ## Why
 
 @Dyqmin: switching between the running group (dots, coral) and the finished group (hammer in an accent circle)
 was "a little distracting"; they asked to "remove this pill/badge style and match claude code desktop, meaning a
 regular text, a little tinted", and "while it's loading it should have a little slow shine effect, so user
-knows that it's processing something". With no symbol to swap, a step finishing changes only its words.
+knows that it's processing something". They then caught "Ran 4 commands" sitting still while Claude was
+processing: between two calls the group had no running step. With no symbol to swap, a step finishing changes only its words.
 
 ## Limits
 

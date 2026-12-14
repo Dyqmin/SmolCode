@@ -261,6 +261,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   known verb), else the summary, a slow
   shine over the title (ADR 0155), and the time since the call's line was written ("1m 44s").
   A tool call still streaming in shines with its summary, or "Working" before its name arrives.
+  The last step group shines without a timer while the turn runs and nothing streams after it (ADR 0155):
+  Claude is thinking or writing a call that will join it.
   The streaming reply is drawn in the rows its lines will make (`InFlightRowView.parts`): thinking and tool
   calls between two texts are one step group, as the read model groups them, so the lines landing never merge
   two rows into one.

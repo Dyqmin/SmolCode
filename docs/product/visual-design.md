@@ -302,7 +302,8 @@ package, `SmolCode/AppIcon.icon`; Xcode builds the glass icon and the `.icns` fr
   spring; its content fades in on the same spring from 98% scale, never cross-fading two boxes.
 - Hover and press: a pressed button scales to 97% on the spring and comes back.
 - **Running shine** (ADR 0155): a running step's title has a soft band of primary ink sweep across it left to
-  right in 1.6 s, then rest, every 2.8 s (Core Animation, ADR 0146), with the step's elapsed time after it.
+  right in 1.6 s, then rest, every 2.8 s (Core Animation, ADR 0146), with the step's elapsed time after it. The transcript's last step group shines too, without a time, while the
+  turn runs and nothing streams after it.
 - **Streaming text** (ADR 0138): shown at the pace it arrives, smoothed; each new character goes from clear to
   full ink along the spring's step response up to its first crossing (~0.23 s with the default spring), so the
   reply's end is a soft edge while it streams. Cards, chips and list markers fade in with their text.

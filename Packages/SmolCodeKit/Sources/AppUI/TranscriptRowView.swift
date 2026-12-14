@@ -38,6 +38,9 @@ struct TranscriptRowView: View {
     /// The step of this group still running while a turn runs (ADR 0105): the group reads as that step, with
     /// a slow shine and a timer (ADR 0155).
     var runningStep: Int? = nil
+    /// The group is still being added to (ADR 0155): it ends the transcript while a turn runs and nothing streams
+    /// after it, so Claude is thinking or writing its next call, which will join it. It shines without a timer.
+    var working = false
     /// The files the reply changed, on its last row (ADR 0150).
     var turnChanges: [TranscriptModel.TurnChange] = []
     /// A next step row that isn't the card at the transcript's end: an earlier turn's (ADR 0148).
@@ -103,7 +106,7 @@ struct TranscriptRowView: View {
                 Disclosure(title: running.map { r in r.activity.map { ActivityPhrase.forms($0)?.running ?? $0 } ?? Self.withoutEllipsis(summary) } ?? summary,
                            systemImage: hasError ? "exclamationmark.triangle.fill" : onlyThinking ? "brain" : "hammer",
                            tint: hasError ? .red : .secondary, expanded: expanded || hasError, toggle: hasError ? {} : toggle,
-                           running: running != nil, since: running?.startedAt,
+                           running: running != nil || working, since: running?.startedAt,
                            badge: running == nil ? Self.badge(steps) : nil, diff: Self.diff(steps)) {
                     VStack(alignment: .leading, spacing: theme.spacing.m) {
                         ForEach(steps.indices, id: \.self) { i in
