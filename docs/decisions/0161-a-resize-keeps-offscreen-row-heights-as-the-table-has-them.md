@@ -16,6 +16,10 @@ affects: [docs/architecture/read-model.md, docs/architecture/runners.md]
   measured, so no row above the screen changes height under a still scroll position. A row the table shows during the
   resize is measured then, as before, and its height is noted on the next turn of the run loop with the resize's
   anchor put back; a reload during the resize makes the table ask about every row again.
+- **A reload** (the transcript changed: new lines while a turn runs, a turn starting or ending, a theme) keeps what
+  the user reads in place when it isn't the end: NSTableView forgets every row's height on `reloadData` and estimates
+  the rows it hasn't asked about again, so its clip view's origin then lands elsewhere (on the 600-turn Session, ~300
+  rows away). Reading further up while a turn ran, the transcript jumped with every new line.
 - **Any height noted for rows the table showed** (`flushHeights`) keeps what the user reads in place: the top row, or
   the end. The table prepares a little more than what's visible, and a row just above the screen that changed height
   moved everything below it.
@@ -27,7 +31,7 @@ affects: [docs/architecture/read-model.md, docs/architecture/runners.md]
 
 On a 600-turn Session (`make-fixtures --long DIR 600`, 2,400 rows), a 240-step live resize went from 19–47 ms a step,
 with steps of 2–7 s, to 7.2 ms (1615 → 1115 pt) and 8.3 ms (1200 → 750 pt), the worst step 17–22 ms. Scrolled to 40 %
-and 70 %, the row at the top stays where it was to the point. Starting a resize on that Session costs ~18 ms instead of
+and 70 %, the row at the top stays where it was to the point, through a resize and through a new line arriving. Starting a resize on that Session costs ~18 ms instead of
 ~11 the first time after the transcript changes (the table asking about 2,100 rows), nothing more after.
 
 ## Why

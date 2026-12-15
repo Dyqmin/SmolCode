@@ -754,6 +754,10 @@ struct TranscriptTable: NSViewRepresentable {
             if heights.count > 4 * max(transcript.rows.count, 50) { heights.removeAll() }
             if staleHeights.count > 4 * max(transcript.rows.count, 50) { staleHeights.removeAll() }
             if !staleQueue.isEmpty { queueStale(around: table.rows(in: table.visibleRect).lowerBound) }
+            // NSTableView forgets every row's height on a reload and estimates again the rows it hasn't asked about
+            // (all but a few hundred), so the clip view's origin then lands somewhere else: what the user reads is put
+            // back (ADR 0161). New lines arrive while a turn runs, so this was a jump for anyone reading further up.
+            let anchor = currentAnchor()
             table.reloadData()
             if frozen {
                 // A resize goes on: the table is made to ask about every row again, what the user reads kept in place.
@@ -764,6 +768,8 @@ struct TranscriptTable: NSViewRepresentable {
             if scrollToEnd || old == -1 {
                 self.scrollToEnd()
                 DispatchQueue.main.async { [weak self] in self?.scrolled() }
+            } else if !frozen {
+                restore(anchor)
             }
         }
 
