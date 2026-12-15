@@ -287,6 +287,26 @@ interactive probe):
 - How the TUI reacts to SIGINT sent to its process group (`interrupt()`): interrupting the turn, or exiting.
   In raw mode a typed Ctrl-C arrives as a key, not a signal.
 
+## Program Status Protocol (OSC 7501) in the TUI ✅ / ❔
+
+Added in 2.1.295 (changelog); probed 2026-12-16 against 2.1.347 in a PTY with an isolated
+`CLAUDE_CONFIG_DIR` (not signed in, onboarding skipped, no prompt sent). Spec: superlogical.com
+`rex/docs/build/program-status`, revision 0.4 (draft).
+
+- At startup the TUI sends the feature query `ESC ] 7501 ; ? BEL`. **It reports nothing unless the terminal
+  answers** `ESC ] 7501 ; ? ST` (optionally `:states=…:kinds=…`). Unanswered, no reports follow (seen: none
+  on the onboarding screen or the trust dialog).
+- Answered, the folder trust dialog reports
+  `ESC ] 7501 ; state=blocked:app=claude-code:kind=permission:msg=<base64 "trust this folder"> BEL`
+  (BEL-terminated). Hooks can't see that dialog (it comes before any hook).
+- Report format (spec): `key=value` pairs joined by `:`; `state` ∈ idle, working, done, blocked, error,
+  clear; `kind` ∈ permission, question, auth (blocked only); `progress` 0–100; `id` hierarchical path
+  (sub-records; 2.1.326 lists background commands, monitors and MCP tasks); `app`; `title`/`msg` base64. Each
+  report replaces its record whole.
+- Not verified yet ❔: the states of a real turn (working → done, a tool permission prompt, a question, a
+  denial, an interrupt), the `id` sub-records, and whether reports also need a signed-in session. `-p` has no
+  tty, so headless runs are not expected to send any.
+
 ## Effort, mode and model under the field ✅
 
 Checked 2026-12-02 against 2.1.334 (probe: `initialize`, `apply_flag_settings`, `get_settings` and
