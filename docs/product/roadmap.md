@@ -178,6 +178,13 @@ then fix by doing less work, not by adding a second engine for a millisecond (AD
 3. **Idle CPU.** 95 ms per 20 s (`perf bench`), 0.5 % of a core; an app left open all day should be near zero. A 20 s
    Time Profiler attach shows what wakes it (a timer, the file watcher, a display link).
 4. **Launch.** About 750 ms until the window shows, 800 ms of CPU (`perf bench`). One profile; lower priority.
+5. **Switching Sessions.** About 80 ms from the click to the new rows, the longest frame 40–50 ms, ~140 ms of CPU
+   (`perf switch`), the same for a 46-line and a 1.2 MB Session. A quick profile found no single culprit: per switch,
+   ~60 ms of SwiftUI update and Core Animation drawing of the new table, ~15 ms reloading it (`scrollToEnd`
+   measuring rows), ~7 ms reading the Session's record on the main thread, ~6 ms removing the old table; the
+   outline and the changed files are read in the background. The table is rebuilt for each Session on purpose
+   (`.id(ObjectIdentifier(transcript))`, from `4a6f367`: the coordinator holds its model). The one big lever is keeping
+   one table and its cells across Sessions, a larger change; only if switching starts to feel slow.
 
 Not worth chasing: the last ~1.4 ms of a narrow live resize (the split view ~2 ms, the sidebar list ~0.8 ms, hover
 ~0.5 ms and TextKit: it would take replacing native parts or a second text engine), preparing a long Session's resize
