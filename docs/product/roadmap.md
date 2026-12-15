@@ -163,10 +163,14 @@ then fix by doing less work, not by adding a second engine for a millisecond (AD
 
 **Performance**, most useful first:
 
-1. **CPU while a reply streams.** One simulated turn used 1.8 s of CPU in the 13 s after sending (`perf stream`), about
-   14 % of a core. Replies are watched for minutes, so this is the largest cost in daily use. Profile one turn
-   (`PROFILE=1 scripts/dev/perf stream wt`): parsing the reply again, re-measuring the last row, SwiftUI updates,
-   highlighting, or the turn's start.
+1. ✅ **CPU while a reply streams** (done 2026-12-15). Every text delta (~28 a second) ran the whole update chain, and
+   part of each update grew with the reply's length. Now: the streaming cell is updated in place, link attributes are
+   set once and `canRewind` skips its database read during a turn; text reaches the transcript at most every 100 ms
+   (ADR 0163); a streaming reply is parsed, built and compared only from where it changed. Whole turn (`perf stream`,
+   now measured in instructions and energy; CPU time hides savings once work moves to efficiency cores): 2,400
+   characters 9.4 → 4.6 G instructions, 2.43 → 1.05 J; 9,600 characters (`perf stream wt long`) 52.1 → 12.7 G,
+   13.1 → 2.7 J. Launch, idle, scrolling, live resize and drift unchanged. Left: the turn's start (~0.3 s of CPU once
+   a turn: AppKit animations and layout), and the sizer still measuring the streaming row (est. 5–10 %).
 2. **Scrolling into rows for the first time.** 6 % of frames missed, the worst 48 ms (`perf smooth`, first pass, on a
    60 Hz display; a 120 Hz one misses more). If measuring rows dominates, the queue that re-measures rows after a
    resize (`staleQueue`) could also measure the rows just past the screen while the app is idle; if building the row
@@ -183,7 +187,12 @@ start while idle (13 ms, once per drag), memory (76 MB at launch, 110 MB after s
 
 - **`PlanModeTests` fail on a machine that ran the tests before:** they read `UserDefaults.standard`, so the last picks
   earlier runs saved (`newSessionEffort`, `newSessionMode`, ADR 0156) leak in. Give the tests their own defaults suite.
-- **A flaky AppUI test:** one extra failure in a run beside a Release build, gone on the rerun; which test is unknown.
-  Run the suite while the machine is busy to catch it.
+- **A flaky AppUI test:** one extra failure in a run beside a Release build, gone on the rerun. It's
+  `LineFoldsTests.theCodeViewFoldsAndUnfolds` (a folded line's top moved; failed once in a full run on 2026-12-15,
+  passed four times alone).
+- **The swap to the JSONL row jumps 36 pt in `thinking`:** the document shrinks and the last prompt moves down when the
+  reply's row replaces the streaming one (`scroll-trace-check`, every run, a5c113f too). On 2026-11-30 it showed 0 jumps.
+- **Opening a Session sometimes leaves the end 14–38 pt short:** right after the rows load, a "shown" sample lands
+  between the re-measure and the anchor's restore (`scroll-trace-check`, about one run in two, a5c113f too).
 - **Table row lines (ADR 0087) are never drawn:** the builder sets a 1 pt bottom border, which TextKit doesn't draw.
 - **Unverified:** a reply that starts with a code block may have its card's top edge cut off.
