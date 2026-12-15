@@ -395,7 +395,10 @@ running queues one more refresh, so no append is lost.
 
 **Working** (step 7, `ActivityMonitor` in AppUI): a Session is working when its live process in
 an Account's `sessions/<pid>.json` (`~/.claude/sessions` for the Default Account) reports `status: busy` (pid alive, start time matching), or its transcript
-grew in the last 10 s. The registry folder is watched with FSEvents and re-read every 3 s to drop dead pids.
+grew in the last 10 s. The registry folder is watched with FSEvents and re-read only when it changes; every 3 s the
+known pids are checked (one sysctl each, no file reads), which drops processes that died without removing their file.
+The monitor's `tick`, which ends "wrote in the last 10 s" without a new event, moves only while such a write is
+decaying, and only Sessions with one read it: an idle app re-renders nothing on the timer.
 These file signals only count for Sessions without a process of this app (headless or embedded terminal):
 for those the process says exactly when a turn ends, and the CLI keeps appending to the JSONL for a few
 seconds after it, and again when it exits (the idle timeout's shutdown appends `cost-state` and friends,

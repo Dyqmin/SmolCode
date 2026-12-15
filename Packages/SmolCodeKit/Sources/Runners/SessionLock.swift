@@ -159,7 +159,7 @@ public struct LiveSessionRegistry: Sendable {
                            startedAt: json["startedAt"]?.doubleValue.map { Date(timeIntervalSince1970: $0 / 1000) })
     }
 
-    static func isAlive(_ entry: LiveSession) -> Bool {
+    public static func isAlive(_ entry: LiveSession) -> Bool {
         guard entry.pid > 0, let info = ProcessTable.info(pid: entry.pid), !info.isZombie else { return false }
         if let start = entry.processStart {
             // procStart has whole seconds; the kernel's start time has microseconds.
@@ -177,18 +177,20 @@ public struct LiveSessionRegistry: Sendable {
     /// `Thu Nov 26 23:28:10 2026`, in UTC (CLI 2.1.332, cli-facts).
     static func parseProcStart(_ text: String) -> Date? {
         let normalized = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "EEE MMM d HH:mm:ss yyyy"
-        return formatter.date(from: normalized)
+        return procStartFormatter.date(from: normalized)
     }
 
     static func formatProcStart(_ date: Date) -> String {
+        procStartFormatter.string(from: date)
+    }
+
+    /// Built once: making a `DateFormatter` was half the cost of reading the registry. Never mutated after
+    /// this, and `DateFormatter` is thread-safe for parsing and formatting.
+    nonisolated(unsafe) private static let procStartFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "UTC")
         formatter.dateFormat = "EEE MMM d HH:mm:ss yyyy"
-        return formatter.string(from: date)
-    }
+        return formatter
+    }()
 }

@@ -175,8 +175,13 @@ then fix by doing less work, not by adding a second engine for a millisecond (AD
    60 Hz display; a 120 Hz one misses more). If measuring rows dominates, the queue that re-measures rows after a
    resize (`staleQueue`) could also measure the rows just past the screen while the app is idle; if building the row
    views dominates, that won't help.
-3. **Idle CPU.** 95 ms per 20 s (`perf bench`), 0.5 % of a core; an app left open all day should be near zero. A 20 s
-   Time Profiler attach shows what wakes it (a timer, the file watcher, a display link).
+3. ✅ **Idle CPU** (done 2026-12-16). Was 95 ms per 20 s (`perf bench`). A 60 s Time Profiler attach showed the
+   Activity monitor's 3 s timer doing it all: re-reading every live-session file (a new `DateFormatter` per file was
+   half of that) and bumping `tick`, which re-rendered every view showing an Attention state (the transcript's
+   `canRewind` database read with it). Now the files are read only when their folder changes, the timer checks the
+   known pids, and `tick` moves only while a write is decaying. 60 s idle: 160 → 52 samples (~17 ms per 20 s), with
+   no file reads or view updates left. Discovery of commands re-ran once in one window (a real change under
+   `~/.claude`), not on a timer.
 4. **Launch.** About 750 ms until the window shows, 800 ms of CPU (`perf bench`). One profile; lower priority.
 5. **Switching Sessions.** About 80 ms from the click to the new rows, the longest frame 40–50 ms, ~140 ms of CPU
    (`perf switch`), the same for a 46-line and a 1.2 MB Session. A quick profile found no single culprit: per switch,

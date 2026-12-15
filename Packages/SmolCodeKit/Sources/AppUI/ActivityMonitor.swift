@@ -12,7 +12,8 @@ final class ActivityMonitor {
     private(set) var live: [SessionID: LiveSession] = [:]
     /// Last time each Session's transcript grew.
     private(set) var lastWrite: [SessionID: Date] = [:]
-    /// Bumped every few seconds so time-based state ("wrote in the last 10 s") decays without new events.
+    /// Bumped every few seconds while time-based state ("wrote in the last 10 s") is decaying, so it ends without
+    /// new events. Left alone otherwise: every view showing an Attention state would re-render on each bump.
     private(set) var tick = 0
 
     static let recentWrite: TimeInterval = 10
@@ -37,15 +38,31 @@ final class ActivityMonitor {
     func start() {
         refreshRegistry()
         watchRegistry()
-        // Stale registry files stay behind after a crash; a slow re-check catches dead pids.
-        timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+        // The folder is re-read when it changes; stale files stay behind after a crash, so a slow check of the
+        // known pids (one sysctl each, no file reads) drops processes that died without removing theirs.
+        timer = Timer.scheduledTimer(withTimeInterval: Self.tickInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.tick += 1
-                self?.noteOwnProcesses()
-                self?.refreshRegistry()
-                self?.noteTransitions()
+                guard let self else { return }
+                if self.hasDecayingWrites() { self.tick += 1 }
+                self.noteOwnProcesses()
+                self.dropDeadProcesses()
+                self.noteTransitions()
             }
         }
+        timer?.tolerance = 1
+    }
+
+    static let tickInterval: TimeInterval = 3
+
+    /// A transcript write still counts as "working", or stopped counting since the last tick.
+    private func hasDecayingWrites(now: Date = Date()) -> Bool {
+        lastWrite.values.contains { now.timeIntervalSince($0) < Self.recentWrite + Self.tickInterval }
+    }
+
+    private func dropDeadProcesses() {
+        guard !live.isEmpty else { return }
+        let alive = live.filter { LiveSessionRegistry.isAlive($0.value) }
+        if alive.count != live.count { live = alive }
     }
 
     /// The Accounts changed: read their live-session folders (ADR 0109).
@@ -107,9 +124,9 @@ final class ActivityMonitor {
     /// Working: a live process reports `busy`, or the transcript grew in the last few seconds (covers CLIs
     /// that don't register, and the moments around a status change).
     func isWorking(_ id: SessionID, now: Date = Date()) -> Bool {
-        _ = tick
         if live[id]?.status == "busy" { return true }
         guard let written = lastWrite[id] else { return false }
+        _ = tick // only what depends on the clock re-renders on a tick
         return now.timeIntervalSince(written) < Self.recentWrite
     }
 
