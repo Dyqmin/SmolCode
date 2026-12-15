@@ -237,6 +237,53 @@ struct ReplyTextTests {
         #expect(measured == ceil(view.layoutManager!.usedRect(for: view.textContainer!).height))
     }
 
+    /// A reply's text view in a window, showing `markdown`'s document, `width` wide.
+    private func shownReply(_ markdown: String) -> (NSWindow, ReplyNSTextView, ReplyTextCache.Document) {
+        let doc = ReplyTextCache.document(MarkdownBlocks.parse(markdown), style: style)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 600), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let view = ReplyNSTextView()
+        view.frame = NSRect(x: 0, y: 0, width: width, height: 600)
+        window.contentView?.addSubview(view)
+        view.textStorage?.setAttributedString(doc.text)
+        view.document = doc
+        doc.view = view
+        window.layoutIfNeeded()
+        return (window, view, doc)
+    }
+
+    /// `heightInView` lays a shown reply out at the width it's measured at. A view that doesn't get that width (the
+    /// transcript's column only passed through it) wraps its text at its own width again in its next layout pass: it
+    /// stayed wrapped at the measured width, drawn over the old picture where its new lines fell.
+    @Test func aShownReplyMeasuredAtAWidthItDoesntGetWrapsAtItsOwn() {
+        let (window, view, doc) = shownReply("A reply measured at a width its view never gets, " + String(repeating: "wrapping onto more lines ", count: 12))
+        let container = view.textContainer!
+        #expect(ReplyTextCache.heightInView(doc, width: 98) > ReplyTextCache.height(doc, width: width))
+        #expect(container.size.width == 98)
+        window.layoutIfNeeded()
+        #expect(container.size.width == width)
+    }
+
+    /// The view that gets the width its reply was measured at keeps that layout: one TextKit layout per visible reply per
+    /// frame of a live resize (ADR 0159).
+    @Test func aShownReplyMeasuredAtTheWidthItGetsIsLaidOutOnce() {
+        let (window, view, doc) = shownReply("A reply measured at the width its view gets next, " + String(repeating: "wrapping onto more lines ", count: 12))
+        let counter = LayoutInvalidations()
+        view.layoutManager?.delegate = counter
+        _ = ReplyTextCache.heightInView(doc, width: 520)
+        let after = counter.count
+        view.setFrameSize(NSSize(width: 520, height: view.frame.height))
+        window.layoutIfNeeded()
+        #expect(view.textContainer!.size.width == 520)
+        #expect(counter.count == after)
+    }
+
+    private final class LayoutInvalidations: NSObject, NSLayoutManagerDelegate {
+        var count = 0
+        func layoutManagerDidInvalidateLayout(_ sender: NSLayoutManager) { count += 1 }
+    }
+
     // MARK: Selection and Copy (ADR 0083)
 
     private func copy(_ markdown: String, select: ((NSString) -> NSRange)? = nil) -> ReplyClipboard.Copy {

@@ -772,7 +772,8 @@ enum ReplyTextCache {
 extension ReplyTextCache {
     /// The text's height at `width`, laid out by the text view showing it when there is one: given that width right
     /// after (a live resize re-measuring a visible row), the view then has no layout of its own to do. Measured apart
-    /// as well, every visible reply was laid out twice on every frame of a resize. Else like `height`.
+    /// as well, every visible reply was laid out twice on every frame of a resize. A view that doesn't get that width
+    /// puts its text back at its own in its next layout pass (`ReplyNSTextView.layout`). Else like `height`.
     static func heightInView(_ doc: Document, width: CGFloat) -> CGFloat {
         let w = width.rounded()
         if let h = doc.heights[w] { return h }
@@ -780,6 +781,7 @@ extension ReplyTextCache {
               let container = view.textContainer else { return height(doc, width: w) }
         container.size = NSSize(width: w, height: container.size.height)
         layout.ensureLayout(for: container)
+        if abs(view.bounds.width - w) > 0.5 { view.needsLayout = true }
         let h = ceil(layout.usedRect(for: container).height)
         doc.heights[w] = h
         return h
@@ -836,6 +838,17 @@ final class ReplyNSTextView: NSTextView {
     }
 
     var replyLayout: ReplyLayoutManager? { layoutManager as? ReplyLayoutManager }
+
+    /// The text wraps at the view's own width. `ReplyTextCache.heightInView` lays a shown reply out at the width the
+    /// transcript measures it at, which the view normally gets in the same layout pass; when it didn't (the column only
+    /// passed through that width), the text stayed wrapped at it in the wider view, redrawn only where its new lines fell.
+    override func layout() {
+        super.layout()
+        guard let container = textContainer, bounds.width > 0, abs(container.size.width - bounds.width) > 0.5 else { return }
+        container.size = NSSize(width: bounds.width, height: container.size.height)
+        needsDisplay = true
+        if fade != nil { updateMask() }
+    }
 
     // MARK: Code card buttons (ADR 0152)
 

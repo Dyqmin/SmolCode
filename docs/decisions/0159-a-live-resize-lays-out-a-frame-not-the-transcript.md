@@ -25,14 +25,20 @@ Every frame of a live resize does one layout pass of what changed, and nothing t
 - **Rows during a live resize** (and a panel edge's drag, ADR 0157): a plain reply row's height is its text's
   height plus a fixed overhead (everything else in it is one line), recorded whenever the SwiftUI sizer measures
   it; the text's height comes from the visible text view's own layout at the new width (`heightInView`), which
-  then has nothing left to lay out. Other rows go through the sizer, one sizer per kind of row, measuring rows
-  without their identity so the sizer's view graph is updated in place, not rebuilt. The sizer's text views are
-  never filled (`transcriptMeasuring`); sent prompts' text is built and measured once per width
+  then has nothing left to lay out. A view that doesn't get that width wraps its text at its own width again in its
+  next layout pass (`ReplyNSTextView.layout`). Other rows go through the sizer, one sizer per kind of row,
+  measuring rows without their identity so the sizer's view graph is updated in place, not rebuilt. The sizer's text
+  views are never filled (`transcriptMeasuring`); sent prompts' text is built and measured once per width
   (`PromptTextCache`). What the user reads stays put for the whole resize: the end, or the top visible row.
 - **When a resize ends (or the column changes otherwise), only the rows on screen are re-measured.** Every other
   height becomes an estimate (stale, not invalid) and is re-measured a few milliseconds at a time on later turns
   of the run loop, nearest the reading position first, keeping the reading position; a row shown before then is
   measured when it's shown.
+- **A column change is handled once the scroll view's tile is done** (`TranscriptScrollView.isTiling`). Inside it the
+  table first takes the new frame less the old insets, a width it doesn't keep: opening the Files panel beside a wide
+  Session went 776 → 146 → 776 pt, and a 5 pt step of a live resize narrowing a wide window 776 → 771 → 776.
+  Measured there, the visible replies were laid out at that width and stayed wrapped at it in their wider views (a
+  reply squeezed into a 98 pt strip over its old picture), and every row's height went stale for nothing.
 
 Measured with `scripts/dev/perf resize` (Release, the bench Session, a 240-step live resize; ms per step, from the
 frame change to the committed display): window 1615 → 1115 pt: 13.3 → 8.1; 1200 → 750 pt (text reflowing every

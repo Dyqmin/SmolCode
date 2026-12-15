@@ -175,6 +175,7 @@ struct TranscriptTable: NSViewRepresentable {
         table.setAccessibilityLabel("Transcript")
 
         let scroll = TranscriptScrollView()
+        scroll.didTile = { [weak coordinator = context.coordinator] in coordinator?.scrollViewDidTile() }
         scroll.theme = theme
         scroll.documentView = table
         scroll.hasVerticalScroller = true
@@ -468,8 +469,11 @@ struct TranscriptTable: NSViewRepresentable {
 
         /// The width rows actually lay out at: rows sit in the readable column (`readableColumn`: at most
         /// `readableWidth` plus 24 pt margins), so any column wider than that gives the same heights. Resizing a
-        /// wide window then re-measures nothing.
-        private var layoutWidth: CGFloat { min(columnWidth.rounded(), theme.readableWidth + 48) }
+        /// wide window then re-measures nothing. While the scroll view tiles, the column's width before the tile.
+        private var layoutWidth: CGFloat { min((widthBeforeTile ?? columnWidth).rounded(), theme.readableWidth + 48) }
+
+        /// The column's width before the scroll view's tile going on changed it (`TranscriptScrollView.isTiling`).
+        private var widthBeforeTile: CGFloat?
 
         /// During a live resize (or a panel resize handle's drag) only the visible rows are re-measured; the rest
         /// keep their old heights until the resize ends (`liveResizeEnded`, `panelDragEnded`). Re-measuring every
@@ -492,7 +496,7 @@ struct TranscriptTable: NSViewRepresentable {
             if let h = heights[k] { return h }
             let isTail = row >= transcript.rows.count - Self.measuredTail
             let laidOut = liveRows.contains(row)
-            // While a resize goes on, only the rows it lays out are measured (`tableViewColumnDidResize`): any other
+            // While a resize goes on, only the rows it lays out are measured (`columnResized`): any other
             // row keeps the height the table has, so nothing above what's on screen moves.
             if frozen, !isTail, !laidOut { return staleHeights[k] ?? Self.estimatedHeight }
             // Measured at another width: the old height stands in until `remeasureStale` (or showing the row) gets to it.
@@ -531,6 +535,26 @@ struct TranscriptTable: NSViewRepresentable {
         }
 
         func tableViewColumnDidResize(_ notification: Notification) {
+            // Inside a tile the column passes through a width it doesn't keep (`TranscriptScrollView.isTiling`).
+            // Handled there, the rows on screen were measured at it for nothing, every height went stale, and visible
+            // replies' text views were left wrapping at it (`heightInView`). The change is handled once the tile is done.
+            if (table?.enclosingScrollView as? TranscriptScrollView)?.isTiling == true {
+                if widthBeforeTile == nil {
+                    widthBeforeTile = (notification.userInfo?["NSOldWidth"] as? NSNumber).map { CGFloat($0.doubleValue) } ?? columnWidth
+                }
+                return
+            }
+            columnResized()
+        }
+
+        /// A tile is done: a change it made to the column is handled now, at the column's final width.
+        func scrollViewDidTile() {
+            guard let old = widthBeforeTile else { return }
+            widthBeforeTile = nil
+            if abs(columnWidth - old) > 0.5 { columnResized() }
+        }
+
+        private func columnResized() {
             guard let table else { return }
             let width = layoutWidth
             // A panel resize handle's drag counts as a live resize: AppKit doesn't see it as one (ADR 0157).
@@ -994,10 +1018,22 @@ struct TranscriptTable: NSViewRepresentable {
 final class TranscriptScrollView: NSScrollView {
     var floating = FloatingInsets() { didSet { if floating != oldValue { tile() } } }
     var theme = Theme.default { didSet { if theme != oldValue { tile() } } }
+    /// Called when a tile is done, the table at its final width (`Coordinator.scrollViewDidTile`).
+    var didTile: (@MainActor () -> Void)?
+    /// Inside a tile the clip view takes its new frame before its new insets, so the table first passes through a width it
+    /// doesn't keep: the new frame less the old insets (776 → 146 → 776 pt when the Files panel opens beside a wide
+    /// Session, 776 → 771 → 776 on a 5 pt step of a live resize narrowing a wide window).
+    var isTiling: Bool { tiling > 0 }
+    private var tiling = 0
     private var applying = false
 
     override func tile() {
         guard !applying else { return }  // the inset change below tiles once, after it
+        tiling += 1
+        defer {
+            tiling -= 1
+            if tiling == 0 { didTile?() }
+        }
         let shift = AsideRoom.columnShift(width: frame.width, reserve: floating.trailing, theme: theme)
         // Never wider than the readable column with its margins, centered by the insets: above that width a resize
         // only moves the clip view's bounds, and no row is resized, laid out or moved (they re-centered on every

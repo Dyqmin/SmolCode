@@ -151,9 +151,11 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   thinking, no unsupported blocks) is its text's height plus a fixed overhead, recorded whenever the sizer measures
   it (everything else in it is one line); its text's height comes from the visible text view's own layout at the new
   width (`ReplyTextCache.heightInView`), so the view has no layout left to do when it gets that width: one TextKit
-  layout per visible reply per frame. Other rows go through the SwiftUI sizer: one per kind of row, measuring rows
-  without their identity, so its view graph is updated in place, not rebuilt; its reply and prompt text views are
-  never filled (`transcriptMeasuring`), and prompts' text is built and measured once per width (`PromptTextCache`).
+  layout per visible reply per frame. A view that doesn't get that width wraps its text at its own width again in its
+  next layout pass (`ReplyNSTextView.layout`). Other rows go through the SwiftUI sizer: one per kind of row,
+  measuring rows without their identity, so its view graph is updated in place, not rebuilt; its reply and prompt
+  text views are never filled (`transcriptMeasuring`), and prompts' text is built and measured once per width
+  (`PromptTextCache`).
   When the resize ends, or the column changes otherwise, only the rows on screen (and a screen's worth around them)
   are measured at once; every other height stays as an estimate ("stale", `staleHeights`) and is re-measured a few
   milliseconds at a time on later turns of the run loop, nearest the reading position first, keeping it in place; a
@@ -164,7 +166,10 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   itself (and ignores `FloatingInsets.width`), so a resize doesn't re-run its parent's body, and it gives SwiftUI its
   size (`sizeThatFits`) instead of being sized through Auto Layout; its hosting cells fill the cell by frame. It's
   never wider than the readable column with its margins: wider, it's centered by content insets, so a resize there
-  moves the clip view's bounds and no row. Reply text is laid out by TextKit alone, in a live resize too (ADR 0162).
+  moves the clip view's bounds and no row. Inside the scroll view's tile the table first takes the new frame less the
+  old insets, a width it doesn't keep (the Files panel opening beside a wide Session: 776 → 146 → 776 pt), so a column
+  change is handled once the tile is done (`TranscriptScrollView.isTiling`, ADR 0159). Reply text is laid out by
+  TextKit alone, in a live resize too (ADR 0162).
 - **One step group per stretch between agent prose and prompts**, like the official desktop app (ADR 0037).
   Tool calls, thinking-only lines with text and CLI events (a background task finishing, a subagent's hand-back: user
   lines with a non-`human` `origin.kind`) all join the open group; only agent text and real prompts end it.
