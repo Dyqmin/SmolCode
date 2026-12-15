@@ -110,7 +110,27 @@ extension NSAttributedString.Key {
 /// `ReplyLayoutManager`: everything that reads as text is selectable text, and nothing else is.
 enum ReplyTextBuilder {
     static func attributed(_ blocks: [MarkdownBlock], style s: ReplyTextStyle) -> NSAttributedString {
-        let out = NSMutableAttributedString()
+        build(blocks, style: s).text
+    }
+
+    /// A built reply and, per block, the text's length before it and the room a table above it left: what building a
+    /// reply that grew again from one of its blocks needs (`build(_:style:resuming:from:)`).
+    struct Built {
+        let text: NSAttributedString
+        let starts: [Int]
+        let pending: [CGFloat]
+    }
+
+    /// Builds `blocks`. With `base`, built in the same style from blocks that are the same as these up to and including
+    /// block `from`, it keeps base's text before block `from` and builds the rest: the same text as building it all (a
+    /// streaming reply only grows at its end). Block `from` is built again because its last paragraph changes with the
+    /// block after it.
+    static func build(_ blocks: [MarkdownBlock], style s: ReplyTextStyle, resuming base: Built? = nil, from: Int = 0) -> Built {
+        let resumed = base.flatMap { from > 0 && from < $0.starts.count && from < blocks.count ? $0 : nil }
+        let out = resumed.map { NSMutableAttributedString(attributedString: $0.text.attributedSubstring(
+            from: NSRange(location: 0, length: $0.starts[from]))) } ?? NSMutableAttributedString()
+        var starts = resumed.map { Array($0.starts[..<from]) } ?? []
+        var pending = resumed.map { Array($0.pending[..<from]) } ?? []
         let body = s.font(ofSize: s.prose)
 
         func paragraph(indent: CGFloat = 0, head: CGFloat? = nil, before: CGFloat = 0) -> NSParagraphStyle {
@@ -125,7 +145,7 @@ enum ReplyTextBuilder {
         }
         /// The gap below a table: its cells carry no paragraph spacing (it would grow the cells), so the next
         /// block starts lower by this much.
-        var pendingSpace: CGFloat = 0
+        var pendingSpace: CGFloat = resumed?.pending[from] ?? 0
         /// Appends one block as its own paragraph(s). With `style` the block gets it; without, the block keeps
         /// the paragraph styles it carries (code: one style per line).
         func append(_ text: NSAttributedString, _ style: NSParagraphStyle?, block: Int) {
@@ -162,15 +182,19 @@ enum ReplyTextBuilder {
             out.addAttribute(.paragraphStyle, value: p, range: range)
         }
 
-        for (index, block) in blocks.enumerated() {
+        for index in starts.count..<blocks.count {
+            let block = blocks[index]
+            starts.append(out.length)
+            pending.append(pendingSpace)
             // Lists are tight inside and stand apart outside (ADR 0086): items a `spacing.xs` apart, a
-            // `spacing.s` more after the list than between other blocks.
+            // `spacing.s` more after the list than between other blocks. Set, not added: a build that resumes sets
+            // the item's spacing again.
             let isItem: (MarkdownBlock) -> Bool = { if case .listItem = $0 { true } else { false } }
             if index > 0, isItem(blocks[index - 1]) {
                 if isItem(block) {
                     adjustLast { $0.paragraphSpacing = s.tight }
                 } else {
-                    adjustLast { $0.paragraphSpacing += s.gap }
+                    adjustLast { $0.paragraphSpacing = s.blockSpacing - s.lineSpacing + s.gap }
                 }
             }
             switch block {
@@ -204,7 +228,7 @@ enum ReplyTextBuilder {
         // No gap below the reply's last block; code keeps its card's bottom padding.
         let lastIsCode = out.length > 0 && out.attribute(.replyCodeBlock, at: out.length - 1, effectiveRange: nil) != nil
         adjustLast { $0.paragraphSpacing = lastIsCode ? s.cardPadding : 0 }
-        return out
+        return Built(text: out, starts: starts, pending: pending)
     }
 
     /// A bullet's dot: about a third of the text's size (5.5 pt next to 15 pt prose), on a half point.
@@ -587,9 +611,22 @@ enum ReplyTextCache {
         var heights: [CGFloat: CGFloat] = [:]
         /// The text view showing it, if any (`heightInView`).
         weak var view: ReplyNSTextView?
-        init(_ text: NSAttributedString, blocks: [MarkdownBlock]) {
-            self.text = text
+        /// Where its blocks start: the next text of a streaming reply is built on it (`ReplyTextBuilder.build`).
+        let built: ReplyTextBuilder.Built
+        /// A streaming reply's text: the text it was built on, and how much of its start is that text's, attributes and
+        /// all. A storage holding that text keeps that much without comparing it (`replaceText`).
+        weak var base: Document?
+        var kept = 0
+        init(_ built: ReplyTextBuilder.Built, blocks: [MarkdownBlock]) {
+            self.text = built.text
             self.blocks = blocks
+            self.built = built
+        }
+
+        /// How much of this text a storage holding `shown`'s keeps for sure.
+        func kept(over shown: Document?) -> Int {
+            guard let base, base === shown else { return 0 }
+            return kept
         }
     }
 
@@ -623,11 +660,39 @@ enum ReplyTextCache {
         return c
     }()
 
-    static func document(_ blocks: [MarkdownBlock], style: ReplyTextStyle) -> Document {
+    static func document(_ blocks: [MarkdownBlock], style: ReplyTextStyle, streaming: Bool = false) -> Document {
         let key = Key(blocks, style)
         if let d = cache.object(forKey: key) { return d }
-        let d = Document(ReplyTextBuilder.attributed(blocks, style: style), blocks: blocks)
+        let d = streaming ? continued(blocks, style: style) : Document(ReplyTextBuilder.build(blocks, style: style), blocks: blocks)
         cache.setObject(d, forKey: key)
+        return d
+    }
+
+    /// The last streaming texts built, newest first, with their style.
+    private static var streamed: [(doc: Document, style: ReplyTextStyle)] = []
+
+    /// A streaming reply's text, built on the streamed text it continues from their last block that's the same on.
+    /// Building all of it on every update made a long reply's updates cost more and more.
+    private static func continued(_ blocks: [MarkdownBlock], style: ReplyTextStyle) -> Document {
+        // How many blocks at the start are the same (`StreamingMarkdown` shares their storage: pointer checks).
+        func same(_ other: [MarkdownBlock]) -> Int {
+            var n = 0
+            while n < min(blocks.count, other.count), blocks[n] == other[n] { n += 1 }
+            return n
+        }
+        let base = streamed.filter { $0.style == style }.map { (doc: $0.doc, same: same($0.doc.blocks)) }.max { $0.same < $1.same }
+        let d: Document
+        if let base, base.same >= 2 {
+            // Built again from the last block both have: its last paragraph changes with the block after it.
+            let from = base.same - 1
+            d = Document(ReplyTextBuilder.build(blocks, style: style, resuming: base.doc.built, from: from), blocks: blocks)
+            d.base = base.doc
+            d.kept = base.doc.built.starts[from]
+        } else {
+            d = Document(ReplyTextBuilder.build(blocks, style: style), blocks: blocks)
+        }
+        streamed.insert((d, style), at: 0)
+        if streamed.count > 4 { streamed.removeLast() }
         return d
     }
 
@@ -652,8 +717,8 @@ enum ReplyTextCache {
         return c
     }()
 
-    static func document(_ blocks: [MarkdownBlock], style: ReplyTextStyle, row: String?) -> Document {
-        guard let row else { return document(blocks, style: style) }
+    static func document(_ blocks: [MarkdownBlock], style: ReplyTextStyle, row: String?, streaming: Bool = false) -> Document {
+        guard let row else { return document(blocks, style: style, streaming: streaming) }
         let key = RowKey(row, style)
         if let d = byRow.object(forKey: key) { return d }
         let d = document(blocks, style: style)
@@ -669,6 +734,8 @@ enum ReplyTextCache {
         let layout = ReplyLayoutManager()
         let container: NSTextContainer
         var used = 0
+        /// The text `storage` holds.
+        weak var document: Document?
         init(width: CGFloat) {
             container = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
             container.lineFragmentPadding = 0
@@ -693,7 +760,8 @@ enum ReplyTextCache {
             return m
         }()
         m.used = uses
-        replaceText(of: m.storage, with: doc.text)
+        replaceText(of: m.storage, with: doc.text, known: doc.kept(over: m.document))
+        m.document = doc
         m.layout.ensureLayout(for: m.container)
         let h = ceil(m.layout.usedRect(for: m.container).height)
         doc.heights[w] = h
@@ -719,17 +787,20 @@ extension ReplyTextCache {
 
     /// Puts `new` into `storage`, editing only what changed after the paragraph where the two first differ: the layout
     /// manager keeps the layout before the edit. A streaming reply only grows at its end, and setting its whole text
-    /// laid it all out again on every update (a third of a long turn's CPU).
+    /// laid it all out again on every update (a third of a long turn's CPU). The first `known` characters are the same
+    /// in both, attributes and all (`Document.kept(over:)`), so they aren't compared: comparing a long reply's start on
+    /// every update cost more and more.
     /// Returns whether it kept a prefix.
     @discardableResult
-    static func replaceText(of storage: NSTextStorage, with new: NSAttributedString) -> Bool {
+    static func replaceText(of storage: NSTextStorage, with new: NSAttributedString, known: Int = 0) -> Bool {
         let old = storage.string as NSString, next = new.string as NSString
-        var common = 0
         let limit = min(old.length, next.length)
+        var common = min(known, limit)
         while common < limit, old.character(at: common) == next.character(at: common) { common += 1 }
         let start = common == 0 ? 0 : next.paragraphRange(for: NSRange(location: min(common, next.length - 1), length: 0)).location
-        let keep = NSRange(location: 0, length: start)
-        guard start > 0, storage.attributedSubstring(from: keep).isEqual(to: new.attributedSubstring(from: keep)) else {
+        let unknown = NSRange(location: min(known, start), length: start - min(known, start))
+        guard start > 0, unknown.length == 0
+                || storage.attributedSubstring(from: unknown).isEqual(to: new.attributedSubstring(from: unknown)) else {
             storage.setAttributedString(new)
             return false
         }
@@ -1132,7 +1203,9 @@ struct ReplyTextView: NSViewRepresentable {
     /// In the transcript's offscreen sizer only the size counts (from `ReplyTextCache`): the view is never drawn.
     @Environment(\.transcriptMeasuring) private var measuring
 
-    private var document: ReplyTextCache.Document { ReplyTextCache.document(blocks, style: ReplyTextStyle(theme), row: row) }
+    private var document: ReplyTextCache.Document {
+        ReplyTextCache.document(blocks, style: ReplyTextStyle(theme), row: row, streaming: streams)
+    }
 
     final class Coordinator {
         weak var shown: ReplyTextCache.Document?
@@ -1149,8 +1222,9 @@ struct ReplyTextView: NSViewRepresentable {
         view.quoteActions = quoteActions
         let style = ReplyTextStyle(theme)
         let doc = document
-        guard context.coordinator.shown !== doc else { return }
-        let first = context.coordinator.shown == nil
+        let shown = context.coordinator.shown
+        guard shown !== doc else { return }
+        let first = shown == nil
         context.coordinator.shown = doc
         view.replyLayout?.style = style
         view.document = doc
@@ -1163,7 +1237,7 @@ struct ReplyTextView: NSViewRepresentable {
         }
         if let storage = view.textStorage {
             let old = storage.length
-            ReplyTextCache.replaceText(of: storage, with: doc.text)
+            ReplyTextCache.replaceText(of: storage, with: doc.text, known: doc.kept(over: shown))
             view.textChanged(from: old, to: storage.length, first: first, streams: streams, animates: !reduceMotion,
                              spring: theme.spring, text: doc.text)
         }

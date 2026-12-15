@@ -52,6 +52,109 @@ struct ReplyTextTests {
         }
     }
 
+    /// A reply streaming in: its text after each character (mid-word, mid-fence, mid-table row).
+    static func streamed(_ markdown: String) -> [String] {
+        markdown.indices.map { String(markdown[...$0]) }
+    }
+
+    static let streamingReply = """
+        # Streaming test
+
+        Intro with `inline code`, **bold**, _italic_ and a [link](https://example.com).
+
+        - first item
+        - second item with `code`
+          - nested item
+          - another nested
+        - third item
+
+        1. one
+        2. two
+
+        After the lists.
+
+        | Name | Value |
+        |------|-------|
+        | a    | 1     |
+        | b    | 2     |
+
+        Below the table, and
+        #not a heading after all.
+
+        - an item
+
+          continued after a blank line
+        - and one more
+
+        > A quote that goes
+        > over two lines.
+
+        ---
+
+        ```swift
+        let x = 1
+        func f() { print(x) }
+        ```
+
+        Setext heading
+        --------------
+
+        Last paragraph,
+        with a soft break and a hard\u{20}\u{20}
+        break.
+        """
+
+    /// A streaming reply is parsed again only from its last top-level block (ADR 0163's companion): every step gives
+    /// the blocks a parse of the whole text gives. A link reference definition reaches back, so that text is parsed whole.
+    @Test func aGrowingReplyParsesLikeTheWholeText() {
+        for markdown in [Self.streamingReply, "See [the docs][d] first.\n\nThen more.\n\n[d]: https://example.com\n\nAnd [d] again."] {
+            for text in Self.streamed(markdown) {
+                #expect(StreamingMarkdown.blocks(text) == MarkdownBlocks.parse(text), "\(text.debugDescription)")
+            }
+        }
+    }
+
+    /// A streaming reply's text is built on the previous update's from its last unchanged block, and a text view
+    /// holding the previous text keeps its start unchecked: both give exactly what building and setting it all gives.
+    @Test func aGrowingReplyBuildsLikeTheWholeText() {
+        let storage = NSTextStorage()
+        var shown: ReplyTextCache.Document?, resumed = 0, steps = 0
+        for text in Self.streamed(Self.streamingReply) {
+            let blocks = StreamingMarkdown.blocks(text)
+            let doc = ReplyTextCache.document(blocks, style: style, streaming: true)
+            #expect(Self.same(doc.text, ReplyTextBuilder.attributed(blocks, style: style)), "\(text.debugDescription)")
+            if doc.base != nil { resumed += 1 }
+            ReplyTextCache.replaceText(of: storage, with: doc.text, known: doc.kept(over: shown))
+            // Against a storage given the whole text: a storage adds what's missing (a font for a table's line breaks).
+            #expect(Self.same(storage, NSTextStorage(attributedString: doc.text)), "\(text.debugDescription)")
+            shown = doc
+            steps += 1
+        }
+        #expect(resumed > steps / 2)
+    }
+
+    /// The same text, attributes and all, a table's cells compared by what they are: each build makes its own
+    /// `NSTextTable`, and paragraph styles compare those by identity.
+    static func same(_ a: NSAttributedString, _ b: NSAttributedString) -> Bool {
+        func normalized(_ s: NSAttributedString) -> NSAttributedString {
+            let m = NSMutableAttributedString(attributedString: s)
+            m.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: m.length)) { value, range, _ in
+                guard let p = (value as? NSParagraphStyle)?.mutableCopy() as? NSMutableParagraphStyle, !p.textBlocks.isEmpty else { return }
+                let cells = p.textBlocks.map { block -> String in
+                    guard let c = block as? NSTextTableBlock else { return String(describing: type(of: block)) }
+                    let padding = [NSRectEdge.minX, .maxX, .minY, .maxY].map { c.width(for: .padding, edge: $0) }
+                    return "\(c.startingRow) \(c.rowSpan) \(c.startingColumn) \(c.columnSpan) \(c.table.numberOfColumns) "
+                        + "\(c.value(for: .width)) \(padding) \(c.width(for: .border, edge: .maxY)) \(String(describing: c.borderColor(for: .maxY)))"
+                }
+                p.textBlocks = []
+                m.addAttribute(.paragraphStyle, value: p, range: range)
+                m.addAttribute(NSAttributedString.Key("test.cells"), value: cells.joined(separator: "; "), range: range)
+            }
+            return m
+        }
+        return a.string == b.string && normalized(a).isEqual(to: normalized(b))
+    }
+
     static let table = "| A | B |\n|---|---|\n| one | two |\n| three | four |"
 
     @Test func aTableEndingTheReplyFitsInItsHeight() throws {

@@ -105,24 +105,101 @@ struct InFlightRowView: View {
 /// A streaming reply's parsed blocks, by text. Each update is shown twice (measured for the row height, then
 /// drawn) and SwiftUI compares it with the previous update's: parsing once, and reusing the previous update's
 /// blocks where they're unchanged, makes those comparisons pointer checks (`AttributedString` compares equal
-/// storage at once) instead of walks over every paragraph of a growing reply.
+/// storage at once) instead of walks over every paragraph of a growing reply. A text that continues an earlier one is
+/// parsed again only from where the added text can change it (`restart`): parsing all of it on every update made a
+/// long reply's updates cost more and more.
 @MainActor
 enum StreamingMarkdown {
-    private static var recent: [(text: String, blocks: [MarkdownBlock])] = []
+    private struct Parse {
+        let text: String
+        let blocks: [MarkdownBlock]
+        /// Where a text continuing this one is parsed from: a line's UTF-8 offset in `text`, and the index of the first
+        /// block from there. Nil: parsed whole (this one may hold a link reference definition, which reaches back).
+        let tail: (offset: Int, block: Int)?
+    }
+
+    private static var recent: [Parse] = []
 
     static func blocks(_ text: String) -> [MarkdownBlock] {
         if let hit = recent.first(where: { $0.text == text }) { return hit.blocks }
-        var blocks = MarkdownBlocks.parse(text)
         // The text a reply had a moment ago: its blocks before the last one are done (only the last one grows).
-        if let previous = recent.first(where: { text.hasPrefix($0.text) })?.blocks {
-            for i in 0..<min(previous.count - 1, blocks.count) {
-                guard blocks[i] == previous[i] else { break }
-                blocks[i] = previous[i]
+        let previous = recent.first { text.utf8.starts(with: $0.text.utf8) }
+        let parse = previous.flatMap { continued(text, from: $0) } ?? whole(text, previous: previous)
+        recent.insert(parse, at: 0)
+        if recent.count > 4 { recent.removeLast() }
+        return parse.blocks
+    }
+
+    private static func whole(_ text: String, previous: Parse?) -> Parse {
+        let parsed = MarkdownBlocks.parseTracked(text)
+        let blocks = reusing(parsed.blocks, from: previous?.blocks ?? [], at: 0)
+        let tail = mayDefineLinks(text.utf8[...]) ? nil : restart(parsed.starts, in: text.utf8[...])
+        return Parse(text: text, blocks: blocks, tail: tail)
+    }
+
+    /// `text` parsed from where `previous` said, the blocks before that kept.
+    private static func continued(_ text: String, from previous: Parse) -> Parse? {
+        guard let tail = previous.tail else { return nil }
+        let utf8 = text.utf8
+        // From the last byte it had: a `]` there and a `:` now.
+        let added = utf8[utf8.index(utf8.startIndex, offsetBy: max(0, previous.text.utf8.count - 1))...]
+        guard !mayDefineLinks(added) else { return nil }
+        let suffix = String(text[utf8.index(utf8.startIndex, offsetBy: tail.offset)...])
+        let parsed = MarkdownBlocks.parseTracked(suffix)
+        let blocks = Array(previous.blocks[..<tail.block]) + reusing(parsed.blocks, from: previous.blocks, at: tail.block)
+        let next = restart(parsed.starts, in: suffix.utf8[...]).map { (offset: tail.offset + $0.offset, block: tail.block + $0.block) }
+        return Parse(text: text, blocks: blocks, tail: next)
+    }
+
+    /// Where to parse a text that continues `text` from: its last top-level block that starts before its last line.
+    /// That line isn't finished, and what it turns into can change the block before it (a table's next row, a
+    /// paragraph's next line, an underline that makes a paragraph a heading). Every line before it is final, and so is
+    /// every block that ended before the last one starting before it. (Nil `starts`: not known, so parsed whole.)
+    private static func restart(_ starts: [(line: Int, block: Int)]?, in text: Substring.UTF8View) -> (offset: Int, block: Int)? {
+        guard let starts else { return nil }
+        let lines = lineStarts(text)
+        guard let start = starts.last(where: { $0.line < lines.count }), start.line >= 1 else { return (0, 0) }
+        return (lines[start.line - 1], start.block)
+    }
+
+    /// `blocks` (parsed from `at` on), with `previous`'s blocks from `at` where they're equal, up to its last one (that
+    /// one grows): equal blocks then share storage, so later comparisons are pointer checks.
+    private static func reusing(_ blocks: [MarkdownBlock], from previous: [MarkdownBlock], at: Int) -> [MarkdownBlock] {
+        var blocks = blocks
+        for i in blocks.indices {
+            guard at + i < previous.count - 1, blocks[i] == previous[at + i] else { break }
+            blocks[i] = previous[at + i]
+        }
+        return blocks
+    }
+
+    /// A link reference definition (`[label]: url`) applies to the whole text, before it too: such a text is parsed whole.
+    private static func mayDefineLinks(_ text: Substring.UTF8View) -> Bool {
+        var bracket = false
+        for byte in text {
+            if bracket, byte == UInt8(ascii: ":") { return true }
+            bracket = byte == UInt8(ascii: "]")
+        }
+        return false
+    }
+
+    /// Where each line starts, in UTF-8 bytes (the first at 0): after `\n`, `\r\n` or a lone `\r`, as CommonMark counts
+    /// lines. A text ending in a line break ends with an empty line.
+    private static func lineStarts(_ text: Substring.UTF8View) -> [Int] {
+        var starts = [0], i = 0, afterCR = false
+        for byte in text {
+            i += 1
+            if byte == UInt8(ascii: "\n") {
+                if afterCR { starts[starts.count - 1] = i } else { starts.append(i) }
+                afterCR = false
+            } else if byte == UInt8(ascii: "\r") {
+                starts.append(i)
+                afterCR = true
+            } else {
+                afterCR = false
             }
         }
-        recent.insert((text, blocks), at: 0)
-        if recent.count > 4 { recent.removeLast() }
-        return blocks
+        return starts
     }
 }
 

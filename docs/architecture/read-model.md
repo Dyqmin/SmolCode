@@ -227,10 +227,16 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   ends at its first blank line; the app writes notes without blank lines.
 - Markdown via `swift-markdown`: paragraphs, headings, code blocks, lists, quotes, tables and inline styles,
   parsed into `MarkdownBlock`s. A reply is drawn as one selectable AppKit text (`ReplyTextView`, ADR 0082),
-  built and measured by `ReplyTextCache` without a view, so row heights stay cheap. A streaming reply only grows:
-  its text is parsed once per update (`StreamingMarkdown`, reusing the previous update's unchanged blocks so
-  comparisons are pointer checks), and the measuring layouts (one per width) and the text view edit only from the
-  changed paragraph on (`ReplyTextCache.replaceText`), so each update lays out its end, not the whole reply. A
+  built and measured by `ReplyTextCache` without a view, so row heights stay cheap. A streaming reply only grows,
+  and an update costs what changed, not the reply's length. `StreamingMarkdown` parses its text once per update,
+  and only from the last top-level block that starts before the text's last line: that line isn't finished and can
+  still join the block above it (a table's next row, a paragraph's next line), while every line before it is final
+  (`MarkdownBlocks.parseTracked`; a text that may hold a link reference definition, which reaches back, is parsed
+  whole). It keeps the blocks above and reuses equal ones, so comparisons are pointer checks. `ReplyTextCache` builds
+  a streaming text on the previous one from their last shared block (`ReplyTextBuilder.build(resuming:from:)`; a
+  block's last paragraph changes with the block after it), and the measuring layouts (one per width) and the text
+  view edit only from the changed paragraph on (`ReplyTextCache.replaceText`), without comparing the start they're
+  known to share (`Document.kept(over:)`), so each update lays out its end, not the whole reply. A
   transcript row's text is cached by the row (Session, offset, line count: `replyTextRow`), so a row decoded
   again after leaving the 200-row decoded cache doesn't compare its blocks with the cached copy's. Every
   character carries its block's index, so Copy rebuilds the selection as HTML and Markdown (`ReplyClipboard`, ADR 0083).

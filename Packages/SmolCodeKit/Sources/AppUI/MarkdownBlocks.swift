@@ -17,10 +17,19 @@ enum MarkdownBlock: Hashable, Sendable {
 }
 
 enum MarkdownBlocks {
-    static func parse(_ text: String) -> [MarkdownBlock] {
+    static func parse(_ text: String) -> [MarkdownBlock] { parseTracked(text).blocks }
+
+    /// The blocks, and where each top-level block starts: its first line (from 1) and the index of its first block (nil
+    /// when the parser didn't say where one starts). A growing reply is parsed again only from where text added later
+    /// can change it (`StreamingMarkdown`).
+    static func parseTracked(_ text: String) -> (blocks: [MarkdownBlock], starts: [(line: Int, block: Int)]?) {
         var blocks: [MarkdownBlock] = []
-        collect(Document(parsing: text), depth: 0, into: &blocks)
-        return blocks
+        var starts: [(line: Int, block: Int)]? = []
+        for child in Document(parsing: text).children {
+            if let line = child.range?.lowerBound.line { starts?.append((line, blocks.count)) } else { starts = nil }
+            block(child, depth: 0, into: &blocks)
+        }
+        return (blocks, starts)
     }
 
     private static func collect(_ markup: any Markup, depth: Int, into blocks: inout [MarkdownBlock]) {
