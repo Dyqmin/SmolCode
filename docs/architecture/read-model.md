@@ -143,7 +143,10 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   (`readableWidth` + 48), so a column change above that re-measures nothing, live or not (zoom, tiling, the
   sidebar or the aside card toggled, the card's shift). Below it, a live resize (or a drag on a panel's resize
   edge, which AppKit doesn't count as one: `PanelDrag`, ADR 0157) re-measures only the visible rows, keeping the
-  end in place for the whole resize if it was showing, else the top visible row. A plain reply row (no expanded
+  end in place for the whole resize if it was showing, else the top visible row. When it starts, the table is made
+  to ask about every row's height (NSTableView otherwise estimates the rows it hasn't asked about and asks about a
+  stretch when it first needs it, moving everything after it), and until it ends every other row keeps the height the
+  table has (ADR 0161). A plain reply row (no expanded
   thinking, no unsupported blocks) is its text's height plus a fixed overhead, recorded whenever the sizer measures
   it (everything else in it is one line); its text's height comes from the visible text view's own layout at the new
   width (`ReplyTextCache.heightInView`), so the view has no layout left to do when it gets that width: one TextKit
@@ -153,7 +156,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   When the resize ends, or the column changes otherwise, only the rows on screen (and a screen's worth around them)
   are measured at once; every other height stays as an estimate ("stale", `staleHeights`) and is re-measured a few
   milliseconds at a time on later turns of the run loop, nearest the reading position first, keeping it in place; a
-  row shown before then is measured when it's shown. A non-live change is re-measured inside the window's frame
+  row shown before then is measured when it's shown, its height noted on the next turn with the reading position kept
+  in place (ADR 0161). A non-live change is re-measured inside the window's frame
   change, after which the scroll view puts its old clip origin back, so the anchor is restored again once that
   layout pass is done; the aside inset's change that follows keeps the first anchor. The table reads its insets
   itself (and ignores `FloatingInsets.width`), so a resize doesn't re-run its parent's body, and it gives SwiftUI its

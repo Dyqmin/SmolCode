@@ -337,6 +337,17 @@ final class TranscriptModel {
 
     @ObservationIgnored private var groupsGeneration = -1
     @ObservationIgnored private var groupEnds: [Int] = []
+    @ObservationIgnored private var indexGeneration = -1
+    @ObservationIgnored private var indexByID: [ByteOffset: Int] = [:]
+
+    /// Where a row is in `rows` (a search of every row per row asked about cost a long transcript seconds).
+    func index(of row: TranscriptRow) -> Int? {
+        if indexGeneration != generation {
+            indexGeneration = generation
+            indexByID = Dictionary(rows.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+        return indexByID[row.id]
+    }
 
     /// The index of the last row of the reply group `index` is in (nil for prompts and compactions).
     func groupEnd(of index: Int) -> Int? {
@@ -378,7 +389,7 @@ final class TranscriptModel {
     func turnChanges(for row: TranscriptRow) -> [TurnChange] {
         if let cached = turnChangesCache[row.id], cached.generation == generation, cached.live == turnLive { return cached.changes }
         var changes: [TurnChange] = []
-        if let index = rows.firstIndex(where: { $0.id == row.id }), groupEnd(of: index) == index,
+        if let index = index(of: row), groupEnd(of: index) == index,
            !(turnLive && rows[(index + 1)...].allSatisfy({ if case .nextStep = $0 { true } else { false } })) {
             var steps: [ToolStep] = []
             for r in rows[groupStart(of: index)...index] {

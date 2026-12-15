@@ -22,7 +22,7 @@
 #                                         narrow by 500 pt and back, twice, one step per frame), RUNS times (default 3):
 #                                         each step's time from the frame change to the committed display
 #                                         (RESIZE_ARGS: extra launch arguments; RESIZE_SESSION=long: the Session with
-#                                         real-sized replies; PROFILE=1: Time Profiler on run 1)
+#                                         real-sized replies, or a Session's ID; PROFILE=1: Time Profiler on run 1)
 #   scripts/dev/perf profile LABEL SECS   attach Time Profiler to the running app; aggregate it (perf-tools/agg.py;
 #                                         perf-tools/callees.py drills into one frame). The trace is deleted after.
 #   scripts/dev/perf clean                delete everything under $PERF (builds, traces, fixtures)
@@ -252,7 +252,9 @@ PY
     fi
     for run in $(seq 1 $runs); do
       out=$PERF/resize-$n-$run.txt; rm -f $out
-      launch $n $sup $PERF/projects $([ "$RESIZE_SESSION" = long ] && echo $LONG_SESSION || echo $BENCH_SESSION) -resizeBenchPath $out -resizeBenchQuit YES ${=RESIZE_ARGS}
+      session=$BENCH_SESSION; [ "$RESIZE_SESSION" = long ] && session=$LONG_SESSION
+      [[ "$RESIZE_SESSION" == *-*-*-*-* ]] && session=$RESIZE_SESSION
+      launch $n $sup $PERF/projects $session -resizeBenchPath $out -resizeBenchQuit YES ${=RESIZE_ARGS}
       sleep 1.5; p=$(pid_of $n); echo $p > $PERF/pid
       [ -n "$PROFILE" ] && [ $run = 1 ] && { sleep 3; $0 profile resize-$n ${PROFILE_SECS:-6} >/dev/null & }
       for _ in $(seq 1 90); do [ -s $out ] && break; sleep 0.5; done
