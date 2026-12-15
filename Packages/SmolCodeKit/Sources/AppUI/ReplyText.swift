@@ -210,14 +210,7 @@ enum ReplyTextBuilder {
     /// A bullet's dot: about a third of the text's size (5.5 pt next to 15 pt prose), on a half point.
     static func bulletDiameter(_ s: ReplyTextStyle) -> CGFloat { (s.prose * 0.36 * 2).rounded() / 2 }
 
-    static func markerFont(_ s: ReplyTextStyle) -> NSFont {
-        if let font = markerFonts[s.prose] { return font }
-        let font = NSFont.monospacedDigitSystemFont(ofSize: s.prose, weight: .regular)
-        markerFonts[s.prose] = font
-        return font
-    }
-    /// Made once per size: each list item's marker asked for a new font on every draw.
-    nonisolated(unsafe) private static var markerFonts: [CGFloat: NSFont] = [:]  // asked for while drawing, on the main thread
+    static func markerFont(_ s: ReplyTextStyle) -> NSFont { .monospacedDigitSystemFont(ofSize: s.prose, weight: .regular) }
 
     /// The label above code, drawn inside the card (not text, so it isn't copied with the code).
     static func labelFont(_ s: ReplyTextStyle) -> NSFont { .systemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption2).pointSize, weight: .medium) }
@@ -408,47 +401,6 @@ enum ReplyTextBuilder {
     }
 }
 
-/// Short labels drawn in AppKit views (list markers, code card labels, the composer's placeholder) as Core Text lines
-/// made once per string, font and color. Drawn as strings, each draw typeset them again: a third of a reply's redraw,
-/// which a resize does on every frame. Drawn where `NSAttributedString.draw(at:)` puts them, pixel for pixel.
-enum DrawnText {
-    struct Line { let line: CTLine; let width: CGFloat; let font: NSFont }
-    nonisolated(unsafe) private static var lines: [String: Line] = [:]  // drawing runs on the main thread only
-    nonisolated(unsafe) private static var baselineOffsets: [String: CGFloat] = [:]
-
-    static func line(_ text: String, font: NSFont, color: NSColor) -> Line {
-        let cg = color.cgColor  // resolved in the current appearance, which the key follows
-        let key = "\(text)|\(font.fontName)|\(font.pointSize)|\(cg.components ?? [])|\(cg.colorSpace?.name as String? ?? "")"
-        if let hit = lines[key] { return hit }
-        if lines.count > 512 { lines.removeAll() }
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color]))
-        let drawn = Line(line: line, width: ceil(CTLineGetTypographicBounds(line, nil, nil, nil)), font: font)
-        lines[key] = drawn
-        return drawn
-    }
-
-    static func draw(_ text: String, font: NSFont, color: NSColor, at point: NSPoint) {
-        draw(line(text, font: font, color: color), at: point)
-    }
-
-    /// Draws `line` with its top-left at `point` in a flipped view, like string drawing: its baseline the font's
-    /// default offset (the ascender rounded up) below.
-    static func draw(_ line: Line, at point: NSPoint) {
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
-        let key = "\(line.font.fontName)|\(line.font.pointSize)"
-        let offset = baselineOffsets[key] ?? {
-            let o = NSLayoutManager().defaultBaselineOffset(for: line.font)
-            baselineOffsets[key] = o
-            return o
-        }()
-        let matrix = context.textMatrix  // not part of the graphics state
-        context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
-        context.textPosition = CGPoint(x: point.x, y: point.y + offset)
-        CTLineDraw(line.line, context)
-        context.textMatrix = matrix
-    }
-}
-
 /// Draws what the attributes mark, under the glyphs: code and table cards, inline chips, quote bars, rules.
 final class ReplyLayoutManager: NSLayoutManager {
     var style: ReplyTextStyle?
@@ -470,9 +422,8 @@ final class ReplyLayoutManager: NSLayoutManager {
             style.wash(0.05).setFill()
             NSBezierPath(roundedRect: rect, xRadius: style.cardRadius, yRadius: style.cardRadius).fill()
             if !label.isEmpty {
-                let font = ReplyTextBuilder.labelFont(style)
-                DrawnText.draw(label, font: font, color: style.tertiaryColor,
-                               at: NSPoint(x: rect.minX + style.cardPadding, y: rect.minY + style.cardPadding))
+                NSAttributedString(string: label, attributes: [.font: ReplyTextBuilder.labelFont(style), .foregroundColor: style.tertiaryColor])
+                    .draw(at: NSPoint(x: rect.minX + style.cardPadding, y: rect.minY + style.cardPadding))
             }
         }
         storage.enumerateAttribute(.replyQuote, in: chars) { value, range, _ in
@@ -524,9 +475,10 @@ final class ReplyLayoutManager: NSLayoutManager {
             }
             // Numbers end a gap before the text (9. and 10. align); checkboxes sit where a bullet would.
             let font = ReplyTextBuilder.markerFont(style)
-            let line = DrawnText.line(marker, font: font, color: marker.hasSuffix(".") ? style.bodyColor : style.secondaryColor)
-            let x = marker.hasSuffix(".") ? origin.x + p.firstLineHeadIndent - style.gap - line.width : gutter + style.gap
-            DrawnText.draw(line, at: NSPoint(x: x, y: baseline - font.ascender))
+            let width = ceil((marker as NSString).size(withAttributes: [.font: font]).width)
+            let x = marker.hasSuffix(".") ? origin.x + p.firstLineHeadIndent - style.gap - width : gutter + style.gap
+            NSAttributedString(string: marker, attributes: [.font: font, .foregroundColor: marker.hasSuffix(".") ? style.bodyColor : style.secondaryColor])
+                .draw(at: NSPoint(x: x, y: baseline - font.ascender))
         }
         // The selection, drawn here instead of by the text view (whose highlight is clear): around the glyphs,
         // line by line, not across empty space, paragraph gaps or a line's end, like the desktop app.
@@ -635,17 +587,6 @@ enum ReplyTextCache {
         var heights: [CGFloat: CGFloat] = [:]
         /// The text view showing it, if any (`heightInView`).
         weak var view: ReplyNSTextView?
-        /// The text laid out with Core Text for a live resize (ADR 0160), made the first time one needs it; nil for
-        /// text it doesn't lay out (tables, attachments).
-        @MainActor func fast(_ style: ReplyTextStyle) -> ReplyFastText? {
-            if !fastMade {
-                fastMade = true
-                fastText = ReplyFastText.make(text, links: ReplyNSTextView.linkAttributes(style))
-            }
-            return fastText
-        }
-        private var fastMade = false
-        private var fastText: ReplyFastText?
         init(_ text: NSAttributedString, blocks: [MarkdownBlock]) {
             self.text = text
             self.blocks = blocks
@@ -767,14 +708,6 @@ extension ReplyTextCache {
     static func heightInView(_ doc: Document, width: CGFloat) -> CGFloat {
         let w = width.rounded()
         if let h = doc.heights[w] { return h }
-        // A live resize draws the text with Core Text (ADR 0160), laid out exactly as TextKit lays it out: its height
-        // costs a tenth, and the view lays nothing out until the resize ends.
-        if let view = doc.view, view.document === doc, view.drawsFast, let style = view.replyLayout?.style,
-           let fast = doc.fast(style) {
-            let h = fast.height(width: w)
-            doc.heights[w] = h
-            return h
-        }
         guard let view = doc.view, view.document === doc, view.window != nil, let layout = view.layoutManager,
               let container = view.textContainer else { return height(doc, width: w) }
         container.size = NSSize(width: w, height: container.size.height)
@@ -961,75 +894,8 @@ final class ReplyNSTextView: NSTextView {
     }
 
     override func setFrameSize(_ newSize: NSSize) {
-        if newSize.width != frame.width {
-            if inLiveResize || PanelDrag.isActive { drawFast() } else { drawWithTextKit() }
-        }
         super.setFrameSize(newSize)
         if fade != nil { updateMask() }
-    }
-
-    // MARK: Live resize (ADR 0160)
-
-    /// The text view's link look, which the Core Text drawing gives links too.
-    static func linkAttributes(_ style: ReplyTextStyle) -> [NSAttributedString.Key: Any] {
-        [.foregroundColor: style.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue]
-    }
-
-    /// While a live resize (or a panel edge's drag) changes the view's width, the text is laid out and drawn by
-    /// `ReplyFastText`, wrapped again from typesetting done once, and TextKit lays nothing out (its container keeps
-    /// the old width) until the resize ends: TextKit shaped every paragraph again on every frame. Not with a
-    /// selection or a fade on screen, nor for text Core Text doesn't lay out like TextKit.
-    private var fast: ReplyFastText?
-    var drawsFast: Bool { fast != nil }
-    private var dragEnded: NSObjectProtocol?
-
-    private func drawFast() {
-        guard fast == nil, fade == nil, selectedRange().length == 0, let style = replyLayout?.style,
-              let text = document?.fast(style) else { return }
-        fast = text
-        textContainer?.widthTracksTextView = false
-        if PanelDrag.isActive {
-            dragEnded = NotificationCenter.default.addObserver(forName: PanelDrag.didEnd, object: nil, queue: .main) { [weak self] _ in
-                DispatchQueue.main.async { self?.drawWithTextKit() }  // like the end of a live resize
-            }
-        }
-    }
-
-    private func drawWithTextKit() {
-        guard fast != nil, let container = textContainer else { return }
-        fast = nil
-        if let dragEnded { NotificationCenter.default.removeObserver(dragEnded) }
-        dragEnded = nil
-        container.widthTracksTextView = true
-        container.size = NSSize(width: bounds.width, height: container.size.height)
-        needsDisplay = true
-    }
-
-    /// From the resize's start: the transcript sizes visible rows (`heightInView`) before the view gets its new width.
-    override func viewWillStartLiveResize() {
-        super.viewWillStartLiveResize()
-        drawFast()
-    }
-
-    /// TextKit takes over on the next turn of the run loop, not in the frame that ends the resize (which re-measures and
-    /// redraws enough already): its layout is a reply's whole text, and the Core Text one is right until then.
-    override func viewDidEndLiveResize() {
-        super.viewDidEndLiveResize()
-        DispatchQueue.main.async { [weak self] in self?.drawWithTextKit() }
-    }
-
-    /// A row leaving the table mid-resize never hears that it ended.
-    override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil { drawWithTextKit() }
-        super.viewWillMove(toWindow: newWindow)
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        if let fast, let style = replyLayout?.style {
-            fast.draw(width: bounds.width, dirty: dirtyRect, style: style)
-            return
-        }
-        super.draw(dirtyRect)
     }
 
     private func clearMask() {
@@ -1138,9 +1004,7 @@ final class ReplyNSTextView: NSTextView {
     }
 
     /// What's shown: Copy writes its blocks' structure, not the drawn text.
-    var document: ReplyTextCache.Document? {
-        didSet { if document !== oldValue { drawWithTextKit() } }  // its text changes: TextKit lays it out
-    }
+    var document: ReplyTextCache.Document?
 
     /// The view's own invalidation covers full-width line rects; the drawn selection can sit anywhere in them.
     /// Only when a selection was or is drawn: marking the whole view makes the layout manager lay out all of it, and
@@ -1288,7 +1152,8 @@ struct ReplyTextView: NSViewRepresentable {
         view.replyLayout?.style = style
         view.document = doc
         doc.view = view
-        view.linkTextAttributes = ReplyNSTextView.linkAttributes(style).merging([.cursor: NSCursor.pointingHand]) { a, _ in a }
+        view.linkTextAttributes = [.foregroundColor: style.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue,
+                                   .cursor: NSCursor.pointingHand]
         if let storage = view.textStorage {
             let old = storage.length
             ReplyTextCache.replaceText(of: storage, with: doc.text)

@@ -1,0 +1,4 @@
+# Commits the changelog leaves out: their change was removed before any release (ADR 0162 removed ADR 0160's Core Text path).
+369c760d865aa0e13a081880b8bda4d7975cd856
+460ed60e071185027d20221dd6337fe0ac111393
+91ebc388c6c97b0e5cd53c130d0a976394e167a3

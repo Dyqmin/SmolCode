@@ -161,5 +161,6 @@
 - [0157](0157-panel-drag-resizes-the-transcript-like-a-live-resize.md) — Dragging a panel's resize edge re-measures the transcript like a window's live resize, visible rows only — accepted
 - [0158](0158-environment-card-hides-from-its-corner-button.md) — The environment card hides from a button in its corner and collapses into it — accepted
 - [0159](0159-a-live-resize-lays-out-a-frame-not-the-transcript.md) — A window resize lays out what changed in one pass; the transcript's offscreen heights settle afterwards, a few rows a frame — accepted
-- [0160](0160-live-resize-wraps-replies-with-core-text.md) — While a resize goes on, reply text is wrapped and drawn with Core Text, typeset once per paragraph and laid out exactly like TextKit — accepted
+- [0160](0160-live-resize-wraps-replies-with-core-text.md) — While a resize goes on, reply text is wrapped and drawn with Core Text, typeset once per paragraph and laid out exactly like TextKit — superseded by 0162
 - [0161](0161-a-resize-keeps-offscreen-row-heights-as-the-table-has-them.md) — While a resize goes on, the transcript's table knows every row's height and keeps it, but for the rows on screen — accepted
+- [0162](0162-a-live-resize-lays-reply-text-out-with-textkit.md) — A live resize lays reply text out with TextKit, as at any other time; the Core Text path is removed — accepted

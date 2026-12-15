@@ -164,10 +164,7 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   itself (and ignores `FloatingInsets.width`), so a resize doesn't re-run its parent's body, and it gives SwiftUI its
   size (`sizeThatFits`) instead of being sized through Auto Layout; its hosting cells fill the cell by frame. It's
   never wider than the readable column with its margins: wider, it's centered by content insets, so a resize there
-  moves the clip view's bounds and no row. While a live resize changes a reply's width, its text is wrapped and drawn
-  with Core Text (`ReplyFastText`, ADR 0160): typeset once per paragraph and laid out exactly like TextKit, which lays
-  nothing out until just after the resize ends (tables included; not for text with an attachment, nor with a selection
-  or a fade).
+  moves the clip view's bounds and no row. Reply text is laid out by TextKit alone, in a live resize too (ADR 0162).
 - **One step group per stretch between agent prose and prompts**, like the official desktop app (ADR 0037).
   Tool calls, thinking-only lines with text and CLI events (a background task finishing, a subagent's hand-back: user
   lines with a non-`human` `origin.kind`) all join the open group; only agent text and real prompts end it.

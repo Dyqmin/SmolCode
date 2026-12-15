@@ -92,7 +92,8 @@ highlights paragraph, the release's changelog section, the Open Anyway install s
 --notes-file notes.md`. The installed apps read the appcast of GitHub's latest release, so every app release
 must carry `appcast.xml`, and any other release (e.g. GialloFFI) is created with `--latest=false`.
 The changelog lists `feat`, `fix` and `perf` commits as `**scope:** subject`, so write those subjects for
-users. Only cut, tag or publish a release when asked.
+users. A commit whose change is undone before a release goes in `.cliffignore` (its full SHA), so the changelog
+doesn't list it. Only cut, tag or publish a release when asked.
 
 ## Rules
 - Unit tests use Swift Testing. Memory tests use XCTest (`XCTMemoryMetric`), in `MemoryTests`.

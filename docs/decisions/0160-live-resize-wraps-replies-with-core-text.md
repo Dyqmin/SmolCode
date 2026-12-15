@@ -1,7 +1,7 @@
 ---
 number: 0160
 title: While a resize goes on, reply text is wrapped and drawn with Core Text, typeset once per paragraph and laid out exactly like TextKit
-status: accepted
+status: superseded by 0162
 date: 2026-12-15
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/read-model.md, docs/architecture/runners.md]
