@@ -18,8 +18,10 @@ affects: [docs/architecture/read-model.md, docs/architecture/runners.md]
   with `ReplyLayoutManager` (cards, chips, quote bars, rules, list markers, links in the link color). Tables too: each
   cell's text where `NSTextTable` puts it (asked once per cell shape at each width: column, width, padding, borders),
   each cell from where the one before it ends, each row as tall as its tallest cell (its padding and its share of a
-  collapsed border below). Core Text gives a zero-width space no glyph and puts one that ends a line at offset 0, so
-  an offset there is taken from the line's end (a chip that wraps at one keeps its width). Text with an attachment
+  collapsed border below). Where a span (an inline code chip) starts and ends on a line comes from its glyphs'
+  positions and advances: `CTLineGetOffsetForStringIndex` walks the line's clusters at every call (most of a long
+  reply's drawing), and puts a zero-width space that ends a line, which has no glyph, at offset 0 (a chip that wrapped
+  there shrank to a sliver). Text with an attachment
   (the PR glyph) or a block inside another (a table in a list) isn't handled; TextKit lays it out as before.
 - **While a live resize (or a panel edge's drag, ADR 0157) changes a reply's width**, its text view draws with
   `ReplyFastText` and TextKit lays nothing out: its container keeps the old width until the resize ends, and takes the

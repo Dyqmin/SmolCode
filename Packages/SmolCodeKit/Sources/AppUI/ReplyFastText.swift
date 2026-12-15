@@ -72,8 +72,13 @@ final class ReplyFastText {
     private var tableStorage: NSTextStorage?  // keeps the container's layout manager alive
     private var laidOut: (width: CGFloat, lines: [Line], height: CGFloat)?
 
+    /// The text's characters, kept: an attributed string's `string` can be a new copy each time it's asked for, which
+    /// cost a long reply's drawing more than the drawing (asked once per inline code span and line).
+    private let chars: NSString
+
     private init(text: NSAttributedString, paragraphs: [Paragraph]) {
         self.text = text
+        self.chars = text.string as NSString
         self.paragraphs = paragraphs
     }
 
@@ -222,7 +227,7 @@ final class ReplyFastText {
     private func layTable(_ table: NSTextTable, _ range: Range<Int>, top: CGFloat, width: CGFloat, into lines: inout [Line]) -> CGFloat {
         let container = tableContainer
         container.size = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
-        let ns = text.string as NSString
+        let ns = chars
         let area = NSRect(x: 0, y: 0, width: width, height: CGFloat.greatestFiniteMagnitude)
         var rowTop: CGFloat?
         var placed: [Int: (content: NSRect, empty: NSRect)] = [:]  // by cell shape
@@ -273,7 +278,7 @@ final class ReplyFastText {
         var fit = CTTypesetterSuggestClusterBreak(ts, start, Double(available) + 0.001)
         if fit <= 0 { fit = 1 }
         if fit >= remaining { return remaining }
-        let ns = text.string as NSString
+        let ns = chars
         var end = start + fit  // from the paragraph's start
         while end < paragraph.length, Self.hangs(ns.character(at: paragraph.location + end)) { end += 1 }
         if end >= paragraph.length { return remaining }
@@ -313,24 +318,39 @@ extension ReplyFastText {
             }
             guard let ct = line.line else { out.append((line, line.x, line.x)); continue }
             let base = paragraphStart(of: line)
-            let x0 = offset(ct, at: part.location, base: base)
-            let x1 = offset(ct, at: NSMaxRange(part), base: base)
-            out.append((line, line.x + x0, line.x + x1))
+            if let e = glyphExtent(ct, part, base: base) {
+                out.append((line, line.x + e.x0, line.x + e.x1))
+            } else {
+                let x = CTLineGetOffsetForStringIndex(ct, part.location - base, nil)
+                out.append((line, line.x + x, line.x + x))
+            }
         }
         return out
     }
 
-    /// Where the character at `index` (in the text) starts on `line`, whose paragraph starts at `base`. Core Text gives
-    /// a zero-width space no glyph and puts one that ends its line at 0: from there on it's where the line's glyphs end.
-    private func offset(_ line: CTLine, at index: Int, base: Int) -> CGFloat {
-        let range = CTLineGetStringRange(line)
-        let end = base + range.location + range.length
-        let ns = text.string as NSString
-        var i = index
-        while i < end, Self.glyphless.contains(ns.character(at: i)) { i += 1 }
-        return CTLineGetOffsetForStringIndex(line, (i == end ? end : index) - base, nil)
+    /// Where the glyphs of the characters `range` (in the text) start and end on `line`, whose paragraph starts at
+    /// `base`: from each glyph's position and advance. (`CTLineGetOffsetForStringIndex` walks the line's clusters at
+    /// every call, which was most of a long reply's drawing, and puts a zero-width space that ends a line, which has no
+    /// glyph, at 0.) Nil when they have no glyph.
+    private func glyphExtent(_ line: CTLine, _ range: NSRange, base: Int) -> (x0: CGFloat, x1: CGFloat)? {
+        let lo = range.location - base, hi = NSMaxRange(range) - base
+        var x0 = CGFloat.greatestFiniteMagnitude, x1 = -CGFloat.greatestFiniteMagnitude
+        for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+            let runRange = CTRunGetStringRange(run)
+            guard runRange.location < hi, runRange.location + runRange.length > lo else { continue }
+            let count = CTRunGetGlyphCount(run)
+            var indices = [CFIndex](repeating: 0, count: count), positions = [CGPoint](repeating: .zero, count: count)
+            var advances = [CGSize](repeating: .zero, count: count)
+            CTRunGetStringIndices(run, CFRange(location: 0, length: 0), &indices)
+            CTRunGetPositions(run, CFRange(location: 0, length: 0), &positions)
+            CTRunGetAdvances(run, CFRange(location: 0, length: 0), &advances)
+            for g in 0..<count where indices[g] >= lo && indices[g] < hi {
+                x0 = min(x0, positions[g].x)
+                x1 = max(x1, positions[g].x + advances[g].width)
+            }
+        }
+        return x0 <= x1 ? (x0, x1) : nil
     }
-    private static let glyphless: Set<unichar> = [0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF]
 
     private func paragraphStart(of line: Line) -> Int {
         // Lines keep their paragraph's typesetter indexes: the paragraph holding the line's first character.
@@ -406,7 +426,7 @@ extension ReplyFastText {
             style.tertiaryColor.setFill()
             NSRect(x: 0, y: ((e.top + e.bottom) / 2).rounded(), width: width, height: 1).fill()
         }
-        let ns = text.string as NSString
+        let ns = chars
         let trailing: Set<unichar> = [0x0A, 0x2028, 0x200B, 0x20, 0x09]
         text.enumerateAttribute(.replyInlineCode, in: shown) { value, range, _ in
             guard value != nil, let font = text.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont else { return }
@@ -416,9 +436,9 @@ extension ReplyFastText {
                 var end = min(NSMaxRange(range), NSMaxRange(span.line.range))
                 let start = max(range.location, span.line.range.location)
                 while end > start, trailing.contains(ns.character(at: end - 1)) { end -= 1 }
-                guard end > start, let ct = span.line.line else { continue }
-                let base = paragraphStart(of: span.line)
-                let x1 = span.line.x + offset(ct, at: end, base: base)
+                guard end > start, let ct = span.line.line,
+                      let e = glyphExtent(ct, NSRange(location: start, length: end - start), base: paragraphStart(of: span.line)) else { continue }
+                let x1 = span.line.x + e.x1
                 let p = InlineCodeRenderer.padding
                 let chip = NSRect(x: span.x0 - p.width, y: span.line.baseline - font.ascender - p.height,
                                   width: x1 - span.x0 + 2 * p.width, height: font.ascender - font.descender + 2 * p.height)
