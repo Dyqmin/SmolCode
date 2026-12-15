@@ -820,6 +820,26 @@ struct TranscriptTable: NSViewRepresentable {
             let base = transcript.rows.count
             let oldCount = tail.count
             let hadMessage = tailHasMessage
+            // The same rows with new content (a reply streaming in): their cells get it in place. Reloading them made
+            // AppKit rebuild the row's key view loop and lay the cell out at once, at its old height, before the
+            // height changed and it was laid out again.
+            if oldCount == new.count, zip(tail, new).allSatisfy({ $0.id == $1.id }) {
+                let old = tail
+                tail = new
+                let changed = IndexSet(new.indices.filter { old[$0] != new[$0] }.map { base + $0 })
+                guard !changed.isEmpty else { return }
+                for row in changed {
+                    (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? HostingCell)?
+                        .set(tailView(new[row - base]).id(new[row - base].id))
+                }
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0
+                    table.noteHeightOfRows(withIndexesChanged: changed)
+                }
+                if pinned { scrollToEnd() }
+                trace("tail")
+                return
+            }
             tail = new
             if oldCount != new.count {
                 table.noteNumberOfRowsChanged()

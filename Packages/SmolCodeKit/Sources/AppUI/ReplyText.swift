@@ -1134,7 +1134,10 @@ struct ReplyTextView: NSViewRepresentable {
 
     private var document: ReplyTextCache.Document { ReplyTextCache.document(blocks, style: ReplyTextStyle(theme), row: row) }
 
-    final class Coordinator { weak var shown: ReplyTextCache.Document? }
+    final class Coordinator {
+        weak var shown: ReplyTextCache.Document?
+        var linkColor: NSColor?
+    }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> ReplyNSTextView { ReplyNSTextView() }
@@ -1152,8 +1155,12 @@ struct ReplyTextView: NSViewRepresentable {
         view.replyLayout?.style = style
         view.document = doc
         doc.view = view
-        view.linkTextAttributes = [.foregroundColor: style.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue,
-                                   .cursor: NSCursor.pointingHand]
+        // Only when they change: setting them redraws the whole view (all of a streaming reply, on every update).
+        if context.coordinator.linkColor != style.linkColor {
+            context.coordinator.linkColor = style.linkColor
+            view.linkTextAttributes = [.foregroundColor: style.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue,
+                                       .cursor: NSCursor.pointingHand]
+        }
         if let storage = view.textStorage {
             let old = storage.length
             ReplyTextCache.replaceText(of: storage, with: doc.text)

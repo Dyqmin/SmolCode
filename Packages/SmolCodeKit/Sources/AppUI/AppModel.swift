@@ -648,8 +648,10 @@ public final class AppModel {
     /// Rewind and Edit need the Session idle, with its transcript, and not running in the terminal (the flag
     /// is `-p` only).
     func canRewind(_ id: SessionID) -> Bool {
-        guard jsonlExists(id), terminals[id]?.isProcessRunning != true else { return false }
-        return runtimes[id]?.isTurnActive != true
+        // The database read last: the transcript asks on every update while a reply streams in, when a running turn
+        // already says no.
+        guard runtimes[id]?.isTurnActive != true, terminals[id]?.isProcessRunning != true else { return false }
+        return jsonlExists(id)
     }
 
     /// Asks before rewinding to before `row` (a prompt).
