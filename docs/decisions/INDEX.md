@@ -160,3 +160,4 @@
 - [0156](0156-new-sessions-start-with-the-last-model-effort-and-mode.md) — New Sessions start with the model, effort and mode picked last in any Session; each Session keeps its mode across restarts, and one with no effort or mode of its own uses the last picks — accepted
 - [0157](0157-panel-drag-resizes-the-transcript-like-a-live-resize.md) — Dragging a panel's resize edge re-measures the transcript like a window's live resize, visible rows only — accepted
 - [0158](0158-environment-card-hides-from-its-corner-button.md) — The environment card hides from a button in its corner and collapses into it — accepted
+- [0159](0159-a-live-resize-lays-out-a-frame-not-the-transcript.md) — A window resize lays out what changed in one pass; the transcript's offscreen heights settle afterwards, a few rows a frame — accepted

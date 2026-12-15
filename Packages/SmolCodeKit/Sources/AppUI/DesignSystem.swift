@@ -269,15 +269,54 @@ struct BarButtonStyle: ButtonStyle {
 private struct ReadableColumn: ViewModifier {
     let theme: Theme
     let trailing: CGFloat?
-    @Environment(\.asideInset) private var asideInset
+    @Environment(\.asideReserve) private var asideReserve
 
     func body(content: Content) -> some View {
-        content
-            .frame(maxWidth: theme.readableWidth, alignment: .leading)
-            .padding(.horizontal, theme.spacing.xl)
-            .padding(.trailing, trailing ?? asideInset)
-            .frame(maxWidth: .infinity)
-            .environment(\.theme, theme)  // rows hosted in the table don't inherit the window's environment
+        Group {
+            if let trailing {
+                content
+                    .frame(maxWidth: theme.readableWidth, alignment: .leading)
+                    .padding(.horizontal, theme.spacing.xl)
+                    .padding(.trailing, trailing)
+                    .frame(maxWidth: .infinity)
+            } else {
+                // Clear of the aside card: the shift depends on the width, so it's worked out as the column is laid out.
+                ReadableColumnLayout(theme: theme, reserve: asideReserve) { content }
+            }
+        }
+        .environment(\.theme, theme)  // rows hosted in the table don't inherit the window's environment
+    }
+}
+
+/// The readable column beside the aside card (ADR 0103): `readableWidth` at most, `xl` margins, centered in the width
+/// it's given and moved left by `AsideRoom.columnShift` of that width, like trailing padding of the shift would. Done in
+/// layout so a resize changes no state (the shift as state laid the window out twice on every frame).
+private struct ReadableColumnLayout: Layout {
+    let theme: Theme
+    let reserve: CGFloat
+
+    private func column(in width: CGFloat) -> (x: CGFloat, width: CGFloat) {
+        let margin = theme.spacing.xl
+        let shift = AsideRoom.columnShift(width: width, reserve: reserve, theme: theme)
+        let column = max(0, min(theme.readableWidth, width - shift - 2 * margin))
+        return ((width - column - 2 * margin - shift) / 2 + margin, column)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        guard let width = proposal.width else {
+            let ideal = child.sizeThatFits(ProposedViewSize(width: nil, height: proposal.height))
+            return CGSize(width: min(ideal.width, theme.readableWidth) + 2 * theme.spacing.xl, height: ideal.height)
+        }
+        let height = child.sizeThatFits(ProposedViewSize(width: column(in: width).width, height: proposal.height)).height
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        let c = column(in: bounds.width)
+        child.place(at: CGPoint(x: bounds.minX + c.x, y: bounds.minY), anchor: .topLeading,
+                    proposal: ProposedViewSize(width: c.width, height: bounds.height))
     }
 }
 

@@ -337,36 +337,74 @@ struct PromptTextView: NSViewRepresentable {
     let text: String
     @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model: AppModel?
+    /// In the transcript's offscreen sizer only the size counts: the view is never drawn.
+    @Environment(\.transcriptMeasuring) private var measuring
 
-    final class Coordinator {
-        var shown: (text: String, size: CGFloat, color: NSColor, root: String?)?
-        var measured: [CGFloat: CGSize] = [:]
-    }
+    final class Coordinator { weak var shown: PromptTextCache.Entry? }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> PromptNSTextView { PromptNSTextView() }
 
+    private var entry: PromptTextCache.Entry {
+        PromptTextCache.entry(text, size: theme.type.prose, lineSpacing: theme.type.proseLineSpacing - 2,
+                              color: ThemeText.color(.primary, in: theme), root: model?.selectedSessionFolder?.path)
+    }
+
     func updateNSView(_ view: PromptNSTextView, context: Context) {
+        guard !measuring else { return }
         view.onFileAction = { [weak model] path, action in model?.perform(action, onMention: path) }
-        let size = theme.type.prose
-        let color = ThemeText.color(.primary, in: theme)
-        let root = model?.selectedSessionFolder?.path
-        let c = context.coordinator
-        if let shown = c.shown, shown.text == text, shown.size == size, shown.color == color, shown.root == root { return }
-        c.shown = (text, size, color, root)
-        c.measured = [:]
-        let style = NSMutableParagraphStyle()
-        style.lineSpacing = theme.type.proseLineSpacing - 2
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.reply(size: size), .foregroundColor: color, .paragraphStyle: style]
-        view.textStorage?.setAttributedString(FileMentions.attributed(text, root: root, attributes: attributes))
+        let entry = self.entry
+        guard context.coordinator.shown !== entry else { return }
+        context.coordinator.shown = entry
+        view.textStorage?.setAttributedString(entry.text)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: PromptNSTextView, context: Context) -> CGSize? {
-        let width = proposal.width ?? theme.readableWidth
-        if let size = context.coordinator.measured[width] { return size }
-        let size = nsView.fit(width: width)
-        context.coordinator.measured[width] = size
-        return size
+        PromptTextCache.size(entry, width: proposal.width ?? theme.readableWidth)
+    }
+}
+
+/// Sent prompts' text, built and measured without a view (like `ReplyTextCache`): the transcript's sizer and the rows
+/// ask for a prompt's size again and again, and each ask built a text view or a copy of one (a millisecond a prompt).
+@MainActor
+enum PromptTextCache {
+    final class Entry {
+        let text: NSAttributedString
+        var sizes: [CGFloat: CGSize] = [:]
+        init(_ text: NSAttributedString) { self.text = text }
+    }
+
+    private static let cache: NSCache<NSString, Entry> = {
+        let c = NSCache<NSString, Entry>()
+        c.countLimit = 400
+        return c
+    }()
+
+    static func entry(_ text: String, size: CGFloat, lineSpacing: CGFloat, color: NSColor, root: String?) -> Entry {
+        let key = "\(size)|\(lineSpacing)|\(color)|\(root ?? "")|\(text)" as NSString
+        if let e = cache.object(forKey: key) { return e }
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = lineSpacing
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.reply(size: size), .foregroundColor: color, .paragraphStyle: style]
+        let e = Entry(FileMentions.attributed(text, root: root, attributes: attributes))
+        cache.setObject(e, forKey: key)
+        return e
+    }
+
+    /// The text's size laid out at most `width` wide: its widest line, not the whole width.
+    static func size(_ e: Entry, width: CGFloat) -> CGSize {
+        if let s = e.sizes[width] { return s }
+        let storage = NSTextStorage(attributedString: e.text)
+        let layout = NSLayoutManager()  // TextKit 1, like the view: the tokens are attachment cells
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: NSSize(width: width, height: CGFloat.greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        layout.ensureLayout(for: container)
+        let used = layout.usedRect(for: container)
+        let s = CGSize(width: min(ceil(used.width), width), height: ceil(used.height))
+        e.sizes[width] = s
+        return s
     }
 }
 
@@ -389,20 +427,6 @@ final class PromptNSTextView: MentionTextView {
         isHorizontallyResizable = false
         usesFindBar = false
         setAccessibilityRole(.staticText)
-    }
-
-    /// The text's size laid out at most `width` wide: its widest line, not the whole width.
-    func fit(width: CGFloat) -> CGSize {
-        guard let storage = textStorage else { return .zero }
-        let copy = NSTextStorage(attributedString: storage)
-        let layout = NSLayoutManager()
-        copy.addLayoutManager(layout)
-        let container = NSTextContainer(size: NSSize(width: width, height: CGFloat.greatestFiniteMagnitude))
-        container.lineFragmentPadding = 0
-        layout.addTextContainer(container)
-        layout.ensureLayout(for: container)
-        let used = layout.usedRect(for: container)
-        return CGSize(width: min(ceil(used.width), width), height: ceil(used.height))
     }
 
     /// Read-only: the file's items over a token, then Copy and Select All.

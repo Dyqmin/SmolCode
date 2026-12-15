@@ -153,7 +153,7 @@ footprint (`proc_pid_rusage` with `RUSAGE_INFO_V4`, `ri_phys_footprint`, summed 
 
 ## Debug view (M1c step 21)
 
-The debug inspector (View › Show Debug, ⌥⌘I) shows the app's `phys_footprint`, each Ledger process group
+The Debug panel (View › Show Debug, ⌥⌘I) shows the app's `phys_footprint`, each Ledger process group
 (live members, summed footprint via `proc_pid_rusage`, age), the Ledger rows, the last reap/audit result
 with an "Audit Now" button, and the open Session's unsupported JSONL rows (raw JSON on demand, and a toggle
 to show them in the transcript). It refreshes every 2 s only while open.

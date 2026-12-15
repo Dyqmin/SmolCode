@@ -18,6 +18,10 @@
 #                                         default 1500, ~2000 pt/s) twice (new rows, then measured ones): missed
 #                                         frames from the app's own frame log (-frameLogPath), no system tracing
 #                                         (SMOOTH_ARGS: extra launch arguments, e.g. a debug switch to compare)
+#   scripts/dev/perf resize NAME [RUNS]   a live resize of the bench Session's window (the app's -resizeBenchPath:
+#                                         narrow by 500 pt and back, twice, one step per frame), RUNS times (default 3):
+#                                         each step's time from the frame change to the committed display
+#                                         (RESIZE_ARGS: extra launch arguments; PROFILE=1: Time Profiler on run 1)
 #   scripts/dev/perf profile LABEL SECS   attach Time Profiler to the running app; aggregate it (perf-tools/agg.py;
 #                                         perf-tools/callees.py drills into one frame). The trace is deleted after.
 #   scripts/dev/perf clean                delete everything under $PERF (builds, traces, fixtures)
@@ -76,7 +80,9 @@ quit_all() { pkill -f "perf/app-.*/SmolCode.app/Contents/MacOS" 2>/dev/null || t
 window_of() { $PERF/bin/win $1 | awk '$2>700 && $3>400 {print $1; exit}'; }
 launch() {  # NAME SUPPORT PROJECTS SESSION [extra args]
   local n=$1 sup=$2 proj=$3 id=$4; shift 4
-  open -n $(app_of $n) --args -supportPath $sup -claudeProjectsPath $proj -claudeExecutable $PERF/sim/claude -openSession $id "$@"
+  # -viewOnlyCopy: runs beside the user's own copy without its instance lock (builds older than it show "already open").
+  open -n $(app_of $n) --args -viewOnlyCopy YES -supportPath $sup -claudeProjectsPath $proj -claudeExecutable $PERF/sim/claude \
+    -openSession $id "$@"
 }
 need_fixtures() { [ -d $PERF/projects ] || $REPO/scripts/dev/perf fixtures; }  # $0 in a zsh function is its name
 transcript_area() {  # the scroll area that is the transcript: the one with the most rows of text
@@ -235,6 +241,23 @@ print(f"{label} seconds={len(rows)} frames={frames} missed={missed} ({pct:.1f}%)
 PY
     done
     quit_all ;;
+
+  resize)
+    need_disk; tools; need_fixtures; quit_all; n=$2; runs=${3:-3}; sup=$PERF/support-$n
+    if [ ! -d $sup ]; then  # a fresh support folder indexes the fixtures first
+      mkdir -p $sup; launch $n $sup $PERF/projects $BENCH_SESSION; sleep 8; kill $(pid_of $n); sleep 2
+    fi
+    for run in $(seq 1 $runs); do
+      out=$PERF/resize-$n-$run.txt; rm -f $out
+      launch $n $sup $PERF/projects $BENCH_SESSION -resizeBenchPath $out -resizeBenchQuit YES ${=RESIZE_ARGS}
+      sleep 1.5; p=$(pid_of $n); echo $p > $PERF/pid
+      [ -n "$PROFILE" ] && [ $run = 1 ] && { sleep 3; $0 profile resize-$n ${PROFILE_SECS:-6} >/dev/null & }
+      for _ in $(seq 1 90); do [ -s $out ] && break; sleep 0.5; done
+      [ -n "$PROFILE" ] && [ $run = 1 ] && wait
+      echo "$n $(cat $out 2>/dev/null || echo 'no result (timed out)')"
+      quit_all
+    done
+    [ -n "$PROFILE" ] && echo "profile: $PERF/prof-resize-$n.txt" || true ;;
 
   clean)
     quit_all; rm -rf $PERF; echo "removed $PERF" ;;

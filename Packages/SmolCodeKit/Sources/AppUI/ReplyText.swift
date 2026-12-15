@@ -585,6 +585,8 @@ enum ReplyTextCache {
         /// What the text was built from, for Copy (`ReplyClipboard`).
         let blocks: [MarkdownBlock]
         var heights: [CGFloat: CGFloat] = [:]
+        /// The text view showing it, if any (`heightInView`).
+        weak var view: ReplyNSTextView?
         init(_ text: NSAttributedString, blocks: [MarkdownBlock]) {
             self.text = text
             self.blocks = blocks
@@ -700,6 +702,21 @@ enum ReplyTextCache {
 }
 
 extension ReplyTextCache {
+    /// The text's height at `width`, laid out by the text view showing it when there is one: given that width right
+    /// after (a live resize re-measuring a visible row), the view then has no layout of its own to do. Measured apart
+    /// as well, every visible reply was laid out twice on every frame of a resize. Else like `height`.
+    static func heightInView(_ doc: Document, width: CGFloat) -> CGFloat {
+        let w = width.rounded()
+        if let h = doc.heights[w] { return h }
+        guard let view = doc.view, view.document === doc, view.window != nil, let layout = view.layoutManager,
+              let container = view.textContainer else { return height(doc, width: w) }
+        container.size = NSSize(width: w, height: container.size.height)
+        layout.ensureLayout(for: container)
+        let h = ceil(layout.usedRect(for: container).height)
+        doc.heights[w] = h
+        return h
+    }
+
     /// Puts `new` into `storage`, editing only what changed after the paragraph where the two first differ: the layout
     /// manager keeps the layout before the edit. A streaming reply only grows at its end, and setting its whole text
     /// laid it all out again on every update (a third of a long turn's CPU).
@@ -1112,6 +1129,8 @@ struct ReplyTextView: NSViewRepresentable {
     @Environment(\.replyQuoteActions) private var quoteActions
     @Environment(\.replyStreams) private var streams
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// In the transcript's offscreen sizer only the size counts (from `ReplyTextCache`): the view is never drawn.
+    @Environment(\.transcriptMeasuring) private var measuring
 
     private var document: ReplyTextCache.Document { ReplyTextCache.document(blocks, style: ReplyTextStyle(theme), row: row) }
 
@@ -1121,6 +1140,9 @@ struct ReplyTextView: NSViewRepresentable {
     func makeNSView(context: Context) -> ReplyNSTextView { ReplyNSTextView() }
 
     func updateNSView(_ view: ReplyNSTextView, context: Context) {
+        // The sizer's view isn't drawn: filling it (the whole reply's text, glyphs and all) was wasted on every
+        // measure, and as the document's view it would stand in for the one on screen (`heightInView`).
+        guard !measuring else { return }
         view.quoteActions = quoteActions
         let style = ReplyTextStyle(theme)
         let doc = document
@@ -1129,6 +1151,7 @@ struct ReplyTextView: NSViewRepresentable {
         context.coordinator.shown = doc
         view.replyLayout?.style = style
         view.document = doc
+        doc.view = view
         view.linkTextAttributes = [.foregroundColor: style.linkColor, .underlineStyle: NSUnderlineStyle.single.rawValue,
                                    .cursor: NSCursor.pointingHand]
         if let storage = view.textStorage {

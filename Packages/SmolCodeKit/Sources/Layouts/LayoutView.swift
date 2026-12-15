@@ -133,11 +133,11 @@ struct OverlayContainer: View {
     let bottom: LayoutView?
     var trailing: LayoutView? = nil
     @State private var insets = FloatingInsets()
-    @Environment(\.asideInset) private var asideInset
+    @Environment(\.asideReserve) private var asideReserve
 
     var body: some View {
         base
-            .environment(\.floatingInsets, { var i = insets; i.trailing = asideInset; return i }())
+            .environment(\.floatingInsets, { var i = insets; i.trailing = asideReserve; return i }())
             .overlay(alignment: .top) {
                 top?.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { insets.top = $0 }
             }
@@ -149,16 +149,22 @@ struct OverlayContainer: View {
                 trailing?.environment(\.floatingInsets, insets)
             }
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { insets.safeTop = $0 }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { insets.width = $0 }
+            // Only `trailing` reads the width: kept at 0 without one, a resize doesn't change the base's environment
+            // on every frame.
+            .onGeometryChange(for: CGFloat.self) { trailing == nil ? 0 : $0.size.width } action: { insets.width = $0 }
     }
 }
 
 /// `aside` (ADR 0103): a card floating at the top-trailing corner. While it shows and the base keeps at least
 /// `minBase` beside it, a readable column stays centered in the whole base and moves left only as far as it must
-/// to clear the card (`asideInset`, and `floatingInsets.trailing` through an `overlay`); scroll views keep their
-/// full width and their scroller at the edge. In a narrower window the card hides. A card that draws nothing
-/// (width 0) takes no room. A hidden card is still drawn and takes no room: the component shows its collapsed
-/// form, the button that shows it again (ADR 0158), reading `ToggleState.asideVisible` itself.
+/// to clear the card: the card's room is `asideReserve` (and `floatingInsets.trailing` through an `overlay`), and each
+/// column works out its shift at its own width (`AsideRoom.columnShift`); scroll views keep their full width and their
+/// scroller at the edge. In a narrower window the card hides. A card that draws nothing (width 0) takes no room. A
+/// hidden card is still drawn and takes no room: the component shows its collapsed form, the button that shows it
+/// again (ADR 0158), reading `ToggleState.asideVisible` itself.
+///
+/// Nothing here changes while a resize goes on, except when the card hides or shows again: the shift isn't state,
+/// so a resize doesn't change the environment on every frame (which also laid the window out twice per frame).
 struct AsideContainer: View {
     let base: LayoutView
     let aside: LayoutView
@@ -166,26 +172,18 @@ struct AsideContainer: View {
     @Environment(\.theme) private var theme
     /// The card's width while it shows; its collapsed form's width doesn't count.
     @State private var asideWidth: CGFloat = 0
-    @State private var width: CGFloat = 0
+    /// Whether the base keeps `minBase` beside the card.
+    @State private var roomy = true
 
     static let minBase: CGFloat = 560
-
-    /// How far a readable column (`readableWidth` plus its `xl` margins) must move left so it stays clear of a card
-    /// taking `reserve` at the trailing edge: none while the centered column already clears it, at most `reserve`
-    /// (the column then fills what's left). Given as trailing padding, which moves a centered column by half.
-    static func columnShift(width: CGFloat, reserve: CGFloat, theme: Theme) -> CGFloat {
-        let column = theme.readableWidth + theme.spacing.xl * 2
-        return min(reserve, max(0, column + 2 * reserve - width)).rounded()
-    }
 
     /// Room for the base's scroller at the trailing edge: the card sits left of it, never over it.
     private var scroller: CGFloat { NSScroller.scrollerWidth(for: .regular, scrollerStyle: NSScroller.preferredScrollerStyle) }
 
     var body: some View {
         let reserve = asideWidth > 0 ? asideWidth + theme.spacing.m * 2 + scroller : 0
-        let roomy = width - reserve >= Self.minBase
         base
-            .environment(\.asideInset, visible && roomy ? Self.columnShift(width: width, reserve: reserve, theme: theme) : 0)
+            .environment(\.asideReserve, visible && roomy ? reserve : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .topTrailing) {
                 aside
@@ -196,6 +194,6 @@ struct AsideContainer: View {
                     .allowsHitTesting(roomy)
                     .accessibilityHidden(!roomy)
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onGeometryChange(for: Bool.self) { $0.size.width - reserve >= Self.minBase } action: { roomy = $0 }
     }
 }

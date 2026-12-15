@@ -71,7 +71,8 @@ from the Layout file.
   composer. Added to schema v1 without a version bump: older files still decode, and an older app shows an
   unknown `overlay` as a placeholder. `trailing` floats at the top-trailing corner without
   insetting the base and reads the overlay's width from `floatingInsets.width` (the default Layout leaves it empty since
-  the changes sheet went, ADR 0145). The default Layout is `stack(vertical: [topBar, sidebar(sessionList, stack(horizontal, spacing panelGap, padding "none m m none" (`spacing.panelGap`, `s`, the one name a Layout file may use besides the scale; the sidebar's content ends half of it before its divider and the `sidebar` container pads its detail the other half, `s` while the sidebar is hidden, so every gap has its resize edge mid-gap; ADR 0137):
+  the changes sheet went, ADR 0145; without a `trailing` child the width stays 0, so a resize doesn't change the base's
+  environment on every frame). The default Layout is `stack(vertical: [topBar, sidebar(sessionList, stack(horizontal, spacing panelGap, padding "none m m none" (`spacing.panelGap`, `s`, the one name a Layout file may use besides the scale; the sidebar's content ends half of it before its divider and the `sidebar` container pads its detail the other half, `s` while the sidebar is hidden, so every gap has its resize edge mid-gap; ADR 0137):
   [panel(overlay(base: aside(environmentCard, base: overlay(top: [sessionHeader], base:
   toggle[transcript, terminal, planView], bottom: composer), aside: environmentCard))),
   filesPanel, sideChat]))])` (ADRs 0090, 0103, 0112, 0122, 0137, 0145). A panel beside the Session resizes from
@@ -89,11 +90,14 @@ from the Layout file.
 - `aside` (ADR 0103): the `aside` child floats at the top-trailing corner, `spacing.m` in; while it shows (not in
   `ToggleState.asidesHidden`) and the base keeps at least 560 pt beside it, a readable column stays centered in the
   whole base and moves left only as far as it must to clear the card (the card's room is its width plus
-  `2 × spacing.m` plus the system scroller's width, which the card also keeps clear of). The shift
-  (`AsideContainer.columnShift`, as trailing padding) is the `asideInset` environment value, which an `overlay`
-  passes on as `floatingInsets.trailing`; `readableColumn` applies it, while scroll views keep their full width
-  (the transcript takes it as a trailing content inset, with its scroller put back at the edge, so the column
-  slides live during a resize like any other width change). Without that room the card hides. A child
+  `2 × spacing.m` plus the system scroller's width, which the card also keeps clear of). That room is the
+  `asideReserve` environment value (0 while the card doesn't show), which an `overlay` passes on as
+  `floatingInsets.trailing`; each readable column works out its own shift from its own width
+  (`AsideRoom.columnShift`, as trailing padding) when it's laid out: `readableColumn` in a `Layout`, the transcript
+  in its scroll view's `tile()` as a trailing content inset, with its scroller put back at the edge, so the column
+  slides live during a resize like any other width change. Nothing published changes while a window resizes, except
+  when the card hides or shows (ADR 0159): the shift as state changed the environment, and laid the window out twice,
+  on every frame. Scroll views keep their full width. Without that room the card hides. A child
   that draws nothing takes no room. A card the user hid is still drawn and takes no room: its component shows a
   collapsed form, the button that shows it again (ADR 0158).
 - The top bar holds the hidden title bar's strip, so the `sidebar` container's columns start under it (they no

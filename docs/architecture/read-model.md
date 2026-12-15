@@ -139,15 +139,25 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   measured for real: new lines land there while you watch, and an estimate shrank the document for a frame. Expanding a row runs
   `noteHeightOfRows(withIndexesChanged:)` inside an `NSAnimationContext` timed by the spring (instant under
   Reduce Motion).
-- **Resizing:** heights are measured at the *layout* width, the column capped at the readable column
+- **Resizing** (ADR 0159): heights are measured at the *layout* width, the column capped at the readable column
   (`readableWidth` + 48), so a column change above that re-measures nothing, live or not (zoom, tiling, the
   sidebar or the aside card toggled, the card's shift). Below it, a live resize (or a drag on a panel's resize
-  edge, which AppKit doesn't count as one: `PanelDrag`, ADR 0157)
-  re-measures only the visible rows; the rest are re-measured once when the resize ends, keeping the top
-  visible row in place (or the end, if it was showing). A non-live change is re-measured inside the window's frame
+  edge, which AppKit doesn't count as one: `PanelDrag`, ADR 0157) re-measures only the visible rows, keeping the
+  end in place for the whole resize if it was showing, else the top visible row. A plain reply row (no expanded
+  thinking, no unsupported blocks) is its text's height plus a fixed overhead, recorded whenever the sizer measures
+  it (everything else in it is one line); its text's height comes from the visible text view's own layout at the new
+  width (`ReplyTextCache.heightInView`), so the view has no layout left to do when it gets that width: one TextKit
+  layout per visible reply per frame. Other rows go through the SwiftUI sizer: one per kind of row, measuring rows
+  without their identity, so its view graph is updated in place, not rebuilt; its reply and prompt text views are
+  never filled (`transcriptMeasuring`), and prompts' text is built and measured once per width (`PromptTextCache`).
+  When the resize ends, or the column changes otherwise, only the rows on screen (and a screen's worth around them)
+  are measured at once; every other height stays as an estimate ("stale", `staleHeights`) and is re-measured a few
+  milliseconds at a time on later turns of the run loop, nearest the reading position first, keeping it in place; a
+  row shown before then is measured when it's shown. A non-live change is re-measured inside the window's frame
   change, after which the scroll view puts its old clip origin back, so the anchor is restored again once that
-  layout pass is done; the aside inset's change that follows keeps the first anchor. The transcript ignores `FloatingInsets.width`, so a
-  resize doesn't re-run its body.
+  layout pass is done; the aside inset's change that follows keeps the first anchor. The table reads its insets
+  itself (and ignores `FloatingInsets.width`), so a resize doesn't re-run its parent's body, and it gives SwiftUI its
+  size (`sizeThatFits`) instead of being sized through Auto Layout; its hosting cells fill the cell by frame.
 - **One step group per stretch between agent prose and prompts**, like the official desktop app (ADR 0037).
   Tool calls, thinking-only lines with text and CLI events (a background task finishing, a subagent's hand-back: user
   lines with a non-`human` `origin.kind`) all join the open group; only agent text and real prompts end it.

@@ -37,9 +37,7 @@ public struct AppRootView: View {
                     // The title bar is hidden: the Layout starts at the window's top edge, under the traffic
                     // lights; the top bar makes room for them (ADR 0103).
                     .ignoresSafeArea(.container, edges: .top)
-                    .inspector(isPresented: $model.showDebug) {
-                        DebugPanelView().inspectorColumnWidth(min: 280, ideal: 340)
-                    }
+                    .modifier(DebugPanelBeside(shown: model.showDebug))
                     .sheet(item: $model.nativeReport) { report in
                         Group {
                             switch report {
@@ -141,6 +139,25 @@ extension AppRootView {
         guard let other = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
             .first(where: { $0.processIdentifier != me }) else { return false }
         return other.activate()
+    }
+}
+
+/// The Debug panel (⌥⌘I) at the window's trailing edge while it shows, resizable from its leading edge like the
+/// panels beside the Session. Not an `.inspector`: that wraps the whole window in a split view and a second hosting
+/// view, open or not, and every frame of a window resize laid both out (about a sixth of each frame).
+private struct DebugPanelBeside: ViewModifier {
+    let shown: Bool
+    @AppStorage("debugPanelWidth") private var width: Double = 340
+
+    func body(content: Content) -> some View {
+        HStack(spacing: 0) {
+            content
+            if shown {
+                Hairline(axis: .vertical)
+                    .overlay { PanelResizeHandle(width: $width, range: 280...640) }
+                DebugPanelView().frame(width: width)
+            }
+        }
     }
 }
 

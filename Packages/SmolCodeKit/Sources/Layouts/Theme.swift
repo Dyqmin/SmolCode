@@ -543,8 +543,9 @@ public struct FloatingInsets: Sendable, Equatable {
     public var safeTop: CGFloat = 0
     /// The overlay's width (the `trailing` child hides when it doesn't fit beside the readable column).
     public var width: CGFloat = 0
-    /// Room an `aside` card takes at the trailing edge (ADR 0103): the readable column moves left by it, while
-    /// the scrolling view (and its scroller) still spans the full width.
+    /// Room an `aside` card takes at the trailing edge (ADR 0103), 0 while it doesn't show: a readable column moves left
+    /// as far as it must to clear it (`AsideRoom.columnShift`, worked out at the column's width when it's laid out),
+    /// while the scrolling view (and its scroller) still spans the full width.
     public var trailing: CGFloat = 0
     public init(top: CGFloat = 0, bottom: CGFloat = 0, safeTop: CGFloat = 0) {
         self.top = top
@@ -558,6 +559,21 @@ extension EnvironmentValues {
     /// The code theme (ADR 0125) for the Files panel and Find in Files; nil while it inherits `theme`.
     @Entry public var codeTheme: Theme? = nil
     @Entry public var floatingInsets = FloatingInsets()
-    /// The `aside` card's room at the trailing edge, for content centered in the readable column (ADR 0103).
-    @Entry public var asideInset: CGFloat = 0
+    /// The room the `aside` card takes at the trailing edge while it shows, 0 otherwise (ADR 0103). Content centered in
+    /// the readable column moves left by `AsideRoom.columnShift` of its own width: a width-dependent value published
+    /// here instead changed the environment (and laid the window out twice) on every frame of a resize.
+    @Entry public var asideReserve: CGFloat = 0
+}
+
+/// How a readable column clears the `aside` card (ADR 0103).
+public enum AsideRoom {
+    /// How far a readable column (`readableWidth` plus its `xl` margins) centered in `width` must move left to stay
+    /// clear of a card taking `reserve` at the trailing edge: none while the centered column already clears it, at
+    /// most `reserve` (the column then fills what's left). Given as trailing padding, which moves a centered column by
+    /// half.
+    public static func columnShift(width: CGFloat, reserve: CGFloat, theme: Theme) -> CGFloat {
+        guard reserve > 0 else { return 0 }
+        let column = theme.readableWidth + theme.spacing.xl * 2
+        return min(reserve, max(0, column + 2 * reserve - width)).rounded()
+    }
 }

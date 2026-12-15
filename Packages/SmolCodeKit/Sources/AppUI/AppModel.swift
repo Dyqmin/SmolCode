@@ -338,8 +338,12 @@ public final class AppModel {
         // Orphans from a crash are killed (start time checked) and leaks audited. Reaping spawns nothing.
         // Only the copy holding the instance lock may reap: the audit would kill another copy's processes.
         do {
-            instanceLock = try InstanceLock.acquire(file: paths.instanceLock)
-            otherInstanceRunning = instanceLock == nil
+            // A perf or screenshot copy (`-viewOnlyCopy YES`, scripts/dev/perf) runs beside the user's own: it takes no
+            // lock, so it never reaps or audits processes, and shows its window anyway.
+            if !defaults.bool(forKey: "viewOnlyCopy") {
+                instanceLock = try InstanceLock.acquire(file: paths.instanceLock)
+                otherInstanceRunning = instanceLock == nil
+            }
         } catch {
             processStatus = "Couldn't check for another running copy (\(error)); skipped the reap and audit."
         }
@@ -350,6 +354,7 @@ public final class AppModel {
         }
         // Debugging and memory tests: `-openSession <id>` opens a Session at launch.
         if let id = defaults.string(forKey: "openSession") { select(SessionID(id)) }
+        ResizeBench.startIfAsked()
     }
 
     // MARK: Observation

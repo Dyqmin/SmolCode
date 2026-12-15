@@ -162,9 +162,10 @@ private struct SideChatContent: View {
             let runtime = model.runtime(for: t.sessionID)
             TranscriptTable(transcript: t, generation: t.generation, editingHeight: t.editingHeightChanged,
                             tail: tail(runtime), runtime: runtime, theme: theme,
-                            reduceMotion: model.motion.reduceMotion, insets: FloatingInsets(),
+                            reduceMotion: model.motion.reduceMotion,
                             onOpenChange: { model.showChanges(focus: $0) },
                             intents: TranscriptIntents(quote: { model.quoteInSideChat($0) }), onSendPrompt: { _ in }, onSeenEnd: { _ in })
+                .environment(\.floatingInsets, FloatingInsets())  // nothing floats over the side chat's transcript
                 .id(ObjectIdentifier(t))
                 .overlay {
                     if t.rows.isEmpty, runtime?.pendingPrompt == nil { ProgressView().controlSize(.small) }

@@ -435,6 +435,12 @@ struct ComposerTextView: NSViewRepresentable {
         return scroll
     }
 
+    /// The width it's given, at the height `measure()` found (the field's frame caps it). Without this, SwiftUI sized
+    /// the scroll view through Auto Layout on every layout pass, every frame of a window resize.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 10, height: proposal.height ?? height)  // raw: 10, SwiftUI's own fallback width
+    }
+
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let tv = context.coordinator.textView else { return }

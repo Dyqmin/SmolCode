@@ -434,9 +434,12 @@ at the top of the reading area (`top`, `topY`), so a resize that loses the readi
 
 `scripts/dev/perf` measures Release builds of two commits on the same synthetic Sessions (`compare A B`: launch,
 idle CPU, a scroll sweep, 120 window resizes, memory) and prints a table; `stream` times one fake turn, `drift`
-checks the reading position across resizes, `smooth` counts missed frames while scrolling at a steady pace, and
-`profile` attaches Time Profiler and aggregates it (`perf-tools/`). Run it before and after UI work that could cost
-something. Missed frames come from the app itself: `-frameLogPath FILE` logs, once a second, the frames the
+checks the reading position across resizes, `smooth` counts missed frames while scrolling at a steady pace,
+`resize` times a live resize (the app's `-resizeBenchPath`: AppKit's own live resize started in the app, no mouse
+events; each step from the frame change to the committed display, split into layout and commit, and the end of the
+resize; `RESIZE_ARGS` sets the start width and the distance), and `profile` attaches Time Profiler and aggregates it
+(`perf-tools/`). Run it before and after UI work that could cost something. Its copies run beside the user's own
+copy of the app: `-viewOnlyCopy YES` takes no instance lock, so such a copy never reaps or audits processes. Missed frames come from the app itself: `-frameLogPath FILE` logs, once a second, the frames the
 transcript's display link got, the vsyncs it missed (the main thread busy past a frame's deadline) and the longest
 gap. System-wide tracing (Instruments' Animation Hitches) isn't used: a recording that hung once filled the disk.
 The script refuses to start with less than 20 GB free, kills any step past its time limit, deletes raw traces and a
