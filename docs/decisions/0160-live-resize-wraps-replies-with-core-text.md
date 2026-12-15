@@ -15,15 +15,20 @@ affects: [docs/architecture/read-model.md, docs/architecture/runners.md]
   a break, TextKit's own rule (with none after the line's start, the line breaks where the text stopped fitting);
   each line as tall as its fonts' rounded ascenders and descenders plus the line spacing, paragraph spacing above
   (none at the text's top) and below (no line spacing after the text's last line). It draws what the text view draws
-  with `ReplyLayoutManager` (cards, chips, quote bars, rules, list markers, links in the link color). Text with a table
-  (`NSTextTable`) or an attachment (the PR glyph) isn't handled; TextKit lays it out as before.
+  with `ReplyLayoutManager` (cards, chips, quote bars, rules, list markers, links in the link color). Tables too: each
+  cell's text where `NSTextTable` puts it (asked once per cell shape at each width: column, width, padding, borders),
+  each cell from where the one before it ends, each row as tall as its tallest cell (its padding and its share of a
+  collapsed border below). Core Text gives a zero-width space no glyph and puts one that ends a line at offset 0, so
+  an offset there is taken from the line's end (a chip that wraps at one keeps its width). Text with an attachment
+  (the PR glyph) or a block inside another (a table in a list) isn't handled; TextKit lays it out as before.
 - **While a live resize (or a panel edge's drag, ADR 0157) changes a reply's width**, its text view draws with
   `ReplyFastText` and TextKit lays nothing out: its container keeps the old width until the resize ends, and takes the
   new one on the next turn of the run loop (not in the frame that ends the resize). The transcript sizes the reply's row from the same layout (`heightInView`). Not for a view with a
   selection or fading text (ADR 0138), and a view whose text changes or which leaves the window goes back to TextKit.
 - `ReplyFastTextTests` checks the layout line for line against TextKit (characters, line fragment and used rects,
-  baselines, heights) for every block the builder makes, real-sized replies, Polish text, emoji and long words at
-  widths 180–760 pt, and the drawing pixel for pixel. The known differences, only while a resize goes on: Core Text
+  baselines, heights) for every block the builder makes, real-sized replies, Polish text, emoji, long words and
+  tables (one after another, first and last in the text, with wrapping cells, chips and links) at widths 180–760 pt,
+  and the drawing, a table included, pixel for pixel. The known differences, only while a resize goes on: Core Text
   draws a link's underline a point lower and a strikethrough a point longer.
 - Labels drawn in AppKit views (list markers, code card labels, the composer's placeholder) are Core Text lines made
   once per string, font and color (`DrawnText`), drawn where string drawing put them, pixel for pixel.
@@ -31,7 +36,9 @@ affects: [docs/architecture/read-model.md, docs/architecture/runners.md]
   insets, so a resize there moves the clip view's bounds and no row.
 
 On the Session with real-sized replies (`make-fixtures --long`), a step of a 240-step live resize (window 1615 →
-1115 pt) went from 8.1 to 7.1 ms, and from 9.8 to 8.3 ms with text reflowing on every frame (1200 → 750 pt).
+1115 pt) went from 8.1 to 7.1 ms, and from 9.8 to 8.3 ms with text reflowing on every frame (1200 → 750 pt). With
+tables handled too, on the bench Session (`--markdown`, a table in many replies) a step went from 7.8 to 7.0 ms and
+from 9.4 to 8.0 ms, and the steps over 8 ms from 110 to 29 and from 204 to 91 of 240.
 
 ## Why
 

@@ -5,7 +5,8 @@ import CoreText
 /// width changes. TextKit shapes every paragraph again at each new width, about ten times the work, which a live
 /// resize paid on every frame for each reply on screen. Lines land exactly where `ReplyLayoutManager` puts them
 /// (same breaks, heights, spacing and baselines; `ReplyFastTextTests` checks it), so a reply doesn't move when TextKit
-/// takes over again. Text with a table or an attachment isn't handled (`make` returns nil): TextKit lays it out.
+/// takes over again, tables included. Text with an attachment or a block inside another isn't handled (`make` returns
+/// nil): TextKit lays it out.
 @MainActor
 final class ReplyFastText {
     /// One laid-out line, in the text container's coordinates (flipped, origin at the top-left).
@@ -28,10 +29,47 @@ final class ReplyFastText {
         let style: NSParagraphStyle
         /// Fonts by character run, for line heights.
         let fonts: [(range: NSRange, font: NSFont)]
+        /// The table cell it's in (the builder's tables: one paragraph per cell).
+        let cell: NSTextTableBlock?
+        /// Cells of one shape (column, width, padding, borders, margins) have their text at the same place in them:
+        /// `layTable` asks `NSTextTable` about each shape once.
+        let shape: Int
+    }
+
+    /// What `NSTextTable` places a cell's text by.
+    private struct CellShape: Hashable {
+        let table: ObjectIdentifier
+        let values: [CGFloat]
+        init(_ block: NSTextTableBlock) {
+            table = ObjectIdentifier(block.table)
+            var values = [CGFloat(block.startingColumn), CGFloat(block.columnSpan)]
+            for layer in [NSTextBlock.Layer.padding, .border, .margin] {
+                for edge in [NSRectEdge.minX, .minY, .maxX, .maxY] {
+                    values += [block.width(for: layer, edge: edge), CGFloat(block.widthValueType(for: layer, edge: edge).rawValue)]
+                }
+            }
+            for dimension in [NSTextBlock.Dimension.width, .minimumWidth, .maximumWidth, .height, .minimumHeight, .maximumHeight] {
+                values += [block.value(for: dimension), CGFloat(block.valueType(for: dimension).rawValue)]
+            }
+            self.values = values
+        }
     }
 
     let text: NSAttributedString
     private let paragraphs: [Paragraph]
+    /// A text container in a layout manager holding the text: `NSTextTable` finds its cells through it. Nothing is laid
+    /// out in it.
+    private lazy var tableContainer: NSTextContainer = {
+        let storage = NSTextStorage(attributedString: text)
+        let layout = NSLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: NSSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        tableStorage = storage
+        return container
+    }()
+    private var tableStorage: NSTextStorage?  // keeps the container's layout manager alive
     private var laidOut: (width: CGFloat, lines: [Line], height: CGFloat)?
 
     private init(text: NSAttributedString, paragraphs: [Paragraph]) {
@@ -39,14 +77,15 @@ final class ReplyFastText {
         self.paragraphs = paragraphs
     }
 
-    /// Nil for text this doesn't lay out like TextKit: tables (text blocks), attachments. `links`: what the text view
-    /// shows links with (its `linkTextAttributes`), for drawing; it changes nothing in the layout.
+    /// Nil for text this doesn't lay out like TextKit: attachments, text blocks other than one table cell per
+    /// paragraph. `links`: what the text view shows links with (its `linkTextAttributes`), for drawing; it changes
+    /// nothing in the layout.
     static func make(_ text: NSAttributedString, links: [NSAttributedString.Key: Any] = [:]) -> ReplyFastText? {
         let all = NSRange(location: 0, length: text.length)
         var supported = true
         text.enumerateAttributes(in: all) { attributes, _, stop in
-            if attributes[.attachment] != nil || attributes[.replyTable] != nil
-                || ((attributes[.paragraphStyle] as? NSParagraphStyle)?.textBlocks.isEmpty == false) {
+            let blocks = (attributes[.paragraphStyle] as? NSParagraphStyle)?.textBlocks ?? []
+            if attributes[.attachment] != nil || blocks.count > 1 || (blocks.first.map { !($0 is NSTextTableBlock) } ?? false) {
                 supported = false
                 stop.pointee = true
             }
@@ -54,6 +93,7 @@ final class ReplyFastText {
         guard supported else { return nil }
         let ns = text.string as NSString
         var paragraphs: [Paragraph] = []
+        var shapes: [CellShape: Int] = [:]
         var start = 0
         while start <= ns.length {
             var end = start
@@ -73,7 +113,13 @@ final class ReplyFastText {
                 fonts.append((NSRange(location: start, length: 0), font))
             }
             let typesetter = range.length > 0 ? CTTypesetterCreateWithAttributedString(display(text.attributedSubstring(from: range), links)) : nil
-            paragraphs.append(Paragraph(range: range, typesetter: typesetter, style: style, fonts: fonts))
+            let cell = style.textBlocks.first as? NSTextTableBlock
+            var shape = -1
+            if let cell {
+                let key = CellShape(cell)
+                if let known = shapes[key] { shape = known } else { shape = shapes.count; shapes[key] = shape }
+            }
+            paragraphs.append(Paragraph(range: range, typesetter: typesetter, style: style, fonts: fonts, cell: cell, shape: shape))
             if end >= ns.length { break }
             start = end + 1
         }
@@ -107,43 +153,114 @@ final class ReplyFastText {
     func lines(width: CGFloat) -> [Line] {
         if let laidOut, laidOut.width == width { return laidOut.lines }
         var lines: [Line] = []
-        var y: CGFloat = 0
-        for (index, p) in paragraphs.enumerated() {
-            let lastParagraph = index == paragraphs.count - 1
-            var start = 0
-            var first = true
-            repeat {
-                let indent = first ? p.style.firstLineHeadIndent : p.style.headIndent
-                let tail = p.style.tailIndent
-                let right = tail > 0 ? tail : width + tail
-                let available = max(right - indent, 1)
-                let count = p.typesetter.map { breakLine($0, p.range, start, available) } ?? 0
-                let lineRange = NSRange(location: p.range.location + start, length: count)
-                let line = p.typesetter.map { CTTypesetterCreateLine($0, CFRange(location: start, length: count)) }
-                // The line's height from every font on it (with the newline's, on a paragraph's last line).
-                let isLast = start + count >= p.range.length
-                let measured = NSRange(location: lineRange.location, length: count + (isLast && !lastParagraph ? 1 : 0))
-                var ascent: CGFloat = 0, descent: CGFloat = 0
-                for (r, font) in p.fonts where NSIntersectionRange(r, measured).length > 0 || (measured.length == 0 && r.location == measured.location) {
-                    let m = Self.metrics(font)
-                    ascent = max(ascent, m.ascent)
-                    descent = max(descent, m.descent)
-                }
-                let lastLineOfText = isLast && lastParagraph
-                let spacing = lastLineOfText ? 0 : p.style.lineSpacing
-                let before = first && index > 0 ? p.style.paragraphSpacingBefore : 0  // none at the text's top
-                let after = isLast && !lastLineOfText ? p.style.paragraphSpacing : 0
-                let used = ascent + descent + spacing
-                lines.append(Line(range: lineRange, line: line, x: indent, top: y, height: before + used + after,
-                                  usedTop: y + before, usedHeight: used, baseline: y + before + ascent))
-                y += before + used + after
-                start += count
-                first = false
-            } while start < p.range.length
+        var y: CGFloat = 0, bottom: CGFloat = 0
+        var index = 0
+        while index < paragraphs.count {
+            if let table = paragraphs[index].cell?.table {
+                // A table: its paragraphs one per cell, row by row.
+                var end = index
+                while end < paragraphs.count, paragraphs[end].cell?.table === table { end += 1 }
+                y = layTable(table, index..<end, top: y, width: width, into: &lines)
+                bottom = y  // ending the text, its last row's padding counts
+                index = end
+                continue
+            }
+            layParagraph(index, x: 0, width: width, y: &y, into: &lines)
+            bottom = lines.last.map { $0.usedTop + $0.usedHeight } ?? 0
+            index += 1
         }
-        let height = lines.last.map { $0.usedTop + $0.usedHeight } ?? 0
+        let height = bottom
         laidOut = (width, lines, height)
         return lines
+    }
+
+    /// Lays out one paragraph's lines from `y` (moved past them), its text starting at `x` in a column `width` wide.
+    private func layParagraph(_ index: Int, x: CGFloat, width: CGFloat, y: inout CGFloat, into lines: inout [Line]) {
+        let p = paragraphs[index]
+        let lastParagraph = index == paragraphs.count - 1
+        var start = 0
+        var first = true
+        repeat {
+            let indent = first ? p.style.firstLineHeadIndent : p.style.headIndent
+            let tail = p.style.tailIndent
+            let right = tail > 0 ? tail : width + tail
+            let available = max(right - indent, 1)
+            let count = p.typesetter.map { breakLine($0, p.range, start, available) } ?? 0
+            let lineRange = NSRange(location: p.range.location + start, length: count)
+            let line = p.typesetter.map { CTTypesetterCreateLine($0, CFRange(location: start, length: count)) }
+            // The line's height from every font on it (with the newline's, on a paragraph's last line).
+            let isLast = start + count >= p.range.length
+            let measured = NSRange(location: lineRange.location, length: count + (isLast && !lastParagraph ? 1 : 0))
+            var ascent: CGFloat = 0, descent: CGFloat = 0
+            for (r, font) in p.fonts where NSIntersectionRange(r, measured).length > 0 || (measured.length == 0 && r.location == measured.location) {
+                let m = Self.metrics(font)
+                ascent = max(ascent, m.ascent)
+                descent = max(descent, m.descent)
+            }
+            // A minimum line height (table cells) adds its room above the text.
+            let natural = ascent + descent
+            let lineHeight = max(natural, p.style.minimumLineHeight)
+            ascent += lineHeight - natural
+            let lastLineOfText = isLast && lastParagraph
+            let spacing = lastLineOfText ? 0 : p.style.lineSpacing
+            let before = first && index > 0 ? p.style.paragraphSpacingBefore : 0  // none at the text's top
+            let after = isLast && !lastLineOfText ? p.style.paragraphSpacing : 0
+            let used = lineHeight + spacing
+            lines.append(Line(range: lineRange, line: line, x: x + indent, top: y, height: before + used + after,
+                              usedTop: y + before, usedHeight: used, baseline: y + before + ascent))
+            y += before + used + after
+            start += count
+            first = false
+        } while start < p.range.length
+    }
+
+    /// Lays out a table's cells where TextKit puts them. `NSTextTable` gives each cell's width and the room its
+    /// padding and borders take (`rect(for:layoutAt:…)`, `boundsRect(for:contentRect:…)`); where cells go it only
+    /// knows while TextKit lays the table out, so that's done here: each cell from where the one before it ends, each
+    /// row from the bottom of the row above (the first from where the table puts it), as tall as its tallest cell.
+    /// Returns the table's bottom.
+    private func layTable(_ table: NSTextTable, _ range: Range<Int>, top: CGFloat, width: CGFloat, into lines: inout [Line]) -> CGFloat {
+        let container = tableContainer
+        container.size = NSSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+        let ns = text.string as NSString
+        let area = NSRect(x: 0, y: 0, width: width, height: CGFloat.greatestFiniteMagnitude)
+        var rowTop: CGFloat?
+        var placed: [Int: (content: NSRect, empty: NSRect)] = [:]  // by cell shape
+        var index = range.lowerBound
+        while index < range.upperBound {
+            let row = paragraphs[index].cell!.startingRow
+            var rowBottom: CGFloat = 0
+            var x: CGFloat?
+            while index < range.upperBound, let cell = paragraphs[index].cell, cell.startingRow == row {
+                let p = paragraphs[index]
+                let chars = NSRange(location: p.range.location,
+                                    length: p.range.length + (NSMaxRange(p.range) < ns.length ? 1 : 0))
+                // The cell laid out from the origin: its content rect inside its bounds.
+                let content: NSRect, empty: NSRect
+                if let known = placed[p.shape] {
+                    (content, empty) = known
+                } else {
+                    content = table.rect(for: cell, layoutAt: .zero, in: area, textContainer: container, characterRange: chars)
+                    empty = table.boundsRect(for: cell, contentRect: NSRect(origin: content.origin, size: NSSize(width: content.width, height: 0)),
+                                             in: area, textContainer: container, characterRange: chars)
+                    placed[p.shape] = (content, empty)
+                }
+                let left = x ?? empty.minX
+                let cellTop = rowTop ?? (top + empty.minY)
+                let contentX = left + content.minX - empty.minX, contentY = cellTop + content.minY - empty.minY
+                var y = contentY
+                layParagraph(index, x: contentX, width: content.width, y: &y, into: &lines)
+                // Its height from its own padding and border (half of it when the table collapses borders): the
+                // table's bounds keep a row's height from any width they were asked about before.
+                let border = cell.width(for: .border, edge: .maxY) * (table.collapsesBorders ? 0.5 : 1)
+                let bottom = cell.width(for: .padding, edge: .maxY) + border
+                rowBottom = max(rowBottom, y + bottom)
+                x = left + empty.width
+                index += 1
+            }
+            rowTop = rowBottom
+        }
+        return rowTop ?? top
     }
 
     /// How many characters of the paragraph from `start` go on a line `available` wide, where TextKit breaks it: as
@@ -188,7 +305,7 @@ extension ReplyFastText {
     /// The lines of `chars`, and where on each its characters start and end (`x0`, `x1`, in the container).
     private func spans(_ chars: NSRange, in lines: [Line]) -> [(line: Line, x0: CGFloat, x1: CGFloat)] {
         var out: [(Line, CGFloat, CGFloat)] = []
-        for line in lines {
+        for line in lines[firstLine(at: chars.location, in: lines)...] {
             let part = NSIntersectionRange(line.range, chars)
             guard part.length > 0 || (chars.length == 0 && line.range.location == chars.location) else {
                 if line.range.location > NSMaxRange(chars) { break }
@@ -196,12 +313,24 @@ extension ReplyFastText {
             }
             guard let ct = line.line else { out.append((line, line.x, line.x)); continue }
             let base = paragraphStart(of: line)
-            let x0 = CTLineGetOffsetForStringIndex(ct, part.location - base, nil)
-            let x1 = CTLineGetOffsetForStringIndex(ct, NSMaxRange(part) - base, nil)
+            let x0 = offset(ct, at: part.location, base: base)
+            let x1 = offset(ct, at: NSMaxRange(part), base: base)
             out.append((line, line.x + x0, line.x + x1))
         }
         return out
     }
+
+    /// Where the character at `index` (in the text) starts on `line`, whose paragraph starts at `base`. Core Text gives
+    /// a zero-width space no glyph and puts one that ends its line at 0: from there on it's where the line's glyphs end.
+    private func offset(_ line: CTLine, at index: Int, base: Int) -> CGFloat {
+        let range = CTLineGetStringRange(line)
+        let end = base + range.location + range.length
+        let ns = text.string as NSString
+        var i = index
+        while i < end, Self.glyphless.contains(ns.character(at: i)) { i += 1 }
+        return CTLineGetOffsetForStringIndex(line, (i == end ? end : index) - base, nil)
+    }
+    private static let glyphless: Set<unichar> = [0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF]
 
     private func paragraphStart(of line: Line) -> Int {
         // Lines keep their paragraph's typesetter indexes: the paragraph holding the line's first character.
@@ -216,12 +345,27 @@ extension ReplyFastText {
     /// The top and bottom of the lines `chars` is on (their used rects), as `ReplyLayoutManager.blockRect` takes them.
     private func extent(_ chars: NSRange, in lines: [Line]) -> (top: CGFloat, bottom: CGFloat)? {
         var top = CGFloat.greatestFiniteMagnitude, bottom: CGFloat = 0
-        for line in lines where NSIntersectionRange(line.range, chars).length > 0
-            || (line.range.length == 0 && NSLocationInRange(line.range.location, chars)) {
+        for line in lines[firstLine(at: chars.location, in: lines)...] {
+            if line.range.location > NSMaxRange(chars) { break }
+            guard NSIntersectionRange(line.range, chars).length > 0
+                || (line.range.length == 0 && NSLocationInRange(line.range.location, chars)) else { continue }
             top = min(top, line.usedTop)
             bottom = max(bottom, line.usedTop + line.usedHeight)
         }
         return top <= bottom ? (top, bottom) : nil
+    }
+
+    /// The first line that can hold `location`: the line it's on, or the line ending where it is. Lines are in the
+    /// text's order (a table's cell by cell).
+    private func firstLine(at location: Int, in lines: [Line]) -> Int {
+        guard !lines.isEmpty else { return 0 }
+        var lo = 0, hi = lines.count - 1
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if lines[mid].range.location <= location { lo = mid } else { hi = mid - 1 }
+        }
+        while lo > 0, NSMaxRange(lines[lo - 1].range) >= location { lo -= 1 }  // one that ends at it, or empty ones
+        return lo
     }
 
     /// Draws the text `width` wide, the way `ReplyNSTextView` with `ReplyLayoutManager` draws it: cards, chips, bars,
@@ -229,6 +373,7 @@ extension ReplyFastText {
     func draw(width: CGFloat, dirty: NSRect, style: ReplyTextStyle) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let lines = self.lines(width: width)
+        // (Table cells draw no borders: the text view's TextKit doesn't draw the rows' hairlines either.)
         let visible = lines.filter { $0.top < dirty.maxY && $0.top + $0.height > dirty.minY }
         guard let first = visible.first, let last = visible.last else { return }
         let shown = NSRange(location: first.range.location, length: NSMaxRange(last.range) - first.range.location + 1)
@@ -273,7 +418,7 @@ extension ReplyFastText {
                 while end > start, trailing.contains(ns.character(at: end - 1)) { end -= 1 }
                 guard end > start, let ct = span.line.line else { continue }
                 let base = paragraphStart(of: span.line)
-                let x1 = span.line.x + CTLineGetOffsetForStringIndex(ct, end - base, nil)
+                let x1 = span.line.x + offset(ct, at: end, base: base)
                 let p = InlineCodeRenderer.padding
                 let chip = NSRect(x: span.x0 - p.width, y: span.line.baseline - font.ascender - p.height,
                                   width: x1 - span.x0 + 2 * p.width, height: font.ascender - font.descender + 2 * p.height)
@@ -283,7 +428,8 @@ extension ReplyFastText {
         text.enumerateAttribute(.replyListMarker, in: shown) { value, range, _ in
             guard let marker = value as? String, let p = text.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle,
                   let textFont = text.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont,
-                  let line = lines.first(where: { NSLocationInRange(range.location, $0.range) || $0.range.location == range.location }) else { return }
+                  let line = lines[firstLine(at: range.location, in: lines)...].first(where: {
+                      NSLocationInRange(range.location, $0.range) || $0.range.location == range.location }) else { return }
             let baseline = line.baseline
             let gutter = p.firstLineHeadIndent - style.listIndent
             if marker == "•" {

@@ -405,19 +405,58 @@ Numbers 1,234.56 and 7.8% plus a path /Users/test/code/long-replies/src/very/dee
 - [x] checked task
 
 > **Note:** quoted *emphasis* and `code` in a quote that wraps across lines.
+"""#,
+#"""
+Text before.
+
+| A | B |
+|---|---|
+| one | two |
+| a cell that is long enough to wrap across several lines in a narrow column | `code_only_cell()` |
+"""#,
+#"""
+| Starts | With |
+|---|---|
+| a | table |
+
+Then text.
+"""#,
+#"""
+| File | Change | Lines |
+|---|---|---|
+| `ReplyText.swift` | new renderer | 420 |
+
+| Second | Table |
+|---|---|
+| x | y |
+
+After **both** tables.
+"""#,
+#"""
+| Name | Kind | Notes |
+|---|---|---|
+| a | b | c |
+| `an_unbreakable_identifier_much_wider_than_its_column_ever_is` | x | wide words in a later row |
+| last | `y` | **z** |
+"""#,
+#"""
+Intro with `code`.
+
+| Key | Value with a [link](https://example.com) |
+|---|---|
+| `GetLicenseAgreementText(appCode: "1")` | **bold** and *italic* text that wraps around |
+
+- then a list item
 """#
     ]
 
     @Test func linesMatchTextKitAtEveryWidth() throws {
         let style = ReplyTextStyle(Theme.default)
         var checked = 0, mismatches: [String] = []
+        var failedAt: [Int: Set<Int>] = [:]  // the widths each sample failed at, for the report
         for (n, md) in Self.samples.enumerated() {
             let text = ReplyTextBuilder.attributed(MarkdownBlocks.parse(md), style: style)
-            // Text with a table is TextKit's alone.
-            guard let fast = ReplyFastText.make(text) else {
-                #expect(md.contains("|---"), "sample \(n) has no table, so it's laid out")
-                continue
-            }
+            let fast = try #require(ReplyFastText.make(text), "sample \(n) is laid out")
             let storage = NSTextStorage(attributedString: text)
             let layout = ReplyLayoutManager()
             storage.addLayoutManager(layout)
@@ -442,7 +481,10 @@ Numbers 1,234.56 and 7.8% plus a path /Users/test/code/long-replies/src/very/dee
                 }
                 let lines = fast.lines(width: width)
                 checked += 1
-                func fail(_ what: String) { if mismatches.count < 12 { mismatches.append("sample \(n) width \(w): \(what)") } }
+                func fail(_ what: String) {
+                    failedAt[n, default: []].insert(w)
+                    if mismatches.count < 12 { mismatches.append("sample \(n) width \(w): \(what)") }
+                }
                 guard lines.count == expected.count else { fail("\(lines.count) lines, TextKit \(expected.count)"); continue }
                 for (i, (line, e)) in zip(lines, expected).enumerated() {
                     if line.range != e.0 {
@@ -464,7 +506,8 @@ Numbers 1,234.56 and 7.8% plus a path /Users/test/code/long-replies/src/very/dee
                 if fast.height(width: width) != height { fail("height \(fast.height(width: width)) vs \(height)") }
             }
         }
-        let report = "\(mismatches.count) mismatches in \(checked) layouts:\n" + mismatches.joined(separator: "\n")
+        let summary = failedAt.keys.sorted().map { "s\($0): \(failedAt[$0]!.count) widths \(failedAt[$0]!.min()!)-\(failedAt[$0]!.max()!)" }.joined(separator: ", ")
+        let report = "\(mismatches.count) mismatches in \(checked) layouts (\(summary)):\n" + mismatches.joined(separator: "\n")
         #expect(mismatches.isEmpty, Comment(rawValue: report))
     }
 
@@ -508,6 +551,11 @@ Height column stream cache session reply layout selection token render height co
 - [x] done
 
 Text with words and `chip_one()` and `chip_two`.
+
+| File | Change | Lines |
+|---|---|---|
+| `ReplyText.swift` | a renderer whose cell wraps across lines | 420 |
+| `TranscriptRowView.swift` | switch | 4 |
 
 ```
 no language
