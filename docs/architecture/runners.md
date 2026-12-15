@@ -444,7 +444,10 @@ events; each step from the frame change to the committed display, split into lay
 where it fell, the start of the resize and its first step, and the end of the resize; `RESIZE_ARGS` sets the start width and the distance, and `-resizeBenchScroll F` starts F of the way down the
 transcript and reports the row at its top before and after; `RESIZE_SESSION=long` opens the Session with real-sized
 replies between tool steps, `make-fixtures --long`, and `RESIZE_SESSION=<id>` any Session, such as a longer one from
-`make-fixtures --long DIR 600`), and `profile` attaches Time Profiler and aggregates it
+`make-fixtures --long DIR 600`), `switch` times switching Sessions (the app's `-switchBenchPath`: `AppModel.select`
+called in turn on a short, the bench and the long Session, five rounds; each switch from the selection to the first
+frame that shows the new transcript's rows, the first visit of each Session apart, the longest frame gap and the CPU
+time; `SWITCH_SESSIONS` takes other IDs), and `profile` attaches Time Profiler and aggregates it
 (`perf-tools/`). Run it before and after UI work that could cost something. Its copies run beside the user's own
 copy of the app: `-viewOnlyCopy YES` takes no instance lock, so such a copy never reaps or audits processes. Missed frames come from the app itself: `-frameLogPath FILE` logs, once a second, the frames the
 transcript's display link got, the vsyncs it missed (the main thread busy past a frame's deadline) and the longest

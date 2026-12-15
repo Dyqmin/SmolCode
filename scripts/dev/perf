@@ -26,6 +26,11 @@
 #                                         each step's time from the frame change to the committed display
 #                                         (RESIZE_ARGS: extra launch arguments; RESIZE_SESSION=long: the Session with
 #                                         real-sized replies, or a Session's ID; PROFILE=1: Time Profiler on run 1)
+#   scripts/dev/perf switch NAME [RUNS]   switch Sessions (the app's -switchBenchPath): small, bench and long Session in
+#                                         turn, 5 rounds, RUNS times (default 2): per Session, from the selection to the
+#                                         frame that shows its rows (shown_ms; first visit apart: _cold), the longest
+#                                         frame gap (hitch_ms) and CPU per switch (SWITCH_SESSIONS: IDs, comma-separated;
+#                                         SWITCH_ARGS: extra launch arguments; PROFILE=1: Time Profiler on run 1)
 #   scripts/dev/perf profile LABEL SECS   attach Time Profiler to the running app; aggregate it (perf-tools/agg.py;
 #                                         perf-tools/callees.py drills into one frame). The trace is deleted after.
 #   scripts/dev/perf clean                delete everything under $PERF (builds, traces, fixtures)
@@ -42,6 +47,7 @@ PERF=${PERF:-${TMPDIR%/}/appname-scratch/perf}
 BUNDLE=com.dominikdonoch.SmolCode.scratchtest
 BENCH_SESSION=af910ee1-a878-57df-9449-641baa9bc5b2   # make-fixtures --markdown: fixed ID
 LONG_SESSION=bd3b4c0c-5d80-5c20-8119-f778b427ee97    # make-fixtures --long: real-sized replies between tool steps
+SMALL_SESSION=1876b8f5-fa02-5cb5-8129-3821e94aceff   # make-fixtures --showcase: a short Session (46 lines)
 mkdir -p $PERF
 
 MIN_FREE_GB=${MIN_FREE_GB:-20}
@@ -314,6 +320,24 @@ PY
       quit_all
     done
     [ -n "$PROFILE" ] && echo "profile: $PERF/prof-resize-$n.txt" || true ;;
+
+  switch)
+    need_disk; tools; need_fixtures; quit_all; n=$2; runs=${3:-2}; sup=$PERF/support-$n
+    if [ ! -d $sup ]; then  # a fresh support folder indexes the fixtures first
+      mkdir -p $sup; launch $n $sup $PERF/projects $BENCH_SESSION; sleep 8; kill $(pid_of $n); sleep 2
+    fi
+    for run in $(seq 1 $runs); do
+      out=$PERF/switch-$n-$run.txt; rm -f $out
+      launch $n $sup $PERF/projects $SMALL_SESSION -switchBenchPath $out -switchBenchQuit YES \
+        -switchBenchSessions ${SWITCH_SESSIONS:-$SMALL_SESSION,$BENCH_SESSION,$LONG_SESSION} ${=SWITCH_ARGS}
+      sleep 1.5; p=$(pid_of $n); echo $p > $PERF/pid
+      [ -n "$PROFILE" ] && [ $run = 1 ] && { sleep 6; $0 profile switch-$n ${PROFILE_SECS:-10} >/dev/null & }
+      for _ in $(seq 1 120); do [ -s $out ] && break; sleep 0.5; done
+      [ -n "$PROFILE" ] && [ $run = 1 ] && wait
+      [ -s $out ] && sed "s/^/$n run$run /" $out || echo "$n run$run no result (timed out)"
+      quit_all
+    done
+    [ -n "$PROFILE" ] && echo "profile: $PERF/prof-switch-$n.txt" || true ;;
 
   clean)
     quit_all; rm -rf $PERF; echo "removed $PERF" ;;

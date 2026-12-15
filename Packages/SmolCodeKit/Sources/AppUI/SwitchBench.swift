@@ -1,0 +1,150 @@
+import AppKit
+import QuartzCore
+import AppCore
+
+/// A debug benchmark of switching Sessions (`-switchBenchPath FILE`). A few seconds after launch it selects the Sessions
+/// in `-switchBenchSessions ID,ID,...` in turn, `-switchBenchRounds` times (default 5), the way a click in the sidebar
+/// does (`AppModel.select`), one switch every `-switchBenchGap` seconds (default 1.2). Each switch is timed from the
+/// selection to the first display frame that shows the new transcript's rows (`shown_ms`); `select_ms` is the select
+/// call itself, `rows_ms` until the transcript's outline is read, `hitch_ms` the longest gap between display frames from
+/// the selection until 0.5 s after it is shown, and `cpu_ms` the process's CPU time over the whole gap. The first visit
+/// of each Session is reported apart (`_cold`): the later ones find the file in the page cache. One line per Session
+/// and one for all go to FILE; `-switchBenchQuit YES` quits the app after. `scripts/dev/perf switch` runs it.
+@MainActor
+final class SwitchBench: NSObject {
+    private static var started = false
+    private let path: String
+    private let ids: [SessionID]
+    private var rounds = 5
+    private var gap = 1.2
+    private var link: CADisplayLink?
+    private weak var window: NSWindow?
+
+    private struct Sample { var id: SessionID; var cold: Bool; var select = 0.0, rows = -1.0, shown = -1.0, hitch = 0.0, cpu = 0.0 }
+    private var samples: [Sample] = []
+    private var current: Sample?
+    private var t0 = 0.0, cpu0 = 0.0, lastFrame = 0.0
+    private var oldTable: ObjectIdentifier?, oldRowCount = -1
+    private var visited: Set<SessionID> = []
+
+    static func startIfAsked() {
+        let d = UserDefaults.standard
+        guard !started, let path = d.string(forKey: "switchBenchPath") else { return }
+        started = true
+        let ids = (d.string(forKey: "switchBenchSessions") ?? "").split(separator: ",").map { SessionID(String($0)) }
+        let bench = SwitchBench(path: path, ids: ids)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { bench.run() }
+    }
+
+    private init(path: String, ids: [SessionID]) {
+        self.path = path
+        self.ids = ids
+        let d = UserDefaults.standard
+        if d.integer(forKey: "switchBenchRounds") > 0 { rounds = d.integer(forKey: "switchBenchRounds") }
+        if d.double(forKey: "switchBenchGap") > 0 { gap = d.double(forKey: "switchBenchGap") }
+    }
+
+    private func run() {
+        guard ids.count > 1 else { write("error=needs-two-sessions"); return }
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 600 }), let view = window.contentView else {
+            write("error=no-window"); return
+        }
+        self.window = window
+        let link = view.displayLink(target: self, selector: #selector(tick))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+        // Start on the last one, so the first switch is to the first and every Session is visited cold once.
+        AppModel.current?.select(ids.last)
+        DispatchQueue.main.asyncAfter(deadline: .now() + gap) { self.step(0) }
+    }
+
+    private func step(_ i: Int) {
+        if let current { samples.append(current); self.current = nil }
+        guard i < rounds * ids.count, let model = AppModel.current else { finish(); return }
+        let id = ids[i % ids.count]
+        let table = window?.contentView.flatMap(Self.transcript(in:))
+        oldTable = table.map(ObjectIdentifier.init)
+        oldRowCount = table?.numberOfRows ?? -1
+        var sample = Sample(id: id, cold: !visited.contains(id))
+        visited.insert(id)
+        cpu0 = Self.cpuMilliseconds()
+        t0 = CACurrentMediaTime()
+        lastFrame = t0
+        model.select(id)
+        sample.select = (CACurrentMediaTime() - t0) * 1000
+        current = sample
+        DispatchQueue.main.asyncAfter(deadline: .now() + gap) {
+            self.current?.cpu = Self.cpuMilliseconds() - self.cpu0
+            self.step(i + 1)
+        }
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        guard var s = current else { return }
+        let now = CACurrentMediaTime()
+        let ms = { (t: Double) in (t - self.t0) * 1000 }
+        if s.shown < 0 || ms(now) < s.shown + 500 { s.hitch = max(s.hitch, (now - lastFrame) * 1000) }
+        lastFrame = now
+        if s.shown < 0, let transcript = AppModel.current?.transcript, transcript.sessionID == s.id {
+            if s.rows < 0, !transcript.rows.isEmpty { s.rows = ms(now) }
+            if s.rows >= 0, let table = window?.contentView.flatMap(Self.transcript(in:)),
+               table.numberOfRows >= transcript.rows.count,
+               ObjectIdentifier(table) != oldTable || table.numberOfRows != oldRowCount,
+               Self.showsCells(table) {
+                CATransaction.flush()
+                s.shown = ms(CACurrentMediaTime())
+            }
+        }
+        current = s
+    }
+
+    private func finish() {
+        link?.invalidate()
+        link = nil
+        func mean(_ v: [Double]) -> Double { v.isEmpty ? -1 : v.reduce(0, +) / Double(v.count) }
+        func line(_ name: String, _ all: [Sample]) -> String {
+            let cold = all.filter(\.cold), warm = all.filter { !$0.cold }
+            let shown = warm.map(\.shown).sorted()
+            return String(format: "%@ switches=%d shown_cold_ms=%.0f shown_ms=%.1f shown_max_ms=%.0f rows_ms=%.1f select_ms=%.2f hitch_cold_ms=%.0f hitch_ms=%.1f hitch_max_ms=%.0f cpu_ms=%.0f missed=%d",
+                          name, all.count, mean(cold.map(\.shown)), mean(shown), shown.last ?? -1, mean(warm.map(\.rows)),
+                          mean(all.map(\.select)), mean(cold.map(\.hitch)), mean(warm.map(\.hitch)),
+                          warm.map(\.hitch).max() ?? -1, mean(warm.map(\.cpu)), all.filter { $0.shown < 0 }.count)
+        }
+        var lines = ids.map { id in line(String(id.rawValue.prefix(8)), samples.filter { $0.id == id }) }
+        lines.append(line("all", samples))
+        write(lines.joined(separator: "\n"))
+        if UserDefaults.standard.bool(forKey: "switchBenchQuit") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
+        }
+    }
+
+    /// The transcript's table: the tallest table in the window.
+    private static func transcript(in view: NSView) -> NSTableView? {
+        var best: NSTableView?
+        func visit(_ v: NSView) {
+            if let t = v as? NSTableView, t.frame.height > (best?.frame.height ?? 0) { best = t }
+            v.subviews.forEach(visit)
+        }
+        visit(view)
+        return best
+    }
+
+    /// Whether the rows in the table's visible part have their views.
+    private static func showsCells(_ table: NSTableView) -> Bool {
+        let visible = table.rows(in: table.visibleRect)
+        guard visible.length > 0, table.window != nil else { return false }
+        return table.view(atColumn: 0, row: visible.location, makeIfNecessary: false) != nil
+            && table.view(atColumn: 0, row: visible.location + visible.length - 1, makeIfNecessary: false) != nil
+    }
+
+    private func write(_ text: String) {
+        FileManager.default.createFile(atPath: path, contents: Data((text + "\n").utf8))
+    }
+
+    private static func cpuMilliseconds() -> Double {
+        var usage = rusage()
+        getrusage(RUSAGE_SELF, &usage)
+        func ms(_ t: timeval) -> Double { Double(t.tv_sec) * 1000 + Double(t.tv_usec) / 1000 }
+        return ms(usage.ru_utime) + ms(usage.ru_stime)
+    }
+}
