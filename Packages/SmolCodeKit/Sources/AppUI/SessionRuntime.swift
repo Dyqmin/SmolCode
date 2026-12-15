@@ -326,6 +326,8 @@ final class SessionRuntime {
             }
             upsert(msg)
         case .controlRequest(let req):
+            // An approval's reason is the text streamed before it (`TranscriptView.reason(for:)`): whole, not held back.
+            publishHeldBack()
             if case .canUseTool(let tool) = req.body, !pendingRequests.contains(where: { $0.requestID == tool.requestID }) {
                 pendingRequests.append(tool)
             }

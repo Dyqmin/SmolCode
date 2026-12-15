@@ -117,16 +117,21 @@ struct SessionRuntimeTests {
         #expect(text == "Hel")
         try await Task.sleep(for: .milliseconds(650))
         #expect(text == "Hello there")
+        // Held back, then an approval arrives: its reason, the text before it, is whole at once.
+        conn.emit(delta("?"))
+        conn.emit(try approvalRequest())
+        await settle()
+        #expect(text == "Hello there?")
         // Held back, then the block ends: its text goes out with it, without waiting.
         conn.emit(delta("!"))
         conn.emit(ev(#"{"type":"content_block_stop","index":0}"#))
         await settle()
-        #expect(text == "Hello there!")
+        #expect(text == "Hello there?!")
         #expect(rt.inFlight.first?.blocks[0]?.stopped == true)
     }
 
-    @Test func approvalRequestsShowAndAnswerOnce() async throws {
-        let (rt, conn) = try await runtime()
+    /// The first `can_use_tool` request in the control channel fixture, as the CLI writes it.
+    private func approvalRequest() throws -> String {
         let lines = try String(contentsOf: Fixtures.streams.appending(path: "control-channel.jsonl"), encoding: .utf8)
             .split(separator: "\n").map(String.init)
         let candidates = lines.compactMap { l -> String? in
@@ -135,7 +140,12 @@ struct SessionRuntimeTests {
             let line = String(decoding: data, as: UTF8.self)
             return line.contains("can_use_tool") ? line : nil
         }
-        let request = try #require(candidates.first)
+        return try #require(candidates.first)
+    }
+
+    @Test func approvalRequestsShowAndAnswerOnce() async throws {
+        let (rt, conn) = try await runtime()
+        let request = try approvalRequest()
         conn.emit(request)
         await settle()
         let pending = try #require(rt.pendingRequests.first)

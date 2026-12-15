@@ -242,8 +242,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   character carries its block's index, so Copy rebuilds the selection as HTML and Markdown (`ReplyClipboard`, ADR 0083).
 - A streaming reply's text reaches the in-flight rows at most every 100 ms (ADR 0163): `SessionRuntime` holds text
   and thinking deltas back (`publishInterval`), publishing the first after a quiet stretch at once and the ones after
-  it together; any other event (a block's start or end, the message's end, the result, a reconcile) publishes what
-  was held back first. Each update re-parses, rebuilds, measures and redraws the row: per delta (~28 a second) that
+  it together; any other event (a block's start or end, the message's end, an approval request, the result, a
+  reconcile) publishes what was held back first. Each update re-parses, rebuilds, measures and redraws the row: per delta (~28 a second) that
   was a third of a core.
 - Streaming text is paced and fades in (ADR 0138), in the view only: the in-flight rows hold the whole received
   text, and rows grow as it arrives. `ReplyFade` cuts each change's new characters into groups (3 characters, at

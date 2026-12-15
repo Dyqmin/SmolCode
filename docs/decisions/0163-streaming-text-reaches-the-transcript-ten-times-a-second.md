@@ -11,8 +11,8 @@ affects: [docs/architecture/read-model.md, docs/architecture/runners.md]
 - **`SessionRuntime` holds text and thinking deltas back** and publishes them to `inFlight` at most every 100 ms
   (`publishInterval`): the first delta after a quiet stretch at once, the ones after it together when the 100 ms are up.
 - **Anything else that reads or changes the in-flight rows publishes what was held back first:** a block's start or
-  end, the message's end, the `assistant` event, the turn's `result`, reconciling with the JSONL, dropping a reply that
-  was never written. So the swap to the JSONL rows works as before (nothing renders twice), the last characters of a
+  end, the message's end, the `assistant` event, an approval request, the turn's `result`, reconciling with the JSONL,
+  dropping a reply that was never written. So the swap to the JSONL rows works as before (nothing renders twice), the last characters of a
   block never wait for the timer, and an approval's reason (the text streamed before it) is whole.
 - The fade (ADR 0138) is unchanged: it measures the rate the text arrives at and spreads each batch's characters over
   the time to the next batch.
