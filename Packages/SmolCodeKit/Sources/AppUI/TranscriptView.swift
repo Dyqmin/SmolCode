@@ -626,10 +626,10 @@ struct TranscriptTable: NSViewRepresentable {
 
         /// Re-measures stale rows for at most a few milliseconds (then again on the next turn of the run loop), keeping
         /// what the user reads in place: the document's offscreen heights settle over a few frames, with no freeze.
-        /// Waits while a live resize goes on.
+        /// Waits while a live resize goes on (even one that keeps the width).
         private func remeasureStale() {
             remeasureScheduled = false
-            guard let table, !resizePending else { return }
+            guard let table, !resizePending, !frozen else { return }
             let start = CACurrentMediaTime(), width = layoutWidth
             var changed = IndexSet()
             while let i = staleQueue.popLast() {
@@ -722,6 +722,7 @@ struct TranscriptTable: NSViewRepresentable {
             liveAnchor = nil
             guard resizePending else {
                 if let anchor { restore(anchor) }
+                scheduleRemeasure()  // stale rows waited for the resize
                 return
             }
             resizePending = false

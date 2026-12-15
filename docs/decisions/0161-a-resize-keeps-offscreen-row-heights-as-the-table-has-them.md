@@ -15,7 +15,8 @@ affects: [docs/architecture/read-model.md, docs/architecture/runners.md]
   screen, `liveRows`) and the last rows: this width's height, else the old width's, else the estimate. Nothing else is
   measured, so no row above the screen changes height under a still scroll position. A row the table shows during the
   resize is measured then, as before, and its height is noted on the next turn of the run loop with the resize's
-  anchor put back; a reload during the resize makes the table ask about every row again.
+  anchor put back; a reload during the resize makes the table ask about every row again. Re-measuring stale rows
+  (`remeasureStale`) waits until the resize ends, even one that keeps the width.
 - **A reload** (the transcript changed: new lines while a turn runs, a turn starting or ending, a theme) keeps what
   the user reads in place when it isn't the end: NSTableView forgets every row's height on `reloadData` and estimates
   the rows it hasn't asked about again, so its clip view's origin then lands elsewhere (on the 600-turn Session, ~300
