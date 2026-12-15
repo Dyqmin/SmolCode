@@ -155,3 +155,35 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
 - Native config editors: `/mcp`, `/hooks`, `/agents`, `/permissions`, `/memory` (`/mcp` done 2026-12-08 with MCP
   status, sign-in and plugin / claude.ai servers, ADRs 0129, 0130)
 - CLI shortcut mirroring (Shift+Tab, ↑ recall) as remappable bindings
+
+## Worth investigating (2026-12-15)
+
+Found while measuring the live-resize work (ADRs 0159–0162) with `scripts/dev/perf` (Release builds). Profile first,
+then fix by doing less work, not by adding a second engine for a millisecond (ADR 0162).
+
+**Performance**, most useful first:
+
+1. **CPU while a reply streams.** One simulated turn used 1.8 s of CPU in the 13 s after sending (`perf stream`), about
+   14 % of a core. Replies are watched for minutes, so this is the largest cost in daily use. Profile one turn
+   (`PROFILE=1 scripts/dev/perf stream wt`): parsing the reply again, re-measuring the last row, SwiftUI updates,
+   highlighting, or the turn's start.
+2. **Scrolling into rows for the first time.** 6 % of frames missed, the worst 48 ms (`perf smooth`, first pass, on a
+   60 Hz display; a 120 Hz one misses more). If measuring rows dominates, the queue that re-measures rows after a
+   resize (`staleQueue`) could also measure the rows just past the screen while the app is idle; if building the row
+   views dominates, that won't help.
+3. **Idle CPU.** 95 ms per 20 s (`perf bench`), 0.5 % of a core; an app left open all day should be near zero. A 20 s
+   Time Profiler attach shows what wakes it (a timer, the file watcher, a display link).
+4. **Launch.** About 750 ms until the window shows, 800 ms of CPU (`perf bench`). One profile; lower priority.
+
+Not worth chasing: the last ~1.4 ms of a narrow live resize (the split view ~2 ms, the sidebar list ~0.8 ms, hover
+~0.5 ms and TextKit: it would take replacing native parts or a second text engine), preparing a long Session's resize
+start while idle (13 ms, once per drag), memory (76 MB at launch, 110 MB after scrolling).
+
+**Not about speed, but worth fixing:**
+
+- **`PlanModeTests` fail on a machine that ran the tests before:** they read `UserDefaults.standard`, so the last picks
+  earlier runs saved (`newSessionEffort`, `newSessionMode`, ADR 0156) leak in. Give the tests their own defaults suite.
+- **A flaky AppUI test:** one extra failure in a run beside a Release build, gone on the rerun; which test is unknown.
+  Run the suite while the machine is busy to catch it.
+- **Table row lines (ADR 0087) are never drawn:** the builder sets a 1 pt bottom border, which TextKit doesn't draw.
+- **Unverified:** a reply that starts with a code block may have its card's top edge cut off.
