@@ -15,6 +15,7 @@ struct SessionRuntimeTests {
         let runner = HeadlessRunner(launcher: launcher, lock: lock)
         let id = SessionID("11111111-2222-3333-4444-555555555555")
         let rt = SessionRuntime(sessionID: id, cwd: dir, runner: runner)
+        rt.publishInterval = .zero  // every delta at once: these tests are about reconciling, not pacing
         try await runner.start(.new(id), cwd: dir)
         return (rt, launcher.connection)
     }
@@ -91,6 +92,37 @@ struct SessionRuntimeTests {
         conn.emit(ev(#"{"type":"message_stop"}"#))
         await settle()
         #expect(rt.inFlight.isEmpty)
+    }
+
+    /// A reply's text reaches the in-flight rows at most every `publishInterval` (ADR 0163): the first delta at once,
+    /// the ones after it together, and any other change publishes what was held back first.
+    @Test func textDeltasArePublishedAtMostEveryInterval() async throws {
+        let (rt, conn) = try await runtime()
+        rt.publishInterval = .milliseconds(500)
+        func ev(_ event: String) -> String {
+            #"{"type":"stream_event","event":\#(event),"session_id":"s","parent_tool_use_id":null,"uuid":"\#(UUID().uuidString)","api_message_id":"msg_p"}"#
+        }
+        func delta(_ text: String) -> String {
+            ev(#"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"\#(text)"}}"#)
+        }
+        var text: String? { rt.inFlight.first?.blocks[0]?.text }
+        conn.emit(ev(#"{"type":"message_start","message":{"id":"msg_p","role":"assistant","content":[],"usage":{}}}"#))
+        conn.emit(ev(#"{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#))
+        conn.emit(delta("Hel"))
+        await settle()
+        #expect(text == "Hel")
+        conn.emit(delta("lo"))
+        conn.emit(delta(" there"))
+        await settle()
+        #expect(text == "Hel")
+        try await Task.sleep(for: .milliseconds(650))
+        #expect(text == "Hello there")
+        // Held back, then the block ends: its text goes out with it, without waiting.
+        conn.emit(delta("!"))
+        conn.emit(ev(#"{"type":"content_block_stop","index":0}"#))
+        await settle()
+        #expect(text == "Hello there!")
+        #expect(rt.inFlight.first?.blocks[0]?.stopped == true)
     }
 
     @Test func approvalRequestsShowAndAnswerOnce() async throws {

@@ -164,3 +164,4 @@
 - [0160](0160-live-resize-wraps-replies-with-core-text.md) — While a resize goes on, reply text is wrapped and drawn with Core Text, typeset once per paragraph and laid out exactly like TextKit — superseded by 0162
 - [0161](0161-a-resize-keeps-offscreen-row-heights-as-the-table-has-them.md) — While a resize goes on, the transcript's table knows every row's height and keeps it, but for the rows on screen — accepted
 - [0162](0162-a-live-resize-lays-reply-text-out-with-textkit.md) — A live resize lays reply text out with TextKit, as at any other time; the Core Text path is removed — accepted
+- [0163](0163-streaming-text-reaches-the-transcript-ten-times-a-second.md) — A streaming reply's text reaches the transcript at most ten times a second — accepted

@@ -188,7 +188,10 @@ final class SessionRuntime {
         })
     }
 
-    func stopObserving() { tasks.forEach { $0.cancel() } }
+    func stopObserving() {
+        tasks.forEach { $0.cancel() }
+        publishTask?.cancel()
+    }
 
     // MARK: Intents
 
@@ -222,6 +225,7 @@ final class SessionRuntime {
     /// `lines`: lines read per message id (`TranscriptOutlineBuilder.recentMessageLines`); a message with a row
     /// but no count (an older caller) counts as fully written.
     func reconcile(with rows: [TranscriptRow], lines: [String: Int] = [:]) {
+        publishHeldBack()
         var promptCount = 0
         var rowMessages = Set<String>()
         for row in rows {
@@ -282,7 +286,7 @@ final class SessionRuntime {
             if let mode = status.permissionMode { permissionMode = mode; onPermissionMode?(mode) }
         case .streamEvent(let ev):
             guard ev.parentToolUseID == nil, let id = ev.apiMessageID else { return }  // subagent streams stay hidden
-            var msg = inFlight.first { $0.id == id } ?? InFlightMessage(id: id)
+            var msg = current.first { $0.id == id } ?? InFlightMessage(id: id)
             if let display = ev.thinkingDisplay { msg.thinkingDisplay = display }
             switch ev.kind {
             case .contentBlockStart(let i, let type): msg.blocks[i] = .init(kind: type ?? "?")
@@ -297,8 +301,15 @@ final class SessionRuntime {
             case .messageStop: msg.finished = true
             default: return
             }
-            upsert(msg)
+            let isDelta = switch ev.kind { case .textDelta, .thinkingDelta: true; default: false }
+            if isDelta, current.contains(where: { $0.id == id }) {
+                holdBack(msg)
+            } else {
+                publishHeldBack()
+                upsert(msg)
+            }
         case .assistant(let m):
+            publishHeldBack()
             if m.error == "authentication_failed" { onNotLoggedIn?() }
             if m.message["model"]?.stringValue == "<synthetic>" {
                 let text = m.contentBlocks.compactMap { $0["text"]?.stringValue }.joined(separator: "\n")
@@ -326,6 +337,7 @@ final class SessionRuntime {
             // Answered elsewhere (claude.ai or the phone): the approval card goes away.
             pendingRequests.removeAll { $0.requestID == id }
         case .result(let r):
+            publishHeldBack()
             lastResult = r
             onResult?(r)
             for i in inFlight.indices {
@@ -347,6 +359,7 @@ final class SessionRuntime {
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: self?.unwrittenGrace ?? .seconds(2))
             guard let self else { return }
+            self.publishHeldBack()
             let kept = self.inFlight.filter { !ids.contains($0.id) }
             if kept != self.inFlight {
                 for m in self.inFlight where ids.contains(m.id) { self.persistedIDs.insert(m.id) }
@@ -359,8 +372,58 @@ final class SessionRuntime {
 
     /// Drops in-flight rows (a rewind: the process that streamed them is gone, and so is their branch).
     func clearInFlight() {
+        heldBack = nil
+        publishTask?.cancel()
+        publishTask = nil
         inFlight = []
         pendingPrompt = nil
+    }
+
+    // MARK: Pacing (ADR 0163)
+
+    /// Text and thinking deltas reach `inFlight` at most this often: the first after a quiet stretch at once, the ones
+    /// after it together. Every update of a streaming row re-parses, rebuilds, measures and redraws it; the CLI sends a
+    /// delta every ~35 ms, and the fade (ADR 0138) paces each batch over the time to the next.
+    @ObservationIgnored var publishInterval: Duration = .milliseconds(100)
+    /// The in-flight rows with deltas not published yet.
+    @ObservationIgnored private var heldBack: [InFlightMessage]?
+    @ObservationIgnored private var lastPublished: ContinuousClock.Instant?
+    @ObservationIgnored private var publishTask: Task<Void, Never>?
+
+    /// The newest in-flight rows, published or not.
+    private var current: [InFlightMessage] { heldBack ?? inFlight }
+
+    private func holdBack(_ msg: InFlightMessage) {
+        var rows = current
+        guard let i = rows.firstIndex(where: { $0.id == msg.id }) else { return }
+        rows[i] = msg
+        let now = ContinuousClock.now
+        if let last = lastPublished, now - last < publishInterval {
+            heldBack = rows
+            guard publishTask == nil else { return }
+            let wait = publishInterval - (now - last)
+            publishTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: wait)
+                guard !Task.isCancelled else { return }
+                self?.publishHeldBack()
+            }
+        } else {
+            publishTask?.cancel()
+            publishTask = nil
+            heldBack = nil
+            lastPublished = now
+            inFlight = rows
+        }
+    }
+
+    /// Publishes the deltas held back: before anything else reads or changes the in-flight rows.
+    private func publishHeldBack() {
+        publishTask?.cancel()
+        publishTask = nil
+        guard let rows = heldBack else { return }
+        heldBack = nil
+        lastPublished = .now
+        if rows != inFlight { inFlight = rows }
     }
 
     private func upsert(_ msg: InFlightMessage) {
