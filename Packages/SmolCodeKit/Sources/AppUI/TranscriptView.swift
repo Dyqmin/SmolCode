@@ -178,6 +178,7 @@ struct TranscriptTable: NSViewRepresentable {
         scroll.theme = theme
         scroll.documentView = table
         scroll.hasVerticalScroller = true
+        scroll.horizontalScrollElasticity = .none  // the table is never wider than the room inside the insets
         scroll.drawsBackground = false
         scroll.automaticallyAdjustsContentInsets = false
         Self.apply(insets, to: scroll)
@@ -910,7 +911,14 @@ final class TranscriptScrollView: NSScrollView {
     override func tile() {
         guard !applying else { return }  // the inset change below tiles once, after it
         let shift = AsideRoom.columnShift(width: frame.width, reserve: floating.trailing, theme: theme)
-        let edges = NSEdgeInsets(top: floating.safeTop + floating.top + 8, left: 0, bottom: floating.bottom + 8, right: shift)
+        // Never wider than the readable column with its margins, centered by the insets: above that width a resize
+        // only moves the clip view's bounds, and no row is resized, laid out or moved (they re-centered on every
+        // frame). Below it the table takes the width there is and its rows reflow.
+        let room = frame.width - shift, column = theme.readableWidth + 2 * theme.spacing.xl
+        let scale = window?.backingScaleFactor ?? 2
+        let side = room > column ? ((room - column) / 2 * scale).rounded(.down) / scale : 0
+        let edges = NSEdgeInsets(top: floating.safeTop + floating.top + 8, left: side, bottom: floating.bottom + 8,
+                                 right: room > column ? room - column - side + shift : shift)
         if !NSEdgeInsetsEqual(edges, contentInsets) {
             applying = true
             contentInsets = edges

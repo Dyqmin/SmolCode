@@ -21,7 +21,8 @@
 #   scripts/dev/perf resize NAME [RUNS]   a live resize of the bench Session's window (the app's -resizeBenchPath:
 #                                         narrow by 500 pt and back, twice, one step per frame), RUNS times (default 3):
 #                                         each step's time from the frame change to the committed display
-#                                         (RESIZE_ARGS: extra launch arguments; PROFILE=1: Time Profiler on run 1)
+#                                         (RESIZE_ARGS: extra launch arguments; RESIZE_SESSION=long: the Session with
+#                                         real-sized replies; PROFILE=1: Time Profiler on run 1)
 #   scripts/dev/perf profile LABEL SECS   attach Time Profiler to the running app; aggregate it (perf-tools/agg.py;
 #                                         perf-tools/callees.py drills into one frame). The trace is deleted after.
 #   scripts/dev/perf clean                delete everything under $PERF (builds, traces, fixtures)
@@ -37,6 +38,7 @@ TOOLS=${0:A:h}/perf-tools
 PERF=${PERF:-${TMPDIR%/}/appname-scratch/perf}
 BUNDLE=com.dominikdonoch.SmolCode.scratchtest
 BENCH_SESSION=af910ee1-a878-57df-9449-641baa9bc5b2   # make-fixtures --markdown: fixed ID
+LONG_SESSION=bd3b4c0c-5d80-5c20-8119-f778b427ee97    # make-fixtures --long: real-sized replies between tool steps
 mkdir -p $PERF
 
 MIN_FREE_GB=${MIN_FREE_GB:-20}
@@ -127,6 +129,7 @@ case $1 in
     rm -rf $PERF/projects $PERF/sim $PERF/repo; mkdir -p $PERF/projects $PERF/sim $PERF/repo
     $REPO/scripts/make-fixtures --showcase $PERF/projects >/dev/null
     $REPO/scripts/make-fixtures --markdown $PERF/projects 120 >/dev/null
+    $REPO/scripts/make-fixtures --long $PERF/projects 40 >/dev/null
     ln -sf $REPO/scripts/fake-claude $PERF/sim/claude
     # fake-claude writes to the projects folder next to its argv0: $PERF/sim/projects.
     (cd $PERF/repo && $PERF/sim/claude --seed $PERF/repo --turns 40) > $PERF/stream-session
@@ -249,7 +252,7 @@ PY
     fi
     for run in $(seq 1 $runs); do
       out=$PERF/resize-$n-$run.txt; rm -f $out
-      launch $n $sup $PERF/projects $BENCH_SESSION -resizeBenchPath $out -resizeBenchQuit YES ${=RESIZE_ARGS}
+      launch $n $sup $PERF/projects $([ "$RESIZE_SESSION" = long ] && echo $LONG_SESSION || echo $BENCH_SESSION) -resizeBenchPath $out -resizeBenchQuit YES ${=RESIZE_ARGS}
       sleep 1.5; p=$(pid_of $n); echo $p > $PERF/pid
       [ -n "$PROFILE" ] && [ $run = 1 ] && { sleep 3; $0 profile resize-$n ${PROFILE_SECS:-6} >/dev/null & }
       for _ in $(seq 1 90); do [ -s $out ] && break; sleep 0.5; done

@@ -12,6 +12,9 @@ Usage:
                                         # ~/.claude/projects (not committed; for memory tests)
   scripts/make-fixtures --markdown DIR [N]  # one Session of N (default 60) replies using every Markdown block
                                         # (lists, code, tables, quotes, inline code): renderer checks, benchmarks
+  scripts/make-fixtures --long DIR [N]  # one Session of N (default 40) turns shaped like real ones: steps (tool runs
+                                        # with narration) then a long reply (~1-3.5K characters, many inline code
+                                        # chips and links): resize and scroll benchmarks on realistic replies
   scripts/make-fixtures --showcase DIR  # write ~12 realistic-looking Sessions over 3 repos into DIR, a fake
                                         # ~/.claude/projects, timed relative to now (design screenshots)
 """
@@ -425,6 +428,8 @@ def main():
         return showcase(sys.argv[2])
     if len(sys.argv) in (3, 4) and sys.argv[1] == '--markdown':
         return markdown_session(sys.argv[2], int(sys.argv[3]) if len(sys.argv) == 4 else 60)
+    if len(sys.argv) in (3, 4) and sys.argv[1] == '--long':
+        return long_session(sys.argv[2], int(sys.argv[3]) if len(sys.argv) == 4 else 40)
     if len(sys.argv) in (3, 4) and sys.argv[1] == '--projects':
         return many_projects(sys.argv[2], int(sys.argv[3]) if len(sys.argv) == 4 else 150)
     shutil.rmtree(OUT, ignore_errors=True)
@@ -575,6 +580,50 @@ def markdown_session(root, n):
         t.assistant([{'type': 'text', 'text': markdown_reply(i, everything=i == n - 1)}], cache_read=20000 + i * 100, out=400)
     t.write(os.path.join(root, encode(MARKDOWN_CWD), sid + '.jsonl'))
     print(f'make-fixtures: wrote a {n}-reply Markdown Session {sid} to {root}')
+    return sid
+
+
+LONG_CWD = '/Users/test/code/long-replies'
+
+
+def long_reply(i):
+    """A final reply shaped like real ones (p75-p99 1-3.5K characters): paragraphs dense with `code` chips, file links
+    and bold lead-ins, a list, sometimes code. Varies with i."""
+    words = ('the', 'controller', 'renders', 'agreement', 'template', 'endpoint', 'returns', 'campaign', 'token', 'modal',
+             'checkbox', 'step', 'legacy', 'frontend', 'server', 'value', 'setting', 'cached', 'session', 'license')
+    def sentence(n, k):
+        return ' '.join(words[(k * 7 + j * 3) % len(words)] for j in range(n)).capitalize() + '.'
+    def para(k, n=4):
+        return (f'**Part {k + 1}.** ' + ' '.join(sentence(10 + (k + j) % 9, k + j) for j in range(n))
+                + f' See [`GlobalController.cs:{100 + k}`](/Users/test/code/long-replies/src/Global{k}.cs) and'
+                + f' `GetLicenseAgreementText(appCode: "{k}")`, which reads `OFFR_LICENSE_{k}` from `WebAppSettings.config`.')
+    parts = [para(i, 3), '', para(i + 1, 2), '']
+    parts += [f'{n}. ' + sentence(14, i + n) + f' It posts `CampaignAgreement` with `CampaignId: {n}`.' for n in range(1, 4 + i % 3)]
+    parts += ['', para(i + 2, 3 + i % 3)]
+    if i % 3 == 0:
+        parts += ['', '```csharp', f'public string GetLicenseAgreementText(string appCode) // {i}', '{',
+                  '    return _cache.Get(appCode) ?? _service.Load(appCode);', '}', '```']
+    parts += ['', para(i + 3, 2 + i % 4)]
+    return '\n'.join(parts)
+
+
+def long_session(root, n):
+    """One Session of n turns shaped like real ones (`--long DIR [N]`): a prompt, narration and a few tool steps, then a
+    long reply."""
+    sid = uid('long', n)
+    t = Transcript(sid, LONG_CWD, branch='main')
+    t.t = datetime.now(timezone.utc) - timedelta(minutes=n * 3 + 5)
+    t.owner()
+    for i in range(n):
+        t.prompt(f'Question {i + 1}: where does the frontend get the license agreement text, and what has to change?')
+        t.assistant([{'type': 'text', 'text': 'Let me look at how the legacy app loads it before answering.'}], cache_read=30000 + i * 100, out=40)
+        for k in range(2 + i % 3):
+            call = tool_use('Bash', {'command': f'grep -rn "LicenseAgreement" src/ | head -{20 + k}', 'description': 'Search the code'}, (sid, i, k))
+            t.assistant([call], cache_read=30000 + i * 100, out=30)
+            t.tool_result(call['id'], '\n'.join(f'src/File{j}.cs:{j * 7}: LicenseAgreement usage {j}' for j in range(12)))
+        t.assistant([{'type': 'text', 'text': long_reply(i)}], cache_read=30000 + i * 100, out=600)
+    t.write(os.path.join(root, encode(LONG_CWD), sid + '.jsonl'))
+    print(f'make-fixtures: wrote a {n}-turn long-reply Session {sid} to {root}')
     return sid
 
 

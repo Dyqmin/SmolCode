@@ -538,9 +538,9 @@ final class SubmittingTextView: MentionTextView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard string.isEmpty, !placeholder.isEmpty else { return }
-        let attrs: [NSAttributedString.Key: Any] = [.foregroundColor: ThemeText.color(.tertiary), .font: font ?? .systemFont(ofSize: 13)]
-        NSAttributedString(string: placeholder, attributes: attrs)
-            .draw(at: NSPoint(x: textContainerInset.width + 5, y: textContainerInset.height))
+        // A line made once (`DrawnText`): the field redraws on every frame of a window resize.
+        DrawnText.draw(placeholder, font: font ?? .systemFont(ofSize: 13), color: ThemeText.color(.tertiary),
+                       at: NSPoint(x: textContainerInset.width + 5, y: textContainerInset.height))
     }
 }
 

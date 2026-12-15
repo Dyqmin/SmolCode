@@ -157,7 +157,11 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   change, after which the scroll view puts its old clip origin back, so the anchor is restored again once that
   layout pass is done; the aside inset's change that follows keeps the first anchor. The table reads its insets
   itself (and ignores `FloatingInsets.width`), so a resize doesn't re-run its parent's body, and it gives SwiftUI its
-  size (`sizeThatFits`) instead of being sized through Auto Layout; its hosting cells fill the cell by frame.
+  size (`sizeThatFits`) instead of being sized through Auto Layout; its hosting cells fill the cell by frame. It's
+  never wider than the readable column with its margins: wider, it's centered by content insets, so a resize there
+  moves the clip view's bounds and no row. While a live resize changes a reply's width, its text is wrapped and drawn
+  with Core Text (`ReplyFastText`, ADR 0160): typeset once per paragraph and laid out exactly like TextKit, which lays
+  nothing out until the resize ends (not for text with a table or an attachment, nor with a selection or a fade).
 - **One step group per stretch between agent prose and prompts**, like the official desktop app (ADR 0037).
   Tool calls, thinking-only lines with text and CLI events (a background task finishing, a subagent's hand-back: user
   lines with a non-`human` `origin.kind`) all join the open group; only agent text and real prompts end it.

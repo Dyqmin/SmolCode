@@ -437,7 +437,8 @@ idle CPU, a scroll sweep, 120 window resizes, memory) and prints a table; `strea
 checks the reading position across resizes, `smooth` counts missed frames while scrolling at a steady pace,
 `resize` times a live resize (the app's `-resizeBenchPath`: AppKit's own live resize started in the app, no mouse
 events; each step from the frame change to the committed display, split into layout and commit, and the end of the
-resize; `RESIZE_ARGS` sets the start width and the distance), and `profile` attaches Time Profiler and aggregates it
+resize; `RESIZE_ARGS` sets the start width and the distance, `RESIZE_SESSION=long` opens the Session with real-sized
+replies between tool steps, `make-fixtures --long`), and `profile` attaches Time Profiler and aggregates it
 (`perf-tools/`). Run it before and after UI work that could cost something. Its copies run beside the user's own
 copy of the app: `-viewOnlyCopy YES` takes no instance lock, so such a copy never reaps or audits processes. Missed frames come from the app itself: `-frameLogPath FILE` logs, once a second, the frames the
 transcript's display link got, the vsyncs it missed (the main thread busy past a frame's deadline) and the longest
