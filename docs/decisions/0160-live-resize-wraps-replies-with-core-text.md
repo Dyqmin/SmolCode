@@ -18,8 +18,8 @@ affects: [docs/architecture/read-model.md, docs/architecture/runners.md]
   with `ReplyLayoutManager` (cards, chips, quote bars, rules, list markers, links in the link color). Text with a table
   (`NSTextTable`) or an attachment (the PR glyph) isn't handled; TextKit lays it out as before.
 - **While a live resize (or a panel edge's drag, ADR 0157) changes a reply's width**, its text view draws with
-  `ReplyFastText` and TextKit lays nothing out: its container keeps the old width until the resize ends, when it takes
-  the new one. The transcript sizes the reply's row from the same layout (`heightInView`). Not for a view with a
+  `ReplyFastText` and TextKit lays nothing out: its container keeps the old width until the resize ends, and takes the
+  new one on the next turn of the run loop (not in the frame that ends the resize). The transcript sizes the reply's row from the same layout (`heightInView`). Not for a view with a
   selection or fading text (ADR 0138), and a view whose text changes or which leaves the window goes back to TextKit.
 - `ReplyFastTextTests` checks the layout line for line against TextKit (characters, line fragment and used rects,
   baselines, heights) for every block the builder makes, real-sized replies, Polish text, emoji and long words at

@@ -161,7 +161,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   never wider than the readable column with its margins: wider, it's centered by content insets, so a resize there
   moves the clip view's bounds and no row. While a live resize changes a reply's width, its text is wrapped and drawn
   with Core Text (`ReplyFastText`, ADR 0160): typeset once per paragraph and laid out exactly like TextKit, which lays
-  nothing out until the resize ends (not for text with a table or an attachment, nor with a selection or a fade).
+  nothing out until just after the resize ends (not for text with a table or an attachment, nor with a selection or a
+  fade).
 - **One step group per stretch between agent prose and prompts**, like the official desktop app (ADR 0037).
   Tool calls, thinking-only lines with text and CLI events (a background task finishing, a subagent's hand-back: user
   lines with a non-`human` `origin.kind`) all join the open group; only agent text and real prompts end it.

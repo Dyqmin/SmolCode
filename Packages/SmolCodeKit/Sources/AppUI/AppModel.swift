@@ -368,6 +368,7 @@ public final class AppModel {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.sidebar = snapshot
+                self.storedCwd = [:]
                 self.accountsChanged(snapshot.accounts)
                 let repos = snapshot.sections.compactMap(\.record.repoPath).map { URL(fileURLWithPath: $0) }
                 self.commands.setRepos(repos, config: self.workspaceAccount.config)
@@ -883,11 +884,17 @@ public final class AppModel {
 
     /// The selected Session's folder, when known.
     var selectedSessionFolder: URL? { selectedSessionID.flatMap(cwd(of:)) }
+    /// Sessions' folders as the index has them, read once: views ask on every render (the composer, the top bar, every
+    /// prompt's file mentions as it's measured), and each ask was a database read. Cleared with each sidebar snapshot.
+    @ObservationIgnored private var storedCwd: [SessionID: URL?] = [:]
 
     func cwd(of id: SessionID) -> URL? {
         if let c = newSessions[id] { return c }
         if let c = runtimes[id]?.cwd { return c }
-        return (try? store.session(id)?.cwd).flatMap { $0 }.map { URL(fileURLWithPath: $0) }
+        if let cached = storedCwd[id] { return cached }
+        let c = (try? store.session(id)?.cwd).flatMap { $0 }.map { URL(fileURLWithPath: $0) }
+        storedCwd[id] = .some(c)  // a Session the index has no folder for is remembered too
+        return c
     }
 
     // MARK: Terminal Strategy (ADR 0027: the backup; switching happens between turns)

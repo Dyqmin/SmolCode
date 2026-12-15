@@ -990,7 +990,7 @@ final class ReplyNSTextView: NSTextView {
         textContainer?.widthTracksTextView = false
         if PanelDrag.isActive {
             dragEnded = NotificationCenter.default.addObserver(forName: PanelDrag.didEnd, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.drawWithTextKit() }
+                DispatchQueue.main.async { self?.drawWithTextKit() }  // like the end of a live resize
             }
         }
     }
@@ -1011,9 +1011,11 @@ final class ReplyNSTextView: NSTextView {
         drawFast()
     }
 
+    /// TextKit takes over on the next turn of the run loop, not in the frame that ends the resize (which re-measures and
+    /// redraws enough already): its layout is a reply's whole text, and the Core Text one is right until then.
     override func viewDidEndLiveResize() {
         super.viewDidEndLiveResize()
-        drawWithTextKit()
+        DispatchQueue.main.async { [weak self] in self?.drawWithTextKit() }
     }
 
     /// A row leaving the table mid-resize never hears that it ended.

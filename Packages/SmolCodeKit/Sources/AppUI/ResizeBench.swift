@@ -8,7 +8,9 @@ import QuartzCore
 /// resize at a width it never had, as a real one does. `-resizeBenchWidth W` first gives the window that width (not
 /// live). Each step is timed from the frame change to the committed display (`layout_ms`: the frame change and its
 /// layout; `commit_ms`: drawing and the commit), which decides whether the window's edge keeps up with the pointer;
-/// `end_ms` is the end of the resize. One line of results goes to FILE; `-resizeBenchQuit YES` quits the app after.
+/// `end_ms` is the end of the resize. `-resizeBenchEnds N` instead times the ends of N short resizes (eight steps
+/// each, ending at a new width): `call_ms` the end itself, `mean_end_ms` with its commit. One line of results goes to
+/// FILE; `-resizeBenchQuit YES` quits the app after.
 /// `scripts/dev/perf resize` runs it.
 @MainActor
 final class ResizeBench: NSObject {
@@ -54,6 +56,8 @@ final class ResizeBench: NSObject {
     }
 
     private func begin(_ window: NSWindow, _ view: NSView) {
+        let ends = UserDefaults.standard.integer(forKey: "resizeBenchEnds")
+        if ends > 0 { repeatEnds(window, ends); return }
         start = window.frame
         cpuStart = Self.cpuMilliseconds()
         window.perform(Selector(("_startLiveResize")))
@@ -99,6 +103,37 @@ final class ResizeBench: NSObject {
         if UserDefaults.standard.bool(forKey: "resizeBenchQuit") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
         }
+    }
+
+    private func repeatEnds(_ window: NSWindow, _ count: Int) {
+        var ends: [Double] = [], calls: [Double] = []
+        let base = window.frame
+        func round(_ i: Int) {
+            guard i < count else {
+                let sorted = ends.sorted()
+                write(String(format: "ends=%d mean_end_ms=%.2f p50=%.2f max=%.2f call_ms=%.2f", ends.count, ends.reduce(0, +) / Double(ends.count), sorted[sorted.count / 2], sorted.last ?? 0, calls.reduce(0, +) / Double(calls.count)))
+                if UserDefaults.standard.bool(forKey: "resizeBenchQuit") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) } }
+                return
+            }
+            window.perform(Selector(("_startLiveResize")))
+            var frame = base
+            for k in 1...8 {
+                frame.size.width = base.width - CGFloat(k * 9 + i % 7)
+                window.setFrame(frame, display: true)
+                CATransaction.flush()
+            }
+            frame.size.width = base.width - CGFloat(80 + i % 13)  // a width it never had
+            window.setFrame(frame, display: true)
+            let t0 = CACurrentMediaTime()
+            window.perform(Selector(("_endLiveResize")))
+            let t1 = CACurrentMediaTime()
+            CATransaction.flush()
+            ends.append((CACurrentMediaTime() - t0) * 1000)
+            calls.append((t1 - t0) * 1000)
+            window.setFrame(base, display: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { round(i + 1) }
+        }
+        round(0)
     }
 
     private func write(_ line: String) {
