@@ -199,6 +199,8 @@ final class TranscriptModel {
             guard turnLive != oldValue else { return }
             publish()
             if let last = rows.last { evict(last.id) }
+            // Whether the last reply group lists its files depends on it.
+            forgetTurnChanges(from: rows.lastIndex(where: Self.isBoundary) ?? 0, of: rows)
             generation += 1  // the running step's line changes without a row changing
         }
     }
@@ -294,6 +296,12 @@ final class TranscriptModel {
             // Rows that changed in place (lines dropped by a branch cut) decode again too.
             let old = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
             for r in visible where old[r.id].map({ $0 != r }) == true { evict(r.id) }
+            // A reply group's files depend on its rows and on the rows up to the next prompt: the groups that end
+            // before the first changed row (next step cards aside) keep theirs.
+            var first = zip(rows.indices, zip(rows, visible)).first { $1.0 != $1.1 }?.0 ?? min(rows.count, visible.count)
+            first -= 1
+            while first > 0, case .nextStep = rows[first] { first -= 1 }
+            forgetTurnChanges(from: max(0, first), of: rows)
             rows = visible
             generation += 1
             onRowsChanged?(rows)
@@ -382,12 +390,19 @@ final class TranscriptModel {
         var removed: Int
     }
 
-    @ObservationIgnored private var turnChangesCache: [ByteOffset: (generation: Int, live: Bool, changes: [TurnChange])] = [:]
+    /// By row: kept across updates (a streaming turn changes the transcript ten times a second, and the groups before it
+    /// don't change); `publish` forgets the rows from the first one that changed, `turnLive` the last group's.
+    @ObservationIgnored private var turnChangesCache: [ByteOffset: [TurnChange]] = [:]
+
+    private func forgetTurnChanges(from index: Int, of rows: [TranscriptRow]) {
+        guard !turnChangesCache.isEmpty, index < rows.count else { return }
+        for r in rows[index...] { turnChangesCache.removeValue(forKey: r.id) }
+    }
 
     /// The files the reply group ending at `row` changed (ADR 0150): empty unless `row` is the group's last row,
     /// and for the transcript's last group only once its turn is over.
     func turnChanges(for row: TranscriptRow) -> [TurnChange] {
-        if let cached = turnChangesCache[row.id], cached.generation == generation, cached.live == turnLive { return cached.changes }
+        if let cached = turnChangesCache[row.id] { return cached }
         var changes: [TurnChange] = []
         if let index = index(of: row), groupEnd(of: index) == index,
            !(turnLive && rows[(index + 1)...].allSatisfy({ if case .nextStep = $0 { true } else { false } })) {
@@ -413,7 +428,7 @@ final class TranscriptModel {
                 changes = order.compactMap { byPath[$0] }
             }
         }
-        turnChangesCache[row.id] = (generation, turnLive, changes)
+        turnChangesCache[row.id] = changes
         return changes
     }
 

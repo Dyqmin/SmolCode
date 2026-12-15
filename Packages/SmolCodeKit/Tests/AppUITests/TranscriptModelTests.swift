@@ -460,6 +460,40 @@ struct NextStepCardTests {
         #expect(m.turnChanges(for: m.rows.last!).isEmpty)
     }
 
+    @Test func aReplysFilesFollowItsRowsAcrossUpdatesAndRewinds() async throws {
+        // Kept across updates (no re-reading while a turn streams), forgotten for the rows that changed.
+        let edit = #"{"file_path":"/r/a.ts","old_string":"x\ny\nz","new_string":"x"}"#
+        let other = #"{"file_path":"/r/b.ts","old_string":"x","new_string":"x\ny"}"#
+        let turn1 = [prompt("p1", nil), tool("e1", "p1", "edit1", "Edit", edit), result("re1", "e1", "edit1", "ok"),
+                     text("t1", "re1")]
+        let turn2 = [prompt("p2", "t1"), tool("e2", "p2", "edit2", "Edit", edit), result("re2", "e2", "edit2", "ok")]
+        let u = try write(turn1 + turn2)
+        defer { try? FileManager.default.removeItem(at: u) }
+        let m = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
+        await m.refresh()
+        m.turnLive = true
+        let a = TranscriptModel.TurnChange(path: "/r/a.ts", added: 0, removed: 2)
+        let firstEnd = m.rows.firstIndex { if case .assistantMessage = $0 { true } else { false } }!
+        #expect(m.turnChanges(for: m.rows[firstEnd]) == [a])
+        #expect(m.turnChanges(for: m.rows.last!).isEmpty)  // live
+
+        // Turn 2 goes on: another edit and its closing message, then the turn ends.
+        let more = [tool("f2", "re2", "edit3", "Edit", other), result("rf2", "f2", "edit3", "ok"), text("t2", "rf2")]
+        try ((turn1 + turn2 + more).joined(separator: "\n") + "\n").write(to: u, atomically: true, encoding: .utf8)
+        await m.refresh()
+        #expect(m.turnChanges(for: m.rows[firstEnd]) == [a])
+        m.turnLive = false
+        #expect(m.turnChanges(for: m.rows.last!) == [a, .init(path: "/r/b.ts", added: 1, removed: 0)])
+
+        // A rewind before turn 2's closing message: its tool row ends the reply now, with the edits before it.
+        let closing = m.rows.last!
+        m.hide(m.rangeHidden(from: closing))
+        #expect(m.turnChanges(for: m.rows.last!) == [a, .init(path: "/r/b.ts", added: 1, removed: 0)])
+        m.unhide()
+        #expect(m.turnChanges(for: m.rows[m.rows.count - 2]).isEmpty)
+        #expect(m.turnChanges(for: m.rows.last!) == [a, .init(path: "/r/b.ts", added: 1, removed: 0)])
+    }
+
     @Test func aTurnedDownCallShowsNoCard() async throws {
         var lines = turn("1", after: nil)
         lines[4] = result("rw1", "w1", "wrap1", "Not shown: commit does not hold right now")

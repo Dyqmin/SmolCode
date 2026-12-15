@@ -200,7 +200,9 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
 - **Files changed card** (ADR 0150): `TranscriptModel.turnChanges(for:)` gives the reply group's last row the files
   its Edit, MultiEdit and Write steps changed (steps that didn't fail), in order, with lines added and removed
   (`FileChanges.edits`, the Files panel's diff), decoded from those steps' call lines only and cached per
-  generation. The transcript's last group gets none while its turn is live. Drawn on that row, above the reply's
+  row: a group's files depend on its rows and the rows up to the next prompt, so an update forgets only the rows
+  from the first one that changed (and `turnLive` the last group's); a streaming turn doesn't read the groups
+  before it again on each update (~9 ms per update with ten such groups on screen). The transcript's last group gets none while its turn is live. Drawn on that row, above the reply's
   action bar; a click goes to `showChanges(focus:)`.
 - **Slash commands typed in the TUI** (ADR 0149, cli-facts "Slash commands in the JSONL"): the prompt's text
   reads as the command typed ("/effort xhigh"; `PromptText.clean` → `SlashCommandText.clean`, so titles and
