@@ -433,7 +433,9 @@ showed 0 jumps; `approval` shows one when Allow removes the card (review-notes).
 at the top of the reading area (`top`, `topY`), so a resize that loses the reading position shows as a number.
 
 `scripts/dev/perf` measures Release builds of two commits on the same synthetic Sessions (`compare A B`: launch,
-idle CPU, a scroll sweep, 120 window resizes, memory) and prints a table; `stream` times one fake turn, `drift`
+idle CPU, a scroll sweep, 120 window resizes, memory) and prints a table; `stream` measures one fake turn from Enter
+to its end (`long`: a reply four times as long) as CPU time, instructions and energy (`perf-tools/rusage`; compare
+instructions and energy, since macOS moves lighter work to efficiency cores, where it takes longer), `drift`
 checks the reading position across resizes, `smooth` counts missed frames while scrolling at a steady pace,
 `resize` times a live resize (the app's `-resizeBenchPath`: AppKit's own live resize started in the app, no mouse
 events; each step from the frame change to the committed display, split into layout and commit, the worst step and

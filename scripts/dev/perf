@@ -10,7 +10,10 @@
 #   scripts/dev/perf fixtures             synthetic Sessions: make-fixtures --showcase + --markdown 120 (the bench
 #                                         Session, 120 replies), and a seeded live Session for `stream`
 #   scripts/dev/perf bench NAME           launch x3, idle 20 s, scroll sweep (300 steps x 16 ms), 120 window resizes
-#   scripts/dev/perf stream NAME [SCEN]   one fake turn (scripts/fake-claude scenario, default thinking): app CPU;
+#   scripts/dev/perf stream NAME [SCEN]   one fake turn (scripts/fake-claude scenario, default thinking; long: its
+#                                         reply four times as long, ~9,600 characters), from Enter to the turn's end:
+#                                         CPU time, instructions and energy (perf-tools/rusage). Compare instructions
+#                                         and energy: CPU time hides savings, as lighter work moves to efficiency cores.
 #                                         PROFILE=1 also records it (Time Profiler)
 #   scripts/dev/perf drift NAME           read the bench Session, park at 40 %, narrow the window and widen it back:
 #                                         the row at the top of the reading area before and after (scroll trace)
@@ -71,6 +74,44 @@ tools() {
   [ -x $PERF/bin/win ] || { mkdir -p $PERF/bin; swiftc -O $REPO/scripts/dev/win.swift -o $PERF/bin/win; }
   [ -x $PERF/bin/axtool ] || swiftc -O $REPO/scripts/dev/axtool.swift -o $PERF/bin/axtool
   [ -x $PERF/bin/winsize ] || swiftc -O $TOOLS/winsize.swift -o $PERF/bin/winsize
+  [ -x $PERF/bin/rusage ] || swiftc -O $TOOLS/rusage.swift -o $PERF/bin/rusage
+}
+# The `long` stream scenario: the committed `thinking` skeleton with its text deltas played four times, through its own
+# executable (fake-claude reads one recordings folder from its environment, which the app doesn't pass on).
+long_scenario() {
+  [ -x $PERF/sim/claude-long ] && return
+  mkdir -p $PERF/sim/long
+  python3 - $REPO/scripts/sim/schema/claude-code/thinking.jsonl $PERF/sim/long/long.jsonl <<'PY'
+import json, sys, copy
+steps = [json.loads(l) for l in open(sys.argv[1])]
+head, body = steps[0], steps[1:]
+def text_delta(s):
+    if s.get("kind") != "stdout": return False
+    e = json.loads(s["line"])
+    return e.get("type") == "stream_event" and e["event"].get("delta", {}).get("type") == "text_delta"
+idx = [i for i, s in enumerate(body) if text_delta(s)]
+span = body[idx[-1]]["t"] - body[idx[0]]["t"] + 35
+out = body[:idx[-1] + 1]
+for k in (1, 2, 3):
+    out += [dict(copy.deepcopy(body[i]), t=round(body[i]["t"] + k * span, 1)) for i in idx]
+out += [dict(copy.deepcopy(s), t=round(s["t"] + 3 * span, 1)) for s in body[idx[-1] + 1:]]
+head = dict(head, scenario="long", description="the thinking skeleton's text deltas played four times (scripts/dev/perf)")
+with open(sys.argv[2], "w") as f:
+    for s in [head] + out: f.write(json.dumps(s) + "\n")
+PY
+  cat > $PERF/sim/claude-long <<SH
+#!/bin/zsh
+export FAKE_CLAUDE_RECORDINGS=$PERF/sim/long FAKE_CLAUDE_PROJECTS=$PERF/sim/projects
+exec $REPO/scripts/fake-claude "\$@"
+SH
+  chmod +x $PERF/sim/claude-long
+}
+# A scenario's recording, as fake-claude picks it: the local one, else the committed skeleton.
+recording_of() {
+  [ $1 = long ] && { echo $PERF/sim/long/long.jsonl; return; }
+  local r=$REPO/scripts/sim/recordings/$1.jsonl
+  [ -f $r ] || r=$REPO/scripts/sim/schema/claude-code/$1.jsonl
+  echo $r
 }
 now() { python3 -c 'import time; print(time.time())'; }
 ms() { python3 -c "print(round(($2 - $1) * 1000))"; }
@@ -80,11 +121,11 @@ app_of() { echo $PERF/app-$1/SmolCode.app; }
 pid_of() { pgrep -f "app-$1/SmolCode.app/Contents/MacOS" | head -1; }
 quit_all() { pkill -f "perf/app-.*/SmolCode.app/Contents/MacOS" 2>/dev/null || true; sleep 1.5; }
 window_of() { $PERF/bin/win $1 | awk '$2>700 && $3>400 {print $1; exit}'; }
-launch() {  # NAME SUPPORT PROJECTS SESSION [extra args]
+launch() {  # NAME SUPPORT PROJECTS SESSION [extra args]; SIM_CLAUDE: the fake claude (default $PERF/sim/claude)
   local n=$1 sup=$2 proj=$3 id=$4; shift 4
   # -viewOnlyCopy: runs beside the user's own copy without its instance lock (builds older than it show "already open").
-  open -n $(app_of $n) --args -viewOnlyCopy YES -supportPath $sup -claudeProjectsPath $proj -claudeExecutable $PERF/sim/claude \
-    -openSession $id "$@"
+  open -n $(app_of $n) --args -viewOnlyCopy YES -supportPath $sup -claudeProjectsPath $proj \
+    -claudeExecutable ${SIM_CLAUDE:-$PERF/sim/claude} -openSession $id "$@"
 }
 need_fixtures() { [ -d $PERF/projects ] || $REPO/scripts/dev/perf fixtures; }  # $0 in a zsh function is its name
 transcript_area() {  # the scroll area that is the transcript: the one with the most rows of text
@@ -133,6 +174,7 @@ case $1 in
     ln -sf $REPO/scripts/fake-claude $PERF/sim/claude
     # fake-claude writes to the projects folder next to its argv0: $PERF/sim/projects.
     (cd $PERF/repo && $PERF/sim/claude --seed $PERF/repo --turns 40) > $PERF/stream-session
+    long_scenario
     echo "bench Session $BENCH_SESSION, stream Session $(cat $PERF/stream-session)" ;;
 
   bench)
@@ -185,6 +227,10 @@ PY
 
   stream)
     need_disk; tools; need_fixtures; quit_all; n=$2; scen=${3:-thinking}; id=$(cat $PERF/stream-session)
+    [ $scen = long ] && { long_scenario; SIM_CLAUDE=$PERF/sim/claude-long; }
+    # The whole turn: up to the recording's last step (the CLI exiting), and a second for the swap to the JSONL rows.
+    secs=$(python3 -c 'import json, sys; print(int(max(json.loads(l).get("t", 0) for l in open(sys.argv[1])) / 1000) + 2)' \
+      $(recording_of $scen))
     for attempt in 1 2; do  # the first launch on a fresh support folder indexes; measure the second
       launch $n $PERF/support-stream-$n $PERF/sim/projects $id ${=STREAM_ARGS}; sleep 6
       p=$(pid_of $n); echo $p > $PERF/pid
@@ -192,9 +238,14 @@ PY
     done
     $PERF/bin/axtool $p focus "Message Claude" >/dev/null || true
     r=$($REPO/scripts/dev/key.sh $p text "Stream test [sim:$scen]"); [[ $r == *NOT* ]] && { echo "not frontmost, skipped"; exit 1; }
-    [ -n "$PROFILE" ] && { $0 profile stream-$n 15 >/dev/null & sleep 2.5; }
-    a=$(cpu $p); $REPO/scripts/dev/key.sh $p code 36 >/dev/null; sleep 13
-    echo "$n stream_${scen}_cpu_ms=$(( $(cpu $p) - a ))"
+    [ -n "$PROFILE" ] && { $0 profile stream-$n $(( secs + 2 )) >/dev/null & sleep 2.5; }
+    a=$($PERF/bin/rusage $p); $REPO/scripts/dev/key.sh $p code 36 >/dev/null; sleep $secs; b=$($PERF/bin/rusage $p)
+    # rusage: CPU ns, instructions, cycles, performance-core cycles, energy nJ
+    echo "$n $(python3 -c 'import sys
+a, b, s, secs = [int(x) for x in sys.argv[1].split()], [int(x) for x in sys.argv[2].split()], sys.argv[3], sys.argv[4]
+d = [y - x for x, y in zip(a, b)]
+print(f"stream_{s}_cpu_ms={d[0] // 10**6} stream_{s}_instr_m={d[1] // 10**6} stream_{s}_energy_mj={d[4] // 10**6}"
+      f" (whole turn, {secs} s; {100 * d[3] // max(d[2], 1)}% of cycles on performance cores)")' "$a" "$b" $scen $secs)"
     [ -n "$PROFILE" ] && { wait; echo "profile: $PERF/prof-stream-$n.txt"; } || true ;;
 
   drift)
