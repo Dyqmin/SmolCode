@@ -182,7 +182,21 @@ then fix by doing less work, not by adding a second engine for a millisecond (AD
    known pids, and `tick` moves only while a write is decaying. 60 s idle: 160 → 52 samples (~17 ms per 20 s), with
    no file reads or view updates left. Discovery of commands re-ran once in one window (a real change under
    `~/.claude`), not on a timer.
-4. **Launch.** About 750 ms until the window shows, 800 ms of CPU (`perf bench`). One profile; lower priority.
+4. ✅ **Launch** (done 2026-12-16). `perf bench`'s ~750 ms is mostly the bench's own overhead (Python timestamps,
+   polling, `open`). Measured from the process's start to the window on screen (polled every 1 ms), the app took 455 ms,
+   against ~255 ms for an empty SwiftUI app with the same window. The bundled fonts now warm up off the main thread
+   (ADR 0166): a font's first draw made Core Text work out its languages inside the window's first frame; 455 → 410 ms.
+   The sidebar's first snapshot is read at once (ADR 0167): with a Workspace, the first frame showed the no-Workspace
+   hint, then the Workspace card jumped in and the list was built again ~100 ms later; now the first frame is complete
+   (17 Sessions: 404 ms with the wrong sidebar → 486 ms with the right one). The bench's fixtures have no Workspace, so it
+   never showed this. With the bench Session open at launch, 499 → 460 ms. `perf compare 4a74f04 .` saw no change in its
+   `launch_window_ms` (634 → 638): its polling (Python timestamps, `pgrep` and a window list per step) adds ~200 ms and
+   ±30 ms, too coarse for 40 ms. Launch CPU +30 ms (the warm-ups, on a background core); idle, scrolling, memory and
+   resize unchanged.
+   Left, ~150 ms above the empty app, all framework: `NavigationSplitView` ~55 ms (each column is its own hosting view,
+   built inside the split view controller's constraint pass), the sidebar's `List` ~36 ms even when empty plus ~5 ms per
+   visible row (its per-row hosting; no single row modifier stands out), the top bar ~12 ms, dyld ~25 ms (binding the
+   39 MB binary's symbols). Going lower means replacing native parts; not worth it.
 5. **Switching Sessions.** About 80 ms from the click to the new rows, the longest frame 40–50 ms, ~140 ms of CPU
    (`perf switch`), the same for a 46-line and a 1.2 MB Session. A quick profile found no single culprit: per switch,
    ~60 ms of SwiftUI update and Core Animation drawing of the new table, ~15 ms reloading it (`scrollToEnd`
