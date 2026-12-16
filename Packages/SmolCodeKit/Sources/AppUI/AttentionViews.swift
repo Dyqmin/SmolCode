@@ -63,7 +63,8 @@ struct AttentionPulse: Equatable {
 }
 
 /// The Attention dot with the Cache ring around it (glossary, "Cache ring"): a thin arc for the estimated
-/// cache time left, redrawn every 5 s in steps of 1/12, never animated. Cold or unknown: no ring.
+/// cache time left in steps of 1/12, redrawn only when the step or the minute (in the help) changes, never
+/// animated. Cold or unknown: no ring.
 struct CacheRingDot: View {
     let state: AttentionState
     let warmth: CacheWarmth?
@@ -76,7 +77,7 @@ struct CacheRingDot: View {
 
     var body: some View {
         if let warmth, warmth.isWarm(at: Date()) {
-            TimelineView(.periodic(from: .now, by: 5)) { context in
+            TimelineView(CacheClock.Schedule(warmth: warmth, countdown: false)) { context in
                 ring(warmth.remaining(at: context.date))
                     .help(Self.help(state, warmth, now: context.date))
             }

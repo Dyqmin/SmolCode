@@ -147,7 +147,7 @@ struct CacheTimerButton: View {
             let warn = left > 0 && left < 60
             Button { open.toggle() } label: {
                 HStack(spacing: theme.spacing.xs + theme.spacing.xxs) {
-                    CacheRing(fraction: warmth.map { left / $0.ttlSeconds } ?? 0, color: CacheClock.color(left, theme), size: 13)  // raw: the bar's small ring
+                    CacheRing(fraction: warmth?.remaining(at: context.date) ?? 0, color: CacheClock.color(left, theme), size: 13)  // raw: the bar's small ring
                     Text(CacheClock.short(left, known: warmth != nil)).font(.uiMono(size: theme.type.uiCaption + 0.5))  // raw: 11.5 pt
                 }
                 .foregroundStyle(warn ? AnyShapeStyle(theme.palette.color(\.needsYou)) : open || hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
@@ -169,19 +169,28 @@ struct CacheTimerButton: View {
 }
 
 enum CacheClock {
-    /// Once a second while the cache is warm, then nothing: a cold cache shows "–" and needs no redraws (it ticked
-    /// every second for good before, the larger part of an idle window's work).
+    /// Redraws only when something shown changes: a step of the ring (1/12 of the lifetime, principles.md: steps,
+    /// not a drain), the minute ("4m"), and with `countdown` each second of the last minute ("0:40"). A cold cache
+    /// shows "–" and needs no redraws. For a 5 min cache that is ~75 redraws instead of 300; for 1 h ~130, not 3600.
     ///
-    /// Ends on `.distantFuture`: SwiftUI (macOS 26) never delivers the last entry of a finite schedule and polls for
-    /// it every frame instead, for good. Without the sentinel the timer froze at "0:00" and the window updated
-    /// ~230 times a second (~18% CPU in a Debug build) once the cache went cold.
+    /// Each entry lands 1 ms after its boundary, so the rounding in `remaining(at:)`, `short` and `label` already
+    /// sees the new value. Ends on `.distantFuture`: SwiftUI (macOS 26) never delivers the last entry of a finite
+    /// schedule and polls for it every frame instead, for good (the cold timer froze at "0:00" and updated the window
+    /// ~230 times a second).
     struct Schedule: TimelineSchedule {
         let warmth: CacheWarmth?
+        var countdown = true
+
         func entries(from start: Date, mode: TimelineScheduleMode) -> [Date] {
             guard let warmth else { return [start] }
             let end = warmth.lastResponse.addingTimeInterval(warmth.ttlSeconds)
             guard end > start else { return [start] }
-            return Array(stride(from: start, through: end, by: 1)) + [end, .distantFuture]
+            let step = warmth.ttlSeconds / Double(CacheWarmth.steps)
+            var before = Set((0...CacheWarmth.steps).map { Double($0) * step })  // seconds before `end`
+            before.formUnion(stride(from: 0, through: warmth.ttlSeconds, by: 60))
+            if countdown { before.formUnion((0..<60).map(Double.init)) }
+            let dates = before.map { end.addingTimeInterval(0.001 - $0) }.filter { $0 > start }.sorted()
+            return [start] + dates + [.distantFuture]
         }
     }
 
@@ -260,7 +269,7 @@ struct UsagePopover: View {
             TimelineView(CacheClock.Schedule(warmth: warmth)) { context in
                 let left = CacheClock.left(warmth, now: context.date)
                 HStack(spacing: theme.spacing.m + theme.spacing.xxs) {
-                    CacheRing(fraction: warmth.map { left / $0.ttlSeconds } ?? 0, color: CacheClock.color(left, theme), size: 44)  // raw: the design's ring
+                    CacheRing(fraction: warmth?.remaining(at: context.date) ?? 0, color: CacheClock.color(left, theme), size: 44)  // raw: the design's ring
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Prompt cache · \(CacheClock.label(left, known: warmth != nil))").fontWeight(.medium)
                         Text("Reply within the timer and the next message is cheaper and faster.")

@@ -358,9 +358,10 @@ Code: `CacheTimerButton`, `UsagePopover`, `EnvironmentCard` (AppUI, `TopBar.swif
 `ContextBar` (`SessionControls.swift`), `PlanLimits` (Runners).
 
 - The top bar's cache timer is `CacheWarmth` of the selected Session; it opens Usage: context (click: the
-  breakdown), the prompt cache's time left, Remote Control. It ticks once a second only while the cache is warm
-  (`CacheClock.Schedule`); a cold cache shows "–" and costs nothing. A finite `TimelineSchedule` must end on a
-  far-future entry (`.distantFuture`): SwiftUI never delivers the last entry and polls for it every frame.
+  breakdown), the prompt cache's time left, Remote Control. It redraws only when what it shows changes
+  (`CacheClock.Schedule`): a ring step (1/12, like the sidebar's Cache ring), the minute, and each second of the
+  last minute; a cold cache shows "–" and costs nothing. A finite `TimelineSchedule` must end on a far-future entry
+  (`.distantFuture`): SwiftUI never delivers the last entry and polls for it every frame.
 - Plan usage (the sidebar's bottom): 5-hour and weekly limits, one reading per Account (ADR 0052, 0109;
   `AppModel.planLimitsByAccount`, saved as `planLimitsByAccount`; the card shows the current Workspace's
   Account), the newest of: a headless `rate_limit_event` from any of the Account's Sessions, the text of a
@@ -380,8 +381,8 @@ Code: `CacheWarmth` (ReadModel), `CacheRingDot` (AppUI, around the dot in sideba
   `v3-last-response`; any response refreshes the TTL, reads included) against the TTL of the most recent
   cache write (`cacheTTL`: 5 min or 1 h; 5 min when unknown). Existing rows were backfilled from
   `lastCacheWriteAt` until their file changes.
-- The ring shows the TTL left in steps of 1/12, redrawn every 5 s with no animation, and disappears when
-  cold. The tooltip says it's an estimate and gives the hit ratio of the last call
+- The ring shows the TTL left in steps of 1/12, redrawn only when the step or the minute changes
+  (`CacheClock.Schedule`), with no animation, and disappears when cold. The tooltip says it's an estimate and gives the hit ratio of the last call
   (cache read / tokens in context).
 
 ## Changes (the Files panel's Session list, ADR 0145)
