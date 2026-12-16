@@ -3,7 +3,7 @@
 What the app reads, how it runs `claude`, and which CLI features it depends on, in one walkthrough. Each
 part has a detailed doc ([read-model](read-model.md), [runners](runners.md),
 [process-lifecycle](process-lifecycle.md)); every CLI fact is in [cli-facts](cli-facts.md), with the CLI
-version it was checked against (this page: `claude` 2.1.332).
+version it was checked against (this page: `claude` 2.1.332; terminal status: 2.1.347).
 
 ```
    you browse  ──►  app reads <account>/projects/*.jsonl      (no claude process needed)
@@ -156,7 +156,7 @@ know a terminal session needs you? **The CLI tells the terminal.**
 Since 2.1.295, Claude Code speaks the **Program Status Protocol (OSC 7501)**: an invisible escape sequence
 it writes into its own terminal whenever its state changes. It first asks whether the terminal understands
 it (`ESC ] 7501 ; ?`) and reports only if the terminal answers. The app's terminal (SwiftTerm) answers, so
-the app sees every change. Nothing is added to the `claude` command line. Needs CLI 2.1.326 or later.
+the app sees every change. Needs CLI 2.1.326 or later.
 
 | Report | When | App shows |
 |---|---|---|
@@ -168,9 +168,21 @@ the app sees every change. Nothing is added to the `claude` command line. Needs 
 
 Each embedded terminal belongs to one session, so the app always knows whose report it is.
 
+### The terminal command
+
+```sh
+claude --resume <id> [--model <model>] --permission-mode <the session's mode> [--effort <level>]
+```
+
+Nothing is added for status. The terminal starts with the session's own model, mode and effort, the ones
+shown under the text box. `--allow-dangerously-skip-permissions` is added only when that mode is Bypass:
+with it, the terminal UI shows a full-screen Bypass warning on every start, even in Manual (ADR 0165).
+Headless gets it on every start, since it switches to Bypass mid-session. Once the terminal is open, you
+change the mode inside it (⇧⇥).
+
 One more thing about the terminal: a folder that has only been used headless can show Claude Code's
 **"Do you trust this folder?"** dialog the first time it opens in the terminal. You answer it there; the app
-never answers it for you.
+never answers it for you. While it's on screen the session shows **needs you** (`state=blocked`).
 
 ---
 
