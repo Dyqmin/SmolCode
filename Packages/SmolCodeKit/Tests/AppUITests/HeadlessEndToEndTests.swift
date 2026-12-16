@@ -77,7 +77,7 @@ struct TerminalSwitchEndToEndTests {
         #expect(!model.showsTerminal)
         let leftovers = try await model.services.supervisor.audit { $0 == id }
         #expect(leftovers.isEmpty)
-        print("E2E-TERM hooks=\(model.hooksUnavailable ?? "ok") state=\(runner.currentState)")
+        print("E2E-TERM state=\(runner.currentState)")
     }
 }
 

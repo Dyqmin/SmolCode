@@ -49,7 +49,8 @@ Features by area. **M1** = Milestone 1, **M2** = Milestone 2, **later** = deferr
 - M1: Session lock (lockfile plus a live-process check).
 - M1: Process groups, Marker, Ledger, audit, reaper on launch, idle timeout, concurrency limit (default
   4, configurable; at the limit, stop the least recently used idle Session).
-- M1: "Needs you" detection for terminal Sessions (ADR 0029: a `PermissionRequest` hook injected via `--settings`).
+- M1: "Needs you" detection for terminal Sessions (ADR 0164: the TUI's OSC 7501 program status, CLI 2.1.326 or
+  later; it replaced the injected hooks of ADR 0029).
 - M2: Per-session MCP (`--mcp-config` + `--strict-mcp-config`).
 - Later (done 2026-12-08): MCP status, sign-in, plugin servers and claude.ai connectors switchable per Session
   by deny rules (ADR 0129); the native `/mcp` editor through `claude mcp` (ADR 0130).

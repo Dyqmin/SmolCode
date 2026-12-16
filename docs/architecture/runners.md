@@ -5,7 +5,8 @@ Module: `Runners`. ADRs: [0006](../decisions/0006-pluggable-runner-strategies.md
 [0009](../decisions/0009-no-hidden-pty-strategy.md), [0023](../decisions/0023-billing-classification.md),
 [0029](../decisions/0029-needs-you-via-permissionrequest-hook.md), [0026](../decisions/0026-subscription-users-only.md),
 [0027](../decisions/0027-headless-main-strategy-native-composer.md),
-[0028](../decisions/0028-headless-control-channel.md), [0030](../decisions/0030-userpromptsubmit-hook-for-terminal-turns.md).
+[0028](../decisions/0028-headless-control-channel.md), [0030](../decisions/0030-userpromptsubmit-hook-for-terminal-turns.md),
+[0164](../decisions/0164-terminal-sessions-read-attention-from-osc-7501.md).
 
 ## The protocol
 
@@ -59,11 +60,10 @@ anywhere in UI code.
 
 Code: `EmbeddedTerminalRunner`, `TerminalCommand`, `TerminalLaunching`/`TerminalConnection` (the process
 seam), `SupervisedTerminalLauncher` (spawns through `ProcessSupervisor` with `SpawnIO.pty`),
-`TerminalSurface` + `TerminalContainerView` (hosting), `KeyRouting`, and the hooks: `TerminalHookSettings`,
-`HookListener`, `HookEvent`, `HookAttentionTracker`, `TerminalAttentionCenter`.
+`TerminalSurface` + `TerminalContainerView` (hosting), `KeyRouting`, `TerminalBridge` (the view's delegate),
+and the state: `ProgramStatusTracker`, `TerminalAttentionCenter`.
 
-- **Command:** `claude --session-id <id>` (new) or `claude --resume <id>`, plus `--settings '<hooks json>'`,
-  in a PTY sized to the terminal view (80×24 until the view has a size), cwd = the Session's cwd.
+- **Command:** `claude --session-id <id>` (new) or `claude --resume <id>`, nothing injected, in a PTY sized to the terminal view (80×24 until the view has a size), cwd = the Session's cwd.
   Environment: the scrubbed spawn environment plus `TERM=xterm-256color`, `COLORTERM=truecolor`, `LANG`
   if no locale is set; the parent terminal's identity (`TERM_PROGRAM`, `ITERM_*`, …) is removed.
 - `forkpty` via the `Processes` spawn wrapper. `claude` becomes the session leader of its own process group.
@@ -79,7 +79,8 @@ seam), `SupervisedTerminalLauncher` (spawns through `ProcessSupervisor` with `Sp
   open terminals stay well inside the memory budget (ADR 0012). To be confirmed by the memory tests.
 - After the process exits, the view stays (scrollback kept) and gets a reset of the modes a killed TUI may
   leave on (mouse reporting, bracketed paste, alternate screen, hidden cursor).
-- Terminal output is **never parsed**. The native transcript comes from the JSONL.
+- Terminal output is **never parsed** by the app. The native transcript comes from the JSONL. The one
+  exception is a protocol, not the screen: SwiftTerm parses the TUI's OSC 7501 program status (below).
 - **Keys:** app shortcuts are ⌘-based. While the container is in a window, a local key monitor sends every
   key with Ctrl (and no ⌘), and Esc, straight to the focused terminal, before menus, SwiftUI shortcuts and
   the window's key-view loop (Ctrl-Tab) see it. ⌘ keys follow the normal path to the app menu (SwiftTerm
@@ -95,8 +96,8 @@ seam), `SupervisedTerminalLauncher` (spawns through `ProcessSupervisor` with `Sp
 - **Shutdown:** close the master (SIGHUP), wait up to 1 s (`hangUpGrace`) for the exit, then
   `ProcessSupervisor.stop` (SIGTERM → SIGKILL on the group; after an exit it only confirms the cleanup), then
   release the lock.
-- **Restart:** `nextLaunch` is `.resume(id)` once a prompt was submitted (`UserPromptSubmit` or `Stop` hook),
-  otherwise the original launch. `lastActivity` moves on start, typing, output and hook events.
+- **Restart:** `nextLaunch` is `.resume(id)` once a turn ran (a `working` or `done` program status), otherwise
+  the original launch. `lastActivity` moves on start, typing, output and program status changes.
 - For a view-only Session, opening the terminal **spawns the process on demand**, with an obvious
   launching state.
 - The TUI shows its **folder trust dialog** in folders never trusted interactively (headless skips it). The
@@ -104,42 +105,34 @@ seam), `SupervisedTerminalLauncher` (spawns through `ProcessSupervisor` with `Sp
 
 ### State for terminal Sessions
 
-We don't parse the TUI, so `RunnerState` and the Attention state come from hooks injected per spawn
-(ADR 0029, 0030):
+We don't parse the TUI's screen. `RunnerState` and the Attention state come from the **Program Status Protocol
+(OSC 7501)** the TUI writes into its PTY (ADR 0164; CLI 2.1.326 or later; [cli-facts](cli-facts.md), "Program
+Status Protocol"). SwiftTerm implements it: it answers the TUI's feature query (`ESC ] 7501 ; ?`, without which
+the TUI reports nothing), keeps the records, and calls `programStatusChanged` on `TerminalBridge` with every
+change (changes may be coalesced). The Runner reads only the **root record** (id `""`); child records
+(background tasks, monitors, MCP tasks) are ignored. `ProgramStatusTracker` maps it:
 
-| Hook | Attention state | `RunnerState` |
+| Root record | Attention state | `RunnerState` |
 |---|---|---|
-| `UserPromptSubmit` | working (clears pending prompts) | running |
-| `PermissionRequest` | needs you (one pending prompt per request) | awaitingApproval |
-| `PostToolUse` | removes the matching pending prompt (same tool name and input, else same tool name); working when none is left | running (or still awaitingApproval) |
-| `Notification` `permission_prompt` | needs you, only as a backup: ignored if this turn already had a `PermissionRequest` | awaitingApproval |
-| `Stop` | done, not reviewed (clears pending prompts) | idle |
+| `working` | working | running |
+| `blocked` (`kind` permission, question or auth) | needs you | awaitingApproval |
+| `done`, `error` | done, not reviewed | idle |
+| `idle`, cleared or none | idle; done, not reviewed stays until reviewed | idle |
 | process exit | needs you / working → idle; done, not reviewed stays | exited (waitpid) |
 
-`UserPromptSubmit` matters for denials: a denied prompt fires no `PostToolUse`, so the next prompt clears
-it. The `~/.claude/sessions/<pid>.json` `status` and JSONL activity (step 7) remain the fallback for
-running/idle. `TerminalAttentionCenter.markReviewed` turns done, not reviewed into idle.
+The TUI reports `idle`, not `done`, after a denied prompt or an interrupt, so those turns don't ask for review.
+The folder trust dialog reports `blocked`, so it shows as needs you.
 
-### Hook transport
-
-- **One socket per app:** `~/Library/Application Support/SmolCode/hooks.sock` (`HookListener`, mode 0600).
-  A socket file nobody listens on is replaced; one another instance listens on is refused
-  (`HookListenerError.inUse`). Paths must fit `sockaddr_un` (103 bytes) and contain no quotes, `$`, `` ` ``
-  or `\`.
-- **Forwarder:** no extra binary. Each hook's command is
-  `/bin/sh -c '{ printf "%s\n" "$SMOLCODE_SESSION"; /bin/cat; } | /usr/bin/nc -U -w 2 "<socket>" >/dev/null 2>&1; exit 0'`:
-  the Marker value, a newline, then the hook's stdin JSON. macOS `nc` half-closes on stdin EOF and exits
-  once the app closes the connection; `-w 2` bounds it to 2 s if the app hangs, and it fails at once if the
-  socket is gone. The hook `timeout` is 5 s. Output is discarded (a hook's stdout could be read as a
-  decision) and the exit status is always 0, so the TUI is never blocked or influenced. `/bin/sh -c` keeps it
-  independent of the shell the CLI runs hooks with.
-- **Attribution by Marker**, not by the payload's `session_id` (which changes after `/clear` in the TUI;
-  `HookEvent.cliSessionID` keeps it). Events whose Marker matches no running Runner are counted
-  (`unattributedEvents`) and still update `attention`.
+- The Session is the PTY's, so no attribution is needed. The records of an earlier process are cleared at
+  each start.
 - **To the UI:** `TerminalAttentionCenter` (`@MainActor @Observable`, one per app) publishes
-  `attention: [SessionID: AttentionState]` (absent = idle). Each `EmbeddedTerminalRunner` subscribes to its
-  own Session before spawning and maps the events to `RunnerState`. Without a center, no hooks are injected.
-- Nothing is written to the user's settings files; the hooks exist only in that process's `--settings`.
+  `attention: [SessionID: AttentionState]` (absent = idle). Each `EmbeddedTerminalRunner` feeds it its root
+  record (`receive(_:for:)`) and maps the returned state to `RunnerState`; without a center (tests) the Runner
+  keeps its own tracker. `markReviewed` turns done, not reviewed into idle.
+- An older CLI sends no reports: its terminal Session shows no state. There is no hook fallback, and nothing is
+  passed with `--settings`.
+- Registry and JSONL activity (step 7) don't count for a Session with a process of this app (read-model.md,
+  "Live tail").
 
 ## Headless Strategy (M1, default)
 
@@ -377,7 +370,7 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 - Setting **"Use the terminal by default"** (Settings window, app UserDefaults): selecting a Session shows
   the terminal surface; the process is spawned on demand with "Open in Terminal".
 - `AppModel.attention(of:)` merges every signal: headless pending requests (needs you), headless turns
-  (working), terminal hooks (`TerminalAttentionCenter`), and registry/JSONL activity for Sessions running
+  (working), terminal program status (`TerminalAttentionCenter`), and registry/JSONL activity for Sessions running
   elsewhere (working, then done-not-reviewed when it stops). Selecting a Session marks it reviewed.
 - Stable order: sidebar rows sort by Attention group (needs you, working, done, idle), then by a frozen
   position assigned when the row is first seen. Nothing else reorders; "Re-sort by Recent Activity" in the

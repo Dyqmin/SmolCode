@@ -260,7 +260,8 @@ their exact timing and structure; the facts below are what they show.
 ## Hooks injected per spawn ✅
 
 Verified 2026-11-27 against 2.1.332 in an interactive PTY session with `--settings '<json>'` (probe folder
-purged afterwards). Used by ADR 0029.
+purged afterwards). Used by ADR 0029, superseded by ADR 0164: the app no longer injects hooks; kept as a
+record of what the CLI does.
 
 - Hooks from `--settings` run alongside the user's settings. The hook command inherits the spawn
   environment, including the Marker. Each hook gets a JSON payload on stdin with `session_id`,
@@ -289,7 +290,7 @@ interactive probe):
 
 ## Program Status Protocol (OSC 7501) in the TUI ✅
 
-Added in 2.1.295 (changelog). Probed 2026-12-16 against 2.1.347 in a PTY (120×40): first with an isolated
+Added in 2.1.295 (changelog). Used by ADR 0164. Probed 2026-12-16 against 2.1.347 in a PTY (120×40): first with an isolated
 `CLAUDE_CONFIG_DIR` (not signed in), then signed in with `--model haiku --permission-mode default` in a
 throwaway folder (its transcript folder deleted afterwards). Spec: superlogical.com
 `rex/docs/build/program-status`, revision 0.4 (draft).

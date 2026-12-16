@@ -1,7 +1,7 @@
 ---
 number: 0029
 title: Terminal Sessions signal "needs you" via an injected PermissionRequest hook
-status: accepted
+status: superseded by 0164
 date: 2026-11-27
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/runners.md, docs/architecture/process-lifecycle.md, docs/architecture/cli-facts.md, docs/product/roadmap.md]

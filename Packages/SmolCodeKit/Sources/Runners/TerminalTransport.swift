@@ -5,21 +5,18 @@ import Processes
 import Synchronization
 
 /// The interactive command line (terminal Strategy, ADR 0007): `claude --session-id <id>` (new) or
-/// `claude --resume <id>`, plus the hook settings (ADR 0029).
+/// `claude --resume <id>`. Its state comes from OSC 7501 in the PTY (ADR 0164), so nothing is injected.
 public struct TerminalCommand: Sendable, Equatable {
     public var launch: SessionLaunch
     public var cwd: URL
-    /// `--settings <json>`; nil injects no hooks.
-    public var hookSettings: String?
     public var columns: UInt16
     public var rows: UInt16
     public var extraArguments: [String]
 
-    public init(launch: SessionLaunch, cwd: URL, hookSettings: String? = nil, columns: UInt16 = 80,
+    public init(launch: SessionLaunch, cwd: URL, columns: UInt16 = 80,
                 rows: UInt16 = 24, extraArguments: [String] = []) {
         self.launch = launch
         self.cwd = cwd
-        self.hookSettings = hookSettings
         self.columns = columns
         self.rows = rows
         self.extraArguments = extraArguments
@@ -36,7 +33,6 @@ public struct TerminalCommand: Sendable, Equatable {
         // Rewinds also start headless only; the same refusal applies.
         case .rewind(let id, let at): args = SessionLaunch.rewindArguments(id, at: at)
         }
-        if let hookSettings { args += ["--settings", hookSettings] }
         return args + extraArguments
     }
 }

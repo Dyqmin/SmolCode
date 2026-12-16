@@ -10,8 +10,8 @@ import SwiftTerm
 /// - The Runner owns `terminalView` for its whole lifetime (across restarts), so scrollback survives
 ///   SwiftUI view recreation and transcript ↔ terminal toggling. `TerminalSurface` hosts it.
 /// - Terminal output is never parsed. The transcript comes from the JSONL; `RunnerState` and the Attention
-///   state come from hooks injected per spawn (ADR 0029, 0030) through `TerminalAttentionCenter`:
-///   needs you → `awaitingApproval`, working → `running`, done or idle → `idle`.
+///   state come from the TUI's program status (OSC 7501, parsed and answered by SwiftTerm; ADR 0164) through
+///   `TerminalAttentionCenter`: needs you → `awaitingApproval`, working → `running`, done or idle → `idle`.
 /// - `send` types a line into the TUI, only while the terminal is visible and the Session idle (ADR 0009).
 @MainActor
 public final class EmbeddedTerminalRunner: SessionRunner {
@@ -35,6 +35,8 @@ public final class EmbeddedTerminalRunner: SessionRunner {
     private let attentionCenter: TerminalAttentionCenter?
     private let now: @Sendable () -> ContinuousClock.Instant
     private let bridge = TerminalBridge()
+    /// Used when there is no center (tests): the Runner still needs the state for `RunnerState`.
+    private var localTracker = ProgramStatusTracker()
 
     private var connection: (any TerminalConnection)?
     private var lease: SessionLease?
@@ -63,6 +65,7 @@ public final class EmbeddedTerminalRunner: SessionRunner {
         terminalView.terminalDelegate = bridge
         bridge.onInput = { [weak self] bytes in self?.userTyped(bytes) }
         bridge.onResize = { [weak self] columns, rows in self?.connection?.resize(columns: columns, rows: rows) }
+        bridge.onProgramStatus = { [weak self] root in self?.programStatus(root) }
     }
 
     isolated deinit {
@@ -105,20 +108,17 @@ public final class EmbeddedTerminalRunner: SessionRunner {
         case .acquired(let l): lease = l
         case .viewOnly(let reason): throw RunnerError.sessionLocked(session, reason)
         }
-        // Subscribe before spawning so no hook event is missed.
-        attentionCenter?.subscribe(session) { [weak self] event, attention in
-            self?.hookEvent(event, attention: attention)
-        }
+        // Records of an earlier process don't describe this one.
+        terminalView.clearProgramStatus()
         // Flags first (they end with a non-variadic flag), then the positional initial prompt.
         let initial = launchArguments(session) + (initialPrompt.map { [$0] } ?? [])
         initialPrompt = nil
-        let command = TerminalCommand(launch: launch, cwd: cwd, hookSettings: attentionCenter?.hookSettings?.json,
-                                      columns: bridge.columns, rows: bridge.rows, extraArguments: initial)
+        let command = TerminalCommand(launch: launch, cwd: cwd, columns: bridge.columns, rows: bridge.rows,
+                                      extraArguments: initial)
         let connection: any TerminalConnection
         do {
             connection = try await launcher.launch(command)
         } catch {
-            attentionCenter?.processEnded(session)
             lease.release()
             throw error
         }
@@ -176,10 +176,15 @@ public final class EmbeddedTerminalRunner: SessionRunner {
         touch()
     }
 
-    private func hookEvent(_ event: HookEvent, attention: AttentionState) {
-        guard connection != nil else { return }
+    /// The TUI's root program status record changed (nil: none).
+    private func programStatus(_ root: TerminalProgramStatusState?) {
+        guard connection != nil, let sessionID else { return }
         touch()
-        if event.name == .userPromptSubmit || event.name == .stop { sawPrompt = true }
+        // A turn ran, so the JSONL exists and a restart resumes it.
+        if root == .working || root == .done { sawPrompt = true }
+        let attention: AttentionState
+        if let attentionCenter { attention = attentionCenter.receive(root, for: sessionID) }
+        else { attention = localTracker.apply(root) }
         switch attention {
         case .needsYou: setState(.awaitingApproval)
         case .working: setState(.running)
@@ -194,6 +199,7 @@ public final class EmbeddedTerminalRunner: SessionRunner {
         lease?.release()
         lease = nil
         if let sessionID { attentionCenter?.processEnded(sessionID) }
+        localTracker.processEnded()
         // Leave the terminal usable for the next start: the TUI may have left modes on (mouse reporting,
         // bracketed paste, hidden cursor, alternate screen). Scrollback stays.
         terminalView.feed(text: "\u{1b}[?1000l\u{1b}[?1002l\u{1b}[?1003l\u{1b}[?1006l\u{1b}[?2004l\u{1b}[?1049l\u{1b}[!p\r\n")

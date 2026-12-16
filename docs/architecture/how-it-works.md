@@ -148,30 +148,25 @@ The same channel covers two more cases (both carry `requires_user_interaction: t
 
 ---
 
-## 3. Terminal sessions and hooks
+## 3. Terminal sessions and program status
 
 In the terminal Strategy the app shows the real `claude` UI and **never reads the screen**. So how does it
-know a terminal session needs you? **Hooks.**
+know a terminal session needs you? **The CLI tells the terminal.**
 
-When the app starts `claude` in the terminal, it adds hooks for that one process only:
+Since 2.1.295, Claude Code speaks the **Program Status Protocol (OSC 7501)**: an invisible escape sequence
+it writes into its own terminal whenever its state changes. It first asks whether the terminal understands
+it (`ESC ] 7501 ; ?`) and reports only if the terminal answers. The app's terminal (SwiftTerm) answers, so
+the app sees every change. Nothing is added to the `claude` command line. Needs CLI 2.1.326 or later.
 
-```sh
-claude --resume <id> --settings '{"hooks": { ... }}'
-```
-
-`--settings` adds to your own settings; nothing is written to your config files. Each hook runs a tiny
-command that forwards the hook's JSON to the app over a local socket.
-
-| Hook | Fires when | App shows |
+| Report | When | App shows |
 |---|---|---|
-| `UserPromptSubmit` | You sent a prompt | **working**; clears "needs you" (a denial fires nothing else) |
-| `PermissionRequest` | A permission prompt appears, **immediately** | **needs you** |
-| `PostToolUse` | The tool ran (you answered) | clears "needs you" |
-| `Stop` | The turn ended | done, not reviewed |
-| `Notification` | 5–10 s after a prompt (`permission_prompt`) | backup for "needs you" |
+| `state=working` | You sent a prompt, or a tool runs | **working** |
+| `state=blocked:kind=permission` | A permission prompt or the folder trust dialog is on screen | **needs you** |
+| `state=blocked:kind=question` | Claude asks you a question | **needs you** |
+| `state=done` | The turn ended | done, not reviewed |
+| `state=idle` | You denied a prompt, or interrupted | idle |
 
-Each hook also sees the app's **marker** variable (`SMOLCODE_SESSION=<id>`), so the app knows which session
-it belongs to.
+Each embedded terminal belongs to one session, so the app always knows whose report it is.
 
 One more thing about the terminal: a folder that has only been used headless can show Claude Code's
 **"Do you trust this folder?"** dialog the first time it opens in the terminal. You answer it there; the app

@@ -390,7 +390,6 @@ struct DebugPanelView: View {
                     Text(error.description).foregroundStyle(.red).font(.ui(.caption))
                 }
                 if let error = model.lastIndexError { Text("Index: \(error)").foregroundStyle(.red).font(.ui(.caption)) }
-                if let hooks = model.hooksUnavailable { Text(hooks).foregroundStyle(.orange).font(.ui(.caption)) }
                 LabeledContent("claude", value: snapshot.executable ?? "not found")
             }
             Section("Transcript") {

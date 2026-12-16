@@ -200,7 +200,7 @@ struct TerminalPane: View {
                 ContentUnavailableView {
                     Label("Terminal", systemImage: "terminal")
                 } description: {
-                    Text(model.hooksUnavailable ?? "Runs the interactive claude for this Session. Built-ins like /doctor work here.")
+                    Text("Runs the interactive claude for this Session. Built-ins like /doctor work here.")
                 } actions: {
                     Button("Open in Terminal") { Task { await model.openInTerminal() } }
                 }

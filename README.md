@@ -37,8 +37,8 @@ What I didn't like in the official Claude Code desktop app:
 - **Attention first.** Each session shows whether it needs you, is working, or is done and not yet
   reviewed, and opening one starts with what changed since you last looked.
 
-The full walkthrough (the transcript files, the headless protocol, approvals, hooks, process control and
-billing) is in [How it works](docs/architecture/how-it-works.md).
+The full walkthrough (the transcript files, the headless protocol, approvals, terminal status, process control
+and billing) is in [How it works](docs/architecture/how-it-works.md).
 
 ## Features
 
@@ -86,6 +86,7 @@ The full plan is in the [roadmap](docs/product/roadmap.md).
 
 - macOS 26 or later.
 - The `claude` CLI, installed and signed in (each extra Account logs in once, from the Workspace editor).
+  Terminal Sessions show their state with CLI 2.1.326 or later.
 - A Claude **subscription**. API-key setups aren't supported. `claude -p` currently draws from your
   subscription limits; see [Billing](docs/architecture/how-it-works.md#5-billing).
 

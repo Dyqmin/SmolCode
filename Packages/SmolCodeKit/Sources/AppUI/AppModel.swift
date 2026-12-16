@@ -906,19 +906,11 @@ public final class AppModel {
     private(set) var terminals: [SessionID: EmbeddedTerminalRunner] = [:]
     /// The Session whose terminal is starting (the launching state).
     private(set) var launchingTerminal: SessionID?
-    /// Hook-based "needs you" for terminal Sessions (ADR 0029). Nil until first use; `hooksUnavailable` says
-    /// why when the socket couldn't be bound (for example a second app instance).
+    /// Attention states of terminal Sessions, from their program status (OSC 7501, ADR 0164). Nil until first use.
     @ObservationIgnored private var _terminalCenter: TerminalAttentionCenter?
-    private(set) var hooksUnavailable: String?
     var terminalCenter: TerminalAttentionCenter {
         if let c = _terminalCenter { return c }
-        let c: TerminalAttentionCenter
-        do {
-            c = try TerminalAttentionCenter(listener: HookListener(socketURL: HookListener.defaultSocketURL))
-        } catch {
-            hooksUnavailable = "\"Needs you\" isn't available for terminal Sessions: \(error)"
-            c = TerminalAttentionCenter()
-        }
+        let c = TerminalAttentionCenter()
         _terminalCenter = c
         return c
     }
@@ -982,19 +974,19 @@ public final class AppModel {
 
     // MARK: Attention (principles.md, "Attention"; ADR 0016)
 
-    /// The Session's Attention state from every signal: headless requests and turns, terminal hooks, and
-    /// JSONL / registry activity for Sessions running elsewhere.
+    /// The Session's Attention state from every signal: headless requests and turns, terminal program status
+    /// (OSC 7501), and JSONL / registry activity for Sessions running elsewhere.
     func attention(of id: SessionID) -> AttentionState {
         let rt = runtimes[id]
-        let hooks = _terminalCenter?.state(of: id) ?? .idle
+        let terminal = _terminalCenter?.state(of: id) ?? .idle
         if waitsMidTurn(id) { return .needsYou }
         // A process run here says exactly when its turn ends; the CLI keeps appending to the JSONL for a few
         // seconds after, which the file signals would take for work (and then for a finish).
         let ownProcess = rt?.runner.isProcessRunning == true
-        if rt?.isTurnActive == true || hooks == .working || (!ownProcess && activity.isWorking(id)) { return .working }
+        if rt?.isTurnActive == true || terminal == .working || (!ownProcess && activity.isWorking(id)) { return .working }
         // The last turn stopped on a question only the user can answer (`wrap_up` with `blocked`, ADR 0144).
         if sidebar.blocked.contains(id.rawValue) { return .needsYou }
-        let done = rt?.unreviewed == true || hooks == .doneUnreviewed || (!ownProcess && activity.finished.contains(id))
+        let done = rt?.unreviewed == true || terminal == .doneUnreviewed || (!ownProcess && activity.finished.contains(id))
         // What the user is looking at in the key window counts as reviewed.
         if done, !(id == selectedSessionID && NSApp?.isActive == true) { return .doneUnreviewed }
         return .idle

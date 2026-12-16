@@ -97,11 +97,14 @@ public enum KeyRouting {
     }
 }
 
-/// The terminal view's delegate: forwards input and size changes to the Runner. Never reads output.
+/// The terminal view's delegate: forwards input, size changes and the TUI's program status (OSC 7501, which
+/// SwiftTerm parses and answers) to the Runner. Never reads output.
 @MainActor
 final class TerminalBridge: TerminalViewDelegate {
     var onInput: ([UInt8]) -> Void = { _ in }
     var onResize: (UInt16, UInt16) -> Void = { _, _ in }
+    /// The root record's state (nil when there is none), on every change. Updates may be coalesced.
+    var onProgramStatus: (TerminalProgramStatusState?) -> Void = { _ in }
     private(set) var columns: UInt16 = 80
     private(set) var rows: UInt16 = 24
 
@@ -112,6 +115,10 @@ final class TerminalBridge: TerminalViewDelegate {
         columns = UInt16(clamping: newCols)
         rows = UInt16(clamping: newRows)
         onResize(columns, rows)
+    }
+
+    func programStatusChanged(source: TerminalView, records: [TerminalProgramStatus]) {
+        onProgramStatus(records.first { $0.id.isEmpty }?.state)
     }
 
     func clipboardCopy(source: TerminalView, content: Data) {

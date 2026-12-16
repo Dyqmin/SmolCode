@@ -7,8 +7,8 @@ import Synchronization
 import Testing
 @testable import Runners
 
-// The real `claude` is never spawned: an in-memory PTY, or a fake `claude` script that runs the same hook
-// command the Runner injects.
+// The real `claude` is never spawned: an in-memory PTY, or a fake `claude` script that writes OSC 7501
+// program status reports into a real PTY.
 
 /// An in-memory PTY: the test emits output and reads what the Runner wrote.
 final class InMemoryTerminal: TerminalConnection {
@@ -71,11 +71,8 @@ final class InMemoryTerminalLauncher: TerminalLaunching {
     }
 }
 
-func event(_ name: String, session: String = "s1", _ fields: [String: JSONValue] = [:]) -> HookEvent {
-    var payload: [String: JSONValue] = ["hook_event_name": .string(name), "session_id": "cli-id"]
-    payload.merge(fields) { $1 }
-    return HookEvent(session: SessionID(session), name: HookEventName(rawValue: name), payload: .object(payload))
-}
+/// An OSC 7501 report, as the TUI writes it (BEL-terminated, cli-facts.md).
+func status(_ body: String) -> String { "\u{1b}]7501;\(body)\u{07}" }
 
 /// Text currently in the terminal (scrollback included).
 @MainActor
@@ -85,126 +82,62 @@ func terminalText(_ view: TerminalView) -> String {
     return view.getSelection() ?? ""
 }
 
-/// A short socket path: `sockaddr_un` allows 103 bytes.
-func shortSocketDir() throws -> URL {
-    let dir = URL(fileURLWithPath: "/tmp").appending(path: "rt-\(UUID().uuidString.prefix(8))")
-    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    return dir
-}
-
-// MARK: - Command line and settings
+// MARK: - Command line
 
 @Test func terminalCommandLine() {
     let cwd = URL(fileURLWithPath: "/repo")
     #expect(TerminalCommand(launch: .new(SessionID("abc")), cwd: cwd).arguments == ["--session-id", "abc"])
-    #expect(TerminalCommand(launch: .resume(SessionID("abc")), cwd: cwd, hookSettings: "{}").arguments
-            == ["--resume", "abc", "--settings", "{}"])
+    #expect(TerminalCommand(launch: .resume(SessionID("abc")), cwd: cwd, extraArguments: ["/doctor"]).arguments
+            == ["--resume", "abc", "/doctor"])
 }
 
-@Test func hookSettingsJSONInjectsTheForwarderForEachEvent() throws {
-    let settings = try TerminalHookSettings(socketURL: URL(fileURLWithPath: "/Users/x/Library/Application Support/SmolCode/hooks.sock"))
-    let json = try JSONDecoder().decode(JSONValue.self, from: Data(settings.json.utf8))
-    let hooks = try #require(json["hooks"]?.objectValue)
-    #expect(Set(hooks.keys) == ["PermissionRequest", "PostToolUse", "Stop", "Notification", "UserPromptSubmit"])
-    for (_, groups) in hooks {
-        let group = try #require(groups.arrayValue?.first)
-        #expect(group["matcher"] == nil) // every tool, every notification type
-        let handler = try #require(group["hooks"]?.arrayValue?.first)
-        #expect(handler == ["type": "command", "command": .string(settings.command), "timeout": .number(5)])
-    }
-    #expect(settings.command == """
-        /bin/sh -c '{ printf "%s\\n" "$\(AppIdentity.sessionMarkerEnvironmentKey)"; /bin/cat; } | /usr/bin/nc -U -w 2 \
-        "/Users/x/Library/Application Support/SmolCode/hooks.sock" >/dev/null 2>&1; exit 0'
-        """)
-    #expect(!settings.json.contains("\n"))
-}
+// MARK: - Attention mapping (ADR 0164)
 
-@Test func hookSocketPathsAreValidated() {
-    #expect(throws: HookListenerError.self) { try TerminalHookSettings(socketURL: URL(fileURLWithPath: "/tmp/it's.sock")) }
-    let long = "/tmp/" + String(repeating: "a", count: 120) + ".sock"
-    #expect(throws: HookListenerError.self) { try TerminalHookSettings(socketURL: URL(fileURLWithPath: long)) }
-}
-
-@Test func hookMessagesDecode() throws {
-    let message = Data("abc-123\n{\"hook_event_name\":\"Notification\",\"notification_type\":\"permission_prompt\",\"session_id\":\"x\"}".utf8)
-    let event = try #require(HookEvent(message: message))
-    #expect(event.session == SessionID("abc-123"))
-    #expect(event.name == .notification)
-    #expect(event.notificationType == "permission_prompt")
-    #expect(event.cliSessionID == "x")
-    #expect(HookEvent(message: Data("\n{\"hook_event_name\":\"Stop\"}".utf8)) == nil) // no Marker
-    #expect(HookEvent(message: Data("abc\nnot json".utf8)) == nil)
-    #expect(HookEvent(message: Data("abc\n{\"x\":1}".utf8)) == nil)
-    #expect(HookEvent(message: Data("abc\n{\"hook_event_name\":\"SessionEnd\"}".utf8))?.name == .other("SessionEnd"))
-}
-
-// MARK: - Attention mapping
-
-@Test func permissionRequestNeedsYouUntilTheToolRan() {
-    var t = HookAttentionTracker()
-    #expect(t.apply(event("UserPromptSubmit", ["prompt": "hi"])) == .working)
-    #expect(t.apply(event("PermissionRequest", ["tool_name": "Write", "tool_input": ["file_path": "/a"]])) == .needsYou)
-    // The late backup notification for the same prompt changes nothing.
-    #expect(t.apply(event("Notification", ["notification_type": "permission_prompt"])) == .needsYou)
-    #expect(t.pendingPrompts == 1)
-    #expect(t.apply(event("PostToolUse", ["tool_name": "Write", "tool_input": ["file_path": "/a"]])) == .working)
-    // A backup notification after the answer, in the same turn, is stale.
-    #expect(t.apply(event("Notification", ["notification_type": "permission_prompt"])) == .working)
-    #expect(t.apply(event("Stop")) == .doneUnreviewed)
+@Test func programStatusMapsToAttention() {
+    var t = ProgramStatusTracker()
+    #expect(t.apply(.idle) == .idle)
+    #expect(t.apply(.working) == .working)
+    #expect(t.apply(.blocked) == .needsYou)
+    #expect(t.apply(.working) == .working)
+    #expect(t.apply(.done) == .doneUnreviewed)
+    // Idle, a cleared record or none after a finished turn: still not reviewed.
+    #expect(t.apply(.idle) == .doneUnreviewed)
+    #expect(t.apply(nil) == .doneUnreviewed)
     t.markReviewed()
     #expect(t.state == .idle)
+    #expect(t.apply(.error) == .doneUnreviewed)
 }
 
-@Test func parallelToolsClearOnlyTheirOwnPrompt() {
-    var t = HookAttentionTracker()
-    t.apply(event("PermissionRequest", ["tool_name": "Bash", "tool_input": ["command": "make"]]))
-    // A read-only tool that needed no permission finishes while the prompt is still on screen.
-    #expect(t.apply(event("PostToolUse", ["tool_name": "Read", "tool_input": ["file_path": "/b"]])) == .needsYou)
-    t.apply(event("PermissionRequest", ["tool_name": "Write", "tool_input": ["file_path": "/c"]]))
-    #expect(t.apply(event("PostToolUse", ["tool_name": "Bash", "tool_input": ["command": "make"]])) == .needsYou)
-    #expect(t.apply(event("PostToolUse", ["tool_name": "Write", "tool_input": ["file_path": "/c", "x": .number(1)]])) == .working)
-}
-
-@Test func notificationIsTheBackupWhenNoPermissionRequestArrived() {
-    var t = HookAttentionTracker()
-    t.apply(event("UserPromptSubmit"))
-    #expect(t.apply(event("Notification", ["notification_type": "idle_prompt"])) == .working)
-    #expect(t.apply(event("Notification", ["notification_type": "permission_prompt"])) == .needsYou)
-    #expect(t.apply(event("PostToolUse", ["tool_name": "Write"])) == .working)
-}
-
-@Test func deniedPromptIsClearedByTheNextPromptOrStop() {
-    var t = HookAttentionTracker()
-    t.apply(event("PermissionRequest", ["tool_name": "Bash"]))
-    // Denied: no PostToolUse. The user types the next prompt.
-    #expect(t.apply(event("UserPromptSubmit")) == .working)
-    #expect(t.pendingPrompts == 0)
-    t.apply(event("PermissionRequest", ["tool_name": "Bash"]))
-    #expect(t.apply(event("Stop")) == .doneUnreviewed)
-    #expect(t.pendingPrompts == 0)
+@Test func deniedOrInterruptedTurnsEndIdle() {
+    var t = ProgramStatusTracker()
+    t.apply(.working)
+    t.apply(.blocked)
+    #expect(t.apply(.idle) == .idle) // denied (Esc): the TUI reports idle, no done
+    t.apply(.working)
+    #expect(t.apply(.idle) == .idle) // interrupted
 }
 
 @Test func processEndClearsNeedsYouButKeepsDone() {
-    var t = HookAttentionTracker()
-    t.apply(event("PermissionRequest", ["tool_name": "Bash"]))
+    var t = ProgramStatusTracker()
+    t.apply(.blocked)
     t.processEnded()
     #expect(t.state == .idle)
-    t.apply(event("Stop"))
+    t.apply(.done)
     t.processEnded()
     #expect(t.state == .doneUnreviewed)
-    #expect(t.apply(event("SessionEnd")) == .doneUnreviewed)
 }
 
 @MainActor
 @Test func centerTracksSessionsSeparately() {
     let center = TerminalAttentionCenter()
-    center.receive(event("PermissionRequest", session: "a", ["tool_name": "Bash"]))
-    center.receive(event("Stop", session: "b"))
+    center.receive(.blocked, for: SessionID("a"))
+    center.receive(.done, for: SessionID("b"))
     #expect(center.attention == [SessionID("a"): .needsYou, SessionID("b"): .doneUnreviewed])
-    #expect(center.unattributedEvents == 2)
     center.markReviewed(SessionID("b"))
     #expect(center.state(of: SessionID("b")) == .idle)
     #expect(center.attention[SessionID("b")] == nil)
+    center.markReviewed(SessionID("never-seen"))
+    #expect(center.attention.count == 1)
 }
 
 @Test func keyRouting() {
@@ -222,10 +155,10 @@ func shortSocketDir() throws -> URL {
 // MARK: - Runner (in-memory PTY)
 
 @MainActor
-@Test func terminalRunnerLifecycleWithHooks() async throws {
+@Test func terminalRunnerLifecycleWithProgramStatus() async throws {
     let dir = try makeTempDir()
     defer { try? FileManager.default.removeItem(at: dir) }
-    let center = TerminalAttentionCenter(hookSettings: try TerminalHookSettings(socketURL: URL(fileURLWithPath: "/tmp/h.sock")))
+    let center = TerminalAttentionCenter()
     let launcher = InMemoryTerminalLauncher()
     let runner = EmbeddedTerminalRunner(launcher: launcher, lock: try makeLock(dir), attentionCenter: center)
     let id = SessionID(UUID().uuidString.lowercased())
@@ -233,7 +166,7 @@ func shortSocketDir() throws -> URL {
 
     try await runner.start(.new(id), cwd: dir)
     #expect(runner.currentState == .idle)
-    #expect(launcher.launched.first?.arguments == ["--session-id", id.rawValue, "--settings", center.hookSettings!.json])
+    #expect(launcher.launched.first?.arguments == ["--session-id", id.rawValue]) // nothing injected
     #expect(runner.nextLaunch == .new(id))
 
     // Output is fed to the Runner-owned view; typing goes to the PTY.
@@ -242,19 +175,25 @@ func shortSocketDir() throws -> URL {
     view.send(txt: "x")
     #expect(launcher.connection.written == "x")
 
+    // SwiftTerm answers the TUI's feature query, keeping its terminator.
+    launcher.connection.emit(status("?"))
+    #expect(await eventually { launcher.connection.written == "x\u{1b}]7501;?\u{07}" })
+
     // A hidden terminal is never typed into.
     await #expect(throws: RunnerError.terminalNotVisible) { try await runner.send("/doctor") }
 
-    center.receive(event("UserPromptSubmit", session: id.rawValue))
-    #expect(runner.currentState == .running)
+    launcher.connection.emit(status("state=working:app=claude-code"))
+    #expect(await eventually { runner.currentState == .running })
     #expect(runner.nextLaunch == .resume(id))
-    center.receive(event("PermissionRequest", session: id.rawValue, ["tool_name": "Write"]))
-    #expect(runner.currentState == .awaitingApproval)
+    launcher.connection.emit(status("state=blocked:app=claude-code:kind=permission:msg=YXBwcm92ZQ=="))
+    #expect(await eventually { runner.currentState == .awaitingApproval })
     #expect(center.state(of: id) == .needsYou)
-    center.receive(event("PostToolUse", session: id.rawValue, ["tool_name": "Write"]))
-    #expect(runner.currentState == .running)
-    center.receive(event("Stop", session: id.rawValue))
-    #expect(runner.currentState == .idle)
+    // Child records (background tasks) don't change the Session's state.
+    launcher.connection.emit(status("state=working:id=bg"))
+    launcher.connection.emit(status("state=working:app=claude-code"))
+    #expect(await eventually { runner.currentState == .running })
+    launcher.connection.emit(status("state=done:app=claude-code"))
+    #expect(await eventually { runner.currentState == .idle })
     #expect(center.state(of: id) == .doneUnreviewed)
 
     try await runner.interrupt()
@@ -269,6 +208,20 @@ func shortSocketDir() throws -> URL {
     lease.release()
     // Scrollback survives the process.
     #expect(terminalText(view).contains("Welcome to the fake TUI"))
+}
+
+@MainActor
+@Test func runnerWithoutACenterStillTracksItsState() async throws {
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let launcher = InMemoryTerminalLauncher()
+    let runner = EmbeddedTerminalRunner(launcher: launcher, lock: try makeLock(dir))
+    try await runner.start(.new(SessionID(UUID().uuidString.lowercased())), cwd: dir)
+    launcher.connection.emit(status("state=blocked:kind=question"))
+    #expect(await eventually { runner.currentState == .awaitingApproval })
+    launcher.connection.emit(status("state=idle"))
+    #expect(await eventually { runner.currentState == .idle })
+    await runner.shutdown()
 }
 
 @MainActor
@@ -290,9 +243,11 @@ func shortSocketDir() throws -> URL {
     container.host(runner.terminalView)
     #expect(runner.isTerminalVisible)
 
-    center.receive(event("UserPromptSubmit", session: id.rawValue))
+    launcher.connection.emit(status("state=working"))
+    #expect(await eventually { runner.currentState == .running })
     await #expect(throws: RunnerError.sessionBusy) { try await runner.send("/doctor") }
-    center.receive(event("Stop", session: id.rawValue))
+    launcher.connection.emit(status("state=done"))
+    #expect(await eventually { runner.currentState == .idle })
     try await runner.send("/doctor")
     #expect(launcher.connection.written.hasSuffix("/doctor\r"))
     container.host(nil)
@@ -320,34 +275,31 @@ func shortSocketDir() throws -> URL {
     #expect(await eventually { terminalText(view).contains("line that must survive") })
 }
 
-// MARK: - End to end: a fake `claude` in a PTY runs the injected hook command
+// MARK: - End to end: a fake `claude` in a real PTY reports its status
 
 @Suite(.serialized) struct TerminalProcessTests {
     @MainActor
-    @Test func hookCommandForwardsEventsFromThePTYProcessToTheListener() async throws {
+    @Test func programStatusFromThePTYProcessDrivesTheState() async throws {
         let dir = try makeTempDir()
-        let socketDir = try shortSocketDir()
-        defer {
-            try? FileManager.default.removeItem(at: dir)
-            try? FileManager.default.removeItem(at: socketDir)
-        }
-        let listener = HookListener(socketURL: socketDir.appending(path: "h.sock"))
-        let center = try TerminalAttentionCenter(listener: listener)
-        let hook = try #require(center.hookSettings).command
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let center = TerminalAttentionCenter()
 
-        // The fake `claude`: records its arguments, then fires hooks through the very same command.
-        func fire(_ json: String) -> String { "printf '%s' '\(json)' | \(hook)" }
+        // The fake `claude`: records its arguments, asks for support, then reports like the real TUI.
         let exe = dir.appending(path: "claude")
         try """
             #!/bin/sh
             printf '%s\\n' "$@" > "\(dir.path)/args.txt"
-            echo "fake tui ready"
-            \(fire(#"{"hook_event_name":"UserPromptSubmit","session_id":"cli","prompt":"hi"}"#))
-            \(fire(#"{"hook_event_name":"PermissionRequest","session_id":"cli","tool_name":"Write","tool_input":{"file_path":"/tmp/a"}}"#))
+            stty raw -echo
+            printf '\\033]7501;?\\007'
+            reply=$(dd bs=1 count=9 2>/dev/null | od -An -c | tr -d ' \\n')
+            stty sane
+            printf 'reply:%s\\n' "$reply" # sh's echo would turn \\a back into BEL
+            printf '\\033]7501;state=working:app=claude-code\\007'
+            printf '\\033]7501;state=blocked:app=claude-code:kind=permission\\007'
             IFS= read -r answer
             echo "answered:$answer"
-            \(fire(#"{"hook_event_name":"PostToolUse","session_id":"cli","tool_name":"Write","tool_input":{"file_path":"/tmp/a"}}"#))
-            \(fire(#"{"hook_event_name":"Stop","session_id":"cli"}"#))
+            printf '\\033]7501;state=working:app=claude-code\\007'
+            printf '\\033]7501;state=done:app=claude-code\\007'
             IFS= read -r wait
             """.write(to: exe, atomically: true, encoding: .utf8)
         chmod(exe.path, 0o755)
@@ -362,7 +314,8 @@ func shortSocketDir() throws -> URL {
         try await runner.start(.new(id), cwd: dir)
         let pid = try #require(await supervisor.runningSessions[id]?.pid)
 
-        #expect(await eventually { terminalText(runner.terminalView).contains("fake tui ready") })
+        // The process read SwiftTerm's answer to its query from the PTY: ESC ] 7501 ; ? BEL.
+        #expect(await eventually { terminalText(runner.terminalView).contains("reply:033]7501;?\\a") })
         #expect(await eventually { runner.currentState == .awaitingApproval })
         #expect(center.state(of: id) == .needsYou)
 
@@ -370,7 +323,6 @@ func shortSocketDir() throws -> URL {
         #expect(await eventually { terminalText(runner.terminalView).contains("answered:y") })
         #expect(await eventually { center.state(of: id) == .doneUnreviewed })
         #expect(runner.currentState == .idle)
-        #expect(center.unattributedEvents == 0)
 
         await runner.shutdown()
         #expect(runner.currentState == .exited(status: nil)) // SIGHUP
@@ -381,26 +333,8 @@ func shortSocketDir() throws -> URL {
                 .flatMap { try? JSONDecoder().decode([LedgerEntry].self, from: $0) } ?? []).isEmpty
         })
         let args = try String(contentsOf: dir.appending(path: "args.txt"), encoding: .utf8)
-        #expect(args.split(separator: "\n").map(String.init)
-                == ["--session-id", id.rawValue, "--settings", center.hookSettings!.json])
+        #expect(args.split(separator: "\n").map(String.init) == ["--session-id", id.rawValue])
         guard case .acquired(let lease) = try makeLock(dir).acquire(id) else { Issue.record("lock kept"); return }
         lease.release()
-        listener.stop()
-        #expect(!FileManager.default.fileExists(atPath: listener.socketURL.path))
-    }
-
-    @Test func listenerRefusesASocketAnotherInstanceIsUsing() throws {
-        let socketDir = try shortSocketDir()
-        defer { try? FileManager.default.removeItem(at: socketDir) }
-        let url = socketDir.appending(path: "h.sock")
-        let first = HookListener(socketURL: url)
-        try first.start()
-        #expect(throws: HookListenerError.inUse(url.path)) { try HookListener(socketURL: url).start() }
-        first.stop()
-        // A stale socket file (no listener) is replaced.
-        FileManager.default.createFile(atPath: url.path, contents: nil)
-        let second = HookListener(socketURL: url)
-        try second.start()
-        second.stop()
     }
 }

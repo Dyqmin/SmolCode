@@ -30,8 +30,8 @@
 - [0026](0026-subscription-users-only.md) — Target subscription users only — accepted
 - [0027](0027-headless-main-strategy-native-composer.md) — Headless is the main Strategy; the native composer is the main input — accepted
 - [0028](0028-headless-control-channel.md) — Headless approvals, questions and interrupts use the stream-json control channel — accepted
-- [0029](0029-needs-you-via-permissionrequest-hook.md) — Terminal Sessions signal "needs you" via an injected PermissionRequest hook — accepted
-- [0030](0030-userpromptsubmit-hook-for-terminal-turns.md) — Terminal Sessions also inject a UserPromptSubmit hook — accepted
+- [0029](0029-needs-you-via-permissionrequest-hook.md) — Terminal Sessions signal "needs you" via an injected PermissionRequest hook — superseded by 0164
+- [0030](0030-userpromptsubmit-hook-for-terminal-turns.md) — Terminal Sessions also inject a UserPromptSubmit hook — superseded by 0164
 - [0031](0031-single-app-instance.md) — Only one copy of the app runs at a time — accepted
 - [0032](0032-cold-first-launch-memory-exception.md) — The first launch after install may exceed the launch memory cap — accepted
 - [0033](0033-visual-design-language.md) — Visual design language (glass chrome, wash content, floating composer) — accepted
@@ -165,3 +165,4 @@
 - [0161](0161-a-resize-keeps-offscreen-row-heights-as-the-table-has-them.md) — While a resize goes on, the transcript's table knows every row's height and keeps it, but for the rows on screen — accepted
 - [0162](0162-a-live-resize-lays-reply-text-out-with-textkit.md) — A live resize lays reply text out with TextKit, as at any other time; the Core Text path is removed — accepted
 - [0163](0163-streaming-text-reaches-the-transcript-ten-times-a-second.md) — A streaming reply's text reaches the transcript at most ten times a second — accepted
+- [0164](0164-terminal-sessions-read-attention-from-osc-7501.md) — Terminal Sessions take their Attention state from OSC 7501 program status; the injected hooks are removed — accepted
