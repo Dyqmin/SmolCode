@@ -236,5 +236,8 @@ start while idle (13 ms, once per drag), memory (76 MB at launch, 110 MB after s
   insertion point into view (NSTextView); they no longer scroll while resized. 0 in 12 toggles, no drift (`perf
   drift`). The code view does the same (`CodeNSTextView`: a Files panel resize can scroll it to its selection),
   not changed.
-- **Table row lines (ADR 0087) are never drawn:** the builder sets a 1 pt bottom border, which TextKit doesn't draw.
+- ✅ **Table row lines (ADR 0087) are never drawn** (done 2026-12-16): TextKit 1 fills a text block's borders through
+  the layout manager's `fillBackgroundRectArray`, which `ReplyLayoutManager` leaves empty (it draws the selection
+  itself). Fills in the hairline's colour now go through, snapped to whole points: collapsed borders straddle the
+  cell's edge, and the translucent line drew a brighter dot where two cells met.
 - **Unverified:** a reply that starts with a code block may have its card's top edge cut off.

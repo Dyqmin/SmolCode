@@ -85,6 +85,8 @@ struct ReplyTextStyle: Hashable, Sendable {
     var linkColor: NSColor { ink ? NSColor(hex: link) : .linkColor }
     /// A wash: primary at a low opacity (visual-design.md, "Wash").
     func wash(_ opacity: CGFloat) -> NSColor { (darkInk ? NSColor.white : NSColor.black).withAlphaComponent(opacity) }
+    /// The hairline under a table row (ADR 0087): its cells' bottom border.
+    var tableRuleColor: NSColor { wash(0.12) }
 }
 
 extension NSAttributedString.Key {
@@ -306,7 +308,7 @@ enum ReplyTextBuilder {
                 block.setWidth(s.tableCellPadding, type: .absoluteValueType, for: .padding, edge: .maxY)
                 if r != lastRow {
                     block.setWidth(1, type: .absoluteValueType, for: .border, edge: .maxY)
-                    block.setBorderColor(s.wash(0.12), for: .maxY)
+                    block.setBorderColor(s.tableRuleColor, for: .maxY)
                 }
                 let p = NSMutableParagraphStyle()
                 p.textBlocks = [block]
@@ -514,9 +516,18 @@ final class ReplyLayoutManager: NSLayoutManager {
     }
 
     /// AppKit fills selections (and `.backgroundColor` runs, which replies don't use) through here, across whole
-    /// line fragments; `drawBackground` draws the selection instead, around the glyphs.
+    /// line fragments; `drawBackground` draws the selection instead, around the glyphs. A text block's borders are
+    /// filled through here too: a table row's hairline, in its own colour, is let through.
     override func fillBackgroundRectArray(_ rectArray: UnsafePointer<NSRect>, count rectCount: Int,
-                                          forCharacterRange charRange: NSRange, color: NSColor) {}
+                                          forCharacterRange charRange: NSRange, color: NSColor) {
+        guard let style, color == style.tableRuleColor else { return }
+        // Collapsed borders straddle the cell's edge, so each cell's reaches half a point into the next one's, and the
+        // translucent line drew a brighter dot where they overlapped: snapped to whole points, they meet.
+        color.setFill()
+        for r in UnsafeBufferPointer(start: rectArray, count: rectCount) {
+            NSRect(x: ceil(r.minX), y: r.minY, width: ceil(r.maxX) - ceil(r.minX), height: r.height).fill(using: .sourceOver)
+        }
+    }
 
     /// The rects a selection of `chars` is drawn in: per line, from the first to the last selected glyph
     /// (line breaks and the spaces a line wraps at left out), as tall as the line's text, not its paragraph

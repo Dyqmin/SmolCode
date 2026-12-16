@@ -207,6 +207,48 @@ struct ReplyTextTests {
         #expect(widths[1] >= ceil(t("Choose the app?").size().width) + 12)
     }
 
+    /// Every table row but the last has a hairline under it (ADR 0087), as bright where two cells meet as within a
+    /// cell. Its cells' bottom border goes through `fillBackgroundRectArray`, which the reply's layout manager left
+    /// empty (it draws the selection itself), so no line was ever drawn.
+    @Test func tableRowsHaveHairlinesBetweenThem() throws {
+        let view = ReplyNSTextView()
+        view.replyLayout?.style = style
+        view.appearance = NSAppearance(named: .darkAqua)
+        view.drawsBackground = true
+        view.backgroundColor = .black
+        view.frame = NSRect(x: 0, y: 0, width: width, height: 400)
+        let md = "| Name | Kind |\n|---|---|\n| alpha | one |\n| beta | two |"
+        view.textStorage?.setAttributedString(ReplyTextBuilder.attributed(MarkdownBlocks.parse(md), style: style))
+        let layout = try #require(view.layoutManager), storage = try #require(view.textStorage)
+        layout.ensureLayout(for: try #require(view.textContainer))
+        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+        func brightness(_ x: CGFloat, _ y: CGFloat) -> CGFloat {
+            bitmap.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.deviceRGB)?.brightnessComponent ?? 0
+        }
+        // Where a cell's text line is.
+        func line(_ text: String) -> NSRect {
+            layout.lineFragmentUsedRect(forGlyphAt: layout.glyphIndexForCharacter(at: (storage.string as NSString).range(of: text).location),
+                                        effectiveRange: nil)
+        }
+        // The lit rows of pixels between two rows' text, across the table's whole width.
+        func rule(between above: String, and below: String) -> [CGFloat] {
+            stride(from: line(above).maxY, to: line(below).minY, by: 1 / scale).filter { brightness(width / 2, $0) > 0.02 }
+        }
+        for (above, below) in [("Name", "alpha"), ("alpha", "beta")] {
+            let ys = rule(between: above, and: below)
+            #expect(!ys.isEmpty, "a line under \(above)'s row")
+            for y in ys {
+                let across = stride(from: 1, to: width - 1, by: 1 / scale).map { brightness($0, y) }
+                #expect((across.max() ?? 0) - (across.min() ?? 0) < 0.01, "even across \(above)'s row, where cells meet too")
+            }
+        }
+        let below = line("beta")
+        #expect(stride(from: below.maxY, to: below.maxY + 3 * style.tableCellPadding, by: 1 / scale)
+            .allSatisfy { brightness(width / 2, $0) < 0.02 }, "none under the last row")
+    }
+
     @Test func theCodeLabelIsDrawnNotCopied() {
         let (storage, _, _) = layout("```swift\nlet x = 1\n```")
         #expect(storage.string == "let x = 1")
