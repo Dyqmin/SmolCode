@@ -287,25 +287,36 @@ interactive probe):
 - How the TUI reacts to SIGINT sent to its process group (`interrupt()`): interrupting the turn, or exiting.
   In raw mode a typed Ctrl-C arrives as a key, not a signal.
 
-## Program Status Protocol (OSC 7501) in the TUI ✅ / ❔
+## Program Status Protocol (OSC 7501) in the TUI ✅
 
-Added in 2.1.295 (changelog); probed 2026-12-16 against 2.1.347 in a PTY with an isolated
-`CLAUDE_CONFIG_DIR` (not signed in, onboarding skipped, no prompt sent). Spec: superlogical.com
+Added in 2.1.295 (changelog). Probed 2026-12-16 against 2.1.347 in a PTY (120×40): first with an isolated
+`CLAUDE_CONFIG_DIR` (not signed in), then signed in with `--model haiku --permission-mode default` in a
+throwaway folder (its transcript folder deleted afterwards). Spec: superlogical.com
 `rex/docs/build/program-status`, revision 0.4 (draft).
 
 - At startup the TUI sends the feature query `ESC ] 7501 ; ? BEL`. **It reports nothing unless the terminal
-  answers** `ESC ] 7501 ; ? ST` (optionally `:states=…:kinds=…`). Unanswered, no reports follow (seen: none
-  on the onboarding screen or the trust dialog).
-- Answered, the folder trust dialog reports
-  `ESC ] 7501 ; state=blocked:app=claude-code:kind=permission:msg=<base64 "trust this folder"> BEL`
-  (BEL-terminated). Hooks can't see that dialog (it comes before any hook).
-- Report format (spec): `key=value` pairs joined by `:`; `state` ∈ idle, working, done, blocked, error,
-  clear; `kind` ∈ permission, question, auth (blocked only); `progress` 0–100; `id` hierarchical path
-  (sub-records; 2.1.326 lists background commands, monitors and MCP tasks); `app`; `title`/`msg` base64. Each
-  report replaces its record whole.
-- Not verified yet ❔: the states of a real turn (working → done, a tool permission prompt, a question, a
-  denial, an interrupt), the `id` sub-records, and whether reports also need a signed-in session. `-p` has no
-  tty, so headless runs are not expected to send any.
+  answers** `ESC ] 7501 ; ? ST` (optionally `:states=…:kinds=…`). Unanswered, no reports follow.
+- Reports end in BEL and always carry `app=claude-code`. `msg` is base64. No `id` sub-records were seen (no
+  background task ran); `progress` never appeared.
+- Observed sequence, one report per change:
+
+  | Moment | Report |
+  |---|---|
+  | Folder trust dialog | `state=blocked:kind=permission:msg="trust this folder"` (no hook sees this) |
+  | Trust accepted | `state=clear`, then `state=idle` |
+  | Prompt submitted | `state=working` (about 1 s after Enter) |
+  | Tool permission prompt | `state=blocked:kind=permission:msg="approve Write: <absolute path>"` |
+  | Approved | `state=working`, then `state=done` when the turn ends |
+  | Denied (Esc) | `state=idle`: no `done` follows a denied turn |
+  | `AskUserQuestion` on screen | `state=blocked:kind=question:msg="answer: <question> (<option> · <option>)"` |
+  | Answered | `state=working`, then `state=done` |
+  | Tool running | `state=working` again, with `msg=<the Bash description>` |
+  | Interrupted (Esc) | `state=idle` |
+  | `/exit` | `state=clear` |
+
+- `-p` has no tty, so headless runs don't send any (not probed).
+- Not verified ❔: `kind=auth`, `state=error`, the `id` sub-records for background tasks (2.1.326),
+  reports after `/clear` or compaction, and what the CLI sends when it is killed instead of exiting.
 
 ## Effort, mode and model under the field ✅
 
