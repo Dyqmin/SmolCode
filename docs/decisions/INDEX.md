@@ -170,3 +170,4 @@
 - [0166](0166-bundled-fonts-warm-up-off-the-main-thread.md) — The bundled fonts warm up off the main thread at launch — accepted
 - [0167](0167-the-sidebars-first-snapshot-is-read-at-once.md) — The sidebar's first snapshot is read at once, so the window's first frame shows the Workspace — accepted
 - [0168](0168-text-levels-meet-wcag-aa.md) — Every bundled palette's text levels meet WCAG AA on every surface — accepted
+- [0169](0169-one-file-listing-at-a-time.md) — The Files panel runs one listing at a time and ignores changes inside dependency folders — accepted

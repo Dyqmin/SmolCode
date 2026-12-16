@@ -21,6 +21,17 @@ struct FilesModelTests {
         #expect(condition())
     }
 
+    /// `npm ci` rewriting node_modules mustn't list the folder again; a change anywhere else, `.git` included, does.
+    @Test func changesOnlyInSkippedFoldersAreIgnored() {
+        let root = URL(fileURLWithPath: "/repo")
+        let modules = [root.appending(path: "node_modules/a/lib"), root.appending(path: "libs/x/node_modules/b")]
+        #expect(FilesModel.onlyInSkippedFolders(modules, of: root))
+        #expect(!FilesModel.onlyInSkippedFolders(modules + [root.appending(path: "src")], of: root))
+        #expect(!FilesModel.onlyInSkippedFolders([root.appending(path: ".git")], of: root))
+        #expect(!FilesModel.onlyInSkippedFolders([root], of: root))
+        #expect(!FilesModel.onlyInSkippedFolders([], of: root))
+    }
+
     @Test func listsOpensAndRestores() async throws {
         try write("src/main.swift", "let answer = 42\n")
         try write("README.md", "# Hi\n")

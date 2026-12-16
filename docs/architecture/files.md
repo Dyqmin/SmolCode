@@ -48,6 +48,9 @@ diff from a change list (a diff tab, unchanged lines folded). Component `filesPa
 - A change in the folder lists it again and reloads an open file whose modification date changed. When only git's
   marks changed (a file was edited), the listing keeps its paths and the tree stays (`marksGeneration`): the rows
   on screen take the new marks. A rebuild would make every row again and expand every open folder anew.
+- One listing at a time (ADR 0169): changes while one runs ask for one more after it. Changes only inside
+  `node_modules`, `.build` or `DerivedData` (anywhere in the folder) don't list it again or refresh git's list;
+  `.git` still does.
 - Tabs (`TabID`: a path and the list it was opened from, `.files` for the file as it is; a file can have a file
   tab and diff tabs): at most 8 (the oldest unselected closes). A tab's file loads when the tab is first selected (tabs
   restored with the folder cost nothing until looked at), off the main thread; it shows plain, then highlights

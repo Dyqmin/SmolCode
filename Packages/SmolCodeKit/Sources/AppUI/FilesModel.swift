@@ -96,6 +96,9 @@ final class FilesModel {
     /// The git run in flight, and whether another was asked for meanwhile.
     @ObservationIgnored fileprivate var gitRun: UUID?
     @ObservationIgnored fileprivate var gitAgain = false
+    /// A listing in flight, and whether the folder changed again meanwhile (one more runs after it).
+    @ObservationIgnored private var listingRun: UUID?
+    @ObservationIgnored private var listingAgain = false
     /// Bumped after each git run, changed or not.
     fileprivate(set) var gitRefreshes = 0
     /// Untracked files' line counts (nil: binary or too large), and the dates they were counted at.
@@ -187,6 +190,8 @@ final class FilesModel {
         git = .idle
         gitRun = nil
         gitAgain = false
+        listingRun = nil
+        listingAgain = false
         lineCounts = [:]
         countDates = [:]
         countQueue = []
@@ -199,12 +204,26 @@ final class FilesModel {
         revealOnDiff = nil
     }
 
-    /// Lists the folder again.
+    /// Lists the folder again. One listing at a time: changes during a run ask for one more after it, so a burst
+    /// of events (`npm ci`, a build) can't pile up listings, each a git run or a walk of the whole tree.
     func reload() async {
         guard let folder else { return }
+        guard listingRun == nil else {
+            listingAgain = true
+            return
+        }
+        let run = UUID()
+        listingRun = run
         loading = listing == nil
         let listing = await FileListing.load(folder)
-        guard folder == self.folder else { return }
+        guard folder == self.folder, listingRun == run else { return }
+        listingRun = nil
+        defer {
+            if listingAgain {
+                listingAgain = false
+                Task { await reload() }
+            }
+        }
         if listing != self.listing {
             if var kept = self.listing, kept.paths == listing.paths, kept.fromGit == listing.fromGit,
                kept.truncated == listing.truncated {
@@ -352,10 +371,24 @@ final class FilesModel {
 
     // MARK: Changes on disk
 
+    /// Folders whose changes the panel ignores: what a walk skips, except `.git` (a commit or stage moves the marks).
+    static let ignoredChangeFolders = FileListing.skippedFolders.subtracting([".git"])
+
+    /// Every changed URL lies inside an ignored folder (at any depth under `folder`).
+    static func onlyInSkippedFolders(_ urls: [URL], of folder: URL) -> Bool {
+        let root = folder.standardizedFileURL.pathComponents.count
+        return !urls.isEmpty && urls.allSatisfy { url in
+            url.standardizedFileURL.pathComponents.dropFirst(root).contains { ignoredChangeFolders.contains($0) }
+        }
+    }
+
     private func folderChanged(_ urls: [URL]) {
-        guard folder != nil else { return }
-        Task { await reload() }
-        if mode == .git || selected?.mode == .git { loadGit() }
+        guard let folder else { return }
+        // Changes only inside folders the listing leaves out (`npm ci` rewriting node_modules) change nothing shown.
+        if !Self.onlyInSkippedFolders(urls, of: folder) {
+            Task { await reload() }
+            if mode == .git || selected?.mode == .git { loadGit() }
+        }
         // Open files that changed on disk load again (their folder changed; the date tells).
         for tab in tabs where tab.requested {
             guard let url = url(tab.path) else { continue }
