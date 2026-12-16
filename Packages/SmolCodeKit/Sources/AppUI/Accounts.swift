@@ -31,7 +31,7 @@ extension AppModel {
 
     /// The Account the current Workspace starts new Sessions under.
     var workspaceAccount: AccountRecord {
-        let ws = activeWorkspaceID.flatMap { id in sidebar.workspaces.first { $0.id == id } }
+        let ws = currentWorkspaceID.flatMap { id in sidebar.workspaces.first { $0.id == id } }
         return account(id: ws?.accountId)
     }
 

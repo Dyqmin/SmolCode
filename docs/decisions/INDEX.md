@@ -168,3 +168,4 @@
 - [0164](0164-terminal-sessions-read-attention-from-osc-7501.md) — Terminal Sessions take their Attention state from OSC 7501 program status; the injected hooks are removed — accepted
 - [0165](0165-terminal-starts-in-the-sessions-mode.md) — The terminal starts in the Session's mode and gets the bypass option only in Bypass — accepted
 - [0166](0166-bundled-fonts-warm-up-off-the-main-thread.md) — The bundled fonts warm up off the main thread at launch — accepted
+- [0167](0167-the-sidebars-first-snapshot-is-read-at-once.md) — The sidebar's first snapshot is read at once, so the window's first frame shows the Workspace — accepted

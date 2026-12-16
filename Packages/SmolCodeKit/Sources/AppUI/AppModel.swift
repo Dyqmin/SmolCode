@@ -278,7 +278,6 @@ public final class AppModel {
     /// Idle `claude` processes of the Workspace just left, offered for stopping (M2 step 30). Nothing stops
     /// without the user's yes.
     var leftBehind: LeftBehind?
-    @ObservationIgnored private var requestedWorkspaceID: Int64?
     /// Process services, created on first use: launching and browsing spawn nothing (principle 1).
     @ObservationIgnored private var _services: RunnerServices?
     var _servicesIfCreated: RunnerServices? { _services }
@@ -360,20 +359,21 @@ public final class AppModel {
 
     // MARK: Observation
 
+    /// The first snapshot is read at once (`.immediate`, ADR 0167), so the window's first frame and a Workspace switch show
+    /// the right sidebar: read asynchronously, it came a frame later, after the no-Workspace hint, and the sidebar was
+    /// built twice. Later changes arrive asynchronously.
     private func observeSidebar(workspaceId: Int64?) {
         let observation = ValueObservation.tracking { db in try SessionIndexStore.sidebar(db, workspaceId: workspaceId) }
             .removeDuplicates()
-        sidebarObservation = observation.start(in: store.db, scheduling: .async(onQueue: .main)) { [weak self] error in
-            MainActor.assumeIsolated { self?.lastIndexError = String(describing: error) }
+        sidebarObservation = observation.start(in: store.db, scheduling: .immediate) { [weak self] error in
+            self?.lastIndexError = String(describing: error)
         } onChange: { [weak self] snapshot in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.sidebar = snapshot
-                self.storedCwd = [:]
-                self.accountsChanged(snapshot.accounts)
-                let repos = snapshot.sections.compactMap(\.record.repoPath).map { URL(fileURLWithPath: $0) }
-                self.commands.setRepos(repos, config: self.workspaceAccount.config)
-            }
+            guard let self else { return }
+            sidebar = snapshot
+            storedCwd = [:]
+            accountsChanged(snapshot.accounts)
+            let repos = snapshot.sections.compactMap(\.record.repoPath).map { URL(fileURLWithPath: $0) }
+            commands.setRepos(repos, config: workspaceAccount.config)
         }
     }
 
@@ -530,7 +530,7 @@ public final class AppModel {
         }
         lastPickedFolder = draft.folder
         if let folder = draft.folder { rememberFolder(folder) }
-        guard let ws = activeWorkspaceID else { return }
+        guard let ws = currentWorkspaceID else { return }
         if let section = draft.sectionID {
             moveSession(id, toSection: section)
             try? store.setDefaultFolder(draft.folder.map { PathNormalizer.normalize($0.path) }, ofSection: section)
@@ -570,9 +570,6 @@ public final class AppModel {
         path.hasPrefix(paths.scratch.path + "/") || path.contains("/Application Support/Claude/scratch-workspaces/")
     }
 
-    /// The Workspace the user is in: the one just switched to, before its sidebar snapshot arrives.
-    var activeWorkspaceID: Int64? { requestedWorkspaceID ?? currentWorkspaceID }
-
     /// The folder the top bar's + preselects: the one picked last (nil: No folder).
     private(set) var lastPickedFolder: URL? {
         get { defaults.string(forKey: "lastPickedFolder").flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) } }
@@ -598,7 +595,7 @@ public final class AppModel {
 
     /// Takes a Session out of the current Workspace (it goes back to Unsorted, ADR 0047, 0049).
     func removeFromWorkspace(_ id: SessionID) {
-        guard let ws = activeWorkspaceID else { return }
+        guard let ws = currentWorkspaceID else { return }
         try? store.removeSession(id, fromWorkspace: ws)
     }
 
@@ -1126,9 +1123,7 @@ public final class AppModel {
     }
 
     public func switchWorkspace(_ id: Int64) {
-        // The sidebar snapshot arrives asynchronously, so the Workspace being left is the last one asked for.
-        if let old = requestedWorkspaceID ?? currentWorkspaceID, old != id { offerToStopIdle(leaving: old) }
-        requestedWorkspaceID = id
+        if let old = currentWorkspaceID, old != id { offerToStopIdle(leaving: old) }
         workspaceRecency[String(id)] = Date()
         defaults.set(workspaceRecency, forKey: "workspaceRecency")
         defaults.set(id, forKey: "selectedWorkspaceId")
@@ -1165,7 +1160,6 @@ public final class AppModel {
     public func deleteWorkspace(_ id: Int64) throws {
         try store.deleteWorkspace(id)
         if currentWorkspaceID == id { observeSidebar(workspaceId: nil) }
-        if requestedWorkspaceID == id { requestedWorkspaceID = nil }
     }
 
     public func moveSession(_ id: SessionID, toSection section: Int64) {
@@ -1234,9 +1228,12 @@ public final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
     public static let limit: Duration = .seconds(4)
 
     /// Created with the App, before any window or setting is read: carry data over from an earlier
-    /// identity first (ADR 0080). The fonts warm up meanwhile, off the main thread (ADR 0166).
+    /// identity first (ADR 0080). The fonts warm up meanwhile, off the main thread (ADR 0166), and so does date
+    /// formatting: the first format loads ICU's date patterns (~10 ms), which the sidebar rows' tooltips need for the
+    /// window's first frame (ADR 0167).
     override public init() {
         BundledFonts.warmUp()
+        DispatchQueue.global(qos: .userInitiated).async { _ = Date.now.formatted(date: .abbreviated, time: .shortened) }
         LegacyIdentityMigration.runAtLaunch()
         super.init()
     }

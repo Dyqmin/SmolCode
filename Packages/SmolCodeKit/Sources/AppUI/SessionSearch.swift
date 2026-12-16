@@ -144,7 +144,7 @@ final class SessionSearchModel {
 
     /// The current Workspace's Sections, for "Add to".
     var targetSections: [SectionRecord] {
-        sections.values.filter { $0.workspaceId == app.activeWorkspaceID }.sorted { $0.sortOrder < $1.sortOrder }
+        sections.values.filter { $0.workspaceId == app.currentWorkspaceID }.sorted { $0.sortOrder < $1.sortOrder }
     }
 
     /// Where importing a Session files it by default: the same rule as a new Session's first prompt
@@ -184,7 +184,7 @@ final class SessionSearchModel {
         case .section(let section): add(s, to: section)
         case .newFolderSection: addFolder(of: s)
         case .noFolder:
-            guard let ws = app.activeWorkspaceID,
+            guard let ws = app.currentWorkspaceID,
                   let section = try? app.store.customSection(named: AppModel.noFolderSectionName, in: ws) else { return }
             add(s, to: section)
         }
@@ -193,7 +193,7 @@ final class SessionSearchModel {
     /// Opens the Session; one in another Workspace switches the sidebar to that Workspace first. An Unsorted
     /// one is imported into this Workspace first, so it's in the sidebar like every open Session (ADR 0050).
     func open(_ s: SearchableSession) {
-        if s.workspaceId == nil, app.activeWorkspaceID != nil { importDefault(s); return }
+        if s.workspaceId == nil, app.currentWorkspaceID != nil { importDefault(s); return }
         if let ws = s.workspaceId, ws != app.currentWorkspaceID { app.switchWorkspace(ws) }
         app.select(s.summary.sessionID)
         app.sessionSearch = nil
@@ -209,7 +209,7 @@ final class SessionSearchModel {
     /// Import into a new Section for the Session's folder: the folder becomes a repo of this Workspace (ADR
     /// 0049: its other Sessions stay Unsorted).
     func addFolder(of s: SearchableSession) {
-        guard let cwd = s.summary.cwd.map(PathNormalizer.normalize), let ws = app.activeWorkspaceID else { return }
+        guard let cwd = s.summary.cwd.map(PathNormalizer.normalize), let ws = app.currentWorkspaceID else { return }
         try? app.store.addRepo(cwd, to: ws)
         if let section = (try? app.store.sections(of: ws))?.first(where: { $0.repoPath == cwd }) {
             add(s, to: section)
@@ -384,7 +384,7 @@ private struct SessionPreview: View {
                     Text(details(s)).font(.uiMono(size: theme.type.uiCaption)).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer(minLength: theme.spacing.m)
-                if s.workspaceId == nil, search.app.activeWorkspaceID != nil {
+                if s.workspaceId == nil, search.app.currentWorkspaceID != nil {
                     addMenu(s)
                 } else {
                     Button { search.open(s) } label: {
@@ -434,7 +434,7 @@ private struct SessionPreview: View {
     }
 
     @ViewBuilder private func addMenu(_ s: SearchableSession) -> some View {
-        if search.app.activeWorkspaceID != nil {
+        if search.app.currentWorkspaceID != nil {
             let target = search.importTarget(for: s)
             Menu {
                 ForEach(search.targetSections) { section in
