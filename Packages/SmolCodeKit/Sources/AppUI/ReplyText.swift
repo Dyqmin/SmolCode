@@ -977,9 +977,22 @@ final class ReplyNSTextView: NSTextView {
         updateMask()
     }
 
+    /// A resize doesn't scroll the transcript. NSTextView keeps its selection in view as it's resized (the insertion
+    /// point, at the reply's start, when nothing is selected), so a column change (the sidebar or the environment card
+    /// shown or hidden) moved the transcript 20–50 pt off its end, or off the row being read, after the table had put
+    /// it back.
+    private var resizing = false
+
     override func setFrameSize(_ newSize: NSSize) {
+        let was = resizing
+        resizing = true
         super.setFrameSize(newSize)
+        resizing = was
         if fade != nil { updateMask() }
+    }
+
+    override func scrollToVisible(_ rect: NSRect) -> Bool {
+        resizing ? false : super.scrollToVisible(rect)
     }
 
     private func clearMask() {

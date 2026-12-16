@@ -170,7 +170,9 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   (scroll bars always shown, e.g. with a mouse attached) narrows by its own. Inside the scroll view's tile the table first takes the new frame less the
   old insets, a width it doesn't keep (the Files panel opening beside a wide Session: 776 → 146 → 776 pt), so a column
   change is handled once the tile is done (`TranscriptScrollView.isTiling`, ADR 0159). Reply text is laid out by
-  TextKit alone, in a live resize too (ADR 0162).
+  TextKit alone, in a live resize too (ADR 0162). A reply's text view never scrolls the transcript as it's resized
+  (`ReplyNSTextView` ignores `scrollToVisible` then): NSTextView keeps its selection, or its insertion point at the
+  reply's start, in view, which moved the transcript off its end after the table had put it back.
 - **One step group per stretch between agent prose and prompts**, like the official desktop app (ADR 0037).
   Tool calls, thinking-only lines with text and CLI events (a background task finishing, a subagent's hand-back: user
   lines with a non-`human` `origin.kind`) all join the open group; only agent text and real prompts end it.

@@ -228,7 +228,13 @@ start while idle (13 ms, once per drag), memory (76 MB at launch, 110 MB after s
   (2026-12-09) thinking with no text, the CLI's default, gets no step in the transcript, but the streaming row still
   drew a "Thinking" run for it. `InFlightRowView.parts` now leaves it out too: 0 jumps in three `thinking` runs, and in
   `plain`, `short` and `tools`.
-- **Opening a Session sometimes leaves the end 14–38 pt short:** right after the rows load, a "shown" sample lands
-  between the re-measure and the anchor's restore (`scroll-trace-check`, about one run in two, a5c113f too).
+- ✅ **Opening a Session sometimes leaves the end 14–38 pt short** (done 2026-12-16): right after the rows load, the
+  sidebar's late rebuild changed the transcript's column and the end was restored, then lost again (4a74f04: 8 opens
+  in 9). Since 68f3327 the sidebar is complete in the first frame and opening no longer changes the column (0 in 22
+  opens, Debug and Release). The loss itself remained on any column change at the end: hiding or showing the sidebar
+  or the environment card left the end 20–38 pt short most times. The reply text views it resized scrolled their
+  insertion point into view (NSTextView); they no longer scroll while resized. 0 in 12 toggles, no drift (`perf
+  drift`). The code view does the same (`CodeNSTextView`: a Files panel resize can scroll it to its selection),
+  not changed.
 - **Table row lines (ADR 0087) are never drawn:** the builder sets a 1 pt bottom border, which TextKit doesn't draw.
 - **Unverified:** a reply that starts with a code block may have its card's top edge cut off.
