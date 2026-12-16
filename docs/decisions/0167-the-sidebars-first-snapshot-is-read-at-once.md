@@ -12,8 +12,9 @@ affects: [docs/architecture/workspaces.md]
   the main thread when the observation starts (at launch in `AppModel.start()`, and on each Workspace switch), so the
   first layout already has the Workspace, its Sections and rows. Later changes arrive asynchronously, as before.
 - **`requestedWorkspaceID` and `activeWorkspaceID` are gone:** they covered the frames between a switch and its
-  snapshot. The snapshot is now there when `switchWorkspace` returns, so `currentWorkspaceID` is always the one asked for
-  (and nothing can be left pointing at a deleted Workspace, which `requestedWorkspaceID` could).
+  snapshot. The snapshot is now there when `switchWorkspace` returns, so `currentWorkspaceID` is the Workspace shown
+  (and nothing can be left pointing at a deleted Workspace, which `requestedWorkspaceID` could). The offer to stop the
+  idle Sessions of the Workspace left is made after the switch, against the Workspace shown.
 - **Date formatting warms up off the main thread at launch**, next to the fonts (ADR 0166): each row's tooltip formats
   its last activity, and the first format loads ICU's date patterns (~10 ms).
 

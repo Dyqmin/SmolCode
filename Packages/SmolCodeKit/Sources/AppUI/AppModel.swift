@@ -1123,11 +1123,13 @@ public final class AppModel {
     }
 
     public func switchWorkspace(_ id: Int64) {
-        if let old = currentWorkspaceID, old != id { offerToStopIdle(leaving: old) }
+        let old = currentWorkspaceID
         workspaceRecency[String(id)] = Date()
         defaults.set(workspaceRecency, forKey: "workspaceRecency")
         defaults.set(id, forKey: "selectedWorkspaceId")
         observeSidebar(workspaceId: id)
+        // Against the Workspace now shown: an id that no longer exists shows the first one, a failed read the old one.
+        if let old, old != currentWorkspaceID { offerToStopIdle(leaving: old) }
     }
 
     @discardableResult

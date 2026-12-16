@@ -112,14 +112,14 @@ The above is the `chosen` rule, every Workspace's default. A Workspace stores it
 - An assignment wins. `removeSession` deletes the assignment and records an exclusion; `moveSession` clears it.
 - Turning the rule off, deleting a repo Section or removing its folder takes the synced Sessions away; nothing to
   clean up. GRDB's observation tracks `workspace`, `section` and `session_exclusion`, so the sidebar follows.
-- The sidebar's first snapshot is read when its observation starts (`.immediate`: at launch and on a Workspace switch),
-  so the window's first frame already shows the Workspace; later changes arrive asynchronously (ADR 0167).
 - Folders are compared as stored (the JSONL's cwd against the normalized repo path), in SQL, without resolving
   symlinks.
 
 ## UI
 
-- Selecting another Workspace swaps the whole sidebar.
+- Selecting another Workspace swaps the whole sidebar. Its first snapshot is read when its observation starts
+  (`.immediate`: at launch and on a switch), so the window's first frame and a switch show the Workspace at once; later
+  changes arrive asynchronously (ADR 0167).
 - Sessions needing attention in *other* Workspaces show as a dot on the Workspace card and beside their
   Workspace in the Workspace menu (ADR 0090).
 - Sidebar: one `Section` per Section of the current Workspace. Unsorted isn't listed (ADR 0046): the
