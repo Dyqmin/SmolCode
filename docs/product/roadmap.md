@@ -215,9 +215,14 @@ start while idle (13 ms, once per drag), memory (76 MB at launch, 110 MB after s
   so the last picks earlier runs saved (`newSessionEffort`, `newSessionMode`, ADR 0156) leaked in. `AppModel` now takes
   its `defaults` (`.standard` in the app), and the AppUI tests give each model a `MemoryDefaults` (TestFixtures), never
   written to disk.
-- **A flaky AppUI test:** one extra failure in a run beside a Release build, gone on the rerun. It's
-  `LineFoldsTests.theCodeViewFoldsAndUnfolds` (a folded line's top moved; failed once in a full run on 2026-12-15,
-  passed four times alone).
+- ✅ **A flaky AppUI test** (done 2026-12-16): `LineFoldsTests.theCodeViewFoldsAndUnfolds` (a folded line's top moved
+  28 pt, about one full run in eight) and, found with it, `TranscriptTableTests`' panel test (a reply 711 pt wide
+  instead of 728, most full runs). One cause: with a mouse attached, macOS switches a process from overlay to legacy
+  scrollers about half a second after its first scroll view, so a full run's later tests got legacy scrollers, some
+  mid-test. The code view, narrowed by the scroller, scrolled its selection back into view (NSTextView); the test now
+  tiles before measuring and no longer waits after the unfold. The transcript's insets centered the column in the
+  frame, not the clip view, so with legacy scrollers it was 17 pt narrower and off center in the app too: fixed, and
+  the panel test runs with both styles. Ten full AppUI runs in a row passed.
 - **The swap to the JSONL row jumps 36 pt in `thinking`:** the document shrinks and the last prompt moves down when the
   reply's row replaces the streaming one (`scroll-trace-check`, every run, a5c113f too). On 2026-11-30 it showed 0 jumps.
 - **Opening a Session sometimes leaves the end 14–38 pt short:** right after the rows load, a "shown" sample lands

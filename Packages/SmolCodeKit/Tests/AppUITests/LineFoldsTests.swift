@@ -100,6 +100,11 @@ struct LineFoldsTests {
         }
         let scroll = try #require(scrollView(in: window.contentView!))
         let textView = try #require(scroll.documentView as? CodeNSTextView)
+        // With a mouse attached, macOS switches the process to legacy scrollers about half a second after its first
+        // scroll view, and the scroll view tiles for it later. Narrowed by the scroller then, the text view scrolls its
+        // selection back into view (NSTextView), which moved the lines checked below. Tile now, and from here on the
+        // test doesn't wait, so the switch can't land in the middle of it.
+        scroll.tile()
         #expect(textView.string.hasPrefix("line 97\nline 98\nline 99\nline 100\n"))
         #expect(textView.string.hasSuffix("line 153"))
         #expect(textView.string.components(separatedBy: "\n").count == 7 + 6)
@@ -140,7 +145,6 @@ struct LineFoldsTests {
         #expect(asked == [103..<147])
         hosting.rootView = view(LineFolds(changes: diff, lineCount: 200, keep: IndexSet(integersIn: 103..<147)))
         window.layoutIfNeeded()
-        try await Task.sleep(for: .milliseconds(100))
         #expect(textView.string.contains("line 120\nline 121"))
         #expect(abs(lineTop("line 103") - before) < 1)
     }
