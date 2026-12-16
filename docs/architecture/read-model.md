@@ -166,7 +166,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   itself (and ignores `FloatingInsets.width`), so a resize doesn't re-run its parent's body, and it gives SwiftUI its
   size (`sizeThatFits`) instead of being sized through Auto Layout; its hosting cells fill the cell by frame. It's
   never wider than the readable column with its margins: wider, it's centered by content insets, so a resize there
-  moves the clip view's bounds and no row. Inside the scroll view's tile the table first takes the new frame less the
+  moves the clip view's bounds and no row. The insets center it in the clip view's width, which a legacy scroller
+  (scroll bars always shown, e.g. with a mouse attached) narrows by its own. Inside the scroll view's tile the table first takes the new frame less the
   old insets, a width it doesn't keep (the Files panel opening beside a wide Session: 776 → 146 → 776 pt), so a column
   change is handled once the tile is done (`TranscriptScrollView.isTiling`, ADR 0159). Reply text is laid out by
   TextKit alone, in a live resize too (ADR 0162).

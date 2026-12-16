@@ -32,7 +32,7 @@ struct TranscriptTableTests {
         }
     }
 
-    private func show(_ lines: [String], width: CGFloat) async throws -> Shown {
+    private func show(_ lines: [String], width: CGFloat, scrollers: NSScroller.Style) async throws -> Shown {
         let url = FileManager.default.temporaryDirectory.appending(path: "table-\(UUID().uuidString).jsonl")
         try lines.joined().write(to: url, atomically: true, encoding: .utf8)
         let model = TranscriptModel(sessionID: SessionID("table"), fileURL: url)
@@ -53,6 +53,7 @@ struct TranscriptTableTests {
         scroll.didTile = { [weak coordinator] in coordinator?.scrollViewDidTile() }
         scroll.documentView = table
         scroll.hasVerticalScroller = true
+        scroll.scrollerStyle = scrollers
         scroll.drawsBackground = false
         scroll.automaticallyAdjustsContentInsets = false
         coordinator.table = table
@@ -69,11 +70,16 @@ struct TranscriptTableTests {
     /// Opening the Files panel beside a wide Session narrows the transcript's scroll view. Inside its tile the table first
     /// takes the new frame less the old insets (here 776 − 630 = 146 pt) and then its readable column again. Measured at
     /// that width, a visible reply's text view was laid out at it and stayed wrapped there in its full-width view.
-    @Test func aPanelOpeningBesideAWideTranscriptLeavesItsRepliesAtTheirWidth() async throws {
+    /// With either scroller style: a legacy scroller (scroll bars always shown) takes its width from the clip view, and
+    /// the column kept its readable width only with overlay scrollers. (macOS switches a process from overlay to legacy
+    /// scrollers half a second after its first scroll view when a mouse is attached, so a full run saw both.)
+    @Test(arguments: [NSScroller.Style.overlay, .legacy])
+    func aPanelOpeningBesideAWideTranscriptLeavesItsRepliesAtTheirWidth(scrollers: NSScroller.Style) async throws {
         let reply = (1...6).map { "Paragraph \($0) of a reply long enough to wrap onto more than one line in the readable column." }
             .joined(separator: "\n\n")
         let shown = try await show([try line("user", "u1", parent: nil, "Tell me about worktrees"),
-                                    try line("assistant", "a1", parent: "u1", reply)], width: 1500)
+                                    try line("assistant", "a1", parent: "u1", reply)], width: 1500,
+                                   scrollers: scrollers)
         let theme = Theme.default
         let before = shown.replies
         try #require(!before.isEmpty)

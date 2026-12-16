@@ -1037,8 +1037,11 @@ final class TranscriptScrollView: NSScrollView {
         let shift = AsideRoom.columnShift(width: frame.width, reserve: floating.trailing, theme: theme)
         // Never wider than the readable column with its margins, centered by the insets: above that width a resize
         // only moves the clip view's bounds, and no row is resized, laid out or moved (they re-centered on every
-        // frame). Below it the table takes the width there is and its rows reflow.
-        let room = frame.width - shift, column = theme.readableWidth + 2 * theme.spacing.xl
+        // frame). Below it the table takes the width there is and its rows reflow. A legacy scroller (scroll bars always
+        // shown, e.g. with a mouse attached) takes its width from the clip view, inside which the insets apply.
+        let scroller = hasVerticalScroller && scrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: verticalScroller?.controlSize ?? .regular, scrollerStyle: .legacy) : 0
+        let room = frame.width - scroller - shift, column = theme.readableWidth + 2 * theme.spacing.xl
         let scale = window?.backingScaleFactor ?? 2
         let side = room > column ? ((room - column) / 2 * scale).rounded(.down) / scale : 0
         let edges = NSEdgeInsets(top: floating.safeTop + floating.top + 8, left: side, bottom: floating.bottom + 8,
