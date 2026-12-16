@@ -84,26 +84,26 @@ struct SlashCommandTextTests {
 
 struct PullRequestRefTests {
     @Test func githubAndGitLabLinksAreRefs() {
-        let gh = PullRequests.ref("https://github.com/asi/ngx-esp/pull/26465/files")
-        #expect(gh == PullRequestRef(repository: "asi/ngx-esp", number: 26465, url: "https://github.com/asi/ngx-esp/pull/26465"))
-        #expect(gh?.reference == "asi/ngx-esp#26465")
+        let gh = PullRequests.ref("https://github.com/acme/webapp/pull/4521/files")
+        #expect(gh == PullRequestRef(repository: "acme/webapp", number: 4521, url: "https://github.com/acme/webapp/pull/4521"))
+        #expect(gh?.reference == "acme/webapp#4521")
         let gl = PullRequests.ref("https://gitlab.com/group/sub/repo/-/merge_requests/12")
         #expect(gl?.repository == "group/sub/repo")
         #expect(gl?.number == 12)
-        #expect(PullRequests.ref("https://github.com/asi/ngx-esp/issues/3") == nil)
+        #expect(PullRequests.ref("https://github.com/acme/webapp/issues/3") == nil)
         #expect(PullRequests.ref("libs/app-routes.ts") == nil)
     }
 
     @Test func prLinkLinesListTheSessionsPullRequests() throws {
         let lines = [
-            #"{"type":"pr-link","sessionId":"s","prNumber":26185,"prUrl":"https://github.com/asi/ngx-esp/pull/26185","prRepository":"asi/ngx-esp","timestamp":"2026-11-26T15:50:20.866Z"}"#,
-            #"{"type":"pr-link","sessionId":"s","prNumber":26185,"prUrl":"https://github.com/asi/ngx-esp/pull/26185","prRepository":"asi/ngx-esp","timestamp":"2026-11-26T15:50:21.105Z"}"#,
+            #"{"type":"pr-link","sessionId":"s","prNumber":4519,"prUrl":"https://github.com/acme/webapp/pull/4519","prRepository":"acme/webapp","timestamp":"2026-11-26T15:50:20.866Z"}"#,
+            #"{"type":"pr-link","sessionId":"s","prNumber":4519,"prUrl":"https://github.com/acme/webapp/pull/4519","prRepository":"acme/webapp","timestamp":"2026-11-26T15:50:21.105Z"}"#,
         ]
         let file = FileManager.default.temporaryDirectory.appending(path: "pr-\(UUID().uuidString).jsonl")
         try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         var b = TranscriptOutlineBuilder()
         try TranscriptFileReader(fileURL: file).extendOutline(&b)
-        #expect(b.pullRequests == [PullRequestRef(repository: "asi/ngx-esp", number: 26185, url: "https://github.com/asi/ngx-esp/pull/26185")])
+        #expect(b.pullRequests == [PullRequestRef(repository: "acme/webapp", number: 4519, url: "https://github.com/acme/webapp/pull/4519")])
     }
 }

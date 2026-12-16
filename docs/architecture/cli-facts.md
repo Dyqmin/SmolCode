@@ -640,7 +640,7 @@ Checked 2026-11-27 against 2.1.332 (probe with `--no-session-persistence`, plus 
   mechanical file changes with sed, heredocs, or short scripts instead of the dedicated Read, Edit, or Write
   tools." It isn't an `attachment` line; it's in the prompt itself, so the JSONL records it only where it's echoed.
 - Effect: many files change through `Bash` (`python3 - <<'EOF' … open(p,'w')`, `cat > file <<'EOF'`, `sed -i`)
-  rather than through `Edit` / `MultiEdit` / `Write`. Example: one ngx-esp Session made 1 `Write` and edited
+  rather than through `Edit` / `MultiEdit` / `Write`. Example: one Session made 1 `Write` and edited
   about 10 more files with Bash; across the 52 recent transcripts with edits (almost all in auto mode), shell edits
   outnumber edit-tool calls in most. No call was denied; the edit tools were available.
 - Consequence: `FileChanges` (the Files panel's Session list, the Changes count, the Files changed card) sees

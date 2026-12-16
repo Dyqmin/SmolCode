@@ -4,7 +4,7 @@ import Foundation
 /// "pr-link") or a link in Claude's text. What the transcript knows; a title and state come from a forge, later
 /// through the PR App tools (ADR 0153).
 public struct PullRequestRef: Sendable, Hashable {
-    /// "asi/ngx-esp".
+    /// "acme/webapp".
     public var repository: String
     public var number: Int
     public var url: String
@@ -15,7 +15,7 @@ public struct PullRequestRef: Sendable, Hashable {
         self.url = url
     }
 
-    /// "asi/ngx-esp#26465", as Claude and the desktop app write it.
+    /// "acme/webapp#4521", as Claude and the desktop app write it.
     public var reference: String { "\(repository)#\(number)" }
 }
 
