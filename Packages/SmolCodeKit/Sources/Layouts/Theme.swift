@@ -129,6 +129,8 @@ public struct ControlMetrics: Sendable, Codable, Equatable {
     public var bar: CGFloat = 32
     /// The composer's round Send / Stop button (ADR 0100).
     public var composerSend: CGFloat = 38
+    /// A prompt's image thumbnails, in the transcript and the composer (ADR 0170).
+    public var imageThumbnail: CGFloat = 96
     public init() {}
 
     public init(from decoder: any Decoder) throws {
@@ -138,6 +140,7 @@ public struct ControlMetrics: Sendable, Codable, Equatable {
         send = try c.decodeIfPresent(CGFloat.self, forKey: .send) ?? d.send
         bar = try c.decodeIfPresent(CGFloat.self, forKey: .bar) ?? d.bar
         composerSend = try c.decodeIfPresent(CGFloat.self, forKey: .composerSend) ?? d.composerSend
+        imageThumbnail = try c.decodeIfPresent(CGFloat.self, forKey: .imageThumbnail) ?? d.imageThumbnail
     }
 }
 

@@ -102,7 +102,7 @@ extension TranscriptContent {
     func tail(_ runtime: SessionRuntime?) -> [TailRow] {
         guard let runtime else { return shell }
         var rows: [TailRow] = []
-        if let p = runtime.pendingPrompt { rows.append(.prompt(p)) }
+        if let p = runtime.pendingPrompt { rows.append(.prompt(p, images: runtime.pendingImages)) }
         // After a tool run, thinking and tool calls join it (InFlightMessage.joinsOpenRun).
         let openRun = { if case .toolRun? = model.transcript?.rows.last { true } else { false } }()
         rows += runtime.inFlight.compactMap { m -> TailRow? in
@@ -806,9 +806,9 @@ struct TranscriptTable: NSViewRepresentable {
 
         private func tailContent(_ row: TailRow) -> AnyView {
             switch row {
-            case .prompt(let text):
+            case .prompt(let text, let images):
                 // With the room of the prompt's hover bar (hidden), like the row that replaces it: no jump.
-                AnyView(TranscriptRowView(row: .prompt(uuid: nil, offset: 0), content: .prompt(text: text, timestamp: nil),
+                AnyView(TranscriptRowView(row: .prompt(uuid: nil, offset: 0), content: .prompt(text: text, timestamp: nil, images: images),
                                           expanded: false, openSteps: [], toggle: {}, toggleStep: { _ in },
                                           actions: RowActions(kind: .prompt, timestamp: nil, copy: {}, fork: {}, placeholder: true)))
             case .message(let m):

@@ -145,7 +145,8 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
 - **Command:** `claude -p --input-format stream-json --output-format stream-json --verbose
   --include-partial-messages --permission-prompt-tool stdio` plus `--session-id <id>` (new) or
   `--resume <id>`, cwd = the Session's cwd. stdin stays open: one process serves many turns.
-- **stdin:** a prompt is `{"type":"user","message":{"role":"user","content":"…"}}`; replies and interrupts
+- **stdin:** a prompt is `{"type":"user","message":{"role":"user","content":"…"}}`, or with images a block
+  array, the `image` blocks first, then the text (`send(_:images:)`, capability `imageInput`; ADR 0170); replies and interrupts
   are control messages (below). One JSON object per line.
 - **stdout → `HeadlessEvent`**, decoded leniently (unknown `type`/`subtype` or bad JSON → `.unsupported`):
   `system/init` (`SystemInit`: `slash_commands`, `terminal_slash_commands`, `session_id`, model, cwd,

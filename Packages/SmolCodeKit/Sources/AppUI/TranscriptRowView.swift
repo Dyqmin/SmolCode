@@ -62,7 +62,7 @@ struct TranscriptRowView: View {
     private var rowBody: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             switch content {
-            case .prompt(let full, _):
+            case .prompt(let full, _, let images):
                 // `!` commands sent with the prompt show as shell cards above it (ADR 0068).
                 let (runs, text) = ShellBlocks.split(full)
                 VStack(alignment: .trailing, spacing: theme.spacing.xs) {
@@ -70,10 +70,14 @@ struct TranscriptRowView: View {
                         ShellRunView(run: runs[i], expanded: expanded, toggle: toggle,
                                      onRerun: runs[i].command.isEmpty ? nil : rerunShell.map { f in { f(runs[i].command) } })
                     }
+                    // Images above the bubble, like the desktop app (ADR 0170).
+                    if !images.isEmpty {
+                        PromptImageStrip(images: images).padding(.leading, 72)  // raw: the bubble's 72 pt lead
+                    }
                     if let editing, let actions {
                         PromptEditor(text: editing, cancel: actions.cancelEdit, send: actions.sendEdit)
-                    } else if !text.isEmpty {
-                        PromptBubble(text: text)
+                    } else if !text.isEmpty || !images.isEmpty {
+                        if !text.isEmpty { PromptBubble(text: text) }
                         if let actions { PromptActionBar(actions: actions, visible: hovering && !actions.placeholder) }
                     }
                 }
@@ -344,12 +348,17 @@ struct StepView: View {
                     Button("Show diff") { openChange(file) }
                         .buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.tint)
                 }
-                if step.result != nil {
+                if step.result != nil || !step.images.isEmpty {
                     Button(step.isToolCall ? (open ? "Hide result" : "Show result") : (open ? "Hide" : "Show"), action: toggle)
                         .buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.secondary)
                 }
             }
-            if open, let result = step.result {
+            // Images in the result (ADR 0170), above its text.
+            if open, !step.images.isEmpty {
+                PromptImageStrip(images: step.images, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if open, let result = step.result, !(result.isEmpty && !step.images.isEmpty) {
                 Text(result)
                     .font(step.isToolCall ? .uiMono(size: theme.type.code - 1) : .ui(size: theme.type.secondary))
                     .lineSpacing(step.isToolCall ? 2 : 4)

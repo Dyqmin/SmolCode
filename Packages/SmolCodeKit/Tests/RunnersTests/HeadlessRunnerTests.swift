@@ -64,6 +64,12 @@ import Testing
     #expect(try json(HeadlessInput.userMessage("Fix the \"test\"\nnow").encodedLine())
             == json(#"{"type":"user","message":{"role":"user","content":"Fix the \"test\"\nnow"}}"#))
     #expect(!(try HeadlessInput.userMessage("a\nb").encodedLine()).contains("\n"))
+    // Images first, then the text, like the desktop app (ADR 0170); no text block when there's no text.
+    let image = PromptImage(mediaType: "image/png", data: Data([1, 2, 3]))
+    #expect(try json(HeadlessInput.userMessage("what is this", images: [image]).encodedLine())
+            == json(#"{"type":"user","message":{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AQID"}},{"type":"text","text":"what is this"}]}}"#))
+    #expect(try json(HeadlessInput.userMessage("", images: [image]).encodedLine())
+            == json(#"{"type":"user","message":{"role":"user","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AQID"}}]}}"#))
     #expect(try json(HeadlessInput.interrupt(requestID: "r1").encodedLine())
             == json(#"{"type":"control_request","request_id":"r1","request":{"subtype":"interrupt"}}"#))
 }

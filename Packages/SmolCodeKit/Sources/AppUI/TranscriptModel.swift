@@ -6,7 +6,8 @@ import SessionIndex
 
 /// What a row shows once decoded. Built only for rows near the visible range.
 enum RowContent: Sendable, Equatable {
-    case prompt(text: String, timestamp: Date?)
+    /// `images`: the prompt's images as thumbnails (ADR 0170).
+    case prompt(text: String, timestamp: Date?, images: [ShownImage] = [])
     case assistant(blocks: [MarkdownBlock], thinking: String?, unsupportedBlocks: [String])
     case toolRun(summary: String, steps: [StepContent], hasError: Bool)
     case compaction(trigger: String?, preTokens: Int?)
@@ -55,6 +56,8 @@ enum RowContent: Sendable, Equatable {
         var removed = 0
         /// A Write that made a new file ("File created…" result): the title says "Created".
         var created = false
+        /// Images in the result (a Read of an image, a screenshot; ADR 0170), without thumbnails until shown.
+        var images: [ShownImage] = []
     }
 }
 
@@ -463,7 +466,7 @@ final class TranscriptModel {
     }
 
     func promptText(of row: TranscriptRow) -> String? {
-        if case .prompt(let text, _) = content(for: row) { text } else { nil }
+        if case .prompt(let text, _, _) = content(for: row) { text } else { nil }
     }
 
     func setShowUnsupported(_ on: Bool) async {
@@ -557,7 +560,8 @@ final class TranscriptModel {
             return .shell(runs: ShellBlocks.split(text).runs)
         case .prompt(_, let o):
             guard case .userPrompt(let m, let text)? = entry(o) else { return .missing }
-            return .prompt(text: text, timestamp: m.timestamp)
+            return .prompt(text: text, timestamp: m.timestamp,
+                           images: m.imageCount > 0 ? ShownImage.ofLine(reader, at: o) : [])
         case .assistantMessage(_, let offsets):
             var text: [String] = []
             var thinking: [String] = []
@@ -618,8 +622,14 @@ final class TranscriptModel {
                     }
                 }
                 var result: String?
+                var images: [ShownImage] = []
                 if let r = step.resultOffset, case .toolResults(_, let results)? = entry(r) {
-                    result = results.first { $0.toolUseID == step.toolUseID }?.text ?? results.first?.text
+                    let match = results.first { $0.toolUseID == step.toolUseID } ?? results.first
+                    result = match?.text
+                    if let match, match.imageCount > 0 {
+                        images = ShownImage.ofToolResult(file: reader.fileURL, offset: r, toolUseID: match.toolUseID,
+                                                         count: match.imageCount)
+                    }
                 }
                 // The CLI's rejection text speaks to the model ("STOP what you are doing…"): the user sees a quiet
                 // "Stopped" or "Declined", and only what they said themselves.
@@ -635,7 +645,7 @@ final class TranscriptModel {
                 return .init(name: step.name, detail: detail, result: result.map { String($0.prefix(20_000)) }, isError: step.isError,
                              changedFile: changedFile, activity: activity, startedAt: startedAt,
                              added: step.isError ? 0 : added, removed: step.isError ? 0 : removed,
-                             created: step.name == "Write" && result?.hasPrefix("File created") == true)
+                             created: step.name == "Write" && result?.hasPrefix("File created") == true, images: images)
             }
             return .toolRun(summary: Self.title(steps, contents, markFailures: hasError), steps: contents, hasError: hasError)
         case .question(let step):

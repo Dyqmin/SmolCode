@@ -22,7 +22,7 @@ final class ResumeOnce: Sendable {
 /// process ends.
 @MainActor
 public final class HeadlessRunner: SessionRunner {
-    public let capabilities: StrategyCapabilities = [.streamingDeltas, .nativeApprovals, .nativeComposer, .remoteControl, .appTools]
+    public let capabilities: StrategyCapabilities = [.streamingDeltas, .nativeApprovals, .nativeComposer, .remoteControl, .appTools, .imageInput]
 
     /// State changes, deduplicated. One consumer.
     public let state: AsyncStream<RunnerState>
@@ -143,9 +143,14 @@ public final class HeadlessRunner: SessionRunner {
         }
     }
 
-    /// Sends a prompt: `{"type":"user","message":{"role":"user","content":"…"}}`.
+    /// Sends a prompt: `{"type":"user","message":{"role":"user","content":"…"}}`, or with images a block array,
+    /// the images first (cli-facts, "Images in prompts").
     public func send(_ prompt: String) async throws {
-        try await write(.userMessage(prompt))
+        try await send(prompt, images: [])
+    }
+
+    public func send(_ prompt: String, images: [PromptImage]) async throws {
+        try await write(.userMessage(prompt, images: images))
         sentPrompt = true
         if currentState == .idle { setState(.running) }
     }

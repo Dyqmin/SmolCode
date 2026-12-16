@@ -705,6 +705,17 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
   `origin.kind: "human"` line (seen: "Linked sessions now (status, not an instruction): …", 11 lines). It's
   for the model; the desktop app doesn't show it. We strip these spans from prompt text (`SystemReminders`);
   a line with nothing else is not a prompt.
+- **Images in prompts** ✅ (the user's transcripts, desktop app and TUI up to CLI 2.1.348; probe 2026-12-16,
+  CLI 2.1.348, Haiku, `--no-session-persistence`): an image is a content block
+  `{"type":"image","source":{"type":"base64","media_type":"image/png","data":"…"}}` (PNG, JPEG, WebP seen). The
+  desktop app (and `sdk-cli`) writes the images first, then one text block with no placeholder; the TUI writes the
+  text first, with `[Image #N]` where each was pasted, then the images. Both add `imagePasteIds: [1, …]` to the
+  line. A prompt can be images only (desktop, 4–5 images, no text). Lines run to 2 MB (median 200 KB). The
+  `api-request-blob` copy adds a text block `[Image: source: /private/tmp/claude-<uid>/<project>/<session>/images/N.png]`
+  after each: the CLI keeps a copy in its temp folder. Tool results carry images too (Read of an image file,
+  screenshots), as `image` blocks inside `tool_result.content`. **`-p --input-format stream-json` takes the same
+  blocks on stdin** (images then text): the model answered about the image, and `--replay-user-messages` echoed
+  the block array. ADR 0170.
 - **Pasted content in prompts** (real data, desktop app, 2026-11-27): pasted text in a prompt is wrapped as
   `<pasted_content id="40df">\n…\n</pasted_content id="40df">` (the closing tag repeats the id), inside the
   user's text block (`origin.kind: "human"`; 80 lines seen, from desktop and CLI entrypoints). The desktop app

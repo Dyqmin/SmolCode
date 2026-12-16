@@ -252,7 +252,10 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   (ADR 0117): a Quote chip with `text.quote` and file:line in monospace; sent, the Excerpt card adds file:line
   after "Excerpt" and opens the line on click. A file attached from the tree (ADR 0141) is a token in the
   composer's text: the 16 pt file-type icon and the file name in the accent color on a 15% accent capsule, the
-  path as its tooltip; a click opens the file. Narrower than 280 pt it says "Not enough
+  path as its tooltip; a click opens the file. Images (ADR 0170): `controls.imageThumbnail` (96 pt) squares,
+  radius `medium`, a 12% hairline, wrapping with `spacing.s` gaps; waiting above the field (leading) with a ×
+  on a material circle at the corner, sent above the bubble (trailing), in an opened step's result above its
+  text (leading); a click opens Quick Look. Narrower than 280 pt it says "Not enough
   room" instead of squeezing.
 - **Plan (ADR 0072):** the approval card for a plan is short (title, "Open plan" link, the decision row:
   Reject and Revise… as wash buttons on the leading side, Accept as a wash button and "Accept and use auto

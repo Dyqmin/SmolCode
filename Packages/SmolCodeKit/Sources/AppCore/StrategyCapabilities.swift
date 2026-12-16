@@ -11,6 +11,8 @@ public struct StrategyCapabilities: OptionSet, Sendable, Hashable {
     public static let remoteControl    = Self(rawValue: 1 << 4)
     /// The app serves its own tools to the process, the Next step card's `wrap_up` first (ADR 0142).
     public static let appTools         = Self(rawValue: 1 << 5)
+    /// A prompt can carry images (`image` content blocks).
+    public static let imageInput       = Self(rawValue: 1 << 6)
 }
 
 /// Runner lifecycle as seen by the UI.

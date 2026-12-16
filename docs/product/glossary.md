@@ -115,6 +115,8 @@ it as a quote. Code from the Files panel can be quoted too: right-click a select
 an Excerpt with its file and line (`<!-- attach: /path/file.py:L17 -->`). Code: `PromptQuotes`, `QuoteChip`,
 `CodeExcerpt`. ADRs 0110, 0117. A whole file goes with right-click a file in the tree ▸ **Attach as Context**: an
 `@path` mention, shown in the composer as a token with the file's icon and name (`FileMentions`, ADR 0141).
+Images go with a message too: paste, drop or pick them, and they wait above the field as thumbnails; sent as
+image blocks and shown above the prompt (`PromptImage`, `ShownImage`, ADR 0170).
 
 ## Dictation
 

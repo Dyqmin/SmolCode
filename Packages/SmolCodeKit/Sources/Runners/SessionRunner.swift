@@ -21,11 +21,22 @@ public protocol SessionRunner: AnyObject {
     /// Takes the Session lock, then spawns. Throws `RunnerError.sessionLocked` if the Session is view-only.
     func start(_ launch: SessionLaunch, cwd: URL) async throws
     func send(_ prompt: String) async throws
+    /// A prompt with images; only a Runner with `.imageInput` takes them (the others throw).
+    func send(_ prompt: String, images: [PromptImage]) async throws
     /// Stops the current turn (headless: the `interrupt` control message; terminal: SIGINT). The process
     /// stays alive.
     func interrupt() async throws
     /// Stops the process (its whole group) and releases the Session lock.
     func shutdown() async
+}
+
+public extension SessionRunner {
+    /// Without `.imageInput` (the terminal: the TUI takes images only from its own paste) a prompt with images
+    /// isn't sent.
+    func send(_ prompt: String, images: [PromptImage]) async throws {
+        guard images.isEmpty else { throw RunnerError.imagesUnsupported }
+        try await send(prompt)
+    }
 }
 
 /// How a Runner starts its Session.
@@ -75,4 +86,6 @@ public enum RunnerError: Error, Sendable, Equatable {
     case terminalNotVisible
     /// Terminal `send` while a turn runs or a prompt waits for the user.
     case sessionBusy
+    /// A prompt with images for a Runner without `.imageInput`.
+    case imagesUnsupported
 }

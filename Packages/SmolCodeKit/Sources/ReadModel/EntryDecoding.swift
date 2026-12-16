@@ -192,6 +192,7 @@ struct RawBlock: Decodable {
     var input: JSONValue?
     var toolUseID: String?
     var resultText: String?
+    var resultImageCount = 0
     var isError: Bool?
 
     init(from decoder: any Decoder) throws {
@@ -210,6 +211,7 @@ struct RawBlock: Decodable {
             if let s: String = c.lenient(AnyKey("content")) { resultText = s }
             else if let inner: [RawBlock] = c.lenient(AnyKey("content")) {
                 resultText = inner.compactMap(\.text).joined(separator: "\n")
+                resultImageCount = inner.count { $0.type == "image" }
             }
         default: break
         }
@@ -280,7 +282,8 @@ struct EntryDecoder {
         case "user":
             if let blocks = raw.message?.blocks, blocks.contains(where: { $0.type == "tool_result" }) {
                 return .toolResults(m, blocks.filter { $0.type == "tool_result" }.map {
-                    ToolResult(toolUseID: $0.toolUseID ?? "", text: $0.resultText ?? "", isError: $0.isError ?? false, answers: raw.answers)
+                    ToolResult(toolUseID: $0.toolUseID ?? "", text: $0.resultText ?? "", isError: $0.isError ?? false, answers: raw.answers,
+                               imageCount: $0.resultImageCount)
                 })
             }
             if let text = m.promptText { return .userPrompt(m, text: text) }
@@ -346,6 +349,8 @@ struct EntryDecoder {
                     opensSideChat = texts.contains(where: SideChatMarker.opens)
                 }
             }
+            // A prompt of images only (or images and nothing but reminders) is still a prompt, with no text.
+            if promptText == nil, !isToolResult, heads.contains(where: { $0.type == "image" }) { promptText = "" }
         }
         return EntryMetadata(
             offset: line.offset, length: line.length, type: type, subtype: raw.subtype, uuid: raw.uuid,

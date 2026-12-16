@@ -34,8 +34,9 @@ public enum PermissionDecision: Sendable, Equatable {
 
 /// One stdin line for `claude -p --input-format stream-json` (cli-facts, "Headless control channel").
 public enum HeadlessInput: Sendable, Equatable {
-    /// `{"type":"user","message":{"role":"user","content":"…"}}`
-    case userMessage(String)
+    /// `{"type":"user","message":{"role":"user","content":"…"}}`; with images, `content` is the image blocks
+    /// then a text block (the desktop app's order; cli-facts, "Images in prompts").
+    case userMessage(String, images: [PromptImage] = [])
     /// `{"type":"control_request","request_id":"…","request":{"subtype":"interrupt"}}`
     case interrupt(requestID: String)
     /// `{"type":"control_response","response":{"subtype":"success","request_id":"…","response":{…}}}`
@@ -56,8 +57,15 @@ public enum HeadlessInput: Sendable, Equatable {
         case .controlSuccess(let id, let response):
             return ["type": "control_response",
                     "response": ["subtype": "success", "request_id": .string(id), "response": response]]
-        case .userMessage(let text):
+        case .userMessage(let text, let images) where images.isEmpty:
             return ["type": "user", "message": ["role": "user", "content": .string(text)]]
+        case .userMessage(let text, let images):
+            var blocks: [JSONValue] = images.map {
+                ["type": "image",
+                 "source": ["type": "base64", "media_type": .string($0.mediaType), "data": .string($0.data.base64EncodedString())]]
+            }
+            if !text.isEmpty { blocks.append(["type": "text", "text": .string(text)]) }
+            return ["type": "user", "message": ["role": "user", "content": .array(blocks)]]
         case .interrupt(let id):
             return ["type": "control_request", "request_id": .string(id), "request": ["subtype": "interrupt"]]
         case .permissionResponse(let id, let decision):

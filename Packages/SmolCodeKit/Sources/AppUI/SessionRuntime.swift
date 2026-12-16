@@ -143,7 +143,11 @@ final class SessionRuntime {
     /// Messages fully in the JSONL: late stream events for them must not bring an in-flight row back.
     @ObservationIgnored private var persistedIDs: Set<String> = []
     /// A prompt sent but not yet in the JSONL.
-    private(set) var pendingPrompt: String?
+    private(set) var pendingPrompt: String? {
+        didSet { if pendingPrompt == nil { pendingImages = [] } }
+    }
+    /// Its images (ADR 0170).
+    private(set) var pendingImages: [ShownImage] = []
     private(set) var pendingRequests: [ToolPermissionRequest] = []
     private(set) var initInfo: SystemInit?
     /// The permission mode the CLI reports (`system/init`, `system/status`): `plan`, `default`, `auto`, … (ADR 0072).
@@ -195,11 +199,12 @@ final class SessionRuntime {
 
     // MARK: Intents
 
-    func send(_ prompt: String, promptRows: Int) async {
+    func send(_ prompt: String, images: [PromptImage] = [], promptRows: Int) async {
         pendingPrompt = prompt
+        pendingImages = images.compactMap(ShownImage.pending)
         promptRowsAtSend = promptRows
         failure = nil
-        do { try await runner.send(prompt) } catch {
+        do { try await runner.send(prompt, images: images) } catch {
             failure = "Couldn't send: \(error)"
             pendingPrompt = nil
         }

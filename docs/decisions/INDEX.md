@@ -171,3 +171,4 @@
 - [0167](0167-the-sidebars-first-snapshot-is-read-at-once.md) — The sidebar's first snapshot is read at once, so the window's first frame shows the Workspace — accepted
 - [0168](0168-text-levels-meet-wcag-aa.md) — Every bundled palette's text levels meet WCAG AA on every surface — accepted
 - [0169](0169-one-file-listing-at-a-time.md) — The Files panel runs one listing at a time and ignores changes inside dependency folders — accepted
+- [0170](0170-images-in-prompts.md) — Images go with a prompt as image blocks, pasted, dropped or picked, and show as thumbnails above it and in tool results — accepted

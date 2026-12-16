@@ -190,7 +190,8 @@ public actor SessionIndexer {
         var prompts: [PromptRecord] = []
         for m in result.items {
             Self.apply(m, to: &record)
-            if m.isRealPrompt, let text = m.promptText {
+            // A prompt of images only has no text to search or recall.
+            if m.isRealPrompt, let text = m.promptText, !text.isEmpty {
                 // A quoted prompt's message, without the quote (ADR 0110) or code comments (ADR 0114), like its
                 // title.
                 prompts.append(PromptRecord(sessionId: record.id, uuid: m.uuid, timestamp: m.timestamp, cwd: m.cwd,
@@ -284,7 +285,7 @@ public actor SessionIndexer {
             if r.createdAt == nil || ts < r.createdAt! { r.createdAt = ts }
             if r.lastActivityAt == nil || ts > r.lastActivityAt! { r.lastActivityAt = ts }
         }
-        if m.isRealPrompt, r.firstPrompt == nil {
+        if m.isRealPrompt, r.firstPrompt == nil, m.promptText?.isEmpty == false {
             r.firstPrompt = m.promptText.map(Self.message(of:))
             r.gitBranch = m.gitBranch
         }

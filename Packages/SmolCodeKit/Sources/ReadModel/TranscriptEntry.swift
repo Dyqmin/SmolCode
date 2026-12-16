@@ -73,7 +73,8 @@ public struct EntryMetadata: Sendable, Equatable {
     public var model: String?
     public var usage: Usage?
     public var title: SessionTitle?
-    /// Text of a `user` line whose content is a string or text blocks (not tool results).
+    /// Text of a `user` line whose content is a string or text blocks (not tool results). Empty for a prompt of
+    /// images only.
     public var promptText: String?
     public var isToolResult: Bool
     public var promptSource: String?
@@ -120,6 +121,10 @@ public struct EntryMetadata: Sendable, Equatable {
 
     public var endOffset: ByteOffset { offset + ByteOffset(length) }
 
+    /// How many images a prompt line carries (`image` blocks; cli-facts, "Images in prompts"). Their bytes are
+    /// read only when shown (`PromptImages.read`).
+    public var imageCount: Int { type == "user" && !isToolResult ? blocks.count { $0.type == "image" } : 0 }
+
     /// The line's last next step call (ADR 0144), if it has one.
     public var nextStep: NextStepHead? { blocks.last { $0.nextStep != nil }?.nextStep }
 }
@@ -151,6 +156,9 @@ public struct ToolResult: Sendable, Equatable {
     public var isError: Bool
     /// AskUserQuestion's answers by question (the line's `toolUseResult.answers`; cli-facts, "Answered questions").
     public var answers: [String: String]? = nil
+    /// `image` blocks in the result (a Read of an image, a screenshot; ADR 0170). Their bytes are read only when
+    /// shown (`PromptImages.read(_:at:toolUseID:)`).
+    public var imageCount = 0
 }
 
 /// A `system` line.

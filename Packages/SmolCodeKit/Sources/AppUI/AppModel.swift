@@ -194,6 +194,8 @@ public final class AppModel {
     var composerComments: [SessionID: [CodeComment]] = [:]
     /// Code attached as context from the Files panel, waiting in the composer, per Session (ADR 0117).
     var composerExcerpts: [SessionID: [CodeExcerpt]] = [:]
+    /// Images pasted, dropped or picked, waiting in the composer, per Session (ADR 0170).
+    var composerImages: [SessionID: [ShownImage]] = [:]
     /// Text quoted for a side chat question, waiting in the side chat field, per Session (ADR 0110).
     var sideChatQuotes: [SessionID: String] = [:]
     /// Bumped to give the composer the keyboard (Quote).
@@ -754,15 +756,16 @@ public final class AppModel {
     var selectedRuntime: SessionRuntime? { runtime(for: selectedSessionID) }
 
     /// Sends a prompt from the composer: starts (or resumes) the headless process if needed.
-    func send(_ prompt: String) async {
+    func send(_ prompt: String, images: [PromptImage] = []) async {
         guard let id = selectedSessionID else { return }
         let promptRows = transcript?.rows.filter(\.isPromptLike).count ?? 0
         do {
             let rt = try await ensureRuntime(id)
-            await rt.send(prompt, promptRows: promptRows)
+            await rt.send(prompt, images: images, promptRows: promptRows)
         } catch let error as DraftCheckoutError {
             processStatus = error.description
             composerPrefill = prompt  // nothing was sent; the prompt goes back to the composer
+            attachImages(images)
         } catch {
             processStatus = "Couldn't start claude: \(error)"
         }
@@ -811,7 +814,9 @@ public final class AppModel {
         // desktop app's format (ADR 0071).
         // Quotes go in front of the message in the desktop app's format (ADR 0110).
         // Code comments go before the message, also in the desktop app's format (ADR 0114).
-        await send(takingShell(into: takingQuotes(into: takingComments(into: text))))
+        // Images go first, as image blocks (ADR 0170).
+        let images = takingImages()
+        await send(takingShell(into: takingQuotes(into: takingComments(into: text))), images: images)
     }
 
     /// Terminal fallback: switches the Session to the terminal (between turns) and runs `line` there.

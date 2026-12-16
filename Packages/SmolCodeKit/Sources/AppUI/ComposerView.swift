@@ -55,6 +55,7 @@ struct ComposerView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .floatingGlass(theme)
                     } else {
+                        ImageAttachments()
                         ShellAttachments()
                         QuoteAttachments()
                         CommentAttachments()
@@ -133,7 +134,7 @@ struct ComposerView: View {
         ComposerFieldLayout(multiline: multiline, spacing: theme.spacing.xxs) {
             Button(action: attachFiles) { Image(systemName: "plus") }
                 .buttonStyle(WashButtonStyle(shape: .circle, size: theme.controls.composerSend - 2))  // raw: the design's 36 pt
-                .help("Attach files: their paths go in the message as @mentions")
+                .help("Attach files: images go with the message, other files as @mentions")
                 .accessibilityLabel("Attach files")
             HStack(alignment: .bottom, spacing: theme.spacing.s) {
                 if shellMode {
@@ -160,7 +161,8 @@ struct ComposerView: View {
                 }
                 ComposerTextView(text: $text, height: $height, placeholder: placeholder(runtime), monospaced: shellMode,
                                  focusRequest: focusRequest, folder: model.selectedSessionFolder?.path,
-                                 onFileAction: { model.perform($1, onMention: $0) }, onKey: handleKey)
+                                 onFileAction: { model.perform($1, onMention: $0) }, onKey: handleKey,
+                                 onImages: shellMode ? nil : { model.attachImages($0) })
                     .frame(height: min(max(height, 22), 180))
                     // One line (22 pt) padded to the round buttons' height, so a single line sits centered in the
                     // row; longer text grows upward.
@@ -179,7 +181,7 @@ struct ComposerView: View {
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                               && (shellMode || (model.attachedShell.isEmpty && model.pendingComments.isEmpty
-                                                && nextStepAnswer == nil)))
+                                                && model.pendingImages.isEmpty && nextStepAnswer == nil)))
                     .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
                     .padding(.leading, theme.spacing.xxs)
             }
@@ -201,14 +203,19 @@ struct ComposerView: View {
         if let root { panel.directoryURL = URL(fileURLWithPath: root) }
         panel.begin { response in
             guard response == .OK else { return }
-            let mentions = panel.urls.map { url -> String in
+            // Images go with the message as images (ADR 0170); other files as @mentions.
+            let (imageURLs, files) = (panel.urls.filter(ImageFiles.isImageFile), panel.urls.filter { !ImageFiles.isImageFile($0) })
+            let mentions = files.map { url -> String in
                 let path = url.path
                 if let root, path.hasPrefix(root + "/") { return "@" + path.dropFirst(root.count + 1) }
                 return "@" + path
             }
             MainActor.assumeIsolated {
-                let gap = text.isEmpty || text.last?.isWhitespace == true ? "" : " "
-                text += gap + mentions.joined(separator: " ") + " "
+                model.attachImages(imageURLs.compactMap(ImageFiles.image(fileAt:)))
+                if !mentions.isEmpty {
+                    let gap = text.isEmpty || text.last?.isWhitespace == true ? "" : " "
+                    text += gap + mentions.joined(separator: " ") + " "
+                }
                 focusRequest += 1
             }
         }
@@ -355,7 +362,7 @@ struct ComposerView: View {
     private func submit(orAnswer: Bool = false) {
         let args = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if orAnswer, chip == nil, !shellMode, args.isEmpty, model.attachedShell.isEmpty, model.pendingComments.isEmpty,
-           let answer = nextStepAnswer {
+           model.pendingImages.isEmpty, let answer = nextStepAnswer {
             Task { await model.send(answer) }
             return
         }
@@ -372,9 +379,10 @@ struct ComposerView: View {
             model.runShell(args)  // stays in shell mode for the next command; Backspace leaves it
             return
         }
-        // Return on an empty field with commands or code comments attached sends just them: Claude looks at the
-        // output, or reads the comments as what to do (ADR 0114).
-        guard !args.isEmpty || !model.attachedShell.isEmpty || !model.pendingComments.isEmpty else { return }
+        // Return on an empty field with commands, code comments or images attached sends just them: Claude looks
+        // at the output or the images, or reads the comments as what to do (ADR 0114).
+        guard !args.isEmpty || !model.attachedShell.isEmpty || !model.pendingComments.isEmpty
+                || !model.pendingImages.isEmpty else { return }
         text = ""
         pickerDismissed = false
         Task { await model.sendTyped(args) }
@@ -398,6 +406,8 @@ struct ComposerTextView: NSViewRepresentable {
     var onFileAction: (String, FileMentionAction) -> Void = { _, _ in }
     /// Returns true when the key was handled (layered keys live in ComposerView).
     var onKey: (ComposerKey) -> Bool
+    /// Images pasted or dropped into the field (ADR 0170); nil leaves them to the text view.
+    var onImages: (([PromptImage]) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -420,6 +430,7 @@ struct ComposerTextView: NSViewRepresentable {
         textView.autoresizingMask = [.width]
         textView.textContainer?.widthTracksTextView = true
         textView.onKey = onKey
+        textView.onImages = onImages
         textView.placeholder = placeholder
         textView.setAccessibilityLabel("Message")
 
@@ -455,6 +466,7 @@ struct ComposerTextView: NSViewRepresentable {
             DispatchQueue.main.async { coordinator.measure() }
         }
         tv.onKey = onKey
+        tv.onImages = onImages
         tv.onFileAction = onFileAction
         if context.coordinator.focusRequest != focusRequest {
             context.coordinator.focusRequest = focusRequest
@@ -512,6 +524,48 @@ struct ComposerTextView: NSViewRepresentable {
 final class SubmittingTextView: MentionTextView {
     var onKey: ((ComposerKey) -> Bool)?
     var placeholder = ""
+    /// Images pasted or dropped (ADR 0170). Without a handler they're left to the text view.
+    var onImages: (([PromptImage]) -> Void)?
+
+    override func paste(_ sender: Any?) {
+        if let onImages, ImageFiles.hasImages(.general) {
+            let images = ImageFiles.images(from: .general)
+            if !images.isEmpty { return onImages(images) }
+        }
+        super.paste(sender)
+    }
+
+    /// A plain-text view turns Paste off when the clipboard holds no text, so an image alone (a screenshot) never
+    /// reached `paste(_:)`.
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(paste(_:)), onImages != nil, ImageFiles.hasImages(.general) { return true }
+        return super.validateUserInterfaceItem(item)
+    }
+
+    /// Image data as well as files can be dropped (ADR 0170).
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+        super.acceptableDragTypes + [.png, .tiff].filter { !super.acceptableDragTypes.contains($0) }
+    }
+
+    private func takesImages(_ info: any NSDraggingInfo) -> Bool {
+        onImages != nil && ImageFiles.hasImages(info.draggingPasteboard)
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        takesImages(sender) ? .copy : super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        takesImages(sender) ? .copy : super.draggingUpdated(sender)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if takesImages(sender), let onImages {
+            let images = ImageFiles.images(from: sender.draggingPasteboard)
+            if !images.isEmpty { onImages(images); return true }
+        }
+        return super.performDragOperation(sender)
+    }
 
     var baseAttributes: [NSAttributedString.Key: Any] { ComposerTextView.baseAttributes(font: font) }
 
@@ -531,6 +585,8 @@ final class SubmittingTextView: MentionTextView {
         default: nil
         }
         if let key, onKey?(key) == true { return }
+        // ⌃V pastes, like ⌘V, as in Claude Code's TUI (where it's the image paste); AppKit's is "page down".
+        if mods == .control, event.charactersIgnoringModifiers?.lowercased() == "v" { return paste(nil) }
         // Unhandled Tab/arrows keep their text-view meaning; Return without a handler inserts a newline.
         super.keyDown(with: event)
     }
@@ -792,6 +848,22 @@ struct MicButton: View {
         case .recording: "Listening… click to stop"
         case .transcribing: "Writing it down…"
         case .downloading(let p): "Downloading the speech model: \(Int(p * 100))%"
+        }
+    }
+}
+
+/// Images waiting to go with the next message, as thumbnails above the field (ADR 0170).
+private struct ImageAttachments: View {
+    @Environment(\.theme) private var theme
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let images = model.pendingImages
+        if !images.isEmpty {
+            PromptImageStrip(images: images, alignment: .leading) { model.removeImage($0.id) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, theme.spacing.s)
+                .transition(.opacity)
         }
     }
 }
