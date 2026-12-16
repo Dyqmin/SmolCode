@@ -223,8 +223,11 @@ start while idle (13 ms, once per drag), memory (76 MB at launch, 110 MB after s
   tiles before measuring and no longer waits after the unfold. The transcript's insets centered the column in the
   frame, not the clip view, so with legacy scrollers it was 17 pt narrower and off center in the app too: fixed, and
   the panel test runs with both styles. Ten full AppUI runs in a row passed.
-- **The swap to the JSONL row jumps 36 pt in `thinking`:** the document shrinks and the last prompt moves down when the
-  reply's row replaces the streaming one (`scroll-trace-check`, every run, a5c113f too). On 2026-11-30 it showed 0 jumps.
+- ✅ **The swap to the JSONL row jumps 36 pt in `thinking`** (done 2026-12-16): the document shrank and the last prompt
+  moved down when the reply's row replaced the streaming one (`scroll-trace-check`, every run). Since 505a8b0
+  (2026-12-09) thinking with no text, the CLI's default, gets no step in the transcript, but the streaming row still
+  drew a "Thinking" run for it. `InFlightRowView.parts` now leaves it out too: 0 jumps in three `thinking` runs, and in
+  `plain`, `short` and `tools`.
 - **Opening a Session sometimes leaves the end 14–38 pt short:** right after the rows load, a "shown" sample lands
   between the re-measure and the anchor's restore (`scroll-trace-check`, about one run in two, a5c113f too).
 - **Table row lines (ADR 0087) are never drawn:** the builder sets a 1 pt bottom border, which TextKit doesn't draw.

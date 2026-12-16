@@ -302,7 +302,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   Claude is thinking or writing a call that will join it.
   The streaming reply is drawn in the rows its lines will make (`InFlightRowView.parts`): thinking and tool
   calls between two texts are one step group, as the read model groups them, so the lines landing never merge
-  two rows into one.
+  two rows into one. Thinking with no text gets no step there either, as its line gets none (a "Thinking" run that
+  vanished at the swap made the transcript shrink).
 - Compaction: a `system/compact_boundary` entry renders as a marker (trigger, pre-tokens). The following
   `isCompactSummary` user entry is collapsed.
 - Not in M1a yet: tool results offloaded to `<session>/tool-results/*.txt`, and subagent transcripts
