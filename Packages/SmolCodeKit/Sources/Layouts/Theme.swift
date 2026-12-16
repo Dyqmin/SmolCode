@@ -177,9 +177,9 @@ public struct Palette: Sendable, Codable, Equatable {
     /// Ink: the second level (`.secondary`: metadata, details, hints in rows).
     public var textSecondary = "#A39C92"
     /// Ink: the third level (`.tertiary`: Section headers, captions, placeholders).
-    public var textTertiary = "#968F85"
+    public var textTertiary = "#9D978D"
     /// Ink: the faintest text (separators, disabled).
-    public var textQuaternary = "#5C5750"
+    public var textQuaternary = "#7D7973"
     /// Ink: headings and titles, brighter than body.
     public var heading = "#F8F5EF"
     /// Attention: working, a slow warm-gray pulse (ADR 0067).
@@ -211,7 +211,7 @@ public struct Palette: Sendable, Codable, Equatable {
         p.window = "#EFEBE4"; p.sidebar = "#EFEBE4"; p.content = "#FAF8F4"; p.panel = "#E9E4DC"; p.raised = "#FFFFFF"
         p.field = "#FFFFFF"; p.fieldEdge = "#DDD7CD"
         p.body = "#3A3530"; p.heading = "#1C1A17"
-        p.text = "#24211D"; p.textSecondary = "#645D54"; p.textTertiary = "#7D766C"; p.textQuaternary = "#B5AEA3"
+        p.text = "#24211D"; p.textSecondary = "#645D54"; p.textTertiary = "#6C655D"; p.textQuaternary = "#878179"
         p.working = "#8A8378"; p.needsYou = "#D97706"; p.done = "#16A34A"; p.link = "#2F6BD8"
         p.added = "#16A34A"; p.removed = "#DC2626"; p.activity = "#C15F3C"
         return p

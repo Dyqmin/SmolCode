@@ -511,11 +511,12 @@ struct SectionHeader: View {
             // The name and its chevron collapse the Section, like the desktop app's folder headers (ADR 0108).
             Button { model.setSectionExpanded(section.id ?? -1, !expanded) } label: {
                 HStack(spacing: theme.spacing.xs) {
-                    Text(section.name).font(.ui(size: theme.type.uiSmall)).lineLimit(1)
+                    Text(section.name).font(.ui(size: theme.type.uiSmall, weight: .medium)).lineLimit(1)
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
                         .font(.ui(size: theme.type.uiCaption - 1, weight: .semibold))  // raw: a step under the name
                 }
-                .foregroundStyle(theme.textColor(.tertiary))
+                // Secondary, medium: a header has to be found at a glance among bright rows (ADR 0168).
+                .foregroundStyle(theme.textColor(.secondary))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

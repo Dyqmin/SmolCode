@@ -116,7 +116,8 @@ ink is dark or light by its tone, ADR 0102). Values below are the dark ink ones;
   its own (`InlineText`, and `ReplyLayoutManager` in replies; ADR 0066). A span that wraps gets a chip per
   line, around its glyphs only (ADR 0084).
 - **Text levels (ink, ADR 0099):** chrome text `palette.text` `#F3EFE8`, then `textSecondary` `#A39C92`,
-  `textTertiary` `#968F85`, `textQuaternary` `#5C5750`; SwiftUI's `.primary`/`.secondary`/`.tertiary` map to
+  `textTertiary` `#9D978D`, `textQuaternary` `#7D7973`; every bundled palette meets WCAG AA on each surface (4.5:1 for
+  text, 3:1 for quaternary; ADR 0168, `PaletteContrastTests`). SwiftUI's `.primary`/`.secondary`/`.tertiary` map to
   them (`themedText`), the sidebar uses fixed `theme.textColor(_:)`, AppKit text `ThemeText.color(_:)`.
   Popovers and sheets are opaque `palette.raised` (`themedPresentation`).
 - **Text hierarchy (ink):** reply body `#DCD6CC`, headings `#F8F5EF` and larger, `secondary` for metadata, `tertiary` for hints. Labels on Session cards use

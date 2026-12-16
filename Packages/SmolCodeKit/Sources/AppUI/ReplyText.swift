@@ -45,6 +45,8 @@ struct ReplyTextStyle: Hashable, Sendable {
     var body: String
     var heading: String
     var link: String
+    /// The theme's third text level, for labels in replies (a code block's language; ADR 0168).
+    var textTertiary: String
     /// Font families from the theme (ADR 0089): the system font unless a preset says otherwise.
     var family: String
     var monoFamily: String
@@ -66,6 +68,7 @@ struct ReplyTextStyle: Hashable, Sendable {
         body = theme.palette.body
         heading = theme.palette.heading
         link = theme.palette.link
+        textTertiary = theme.palette.textTertiary
         family = theme.fonts.reply
         monoFamily = theme.fonts.replyMono
     }
@@ -81,7 +84,10 @@ struct ReplyTextStyle: Hashable, Sendable {
     var bodyColor: NSColor { ink ? NSColor(hex: body) : .labelColor }
     var headingColor: NSColor { ink ? NSColor(hex: heading) : .labelColor }
     var secondaryColor: NSColor { ink ? NSColor(hex: body).withAlphaComponent(0.6) : .secondaryLabelColor }
-    var tertiaryColor: NSColor { ink ? NSColor(hex: body).withAlphaComponent(0.38) : .tertiaryLabelColor }
+    /// Label text: the theme's tertiary level, which meets WCAG AA on every surface (ADR 0168).
+    var tertiaryColor: NSColor { ink ? NSColor(hex: textTertiary) : .tertiaryLabelColor }
+    /// The horizontal rule: a line, not text, so it stays fainter than the labels.
+    var ruleColor: NSColor { ink ? NSColor(hex: body).withAlphaComponent(0.38) : .tertiaryLabelColor }
     var linkColor: NSColor { ink ? NSColor(hex: link) : .linkColor }
     /// A wash: primary at a low opacity (visual-design.md, "Wash").
     func wash(_ opacity: CGFloat) -> NSColor { (darkInk ? NSColor.white : NSColor.black).withAlphaComponent(opacity) }
@@ -472,7 +478,7 @@ final class ReplyLayoutManager: NSLayoutManager {
         storage.enumerateAttribute(.replyRule, in: chars) { value, range, _ in
             guard value != nil else { return }
             let rect = blockRect(range, width: width, origin: origin, extraTop: 0, extraBottom: 0)
-            style.tertiaryColor.setFill()
+            style.ruleColor.setFill()
             NSRect(x: rect.minX, y: rect.midY.rounded(), width: rect.width, height: 1).fill()
         }
         storage.enumerateAttribute(.replyInlineCode, in: chars) { value, range, _ in
