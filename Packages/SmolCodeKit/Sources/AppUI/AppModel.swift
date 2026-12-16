@@ -857,7 +857,7 @@ public final class AppModel {
             launcher: SupervisedHeadlessLauncher(supervisor: services.supervisor, executable: executable,
                                                  accountEnvironment: account(of: id).config.environment),
             lock: services.locks)
-        runner.launchArguments = { [weak self] in self?.launchArguments(for: $0, appTools: true) ?? [] }
+        runner.launchArguments = { [weak self] in self?.launchArguments(for: $0) ?? [] }
         runner.appTools = { [weak self] _ in self?.appTools() ?? AppToolRegistry(servers: []) }
         let rt = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: cwd, runner: runner)
         rt.onInit = { [weak self] info in self?.commands.learn(from: info) }
@@ -1512,7 +1512,7 @@ extension AppModel {
     /// The terminal's flags: the headless ones plus `--remote-control` while it's on (the documented TUI flag).
     func terminalLaunchArguments(for id: SessionID) -> [String] {
         // The TUI has no control channel to carry App tools (ADR 0142).
-        launchArguments(for: id, appTools: false) + (remoteWanted.contains(id) ? ["--remote-control"] : [])
+        launchArguments(for: id, terminal: true) + (remoteWanted.contains(id) ? ["--remote-control"] : [])
     }
 }
 
@@ -1547,10 +1547,10 @@ extension AppModel {
 
     /// Flags for each spawn: the Session's model, mode and effort, then its MCP choice (with the App tools for a
     /// headless process, ADR 0142).
-    func launchArguments(for id: SessionID, appTools: Bool = true) -> [String] {
+    func launchArguments(for id: SessionID, terminal: Bool = false) -> [String] {
         let model = sessionModel(id).map { ["--model", $0] } ?? []
-        return model + modeAndEffortArguments(for: id)
-            + mcpArguments(for: id, appTools: appTools ? self.appTools() : AppToolRegistry(servers: []))
+        return model + (terminal ? terminalModeAndEffortArguments(for: id) : modeAndEffortArguments(for: id))
+            + mcpArguments(for: id, appTools: terminal ? AppToolRegistry(servers: []) : self.appTools())
     }
 
     func switchModel(to name: String) async {

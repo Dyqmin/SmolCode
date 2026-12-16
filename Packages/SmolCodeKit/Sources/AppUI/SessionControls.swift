@@ -207,6 +207,19 @@ extension AppModel {
         if let effort = sessionEffort(id) ?? newSessionEffort { args += ["--effort", effort.rawValue] }
         return args
     }
+
+    /// The terminal's mode and effort (ADR 0165): it starts in the mode the menu shows, and gets the bypass
+    /// option only in Bypass. The TUI shows a Bypass warning dialog whenever the option is passed, and its mode
+    /// is switched in the TUI (⇧⇥), not over a control channel, so nothing else needs it.
+    func terminalModeAndEffortArguments(for id: SessionID) -> [String] {
+        var args: [String] = []
+        if let mode = currentMode(id) {
+            if mode == .bypass { args += ["--allow-dangerously-skip-permissions"] }
+            args += ["--permission-mode", mode.flag]
+        }
+        if let effort = sessionEffort(id) ?? newSessionEffort { args += ["--effort", effort.rawValue] }
+        return args
+    }
 }
 
 // MARK: Views

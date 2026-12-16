@@ -63,7 +63,9 @@ seam), `SupervisedTerminalLauncher` (spawns through `ProcessSupervisor` with `Sp
 `TerminalSurface` + `TerminalContainerView` (hosting), `KeyRouting`, `TerminalBridge` (the view's delegate),
 and the state: `ProgramStatusTracker`, `TerminalAttentionCenter`.
 
-- **Command:** `claude --session-id <id>` (new) or `claude --resume <id>`, nothing injected, in a PTY sized to the terminal view (80×24 until the view has a size), cwd = the Session's cwd.
+- **Command:** `claude --session-id <id>` (new) or `claude --resume <id>`, plus the Session's model, mode
+  (`--permission-mode`, the mode the menu shows; `--allow-dangerously-skip-permissions` only in Bypass,
+  ADR 0165), effort and MCP flags, nothing injected, in a PTY sized to the terminal view (80×24 until the view has a size), cwd = the Session's cwd.
   Environment: the scrubbed spawn environment plus `TERM=xterm-256color`, `COLORTERM=truecolor`, `LANG`
   if no locale is set; the parent terminal's identity (`TERM_PROGRAM`, `ITERM_*`, …) is removed.
 - `forkpty` via the `Processes` spawn wrapper. `claude` becomes the session leader of its own process group.

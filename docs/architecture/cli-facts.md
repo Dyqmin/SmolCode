@@ -341,7 +341,14 @@ was created). Used by ADR 0103.
 - The JSONL records the mode as `permissionMode` on `user` lines and on `permission-mode` lines
   (`{"type":"permission-mode","permissionMode":"auto"}`), and the effort as `effort` on `assistant` lines.
 - ⚠️ Reported to Dominik: switching to Bypass needs a launch flag up front, so the app passes
-  `--allow-dangerously-skip-permissions` on every spawn (ADR 0103). `apply_flag_settings` is undocumented.
+  `--allow-dangerously-skip-permissions` on every headless spawn (ADR 0103). `apply_flag_settings` is undocumented.
+- ⚠️ **The interactive TUI shows a "Bypass Permissions mode" warning dialog** (No, exit / Yes, I accept) at
+  start whenever `--allow-dangerously-skip-permissions` is passed, even with `--permission-mode manual`;
+  without the option it shows none (2.1.347 and 2.1.348, PTY with an isolated `CLAUDE_CONFIG_DIR`, 2026-12-16).
+  Accepting doesn't enter Bypass: the footer still says "manual mode on". Whether acceptance is remembered
+  wasn't settled (the probe's acceptance didn't stick; the user's settings have no
+  `skipDangerousModePermissionPrompt`). `-p` shows no dialog. So terminal spawns pass the option only in
+  Bypass (ADR 0165).
 
 ## Plan limits ✅
 

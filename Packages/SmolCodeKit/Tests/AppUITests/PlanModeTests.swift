@@ -46,6 +46,28 @@ struct PlanModeTests {
         #expect(SessionMode(cli: "default") == .manual && SessionMode.manual.cli == "default")
     }
 
+    /// The terminal starts in the mode the menu shows, with the bypass option only in Bypass (ADR 0165): the TUI
+    /// shows a Bypass warning whenever the option is passed.
+    @Test func terminalStartsInTheShownModeWithBypassOnlyInBypass() async throws {
+        let support = FileManager.default.temporaryDirectory.appending(path: "term-mode-\(UUID().uuidString)")
+        var paths = AppPaths.standard
+        paths.support = support
+        let model = try AppModel(paths: paths, inMemoryIndex: true)
+        model.newSession(in: FileManager.default.temporaryDirectory)
+        let id = try #require(model.selectedSessionID)
+        await model.setMode(.manual, for: id)
+        let manual = model.terminalLaunchArguments(for: id)
+        #expect(!manual.contains("--allow-dangerously-skip-permissions"))
+        #expect(manual.contains(["--permission-mode", "manual"]))
+        await model.setMode(.bypass, for: id)
+        let bypass = model.terminalLaunchArguments(for: id)
+        #expect(bypass.contains("--allow-dangerously-skip-permissions"))
+        #expect(bypass.contains(["--permission-mode", "bypassPermissions"]))
+        await model.setMode(.manual, for: id)  // leave the picked-last mode as the other tests expect
+        // Headless keeps the option on every start: it switches to Bypass over the control channel.
+        #expect(model.modeAndEffortArguments(for: id).first == "--allow-dangerously-skip-permissions")
+    }
+
     /// A side chat starts in its Session's mode (ADR 0074), except Plan: there, the mode the Session left.
     @Test func sideChatsInheritTheSessionsMode() async throws {
         let support = FileManager.default.temporaryDirectory.appending(path: "side-mode-\(UUID().uuidString)")
