@@ -430,6 +430,17 @@ enum ReplyTextBuilder {
 /// Draws what the attributes mark, under the glyphs: code and table cards, inline chips, quote bars, rules.
 final class ReplyLayoutManager: NSLayoutManager {
     var style: ReplyTextStyle?
+
+    override init() {
+        super.init()
+        typesetter = ReplyTypesetter()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        typesetter = ReplyTypesetter()
+    }
+
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
         guard let style, let storage = textStorage, let container = textContainers.first else { return }
@@ -611,6 +622,18 @@ final class ReplyLayoutManager: NSLayoutManager {
     }
 }
 
+/// TextKit gives the text's first paragraph no spacing before it. A code block's first line has its card's padding and
+/// language label there (`ReplyTextBuilder.codeBlock`), so a reply starting with one had its card's top cut off. Its
+/// text then starts below the top of the container: heights are measured to the used rect's bottom, not its height.
+final class ReplyTypesetter: NSATSTypesetter {
+    override func paragraphSpacing(beforeGlyphAt glyphIndex: Int, withProposedLineFragmentRect rect: NSRect) -> CGFloat {
+        let spacing = super.paragraphSpacing(beforeGlyphAt: glyphIndex, withProposedLineFragmentRect: rect)
+        guard glyphIndex == 0, let text = attributedString, text.length > 0,
+              text.attribute(.replyCodeBlock, at: 0, effectiveRange: nil) != nil else { return spacing }
+        return currentParagraphStyle?.paragraphSpacingBefore ?? spacing
+    }
+}
+
 /// Builds, caches and measures reply text without a view: row heights in the transcript come from here, so
 /// measuring a row never creates an `NSTextView`.
 @MainActor
@@ -774,7 +797,7 @@ enum ReplyTextCache {
         replaceText(of: m.storage, with: doc.text, known: doc.kept(over: m.document))
         m.document = doc
         m.layout.ensureLayout(for: m.container)
-        let h = ceil(m.layout.usedRect(for: m.container).height)
+        let h = ceil(m.layout.usedRect(for: m.container).maxY)
         doc.heights[w] = h
         return h
     }
@@ -793,7 +816,7 @@ extension ReplyTextCache {
         container.size = NSSize(width: w, height: container.size.height)
         layout.ensureLayout(for: container)
         if abs(view.bounds.width - w) > 0.5 { view.needsLayout = true }
-        let h = ceil(layout.usedRect(for: container).height)
+        let h = ceil(layout.usedRect(for: container).maxY)
         doc.heights[w] = h
         return h
     }

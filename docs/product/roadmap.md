@@ -240,4 +240,8 @@ start while idle (13 ms, once per drag), memory (76 MB at launch, 110 MB after s
   the layout manager's `fillBackgroundRectArray`, which `ReplyLayoutManager` leaves empty (it draws the selection
   itself). Fills in the hairline's colour now go through, snapped to whole points: collapsed borders straddle the
   cell's edge, and the translucent line drew a brighter dot where two cells met.
-- **Unverified:** a reply that starts with a code block may have its card's top edge cut off.
+- ✅ **A reply that starts with a code block had its card's top edge cut off** (verified and fixed 2026-12-16): the
+  card's padding and language label are its first line's spacing before it, and TextKit gives the text's first
+  paragraph none, so the card started 33 pt (12 without a label) above the reply. `ReplyTypesetter` keeps that
+  spacing for a leading code block only (a heading's stays off at the top), and heights are measured to the used
+  rect's bottom.

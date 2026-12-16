@@ -237,7 +237,10 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   ends at its first blank line; the app writes notes without blank lines.
 - Markdown via `swift-markdown`: paragraphs, headings, code blocks, lists, quotes, tables and inline styles,
   parsed into `MarkdownBlock`s. A reply is drawn as one selectable AppKit text (`ReplyTextView`, ADR 0082),
-  built and measured by `ReplyTextCache` without a view, so row heights stay cheap. A streaming reply only grows,
+  built and measured by `ReplyTextCache` without a view, so row heights stay cheap. Cards (code, tables), chips,
+  quote bars and rules are drawn by `ReplyLayoutManager` from attributes; a code card's padding and label are its
+  first line's spacing before it, which `ReplyTypesetter` keeps when the reply starts with the code (TextKit gives the
+  text's first paragraph none), and heights are measured to the used rect's bottom. A streaming reply only grows,
   and an update costs what changed, not the reply's length. `StreamingMarkdown` parses its text once per update,
   and only from the last top-level block that starts before the text's last line: that line isn't finished and can
   still join the block above it (a table's next row, a paragraph's next line), while every line before it is final

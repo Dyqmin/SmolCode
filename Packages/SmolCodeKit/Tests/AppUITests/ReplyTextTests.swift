@@ -249,6 +249,26 @@ struct ReplyTextTests {
             .allSatisfy { brightness(width / 2, $0) < 0.02 }, "none under the last row")
     }
 
+    /// TextKit gives the text's first paragraph no spacing before it, and a code block keeps its card's padding and
+    /// label there: a reply starting with one had its card's top cut off.
+    @Test func aReplyStartingWithCodeHasItsWholeCard() throws {
+        for md in ["```swift\nlet x = 1\nlet y = 2\n```\n\nAfter.", "```\nplain\n```"] {
+            let (storage, layout, container) = layout(md)
+            layout.style = style
+            let card = try #require(layout.codeCards().first).rect
+            #expect(storage.length > 0)
+            #expect(card.minY >= 0, "card starts at \(card.minY) in \(md.debugDescription)")
+            let height = ReplyTextCache.height(ReplyTextCache.document(MarkdownBlocks.parse(md), style: style), width: width)
+            // Measured to its last line, which the room above the card moves down.
+            let last = layout.lineFragmentUsedRect(forGlyphAt: layout.numberOfGlyphs - 1, effectiveRange: nil)
+            #expect(height >= last.maxY, "height \(height), last line to \(last.maxY)")
+            #expect(ceil(layout.usedRect(for: container).maxY) == height)
+        }
+        // Only a code block's: a heading's spacing before it stays off at the top.
+        let (storage, layout, _) = layout("## Title\n\nText.")
+        #expect(try firstLineTop(of: "Title", storage, layout) == 0)
+    }
+
     @Test func theCodeLabelIsDrawnNotCopied() {
         let (storage, _, _) = layout("```swift\nlet x = 1\n```")
         #expect(storage.string == "let x = 1")
