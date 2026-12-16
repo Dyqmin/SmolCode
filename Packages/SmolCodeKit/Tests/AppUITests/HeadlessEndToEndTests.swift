@@ -3,6 +3,7 @@ import Foundation
 import Processes
 import ReadModel
 import Runners
+import TestFixtures
 import Testing
 @testable import AppUI
 
@@ -16,7 +17,7 @@ struct HeadlessEndToEndTests {
         let support = FileManager.default.temporaryDirectory.appending(path: "e2e-\(UUID().uuidString)")
         var paths = AppPaths.standard
         paths.support = support
-        let model = try AppModel(paths: paths, inMemoryIndex: true)
+        let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults())
         model.newSession(in: cwd)
         let id = try #require(model.selectedSessionID)
 
@@ -62,7 +63,7 @@ struct TerminalSwitchEndToEndTests {
         let cwd = URL(fileURLWithPath: ProcessInfo.processInfo.environment["E2E_TERMINAL_CWD"]!)
         var paths = AppPaths.standard
         paths.support = FileManager.default.temporaryDirectory.appending(path: "e2e-term-\(UUID().uuidString)")
-        let model = try AppModel(paths: paths, inMemoryIndex: true)
+        let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults())
         model.newSession(in: cwd)
         let id = try #require(model.selectedSessionID)
         await model.openInTerminal()
@@ -89,7 +90,7 @@ struct ApprovalAndResumeEndToEndTests {
         let cwd = URL(fileURLWithPath: ProcessInfo.processInfo.environment["E2E_APPROVE_CWD"]!)
         var paths = AppPaths.standard
         paths.support = FileManager.default.temporaryDirectory.appending(path: "e2e-appr-\(UUID().uuidString)")
-        let model = try AppModel(paths: paths, inMemoryIndex: true)
+        let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults())
         model.newSession(in: cwd)
         let id = try #require(model.selectedSessionID)
 

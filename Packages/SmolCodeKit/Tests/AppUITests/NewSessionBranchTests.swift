@@ -11,7 +11,7 @@ struct NewSessionBranchTests {
     private func makeModel() async throws -> (AppModel, URL) {
         let support = FileManager.default.temporaryDirectory.appending(path: "branch-\(UUID().uuidString)")
         let model = try AppModel(paths: AppPaths(claudeProjects: Fixtures.claudeHome.appending(path: "projects"), support: support),
-                                 inMemoryIndex: true)
+                                 inMemoryIndex: true, defaults: MemoryDefaults())
         await model.indexInBackground()
         return (model, support)
     }
@@ -77,11 +77,7 @@ struct NewSessionBranchTests {
 
     @Test func theChosenModelIsPassedAndRememberedForTheNextSession() async throws {
         let (model, support) = try await makeModel()
-        let saved = UserDefaults.standard.string(forKey: "newSessionModel")
-        defer {
-            try? FileManager.default.removeItem(at: support)
-            UserDefaults.standard.set(saved, forKey: "newSessionModel")
-        }
+        defer { try? FileManager.default.removeItem(at: support) }
         model.startNewSession(folder: nil)
         let id = try #require(model.selectedSessionID)
         model.setDraftModel("opus", for: id)

@@ -17,7 +17,7 @@ struct SidebarOrderTests {
         let support = FileManager.default.temporaryDirectory.appending(path: "order-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: support) }
         let model = try AppModel(paths: AppPaths(claudeProjects: support.appending(path: "projects"), support: support),
-                                 inMemoryIndex: true)
+                                 inMemoryIndex: true, defaults: MemoryDefaults())
         // The index lists newest activity first.
         #expect(model.ordered([s("c"), s("b"), s("a")]).map(\.id) == ["c", "b", "a"])
         // A new Session goes on top; one that gets newer activity keeps its place.

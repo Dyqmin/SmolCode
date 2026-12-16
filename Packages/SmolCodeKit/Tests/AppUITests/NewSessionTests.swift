@@ -11,7 +11,7 @@ struct NewSessionTests {
     private func makeModel() async throws -> (AppModel, URL) {
         let support = FileManager.default.temporaryDirectory.appending(path: "new-\(UUID().uuidString)")
         let model = try AppModel(paths: AppPaths(claudeProjects: Fixtures.claudeHome.appending(path: "projects"), support: support),
-                                 inMemoryIndex: true)
+                                 inMemoryIndex: true, defaults: MemoryDefaults())
         await model.indexInBackground()
         return (model, support)
     }
@@ -160,7 +160,7 @@ struct EscLayeringTests {
         let support = FileManager.default.temporaryDirectory.appending(path: "esc-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: support) }
         let model = try AppModel(paths: AppPaths(claudeProjects: support.appending(path: "projects"), support: support),
-                                 inMemoryIndex: true)
+                                 inMemoryIndex: true, defaults: MemoryDefaults())
         #expect(!model.closeChromePopover())
         model.showWorkspaceSwitcher = true
         #expect(model.closeChromePopover())

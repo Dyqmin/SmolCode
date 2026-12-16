@@ -211,7 +211,7 @@ extension AppModel {
         shellHistory.removeAll { $0 == command }
         shellHistory.append(command)
         if shellHistory.count > 200 { shellHistory.removeFirst(shellHistory.count - 200) }
-        UserDefaults.standard.set(shellHistory, forKey: "shellHistory")
+        defaults.set(shellHistory, forKey: "shellHistory")
     }
 
     private func session(ofShell id: UUID) -> SessionID? {

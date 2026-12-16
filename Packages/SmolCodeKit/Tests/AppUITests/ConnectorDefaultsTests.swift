@@ -1,6 +1,7 @@
 import AppCore
 import Foundation
 import Runners
+import TestFixtures
 import Testing
 @testable import AppUI
 
@@ -14,12 +15,8 @@ struct ConnectorDefaultsTests {
         var paths = AppPaths.standard
         paths.support = root.appending(path: "Support")
         paths.claudeProjects = root.appending(path: ".claude/projects")  // so `.claude.json` is read from root, not ~
-        let model = try AppModel(paths: paths, inMemoryIndex: true)
-        return (model, folder, {
-            for key in model.mcpFolderSelections.keys where key.contains(root.path) { model.mcpFolderSelections[key] = nil }
-            UserDefaults.standard.set(model.mcpFolderSelections, forKey: "mcpFolderSelections")
-            try? FileManager.default.removeItem(at: root)
-        })
+        let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults())
+        return (model, folder, { try? FileManager.default.removeItem(at: root) })
     }
 
     @Test func everySessionInAFolderSharesItsSwitches() async throws {

@@ -2,6 +2,7 @@ import AppCore
 import CommandSystem
 import Foundation
 @testable import Runners
+import TestFixtures
 import Testing
 @testable import AppUI
 
@@ -15,7 +16,7 @@ struct PlanModeTests {
         let support = FileManager.default.temporaryDirectory.appending(path: "plan-\(UUID().uuidString)")
         var paths = AppPaths.standard
         paths.support = support
-        let model = try AppModel(paths: paths, inMemoryIndex: true)
+        let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults())
         model.newSession(in: FileManager.default.temporaryDirectory)
         let id = try #require(model.selectedSessionID)
         #expect(!model.isPlanMode(id))
@@ -32,13 +33,12 @@ struct PlanModeTests {
         let support = FileManager.default.temporaryDirectory.appending(path: "mode-\(UUID().uuidString)")
         var paths = AppPaths.standard
         paths.support = support
-        let model = try AppModel(paths: paths, inMemoryIndex: true)
+        let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults())
         model.newSession(in: FileManager.default.temporaryDirectory)
         let id = try #require(model.selectedSessionID)
         await model.setMode(.manual, for: id)
         #expect(model.currentMode(id) == .manual)
         await model.setEffort(.xhigh, for: id)
-        defer { UserDefaults.standard.removeObject(forKey: "sessionEfforts") }
         #expect(model.modeAndEffortArguments(for: id)
                 == ["--allow-dangerously-skip-permissions", "--permission-mode", "manual", "--effort", "xhigh"])
         await model.cycleMode(for: id)
@@ -52,7 +52,7 @@ struct PlanModeTests {
         let support = FileManager.default.temporaryDirectory.appending(path: "term-mode-\(UUID().uuidString)")
         var paths = AppPaths.standard
         paths.support = support
-        let model = try AppModel(paths: paths, inMemoryIndex: true)
+        let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults())
         model.newSession(in: FileManager.default.temporaryDirectory)
         let id = try #require(model.selectedSessionID)
         await model.setMode(.manual, for: id)
@@ -63,7 +63,6 @@ struct PlanModeTests {
         let bypass = model.terminalLaunchArguments(for: id)
         #expect(bypass.contains("--allow-dangerously-skip-permissions"))
         #expect(bypass.contains(["--permission-mode", "bypassPermissions"]))
-        await model.setMode(.manual, for: id)  // leave the picked-last mode as the other tests expect
         // Headless keeps the option on every start: it switches to Bypass over the control channel.
         #expect(model.modeAndEffortArguments(for: id).first == "--allow-dangerously-skip-permissions")
     }
@@ -73,7 +72,7 @@ struct PlanModeTests {
         let support = FileManager.default.temporaryDirectory.appending(path: "side-mode-\(UUID().uuidString)")
         var paths = AppPaths.standard
         paths.support = support
-        let model = try AppModel(paths: paths, inMemoryIndex: true)
+        let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults())
         model.newSession(in: FileManager.default.temporaryDirectory)
         let id = try #require(model.selectedSessionID)
         #expect(model.sideChatMode(of: id) == nil)

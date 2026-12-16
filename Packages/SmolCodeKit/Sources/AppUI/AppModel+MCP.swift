@@ -141,7 +141,7 @@ extension AppModel {
 
     /// The App tools a headless spawn is served now.
     func appTools() -> AppToolRegistry {
-        .standard(nextStep: UserDefaults.standard.object(forKey: Self.nextStepToolKey) as? Bool ?? true)
+        .standard(nextStep: defaults.object(forKey: Self.nextStepToolKey) as? Bool ?? true)
     }
 
     // MARK: Tool permissions (ADR 0132)
@@ -168,7 +168,7 @@ extension AppModel {
     func setMCPToolPolicy(_ policy: MCPToolPolicy, server: String, tools: [String], for id: SessionID) async {
         let account = account(of: id).id ?? 0
         for tool in tools { mcpToolPolicyStore[policyKey(account, server, tool)] = policy == .ask ? nil : policy.rawValue }
-        UserDefaults.standard.set(mcpToolPolicyStore, forKey: "mcpToolPolicies")
+        defaults.set(mcpToolPolicyStore, forKey: "mcpToolPolicies")
         if let rt = runtimes[id], rt.runner.isProcessRunning, rt.runner.currentState == .idle {
             await rt.runner.shutdown()
             services.pool.remove(id)
@@ -194,7 +194,7 @@ extension AppModel {
     func setMCPSelection(_ selection: MCPSelection, for id: SessionID) async {
         guard let key = mcpKey(id) else { return }
         mcpFolderSelections[key] = selection == .all ? nil : (try? JSONEncoder().encode(selection)).map { String(decoding: $0, as: UTF8.self) }
-        UserDefaults.standard.set(mcpFolderSelections, forKey: "mcpFolderSelections")
+        defaults.set(mcpFolderSelections, forKey: "mcpFolderSelections")
         mcpVersion += 1
         for other in mcpSiblings(id) {
             guard let rt = runtimes[other], rt.runner.isProcessRunning, rt.runner.currentState == .idle else { continue }

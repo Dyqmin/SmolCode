@@ -211,8 +211,10 @@ start while idle (13 ms, once per drag), memory (76 MB at launch, 110 MB after s
 
 **Not about speed, but worth fixing:**
 
-- **`PlanModeTests` fail on a machine that ran the tests before:** they read `UserDefaults.standard`, so the last picks
-  earlier runs saved (`newSessionEffort`, `newSessionMode`, ADR 0156) leak in. Give the tests their own defaults suite.
+- ✅ **`PlanModeTests` fail on a machine that ran the tests before** (done 2026-12-16): they read `UserDefaults.standard`,
+  so the last picks earlier runs saved (`newSessionEffort`, `newSessionMode`, ADR 0156) leaked in. `AppModel` now takes
+  its `defaults` (`.standard` in the app), and the AppUI tests give each model a `MemoryDefaults` (TestFixtures), never
+  written to disk.
 - **A flaky AppUI test:** one extra failure in a run beside a Release build, gone on the rerun. It's
   `LineFoldsTests.theCodeViewFoldsAndUnfolds` (a folded line's top moved; failed once in a full run on 2026-12-15,
   passed four times alone).

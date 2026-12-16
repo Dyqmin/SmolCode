@@ -128,7 +128,7 @@ extension AppModel {
         if mode == .plan { await setPlanMode(true, for: id); return }
         if planModeWanted.contains(id) || currentMode(id) == .plan { modeBeforePlan[id] = mode.cli; await setPlanMode(false, for: id) }
         modeWanted[id] = mode
-        UserDefaults.standard.set(mode.rawValue, forKey: "newSessionMode")
+        defaults.set(mode.rawValue, forKey: "newSessionMode")
         guard let rt = runtimes[id], rt.runner.isProcessRunning, rt.permissionMode != mode.cli else { return }
         do { try await rt.runner.setPermissionMode(mode.cli) } catch {
             processStatus = "Couldn't switch to \(mode.name): \(error)"
@@ -146,13 +146,13 @@ extension AppModel {
 
     /// The effort chosen for a Session, kept across restarts (`apply_flag_settings` lasts for the process).
     func sessionEffort(_ id: SessionID) -> EffortLevel? {
-        ((UserDefaults.standard.dictionary(forKey: "sessionEfforts") as? [String: String])?[id.rawValue]).flatMap(EffortLevel.init)
+        ((defaults.dictionary(forKey: "sessionEfforts") as? [String: String])?[id.rawValue]).flatMap(EffortLevel.init)
     }
 
     func storeSessionEffort(_ level: EffortLevel, for id: SessionID) {
-        var all = (UserDefaults.standard.dictionary(forKey: "sessionEfforts") as? [String: String]) ?? [:]
+        var all = (defaults.dictionary(forKey: "sessionEfforts") as? [String: String]) ?? [:]
         all[id.rawValue] = level.rawValue
-        UserDefaults.standard.set(all, forKey: "sessionEfforts")
+        defaults.set(all, forKey: "sessionEfforts")
         effortVersion += 1
     }
 
@@ -167,7 +167,7 @@ extension AppModel {
 
     func setEffort(_ level: EffortLevel, for id: SessionID) async {
         storeSessionEffort(level, for: id)
-        UserDefaults.standard.set(level.rawValue, forKey: "newSessionEffort")
+        defaults.set(level.rawValue, forKey: "newSessionEffort")
         guard let rt = runtimes[id], rt.runner.isProcessRunning else { return }
         do { try await rt.runner.setEffort(level.rawValue) } catch {
             processStatus = "Couldn't set the effort: \(error)"

@@ -84,12 +84,11 @@ public final class AppModel {
     /// The mode to go back to when plan mode is turned off.
     var modeBeforePlan: [SessionID: String] = [:]
     /// The mode picked under the composer, for the next start (ADR 0103), kept across restarts (ADR 0156).
-    var modeWanted: [SessionID: SessionMode] = ((UserDefaults.standard.dictionary(forKey: "sessionModes") as? [String: String]) ?? [:])
-        .reduce(into: [:]) { all, e in if let mode = SessionMode(rawValue: e.value) { all[SessionID(e.key)] = mode } } {
+    var modeWanted: [SessionID: SessionMode] = [:] {
         didSet {
             guard modeWanted != oldValue else { return }
-            UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: modeWanted.map { ($0.key.rawValue, $0.value.rawValue) }),
-                                      forKey: "sessionModes")
+            defaults.set(Dictionary(uniqueKeysWithValues: modeWanted.map { ($0.key.rawValue, $0.value.rawValue) }),
+                         forKey: "sessionModes")
         }
     }
     /// Bumped when a Session's effort is chosen (stored in UserDefaults, which isn't observed).
@@ -97,8 +96,8 @@ public final class AppModel {
     /// Comments on a proposed plan, per Session, until it's answered (ADR 0072).
     var planReviews: [SessionID: PlanReview] = [:]
     /// The Files panel beside the Session (ADR 0112), and its data while open.
-    var filesPanelOpen = UserDefaults.standard.bool(forKey: "filesPanelOpen") {
-        didSet { UserDefaults.standard.set(filesPanelOpen, forKey: "filesPanelOpen") }
+    var filesPanelOpen = false {
+        didSet { defaults.set(filesPanelOpen, forKey: "filesPanelOpen") }
     }
     let files = FilesModel()
 
@@ -121,18 +120,17 @@ public final class AppModel {
     /// Where the next `!` command runs, when a `cd` moved it inside the Session's folder (ADR 0070).
     var shellCwd: [SessionID: String] = [:]
     /// `!` commands typed, newest last, for ↑ in shell mode (ADR 0070). In the app's defaults.
-    var shellHistory: [String] = UserDefaults.standard.stringArray(forKey: "shellHistory") ?? []
+    var shellHistory: [String] = []
 
     public func setForksExpanded(_ original: SessionID, _ expanded: Bool) {
         if expanded { forksCollapsed.remove(original) } else { forksCollapsed.insert(original) }
     }
     /// Sidebar Sections the user collapsed (expanded is the default). In the app's defaults.
-    public private(set) var sectionsCollapsed: Set<Int64> =
-        Set((UserDefaults.standard.array(forKey: "sectionsCollapsed") as? [Int64]) ?? [])
+    public private(set) var sectionsCollapsed: Set<Int64> = []
 
     public func setSectionExpanded(_ section: Int64, _ expanded: Bool) {
         if expanded { sectionsCollapsed.remove(section) } else { sectionsCollapsed.insert(section) }
-        UserDefaults.standard.set(Array(sectionsCollapsed), forKey: "sectionsCollapsed")
+        defaults.set(Array(sectionsCollapsed), forKey: "sectionsCollapsed")
     }
     public private(set) var selectedSession: SessionRecord?
     public private(set) var selectedSessionID: SessionID?
@@ -167,7 +165,7 @@ public final class AppModel {
     /// Bumped when a context window is learned, so the context meter re-reads the table.
     var contextWindowsVersion = 0
     /// The plans' latest limits per Account (ADR 0109), from any headless turn; kept across launches.
-    var planLimitsByAccount: [Int64: PlanLimits] = AppModel.storedPlanLimits()
+    var planLimitsByAccount: [Int64: PlanLimits] = [:]
     /// The Account each Session not yet in the index runs under (drafts, new Sessions, forks; ADR 0109).
     var sessionAccounts: [SessionID: Int64] = [:]
     /// Login and provider variables in the app's environment, read once at launch (it can't change while the
@@ -234,11 +232,11 @@ public final class AppModel {
     @ObservationIgnored var mcpHelpers: [String: MCPHelperProcess] = [:]
     /// Per-tool MCP permissions (ADR 0132), `"<account>|<server>|<tool>"` → `MCPToolPolicy` raw value. App-owned
     /// (defaults key `mcpToolPolicies`); passed as flags at each spawn, never written to Claude Code's settings.
-    var mcpToolPolicyStore: [String: String] = UserDefaults.standard.dictionary(forKey: "mcpToolPolicies") as? [String: String] ?? [:]
+    var mcpToolPolicyStore: [String: String] = [:]
     /// The Account-wide part of the last MCP status (claude.ai connectors, plugin servers), by Account (ADR 0133).
     var mcpAccountStatuses: [Int64: MCPStatusSnapshot] = [:]
     /// Each folder's Connector switches (ADR 0135): `mcpKey` → `MCPSelection` JSON; absent means all on.
-    var mcpFolderSelections: [String: String] = UserDefaults.standard.dictionary(forKey: "mcpFolderSelections") as? [String: String] ?? [:]
+    var mcpFolderSelections: [String: String] = [:]
     /// The MCP servers editor's Session (`/mcp`, the popover's Edit…; ADR 0130).
     var mcpEditor: MCPEditorRequest?
     /// The model Picker (`/model` with no argument).
@@ -295,17 +293,28 @@ public final class AppModel {
     @ObservationIgnored var watcher: ProjectsWatcher?
     @ObservationIgnored private var sidebarObservation: AnyDatabaseCancellable?
     @ObservationIgnored private var selectionObservation: AnyDatabaseCancellable?
-    @ObservationIgnored private let defaults = UserDefaults.standard
+    /// Where the app's own settings live: `.standard` in the app, a fresh store in tests, so picks saved by one
+    /// run or test never leak into another.
+    @ObservationIgnored let defaults: UserDefaults
     static let unsortedLimit = 300
 
-    public init(paths: AppPaths = .standard, inMemoryIndex: Bool = false) throws {
+    public init(paths: AppPaths = .standard, inMemoryIndex: Bool = false, defaults: UserDefaults = .standard) throws {
         self.paths = paths
+        self.defaults = defaults
         store = inMemoryIndex ? try SessionIndexStore() : try SessionIndexStore(path: paths.indexDatabase.path)
         let accounts = (try? store.accounts()) ?? []
         indexedRoots = Self.projectsRoots(accounts, paths: paths)
         indexer = SessionIndexer(store: store, projectsRoots: indexedRoots)
         layouts = LayoutStore(folder: paths.layouts)
         if let saved = defaults.dictionary(forKey: "workspaceRecency") as? [String: Date] { workspaceRecency = saved }
+        modeWanted = ((defaults.dictionary(forKey: "sessionModes") as? [String: String]) ?? [:])
+            .reduce(into: [:]) { all, e in if let mode = SessionMode(rawValue: e.value) { all[SessionID(e.key)] = mode } }
+        filesPanelOpen = defaults.bool(forKey: "filesPanelOpen")
+        shellHistory = defaults.stringArray(forKey: "shellHistory") ?? []
+        sectionsCollapsed = Set((defaults.array(forKey: "sectionsCollapsed") as? [Int64]) ?? [])
+        mcpToolPolicyStore = defaults.dictionary(forKey: "mcpToolPolicies") as? [String: String] ?? [:]
+        mcpFolderSelections = defaults.dictionary(forKey: "mcpFolderSelections") as? [String: String] ?? [:]
+        planLimitsByAccount = Self.storedPlanLimits(in: defaults)
         if !inMemoryIndex { loadMCPStatuses() }
     }
 
@@ -1265,14 +1274,14 @@ public final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
 extension AppModel {
     /// Context windows learned from headless results, by model id (cli-facts: the JSONL lacks them).
     var learnedContextWindows: [String: Int] {
-        (UserDefaults.standard.dictionary(forKey: "contextWindows") as? [String: Int]) ?? [:]
+        (defaults.dictionary(forKey: "contextWindows") as? [String: Int]) ?? [:]
     }
 
     func learnContextWindows(_ windows: [String: Int]) {
         guard !windows.isEmpty else { return }
         var all = learnedContextWindows
         for (model, window) in windows where window > 0 { all[model] = window }
-        UserDefaults.standard.set(all, forKey: "contextWindows")
+        defaults.set(all, forKey: "contextWindows")
         contextWindowsVersion += 1
     }
 
@@ -1298,12 +1307,11 @@ extension AppModel {
         planLimitsByAccount[account] = limits
         let stored = Dictionary(uniqueKeysWithValues: planLimitsByAccount.compactMap { key, value in
             (try? JSONEncoder().encode(value)).map { (String(key), $0) } })
-        UserDefaults.standard.set(stored, forKey: "planLimitsByAccount")
+        defaults.set(stored, forKey: "planLimitsByAccount")
     }
 
     /// Plan limits per Account; the single value of older versions was the Default Account's.
-    static func storedPlanLimits() -> [Int64: PlanLimits] {
-        let d = UserDefaults.standard
+    static func storedPlanLimits(in d: UserDefaults) -> [Int64: PlanLimits] {
         var result: [Int64: PlanLimits] = [:]
         for (key, value) in d.dictionary(forKey: "planLimitsByAccount") ?? [:] {
             if let id = Int64(key), let data = value as? Data, let limits = try? JSONDecoder().decode(PlanLimits.self, from: data) {
@@ -1536,13 +1544,13 @@ extension AppModel {
     /// The model chosen for a Session with `/model`, kept across restarts (the CLI's `set_model` only lasts
     /// for the running process).
     func sessionModel(_ id: SessionID) -> String? {
-        (UserDefaults.standard.dictionary(forKey: "sessionModels") as? [String: String])?[id.rawValue]
+        (defaults.dictionary(forKey: "sessionModels") as? [String: String])?[id.rawValue]
     }
 
     func storeSessionModel(_ name: String, for id: SessionID) {
-        var all = (UserDefaults.standard.dictionary(forKey: "sessionModels") as? [String: String]) ?? [:]
+        var all = (defaults.dictionary(forKey: "sessionModels") as? [String: String]) ?? [:]
         all[id.rawValue] = name == "default" ? nil : name
-        UserDefaults.standard.set(all, forKey: "sessionModels")
+        defaults.set(all, forKey: "sessionModels")
     }
 
     /// Flags for each spawn: the Session's model, mode and effort, then its MCP choice (with the App tools for a

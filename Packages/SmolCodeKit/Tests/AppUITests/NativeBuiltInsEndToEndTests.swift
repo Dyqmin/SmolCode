@@ -1,5 +1,6 @@
 import AppCore
 import Foundation
+import TestFixtures
 import Testing
 @testable import AppUI
 
@@ -13,10 +14,9 @@ struct NativeBuiltInsEndToEndTests {
         let support = FileManager.default.temporaryDirectory.appending(path: "e2e-\(UUID().uuidString)")
         var paths = AppPaths.standard
         paths.support = support
-        let model = try AppModel(paths: paths, inMemoryIndex: true)
+        let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults())
         model.newSession(in: cwd)
         let id = try #require(model.selectedSessionID)
-        defer { UserDefaults.standard.removeObject(forKey: "sessionModels") }
 
         await model.showContextReport()
         guard case .context(let report)? = model.nativeReport else {
@@ -43,7 +43,7 @@ struct NativeBuiltInsEndToEndTests {
         let support = FileManager.default.temporaryDirectory.appending(path: "e2e-\(UUID().uuidString)")
         var paths = AppPaths.standard
         paths.support = support
-        let model = try AppModel(paths: paths, inMemoryIndex: true)
+        let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults())
         model.newSession(in: cwd)
         let id = try #require(model.selectedSessionID)
 

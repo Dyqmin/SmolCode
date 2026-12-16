@@ -26,7 +26,7 @@ struct LeaveWorkspaceTests {
         let support = FileManager.default.temporaryDirectory.appending(path: "leave-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: support) }
         let model = try AppModel(paths: AppPaths(claudeProjects: Fixtures.claudeHome.appending(path: "projects"), support: support),
-                                 inMemoryIndex: true)
+                                 inMemoryIndex: true, defaults: MemoryDefaults())
         await model.indexInBackground()
         let m = Fixtures.manifest
         let a = try model.createWorkspace(name: "A", repos: [m.cwds["repoA"]!])
