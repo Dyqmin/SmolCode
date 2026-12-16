@@ -104,18 +104,39 @@ extension Font.Weight {
 
 /// Fonts shipped in the Layouts bundle, SIL Open Font License 1.1: Geist and Geist Mono (`Fonts/Geist-OFL.txt`),
 /// JetBrains Mono (`Fonts/JetBrainsMono-OFL.txt`).
-/// Registered for this process only, the first time a font is asked for.
-enum BundledFonts {
+/// Registered for this process only, the first time a font is asked for, or by `warmUp()` at launch.
+public enum BundledFonts {
     nonisolated(unsafe) private static var registered = false
     private static let lock = NSLock()
+    private static let urls = (Bundle.module.urls(forResourcesWithExtension: "ttf", subdirectory: "Fonts") ?? [])
+        + (Bundle.module.urls(forResourcesWithExtension: "ttf", subdirectory: nil) ?? [])
 
     static func registerOnce() {
         lock.lock(); defer { lock.unlock() }
         guard !registered else { return }
         registered = true
-        let urls = (Bundle.module.urls(forResourcesWithExtension: "ttf", subdirectory: "Fonts") ?? [])
-            + (Bundle.module.urls(forResourcesWithExtension: "ttf", subdirectory: nil) ?? [])
         guard !urls.isEmpty else { return }
         CTFontManagerRegisterFontURLs(urls as CFArray, .process, true, nil)
+    }
+
+    /// Registers the fonts and draws a glyph in each, and in the system fonts, on a background thread (ADR 0166).
+    /// A font's first draw works out which languages it covers, and the first string drawn sets up AppKit's text
+    /// drawing: work that otherwise ran on the main thread before the window first showed.
+    public static func warmUp() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            registerOnce()
+            guard let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+            defer { NSGraphicsContext.current = nil }
+            // By PostScript name, so the font that name lookups resolve to is the one warmed: a font made from the
+            // file's own descriptor is a separate font, and warms nothing.
+            let names = urls.flatMap { CTFontManagerCreateFontDescriptorsFromURL($0 as CFURL) as? [CTFontDescriptor] ?? [] }
+                .compactMap { CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String }
+            let fonts = names.compactMap { NSFont(name: $0, size: 12) }
+                + [.systemFont(ofSize: 12), .monospacedSystemFont(ofSize: 12, weight: .regular)]
+            for font in fonts { NSAttributedString(string: "a", attributes: [.font: font]).draw(at: .zero) }
+        }
     }
 }

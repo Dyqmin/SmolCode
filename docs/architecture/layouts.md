@@ -133,7 +133,8 @@ either setting differs, the app's preset in the code tone if only the tone does;
 `colorScheme`, and `CodeTextView` and the tree set their AppKit `appearance` from it. `SystemAppearance` reads the
 system's tone from `AppleInterfaceStyle` (and its change notification) while the app's appearance is forced. The app mirrors the theme in `Theme.current` and rebuilds its views when it
 changes. Code colors are `palette.syntax` (role → hex, ink only, ADR 0123): `Theme.current` copies them into
-`SyntaxColors`, readable off the main actor, and `SyntaxPalette`'s dynamic colors read it when drawn. Bundled fonts (Geist, Geist Mono, JetBrains Mono, `Resources/Fonts`) are registered for the process on first use.
+`SyntaxColors`, readable off the main actor, and `SyntaxPalette`'s dynamic colors read it when drawn. Bundled fonts (Geist, Geist Mono, JetBrains Mono, `Resources/Fonts`) are registered for the process on first use, or at launch by `BundledFonts.warmUp()`, which also draws a glyph of each
+off the main thread, so the window's first frame doesn't pay for a font's first draw (ADR 0166).
 How they're used is in [visual-design](../product/visual-design.md).
 
 ### The spring

@@ -167,3 +167,4 @@
 - [0163](0163-streaming-text-reaches-the-transcript-ten-times-a-second.md) — A streaming reply's text reaches the transcript at most ten times a second — accepted
 - [0164](0164-terminal-sessions-read-attention-from-osc-7501.md) — Terminal Sessions take their Attention state from OSC 7501 program status; the injected hooks are removed — accepted
 - [0165](0165-terminal-starts-in-the-sessions-mode.md) — The terminal starts in the Session's mode and gets the bypass option only in Bypass — accepted
+- [0166](0166-bundled-fonts-warm-up-off-the-main-thread.md) — The bundled fonts warm up off the main thread at launch — accepted

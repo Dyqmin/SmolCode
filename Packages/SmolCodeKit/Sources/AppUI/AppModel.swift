@@ -1234,8 +1234,9 @@ public final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
     public static let limit: Duration = .seconds(4)
 
     /// Created with the App, before any window or setting is read: carry data over from an earlier
-    /// identity first (ADR 0080).
+    /// identity first (ADR 0080). The fonts warm up meanwhile, off the main thread (ADR 0166).
     override public init() {
+        BundledFonts.warmUp()
         LegacyIdentityMigration.runAtLaunch()
         super.init()
     }
