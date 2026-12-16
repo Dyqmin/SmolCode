@@ -171,13 +171,17 @@ struct CacheTimerButton: View {
 enum CacheClock {
     /// Once a second while the cache is warm, then nothing: a cold cache shows "–" and needs no redraws (it ticked
     /// every second for good before, the larger part of an idle window's work).
+    ///
+    /// Ends on `.distantFuture`: SwiftUI (macOS 26) never delivers the last entry of a finite schedule and polls for
+    /// it every frame instead, for good. Without the sentinel the timer froze at "0:00" and the window updated
+    /// ~230 times a second (~18% CPU in a Debug build) once the cache went cold.
     struct Schedule: TimelineSchedule {
         let warmth: CacheWarmth?
         func entries(from start: Date, mode: TimelineScheduleMode) -> [Date] {
             guard let warmth else { return [start] }
             let end = warmth.lastResponse.addingTimeInterval(warmth.ttlSeconds)
             guard end > start else { return [start] }
-            return Array(stride(from: start, through: end, by: 1)) + [end]
+            return Array(stride(from: start, through: end, by: 1)) + [end, .distantFuture]
         }
     }
 

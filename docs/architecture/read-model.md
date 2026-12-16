@@ -359,7 +359,8 @@ Code: `CacheTimerButton`, `UsagePopover`, `EnvironmentCard` (AppUI, `TopBar.swif
 
 - The top bar's cache timer is `CacheWarmth` of the selected Session; it opens Usage: context (click: the
   breakdown), the prompt cache's time left, Remote Control. It ticks once a second only while the cache is warm
-  (`CacheClock.Schedule`); a cold cache shows "–" and costs nothing.
+  (`CacheClock.Schedule`); a cold cache shows "–" and costs nothing. A finite `TimelineSchedule` must end on a
+  far-future entry (`.distantFuture`): SwiftUI never delivers the last entry and polls for it every frame.
 - Plan usage (the sidebar's bottom): 5-hour and weekly limits, one reading per Account (ADR 0052, 0109;
   `AppModel.planLimitsByAccount`, saved as `planLimitsByAccount`; the card shows the current Workspace's
   Account), the newest of: a headless `rate_limit_event` from any of the Account's Sessions, the text of a
