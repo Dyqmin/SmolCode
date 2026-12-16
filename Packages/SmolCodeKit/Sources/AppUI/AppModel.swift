@@ -281,6 +281,9 @@ public final class AppModel {
     /// Process services, created on first use: launching and browsing spawn nothing (principle 1).
     @ObservationIgnored private var _services: RunnerServices?
     var _servicesIfCreated: RunnerServices? { _services }
+    /// `services` once the shell's `PATH` is read (ADR 0171): use it, not `services`, before spawning.
+    func readyServices() async -> RunnerServices { await services.ready() }
+
     var services: RunnerServices {
         if let s = _services { return s }
         let s = RunnerServices(support: paths.support)
@@ -694,10 +697,11 @@ public final class AppModel {
         }
         runtimes[r.session]?.clearInFlight()
         if restoreCode, let uuid = r.promptUUID {
+            let services = await readyServices()
             guard let executable = services.executable else { processStatus = "Couldn't restore code: \(LaunchError.claudeNotFound)"; return false }
             do {
                 try await FileRewind.run(session: r.session, promptUUID: uuid, cwd: cwd, supervisor: services.supervisor, executable: executable,
-                                         accountEnvironment: account(of: r.session).config.environment)
+                                         environment: services.environment.values, accountEnvironment: account(of: r.session).config.environment)
             } catch FileRewind.Failure.refused(let message) {
                 processStatus = "Couldn't restore code: \(message)"
                 return false
@@ -755,18 +759,32 @@ public final class AppModel {
 
     var selectedRuntime: SessionRuntime? { runtime(for: selectedSessionID) }
 
+    /// A prompt sent before its Session's runtime exists, shown at once while the process is prepared (the
+    /// shell's PATH, read once per launch, takes ~1 s; ADR 0171), until the runtime's own pending prompt takes over.
+    struct StartingPrompt: Equatable {
+        var text: String
+        var images: [ShownImage]
+    }
+    var startingPrompts: [SessionID: StartingPrompt] = [:]
+
     /// Sends a prompt from the composer: starts (or resumes) the headless process if needed.
     func send(_ prompt: String, images: [PromptImage] = []) async {
         guard let id = selectedSessionID else { return }
         let promptRows = transcript?.rows.filter(\.isPromptLike).count ?? 0
+        if runtimes[id]?.runner.isProcessRunning != true {
+            startingPrompts[id] = StartingPrompt(text: prompt, images: images.compactMap(ShownImage.pending))
+        }
         do {
             let rt = try await ensureRuntime(id)
+            startingPrompts[id] = nil  // `rt.send` shows it as its pending prompt, in the same main-actor step
             await rt.send(prompt, images: images, promptRows: promptRows)
         } catch let error as DraftCheckoutError {
+            startingPrompts[id] = nil
             processStatus = error.description
             composerPrefill = prompt  // nothing was sent; the prompt goes back to the composer
             attachImages(images)
         } catch {
+            startingPrompts[id] = nil
             processStatus = "Couldn't start claude: \(error)"
         }
     }
@@ -831,10 +849,11 @@ public final class AppModel {
             do { try await runner.send(line) } catch { processStatus = "Couldn't run \(line) in the terminal: \(error)" }
             return
         }
+        let services = await readyServices()
         if let executable = services.executable, terminals[id] == nil {
             terminals[id] = EmbeddedTerminalRunner(
                 launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable,
-                                                     accountEnvironment: account(of: id).config.environment),
+                                                     environment: services.environment.values, accountEnvironment: account(of: id).config.environment),
                 lock: services.locks, attentionCenter: terminalCenter)
         }
         terminals[id]?.launchArguments = { [weak self] in self?.terminalLaunchArguments(for: $0) ?? [] }
@@ -844,6 +863,7 @@ public final class AppModel {
 
     func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {
         if let rt = runtimes[id], rt.runner.isProcessRunning { return rt }
+        let services = await readyServices()
         guard let executable = services.executable else { throw LaunchError.claudeNotFound }
         try await checkOutDraft(id)
         commitDraft(id)
@@ -866,7 +886,7 @@ public final class AppModel {
         }
         let runner = runtimes[id]?.runner ?? HeadlessRunner(
             launcher: SupervisedHeadlessLauncher(supervisor: services.supervisor, executable: executable,
-                                                 accountEnvironment: account(of: id).config.environment),
+                                                 environment: services.environment.values, accountEnvironment: account(of: id).config.environment),
             lock: services.locks)
         runner.launchArguments = { [weak self] in self?.launchArguments(for: $0) ?? [] }
         runner.appTools = { [weak self] _ in self?.appTools() ?? AppToolRegistry(servers: []) }
@@ -948,6 +968,7 @@ public final class AppModel {
             processStatus = "Couldn't switch: a turn is running. Stop it or wait for it to finish."
             return
         }
+        let services = await readyServices()
         guard let executable = services.executable else { processStatus = "Couldn't start claude: \(LaunchError.claudeNotFound)"; return }
         // The terminal can't continue from an earlier message (`--resume-session-at` is `-p` only).
         undoRewind(id)
@@ -961,7 +982,7 @@ public final class AppModel {
         }
         let runner = terminals[id] ?? EmbeddedTerminalRunner(
             launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable,
-                                                 accountEnvironment: account(of: id).config.environment),
+                                                 environment: services.environment.values, accountEnvironment: account(of: id).config.environment),
             lock: services.locks, attentionCenter: terminalCenter)
         runner.launchArguments = { [weak self] in self?.terminalLaunchArguments(for: $0) ?? [] }
         terminals[id] = runner
@@ -1331,14 +1352,16 @@ extension AppModel {
 
     /// Clicking a limit row: a one-off `claude -p /usage` (no API call, no Session saved).
     func refreshPlanLimits() async {
-        guard !refreshingPlanLimits, let executable = services.executable else { return }
+        guard !refreshingPlanLimits else { return }
         refreshingPlanLimits = true
         defer { refreshingPlanLimits = false }
+        let services = await readyServices()
+        guard let executable = services.executable else { return }
         do {
             let account = workspaceAccount
             let text = try await UsageCheck.run(supervisor: services.supervisor, executable: executable,
                                                 cwd: paths.support.appending(path: "UsageCheck"),
-                                                accountEnvironment: account.config.environment)
+                                                environment: services.environment.values, accountEnvironment: account.config.environment)
             if let limits = PlanLimits(usageText: text) {
                 setPlanLimits(limits, account: account.id ?? AccountRecord.defaultID)
             } else {

@@ -177,14 +177,16 @@ extension AppModel {
     /// `claude auth status` for one Account. Only on the user's request or after Log In (principle 1).
     func checkAccountStatus(_ account: AccountRecord) async {
         guard let id = account.id else { return }
+        accountStatus[id] = .checking
+        let services = await readyServices()
         guard let executable = services.executable else {
             accountStatus[id] = .failed("The claude command wasn't found.")
             return
         }
-        accountStatus[id] = .checking
         do {
             let status = try await AccountAuth.status(supervisor: services.supervisor, executable: executable, config: account.config,
-                                                      cwd: paths.support.appending(path: "UsageCheck"))
+                                                      cwd: paths.support.appending(path: "UsageCheck"),
+                                                      environment: services.environment.values)
             accountStatus[id] = .status(status, at: Date())
         } catch {
             accountStatus[id] = .failed(String(describing: error))
@@ -192,9 +194,14 @@ extension AppModel {
     }
 
     /// Opens Terminal with `claude auth login` under the Account's folder: the CLI's own login, visible to the
-    /// user. The script lives in the app's support folder, never in the config folder.
+    /// user. The script lives in the app's support folder, never in the config folder. Waits for the shell's
+    /// PATH first, so a `claude` installed by nvm or fnm is found (ADR 0171).
     func logIn(_ account: AccountRecord) {
-        guard let executable = services.executable else {
+        Task { await logIn(account, executable: await readyServices().executable) }
+    }
+
+    private func logIn(_ account: AccountRecord, executable: URL?) async {
+        guard let executable else {
             processStatus = "Couldn't log in: \(LaunchError.claudeNotFound)"
             return
         }
@@ -209,7 +216,8 @@ extension AppModel {
             return
         }
         let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
-        NSWorkspace.shared.open([script], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
+        NSWorkspace.shared.open([script], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration(),
+                                completionHandler: nil)
         if let id = account.id {
             accountStatus[id] = nil
             pendingLogins.insert(id)

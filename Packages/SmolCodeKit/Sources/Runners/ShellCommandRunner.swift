@@ -22,9 +22,14 @@ public enum ShellCommandRunner {
     /// The supervisor's key for one command (never a real Session ID).
     public static func processID() -> SessionID { SessionID("shell-" + UUID().uuidString.lowercased()) }
 
-    /// The user's login shell (`$SHELL`, else zsh), so PATH and aliases match their Terminal.
-    public static func shell(_ environment: [String: String]) -> String {
-        environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh"
+    /// The user's shell (`$SHELL`, else zsh).
+    public static func shell(_ environment: [String: String]) -> String { LoginShellEnvironment.shell(environment) }
+
+    /// `-c` when `base` already has the user's PATH (read from their shell, or the app was started from one; ADR
+    /// 0171): a login shell would run macOS's `path_helper` again, which puts `/usr/bin` ahead of nvm and
+    /// Homebrew. `-l -c` only with launchd's bare PATH (reading the shell's failed), for `.zprofile`.
+    public static func arguments(_ script: String, loginShell: Bool) -> [String] {
+        loginShell ? ["-l", "-c", script] : ["-c", script]
     }
 
     /// The command followed by a line that writes the directory the shell ended in to `pwdFile`, keeping the
@@ -44,10 +49,10 @@ public enum ShellCommandRunner {
 
     public static func request(_ command: String, cwd: URL, id: SessionID,
                                environment base: [String: String] = ProcessInfo.processInfo.environment,
-                               pwdFile: URL? = nil) -> SpawnRequest {
+                               loginShell: Bool = true, pwdFile: URL? = nil) -> SpawnRequest {
         let shell = shell(base)
         let script = pwdFile.flatMap { tracking(command, shell: shell, pwdFile: $0) } ?? command
-        return SpawnRequest(executable: URL(fileURLWithPath: shell), arguments: ["-l", "-c", script],
+        return SpawnRequest(executable: URL(fileURLWithPath: shell), arguments: arguments(script, loginShell: loginShell),
                             environment: base, addedEnvironment: environment, workingDirectory: cwd,
                             session: id, io: .pipes(stdin: .nullDevice))
     }
@@ -71,8 +76,9 @@ public enum ShellCommandRunner {
     /// With `pwdFile`, the directory the shell ends in is written there (see `tracking`).
     public static func start(_ command: String, cwd: URL, id: SessionID, supervisor: ProcessSupervisor,
                              environment: [String: String] = ProcessInfo.processInfo.environment,
-                             pwdFile: URL? = nil) async throws -> AsyncStream<Event> {
-        let process = try await supervisor.start(request(command, cwd: cwd, id: id, environment: environment, pwdFile: pwdFile))
+                             loginShell: Bool = true, pwdFile: URL? = nil) async throws -> AsyncStream<Event> {
+        let process = try await supervisor.start(request(command, cwd: cwd, id: id, environment: environment,
+                                                         loginShell: loginShell, pwdFile: pwdFile))
         guard case .pipes(_, let out, let err) = process.io else { return AsyncStream { $0.finish() } }
         return AsyncStream { continuation in
             Task.detached {

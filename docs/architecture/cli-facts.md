@@ -659,6 +659,19 @@ Checked 2026-11-27 against 2.1.332 (probe with `--no-session-persistence`, plus 
 - The app shows the command line as the prompt the user typed ("/effort xhigh", `SlashCommandText.clean`) and
   the output as a quiet row under it (ADR 0149).
 
+### Bash tool environment ⚠️ (CLI 2.1.348, 2026-12-16)
+
+- The Bash tool's commands get the **PATH of the `claude` process**. The CLI doesn't load the user's
+  `.zshrc` for them: `claude -p` started with `PATH=/usr/bin:/bin:/usr/sbin:/sbin` (what launchd gives an app
+  opened from Finder or the Dock) found neither `node` nor `npx` (nvm, set up in `.zshrc`). The PATH was
+  `/usr/bin:/bin:/usr/sbin:/sbin` plus the CLI's own `~/.claude/rm-guard/<hash>` in front. Started with the Terminal's
+  PATH, both were found. In a real Session run from the app, every bare `node`/`npx` failed with exit 127
+  and only `source ~/.nvm/nvm.sh; nvm use 24 …` worked. So the app hands children the shell's `PATH`
+  itself (ADR 0171).
+- A tool result is `is_error: true` for any non-zero exit (`Exit code N` first), so `grep` with no match, `ls`
+  of a missing path or `pgrep` with no process count as failed steps, as do auto mode denials and the user's
+  rejections (the user's transcripts, 2.1.3xx).
+
 ### Shell mode (`!`) ⚠️
 
 Checked 2026-11-28 against 2.1.332: a TUI transcript read read-only, and probes from scratch folders

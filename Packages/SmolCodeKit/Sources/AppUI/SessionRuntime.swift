@@ -4,8 +4,8 @@ import Processes
 import ReadModel
 import Runners
 
-/// Finds the `claude` executable. A GUI app doesn't get the login shell's PATH, so known install locations
-/// are checked as well. Resolving never spawns anything.
+/// Finds the `claude` executable on the given PATH (the shell's, once read; ADR 0171), then in known install
+/// locations. Resolving never spawns anything.
 enum ClaudeExecutable {
     static func locate(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
         // `-claudeExecutable PATH`: another executable, e.g. `scripts/fake-claude` replaying scripted replies.
@@ -35,7 +35,13 @@ final class RunnerServices {
     private(set) var lastAuditAt: Date?
     /// Its registry follows the Accounts' live-session folders (ADR 0109).
     var locks: FileSessionLock
-    let executable: URL?
+    /// `claude`: found on the app's own PATH at first, then again on the shell's once `ready()` has read it.
+    private(set) var executable: URL?
+    /// What every child gets (ADR 0171): the app's own environment, with the shell's `PATH` once `ready()` has read it.
+    private(set) var environment = ResolvedEnvironment(values: ProcessInfo.processInfo.environment,
+                                                       note: "not read yet")
+    private let shellEnvironment: LoginShellResolver
+    private var isReady = false
 
     init(support: URL) {
         ledger = FileProcessLedger(directory: support)
@@ -43,6 +49,21 @@ final class RunnerServices {
         pool = RunnerPool()
         locks = FileSessionLock(locksDirectory: support.appending(path: "locks"))
         executable = ClaudeExecutable.locate()
+        shellEnvironment = LoginShellResolver(supervisor: supervisor)
+    }
+
+    /// Waits for the shell's `PATH` (read once, on first use, so viewing spawns nothing), then finds
+    /// `claude` on its PATH, in case it's installed by nvm, fnm, mise or Volta. Call before spawning a child.
+    @discardableResult
+    func ready() async -> RunnerServices {
+        guard !isReady else { return self }
+        let resolved = await shellEnvironment.environment()
+        if !isReady {
+            environment = resolved
+            executable = ClaudeExecutable.locate(environment: resolved.values)
+            isReady = true
+        }
+        return self
     }
 
     /// Kills leftovers from a crash (start time checked), then audits for leaks. Run once at launch.

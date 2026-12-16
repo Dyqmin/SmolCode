@@ -350,9 +350,11 @@ article says `claude -p` still draws from subscription limits; the evidence is i
   prompt row appears. Following the end scrolls to the document's end (`scrollToEnd`), not to the last row:
   `scrollRowToVisible` only shows the top of a row taller than the viewport.
 - Process services (`ProcessSupervisor`, `RunnerPool`, `FileSessionLock`) are created on first use. At
-  launch the app runs `reapOnLaunch()` then `audit()`; neither spawns anything. `claude` is located on PATH,
-  then in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin` (a GUI app doesn't get the
-  login shell's PATH).
+  launch the app runs `reapOnLaunch()` then `audit()`; neither spawns anything. Before the first spawn,
+  `RunnerServices.ready()` reads the `PATH` of the user's shell once when the app has launchd's bare one
+  (`LoginShellResolver`: `$SHELL -l -i -c`, `printenv PATH` between markers, 10 s timeout, group killed after) and
+  every child gets it, `!` commands included (then as `$SHELL -c`); other variables stay the app's (ADR 0171). `claude` is located on that
+  PATH, then in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin`.
 - A new Session gets its ID up front (`SessionLaunch.newSession()`); its JSONL path is predicted from the
   cwd encoding, and nothing runs until the first prompt.
 - The composer is an `NSTextView`: Return sends, Shift/Option-Return adds a line, Esc interrupts (the

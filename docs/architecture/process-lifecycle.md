@@ -44,7 +44,8 @@ leave in the background is stopped when they end.
   Login and provider variables are exempt (`CredentialEnvironment`: `CLAUDE_CODE_OAUTH_TOKEN`,
   `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, and the `ANTHROPIC_` keys the prefix never touched):
   they pass through as in the terminal, and the app warns that they override every Account.
-- Resolve the `claude` executable once (the login shell's `PATH`, then `~/.local/bin/claude`) and record its
+- Read the `PATH` of the user's shell once, before the first spawn, and give it to every child (ADR 0171);
+  resolve the `claude` executable on its `PATH` (then `~/.local/bin/claude` and other known places) and record its
   version in diagnostics.
 - **Marker:** every spawn sets `SMOLCODE_SESSION=<session-id>` (`AppIdentity.sessionMarkerEnvironmentKey`).
   Children (MCP servers, tool subprocesses) inherit it, even after being reparented to launchd. The audit

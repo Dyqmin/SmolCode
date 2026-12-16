@@ -110,7 +110,8 @@ Used for commands and prompt history (M2). Workspace switching moved to the Work
 
 `!` at the start of the composer turns it into shell mode (a `!` chip; Backspace on empty leaves it; the
 slash Picker is off). Return runs the text as a [Shell command](../product/glossary.md#shell-command):
-`ShellCommandRunner.start` (Runners) spawns `$SHELL -l -c` through the supervisor; `AppModel.runShell`
+`ShellCommandRunner.start` (Runners) spawns `$SHELL -c` with the shell's `PATH` (`$SHELL -l -c` if it couldn't be read; ADR 0171)
+through the supervisor; `AppModel.runShell`
 keeps a `ShellCommand` per Session and streams into it. Finished commands are attached pills
 (`ShellAttachments`); `sendTyped` puts them in front of the prompt with `ShellBlocks.prompt` (slash
 commands never carry them). Programs that need a TTY are turned away (`ShellCommandRunner.needsTerminal`).

@@ -212,9 +212,11 @@ extension AppModel {
         if let rt = runtimes[id], rt.runner.isProcessRunning { return rt.runner }
         guard let key = mcpKey(id), let folder = mcpFolder(id) else { return nil }
         if let helper = mcpHelpers[key] { return helper }
-        guard start, let executable = services.executable else { return nil }
+        guard start else { return nil }
+        let services = await readyServices()
+        guard let executable = services.executable else { return nil }
         let helper = try await MCPHelperProcess.start(supervisor: services.supervisor, executable: executable,
-                                                      cwd: folder, accountEnvironment: account(of: id).config.environment)
+                                                      cwd: folder, environment: services.environment.values, accountEnvironment: account(of: id).config.environment)
         mcpHelpers[key] = helper
         return helper
     }
@@ -381,10 +383,11 @@ extension AppModel {
     /// Runs `claude mcp …` in the Session's folder under its Account, then re-reads the config. Returns the
     /// CLI's error, or nil.
     func runMCPConfig(_ command: MCPConfigCommand, for id: SessionID) async -> String? {
+        let services = await readyServices()
         guard let folder = mcpFolder(id), let executable = services.executable else { return "Claude Code isn't available." }
         do {
             _ = try await command.run(supervisor: services.supervisor, executable: executable, cwd: folder,
-                                      accountEnvironment: account(of: id).config.environment)
+                                      environment: services.environment.values, accountEnvironment: account(of: id).config.environment)
         } catch {
             return "\(error)"
         }

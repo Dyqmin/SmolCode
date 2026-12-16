@@ -391,6 +391,7 @@ struct DebugPanelView: View {
                 }
                 if let error = model.lastIndexError { Text("Index: \(error)").foregroundStyle(.red).font(.ui(.caption)) }
                 LabeledContent("claude", value: snapshot.executable ?? "not found")
+                LabeledContent("Environment", value: snapshot.environment ?? "—")
             }
             Section("Transcript") {
                 Toggle("Split out failing steps", isOn: $splitFailingSteps)
@@ -470,6 +471,7 @@ struct DebugSnapshot {
     var ledger: [LedgerEntry] = []
     var lastAudit: String?
     var executable: String?
+    var environment: String?
 
     @MainActor static func collect(_ model: AppModel) async -> DebugSnapshot {
         let services = model.services
@@ -480,6 +482,7 @@ struct DebugSnapshot {
         s.groups = await Task.detached(priority: .utility) { ProcessGroupSummary.summarize(ledger) }.value
         s.lastAudit = services.lastAudit.map { a in services.lastAuditAt.map { "\(a) · \($0.formatted(date: .omitted, time: .shortened))" } ?? a }
         s.executable = services.executable?.path
+        s.environment = services.environment.note
         return s
     }
 }

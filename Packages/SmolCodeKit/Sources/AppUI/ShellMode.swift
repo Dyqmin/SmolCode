@@ -159,12 +159,14 @@ extension AppModel {
         guard let folder, let root else { shell.state = .notRun("Choose a folder for this Session first."); return }
         let processID = ShellCommandRunner.processID()
         shell.processID = processID
-        let supervisor = services.supervisor
         let pwdFile = FileManager.default.temporaryDirectory.appending(path: "shell-pwd-\(processID.rawValue)")
         Task {
             do {
+                let services = await readyServices()
                 let events = try await ShellCommandRunner.start(command, cwd: URL(fileURLWithPath: folder), id: processID,
-                                                                supervisor: supervisor, pwdFile: pwdFile)
+                                                                supervisor: services.supervisor,
+                                                                environment: services.environment.values,
+                                                                loginShell: LoginShellEnvironment.needsShellPATH(services.environment.values), pwdFile: pwdFile)
                 for await event in events {
                     switch event {
                     case .stdout(let s): shell.append(s, error: false)

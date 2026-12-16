@@ -39,9 +39,11 @@ private struct TranscriptContent: View {
             .modifier(RewindConfirmation())
             .overlay {
                 // A fork that hasn't started yet (ADR 0039): its history arrives with the first prompt.
-                if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, model.drafts[transcript.sessionID] != nil {
+                if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, model.startingPrompts[transcript.sessionID] == nil,
+                   model.drafts[transcript.sessionID] != nil {
                     NewSessionHero()
-                } else if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, let fork = model.pendingFork(transcript.sessionID) {
+                } else if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, model.startingPrompts[transcript.sessionID] == nil,
+                          let fork = model.pendingFork(transcript.sessionID) {
                     ContentUnavailableView {
                         Label("Fork of “\(model.title(of: fork.parent))”", systemImage: "arrow.triangle.branch")
                     } description: {
@@ -100,9 +102,10 @@ extension TranscriptContent {
     }
 
     func tail(_ runtime: SessionRuntime?) -> [TailRow] {
-        guard let runtime else { return shell }
+        let starting = model.selectedSessionID.flatMap { model.startingPrompts[$0] }.map { TailRow.prompt($0.text, images: $0.images) }
+        guard let runtime else { return (starting.map { [$0] } ?? []) + shell }
         var rows: [TailRow] = []
-        if let p = runtime.pendingPrompt { rows.append(.prompt(p, images: runtime.pendingImages)) }
+        if let p = runtime.pendingPrompt { rows.append(.prompt(p, images: runtime.pendingImages)) } else if let starting { rows.append(starting) }
         // After a tool run, thinking and tool calls join it (InFlightMessage.joinsOpenRun).
         let openRun = { if case .toolRun? = model.transcript?.rows.last { true } else { false } }()
         rows += runtime.inFlight.compactMap { m -> TailRow? in
