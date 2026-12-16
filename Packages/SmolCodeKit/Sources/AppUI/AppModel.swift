@@ -1015,7 +1015,7 @@ public final class AppModel {
         // A process run here says exactly when its turn ends; the CLI keeps appending to the JSONL for a few
         // seconds after, which the file signals would take for work (and then for a finish).
         let ownProcess = rt?.runner.isProcessRunning == true
-        if rt?.isTurnActive == true || terminal == .working || (!ownProcess && activity.isWorking(id)) { return .working }
+        if rt?.isTurnActive == true || startingPrompts[id] != nil || terminal == .working || (!ownProcess && activity.isWorking(id)) { return .working }
         // The last turn stopped on a question only the user can answer (`wrap_up` with `blocked`, ADR 0144).
         if sidebar.blocked.contains(id.rawValue) { return .needsYou }
         let done = rt?.unreviewed == true || terminal == .doneUnreviewed || (!ownProcess && activity.finished.contains(id))

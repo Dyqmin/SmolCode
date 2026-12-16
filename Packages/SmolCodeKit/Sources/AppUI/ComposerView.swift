@@ -242,6 +242,8 @@ struct ComposerView: View {
                let sub = ShellPaths.relative(here, to: (root as NSString).resolvingSymlinksInPath) { name += "/" + sub }
             return "Run a shell command in \(name)  ·  ↑ for earlier ones"
         }
+        // Sent, but the process isn't taking it yet (the shell's PATH, a checkout, the spawn): not idle.
+        if let id = model.selectedSessionID, model.startingPrompts[id] != nil { return "Starting Claude…" }
         switch runtime?.state {
         case .running?: return "Claude is working… Esc stops"
         case .awaitingApproval?: return "Claude is waiting for you"
