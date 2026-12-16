@@ -171,10 +171,16 @@ then fix by doing less work, not by adding a second engine for a millisecond (AD
    characters 9.4 → 4.6 G instructions, 2.43 → 1.05 J; 9,600 characters (`perf stream wt long`) 52.1 → 12.7 G,
    13.1 → 2.7 J. Launch, idle, scrolling, live resize and drift unchanged. Left: the turn's start (~0.3 s of CPU once
    a turn: AppKit animations and layout), and the sizer still measuring the streaming row (est. 5–10 %).
-2. **Scrolling into rows for the first time.** 6 % of frames missed, the worst 48 ms (`perf smooth`, first pass, on a
-   60 Hz display; a 120 Hz one misses more). If measuring rows dominates, the queue that re-measures rows after a
-   resize (`staleQueue`) could also measure the rows just past the screen while the app is idle; if building the row
-   views dominates, that won't help.
+2. **Scrolling into rows for the first time** (profiled 2026-12-16, nothing changed). On a 120 Hz display `perf smooth`
+   misses 18.2 % of frames on new rows and 17.0 % on rows already measured (worst 49 vs 42 ms; CPU 11.3 vs 10.4 s per
+   ~31 s pass): rows seen for the first time add ~1 point, the rest is scrolling itself. In the new-rows pass
+   (`PROFILE=1 perf smooth`, main thread ~8.1 s) measuring rows (`rowHeight`, mostly `ReplyTextCache.height`) is
+   ~0.45 s and building the row views (`viewFor`, measuring included) ~0.6 s; the rest is framework: Core Animation
+   commit ~4.4 s (drawing ~1.5 s, glyphs and reply backgrounds), SwiftUI hosting-view layout ~1.8 s (rows and the
+   window's root view, half of it `updatePreferences`), the table placing row views ~0.75 s, and the bench's own
+   accessibility scrolling path ~1.6 s (it sets the scroller's value, not a trackpad scroll, which may also bypass
+   responsive scrolling). Measuring rows ahead in `staleQueue` could save at most ~0.45 s per pass and ~1 point of
+   missed frames: not done. Tried and dropped: `safeAreaRegions = []` on the row hosts (no change).
 3. ✅ **Idle CPU** (done 2026-12-16). Was 95 ms per 20 s (`perf bench`). A 60 s Time Profiler attach showed the
    Activity monitor's 3 s timer doing it all: re-reading every live-session file (a new `DateFormatter` per file was
    half of that) and bumping `tick`, which re-rendered every view showing an Attention state (the transcript's
