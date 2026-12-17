@@ -7,7 +7,7 @@ struct SessionSearchRankingTests {
     private func s(_ id: String, title: String?, prompt: String? = nil, cwd: String? = nil, branch: String? = nil,
                    workspace: Int64? = nil) -> SearchableSession {
         SearchableSession(summary: SessionSummary(id: id, title: title, firstPrompt: prompt, cwd: cwd, lastActivityAt: nil,
-                                                  entrypointsSeen: nil, dirty: false, cacheTTL: nil, lastResponseAt: nil,
+                                                  entrypointsSeen: nil, cacheTTL: nil, lastResponseAt: nil,
                                                   lastUsageJSON: nil, rootUuid: nil, bornAt: nil, path: nil, gitBranch: branch),
                           workspaceId: workspace, sectionId: nil)
     }

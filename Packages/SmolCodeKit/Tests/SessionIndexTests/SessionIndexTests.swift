@@ -182,6 +182,24 @@ struct SessionIndexTests {
         #expect(try await indexer.filesChanged([url]).markedDirty == 1)
     }
 
+    /// The open Session is read at once: one write per change, not a dirty mark and a read after it.
+    @Test func theOpenSessionIsReadInOneWrite() async throws {
+        let copy = try ProjectsCopy()
+        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        try await indexer.scan()
+        try await indexer.consumeDirty()
+        let url = copy.transcript("mixed", cwd: "repoB")
+        let id = SessionID(m.sessions["mixed"]!)
+
+        try copy.append(prompt("zebra crossing refactor", uuid: "new-1", cwd: m.cwds["repoB"]!), to: url)
+        let stats = try await indexer.filesChanged([url], open: id)
+        #expect(stats.consumed == 1 && stats.markedDirty == 0)
+        let after = try #require(try indexer.store.session(id))
+        #expect(!after.dirty && after.readOffset == after.size)
+        #expect(try indexer.store.searchPrompts("zebra").map(\.sessionId) == [id.rawValue])
+        #expect(try await indexer.filesChanged([url], open: id).consumed == 0)  // nothing new: no write
+    }
+
     @Test func nextStepIsKeptUntilTheNextPrompt() async throws {
         let copy = try ProjectsCopy()
         let store = try SessionIndexStore()

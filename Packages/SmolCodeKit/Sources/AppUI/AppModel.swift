@@ -412,7 +412,8 @@ public final class AppModel {
         selectionObservation = observation.start(in: store.db, scheduling: .async(onQueue: .main)) { _ in } onChange: { [weak self] record in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.selectedSession = record
+                // Every append moves the index's offsets; views show none of them, and the transcript gets the size.
+                if record?.withoutOffsets != self.selectedSession?.withoutOffsets { self.selectedSession = record }
                 self.observeSideChats(root: record?.rootUuid)
                 if let record, let transcript = self.transcript, transcript.sessionID.rawValue == record.id {
                     Task { await transcript.refresh(size: record.size) }
@@ -436,12 +437,6 @@ public final class AppModel {
         // Indexing churns through many short-lived buffers. Hand the freed pages back so the steady-state
         // footprint reflects what's on screen, not the launch work (principles.md, memory budget).
         malloc_zone_pressure_relief(nil, 0)
-    }
-
-    /// The open Session's new bytes are consumed at once; others stay dirty until idle (read-model.md).
-    func consumeSelectedIfDirty() async {
-        guard let id = selectedSessionID, selectedSession?.dirty == true else { return }
-        _ = try? await indexer.consume(id)
     }
 
     // MARK: Intents

@@ -257,7 +257,12 @@ public final class SessionIndexStore: Sendable {
 
 extension SessionIndexStore {
     public func session(_ id: SessionID) throws -> SessionRecord? {
-        try db.read { try SessionRecord.fetchOne($0, key: id.rawValue) }
+        try db.read { try Self.session($0, id: id.rawValue) }
+    }
+
+    /// One row, with its statement compiled once per connection: the file watcher asks on every change.
+    static func session(_ db: Database, id: String) throws -> SessionRecord? {
+        try SessionRecord.fetchOne(db.cachedStatement(sql: "SELECT * FROM session WHERE id = ?"), arguments: [id])
     }
 
     /// All Sessions, most recent activity first.

@@ -10,7 +10,7 @@ import Testing
 struct SidebarOrderTests {
     private func s(_ id: String) -> SessionSummary {
         SessionSummary(id: id, title: id, firstPrompt: nil, cwd: nil, lastActivityAt: nil, entrypointsSeen: nil,
-                       dirty: false, cacheTTL: nil, lastResponseAt: nil, lastUsageJSON: nil, rootUuid: nil, bornAt: nil)
+                       cacheTTL: nil, lastResponseAt: nil, lastUsageJSON: nil, rootUuid: nil, bornAt: nil)
     }
 
     @Test func launchKeepsTheQueryOrderAndArrivalsGoOnTop() throws {

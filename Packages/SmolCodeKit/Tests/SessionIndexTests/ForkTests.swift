@@ -10,7 +10,7 @@ private let m = Fixtures.manifest
 struct ForkFamiliesTests {
     private func s(_ id: String, root: String?, born: TimeInterval?) -> SessionSummary {
         SessionSummary(id: id, title: id, firstPrompt: nil, cwd: nil, lastActivityAt: nil, entrypointsSeen: nil,
-                       dirty: false, cacheTTL: nil, lastResponseAt: nil, lastUsageJSON: nil, rootUuid: root,
+                       cacheTTL: nil, lastResponseAt: nil, lastUsageJSON: nil, rootUuid: root,
                        bornAt: born.map { Date(timeIntervalSince1970: $0) })
     }
 

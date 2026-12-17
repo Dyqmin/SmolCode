@@ -175,3 +175,4 @@
 - [0171](0171-children-get-the-shells-path.md) — Children get the PATH of the user's shell, read once from a login interactive shell — accepted
 - [0172](0172-a-sent-prompt-shows-starting-until-the-process-takes-it.md) — A sent prompt shows the Session as starting until the process takes it — accepted
 - [0173](0173-attention-signals-follow-events-not-timers.md) — Attention signals follow events, not timers — accepted
+- [0174](0174-the-index-writes-only-what-changed.md) — The index writes only what changed, and the open Session in one write — accepted

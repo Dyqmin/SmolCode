@@ -99,10 +99,7 @@ extension AppModel {
         let indexer = indexer
         watcher = ProjectsWatcher(roots: indexedRoots) { [weak self] urls in
             Task { @MainActor in self?.activity.transcriptsChanged(urls) }
-            Task {
-                _ = try? await indexer.filesChanged(urls)
-                await self?.consumeSelectedIfDirty()
-            }
+            Task { _ = try? await indexer.filesChanged(urls, open: await self?.selectedSessionID) }
         }
         watcher?.start()
     }

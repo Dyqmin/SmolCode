@@ -267,7 +267,6 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
     public var cwd: String?
     public var lastActivityAt: Date?
     public var entrypointsSeen: String?
-    public var dirty: Bool
     public var cacheTTL: String?
     public var lastResponseAt: Date?
     public var lastUsageJSON: String?
@@ -286,7 +285,7 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
 
     static let selectSQL = """
         SELECT s.id, s.title, substr(s.firstPrompt, 1, 160) AS firstPrompt, s.cwd, s.lastActivityAt,
-               s.entrypointsSeen, s.dirty, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
+               s.entrypointsSeen, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
                s.path, s.gitBranch, s.nextStepRecap, s.nextStepBlocked
         FROM session s
         """
@@ -393,7 +392,7 @@ extension SessionIndexStore {
     public static func searchableSessions(_ db: Database, limit: Int = 20_000) throws -> [SearchableSession] {
         let rows = try Row.fetchAll(db, sql: Membership.with + """
             SELECT s.id, s.title, substr(s.firstPrompt, 1, 300) AS firstPrompt, s.cwd, s.lastActivityAt,
-                   s.entrypointsSeen, s.dirty, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
+                   s.entrypointsSeen, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
                    s.path, s.gitBranch, a.workspaceId AS assignedWorkspaceId, a.sectionId AS assignedSectionId
             FROM session s LEFT JOIN membership a ON a.sessionId = s.id
             WHERE s.isRun = 0 AND s.isSideChat = 0

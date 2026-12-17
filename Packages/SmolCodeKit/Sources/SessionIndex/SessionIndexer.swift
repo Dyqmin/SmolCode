@@ -127,9 +127,10 @@ public actor SessionIndexer {
         return stats
     }
 
-    /// Handles changed paths from the file watcher: stats them and marks them dirty (or adds/removes them).
+    /// Handles changed paths from the file watcher: stats them and marks them dirty (or adds/removes them). The
+    /// `open` Session's new bytes are read at once instead.
     @discardableResult
-    public func filesChanged(_ urls: [URL]) throws -> IndexStats {
+    public func filesChanged(_ urls: [URL], open: SessionID? = nil) throws -> IndexStats {
         var stats = IndexStats()
         var writes: [Write] = []
         let roots = Set(projectsRoots.map(\.path))
@@ -138,8 +139,9 @@ public actor SessionIndexer {
             // Only `<projects>/<folder>/<id>.jsonl`; subagent transcripts sit deeper.
             guard roots.contains(url.deletingLastPathComponent().deletingLastPathComponent().path) else { continue }
             let id = Self.sessionID(url)
-            if let state = dirtyRows[id], let st = FileStat.of(url), !state.needsRescan(current: st) { continue }
-            let known = try store.db.read { try SessionRecord.fetchOne($0, key: id) }
+            let isOpen = id == open?.rawValue
+            if !isOpen, let state = dirtyRows[id], let st = FileStat.of(url), !state.needsRescan(current: st) { continue }
+            let known = try store.db.read { try SessionIndexStore.session($0, id: id) }
             if FileStat.of(url) == nil {
                 dirtyRows[id] = nil
                 if known != nil {
@@ -148,7 +150,7 @@ public actor SessionIndexer {
                 }
                 continue
             }
-            try update(url, known: known, stats: &stats, writes: &writes)
+            try update(url, known: known, consume: isOpen, stats: &stats, writes: &writes)
         }
         try flush(&writes)
         return stats
@@ -193,6 +195,7 @@ public actor SessionIndexer {
         if record.fileState.needsRescan(current: current) {
             record = try prepareReset(record, stat: current, writes: &writes)
         }
+        let base = record  // the row as written before this read
         let reader = TranscriptFileReader(fileURL: record.url)
         let result = try reader.readMetadata(from: ByteOffset(record.readOffset))
         var prompts: [PromptRecord] = []
@@ -219,14 +222,17 @@ public actor SessionIndexer {
             UnsupportedEntryRecord(sessionId: finished.id, offset: Int64($0.offset), type: $0.type)
         }
         writes.append { db in
-            try finished.update(db)
+            // Only the changed columns: an observation whose columns didn't change (the sidebar doesn't read the
+            // offsets) isn't run again.
+            try finished.updateChanges(db, from: base)
             for p in newPrompts { try p.insert(db) }
             for u in unsupported { try u.upsert(db) }
         }
         return finished
     }
 
-    private func update(_ url: URL, known: SessionRecord?, stats: inout IndexStats, writes: inout [Write]) throws {
+    private func update(_ url: URL, known: SessionRecord?, consume: Bool = false, stats: inout IndexStats,
+                        writes: inout [Write]) throws {
         guard let st = FileStat.of(url) else { return }
         stats.statted += 1
         guard var record = known else {
@@ -235,19 +241,25 @@ public actor SessionIndexer {
             stats.added += 1
             return
         }
-        if record.fileState.needsRescan(current: st) {
+        let changed = UInt64(record.size) != st.size || abs(record.mtime.timeIntervalSince(st.mtime)) >= 0.001
+        if consume, changed || record.dirty {
+            // One write, not marking it dirty and reading it right after (each write re-runs every observation).
+            _ = try prepareConsume(record, writes: &writes)  // a rewrite is reset there
+            stats.consumed += 1
+        } else if record.fileState.needsRescan(current: st) {
             _ = try prepareReset(record, stat: st, writes: &writes)
             stats.rescanned += 1
         } else if record.dirty {
             // Left alone: its consume reads to the file's end anyway, and every write here re-runs each observation
             // of the index.
             dirtyRows[record.id] = record.fileState
-        } else if UInt64(record.size) != st.size || abs(record.mtime.timeIntervalSince(st.mtime)) >= 0.001 {
+        } else if changed {
+            let base = record
             record.size = Int64(st.size)
             record.mtime = st.mtime
             record.dirty = true
             let changed = record
-            writes.append { try changed.update($0) }
+            writes.append { try changed.updateChanges($0, from: base) }
             stats.markedDirty += 1
         }
     }

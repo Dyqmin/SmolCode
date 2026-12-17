@@ -118,8 +118,12 @@ paths and the session lock follow it.
 2. **`consume(id)`** reads `[readOffset, size)` at the metadata level and folds it into the row (prompts
    into FTS5, titles with the latest winning, activity, usage, entrypoints, unsupported rows). It runs when
    a Session opens, and **`consumeDirty()`** runs it for everything else on idle, newest first.
-3. **`ProjectsWatcher`** (FSEvents, file-level, coalesced) feeds `filesChanged(_:)`, which does step 1 for
-   just those paths.
+3. **`ProjectsWatcher`** (FSEvents, file-level, coalesced) feeds `filesChanged(_:open:)`, which does step 1 for
+   just those paths, and step 2 at once for the open Session: one write per change instead of a dirty mark and a
+   read right after it (ADR 0174). Rows are written column by column (`updateChanges`), so an observation whose
+   columns didn't change isn't run again: the sidebar's query reads no offsets (and no `dirty`). `AppModel.selectedSession`
+   is published again only when something other than the size, offsets and `dirty` changed: views show none of those,
+   and the transcript gets every size.
 
 Measured on this machine's corpus (1,248 files, release build, 2026-11-27): quick pass 1.6 s, full
 metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with

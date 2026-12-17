@@ -92,7 +92,7 @@ struct NewSessionTests {
         let search = SessionSearchModel(app: model, scope: .unsorted)
         func session(_ cwd: String) -> SearchableSession {
             SearchableSession(summary: SessionSummary(id: UUID().uuidString, title: "t", firstPrompt: nil, cwd: cwd, lastActivityAt: nil,
-                                                      entrypointsSeen: nil, dirty: false, cacheTTL: nil, lastResponseAt: nil,
+                                                      entrypointsSeen: nil, cacheTTL: nil, lastResponseAt: nil,
                                                       lastUsageJSON: nil, rootUuid: nil, bornAt: nil),
                               workspaceId: nil, sectionId: nil)
         }

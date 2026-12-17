@@ -73,6 +73,13 @@ public struct SessionRecord: Codable, Sendable, Equatable, FetchableRecord, Pers
         TranscriptFileState(readOffset: ByteOffset(readOffset), lastSeenOffset: ByteOffset(lastSeenOffset),
                             inode: UInt64(inode), size: UInt64(size))
     }
+
+    /// The row without what the indexer moves on every append (size, read offset, dirty), for comparing what shows.
+    public var withoutOffsets: SessionRecord {
+        var r = self
+        (r.size, r.inode, r.mtime, r.readOffset, r.dirty) = (0, 0, .distantPast, 0, false)
+        return r
+    }
 }
 
 public struct PromptRecord: Codable, Sendable, FetchableRecord, PersistableRecord {
