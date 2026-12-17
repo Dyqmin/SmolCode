@@ -30,8 +30,9 @@ public final class CommandDiscoveryWatcher: @unchecked Sendable {
 
         var context = FSEventStreamContext(
             version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
-        // The paths themselves, existing or not: with `WatchRoot` FSEvents reports one that appears later, and
-        // nothing around it, so a build in a repo without `.claude` costs nothing (an ancestor watch got all of it).
+        // The paths themselves, existing or not: FSEvents reports one that appears later, and nothing around it, so
+        // a build in a repo without `.claude` costs nothing (an ancestor watch got all of it). `WatchRoot` adds a
+        // folder on the way being renamed (`.claude` moved away).
         let flags = UInt32(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes
                            | kFSEventStreamCreateFlagNoDefer | kFSEventStreamCreateFlagWatchRoot)
         let callback: FSEventStreamCallback = { _, info, count, paths, _, _ in
@@ -53,9 +54,13 @@ public final class CommandDiscoveryWatcher: @unchecked Sendable {
 
     public func stop() {
         guard let s = stream else { return }
-        FSEventStreamStop(s)
-        FSEventStreamInvalidate(s)
-        FSEventStreamRelease(s)
+        // On the callbacks' queue: WatchRoot's callback for a renamed folder can still be running when this is
+        // called from another thread, and would use this object after it is freed.
+        queue.sync {
+            FSEventStreamStop(s)
+            FSEventStreamInvalidate(s)
+            FSEventStreamRelease(s)
+        }
         stream = nil
     }
 

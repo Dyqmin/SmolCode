@@ -258,6 +258,26 @@ final class Received: Sendable {
     #expect(try await received.wait { $0.contains { $0.name == "later" } } != nil)
 }
 
+@Test func watcherSeesAClaudeFolderCreatedLater() async throws {
+    let copy = try FixtureCopy()
+    defer { copy.remove() }
+    let bare = copy.root.appending(path: "repos/bare")
+    try FileManager.default.createDirectory(at: bare, withIntermediateDirectories: true)
+    let received = Received()
+    let roots = DiscoveryRoots(claudeHome: copy.claudeHome, repos: [bare])
+    let watcher = CommandDiscoveryWatcher(roots: roots, latency: 0.05) { received.append($0) }
+    watcher.start()
+    defer { watcher.stop() }
+    try await Task.sleep(for: .milliseconds(300))
+
+    // The watched `.claude/commands` didn't exist when the watch started (WatchRoot reports it appearing)…
+    try copy.write("---\ndescription: First\n---\nBody.\n", to: ".claude/commands/appeared.md", in: bare)
+    #expect(try await received.wait { $0.contains { $0.name == "appeared" } } != nil)
+    // …and what changes inside it afterwards.
+    try copy.write("---\ndescription: Second\n---\nBody.\n", to: ".claude/commands/appeared-too.md", in: bare)
+    #expect(try await received.wait { $0.contains { $0.name == "appeared-too" } } != nil)
+}
+
 @Test func watcherIgnoresUnrelatedChanges() async throws {
     let copy = try FixtureCopy()
     defer { copy.remove() }
@@ -286,4 +306,34 @@ final class Received: Sendable {
     #expect(watcher.isRelevant(repo + "/.claude"))
     #expect(!watcher.isRelevant(home + "/plugins/data/x.json"))
     #expect(!watcher.isRelevant(repo + "/.claude/worktrees/a/file.swift"))
+}
+
+@Test func watcherSeesTheClaudeFolderRenamed() async throws {
+    let copy = try FixtureCopy()
+    defer { copy.remove() }
+    let received = Received()
+    let watcher = CommandDiscoveryWatcher(roots: copy.roots, latency: 0.05) { received.append($0) }
+    watcher.start()
+    defer { watcher.stop() }
+    try await Task.sleep(for: .milliseconds(700))
+    received.reset()
+
+    // Nothing inside the watched folders changes, only a folder above them (WatchRoot reports it).
+    try FileManager.default.moveItem(at: copy.repoA.appending(path: ".claude"), to: copy.repoA.appending(path: ".claude-old"))
+    #expect(try await received.wait { !$0.contains { $0.name == "release" && $0.scope == .project } } != nil)
+}
+
+/// Stopped while FSEvents may be running its callback for a renamed folder: it must not use the freed watcher.
+@Test func stoppingTheWatcherMidEventIsSafe() async throws {
+    let copy = try FixtureCopy()
+    defer { copy.remove() }
+    let claude = copy.repoA.appending(path: ".claude"), moved = copy.repoA.appending(path: ".claude-old")
+    for i in 0..<40 {
+        let watcher = CommandDiscoveryWatcher(roots: copy.roots, latency: 0) { _ in }
+        watcher.start()
+        try await Task.sleep(for: .milliseconds(20))
+        try FileManager.default.moveItem(at: i.isMultiple(of: 2) ? claude : moved, to: i.isMultiple(of: 2) ? moved : claude)
+        try await Task.sleep(for: .milliseconds(Double(i % 8)))
+        watcher.stop()
+    }
 }

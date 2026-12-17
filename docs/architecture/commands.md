@@ -60,9 +60,11 @@ Skills with `user-invocable: false` stay in the registry with `userInvocable == 
 `CommandRegistry.pickerEntries`. Only the `installPath` named in `installed_plugins.json` is read, never
 other cached versions. Discovered entries get the handler `.prompt("/name")`; the Chip appends the args.
 
-The watcher watches each folder itself, existing or not (with `WatchRoot` FSEvents reports one created later), so
-nothing outside them reaches it (transcripts, `.claude/worktrees`, `settings*.json`, `plugins/data`, a build in a repo
-without `.claude`; ADR 0173), and hands the fresh result to a callback after FSEvents' coalescing window.
+The watcher watches each folder itself, existing or not (FSEvents reports one created later; `WatchRoot` adds a folder
+above it being renamed, such as `.claude` moved away), so nothing outside them reaches it (transcripts,
+`.claude/worktrees`, `settings*.json`, `plugins/data`, a build in a repo without `.claude`; ADR 0173), and hands the
+fresh result to a callback after FSEvents' coalescing window. `stop()` runs on the callbacks' queue: a `WatchRoot`
+callback can still be running when the watcher is replaced, and must not outlive it.
 
 ### Name conflicts (`CommandResolution`)
 
