@@ -26,16 +26,14 @@ public final class CommandDiscoveryWatcher: @unchecked Sendable {
     deinit { stop() }
 
     public func start() {
-        guard stream == nil else { return }
-        // Watch the nearest existing ancestor of each path, so folders created later are noticed.
-        let stops = Set(([roots.claudeHome] + roots.repos).map { Self.realPath($0.path) })
-        let watchRoots = Set(relevant.map { Self.nearestExisting($0, stoppingAt: stops) }).sorted()
-        guard !watchRoots.isEmpty else { return }
+        guard stream == nil, !relevant.isEmpty else { return }
 
         var context = FSEventStreamContext(
             version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
+        // The paths themselves, existing or not: with `WatchRoot` FSEvents reports one that appears later, and
+        // nothing around it, so a build in a repo without `.claude` costs nothing (an ancestor watch got all of it).
         let flags = UInt32(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes
-                           | kFSEventStreamCreateFlagNoDefer)
+                           | kFSEventStreamCreateFlagNoDefer | kFSEventStreamCreateFlagWatchRoot)
         let callback: FSEventStreamCallback = { _, info, count, paths, _, _ in
             guard let info else { return }
             let watcher = Unmanaged<CommandDiscoveryWatcher>.fromOpaque(info).takeUnretainedValue()
@@ -45,7 +43,7 @@ public final class CommandDiscoveryWatcher: @unchecked Sendable {
             }
         }
         guard let s = FSEventStreamCreate(
-            nil, callback, &context, watchRoots as CFArray,
+            nil, callback, &context, relevant as CFArray,
             FSEventStreamEventId(kFSEventStreamEventIdSinceNow), latency, FSEventStreamCreateFlags(flags))
         else { return }
         FSEventStreamSetDispatchQueue(s, queue)
@@ -65,14 +63,6 @@ public final class CommandDiscoveryWatcher: @unchecked Sendable {
     func isRelevant(_ path: String) -> Bool {
         let path = path.hasSuffix("/") ? String(path.dropLast()) : path
         return relevant.contains { path == $0 || path.hasPrefix($0 + "/") || $0.hasPrefix(path + "/") }
-    }
-
-    static func nearestExisting(_ path: String, stoppingAt stops: Set<String>) -> String {
-        var current = path
-        while !FileManager.default.fileExists(atPath: current) && !stops.contains(current) && current != "/" {
-            current = (current as NSString).deletingLastPathComponent
-        }
-        return current
     }
 
     /// FSEvents reports resolved paths (`/private/var/…`), so compare against `realpath` of the roots.

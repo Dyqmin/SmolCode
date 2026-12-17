@@ -4,7 +4,7 @@ title: Attention signals follow events, not timers
 status: accepted
 date: 2026-12-17
 decided-by: Claude (requested by @Dyqmin)
-affects: [docs/architecture/read-model.md, docs/product/roadmap.md]
+affects: [docs/architecture/read-model.md, docs/architecture/commands.md, docs/product/roadmap.md]
 ---
 ## Decision
 
@@ -24,6 +24,9 @@ Nothing in the app runs on a timer while nothing changes.
   costs a `stat`; a rewritten file is still caught.
 - **No database reads in views that redraw with these signals:** the Workspace card counts its repo Sections, and
   "Fork Session" asks the observed selected row.
+- **Command discovery watches its folders themselves**, existing or not (FSEvents' `WatchRoot` reports one created
+  later), not their nearest existing ancestor: for a repo without `.claude` that was the whole repo, so every file a
+  build, git or an editor wrote there reached the app and was filtered path by path.
 
 ## Why
 
@@ -35,7 +38,9 @@ instructions per append. Idle, the 1 s and 3 s timers woke the app about once a 
 
 Release, 60 s, same sitting: idle with synthetic Sessions 1.05 → 0.38 wakeups a second, 37 → 28 M instructions (the
 rest is other apps asking for accessibility attributes, and the plan usage card's minute); a transcript growing every
-0.5 s 2.41 → 0.30 % CPU, 1,706 → 111 M instructions, 258 → 8 mJ; real data, idle, 61 → 1 wakeups a minute.
+0.5 s 2.41 → 0.30 % CPU, 1,706 → 111 M instructions, 258 → 8 mJ; real data, idle, 61 → 1 wakeups a minute; real
+data with a repo without `.claude` in the Workspace while ~200 files a second change in it (a build) 0.68 → 0.11 % CPU,
+570 → 13 M instructions per 30 s, the same as idle.
 
 ## Replaces / alternatives considered
 
