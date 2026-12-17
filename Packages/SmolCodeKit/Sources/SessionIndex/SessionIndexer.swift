@@ -140,9 +140,10 @@ public actor SessionIndexer {
             guard roots.contains(url.deletingLastPathComponent().deletingLastPathComponent().path) else { continue }
             let id = Self.sessionID(url)
             let isOpen = id == open?.rawValue
-            if !isOpen, let state = dirtyRows[id], let st = FileStat.of(url), !state.needsRescan(current: st) { continue }
+            let st = FileStat.of(url)
+            if !isOpen, let st, let state = dirtyRows[id], !state.needsRescan(current: st) { continue }
             let known = try store.db.read { try SessionIndexStore.session($0, id: id) }
-            if FileStat.of(url) == nil {
+            if st == nil {
                 dirtyRows[id] = nil
                 if known != nil {
                     writes.append { db in _ = try SessionRecord.deleteOne(db, key: id) }
