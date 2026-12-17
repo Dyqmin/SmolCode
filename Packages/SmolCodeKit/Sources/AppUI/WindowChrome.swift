@@ -312,7 +312,7 @@ extension AppModel {
     /// (ADR 0109), so the login a Session will use is always in sight.
     var workspaceSummary: String {
         guard let id = currentWorkspaceID else { return "Group repos into a Workspace" }
-        let folders = (try? store.repos(of: id).count) ?? 0
+        let folders = sidebar.sections.count { $0.record.kind == .repo }  // a Section per repo (ADR 0047)
         let sessions = sidebar.sessionCounts[id] ?? 0
         let account = workspaceAccount
         let suffix = account.isDefault ? "" : " · \(account.name)"

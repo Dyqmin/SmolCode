@@ -177,6 +177,7 @@ public final class AppModel {
     /// becomes active again (the app can't see the login finish).
     var pendingLogins: Set<Int64> = []
     @ObservationIgnored var activationObserver: NSObjectProtocol?
+    @ObservationIgnored var resignObserver: NSObjectProtocol?
     /// The Account a turn just found logged out, for the Log In banner (ADR 0109).
     var notLoggedInAccount: AccountRecord?
     /// The last `claude auth status` per Account, while the app runs (ADR 0109).
@@ -336,15 +337,25 @@ public final class AppModel {
         let store = store
         activity.ownProcesses = { [weak self] in
             guard let self else { return [] }
-            return Set(runtimes.filter { $0.value.runner.isProcessRunning }.map(\.key)
-                + terminals.filter { $0.value.isProcessRunning }.map(\.key))
+            // A Runner touches `lastActivity` when its process exits.
+            let recent = ContinuousClock.now - .seconds(ActivityMonitor.ownExitGrace)
+            return Set(runtimes.filter { $0.value.runner.isProcessRunning || $0.value.runner.lastActivity > recent }.map(\.key)
+                + terminals.filter { $0.value.isProcessRunning || $0.value.lastActivity > recent }.map(\.key))
         }
         activity.setRegistryFolders(liveSessionFolders((try? store.accounts()) ?? []))
         activity.start()
         startAttentionSignals()
         activationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.recheckPendingLogins() }
+            MainActor.assumeIsolated {
+                self?.recheckPendingLogins()
+                self?.updateAttentionSignals()
+            }
+        }
+        // Whether the app is active isn't observable.
+        resignObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateAttentionSignals() }
         }
         startProjectsWatcher()
         Task { await indexInBackground() }
@@ -747,6 +758,8 @@ public final class AppModel {
     /// A Session can be forked once its transcript exists (not a new or pending Session).
     func canFork(_ id: SessionID?) -> Bool {
         guard let id else { return false }
+        // The selected Session's row is observed already: the menu bar asks on every update.
+        if selectedSession?.id == id.rawValue { return true }
         return (try? store.session(id)) != nil || (newSessions[id] != nil && jsonlExists(id))
     }
 
@@ -1040,21 +1053,19 @@ public final class AppModel {
     /// Sessions that may have a non-idle state (everything else is idle by construction).
     var attentionCandidates: Set<SessionID> {
         Set(runtimes.keys).union(_terminalCenter?.attention.keys.map { $0 } ?? []).union(activity.live.keys)
-            .union(activity.lastWrite.keys).union(activity.finished).union(sidebar.blocked.map(SessionID.init))
+            .union(activity.writing).union(activity.finished).union(sidebar.blocked.map(SessionID.init))
     }
-
-    var needsYou: [SessionID] { attentionCandidates.filter { attention(of: $0) == .needsYou }.sorted { $0.rawValue < $1.rawValue } }
 
     /// Sessions needing you outside the current Workspace (shown on the switcher).
     var needsYouElsewhere: Int {
         let here = Set(sidebar.sections.flatMap { $0.sessions.map(\.sessionID) })
-        return needsYou.filter { !here.contains($0) }.count
+        return needsYou.subtracting(here).count
     }
 
     /// Jumps to the next Session that needs you (⌘J), in sidebar order, wrapping around.
     func selectNextNeedsYou() {
         let order = sidebar.sections.flatMap { ordered($0.sessions) }.map(\.sessionID)
-        let needing = Set(needsYou)
+        let needing = needsYou
         guard !needing.isEmpty else { return }
         let ordered = order.filter(needing.contains) + needing.filter { !order.contains($0) }.sorted { $0.rawValue < $1.rawValue }
         let start = selectedSessionID.flatMap { ordered.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
@@ -1099,22 +1110,26 @@ public final class AppModel {
 
     // MARK: Badge and notification (needs you only)
 
-    @ObservationIgnored private var notified: Set<SessionID> = []
-    @ObservationIgnored private var attentionTimer: Timer?
+    /// The Sessions that need you, as of the last `updateAttentionSignals`. Views that only show this read it, not
+    /// the signals behind it, so they don't re-render on every change of those.
+    private(set) var needsYou: Set<SessionID> = []
     @ObservationIgnored private var soundTracker = AttentionSoundTracker()
     @ObservationIgnored lazy var soundPlayer = AttentionSoundPlayer()
 
+    /// Runs `updateAttentionSignals` now and whenever a signal it reads changes (`start` also runs it when the app
+    /// becomes active or not).
     func startAttentionSignals() {
-        attentionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateAttentionSignals() }
+        withObservationTracking { updateAttentionSignals() } onChange: { [weak self] in
+            Task { @MainActor in self?.startAttentionSignals() }
         }
     }
 
     func updateAttentionSignals() {
-        let needing = Set(needsYou)
-        NSApp?.dockTile.badgeLabel = needing.isEmpty ? nil : "\(needing.count)"
-        let fresh = needing.subtracting(notified)
-        notified = needing
+        let needing = attentionCandidates.filter { attention(of: $0) == .needsYou }
+        let badge = needing.isEmpty ? nil : "\(needing.count)"
+        if let tile = NSApp?.dockTile, tile.badgeLabel != badge { tile.badgeLabel = badge }
+        let fresh = needing.subtracting(needsYou)
+        if needing != needsYou { needsYou = needing }
         // Notify only when the user isn't already looking at that Session.
         for id in fresh where !(NSApp?.isActive == true && id == selectedSessionID) { notify(id) }
         // Sounds only for Sessions this app runs (ADR 0069): one running in another terminal finishes there,

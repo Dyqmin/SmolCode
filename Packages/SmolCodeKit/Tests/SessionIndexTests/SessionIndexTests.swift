@@ -154,6 +154,34 @@ struct SessionIndexTests {
         #expect(after.entrypointsSeen == "cli,sdk-cli")
     }
 
+    /// A Session streaming elsewhere grows its file many times a second: once dirty, it isn't written again (each
+    /// write re-runs every observation of the index) until it's consumed, but a rewrite is still caught.
+    @Test func aDirtySessionIsNotWrittenAgainUntilConsumed() async throws {
+        let copy = try ProjectsCopy()
+        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        try await indexer.scan()
+        try await indexer.consumeDirty()
+        let url = copy.transcript("mixed", cwd: "repoB")
+        let id = SessionID(m.sessions["mixed"]!)
+        let line = prompt("zebra crossing refactor", uuid: "new-1", cwd: m.cwds["repoB"]!)
+
+        try copy.append(line, to: url)
+        #expect(try await indexer.filesChanged([url]).markedDirty == 1)
+        try copy.append(line, to: url)
+        let seenDirty = try await indexer.filesChanged([url])  // read once, found dirty, left alone
+        #expect(seenDirty.statted == 1 && seenDirty.unchanged == 1)
+        try copy.append(line, to: url)
+        #expect(try await indexer.filesChanged([url]).statted == 0)  // not even read
+        #expect(try indexer.store.session(id)?.size ?? 0 < Int64(FileStat.of(url)!.size))
+
+        try Data(contentsOf: url).prefix(400).write(to: url, options: .atomic)  // a new inode
+        #expect(try await indexer.filesChanged([url]).rescanned == 1)
+
+        _ = try await indexer.consume(id)
+        try copy.append(line, to: url)
+        #expect(try await indexer.filesChanged([url]).markedDirty == 1)
+    }
+
     @Test func nextStepIsKeptUntilTheNextPrompt() async throws {
         let copy = try ProjectsCopy()
         let store = try SessionIndexStore()

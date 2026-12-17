@@ -188,6 +188,14 @@ then fix by doing less work, not by adding a second engine for a millisecond (AD
    known pids, and `tick` moves only while a write is decaying. 60 s idle: 160 → 52 samples (~17 ms per 20 s), with
    no file reads or view updates left. Discovery of commands re-ran once in one window (a real change under
    `~/.claude`), not on a timer.
+   Then (2026-12-17, ADR 0173) no timers at all while nothing changes: the attention signals' 1 s timer and the
+   Activity monitor's 3 s one are gone (Observation, process exit sources, a one-shot timer per write's end).
+   A Session writing elsewhere had cost ~14 M instructions per append (the index rewrote its row, which re-ran every
+   index observation; every view showing an Attention state re-rendered, the menu bar with a database read): now a
+   `stat`. Release, 60 s, synthetic Sessions: idle 1.05 → 0.38 wakeups a second, 37 → 28 M instructions; a transcript
+   growing every 0.5 s 2.41 → 0.30 % CPU, 1.7 G → 0.11 G instructions, 258 → 8 mJ. Real data, idle: 61 → 1 wakeups
+   a minute. What's left at idle is other apps asking for accessibility attributes, and the plan usage card's
+   minute.
 4. ✅ **Launch** (done 2026-12-16). `perf bench`'s ~750 ms is mostly the bench's own overhead (Python timestamps,
    polling, `open`). Measured from the process's start to the window on screen (polled every 1 ms), the app took 455 ms,
    against ~255 ms for an empty SwiftUI app with the same window. The bundled fonts now warm up off the main thread

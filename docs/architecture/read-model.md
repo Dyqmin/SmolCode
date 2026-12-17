@@ -51,7 +51,10 @@ Per Session the index stores:
 - On an FSEvents change for a file: if `inode` changed or `size < readOffset`, **rescan** (reset offsets to
   0, keep `lastSeenOffset` clamped). Otherwise read only `[readOffset, size)`.
 - Sessions that aren't on screen are only **marked dirty** (size and mtime updated). Their new bytes are
-  consumed when they're opened or when a cheap metadata pass runs on idle.
+  consumed when they're opened or when a cheap metadata pass runs on idle. A row already dirty isn't written
+  again until it's consumed (ADR 0173): its consume reads to the file's end anyway, and each write re-runs every
+  observation of the index. The indexer remembers the rows it saw dirty, so a Session streaming elsewhere costs a
+  `stat` per change, no database read; a rewrite (new inode, or shorter than `readOffset`) is still caught.
 - `lastSeenOffset` advances when the user has actually seen the end of a Session (the transcript is scrolled
   to the bottom while the window is key).
 
@@ -409,16 +412,18 @@ running queues one more refresh, so no append is lost.
 
 **Working** (step 7, `ActivityMonitor` in AppUI): a Session is working when its live process in
 an Account's `sessions/<pid>.json` (`~/.claude/sessions` for the Default Account) reports `status: busy` (pid alive, start time matching), or its transcript
-grew in the last 10 s. The registry folder is watched with FSEvents and re-read only when it changes; every 3 s the
-known pids are checked (one sysctl each, no file reads), which drops processes that died without removing their file.
-The monitor's `tick`, which ends "wrote in the last 10 s" without a new event, moves only while such a write is
-decaying, and only Sessions with one read it: an idle app re-renders nothing on the timer.
+grew in the last 10 s. Nothing runs on a timer (ADR 0173). The registry folder is watched with FSEvents and re-read
+only when it changes; each live pid has a process exit source (kqueue), so a process that dies without removing its
+file (a crash) drops at once. `writing` holds the Sessions that wrote in the last 10 s and changes only when one
+starts or stops, so a stream of appends re-renders nothing; a one-shot timer at the earliest write's end takes it out.
 These file signals only count for Sessions without a process of this app (headless or embedded terminal):
 for those the process says exactly when a turn ends, and the CLI keeps appending to the JSONL for a few
 seconds after it, and again when it exits (the idle timeout's shutdown appends `cost-state` and friends,
-cli-facts.md). `ActivityMonitor.ownProcesses` names the app's processes; their writes, and writes up to
-`ownExitGrace` (8 s) after one was last seen, are ignored, and they never land in "finished". A turn that
-ends while its Session is selected in the active app counts as reviewed (checked every second), so it doesn't
-turn "done, not reviewed" when you look away.
+cli-facts.md). `ActivityMonitor.ownProcesses` names the app's processes, running or ended less than `ownExitGrace`
+(8 s) ago (a Runner's `lastActivity` is its exit time); their writes are ignored, and they never land in "finished".
+The badge, notifications, sounds and the stored `needsYou` set are updated whenever a signal they read changes
+(Observation) and when the app becomes active or not; views that only show who needs you read `needsYou`. A turn
+that ends while its Session is selected in the active app counts as reviewed, so it doesn't turn "done, not
+reviewed" when you look away.
 Note: in the interactive TUI, a message's prose lands in the JSONL only when its tool call finishes (see
 [cli-facts](cli-facts.md)), so a terminal Session's tail can lag by the duration of a tool call.

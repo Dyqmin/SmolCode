@@ -72,7 +72,11 @@ struct ActivityMonitorTests {
         #expect(!monitor.isWorking(id))
         monitor.transcriptsChanged([URL(fileURLWithPath: "/p/f/abc.jsonl")])
         #expect(monitor.isWorking(id))
-        #expect(!monitor.isWorking(id, now: Date().addingTimeInterval(ActivityMonitor.recentWrite + 1)))
+        let later = Date().addingTimeInterval(ActivityMonitor.recentWrite + 1)
+        #expect(!monitor.isWorking(id, now: later))
+        // When the write stops counting, the Session is done, not reviewed.
+        monitor.noteTransitions(now: later)
+        #expect(monitor.finished.contains(id))
     }
 
     /// The idle timeout stops the app's own process; the CLI appends a few lines while exiting. That isn't
@@ -87,14 +91,14 @@ struct ActivityMonitorTests {
         let t0 = Date()
         monitor.transcriptsChanged([file], now: t0)
         #expect(!monitor.isWorking(id, now: t0))
-        // The process exits; its last lines land a moment later.
-        own = []
+        // The process exits; its last lines land a moment later, still within `ownExitGrace`.
         monitor.transcriptsChanged([file], now: t0.addingTimeInterval(1))
         #expect(!monitor.isWorking(id, now: t0.addingTimeInterval(1)))
         monitor.noteTransitions(now: t0.addingTimeInterval(2))
         monitor.noteTransitions(now: t0.addingTimeInterval(30))
         #expect(!monitor.finished.contains(id))
         // Long after, a write is someone else's again (a terminal resumed the Session).
+        own = []
         let later = t0.addingTimeInterval(ActivityMonitor.ownExitGrace + 1)
         monitor.transcriptsChanged([file], now: later)
         #expect(monitor.isWorking(id, now: later))

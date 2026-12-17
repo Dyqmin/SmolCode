@@ -5,31 +5,37 @@ import SessionIndex
 
 /// Which Sessions are working right now, from what Claude Code itself writes: the live-session registry
 /// (`~/.claude/sessions/<pid>.json`, `status: busy`) and recent JSONL appends. Covers Sessions started in a
-/// plain terminal too. Read-only; spawns nothing.
+/// plain terminal too. Read-only; spawns nothing. Driven by events only: nothing runs while nothing changes.
 @MainActor @Observable
 final class ActivityMonitor {
     /// Live `claude` processes by Session.
     private(set) var live: [SessionID: LiveSession] = [:]
-    /// Last time each Session's transcript grew.
-    private(set) var lastWrite: [SessionID: Date] = [:]
-    /// Bumped every few seconds while time-based state ("wrote in the last 10 s") is decaying, so it ends without
-    /// new events. Left alone otherwise: every view showing an Attention state would re-render on each bump.
-    private(set) var tick = 0
+    /// Sessions whose transcript grew in the last `recentWrite` seconds. It changes only when one starts or stops
+    /// writing, so a stream of appends re-renders nothing.
+    private(set) var writing: Set<SessionID> = []
+    /// Sessions seen working that have since stopped, not yet looked at (Attention: done, not reviewed).
+    private(set) var finished: Set<SessionID> = []
 
     static let recentWrite: TimeInterval = 10
-    /// How long after this app's own process was last seen its writes still count as its own: the CLI appends
-    /// `last-prompt`, `session-owner` and `cost-state` lines while exiting (cli-facts.md), and the file event
-    /// can arrive after the exit. Covers the 3 s tick too.
+    /// How long after this app's own process ends its writes still count as its own: the CLI appends
+    /// `last-prompt`, `session-owner` and `cost-state` lines while exiting (cli-facts.md), and the file event can
+    /// arrive after the exit.
     static let ownExitGrace: TimeInterval = 8
 
-    /// Sessions whose process this app runs right now (set by AppModel). Their state comes from the process
-    /// itself, which says exactly when a turn runs; their transcript writes aren't activity elsewhere.
+    /// Sessions whose process this app runs, or ran until `ownExitGrace` ago (set by AppModel). Their state comes
+    /// from the process itself, which says exactly when a turn runs; their transcript writes aren't activity
+    /// elsewhere.
     @ObservationIgnored var ownProcesses: () -> Set<SessionID> = { [] }
-    @ObservationIgnored private var ownSeen: [SessionID: Date] = [:]
 
+    /// Last time each Session's transcript grew.
+    @ObservationIgnored private var lastWrite: [SessionID: Date] = [:]
+    /// Fires when the earliest write in `writing` stops counting.
+    @ObservationIgnored private var expiry: Timer?
+    @ObservationIgnored private var wasWorking: Set<SessionID> = []
     @ObservationIgnored private var registry: LiveSessionRegistry
     @ObservationIgnored private var watcher: ProjectsWatcher?
-    @ObservationIgnored private var timer: Timer?
+    /// An exit source per live pid: a process that dies without removing its file (a crash) is dropped at once.
+    @ObservationIgnored private var exits: [Int32: any DispatchSourceProcess] = [:]
 
     init(registry: LiveSessionRegistry = LiveSessionRegistry()) {
         self.registry = registry
@@ -38,31 +44,6 @@ final class ActivityMonitor {
     func start() {
         refreshRegistry()
         watchRegistry()
-        // The folder is re-read when it changes; stale files stay behind after a crash, so a slow check of the
-        // known pids (one sysctl each, no file reads) drops processes that died without removing theirs.
-        timer = Timer.scheduledTimer(withTimeInterval: Self.tickInterval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                if self.hasDecayingWrites() { self.tick += 1 }
-                self.noteOwnProcesses()
-                self.dropDeadProcesses()
-                self.noteTransitions()
-            }
-        }
-        timer?.tolerance = 1
-    }
-
-    static let tickInterval: TimeInterval = 3
-
-    /// A transcript write still counts as "working", or stopped counting since the last tick.
-    private func hasDecayingWrites(now: Date = Date()) -> Bool {
-        lastWrite.values.contains { now.timeIntervalSince($0) < Self.recentWrite + Self.tickInterval }
-    }
-
-    private func dropDeadProcesses() {
-        guard !live.isEmpty else { return }
-        let alive = live.filter { LiveSessionRegistry.isAlive($0.value) }
-        if alive.count != live.count { live = alive }
     }
 
     /// The Accounts changed: read their live-session folders (ADR 0109).
@@ -83,7 +64,8 @@ final class ActivityMonitor {
 
     func stop() {
         watcher?.stop()
-        timer?.invalidate()
+        expiry?.invalidate()
+        exits.values.forEach { $0.cancel() }
     }
 
     func refreshRegistry() {
@@ -92,55 +74,85 @@ final class ActivityMonitor {
             let entries = await Task.detached(priority: .utility) { registry.liveEntries() }.value
             let map = Dictionary(entries.map { ($0.sessionID, $0) }, uniquingKeysWith: { a, _ in a })
             if map != live { live = map }
+            watchExits()
+            noteTransitions()
+        }
+    }
+
+    private func watchExits() {
+        let pids = Set(live.values.map(\.pid))
+        for (pid, source) in exits where !pids.contains(pid) {
+            source.cancel()
+            exits[pid] = nil
+        }
+        for pid in pids where exits[pid] == nil {
+            // An already dead pid reports its exit at once.
+            let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+            source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.refreshRegistry() } }
+            source.resume()
+            exits[pid] = source
         }
     }
 
     /// Called with transcript paths from the projects watcher.
     func transcriptsChanged(_ urls: [URL], now: Date = Date()) {
-        noteOwnProcesses(now: now)
+        let own = noteOwnProcesses()
+        var started = false
         for url in urls where url.pathExtension == "jsonl" {
             let id = SessionID(url.deletingPathExtension().lastPathComponent)
-            if isOwn(id, now: now) { continue }
+            if own.contains(id) { continue }
             lastWrite[id] = now
+            // Checked first: any mutation of an observed property re-renders its readers, even a no-op insert.
+            if !writing.contains(id) {
+                writing.insert(id)
+                started = true
+            }
         }
+        // A pending expiry moves itself to the latest write when it fires.
+        if started || expiry == nil { expire(now: now) }
     }
 
-    /// Remembers when each of this app's own processes was last seen, so writes made while it exits stay its own.
-    private func noteOwnProcesses(now: Date = Date()) {
-        for id in ownProcesses() {
-            ownSeen[id] = now
-            // Anything recorded before the app took the Session over is stale now.
-            if lastWrite[id] != nil { lastWrite[id] = nil }
+    /// Drops the writes that stopped counting, notes who stopped working, and waits for the next write to end.
+    private func expire(now: Date = Date()) {
+        expiry?.invalidate()
+        expiry = nil
+        let current = writing.filter { lastWrite[$0].map { now.timeIntervalSince($0) < Self.recentWrite } ?? false }
+        if current != writing { writing = current }
+        noteTransitions(now: now)
+        guard let next = current.compactMap({ lastWrite[$0] }).min() else { return }
+        expiry = Timer.scheduledTimer(withTimeInterval: next.timeIntervalSince(now) + Self.recentWrite, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.expire() }
+        }
+        expiry?.tolerance = 0.5
+    }
+
+    /// Anything recorded before the app took a Session over is stale: its process speaks for it now.
+    @discardableResult
+    private func noteOwnProcesses() -> Set<SessionID> {
+        let own = ownProcesses()
+        for id in own {
+            lastWrite[id] = nil
+            if writing.contains(id) { writing.remove(id) }
             if finished.contains(id) { finished.remove(id) }
         }
-    }
-
-    /// The app runs this Session's process, or did a moment ago.
-    private func isOwn(_ id: SessionID, now: Date) -> Bool {
-        guard let seen = ownSeen[id] else { return false }
-        return now.timeIntervalSince(seen) < Self.ownExitGrace
+        return own
     }
 
     /// Working: a live process reports `busy`, or the transcript grew in the last few seconds (covers CLIs
     /// that don't register, and the moments around a status change).
     func isWorking(_ id: SessionID, now: Date = Date()) -> Bool {
         if live[id]?.status == "busy" { return true }
-        guard let written = lastWrite[id] else { return false }
-        _ = tick // only what depends on the clock re-renders on a tick
+        guard writing.contains(id), let written = lastWrite[id] else { return false }
         return now.timeIntervalSince(written) < Self.recentWrite
     }
 
     func isRunning(_ id: SessionID) -> Bool { live[id] != nil }
 
-    /// Sessions seen working that have since stopped, not yet looked at (Attention: done, not reviewed).
-    private(set) var finished: Set<SessionID> = []
-    @ObservationIgnored private var wasWorking: Set<SessionID> = []
-
-    /// Records transitions out of "working" (call on each tick/refresh).
+    /// Records transitions out of "working" (on each write, expiry and registry change).
     func noteTransitions(now: Date = Date()) {
-        noteOwnProcesses(now: now)
-        let working = Set((live.keys.filter { isWorking($0, now: now) } + lastWrite.keys.filter { isWorking($0, now: now) })
-            .filter { !isOwn($0, now: now) })
+        let own = noteOwnProcesses()
+        let working = Set(live.keys.filter { isWorking($0, now: now) } + writing.filter { isWorking($0, now: now) })
+            .subtracting(own)
         let stopped = wasWorking.subtracting(working)
         if !stopped.isEmpty { finished.formUnion(stopped) }
         wasWorking = working

@@ -53,6 +53,9 @@ public actor SessionIndexer {
     public nonisolated let store: SessionIndexStore
     /// The `projects` folders read, symlink-resolved (as stored `session.path`s are).
     public private(set) var projectsRoots: [URL]
+    /// Rows seen dirty and not consumed since: a change to one needs no database read (a Session streaming
+    /// elsewhere changes its file many times a second), unless the file was rewritten.
+    private var dirtyRows: [String: TranscriptFileState] = [:]
 
     public init(store: SessionIndexStore, projectsRoots: [URL]) {
         self.store = store
@@ -115,7 +118,10 @@ public actor SessionIndexer {
             if writes.count >= Self.batchSize { try flush(&writes) }
         }
         let gone = known.keys.filter { !seen.contains($0) }
-        for id in gone { writes.append { db in _ = try SessionRecord.deleteOne(db, key: id) } }
+        for id in gone {
+            dirtyRows[id] = nil
+            writes.append { db in _ = try SessionRecord.deleteOne(db, key: id) }
+        }
         stats.removed = gone.count
         try flush(&writes)
         return stats
@@ -132,8 +138,10 @@ public actor SessionIndexer {
             // Only `<projects>/<folder>/<id>.jsonl`; subagent transcripts sit deeper.
             guard roots.contains(url.deletingLastPathComponent().deletingLastPathComponent().path) else { continue }
             let id = Self.sessionID(url)
+            if let state = dirtyRows[id], let st = FileStat.of(url), !state.needsRescan(current: st) { continue }
             let known = try store.db.read { try SessionRecord.fetchOne($0, key: id) }
             if FileStat.of(url) == nil {
+                dirtyRows[id] = nil
                 if known != nil {
                     writes.append { db in _ = try SessionRecord.deleteOne(db, key: id) }
                     stats.removed += 1
@@ -204,6 +212,7 @@ public actor SessionIndexer {
         record.mtime = current.mtime
         record.inode = Int64(current.inode)
         record.dirty = false  // a trailing partial line completes with another write, which marks it dirty again
+        dirtyRows[record.id] = nil
         let finished = record
         let newPrompts = prompts
         let unsupported = result.unsupported.map {
@@ -229,6 +238,10 @@ public actor SessionIndexer {
         if record.fileState.needsRescan(current: st) {
             _ = try prepareReset(record, stat: st, writes: &writes)
             stats.rescanned += 1
+        } else if record.dirty {
+            // Left alone: its consume reads to the file's end anyway, and every write here re-runs each observation
+            // of the index.
+            dirtyRows[record.id] = record.fileState
         } else if UInt64(record.size) != st.size || abs(record.mtime.timeIntervalSince(st.mtime)) >= 0.001 {
             record.size = Int64(st.size)
             record.mtime = st.mtime
@@ -242,6 +255,7 @@ public actor SessionIndexer {
     /// A rewritten file: offsets go back to 0 (lastSeenOffset clamped), derived rows are dropped, and the
     /// quick pass runs again. Workspace assignment and lastSeenOffset survive.
     private func prepareReset(_ old: SessionRecord, stat: FileStat, writes: inout [Write]) throws -> SessionRecord {
+        dirtyRows[old.id] = nil
         var record = try Self.quickIndex(old.url, stat: stat)
         record.lastSeenOffset = min(old.lastSeenOffset, Int64(stat.size))
         let fresh = record
