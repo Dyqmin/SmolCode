@@ -98,7 +98,8 @@ final class ActivityMonitor {
     func transcriptsChanged(_ urls: [URL], now: Date = Date()) {
         let own = noteOwnProcesses()
         var started = false
-        for url in urls where url.pathExtension == "jsonl" {
+        // Session transcripts only: a subagent's (`<id>/subagents/agent-*.jsonl`) isn't a Session.
+        for url in urls where url.pathExtension == "jsonl" && url.deletingLastPathComponent().lastPathComponent != "subagents" {
             let id = SessionID(url.deletingPathExtension().lastPathComponent)
             if own.contains(id) { continue }
             lastWrite[id] = now
@@ -154,7 +155,7 @@ final class ActivityMonitor {
         let working = Set(live.keys.filter { isWorking($0, now: now) } + writing.filter { isWorking($0, now: now) })
             .subtracting(own)
         let stopped = wasWorking.subtracting(working)
-        if !stopped.isEmpty { finished.formUnion(stopped) }
+        if !stopped.isSubset(of: finished) { finished.formUnion(stopped) }
         wasWorking = working
     }
 

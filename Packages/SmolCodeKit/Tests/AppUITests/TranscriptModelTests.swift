@@ -79,6 +79,20 @@ struct ActivityMonitorTests {
         #expect(monitor.finished.contains(id))
     }
 
+    /// A write stops counting after `recentWrite`: the next event (here another Session's write) takes it out.
+    @Test func writesExpire() {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "reg-\(UUID().uuidString)")
+        let monitor = ActivityMonitor(registry: .init(directory: dir))
+        let t0 = Date()
+        monitor.transcriptsChanged([URL(fileURLWithPath: "/p/f/a.jsonl")], now: t0)
+        monitor.transcriptsChanged([URL(fileURLWithPath: "/p/f/b.jsonl")], now: t0.addingTimeInterval(ActivityMonitor.recentWrite + 1))
+        #expect(monitor.writing == [SessionID("b")])
+        #expect(monitor.finished == [SessionID("a")])
+        // A subagent's transcript isn't a Session.
+        monitor.transcriptsChanged([URL(fileURLWithPath: "/p/f/b/subagents/agent-1.jsonl")], now: t0)
+        #expect(monitor.writing == [SessionID("b")])
+    }
+
     /// The idle timeout stops the app's own process; the CLI appends a few lines while exiting. That isn't
     /// work elsewhere: no "working" pulse, and no "done, not reviewed" after it.
     @Test func ownProcessWritesAreNotActivity() {
@@ -91,7 +105,8 @@ struct ActivityMonitorTests {
         let t0 = Date()
         monitor.transcriptsChanged([file], now: t0)
         #expect(!monitor.isWorking(id, now: t0))
-        // The process exits; its last lines land a moment later, still within `ownExitGrace`.
+        // The process exits; its last lines land a moment later. AppModel still names it own for `ownExitGrace`
+        // after its Runner's exit.
         monitor.transcriptsChanged([file], now: t0.addingTimeInterval(1))
         #expect(!monitor.isWorking(id, now: t0.addingTimeInterval(1)))
         monitor.noteTransitions(now: t0.addingTimeInterval(2))
