@@ -4,7 +4,7 @@ title: Attention signals follow events, not timers
 status: accepted
 date: 2026-12-17
 decided-by: Claude (requested by @Dyqmin)
-affects: [docs/architecture/read-model.md, docs/architecture/commands.md, docs/product/roadmap.md]
+affects: [docs/architecture/read-model.md, docs/architecture/commands.md, docs/architecture/runners.md, docs/product/roadmap.md]
 ---
 ## Decision
 
@@ -24,6 +24,8 @@ Nothing in the app runs on a timer while nothing changes.
   costs a `stat`; a rewritten file is still caught.
 - **No database reads in views that redraw with these signals:** the Workspace card counts its repo Sections, and
   "Fork Session" asks the observed selected row.
+- **The Runner pool's idle sweep (every 30 s) runs while a Runner has a process**, started by `start`, not from the
+  app's launch on (the menu bar's Remote Control check creates the services).
 - **Command discovery watches its folders themselves**, existing or not (FSEvents' `WatchRoot` reports one created
   later), not their nearest existing ancestor: for a repo without `.claude` that was the whole repo, so every file a
   build, git or an editor wrote there reached the app and was filtered path by path.

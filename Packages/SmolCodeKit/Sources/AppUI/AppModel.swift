@@ -290,7 +290,6 @@ public final class AppModel {
         let s = RunnerServices(support: paths.support)
         s.locks.registry.directories = liveSessionFolders(accounts)
         _services = s
-        Task { await s.pool.runSweeps() }
         return s
     }
 

@@ -255,7 +255,8 @@ Code: `RunnerPolicy` (pure; snapshots and the current time are passed in) and `R
 holds the Runners, injected clock). Rules in [process-lifecycle](process-lifecycle.md) and ADR 0011.
 
 - `RunnerPool.sweep()` stops Runners that are `idle` and inactive for `idleTimeout` (default 5 min);
-  `runSweeps(every:)` calls it periodically.
+  `runSweeps(every:)` calls it every 30 s while a Runner has a process: `start` begins it, and it ends when none is
+  left, so an app with no process running has no timer (ADR 0173).
 - `RunnerPool.start` asks `RunnerPolicy.admit`: below `maxRunning` (default 4) it starts; at the limit it
   first shuts down the least recently used `idle` Runner(s); if every running Session is busy (running a
   turn or awaiting approval) it throws `RunnerPoolError.atCapacity(busy:)` so the UI can ask the user

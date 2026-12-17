@@ -95,6 +95,7 @@ public final class RunnerPool {
         }
         runners[session] = runner
         try await runner.start(launch, cwd: cwd)
+        if sweeping == nil { sweeping = Task { await runSweeps() } }
     }
 
     /// Stops Runners idle for `policy.idleTimeout`. Returns the stopped Sessions.
@@ -105,12 +106,16 @@ public final class RunnerPool {
         return expired
     }
 
-    /// Calls `sweep()` every `interval` until the task is cancelled.
+    /// The sweeps run while a Runner has a process (only those time out), so nothing wakes the app otherwise.
+    private var sweeping: Task<Void, Never>?
+
+    /// Calls `sweep()` every `interval` while a Runner has a process, or until the task is cancelled.
     public func runSweeps(every interval: Duration = .seconds(30)) async {
-        while !Task.isCancelled {
+        while !Task.isCancelled, snapshots().contains(where: \.hasProcess) {
             try? await Task.sleep(for: interval)
             await sweep()
         }
+        sweeping = nil
     }
 
     public func remove(_ session: SessionID) { runners[session] = nil; pinned.remove(session) }
