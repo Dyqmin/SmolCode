@@ -612,8 +612,12 @@ struct TranscriptTable: NSViewRepresentable {
             // leaving gaps until something else re-measured them.
             let rows = transcript.rows.count
             let visible = table.rows(in: table.visibleRect.insetBy(dx: 0, dy: -table.visibleRect.height))
-            var now = IndexSet(integersIn: rows..<table.numberOfRows)
-            now.insert(integersIn: visible.lowerBound..<min(visible.upperBound, rows))
+            // Both clamped. A running Session's tail (its prompt, the reply streaming in, measured at a provisional width
+            // when the table is first made) can fill everything around the end, so the visible rows start past the last
+            // transcript row: opening a Session while it worked trapped here. And until `reload` the table can count fewer
+            // rows than the transcript.
+            var now = IndexSet(integersIn: rows..<max(rows, table.numberOfRows))
+            now.insert(integersIn: min(visible.lowerBound, rows)..<min(visible.upperBound, rows))
             for i in now where i < rows {
                 let r = transcript.rows[i]
                 guard transcript.isDecoded(r) else { continue }
