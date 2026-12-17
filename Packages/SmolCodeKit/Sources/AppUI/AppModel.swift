@@ -411,8 +411,8 @@ public final class AppModel {
         selectionObservation = observation.start(in: store.db, scheduling: .async(onQueue: .main)) { _ in } onChange: { [weak self] record in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                // Every append moves the index's offsets; views show none of them, and the transcript gets the size.
-                if record?.withoutOffsets != self.selectedSession?.withoutOffsets { self.selectedSession = record }
+                // Views show nothing an append moves on its own; the transcript gets the size.
+                if record?.ignoringAppends != self.selectedSession?.ignoringAppends { self.selectedSession = record }
                 self.observeSideChats(root: record?.rootUuid)
                 if let record, let transcript = self.transcript, transcript.sessionID.rawValue == record.id {
                     Task { await transcript.refresh(size: record.size) }

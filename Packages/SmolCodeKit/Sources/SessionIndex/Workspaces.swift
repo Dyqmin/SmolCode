@@ -283,8 +283,11 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
     public var sessionID: SessionID { SessionID(id) }
     public var displayName: String { title ?? firstPrompt ?? id }
 
+    /// `lastActivityAt` to the minute, all that shows: nearly every line the CLI appends moves it, and the sidebar
+    /// would change with each one. Order by `s.lastActivityAt`.
     static let selectSQL = """
-        SELECT s.id, s.title, substr(s.firstPrompt, 1, 160) AS firstPrompt, s.cwd, s.lastActivityAt,
+        SELECT s.id, s.title, substr(s.firstPrompt, 1, 160) AS firstPrompt, s.cwd,
+               strftime('%Y-%m-%d %H:%M', s.lastActivityAt) AS lastActivityAt,
                s.entrypointsSeen, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
                s.path, s.gitBranch, s.nextStepRecap, s.nextStepBlocked
         FROM session s
@@ -378,7 +381,7 @@ extension SessionIndexStore {
             SELECT a.sectionId AS membershipSectionId, x.* FROM (
             """ + SessionSummary.selectSQL + """
              ) x JOIN membership a ON a.sessionId = x.id JOIN session s ON s.id = x.id
-            WHERE a.workspaceId = ? AND s.isRun = 0 AND s.isSideChat = 0 ORDER BY x.lastActivityAt DESC, x.id
+            WHERE a.workspaceId = ? AND s.isRun = 0 AND s.isSideChat = 0 ORDER BY s.lastActivityAt DESC, x.id
             """, arguments: [ws])
         var grouped: [Int64: [SessionSummary]] = [:]
         for row in rows { grouped[row["membershipSectionId"] ?? -1, default: []].append(try SessionSummary(row: row)) }

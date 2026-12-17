@@ -198,6 +198,30 @@ struct SessionIndexTests {
         #expect(!after.dirty && after.readOffset == after.size)
         #expect(try indexer.store.searchPrompts("zebra").map(\.sessionId) == [id.rawValue])
         #expect(try await indexer.filesChanged([url], open: id).consumed == 0)  // nothing new: no write
+
+        // A new Session opened before its file exists is read in full as soon as it appears.
+        let newID = UUID().uuidString.lowercased()
+        let newURL = url.deletingLastPathComponent().appending(path: "\(newID).jsonl")
+        try Data((prompt("quokka migration plan", uuid: "new-2", cwd: m.cwds["repoB"]!) + "\n").utf8).write(to: newURL)
+        let created = try await indexer.filesChanged([newURL], open: SessionID(newID))
+        #expect(created.added == 1 && created.consumed == 1)
+        #expect(try indexer.store.session(SessionID(newID))?.dirty == false)
+        #expect(try indexer.store.searchPrompts("quokka").map(\.sessionId) == [newID])
+    }
+
+    /// The sidebar reads the last activity to the minute (ADR 0174): all that shows, so an append doesn't change it.
+    @Test func summariesReadTheLastActivityToTheMinute() async throws {
+        let copy = try ProjectsCopy()
+        let store = try SessionIndexStore()
+        let indexer = SessionIndexer(store: store, projectsRoot: copy.projects)
+        try await indexer.scan()
+        try await indexer.consumeDirty()
+        let summaries = try await store.db.read { try SessionIndexStore.unsorted($0, limit: 50) }
+        #expect(summaries.contains { $0.lastActivityAt != nil })
+        for summary in summaries {
+            let full = try #require(try store.session(summary.sessionID)).lastActivityAt
+            #expect(summary.lastActivityAt == full.map { Date(timeIntervalSince1970: ($0.timeIntervalSince1970 / 60).rounded(.down) * 60) })
+        }
     }
 
     @Test func nextStepIsKeptUntilTheNextPrompt() async throws {

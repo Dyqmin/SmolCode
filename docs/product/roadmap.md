@@ -197,7 +197,7 @@ then fix by doing less work, not by adding a second engine for a millisecond (AD
    a minute. A build in a Workspace repo without `.claude` reached command discovery file by file (it watched the
    repo): 0.68 → 0.11 % CPU while ~200 files a second change, the same as idle. The open Session growing in another
    process (ADR 0174: one write per change, column by column; the selected record published only when what shows
-   changes): 5.46 → 1.31 % CPU, 4,664 → 661 M instructions a minute. What's left at idle is other apps asking for
+   changes, its last activity read to the minute): 5.30 → 1.26 % CPU, 4,526 → 642 M instructions a minute. What's left at idle is other apps asking for
    accessibility attributes, and the plan usage card's minute.
 4. ✅ **Launch** (done 2026-12-16). `perf bench`'s ~750 ms is mostly the bench's own overhead (Python timestamps,
    polling, `open`). Measured from the process's start to the window on screen (polled every 1 ms), the app took 455 ms,

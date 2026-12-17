@@ -239,13 +239,14 @@ public actor SessionIndexer {
             let fresh = try Self.quickIndex(url, stat: st)
             writes.append { try fresh.insert($0) }
             stats.added += 1
+            if consume, (try? prepareConsume(fresh, writes: &writes)) != nil { stats.consumed += 1 }
             return
         }
         let changed = UInt64(record.size) != st.size || abs(record.mtime.timeIntervalSince(st.mtime)) >= 0.001
         if consume, changed || record.dirty {
-            // One write, not marking it dirty and reading it right after (each write re-runs every observation).
-            _ = try prepareConsume(record, writes: &writes)  // a rewrite is reset there
-            stats.consumed += 1
+            // One write, not marking it dirty and reading it right after (each write re-runs every observation). A
+            // rewrite is reset there; a failed read leaves the row for the next change, not the whole batch unwritten.
+            if (try? prepareConsume(record, writes: &writes)) != nil { stats.consumed += 1 }
         } else if record.fileState.needsRescan(current: st) {
             _ = try prepareReset(record, stat: st, writes: &writes)
             stats.rescanned += 1

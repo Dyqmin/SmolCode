@@ -11,10 +11,15 @@ affects: [docs/architecture/read-model.md, docs/product/roadmap.md]
 - **The open Session is read at once.** `filesChanged(_:open:)` consumes the selected Session's new bytes instead of
   marking its row dirty for `AppModel` to consume right after: one write per change, not two.
 - **Rows are written column by column** (`updateChanges`). GRDB runs an observation again only when a column it read
-  changed; the sidebar's query doesn't read `size`, `mtime` or `readOffset`, so an append that brings no new metadata
-  doesn't run it. `dirty` left `SessionSummary`: nothing showed it, and it flipped with every change.
-- **`AppModel.selectedSession` is published again only when something other than the index's offsets changed**
-  (`SessionRecord.withoutOffsets`). No view shows the size, offsets or `dirty`; the transcript still gets every size.
+  changed; the sidebar's query doesn't read `size`, `mtime` or `readOffset`. `dirty` left `SessionSummary`: nothing
+  showed it, and it flipped with every change.
+- **The sidebar's `lastActivityAt` is read to the minute** (`strftime` in `SessionSummary.selectSQL`; ordering uses the
+  column itself). Nearly every line the CLI appends carries a newer timestamp, so the sidebar's snapshot changed, and
+  the list re-rendered, with every append of a Session being read; everything that shows it shows minutes at most.
+  Its query still runs on such an append, off the main thread, and finds nothing new.
+- **`AppModel.selectedSession` is published again only when something an append doesn't move on its own changed**
+  (`SessionRecord.ignoringAppends`: size, offsets, `dirty`, `lastActivityAt`). No view of the selected Session shows
+  those; the transcript still gets every size.
 - A row is looked up by id with a statement compiled once per connection.
 
 ## Why
@@ -24,9 +29,10 @@ development included) cost ~39 M instructions per append: the row was written tw
 ran every observation of the index again (the sidebar's query twice), and each new record re-rendered every view
 reading the selected Session (the environment card, the top bar, the context bar, the menu bar).
 
-Release, 60 s, the open Session growing by a line every 0.5 s, same sitting: 5.46 → 1.31 % CPU, 4,664 → 661 M
-instructions, 940 → 80 mJ (against 1c5bebf, before ADR 0173). The main thread went from 954 to ~90 samples per 30 s;
-what's left is reading the new bytes and the one write.
+Release, 60 s, the open Session growing by a line every 0.5 s, each line with the current time (as the CLI's lines
+are), same sitting: 5.30 → 1.26 % CPU, 4,526 → 642 M instructions, 905 → 73 mJ (against 1c5bebf, before ADR 0173).
+The main thread went from 954 to ~80 samples per 30 s, the transcript's own refresh included; what's left is reading
+the new bytes and the one write, off the main thread.
 
 ## Replaces / alternatives considered
 
