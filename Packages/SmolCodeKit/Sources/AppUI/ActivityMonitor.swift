@@ -62,12 +62,6 @@ final class ActivityMonitor {
         watcher?.start()
     }
 
-    func stop() {
-        watcher?.stop()
-        expiry?.invalidate()
-        exits.values.forEach { $0.cancel() }
-    }
-
     func refreshRegistry() {
         let registry = registry
         Task {
