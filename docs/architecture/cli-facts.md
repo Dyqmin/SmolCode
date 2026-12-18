@@ -873,6 +873,10 @@ calls to tools our Runners can't offer; the transcript must render them as gener
   the token can't see) comes back as `null` data with a `NOT_FOUND` error whose `path` is the alias (repository) or
   alias + `pullRequest` (PR); the other aliases still answer. Three aliases cost 1 point. `headRepository` is
   `null` when the fork a PR came from is gone.
+- **Our `get_status` on real turns** (`realCLICallsOurGetStatus`, 2.1.352, 2026-12-18, `--no-session-persistence`,
+  prompt "I opened the pull request for this session a few minutes ago. Is its CI passing?", a canned answer with
+  one failing check): the default model called it once and nothing else; Haiku called it once and also asked for
+  `Bash` (refused by the probe; its input and order weren't logged).
 
 Plus `Claude_Browser` (the built-in browser pane: `navigate`, `computer`, `javascript_tool`, `preview_start`, …)
 and claude.ai connectors (`mcp__<uuid>__…`), which aren't desktop-app-internal in the same sense. Listings
