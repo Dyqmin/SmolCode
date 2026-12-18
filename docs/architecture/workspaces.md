@@ -192,3 +192,7 @@ Code: `ForkFamilies` (SessionIndex), `FamilyRows` (AppUI).
 - "Fork Session" (row menu, Session menu) and "Fork from Here" (hover button on a reply) start a pending
   fork in the composer; the sidebar keeps it under the parent's Section until the first prompt creates it.
   A fork runs on its parent's model: the one chosen for it, else the one its replies came from (ADR 0175).
+- A pending fork's transcript is a preview of its parent's, up to where the fork cuts it; the fork's own file
+  replaces it once the first prompt made it (ADR 0176). "Forked from <parent>" sits under the last row a fork
+  copied; the name opens the parent. The parent of a fork not made here is worked out from the index
+  (`SessionIndexStore.forkOrigin`): the oldest older member holding the fork's last copied prompt.

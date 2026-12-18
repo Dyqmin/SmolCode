@@ -130,6 +130,8 @@ A Session that started as a copy of another Session's conversation (all of it, o
 went its own way. In the sidebar it's listed under the original. Made by the desktop app, `claude --resume
 <id> --fork-session`, or the app's "Fork Session" and "Fork from Here". Code: `SessionLaunch.fork`,
 `ForkFamilies`, `rootUuid`. ADR 0039. Forks start from a reply or from your message (the hover bars, ADR 0059).
+A fork shows the conversation it copied, with "Forked from <parent>" where it branched, from the moment it's made
+(`ForkPreview`, `ForkOrigin`, ADR 0176).
 
 ## Rewind
 

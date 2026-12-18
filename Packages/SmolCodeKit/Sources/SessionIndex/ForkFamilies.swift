@@ -19,14 +19,7 @@ public enum ForkFamilies {
     public static func group(_ sessions: [SessionSummary]) -> [SessionFamily] {
         var members: [String: [SessionSummary]] = [:]
         for s in sessions { if let root = s.rootUuid { members[root, default: []].append(s) } }
-        func older(_ a: SessionSummary, _ b: SessionSummary) -> Bool {
-            switch (a.bornAt, b.bornAt) {
-            case let (x?, y?) where x != y: x < y
-            case (_?, nil): true
-            case (nil, _?): false
-            default: a.id < b.id
-            }
-        }
+        func older(_ a: SessionSummary, _ b: SessionSummary) -> Bool { isOlder(a.bornAt, a.id, than: b.bornAt, b.id) }
         var originalOf: [String: String] = [:]  // rootUuid → original's id
         for (root, family) in members where family.count > 1 {
             originalOf[root] = family.min(by: older)!.id
@@ -37,5 +30,28 @@ public enum ForkFamilies {
             let forks = members[root]!.filter { $0.id != original }.sorted(by: older)
             return SessionFamily(session: s, forks: forks)
         }
+    }
+
+    /// The family order: born first (a file without a birth time last), then by ID.
+    public static func isOlder(_ born: Date?, _ id: String, than otherBorn: Date?, _ otherID: String) -> Bool {
+        switch (born, otherBorn) {
+        case let (x?, y?) where x != y: x < y
+        case (_?, nil): true
+        case (nil, _?): false
+        default: id < otherID
+        }
+    }
+}
+
+/// Where a fork came from (ADR 0176): the Session it was copied from, and the prompts its family had before it. The
+/// fork's own conversation starts after the last of them.
+public struct ForkOrigin: Sendable, Equatable {
+    public var parent: SessionID
+    /// Uuids of the prompts of every older member of the family.
+    public var copiedPrompts: Set<String>
+
+    public init(parent: SessionID, copiedPrompts: Set<String>) {
+        self.parent = parent
+        self.copiedPrompts = copiedPrompts
     }
 }

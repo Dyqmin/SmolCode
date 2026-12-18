@@ -418,7 +418,11 @@ public final class AppModel {
                 if record?.ignoringAppends != self.selectedSession?.ignoringAppends { self.selectedSession = record }
                 self.observeSideChats(root: record?.rootUuid)
                 if let record, let transcript = self.transcript, transcript.sessionID.rawValue == record.id {
-                    Task { await transcript.refresh(size: record.size) }
+                    if transcript.preview != nil {
+                        self.replaceForkPreview(transcript, path: record.path)
+                    } else {
+                        Task { await transcript.refresh(size: record.size) }
+                    }
                 }
             }
         }
@@ -457,7 +461,13 @@ public final class AppModel {
         sideChatSelectionChanged()
         guard let id else { return }
         guard let record = try? store.session(id) else {
-            if newSessions[id] != nil || drafts[id] != nil {  // a new Session: its JSONL appears with the first prompt
+            if let fork = pendingForks[id], let parentURL = transcriptURL(of: fork.from) {
+                // A fork before its first prompt shows the conversation it starts with: its parent's (ADR 0176).
+                let t = TranscriptModel(sessionID: id, fileURL: parentURL, preview: .init(parent: fork.from, through: fork.at))
+                t.forkParentTitle = title(of: fork.from)
+                transcript = t
+                Task { await t.refresh() }
+            } else if newSessions[id] != nil || drafts[id] != nil {  // a new Session: its JSONL appears with the first prompt
                 transcript = TranscriptModel(sessionID: id, fileURL: draftTranscriptURL(id))
             } else {
                 selectedSessionID = nil  // unknown ID (not indexed, not new): nothing to show
@@ -467,11 +477,44 @@ public final class AppModel {
         }
         let url = URL(fileURLWithPath: record.path)
         let t = TranscriptModel(sessionID: id, fileURL: url)
+        if record.rootUuid != nil, !record.isSideChat, let origin = try? store.forkOrigin(of: id) {
+            t.forkOrigin = origin
+            t.forkParentTitle = title(of: origin.parent)
+        }
         transcript = t
         if let rewind = pendingRewinds[id] { t.hide(rewind.hidden) }
         Task { await t.refresh() }
         t.startWatching()
         Task { _ = try? await indexer.consume(id) }
+    }
+
+    /// A Session's transcript file: the index's path, else where a new Session's will be.
+    private func transcriptURL(of id: SessionID) -> URL? {
+        if let path = (try? store.session(id))??.path { return URL(fileURLWithPath: path) }
+        return newSessions[id].map { transcriptURL(cwd: $0, id: id) }
+    }
+
+    /// The fork's first prompt made its file (ADR 0176): its own transcript replaces the parent's preview once it's
+    /// read, so the conversation doesn't blink out.
+    private func replaceForkPreview(_ preview: TranscriptModel, path: String) {
+        guard let parent = preview.preview?.parent, !preview.isBeingReplaced else { return }
+        preview.isBeingReplaced = true
+        let t = TranscriptModel(sessionID: preview.sessionID, fileURL: URL(fileURLWithPath: path))
+        // The parent is known here; the index's guess could pick an older Session with the same prompts.
+        t.forkOrigin = ((try? store.forkOrigin(of: t.sessionID)) ?? nil).map { ForkOrigin(parent: parent, copiedPrompts: $0.copiedPrompts) }
+        t.forkParentTitle = preview.forkParentTitle
+        Task {
+            await t.refresh()
+            guard transcript === preview else { return }
+            transcript = t
+            t.startWatching()
+        }
+    }
+
+    /// The "Forked from" line's link (ADR 0176): opens the parent, in its Workspace.
+    func openForkParent(_ parent: SessionID) {
+        if let ws = (try? store.assignment(of: parent))??.workspaceId, ws != currentWorkspaceID { switchWorkspace(ws) }
+        select(parent)
     }
 
     // MARK: Running (headless, ADR 0027)
@@ -774,11 +817,6 @@ public final class AppModel {
         // The selected Session's row is observed already: the menu bar asks on every update.
         if selectedSession?.id == id.rawValue { return true }
         return (try? store.session(id)) != nil || (newSessions[id] != nil && jsonlExists(id))
-    }
-
-    /// The parent of a fork that hasn't sent its first prompt yet.
-    func pendingFork(_ id: SessionID) -> (parent: SessionID, at: String?)? {
-        pendingForks[id].map { ($0.from, $0.at) }
     }
 
     func runtime(for id: SessionID?) -> SessionRuntime? { id.flatMap { runtimes[$0] } }

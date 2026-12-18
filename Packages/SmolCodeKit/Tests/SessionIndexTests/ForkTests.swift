@@ -64,6 +64,39 @@ struct ForkIndexTests {
         let own = try store.searchPrompts("zebracorn").map(\.sessionId)
         #expect(own == [forkID])
     }
+
+    /// ADR 0176: a fork knows its parent and the prompts it copied; a fork of a fork names the fork, not the original.
+    @Test func aForkKnowsItsParentAndWhatItCopied() async throws {
+        let copy = try ProjectsCopy()
+        let parentURL = copy.transcript("basic", cwd: "repoA")
+        let folder = parentURL.deletingLastPathComponent()
+        let parentID = m.sessions["basic"]!
+        func ownLine(_ session: String, _ uuid: String) -> String {
+            #"{"parentUuid":null,"isSidechain":false,"type":"user","uuid":"\#(uuid)","timestamp":"2026-11-27T12:00:00.000Z","cwd":"\#(m.cwds["repoA"]!)","sessionId":"\#(session)","message":{"role":"user","content":"follow-up \#(uuid)"},"promptSource":"typed","origin":{"kind":"human"}}"#
+        }
+        // A fork of the parent, then a fork of that fork, each with one prompt of its own (files born in that order).
+        let parentText = try String(contentsOf: parentURL, encoding: .utf8)
+        let forkID = UUID().uuidString.lowercased(), grandID = UUID().uuidString.lowercased()
+        try await Task.sleep(for: .milliseconds(20))
+        let forkText = parentText.replacingOccurrences(of: parentID, with: forkID) + ownLine(forkID, "fork-own-1") + "\n"
+        try Data(forkText.utf8).write(to: folder.appending(path: "\(forkID).jsonl"))
+        try await Task.sleep(for: .milliseconds(20))
+        let grandText = forkText.replacingOccurrences(of: forkID, with: grandID) + ownLine(grandID, "grand-own-1") + "\n"
+        try Data(grandText.utf8).write(to: folder.appending(path: "\(grandID).jsonl"))
+
+        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        try await indexer.scan()
+        try await indexer.consumeDirty()
+        let store = indexer.store
+
+        #expect(try store.forkOrigin(of: SessionID(parentID)) == nil)
+        let fork = try #require(try store.forkOrigin(of: SessionID(forkID)))
+        #expect(fork.parent == SessionID(parentID))
+        #expect(!fork.copiedPrompts.isEmpty && !fork.copiedPrompts.contains("fork-own-1"))
+        let grand = try #require(try store.forkOrigin(of: SessionID(grandID)))
+        #expect(grand.parent == SessionID(forkID))
+        #expect(grand.copiedPrompts.contains("fork-own-1") && !grand.copiedPrompts.contains("grand-own-1"))
+    }
 }
 
 /// Side chats (ADR 0074): forks whose first own message carries the side chat reminder.

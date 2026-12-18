@@ -35,6 +35,9 @@ struct TranscriptRowView: View {
     var sideChats: [SideChatItem] = []
     var openSideChatID: SessionID? = nil
     var openSideChat: (SessionID) -> Void = { _ in }
+    /// A fork's "Forked from" line, under the last row it copied (ADR 0176), and its link.
+    var forkedFrom: ForkMarker? = nil
+    var openForkParent: (SessionID) -> Void = { _ in }
     /// The step of this group still running while a turn runs (ADR 0105): the group reads as that step, with
     /// a slow shine and a timer (ADR 0155).
     var runningStep: Int? = nil
@@ -49,12 +52,13 @@ struct TranscriptRowView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        if sideChats.isEmpty {
+        if sideChats.isEmpty, forkedFrom == nil {
             rowBody
         } else {
             VStack(spacing: 0) {
                 rowBody
-                SideChatMarkerView(items: sideChats, open: openSideChatID, action: openSideChat)
+                if !sideChats.isEmpty { SideChatMarkerView(items: sideChats, open: openSideChatID, action: openSideChat) }
+                if let forkedFrom { ForkMarkerView(marker: forkedFrom, open: openForkParent) }
             }
         }
     }
@@ -772,5 +776,33 @@ private struct TurnChangeLine: View {
         .help(change.path)
         .accessibilityLabel("\((change.path as NSString).lastPathComponent), \(change.added) lines added, \(change.removed) removed")
         .accessibilityHint("Opens its changes")
+    }
+}
+
+/// "Forked from <parent>" under the last row a fork copied, like the desktop app (ADR 0176). The name opens the parent.
+struct ForkMarkerView: View {
+    let marker: ForkMarker
+    let open: (SessionID) -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: theme.spacing.xs) {
+            Text("Forked from")
+            Button { open(marker.parent) } label: {
+                Text(marker.title).underline().lineLimit(1).truncationMode(.tail)
+            }
+            .buttonStyle(.plain)
+            .help("Open “\(marker.title)”")
+        }
+        .font(.reply(size: theme.type.secondary))
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, theme.spacing.xl)
+        .padding(.bottom, theme.spacing.s)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Forked from \(marker.title)")
+        .accessibilityHint("Opens it")
+        .accessibilityAddTraits(.isLink)
+        .accessibilityAction { open(marker.parent) }
     }
 }

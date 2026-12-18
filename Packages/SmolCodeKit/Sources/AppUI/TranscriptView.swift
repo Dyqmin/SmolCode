@@ -22,13 +22,14 @@ private struct TranscriptContent: View {
             // re-runs updateNSView whenever either changes.
             TranscriptTable(transcript: transcript, generation: transcript.generation, editingHeight: transcript.editingHeightChanged,
                             tail: tail(runtime),
-                            sideChats: sideChatMarkers(transcript),
+                            markers: markers(transcript),
                             runtime: runtime, theme: theme, reduceMotion: model.motion.reduceMotion,
                             onOpenChange: { model.showChanges(focus: $0) },
                             intents: intents(transcript),
                             onSendPrompt: { model.composerPrefill = $0 },
                             onAnswer: { text in Task { await model.send(text) } }) { offset in
-                model.markSeen(transcript.sessionID, upTo: offset)
+                // A fork's preview shows its parent's file: its offsets aren't the fork's (ADR 0176).
+                if transcript.preview == nil { model.markSeen(transcript.sessionID, upTo: offset) }
             }
             .onAppear { runtime?.reconcile(with: transcript.rows) }
             // A running turn shows its Task list and its running step (ADR 0105), wherever it runs.
@@ -38,19 +39,9 @@ private struct TranscriptContent: View {
             .onChange(of: transcript.editText) { transcript.editingHeightChanged += 1 }
             .modifier(RewindConfirmation())
             .overlay {
-                // A fork that hasn't started yet (ADR 0039): its history arrives with the first prompt.
                 if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, model.startingPrompts[transcript.sessionID] == nil,
                    model.drafts[transcript.sessionID] != nil {
                     NewSessionHero()
-                } else if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, model.startingPrompts[transcript.sessionID] == nil,
-                          let fork = model.pendingFork(transcript.sessionID) {
-                    ContentUnavailableView {
-                        Label("Fork of “\(model.title(of: fork.parent))”", systemImage: "arrow.triangle.branch")
-                    } description: {
-                        Text(fork.at == nil
-                             ? "Your first message starts the fork. It keeps the whole conversation so far."
-                             : "Your first message starts the fork. It keeps the conversation up to the reply you chose.")
-                    }
                 }
             }
             // Keyed by the model, not the Session: a draft's model is replaced when its folder is fixed (No folder
@@ -68,8 +59,10 @@ private struct TranscriptContent: View {
 extension TranscriptContent {
     func intents(_ t: TranscriptModel) -> TranscriptIntents {
         let id = t.sessionID
+        // A fork's preview shows its parent's conversation: forking from it forks the parent (ADR 0176).
+        let forkSource = t.preview?.parent ?? id
         return TranscriptIntents(
-            fork: { at, draft in model.forkSession(id, at: at, draft: draft) },
+            fork: { at, draft in model.forkSession(forkSource, at: at, draft: draft) },
             rewind: { row in model.requestRewind(id, before: row) },
             sendEdit: { row, text in Task { await model.edit(id, prompt: row, text: text) } },
             canRewind: model.canRewind(id),
@@ -82,6 +75,7 @@ extension TranscriptContent {
             planComments: { model.planComments($0).count },
             decidePlan: { decision, request in Task { await model.decide(decision, on: request) } },
             openSideChat: { model.showSideChat($0) },
+            openForkParent: { model.openForkParent($0) },
             quote: { model.quote($0) },
             askInSideChat: { model.askInSideChat($0) },
             openLink: { model.openLinkedFile($0) },
@@ -90,15 +84,16 @@ extension TranscriptContent {
     }
 
     /// Side chats under the row they branched after (ADR 0074): the last row starting at or before the branch
-    /// point. The open one is marked.
-    func sideChatMarkers(_ t: TranscriptModel) -> SideChatMarkers {
-        guard t.sessionID == model.selectedSessionID else { return SideChatMarkers() }
+    /// point. The open one is marked. A fork's "Forked from" line under the last row it copied (ADR 0176).
+    func markers(_ t: TranscriptModel) -> RowMarkers {
+        guard t.sessionID == model.selectedSessionID else { return RowMarkers() }
         var byRow: [ByteOffset: [SideChatItem]] = [:]
         for item in model.selectedSideChats {
             guard let anchor = item.anchor, let row = t.rows.last(where: { $0.firstOffset <= anchor }) else { continue }
             byRow[row.id, default: []].append(item)
         }
-        return SideChatMarkers(byRow: byRow, open: model.sideChatPanelOpen ? model.openSideChat : nil)
+        let fork = t.forkPoint.flatMap { row in t.forkParent.map { ForkMarker(row: row, parent: $0, title: t.forkParentTitle) } }
+        return RowMarkers(sideChats: byRow, open: model.sideChatPanelOpen ? model.openSideChat : nil, fork: fork)
     }
 
     func tail(_ runtime: SessionRuntime?) -> [TailRow] {
@@ -124,15 +119,30 @@ extension TranscriptContent {
     }
 }
 
-/// Side chat markers by the row they follow, and the side chat open in the panel (ADR 0074).
-struct SideChatMarkers: Equatable {
-    var byRow: [ByteOffset: [SideChatItem]] = [:]
+/// What shows under a row: side chat markers by the row they follow and the side chat open in the panel (ADR 0074),
+/// and a fork's "Forked from" line (ADR 0176).
+struct RowMarkers: Equatable {
+    var sideChats: [ByteOffset: [SideChatItem]] = [:]
     var open: SessionID?
+    var fork: ForkMarker?
+
+    /// The rows that show a marker.
+    var rows: Set<ByteOffset> { Set(sideChats.keys).union(fork.map { [$0.row] } ?? []) }
+
+    func forkMarker(under row: ByteOffset) -> ForkMarker? { fork?.row == row ? fork : nil }
 
     func signature(of row: ByteOffset) -> String {
-        guard let items = byRow[row] else { return "" }
-        return items.map { $0.id.rawValue + ($0.id == open ? "*" : "") + $0.question }.joined(separator: ",")
+        let side = sideChats[row].map { $0.map { $0.id.rawValue + ($0.id == open ? "*" : "") + $0.question }.joined(separator: ",") } ?? ""
+        guard let fork = forkMarker(under: row) else { return side }
+        return side + "|fork:" + fork.parent.rawValue + fork.title
     }
+}
+
+/// The line under the last row a fork copied: "Forked from <parent>" (ADR 0176).
+struct ForkMarker: Equatable {
+    var row: ByteOffset
+    var parent: SessionID
+    var title: String
 }
 
 struct TranscriptTable: NSViewRepresentable {
@@ -141,7 +151,7 @@ struct TranscriptTable: NSViewRepresentable {
     /// Re-measures the prompt being edited when its text wraps differently.
     let editingHeight: Int
     let tail: [TailRow]
-    var sideChats = SideChatMarkers()
+    var markers = RowMarkers()
     let runtime: SessionRuntime?
     let theme: Theme
     let reduceMotion: Bool
@@ -254,14 +264,14 @@ struct TranscriptTable: NSViewRepresentable {
             c.editingHeight = editingHeight
             if !reloads { c.remeasureEditing() }
         }
-        if c.sideChats != sideChats, reloads {
-            c.sideChats = sideChats  // the reload below redraws and re-measures every row
-        } else if c.sideChats != sideChats {
-            let changed = Set(c.sideChats.byRow.keys).union(sideChats.byRow.keys)
+        if c.markers != markers, reloads {
+            c.markers = markers  // the reload below redraws and re-measures every row
+        } else if c.markers != markers {
+            let changed = c.markers.rows.union(markers.rows)
             // Side chats arrive after the transcript: a marker under the last row makes it taller, so a view
             // at the end stays there (else the marker sat half under the composer until something re-laid out).
             let pinned = c.isAtEnd
-            c.sideChats = sideChats
+            c.markers = markers
             c.reloadRows(changed)
             if pinned { c.scrollToEnd() }
         }
@@ -287,7 +297,7 @@ struct TranscriptTable: NSViewRepresentable {
         var onSendPrompt: (String) -> Void = { _ in }
         var onAnswer: ((String) -> Void)?
         var tail: [TailRow] = []
-        var sideChats = SideChatMarkers()
+        var markers = RowMarkers()
         weak var runtime: SessionRuntime?
         /// Measured heights at `measuredWidth`, keyed by row id and its expansion state.
         private var heights: [RowKey: CGFloat] = [:]
@@ -326,7 +336,7 @@ struct TranscriptTable: NSViewRepresentable {
             // (bar room) kept that room once the reply's text landed after it.
             RowKey(id: r.id, lines: r.offsets.count, isLast: transcript.rows.last?.id == r.id, hidesBar: hidesBar(r),
                    expanded: transcript.expanded.contains(r.id), steps: transcript.toggledSteps[r.id] ?? [],
-                   editing: transcript.editing == r.id, sideChats: sideChats.signature(of: r.id),
+                   editing: transcript.editing == r.id, sideChats: markers.signature(of: r.id),
                    changes: transcript.turnChanges(for: r).count)
         }
 
@@ -335,7 +345,7 @@ struct TranscriptTable: NSViewRepresentable {
         private var tailHasMessage: Bool { tail.contains { if case .message = $0 { true } else { false } } }
         private func hidesBar(_ r: TranscriptRow) -> Bool { tailHasMessage && transcript.rows.last?.id == r.id }
 
-        /// Rows whose side chat markers changed: re-measured and redrawn in place.
+        /// Rows whose markers changed: re-measured and redrawn in place.
         func reloadRows(_ ids: Set<ByteOffset>) {
             guard let table else { return }
             let indexes = IndexSet(transcript.rows.indices.filter { ids.contains(transcript.rows[$0].id) })
@@ -364,8 +374,10 @@ struct TranscriptTable: NSViewRepresentable {
                               answer: onAnswer.map { send in { send($0) } },
                               dismiss: { [transcript] in transcript.dismissNextStep() },
                               rerunShell: { [intents] command in intents.rerunShellCommand(command) },
-                              sideChats: sideChats.byRow[r.id] ?? [], openSideChatID: sideChats.open,
+                              sideChats: markers.sideChats[r.id] ?? [], openSideChatID: markers.open,
                               openSideChat: { [intents] in intents.openSideChat($0) },
+                              forkedFrom: markers.forkMarker(under: r.id),
+                              openForkParent: { [intents] in intents.openForkParent($0) },
                               runningStep: transcript.runningStep(of: r),
                               working: transcript.turnLive && transcript.rows.last?.id == r.id && !tailHasMessage,
                               turnChanges: transcript.turnChanges(for: r),
@@ -1089,6 +1101,8 @@ struct TranscriptIntents {
     var decidePlan: (PlanDecision, ToolPermissionRequest) -> Void = { _, _ in }
     /// Side chat markers open their side chat (ADR 0074).
     var openSideChat: (SessionID) -> Void = { _ in }
+    /// A fork's "Forked from" line opens the parent (ADR 0176).
+    var openForkParent: (SessionID) -> Void = { _ in }
     /// A reply's right-click menu (ADR 0110); nil leaves the item out.
     var quote: ((String) -> Void)? = nil
     var askInSideChat: ((String) -> Void)? = nil

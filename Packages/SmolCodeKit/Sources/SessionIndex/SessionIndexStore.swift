@@ -265,6 +265,35 @@ extension SessionIndexStore {
         try SessionRecord.fetchOne(db.cachedStatement(sql: "SELECT * FROM session WHERE id = ?"), arguments: [id])
     }
 
+    /// Where a fork came from (ADR 0176), nil for a Session that isn't one and for side chats. No line says "forked
+    /// from" (cli-facts, "Forks"), so the parent is the oldest older member of the family that has the fork's last
+    /// copied prompt (a prompt an older member has too).
+    public func forkOrigin(of id: SessionID) throws -> ForkOrigin? {
+        try db.read { db in
+            guard let me = try Self.session(db, id: id.rawValue), let root = me.rootUuid, !me.isSideChat else { return nil }
+            let older = try Row.fetchAll(db, sql: "SELECT id, bornAt FROM session WHERE rootUuid = ? AND id != ? AND isSideChat = 0",
+                                         arguments: [root, me.id])
+                .map { (id: $0["id"] as String, born: $0["bornAt"] as Date?) }
+                .filter { ForkFamilies.isOlder($0.born, $0.id, than: me.bornAt, me.id) }
+                .sorted { ForkFamilies.isOlder($0.born, $0.id, than: $1.born, $1.id) }
+            guard let oldest = older.first else { return nil }
+            let rank = Dictionary(uniqueKeysWithValues: older.enumerated().map { ($1.id, $0) })
+            // Each prompt's oldest holder.
+            var holder: [String: String] = [:]
+            let marks = databaseQuestionMarks(count: older.count)
+            for row in try Row.fetchAll(db, sql: "SELECT sessionId, uuid FROM prompt WHERE uuid IS NOT NULL AND sessionId IN (\(marks))",
+                                        arguments: StatementArguments(older.map(\.id))) {
+                let uuid: String = row["uuid"], session: String = row["sessionId"]
+                if let current = holder[uuid], rank[current]! <= rank[session]! { continue }
+                holder[uuid] = session
+            }
+            let mine = try String.fetchAll(db, sql: "SELECT uuid FROM prompt WHERE sessionId = ? AND uuid IS NOT NULL ORDER BY rowid",
+                                           arguments: [me.id])
+            let parent = mine.last { holder[$0] != nil }.flatMap { holder[$0] } ?? oldest.id
+            return ForkOrigin(parent: SessionID(parent), copiedPrompts: Set(holder.keys))
+        }
+    }
+
     /// All Sessions, most recent activity first.
     public func sessions() throws -> [SessionRecord] {
         try db.read {

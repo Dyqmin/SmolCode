@@ -147,6 +147,11 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   the step is opened; then the line is read once for all of them, off the main thread.
 - `TranscriptModel` (AppUI) decodes a row's lines with `entry(at:)` only when the row is shown, and keeps
   the last 200 decoded rows (LRU).
+- **Forks** (ADR 0176): a fork before its first prompt reads its parent's file (`ForkPreview`), cut after the line
+  the fork keeps last (`TranscriptOutlineBuilder.offset(ofLine:)`, from the main-chain uuid map branch detection
+  keeps). `forkPoint` is the row the "Forked from" line goes under (`RowMarkers`, with the side chat markers):
+  the preview's last row, or for a started fork (`ForkOrigin` from the index) the row before its first prompt
+  after the last copied one.
 - `NSTableView` with reused cells, each hosting a SwiftUI row. Heights are measured at the column width for
   decoded rows; undecoded rows use an estimate that's corrected when they appear. The last 8 rows are always
   measured for real: new lines land there while you watch, and an estimate shrank the document for a frame. Expanding a row runs

@@ -103,10 +103,31 @@ final class TranscriptModel {
 
     @ObservationIgnored private var fileSource: (any DispatchSourceFileSystemObject)?
 
-    init(sessionID: SessionID, fileURL: URL, showUnsupported: Bool = false,
+    /// A fork that hasn't started yet (ADR 0176): the model reads its parent's file and shows it up to the line the
+    /// fork keeps last (`through`; nil: all of it), as the fork will start.
+    struct ForkPreview: Equatable {
+        var parent: SessionID
+        var through: String?
+    }
+    let preview: ForkPreview?
+    /// Set when the fork's own transcript is being read to replace this preview.
+    @ObservationIgnored var isBeingReplaced = false
+
+    /// Where a started fork came from (ADR 0176), from the index.
+    var forkOrigin: ForkOrigin? {
+        didSet { if forkOrigin != oldValue { publish() } }
+    }
+    /// The Session the "Forked from" line names, and its name (read once: the view asks on every update).
+    var forkParent: SessionID? { preview?.parent ?? forkOrigin?.parent }
+    var forkParentTitle = ""
+    /// The row the "Forked from" line goes under: the last one the fork copied.
+    private(set) var forkPoint: ByteOffset?
+
+    init(sessionID: SessionID, fileURL: URL, preview: ForkPreview? = nil, showUnsupported: Bool = false,
          splitErrors: Bool = UserDefaults.standard.bool(forKey: TranscriptModel.splitErrorsKey)) {
         self.sessionID = sessionID
         self.fileURL = fileURL
+        self.preview = preview
         self.showUnsupported = showUnsupported
         self.splitErrors = splitErrors
         builder.includeUnsupported = showUnsupported
@@ -241,7 +262,10 @@ final class TranscriptModel {
 
     private func publish() {
         PullRequestDirectory.shared.note(builder.pullRequests)
-        let all = builder.rows
+        var all = builder.rows
+        if let through = preview?.through, let cut = builder.offset(ofLine: through) {
+            all.removeAll { $0.firstOffset > cut }
+        }
         let lastPrompt = all.lastIndex { $0.isPromptLike } ?? -1
         var visible: [TranscriptRow] = []
         var acrossTaskList = false
@@ -291,6 +315,8 @@ final class TranscriptModel {
         }
         if case .nextStep? = visible.last {} else { card = nil }
         if shownNextStep != card { shownNextStep = card }
+        let point = forkPoint(in: visible)
+        if forkPoint != point { forkPoint = point }
         if rows != visible {
             // The last row may have grown (more lines of one message, a tool result): drop its cached content.
             // Only when something changed: evicting on a no-op refresh left the table measuring that row with
@@ -309,6 +335,17 @@ final class TranscriptModel {
             generation += 1
             onRowsChanged?(rows)
         }
+    }
+
+    /// The last row a fork copied (ADR 0176): every row of a preview; for a started fork, the row before its first
+    /// prompt after the last copied one (the last row while it has none).
+    private func forkPoint(in rows: [TranscriptRow]) -> ByteOffset? {
+        if preview != nil { return rows.last?.id }
+        guard let copied = forkOrigin?.copiedPrompts,
+              let lastCopied = rows.lastIndex(where: { if case .prompt(let uuid?, _) = $0 { copied.contains(uuid) } else { false } })
+        else { return nil }
+        guard let own = rows[(lastCopied + 1)...].firstIndex(where: \.isPromptLike) else { return rows.last?.id }
+        return rows[own - 1].id
     }
 
     /// The step still running in `row` (ADR 0105): the last tool call without a result, in the transcript's last

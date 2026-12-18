@@ -140,6 +140,12 @@ public struct TranscriptOutlineBuilder: Sendable {
         self.splitErrors = splitErrors
     }
 
+    /// The offset of the main-chain line with this uuid, if it was read: where a fork that keeps the conversation up
+    /// to that line cuts it (ADR 0176).
+    public func offset(ofLine uuid: String) -> ByteOffset? {
+        lineOffsets[uuid.hashValue]
+    }
+
     public mutating func append(_ m: EntryMetadata) {
         if m.isSidechain { return }
         if let uuid = m.uuid {

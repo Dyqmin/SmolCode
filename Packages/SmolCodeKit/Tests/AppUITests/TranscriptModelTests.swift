@@ -1,6 +1,7 @@
 import AppCore
 import Foundation
 import ReadModel
+import SessionIndex
 import TestFixtures
 import SwiftUI
 import Testing
@@ -60,6 +61,40 @@ struct TranscriptModelTests {
         try Data(contentsOf: source).prefix(400).write(to: copy)
         await model.refresh()
         #expect(model.readOffset <= 400)
+    }
+
+    /// ADR 0176: a fork before its first prompt shows its parent up to the line it keeps; a started fork's
+    /// "Forked from" line goes under the row before its first own prompt.
+    @Test func aForkShowsWhatItCopiedAndWhereItBranched() async throws {
+        let m = Fixtures.manifest
+        let source = Fixtures.transcript(cwd: m.cwds["repoB"]!, session: m.sessions["mixed"]!)
+        let parent = SessionID("parent")
+        var outline = TranscriptOutlineBuilder()
+        try TranscriptFileReader(fileURL: source).extendOutline(&outline)
+        let all = outline.rows
+        let prompts = all.indices.filter { all[$0].isPromptLike }
+        try #require(prompts.count >= 2)
+
+        // Whole: every row, the line under the last.
+        let whole = TranscriptModel(sessionID: SessionID("fork"), fileURL: source, preview: .init(parent: parent, through: nil))
+        await whole.refresh()
+        #expect(whole.rows == all && whole.forkPoint == all.last?.id && whole.forkParent == parent)
+
+        // From the reply before the second prompt: the rows up to it.
+        let cutRow = all[prompts[1] - 1]
+        let through = try #require(whole.lastUUID(of: cutRow))
+        let fromHere = TranscriptModel(sessionID: SessionID("fork"), fileURL: source, preview: .init(parent: parent, through: through))
+        await fromHere.refresh()
+        #expect(fromHere.rows == Array(all[..<prompts[1]]) && fromHere.forkPoint == cutRow.id)
+
+        // Started: the rows up to the second prompt were copied; the second prompt is the fork's own.
+        guard case .prompt(let firstUUID?, _) = all[prompts[0]] else { Issue.record("no prompt uuid"); return }
+        let started = TranscriptModel(sessionID: SessionID("fork"), fileURL: source)
+        started.forkOrigin = ForkOrigin(parent: parent, copiedPrompts: [firstUUID])
+        await started.refresh()
+        #expect(started.forkPoint == cutRow.id)
+        started.forkOrigin = nil
+        #expect(started.forkPoint == nil)
     }
 }
 
