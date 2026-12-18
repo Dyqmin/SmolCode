@@ -191,3 +191,4 @@ Code: `ForkFamilies` (SessionIndex), `FamilyRows` (AppUI).
   show by default; a collapsed family opens when one of its forks is selected.
 - "Fork Session" (row menu, Session menu) and "Fork from Here" (hover button on a reply) start a pending
   fork in the composer; the sidebar keeps it under the parent's Section until the first prompt creates it.
+  A fork runs on its parent's model: the one chosen for it, else the one its replies came from (ADR 0175).

@@ -104,8 +104,7 @@ extension AppModel {
         newSessions[id] = cwd
         pendingForks[id] = (parent, nil)
         sideChatParents[id] = parent
-        // The Session's model: the one chosen here, else the one its replies came from.
-        if let model = sessionModel(parent) ?? (try? store.session(parent))??.model { storeSessionModel(model, for: id) }
+        inheritModel(from: parent, to: id)
         // The Session's permission mode, as the desktop app's side chats have it (cli-facts): a fork process
         // starts in the CLI's default otherwise. Plan becomes the mode it left: the side chat answers on the
         // side, and approving a plan belongs to the Session.

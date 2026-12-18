@@ -176,3 +176,4 @@
 - [0172](0172-a-sent-prompt-shows-starting-until-the-process-takes-it.md) — A sent prompt shows the Session as starting until the process takes it — accepted
 - [0173](0173-attention-signals-follow-events-not-timers.md) — Attention signals follow events, not timers — accepted
 - [0174](0174-the-index-writes-only-what-changed.md) — The index writes only what changed, and the open Session in one write — accepted
+- [0175](0175-the-model-label-names-the-version.md) — The model under the field always names the version, from the Account's model list, never "Default"; forks run on their Session's model — accepted

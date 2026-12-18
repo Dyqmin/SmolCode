@@ -150,6 +150,18 @@ struct NewSessionTests {
         model.commitDraft(fork)
         #expect(try model.store.assignment(of: fork) == nil)
     }
+
+    /// ADR 0175: a fork runs on its Session's model, as a side chat does.
+    @Test func aForkRunsOnItsParentsModel() async throws {
+        let (model, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let parent = SessionID(Fixtures.manifest.sessions["basic"]!)
+        model.storeSessionModel("sonnet", for: parent)
+        model.forkSession(parent)
+        let fork = try #require(model.selectedSessionID)
+        #expect(fork != parent && model.sessionModel(fork) == "sonnet")
+        #expect(model.launchArguments(for: fork).starts(with: ["--model", "sonnet"]))
+    }
 }
 
 /// Esc in the composer is layered: an open chrome popover (the Workspace menu) closes first, and

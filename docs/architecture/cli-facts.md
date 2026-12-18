@@ -350,6 +350,29 @@ was created). Used by ADR 0103.
   `skipDangerousModePermissionPrompt`). `-p` shows no dialog. So terminal spawns pass the option only in
   Bypass (ADR 0165).
 
+## Model list ✅
+
+Checked 2026-12-18 against **2.1.352** (stream-json, `--no-session-persistence`, control requests only, plus one
+`/context` prompt, which is answered locally; no model call, no project folder). Used by ADR 0175.
+
+- **`initialize`** (`{"subtype":"initialize"}`, no fields) answers with `models[]`, one entry per name `--model`
+  takes: `value` (`default`, `opus`, `fable`, `sonnet`, `haiku`, then full IDs such as `claude-opus-4-8` marked
+  `overflow: true`), `resolvedModel` (the full ID it runs as), `displayName` and `description`, plus
+  `supportsEffort`, `supportedEffortLevels`, `supportsFastMode`, `supportsAutoMode`, …. On this Team account:
+  `default` → `claude-opus-5-5`, "Default (recommended)", description "Opus 5.5 · For complex work and everyday
+  tasks"; `opus` → `claude-opus-5-5`, "Opus 5.5"; `fable` → `claude-fable-5-2`; `sonnet` → `claude-sonnet-5-5`;
+  `haiku` → `claude-haiku-5-5`. `best`, `opusplan` and the `[1m]` names aren't in the list. The response also
+  carries `account` (email, organization, `subscriptionType`), `commands`, `agents`, `claude_code_version`,
+  `current_permission_mode` and more.
+- `initialize` is accepted **after a prompt** and **more than once** (both answered `success` with the list). A
+  bare `initialize` after spawning with an SDK server in `--mcp-config` left the server `connected` with its tool
+  (`mcp_status` before and after).
+- **`get_settings`**: `effective.model` is the settings' own `model` (`opus` from `userSettings` here) and is
+  the same with `--model haiku`; `applied.model` is what the process runs (`claude-opus-5-5` without `--model`,
+  `claude-haiku-5-5` with `--model haiku`). Without `--model` a process runs the settings' model, else `default`.
+- `system/init`'s `model` is the resolved ID (`--model opus` → `claude-opus-5-5`). It arrives with the first
+  prompt, not at spawn.
+
 ## Plan limits ✅
 
 Checked 2026-11-27 against 2.1.332 (`claude -p --model haiku --no-session-persistence`, stream-json):

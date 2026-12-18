@@ -166,7 +166,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Under the field** (ADR 0103): quiet pills (12.5 pt, 26 pt tall, a wash on hover or while open):
   the permission mode (Plan in the link blue, Accept edits in the added green, Bypass in the removed red, each
   with a 13% wash of its color), then the model with the effort's glyph (⇣ low blue, • medium, ⇡ high amber,
-  ⇡⇡ xhigh and ⇈ max orange). The model popover lists Opus, Sonnet and Haiku with a line each, "More models",
+  ⇡⇡ xhigh and ⇈ max orange). The model always shows with its version ("Opus 5.5", never "Default"; ADR 0175).
+  The model popover lists Opus, Sonnet and Haiku with a line each (the CLI's names and lines once known), "More models",
   and the effort as one segmented capsule (the chosen level filled with the accent). On the right, "Context",
   a 72 pt `UsageBar` and "31% (1M)". The controls sit `spacing.xs` above the panel's bottom edge.
 - **Composer field** (ADRs 0092, 0100, 0103): + (attach), the text, mic and Send as 36 pt circles, 7 pt inset.

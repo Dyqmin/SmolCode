@@ -1,6 +1,8 @@
 import AppCore
 import Layouts
 import ReadModel
+import Runners
+import SessionIndex
 import SwiftUI
 
 // The controls under the composer (ADR 0103): permission mode, model and effort, and the context bar.
@@ -176,14 +178,44 @@ extension AppModel {
 
     // MARK: Model
 
-    /// The model shown under the field: the chosen one (a draft's, or `/model`'s), else the last reply's.
+    /// The model shown under the field, always with its version and never "Default" (ADR 0175): the chosen one (a
+    /// draft's, or `/model`'s; none is `default`) as the Account's model list resolves it, else the last reply's.
     func currentModelName(_ id: SessionID) -> String {
-        if let draft = drafts[id] { return draft.model.map(ModelName.display) ?? "Default model" }
-        if let chosen = sessionModel(id) { return ModelName.display(chosen) }
-        if id == selectedSessionID, let raw = selectedSession?.model, !raw.isEmpty, raw != "<synthetic>" {
-            return ModelName.display(raw)
+        var reply: String?
+        if drafts[id] == nil, id == selectedSessionID, let raw = selectedSession?.model, !raw.isEmpty, raw != "<synthetic>" {
+            reply = raw
         }
-        return "Default model"
+        return ModelName.label(chosen: chosenModel(id), catalog: modelCatalog(for: id), lastReply: reply)
+    }
+
+    /// "More models"' line for `default`: which model that is, once the Account's list is known.
+    func defaultModelSummary(_ catalog: ModelCatalog?) -> String {
+        guard let catalog else { return "The account's default model" }
+        let name = ModelName.label(chosen: nil, catalog: catalog, lastReply: nil)
+        return (catalog.settingsModel == nil ? "The plan's default: " : "Your settings' model: ") + name
+    }
+
+    /// The model list of the Session's Account, once any of its headless processes has started.
+    func modelCatalog(for id: SessionID) -> ModelCatalog? {
+        modelCatalogs[account(of: id).id ?? AccountRecord.defaultID]
+    }
+
+    func readModelCatalogAtStart(_ id: SessionID) async {
+        guard let runner = runtimes[id]?.runner, runner.isProcessRunning,
+              let catalog = try? await runner.modelCatalog() else { return }
+        let account = account(of: id).id ?? AccountRecord.defaultID
+        guard modelCatalogs[account] != catalog else { return }
+        modelCatalogs[account] = catalog
+        let stored = Dictionary(uniqueKeysWithValues: modelCatalogs.compactMap { key, value in
+            (try? JSONEncoder().encode(value)).map { (String(key), $0) } })
+        defaults.set(stored, forKey: "modelCatalogs")
+    }
+
+    static func storedModelCatalogs(in d: UserDefaults) -> [Int64: ModelCatalog] {
+        (d.dictionary(forKey: "modelCatalogs") ?? [:]).reduce(into: [:]) { all, e in
+            if let id = Int64(e.key), let data = e.value as? Data,
+               let catalog = try? JSONDecoder().decode(ModelCatalog.self, from: data) { all[id] = catalog }
+        }
     }
 
     /// The alias or name the Session was set to (nil: not chosen here).
@@ -384,18 +416,21 @@ private struct ModelEffortPopover: View {
     var body: some View {
         let chosen = model.chosenModel(id)
         let effort = model.currentEffort(id)
+        let catalog = model.modelCatalog(for: id)
         // Not chosen here: the family of the model the last reply came from.
         let family = chosen ?? model.currentModelName(id).lowercased()
         VStack(alignment: .leading, spacing: theme.spacing.xxs) {
             ForEach(AppModel.mainModels, id: \.alias) { m in
                 let current = chosen == m.alias || (chosen == nil && family.hasPrefix(m.alias))
+                // With the Account's list known, the CLI's own name and line ("Opus 5.5", ADR 0175).
+                let known = catalog?.entry(m.alias)
                 MenuRow(selected: current) {
                     close()
                     Task { await model.pickModel(m.alias, for: id) }
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(m.name)
-                        Text(m.summary).font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.secondary)  // raw: 11.5 pt
+                        Text(known?.displayName ?? m.name)
+                        Text(known?.description ?? m.summary).font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.secondary)  // raw: 11.5 pt
                     }
                     Spacer(minLength: theme.spacing.s)
                     if current { Image(systemName: "checkmark").font(.ui(size: theme.type.uiSmall, weight: .semibold)) }
@@ -417,7 +452,8 @@ private struct ModelEffortPopover: View {
                             } label: {
                                 Text(m.name)
                                 Spacer(minLength: theme.spacing.s)
-                                Text(m.summary).font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary).lineLimit(1)
+                                Text(m.name == "default" ? model.defaultModelSummary(catalog) : m.summary)
+                                    .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary).lineLimit(1)
                             }
                         }
                     }

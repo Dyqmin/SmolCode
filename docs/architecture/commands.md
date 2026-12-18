@@ -150,14 +150,16 @@ Code: `SessionIndexStore.recentPrompts` / `searchPrompts(_:cwdPrefix:)`, `AppMod
 
 - `/model` → intent: with an argument it switches directly; without one the Picker lists the CLI's model
   names. A running headless process switches with the `set_model` control request; the choice is kept
-  per Session and passed as `--model` on later starts.
+  per Session and passed as `--model` on later starts. The pill under the field names the model with its
+  version, as the Account's model list resolves the choice (`initialize`, read at each headless start), never
+  "Default" (ADR 0175).
 - `/context` → native view: `get_context_usage` over the control channel, drawn as a stacked bar and a
   table (`ContextReportView`). It starts the Session's process if none is running (the user asked).
 - `/usage` → native view: `/usage` is sent headless and the CLI's synthetic reply (no API call) is shown in
   `UsageReportView`. The exchange is also in the transcript, as the CLI writes it.
 - `/compact` → sent headless as a prompt (it's in the init event's `slash_commands`).
 - `/btw [question]` → intent `.sideChat` (ADR 0074): asks in a new side chat (a fork shown in the Side chat
-  panel); without a question it opens the panel on a new one. The side chat starts with its Session's model and
+  panel); without a question it opens the panel on a new one. The side chat starts with its Session's model (as forks do, ADR 0175) and
   permission mode (`--permission-mode`; Plan becomes the mode before it), as the desktop app's do. Not the TUI's `/btw` (a side question without
   tools, cli-facts), which headless only offers as a control request.
 - `/plan [text]` → intent `.planMode` (ADR 0072). Headless has no `/plan`, so the app toggles the mode:

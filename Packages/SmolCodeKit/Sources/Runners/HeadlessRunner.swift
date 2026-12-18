@@ -215,6 +215,14 @@ public final class HeadlessRunner: SessionRunner {
         try await request("get_context_usage")
     }
 
+    /// `initialize` without fields for the Account's model list, and `get_settings` for the settings' model (probed
+    /// 2026-12-18, cli-facts "Model list"): no model call; `initialize` is accepted after a prompt and more than
+    /// once, and the declared SDK servers stay connected.
+    public func modelCatalog() async throws -> ModelCatalog? {
+        let list = try await request("initialize")
+        return ModelCatalog(initializeResponse: list, settings: try? await request("get_settings"))
+    }
+
     private func finishControl(_ id: String, _ result: Result<JSONValue, Error>) {
         guard let waiter = controlWaiters.removeValue(forKey: id) else { return }
         waiter.continuation.resume(with: result)

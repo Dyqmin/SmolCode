@@ -166,6 +166,8 @@ public final class AppModel {
     var contextWindowsVersion = 0
     /// The plans' latest limits per Account (ADR 0109), from any headless turn; kept across launches.
     var planLimitsByAccount: [Int64: PlanLimits] = [:]
+    /// Each Account's model list (ADR 0175), read at every headless start; kept across launches.
+    var modelCatalogs: [Int64: ModelCatalog] = [:]
     /// The Account each Session not yet in the index runs under (drafts, new Sessions, forks; ADR 0109).
     var sessionAccounts: [SessionID: Int64] = [:]
     /// Login and provider variables in the app's environment, read once at launch (it can't change while the
@@ -320,6 +322,7 @@ public final class AppModel {
         mcpToolPolicyStore = defaults.dictionary(forKey: "mcpToolPolicies") as? [String: String] ?? [:]
         mcpFolderSelections = defaults.dictionary(forKey: "mcpFolderSelections") as? [String: String] ?? [:]
         planLimitsByAccount = Self.storedPlanLimits(in: defaults)
+        modelCatalogs = Self.storedModelCatalogs(in: defaults)
         if !inMemoryIndex { loadMCPStatuses() }
     }
 
@@ -488,7 +491,8 @@ public final class AppModel {
 
     /// Opens a new Session in the composer. Its folder (nil: No folder) and Section stay a draft, changeable in
     /// the composer, until the first prompt is sent.
-    func startNewSession(folder: URL?, section: Int64? = nil) {
+    @discardableResult
+    func startNewSession(folder: URL?, section: Int64? = nil) -> SessionID {
         let id = SessionLaunch.newSession().sessionID
         sessionAccounts[id] = workspaceAccount.id
         drafts[id] = NewSessionDraft(folder: folder, sectionID: section, model: newSessionModel,
@@ -498,6 +502,7 @@ public final class AppModel {
         if let mode = newSessionMode { modeWanted[id] = mode }
         if let folder { newSessions[id] = folder }
         select(id)
+        return id
     }
 
     /// The top bar's + and ⌘N: preselects the folder picked last.
@@ -625,15 +630,29 @@ public final class AppModel {
     func forkSession(_ parent: SessionID, at message: String? = nil, draft: String? = nil) {
         guard let cwd = cwd(of: parent) else { processStatus = "Couldn't fork: the Session's folder is unknown."; return }
         if draft != nil, message == nil {
-            startNewSession(folder: cwd, section: (try? store.assignment(of: parent))??.sectionId)
+            let id = startNewSession(folder: cwd, section: (try? store.assignment(of: parent))??.sectionId)
+            if let model = modelToInherit(from: parent) { drafts[id]?.model = model }
         } else {
             let id = SessionLaunch.newSession().sessionID
             newSessions[id] = cwd
             pendingForks[id] = (parent, message)
             forksToFile.insert(id)
+            inheritModel(from: parent, to: id)
             select(id)
         }
         if let draft { composerPrefill = draft }
+    }
+
+    /// A fork or side chat runs on its Session's model (ADR 0175).
+    func inheritModel(from parent: SessionID, to id: SessionID) {
+        if let model = modelToInherit(from: parent) { storeSessionModel(model, for: id) }
+    }
+
+    /// The one chosen for the Session, else the one its replies came from (not `<synthetic>`, a local command's).
+    private func modelToInherit(from parent: SessionID) -> String? {
+        if let chosen = sessionModel(parent) { return chosen }
+        guard let model = (try? store.session(parent))??.model, model.hasPrefix("claude-") else { return nil }
+        return model
     }
 
     // MARK: Rewind and edit (ADR 0059)
@@ -914,6 +933,7 @@ public final class AppModel {
         // a crash) turns it back on.
         if remoteWanted.contains(id) { await enableRemoteControl(rt) }
         Task { [weak self] in await self?.readMCPStatusAtStart(id) }
+        Task { [weak self] in await self?.readModelCatalogAtStart(id) }
         return rt
     }
 
