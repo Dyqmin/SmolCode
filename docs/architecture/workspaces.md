@@ -125,7 +125,12 @@ The above is the `chosen` rule, every Workspace's default. A Workspace stores it
 - Sidebar: one `Section` per Section of the current Workspace. Unsorted isn't listed (ADR 0046): the
   Workspace menu's **Import Session… N** opens Session search on Unsorted. Rows come from `SessionSummary`
   (prompt text cut to 160 characters in SQL).
-- A row with pull requests (ADR 0177) shows `PullRequestBadge` before the cache ring: the PR glyph in the most active
+- A row (`SessionRowLabel`, ADR 0180) has two lines: the title, forks chevron and cache ring, then the time since
+  `lastActivityAt` ("5m ago", `RelativeTime.ago`) and the PR badge. The time is a `TimelineView` on
+  `RelativeTime.Schedule`: an entry only where the label changes (each minute in the first hour, hourly for a day,
+  daily for a week), 1 ms after the boundary, ending on `.distantFuture` (a finite schedule that runs out makes
+  SwiftUI poll every frame; read-model.md). `lastActivityAt` is read to the minute, so all rows move on together.
+- A row with pull requests (ADR 0177) shows `PullRequestBadge` at the end of its second line: the PR glyph in the most active
   state's colour (open, then draft, merged, closed; `PullRequestLook.summary`) and the count when there's more than
   one. Hovering it for a moment opens `PullRequestList` in a hover card beside the sidebar (`hoverCard`, a
   borderless child panel without an arrow; ADR 0179): each PR's title, state, `repo #N` and lines added and

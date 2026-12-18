@@ -241,6 +241,49 @@ enum RelativeTime {
         default: return date.formatted(.dateTime.month(.abbreviated).day())
         }
     }
+
+    /// "5m ago", "3h ago", "2d ago"; "now" in the first minute and a date ("Dec 3") after a week.
+    static func ago(_ date: Date, now: Date = Date()) -> String {
+        let short = short(date, now: now)
+        let s = now.timeIntervalSince(date)
+        return s < 60 || s >= 7 * 86_400 ? short : short + " ago"
+    }
+
+    /// When `short`'s label for `date` next changes after `now`; nil once it's a date.
+    static func nextChange(after now: Date, for date: Date) -> Date? {
+        let s = max(0, now.timeIntervalSince(date))
+        let step: TimeInterval
+        switch s {
+        case ..<3600: step = 60
+        case ..<86_400: step = 3600
+        case ..<(7 * 86_400): step = 86_400
+        default: return nil
+        }
+        return date.addingTimeInterval(((s / step).rounded(.down) + 1) * step)
+    }
+
+    /// A TimelineView schedule that wakes only when the label changes, so idle rows cost nothing. The sidebar's
+    /// `lastActivityAt` is whole minutes, so the rows of the last hour all wake on the same minute. Like
+    /// `CacheClock.Schedule`: each entry lands 1 ms after its boundary (the label already rounds to the new value),
+    /// and it ends on `.distantFuture`, since SwiftUI (macOS 26) polls every frame, for good, for a finite
+    /// schedule's last entry.
+    struct Schedule: TimelineSchedule {
+        let date: Date?
+
+        func entries(from start: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+            var next: Date? = start
+            return AnyIterator {
+                guard let current = next else { return nil }
+                if current == .distantFuture {
+                    next = nil
+                } else {
+                    next = date.flatMap { RelativeTime.nextChange(after: current, for: $0) }?.addingTimeInterval(0.001)
+                        ?? .distantFuture
+                }
+                return current
+            }
+        }
+    }
 }
 
 /// A small plain icon with a hover wash (sidebar Section headers, composer chips' menus).

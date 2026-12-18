@@ -181,3 +181,4 @@
 - [0177](0177-sessions-know-their-pull-requests.md) — Sessions know their pull requests, with titles and states from GitHub through gh's token, asked on events only — accepted
 - [0178](0178-get-status-app-tool.md) — get_status, the first PR App tool, answers from the app's PR cache after asking GitHub; App tool handlers are async — accepted
 - [0179](0179-pull-request-hover-card.md) — The sidebar's PR list is a hover card beside the sidebar, without a popover's arrow — accepted
+- [0180](0180-two-line-session-rows.md) — Sidebar Session rows have two lines, the second with the time since activity and the pull requests — accepted

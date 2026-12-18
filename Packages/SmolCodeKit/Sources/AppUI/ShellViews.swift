@@ -152,35 +152,13 @@ struct SessionRow: View {
     var body: some View {
         let state = model.attention(of: session.sessionID)
         let selected = model.selectedSessionID == session.sessionID
-        let muted = selected ? theme.palette.color(\.onSelection).opacity(0.6) : theme.textColor(.secondary)
-        // One line: title, the forks chevron right after it, and the cache ring at the end (ADR 0108). The
-        // Section already names the repo; the row's tooltip has the time.
-        HStack(spacing: theme.spacing.s) {
-            HStack(spacing: theme.spacing.xs) {
-                FadingTitle(text: session.displayName)
-                if forkCount > 0 {
-                    Button(action: toggleForks) {
-                        Image(systemName: forksExpanded ? "chevron.down" : "chevron.right")
-                            .font(.ui(size: theme.type.uiCaption, weight: .semibold))
-                            .foregroundStyle(muted)
-                            .frame(width: theme.controls.icon - theme.spacing.xs, height: theme.controls.icon - theme.spacing.xs)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("\(forksExpanded ? "Hide" : "Show") \(forkCount) fork\(forkCount == 1 ? "" : "s")")
-                    .accessibilityLabel(forksExpanded ? "Hide forks" : "Show forks")
-                }
-            }
-            .layoutPriority(1)
-            Spacer(minLength: 0)
-            // The Session's pull requests (ADR 0177), like the desktop app: glyph, count, a list on hover.
-            if let prs = model.pullRequests.bySession[session.id], !prs.isEmpty {
-                PullRequestBadge(items: prs)
-            }
-            CacheRingDot(state: state, warmth: CacheWarmth.from(
-                ttl: session.cacheTTL, lastResponse: session.lastResponseAt,
-                usage: session.lastUsageJSON.flatMap { try? JSONDecoder().decode(Usage.self, from: Data($0.utf8)) }))
-        }
+        let prs = model.pullRequests.bySession[session.id] ?? []
+        SessionRowLabel(title: session.displayName, lastActivity: session.lastActivityAt, state: state,
+                        warmth: CacheWarmth.from(
+                            ttl: session.cacheTTL, lastResponse: session.lastResponseAt,
+                            usage: session.lastUsageJSON.flatMap { try? JSONDecoder().decode(Usage.self, from: Data($0.utf8)) }),
+                        pullRequests: prs, selected: selected, forkCount: forkCount, forksExpanded: forksExpanded,
+                        toggleForks: toggleForks)
         .font(.ui(size: theme.type.ui + 0.5, weight: selected ? .medium : .regular))  // raw: rows a half step above chrome text
         .foregroundStyle(selected ? theme.palette.color(\.onSelection) : theme.textColor(.primary))
         .padding(.leading, isFork ? theme.spacing.ml : 0)
@@ -197,7 +175,7 @@ struct SessionRow: View {
             .padding(.horizontal, theme.spacing.s))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(session.displayName), \(state.label)\(isFork ? ", fork" : forkCount > 0 ? ", \(forkCount) forks" : "")"
-                            + Self.pullRequestsLabel(model.pullRequests.bySession[session.id] ?? []))
+                            + (session.lastActivityAt.map { ", \(RelativeTime.ago($0))" } ?? "") + Self.pullRequestsLabel(prs))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.select(session.sessionID) }
         .contextMenu {
@@ -226,6 +204,59 @@ extension SessionRow {
             ?? state.label
         guard let recap = session.nextStepRecap, !recap.isEmpty else { return head }
         return head + "\n\n" + recap
+    }
+}
+
+/// A Session row's two lines: the title (and the forks chevron) with the Attention dot and cache ring at the end;
+/// under it, how long ago the Session was last active and, at the end, its pull requests.
+struct SessionRowLabel: View {
+    let title: String
+    let lastActivity: Date?
+    let state: AttentionState
+    let warmth: CacheWarmth?
+    let pullRequests: [PullRequestsModel.Item]
+    var selected = false
+    var forkCount = 0
+    var forksExpanded = true
+    var toggleForks: () -> Void = {}
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let muted = selected ? theme.palette.color(\.onSelection).opacity(0.6) : theme.textColor(.secondary)
+        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+            HStack(spacing: theme.spacing.s) {
+                HStack(spacing: theme.spacing.xs) {
+                    FadingTitle(text: title)
+                    if forkCount > 0 {
+                        Button(action: toggleForks) {
+                            Image(systemName: forksExpanded ? "chevron.down" : "chevron.right")
+                                .font(.ui(size: theme.type.uiCaption, weight: .semibold))
+                                .foregroundStyle(muted)
+                                .frame(width: theme.controls.icon - theme.spacing.xs, height: theme.controls.icon - theme.spacing.xs)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("\(forksExpanded ? "Hide" : "Show") \(forkCount) fork\(forkCount == 1 ? "" : "s")")
+                        .accessibilityLabel(forksExpanded ? "Hide forks" : "Show forks")
+                    }
+                }
+                .layoutPriority(1)
+                Spacer(minLength: 0)
+                CacheRingDot(state: state, warmth: warmth)
+            }
+            HStack(spacing: theme.spacing.s) {
+                // Moves on when the label would change: each minute in the first hour, then hourly, then daily.
+                TimelineView(RelativeTime.Schedule(date: lastActivity)) { context in
+                    Text(lastActivity.map { RelativeTime.ago($0, now: context.date) } ?? " ")
+                }
+                .font(.ui(size: theme.type.uiCaption))
+                .foregroundStyle(muted)
+                .monospacedDigit()
+                Spacer(minLength: 0)
+                // The Session's pull requests (ADR 0177), like the desktop app: glyph, count, a card on hover.
+                if !pullRequests.isEmpty { PullRequestBadge(items: pullRequests) }
+            }
+        }
     }
 }
 

@@ -178,8 +178,9 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Sidebar** (ADR 0090): the **Workspace card** (tile with the initial, name, "N folders · M Sessions"), which opens the
   Workspace menu (Workspaces with ⌃1…⌃9 and a dot where a Session needs you; Add Folder, Edit, New Workspace,
   Import Session); then the Sections as quiet captions (name and a chevron that collapses the Section; ADR 0108) with a + on hover, and
-  one line per Session: title, the forks chevron right after it, and the cache ring (Attention dot) at the end; a
-  title too long fades out at its end (`FadingTitle`). Forks sit indented under their original, no branch
+  two lines per Session (ADR 0180): the title, the forks chevron right after it, and the cache ring (Attention dot)
+  at the end; under it how long ago it was last active ("5m ago", caption size, secondary ink, monospaced digits)
+  and its pull requests at the end. A title too long fades out at its end (`FadingTitle`). Forks sit indented under their original, no branch
   symbol. The selected row is filled with `palette.selection` (radius 14; ADR 0097); hover is a faint wash, and
   lifts the selected fill a little (ADR 0108). The repo isn't repeated: the Section
   says it. At the bottom the **Plan usage** card (ADR 0103): radius `large` on the content shade, "Plan usage",
@@ -200,7 +201,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Pull request links** (ADR 0153): `arrow.triangle.pull` in system purple at 85% of the text size before the
   link, a thin space, then the link in the link color; a bare URL reads "repo#N", then " · title" once GitHub
   answered (ADR 0177).
-- **Sidebar pull requests** (ADR 0177): after the title, before the cache ring, the PR glyph (`arrow.triangle.merge`
+- **Sidebar pull requests** (ADR 0177): at the end of the row's second line (ADR 0180), the PR glyph (`arrow.triangle.merge`
   when merged, else `arrow.triangle.pull`) at caption size, semibold, then the count when more than one, in the
   state's colour: open `added` green, draft secondary ink, merged system purple (as the links), closed `removed`
   red, tertiary until GitHub answers. Hover (350 ms) opens a hover card just right of the sidebar, its first row
