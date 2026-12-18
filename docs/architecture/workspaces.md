@@ -125,6 +125,11 @@ The above is the `chosen` rule, every Workspace's default. A Workspace stores it
 - Sidebar: one `Section` per Section of the current Workspace. Unsorted isn't listed (ADR 0046): the
   Workspace menu's **Import Session… N** opens Session search on Unsorted. Rows come from `SessionSummary`
   (prompt text cut to 160 characters in SQL).
+- A row with pull requests (ADR 0177) shows `PullRequestBadge` before the cache ring: the PR glyph in the most active
+  state's colour (open, then draft, merged, closed; `PullRequestLook.summary`) and the count when there's more than
+  one. Hovering it for a moment opens `PullRequestList`: each PR's title, state, `repo #N` and lines added and
+  removed; a click opens it in the browser. When GitHub couldn't be asked, the list says why (no `gh`, signed out,
+  rate limit). The data is `PullRequestsModel.bySession` (read-model.md, "Pull requests").
 - The Workspace switcher is the **Workspace menu** (`WorkspaceMenu`), a popover from the Workspace card at the
   top of the sidebar (⇧⌘O): the Workspaces in their order with ⌃1…⌃9, then Add Folder to <Workspace>… (a
   Section per folder), Edit…, New Workspace… and Import Session…. "New Workspace…" and "Edit …" open a sheet

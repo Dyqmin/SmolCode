@@ -2,6 +2,7 @@ import Layouts
 import Foundation
 import Highlighting
 import Markdown
+import ReadModel
 import SwiftUI
 
 /// Markdown as a flat list of blocks for transcript rows. Inline content becomes `AttributedString`
@@ -14,6 +15,18 @@ enum MarkdownBlock: Hashable, Sendable {
     case quote(AttributedString)
     case rule
     case table(header: [AttributedString], rows: [[AttributedString]])
+}
+
+extension MarkdownBlock {
+    /// Whether a link in the block goes to a pull request: its text shows the PR's title (ADR 0153).
+    var linksPullRequest: Bool {
+        let texts: [AttributedString] = switch self {
+        case .paragraph(let a), .heading(_, let a), .listItem(_, _, let a), .quote(let a): [a]
+        case .table(let header, let rows): header + rows.flatMap { $0 }
+        case .code, .rule: []
+        }
+        return texts.contains { $0.runs.contains { run in run.link.map { PullRequests.ref($0) != nil } ?? false } }
+    }
 }
 
 enum MarkdownBlocks {

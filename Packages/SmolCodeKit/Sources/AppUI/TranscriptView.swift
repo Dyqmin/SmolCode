@@ -21,6 +21,7 @@ private struct TranscriptContent: View {
             // Reading `generation` and the tail here (not in updateNSView, which Observation doesn't track)
             // re-runs updateNSView whenever either changes.
             TranscriptTable(transcript: transcript, generation: transcript.generation, editingHeight: transcript.editingHeightChanged,
+                            pullRequestTitles: model.pullRequests.titlesVersion,
                             tail: tail(runtime),
                             markers: markers(transcript),
                             runtime: runtime, theme: theme, reduceMotion: model.motion.reduceMotion,
@@ -150,6 +151,8 @@ struct TranscriptTable: NSViewRepresentable {
     let generation: Int
     /// Re-measures the prompt being edited when its text wraps differently.
     let editingHeight: Int
+    /// `PullRequestsModel.titlesVersion`: replies linking a PR are built again when it moves (ADR 0177).
+    var pullRequestTitles = 0
     let tail: [TailRow]
     var markers = RowMarkers()
     let runtime: SessionRuntime?
@@ -275,6 +278,14 @@ struct TranscriptTable: NSViewRepresentable {
             c.reloadRows(changed)
             if pinned { c.scrollToEnd() }
         }
+        if c.pullRequestTitles != pullRequestTitles {
+            c.pullRequestTitles = pullRequestTitles
+            if !reloads {
+                let pinned = c.isAtEnd
+                c.reloadRows(transcript.rowsLinkingPullRequests())
+                if pinned { c.scrollToEnd() }
+            }
+        }
         if reloads {
             c.tail = tail
             c.reload(scrollToEnd: c.isAtEnd)
@@ -294,6 +305,7 @@ struct TranscriptTable: NSViewRepresentable {
         var onOpenChange: (String) -> Void = { _ in }
         var intents = TranscriptIntents()
         var editingHeight = 0
+        var pullRequestTitles = 0
         var onSendPrompt: (String) -> Void = { _ in }
         var onAnswer: ((String) -> Void)?
         var tail: [TailRow] = []

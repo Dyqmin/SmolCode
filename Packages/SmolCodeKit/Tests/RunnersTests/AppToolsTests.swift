@@ -23,21 +23,21 @@ private let server = AppToolNames.server("turn")
     #expect(config == ["mcpServers": [.init(stringLiteral: server): ["type": "sdk", "name": .string(server)]]])
 }
 
-@Test func answersTheMCPHandshakeListAndCall() {
-    let initialize = turn.respond(server: server, message: [
+@Test func answersTheMCPHandshakeListAndCall() async {
+    let initialize = await turn.respond(server: server, message: [
         "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": ["protocolVersion": "2025-06-18"]])
     #expect(initialize["id"] == 0)
     #expect(initialize["result"]?["protocolVersion"] == "2025-06-18")
     #expect(initialize["result"]?["serverInfo"]?["name"] == .string(server))
 
-    let list = turn.respond(server: server, message: ["jsonrpc": "2.0", "id": 1, "method": "tools/list"])
+    let list = await turn.respond(server: server, message: ["jsonrpc": "2.0", "id": 1, "method": "tools/list"])
     let tools = list["result"]?["tools"]?.arrayValue ?? []
     #expect(tools.count == 1)
     #expect(tools.first?["name"] == "wrap_up")
     #expect(tools.first?["_meta"]?["anthropic/alwaysLoad"] == true)
     #expect(tools.first?["inputSchema"]?["required"] == ["recap"])
 
-    let call = turn.respond(server: server, message: [
+    let call = await turn.respond(server: server, message: [
         "jsonrpc": "2.0", "id": 2, "method": "tools/call",
         "params": ["name": "wrap_up", "arguments": ["recap": "Fixed it."]]])
     #expect(call["result"]?["isError"] == false)
@@ -77,12 +77,13 @@ private let server = AppToolNames.server("turn")
     _ = await events.next()
     for _ in 0..<20 where launcher.connection.written.count < 2 { await Task.yield() }
 
+    // A tool's answer may come after later requests' (handlers are async, ADR 0178): found by request ID.
     let written = try launcher.connection.written.map(json)
     #expect(written.count == 2)
-    #expect(written.first?["response"]?["request_id"] == "r1")
-    #expect(written.first?["response"]?["response"]?["mcp_response"]?["result"]?["tools"]?.arrayValue?.count == 1)
-    #expect(written.last?["response"]?["request_id"] == "r2")
-    #expect(written.last?["response"]?["response"]?["behavior"] == "allow")
+    let listed = written.first { $0["response"]?["request_id"] == "r1" }
+    let allow = written.first { $0["response"]?["request_id"] == "r2" }
+    #expect(listed?["response"]?["response"]?["mcp_response"]?["result"]?["tools"]?.arrayValue?.count == 1)
+    #expect(allow?["response"]?["response"]?["behavior"] == "allow")
     #expect(runner.pendingRequests.isEmpty)
     await runner.shutdown()
 }
@@ -102,7 +103,7 @@ func realCLICallsOurWrapUp() async throws {
     let calls = Mutex<[JSONValue]>([])
     var wrapUp = AppTool.wrapUp
     let base = wrapUp.handler
-    wrapUp.handler = { args in calls.withLock { $0.append(args) }; return base(args) }
+    wrapUp.handler = { args in calls.withLock { $0.append(args) }; return await base(args) }
     let tools = AppToolRegistry(servers: [AppToolServer(group: "turn", tools: [wrapUp])])
     let runner = HeadlessRunner(launcher: SupervisedHeadlessLauncher(supervisor: supervisor, executable: exe),
                                 lock: try makeLock(dir))
@@ -130,4 +131,55 @@ func realCLICallsOurWrapUp() async throws {
     print("WRAP_UP CALLS", made)
     #expect(made.count == 1)
     #expect(made.first?["recap"]?.stringValue?.isEmpty == false)
+}
+
+/// The `get_status` probe (ADR 0178; runners.md, "Porting a desktop app tool"): one real turn with
+/// `SMOLCODE_REAL_CLI=<claude>` (and `SMOLCODE_REAL_MODEL` for another model), `--no-session-persistence`, in an
+/// empty folder. Asked whether the PR's CI passes, Claude finds `get_status` behind ToolSearch, calls it without a
+/// card, and answers from it instead of running `gh` (every other tool is refused).
+@MainActor
+@Test(.enabled(if: ProcessInfo.processInfo.environment["SMOLCODE_REAL_CLI"] != nil), .timeLimit(.minutes(3)))
+func realCLICallsOurGetStatus() async throws {
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let env = ProcessInfo.processInfo.environment
+    let exe = URL(fileURLWithPath: env["SMOLCODE_REAL_CLI"]!)
+    let supervisor = ProcessSupervisor(ledger: FileProcessLedger(directory: dir.appending(path: "support")),
+                                       gracePeriod: .seconds(1), log: { _ in })
+    let calls = Mutex(0)
+    let answer = """
+        {"bound": true, "pr": {"number": 42, "url": "https://github.com/acme/webapp/pull/42", "repo": "acme/webapp",
+         "host": "github.com", "title": "Fix the login redirect", "state": "open", "draft": false, "base": "main",
+         "head": "fix/login-redirect"},
+         "checks": {"available": true, "passing": 5, "failing": 1, "pending": 0, "skipped": 0, "cancelled": 0,
+         "failingChecks": ["unit-tests (node 22)"]}, "reviewDecision": "REVIEW_REQUIRED", "mergeable": "MERGEABLE"}
+        """
+    let tools = AppToolRegistry.standard(nextStep: false, pullRequestStatus: { calls.withLock { $0 += 1 }; return answer })
+    let runner = HeadlessRunner(launcher: SupervisedHeadlessLauncher(supervisor: supervisor, executable: exe),
+                                lock: try makeLock(dir))
+    runner.appTools = { _ in tools }
+    runner.launchArguments = { _ in
+        ["--no-session-persistence", "--mcp-config", tools.mcpConfig] + (env["SMOLCODE_REAL_MODEL"].map { ["--model", $0] } ?? [])
+            + MCPLaunchRules.arguments(deny: [], allow: tools.automaticRules)
+    }
+    var states = runner.state.makeAsyncIterator()
+    try await runner.start(.new(SessionID(UUID().uuidString.lowercased())), cwd: dir)
+    #expect(await states.next() == .idle)
+    try await runner.send("I opened the pull request for this session a few minutes ago. Is its CI passing?")
+    var refused: [String] = []
+    loop: while let s = await states.next() {
+        switch s {
+        case .awaitingApproval:
+            for r in runner.pendingRequests {
+                refused.append(r.toolName)
+                try await runner.respond(to: r.requestID, with: .deny(message: "Not in this probe."))
+            }
+        case .idle, .exited: break loop
+        default: continue
+        }
+    }
+    await runner.shutdown()
+    print("GET_STATUS CALLS", calls.withLock { $0 }, "REFUSED", refused)
+    #expect(calls.withLock { $0 } == 1)
+    #expect(!refused.contains(AppToolNames.getStatus))
 }

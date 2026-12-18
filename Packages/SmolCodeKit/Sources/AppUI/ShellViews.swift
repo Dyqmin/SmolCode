@@ -130,6 +130,14 @@ extension AppModel {
 }
 
 struct SessionRow: View {
+    /// ", 2 pull requests, open" for the row's accessibility label.
+    static func pullRequestsLabel(_ prs: [PullRequestsModel.Item]) -> String {
+        guard !prs.isEmpty else { return "" }
+        let look = PullRequestLook.summary(prs)
+        let count = prs.count == 1 ? "pull request" : "\(prs.count) pull requests"
+        return look == .unknown ? ", \(count)" : ", \(count), \(look.label.lowercased())"
+    }
+
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     var session: SessionSummary
@@ -165,6 +173,10 @@ struct SessionRow: View {
             }
             .layoutPriority(1)
             Spacer(minLength: 0)
+            // The Session's pull requests (ADR 0177), like the desktop app: glyph, count, a list on hover.
+            if let prs = model.pullRequests.bySession[session.id], !prs.isEmpty {
+                PullRequestBadge(items: prs)
+            }
             CacheRingDot(state: state, warmth: CacheWarmth.from(
                 ttl: session.cacheTTL, lastResponse: session.lastResponseAt,
                 usage: session.lastUsageJSON.flatMap { try? JSONDecoder().decode(Usage.self, from: Data($0.utf8)) }))
@@ -184,7 +196,8 @@ struct SessionRow: View {
                            : AnyShapeStyle(theme.textColor(.primary).opacity(hovering ? 0.07 : 0)))
             .padding(.horizontal, theme.spacing.s))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(session.displayName), \(state.label)\(isFork ? ", fork" : forkCount > 0 ? ", \(forkCount) forks" : "")")
+        .accessibilityLabel("\(session.displayName), \(state.label)\(isFork ? ", fork" : forkCount > 0 ? ", \(forkCount) forks" : "")"
+                            + Self.pullRequestsLabel(model.pullRequests.bySession[session.id] ?? []))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.select(session.sessionID) }
         .contextMenu {

@@ -68,6 +68,8 @@ public final class AppModel {
     public let motion = MotionSettings()
     let activity = ActivityMonitor()
     let commands = CommandsModel()
+    /// The Sessions' pull requests and GitHub's word on them (ADR 0177).
+    let pullRequests: PullRequestsModel
 
     public private(set) var sidebar = SidebarSnapshot()
     /// Session search, when open, and which Sessions it starts with (ADR 0046).
@@ -312,6 +314,7 @@ public final class AppModel {
         let accounts = (try? store.accounts()) ?? []
         indexedRoots = Self.projectsRoots(accounts, paths: paths)
         indexer = SessionIndexer(store: store, projectsRoots: indexedRoots)
+        pullRequests = PullRequestsModel(store: store)
         layouts = LayoutStore(folder: paths.layouts)
         if let saved = defaults.dictionary(forKey: "workspaceRecency") as? [String: Date] { workspaceRecency = saved }
         modeWanted = ((defaults.dictionary(forKey: "sessionModes") as? [String: String]) ?? [:])
@@ -347,11 +350,14 @@ public final class AppModel {
         activity.setRegistryFolders(liveSessionFolders((try? store.accounts()) ?? []))
         activity.start()
         startAttentionSignals()
+        pullRequests.shellPATH = { [weak self] in self?._servicesIfCreated?.environment.values["PATH"] }
+        pullRequests.start()
         activationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.recheckPendingLogins()
                 self?.updateAttentionSignals()
+                self?.pullRequests.appBecameActive()
             }
         }
         // Whether the app is active isn't observable.
@@ -953,11 +959,12 @@ public final class AppModel {
                                                  environment: services.environment.values, accountEnvironment: account(of: id).config.environment),
             lock: services.locks)
         runner.launchArguments = { [weak self] in self?.launchArguments(for: $0) ?? [] }
-        runner.appTools = { [weak self] _ in self?.appTools() ?? AppToolRegistry(servers: []) }
+        runner.appTools = { [weak self] id in self?.appTools(for: id) ?? AppToolRegistry(servers: []) }
         let rt = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: cwd, runner: runner)
         rt.onInit = { [weak self] info in self?.commands.learn(from: info) }
         rt.onResult = { [weak self] result in
             self?.learnContextWindows(result.contextWindows)
+            self?.pullRequests.turnEnded(id)
             Task { await self?.noteTurnEndedForMCP(id) }
         }
         rt.onSyntheticText = { [weak self] text in self?.syntheticText(text) }
@@ -1653,7 +1660,7 @@ extension AppModel {
     func launchArguments(for id: SessionID, terminal: Bool = false) -> [String] {
         let model = sessionModel(id).map { ["--model", $0] } ?? []
         return model + (terminal ? terminalModeAndEffortArguments(for: id) : modeAndEffortArguments(for: id))
-            + mcpArguments(for: id, appTools: terminal ? AppToolRegistry(servers: []) : self.appTools())
+            + mcpArguments(for: id, appTools: terminal ? AppToolRegistry(servers: []) : self.appTools(for: id))
     }
 
     func switchModel(to name: String) async {

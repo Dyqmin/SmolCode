@@ -540,6 +540,15 @@ final class TranscriptModel {
     func isDecoded(_ row: TranscriptRow) -> Bool { cache[row.id] != nil }
 
     /// Decoded content for a row, from the cache or by decoding its lines now.
+    /// Decoded replies with a pull request link: built again when a PR's title or state arrives (ADR 0177). Rows
+    /// not decoded yet get the title when they are.
+    func rowsLinkingPullRequests() -> Set<ByteOffset> {
+        Set(cache.compactMap { id, content in
+            if case .assistant(let blocks, _, _) = content, blocks.contains(where: \.linksPullRequest) { return id }
+            return nil
+        })
+    }
+
     func content(for row: TranscriptRow) -> RowContent {
         if let hit = cache[row.id] { return hit }
         let decoded: RowContent

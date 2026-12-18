@@ -171,7 +171,9 @@ public actor SessionIndexer {
     @discardableResult
     public func consumeDirty(limit: Int = .max) throws -> Int {
         let records = try store.db.read { db in
-            try SessionRecord.fetchAll(db, sql: "SELECT * FROM session WHERE dirty ORDER BY mtime DESC LIMIT ?", arguments: [limit])
+            // Also rows whose pull requests lag (read before ADR 0177): caught up without re-reading the rest.
+            try SessionRecord.fetchAll(db, sql: "SELECT * FROM session WHERE dirty OR prOffset < readOffset ORDER BY mtime DESC LIMIT ?",
+                                       arguments: [limit])
         }
         var writes: [Write] = []
         var bytesInBatch: Int64 = 0
@@ -198,9 +200,15 @@ public actor SessionIndexer {
         }
         let base = record  // the row as written before this read
         let reader = TranscriptFileReader(fileURL: record.url)
-        let result = try reader.readMetadata(from: ByteOffset(record.readOffset))
+        // Pull requests and branches read before ADR 0177 start further back; everything else from `readOffset`.
+        let readFrom = record.readOffset
+        let result = try reader.readMetadata(from: ByteOffset(min(record.prOffset, readFrom)))
         var prompts: [PromptRecord] = []
+        var links: [SessionPullRequestRecord] = []
+        var branches = record.branchList
         for m in result.items {
+            Self.collectPullRequests(m, of: record.id, links: &links, branches: &branches)
+            guard Int64(m.offset) >= readFrom else { continue }
             Self.apply(m, to: &record)
             // A prompt of images only has no text to search or recall.
             if m.isRealPrompt, let text = m.promptText, !text.isEmpty {
@@ -211,6 +219,8 @@ public actor SessionIndexer {
             }
         }
         record.readOffset = Int64(result.newOffset)
+        record.prOffset = record.readOffset
+        if !branches.isEmpty { record.branches = branches.joined(separator: "\n") }
         if record.bornAt == nil { record.bornAt = current.birthtime }
         record.size = Int64(current.size)
         record.mtime = current.mtime
@@ -219,6 +229,7 @@ public actor SessionIndexer {
         dirtyRows[record.id] = nil
         let finished = record
         let newPrompts = prompts
+        let newLinks = links
         let unsupported = result.unsupported.map {
             UnsupportedEntryRecord(sessionId: finished.id, offset: Int64($0.offset), type: $0.type)
         }
@@ -228,8 +239,29 @@ public actor SessionIndexer {
             try finished.updateChanges(db, from: base)
             for p in newPrompts { try p.insert(db) }
             for u in unsupported { try u.upsert(db) }
+            for l in newLinks {
+                // A PR first found by its branch is the Session's own once a `pr-link` names it.
+                try db.execute(sql: """
+                    INSERT INTO session_pr (sessionId, url, repository, number, source, seenAt) VALUES (?, ?, ?, ?, 'link', ?)
+                    ON CONFLICT(sessionId, url) DO UPDATE SET source = 'link'
+                    """, arguments: [l.sessionId, l.url, l.repository, l.number, l.seenAt])
+            }
         }
         return finished
+    }
+
+    /// A Session's own `pr-link` lines and the branches its own lines were on (ADR 0177). A fork's copy of its
+    /// parent's lines keeps the parent's `sessionId` (cli-facts, "Forks"): those are the parent's PRs.
+    static func collectPullRequests(_ m: EntryMetadata, of id: String, links: inout [SessionPullRequestRecord],
+                                    branches: inout [String]) {
+        guard m.sessionID == nil || m.sessionID == id else { return }
+        if let pr = m.pullRequest, !links.contains(where: { $0.url == pr.url }) {
+            links.append(SessionPullRequestRecord(sessionId: id, url: pr.url, repository: pr.repository, number: pr.number,
+                                                  source: "link", seenAt: m.timestamp))
+        }
+        if let branch = m.gitBranch, !branch.isEmpty, branch != "HEAD", !branches.contains(branch) {
+            branches.append(branch)
+        }
     }
 
     private func update(_ url: URL, known: SessionRecord?, consume: Bool = false, stats: inout IndexStats,
@@ -277,6 +309,7 @@ public actor SessionIndexer {
         writes.append { db in
             try PromptRecord.filter(Column("sessionId") == id).deleteAll(db)
             try UnsupportedEntryRecord.filter(Column("sessionId") == id).deleteAll(db)
+            try SessionPullRequestRecord.filter(Column("sessionId") == id && Column("source") == "link").deleteAll(db)
             try fresh.update(db)
         }
         return fresh

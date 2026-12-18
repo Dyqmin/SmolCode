@@ -13,8 +13,8 @@ always exists. Not "Profile" (that's the simulator's harness profile). Code: `Ac
 ## App tool
 
 A tool the app itself serves to the Sessions it runs headless (ADR 0142), as an MCP server inside the app.
-The first is `wrap_up`, which draws the Next step card. Not a Connector: it isn't listed with them. Code:
-`AppTool`, `AppToolRegistry`, `AppToolNames`.
+The first is `wrap_up`, which draws the Next step card; `get_status` reads the Session's pull requests (ADR 0178).
+Not a Connector: it isn't listed with them. Code: `AppTool`, `AppToolRegistry`, `AppToolNames`.
 
 ## Attention state
 

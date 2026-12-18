@@ -249,6 +249,30 @@ public final class SessionIndexStore: Sendable {
                 t.add(column: "nextStepBlocked", .boolean).notNull().defaults(to: false)
             }
         }
+        m.registerMigration("v20-pull-requests") { db in
+            // ADR 0177: a Session's pull requests (its own `pr-link` lines; PRs found by the branches it was on) and
+            // what GitHub last said about them. Rows read before this catch up from `prOffset` on the idle pass,
+            // without re-reading anything else (a full re-read would bring back old blocked next steps, v19).
+            try db.alter(table: "session") { t in
+                t.add(column: "branches", .text)
+                t.add(column: "prOffset", .integer).notNull().defaults(to: 0)
+            }
+            try db.create(table: "session_pr") { t in
+                t.column("sessionId", .text).notNull().references("session", onDelete: .cascade)
+                t.column("url", .text).notNull()
+                t.column("repository", .text).notNull()
+                t.column("number", .integer).notNull()
+                t.column("source", .text).notNull()
+                t.column("seenAt", .datetime)
+                t.primaryKey(["sessionId", "url"])
+            }
+            try db.create(table: "pull_request") { t in
+                t.primaryKey("url", .text)
+                t.column("state", .text).notNull()
+                t.column("fetchedAt", .datetime).notNull()
+                t.column("json", .text).notNull()
+            }
+        }
         return m
     }
 }

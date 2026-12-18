@@ -456,7 +456,7 @@ entries (`user`, `assistant`, `attachment`, `system`): `uuid`, `parentUuid`, `is
 | `queue-operation` | 3.9k | `operation` (enqueue/…), `content`. |
 | `mode`, `permission-mode` | 2.9k / 1.4k | Current mode. |
 | `file-history-snapshot`, `file-history-delta` | 2.8k | Checkpoint data. Can feed the diff view. |
-| `pr-link` | 1.2k | `prNumber`, `prUrl`, `prRepository`, `timestamp`. No title or state; often written twice in a row (checked 2026-12-10). |
+| `pr-link` | 1.2k | `prNumber`, `prUrl`, `prRepository`, `timestamp`. No title or state; often written twice in a row (checked 2026-12-10). The desktop app's forks copy them with the parent's `sessionId` (2026-12-18: 97 links found in 2+ files, each with exactly one copy under its own file's id); a CLI fork rewrites the id (see "Forks"), so the index also drops a link an older family member has at the same time (ADR 0177). |
 | `cost-state` | 258 | `totalCostUSD`, `totalLinesAdded/Removed`, `modelUsage{model: {…, cacheCreationEphemeral5m/1hInputTokens, costUSD}}`. |
 | `tools-used`, `relocated`, `atis-latch`, `isolation-latch`, `frame-link`, `artifact-*` | small | `relocated.relocatedCwd` matters (see above). The rest go to the debug view. |
 
@@ -842,6 +842,37 @@ calls to tools our Runners can't offer; the transcript must render them as gener
   gap in our wording (ADR 0142).
 - The desktop app's web cache only holds its step label ("Wrapping up") and the session list's use of `recap`;
   the box's drawing code is in the app bundle.
+
+**`ccd_pr` in detail** (definitions from `deferred_tools_record` / `api-request-shape`, CLI 2.1.330; read
+2026-12-18 with `scripts/desktop-tool`; used by ADRs 0177, 0178):
+
+- `get_status` (59 calls, all `{}`): "Read the pull request bound to a Code session in this app (default "self")
+  and its CI monitor: PR number/url/state/branches, CI check counts and failing check names, review decision,
+  mergeability, and the auto_fix / auto_merge / auto_archive_on_close switches. Served from the app's cache. Use
+  after `gh pr create` instead of polling `gh pr checks`." Input `session_id`: "self" or an id from
+  `ccd_session_mgmt list_sessions`. Results are pretty-printed JSON: `bound`, `pr` {number, url, repo, host, title,
+  state (`open`), draft, base, head}, `checks` {available, passing, failing, pending, skipped, cancelled,
+  failingChecks} (or `{available: false, error: "Not Found"}` with no title before the app has an answer),
+  `reviewDecision`, `mergeable`, `mergeStateStatus`, `mergeQueue` {enabled, queued}, `monitor` {auto_fix,
+  address_comments, auto_merge, auto_merge_unavailable, auto_archive_on_close}, `otherBoundPrs` [{number, repo,
+  state, url, title, checks: "passed"…, auto_fix}]. No unbound result seen.
+- `bind_pr` (0 calls): binds a PR "the PR bar did not pick up (fork remote, GitHub Enterprise host, PR opened
+  elsewhere)" by URL; the repository must be the checkout's origin or one already bound; restores a dismissed open
+  PR; asks the user (auto mode may approve). `set_monitor` (0 calls): `auto_fix` wakes the Session with a
+  `<ci-monitor-event>` on CI failures, conflicts and review comments, only for the gh account's own PRs.
+- **How the desktop app binds and refreshes** (its Session store `~/Library/Application Support/Claude/
+  claude-code-sessions/…/local_*.json` and app bundle, read 2026-12-18): each Session keeps `prs` [{prNumber, repo,
+  host, provider, url, branch, baseRef, state, own?, onlySeen?, mergedSeenAt?, …}] plus `workedBranches` /
+  `writtenBranches`. Of 115 bound PRs, the 60 `own` ones all have a `pr-link` line in the Session; the rest were
+  found by branch (it looks up each of the Session's repositories × worked branches) or only seen. Statuses come
+  from one GraphQL query batching every PR (`state isDraft isInMergeQueue reviewDecision mergeable
+  mergeStateStatus title headRefName baseRefName additions deletions …` and the head commit's
+  `statusCheckRollup`), sent over HTTP with the token of `gh auth token --hostname <host>`; it skips PRs already
+  merged or closed and polls on an interval only while one of its windows has focus (and at once on focus).
+- **GitHub's GraphQL, probed 2026-12-18 on a public repository:** a repository or PR that doesn't exist (or that
+  the token can't see) comes back as `null` data with a `NOT_FOUND` error whose `path` is the alias (repository) or
+  alias + `pullRequest` (PR); the other aliases still answer. Three aliases cost 1 point. `headRepository` is
+  `null` when the fork a PR came from is gone.
 
 Plus `Claude_Browser` (the built-in browser pane: `navigate`, `computer`, `javascript_tool`, `preview_start`, …)
 and claude.ai connectors (`mcp__<uuid>__…`), which aren't desktop-app-internal in the same sense. Listings

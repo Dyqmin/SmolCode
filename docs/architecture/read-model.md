@@ -100,6 +100,8 @@ ADR 0115), and `v17-attached-excerpts` for `<!-- attach: … -->` (ADR 0117). `v
 `session.nextStepBlocked` (ADR 0144): the last main-thread `wrap_up`'s recap and `blocked`, read from its block head
 in the metadata pass and cleared by the next real prompt, without a re-read. The sidebar snapshot lists the
 blocked Sessions of every Workspace (`SidebarSnapshot.blocked`): they need you until the user sends anything.
+`v20-pull-requests` (ADR 0177) adds `session.branches`, `session.prOffset`, `session_pr` and `pull_request` (see
+"Pull requests" below); rows read before it catch up from `prOffset`, without a re-read of anything else.
 
 The index is derived and safe to delete, except for the Workspace tables and `lastSeenOffset`, which only
 exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.
@@ -216,8 +218,9 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   collected in order by `TranscriptOutlineBuilder.pullRequests`; `TranscriptModel.publish` notes them in
   `PullRequestDirectory`). In reply text (`ReplyTextBuilder.inline`), a link `PullRequests.ref` reads as a PR
   (GitHub `/<owner>/<repo>/pull/<n>`, GitLab `/-/merge_requests/<n>`) gets the PR glyph before it, reads
-  "repo#N" when its text is the bare URL, and " · title" after a reference once the directory has a title (none
-  until the PR App tools exist). Zero processes, no network.
+  "repo#N" when its text is the bare URL, and " · title" after a reference once the directory has a title (from
+  GitHub, ADR 0177: `PullRequestsModel` fills the directory, and when a title or state changes it moves
+  `titlesVersion`, so the open transcript rebuilds the decoded replies that link a PR, `rowsLinkingPullRequests`).
 - **Files changed card** (ADR 0150): `TranscriptModel.turnChanges(for:)` gives the reply group's last row the files
   its Edit, MultiEdit and Write steps changed (steps that didn't fail), in order, with lines added and removed
   (`FileChanges.edits`, the Files panel's diff), decoded from those steps' call lines only and cached per
@@ -412,6 +415,29 @@ Code: `FileChanges`, `FileChange`, `FileEdit`, `LineDiff` (ReadModel); shown by 
   while the Files panel shows the Session list, half a second after the transcript stops growing.
 - The changes sheet (ADR 0095, its `DiffTable` and ADR 0071's line numbers) was replaced by the Files panel's
   Session list (ADR 0145).
+
+## Pull requests (ADR 0177)
+
+A Session's pull requests, for the sidebar's badge and list, reply link titles and `get_status` (ADR 0178).
+
+- **Indexed from the JSONL:** `SessionIndexer.collectPullRequests` reads the Session's *own* lines (a desktop fork's
+  copies keep the parent's `sessionId`): `pr-link` lines become `session_pr` rows with `source = 'link'`, and each
+  distinct `gitBranch` (not `HEAD`) goes into `session.branches`, first seen first. `prOffset` says how far that's
+  read; `consumeDirty` also picks rows with `prOffset < readOffset` and reads from there, applying nothing else to
+  lines before `readOffset`. A rewritten file drops its `link` rows. `SessionIndexStore.sessionPullRequests` leaves
+  out a `link` an older member of the fork family has at the same `seenAt` (a CLI fork's copy).
+- **From GitHub:** `PullRequestsModel` (AppUI) asks the Git module's `GitHubClient` and stores the answers in
+  `pull_request` (url, state, fetchedAt, the `PullRequestStatus` JSON). An unchanged answer only moves `fetchedAt`,
+  which the Sessions' query doesn't read, so its observation doesn't run again. PRs found by a branch become
+  `session_pr` rows with `source = 'branch'` (`bindBranchPullRequests`); a later `pr-link` turns one into `link`.
+- **Branch lookups:** for each Session (active in 14 days, or the one whose turn ended), its branches × its folder's
+  `origin` (`GitRepo.remoteURL`, read from the config file) and the repositories of its linked PRs. A found PR
+  belongs to the Session when its head repository is the one asked or the `origin`, and it wasn't closed before the
+  Session began (`PullRequestsModel.belongs`). The repository's default branch is remembered and not asked again.
+- **When:** the app becoming active (if the last refresh is over 3 minutes old), a turn's end (`onResult`), a new
+  PR without an answer (once, a second after it shows up), and `get_status`. Only open or unanswered PRs are asked;
+  on activation, not those answered in the last 2 minutes; a branch at most every 30 minutes unless its Session
+  just ended a turn. One refresh at a time; requests made meanwhile merge into the next.
 
 ## Live tail
 

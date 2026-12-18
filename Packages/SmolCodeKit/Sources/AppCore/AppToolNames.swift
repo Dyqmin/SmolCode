@@ -12,4 +12,7 @@ public enum AppToolNames {
 
     /// `wrap_up`: the Next step card at the end of a turn (ADR 0142).
     public static var wrapUp: String { tool("turn", "wrap_up") }
+
+    /// `get_status`: the Session's pull requests and their checks (ADR 0178).
+    public static var getStatus: String { tool("pr", "get_status") }
 }

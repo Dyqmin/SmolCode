@@ -20,11 +20,12 @@ public struct AppTool: Sendable {
     /// unprompted has to be in its tool list.
     public var alwaysLoad: Bool
     public var approval: Approval
-    /// The call's arguments → the text returned as the tool result, and whether it's an error.
-    public var handler: @Sendable (JSONValue) -> (text: String, isError: Bool)
+    /// The call's arguments → the text returned as the tool result, and whether it's an error. Async: a tool may
+    /// ask something first (`get_status` refreshes its PR, ADR 0178).
+    public var handler: @Sendable (JSONValue) async -> (text: String, isError: Bool)
 
     public init(name: String, description: String, inputSchema: JSONValue, alwaysLoad: Bool = false,
-                approval: Approval, handler: @escaping @Sendable (JSONValue) -> (text: String, isError: Bool)) {
+                approval: Approval, handler: @escaping @Sendable (JSONValue) async -> (text: String, isError: Bool)) {
         self.name = name
         self.description = description
         self.inputSchema = inputSchema
@@ -81,7 +82,7 @@ public struct AppToolRegistry: Sendable {
 
     /// The JSON-RPC answer to one message the CLI sent to `server` (`mcp_message`). Always an answer, an error
     /// when it has to be: the CLI's behavior without one is unprobed (ADR 0142). Notifications get an empty one.
-    public func respond(server: String, message: JSONValue) -> JSONValue {
+    public func respond(server: String, message: JSONValue) async -> JSONValue {
         let id = message["id"] ?? .number(0)
         func result(_ r: JSONValue) -> JSONValue { ["jsonrpc": "2.0", "id": id, "result": r] }
         func error(_ code: Int, _ text: String) -> JSONValue {
@@ -103,7 +104,7 @@ public struct AppToolRegistry: Sendable {
         case "tools/call":
             let name = message["params"]?["name"]?.stringValue ?? ""
             guard let tool = tool(server, name) else { return error(-32602, "No tool \(name)") }
-            let (text, isError) = tool.handler(message["params"]?["arguments"] ?? .object([:]))
+            let (text, isError) = await tool.handler(message["params"]?["arguments"] ?? .object([:]))
             return result(["content": [["type": "text", "text": .string(text)]], "isError": .bool(isError)])
         case "ping":
             return result([:])
@@ -116,9 +117,13 @@ public struct AppToolRegistry: Sendable {
 }
 
 extension AppToolRegistry {
-    /// The App tools this app serves. `nextStep`: `wrap_up`, the Next step card (ADR 0142).
-    public static func standard(nextStep: Bool) -> AppToolRegistry {
-        AppToolRegistry(servers: nextStep ? [AppToolServer(group: "turn", tools: [.wrapUp])] : [])
+    /// The App tools this app serves. `nextStep`: `wrap_up`, the Next step card (ADR 0142). `pullRequestStatus`:
+    /// `get_status`'s answer for the Session (ADR 0178); nil leaves the PR tools out.
+    public static func standard(nextStep: Bool, pullRequestStatus: (@Sendable () async -> String)? = nil) -> AppToolRegistry {
+        var servers: [AppToolServer] = []
+        if nextStep { servers.append(AppToolServer(group: "turn", tools: [.wrapUp])) }
+        if let answer = pullRequestStatus { servers.append(AppToolServer(group: "pr", tools: [.getStatus(answer)])) }
+        return AppToolRegistry(servers: servers)
     }
 }
 
@@ -168,6 +173,26 @@ extension AppTool {
         alwaysLoad: true,
         approval: .automatic,
         handler: { args in (wrapUpResult(args), false) })
+
+    /// The desktop app's `ccd_pr` `get_status` (ADR 0178), its rules carried over in our words (cli-facts, "Desktop app
+    /// tool surface"): the Session's bound PR and the others, branches, checks, review and mergeability; served from
+    /// the app's cache; the way to follow CI after `gh pr create`. Left out, as we have no such features: another
+    /// Session's PRs (`session_id`, from a session list tool) and the CI monitor's switches. `answer` refreshes the
+    /// Session's PRs from GitHub, then returns the JSON.
+    public static func getStatus(_ answer: @escaping @Sendable () async -> String) -> AppTool {
+        AppTool(
+            name: "get_status",
+            description: """
+                Read the pull request bound to this session in the app, and any others bound to it: number, url, \
+                state and branches, CI check counts and the failing checks' names, review decision and mergeability. \
+                The app binds a PR this session opened, and one whose head is a branch this session worked on. Served \
+                from the app's cache, which this call refreshes from GitHub first. Use after `gh pr create` instead of \
+                polling `gh pr checks`.
+                """,
+            inputSchema: ["type": "object", "properties": [:], "additionalProperties": false],
+            approval: .automatic,
+            handler: { _ in (await answer(), false) })
+    }
 
     /// The answer tells the model what the user sees (a card, or the recap only as the status) and to write its
     /// full answer now, as the desktop app's does. We follow the desktop app here, not a guess of our own

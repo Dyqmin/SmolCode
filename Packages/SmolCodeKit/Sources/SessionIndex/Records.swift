@@ -60,8 +60,15 @@ public struct SessionRecord: Codable, Sendable, Equatable, FetchableRecord, Pers
     /// Cleared by the next prompt.
     public var nextStepRecap: String?
     public var nextStepBlocked: Bool = false
+    /// The branches the Session's own lines were on (`gitBranch`), first seen first, one per line (ADR 0177): where
+    /// to look for pull requests it didn't open itself.
+    public var branches: String?
+    /// How far the Session's pull requests and branches are read. Behind `readOffset` only for rows read before
+    /// they were indexed, until the idle pass catches up (ADR 0177).
+    public var prOffset: Int64 = 0
 
     public var sessionID: SessionID { SessionID(id) }
+    public var branchList: [String] { (branches ?? "").split(separator: "\n").map(String.init) }
     public var url: URL { URL(fileURLWithPath: path) }
 
     /// The name shown in the UI: the latest title, else the first prompt.
@@ -79,6 +86,7 @@ public struct SessionRecord: Codable, Sendable, Equatable, FetchableRecord, Pers
     public var ignoringAppends: SessionRecord {
         var r = self
         (r.size, r.inode, r.mtime, r.readOffset, r.dirty, r.lastActivityAt) = (0, 0, .distantPast, 0, false, nil)
+        r.prOffset = 0
         return r
     }
 }
@@ -105,4 +113,25 @@ public struct UnsupportedEntryRecord: Codable, Sendable, Equatable, FetchableRec
     public var sessionId: String
     public var offset: Int64
     public var type: String?
+}
+
+/// One of a Session's pull requests (ADR 0177): `link` from a `pr-link` line of its own (not one a fork copied
+/// from its parent), `branch` found on GitHub by a branch the Session was on.
+public struct SessionPullRequestRecord: Codable, Sendable, Equatable, FetchableRecord, PersistableRecord {
+    public static let databaseTableName = "session_pr"
+    public var sessionId: String
+    public var url: String
+    public var repository: String
+    public var number: Int
+    public var source: String
+    public var seenAt: Date?
+
+    public init(sessionId: String, url: String, repository: String, number: Int, source: String, seenAt: Date?) {
+        self.sessionId = sessionId
+        self.url = url
+        self.repository = repository
+        self.number = number
+        self.source = source
+        self.seenAt = seenAt
+    }
 }

@@ -82,13 +82,53 @@ public struct GitRepo: Sendable, Equatable {
 
     /// `run(in:_:)`'s output as bytes.
     static func runData(in folder: URL, _ args: [String]) async throws -> Data {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        process.arguments = ["-C", folder.path] + args
         var env = ProcessInfo.processInfo.environment
         env["GIT_TERMINAL_PROMPT"] = "0"
         env["GIT_OPTIONAL_LOCKS"] = "0"  // `status` mustn't take the index lock from an editor or another git
-        process.environment = env
+        return try await ShortProcess.run(URL(fileURLWithPath: "/usr/bin/git"), ["-C", folder.path] + args, environment: env,
+                                          label: "git \(args.first ?? "")")
+    }
+
+    /// The URL of a remote (`origin` by default), read from the repository's `config` (a worktree's is the main
+    /// repository's, through `commondir`). No process. Nil when there's no such remote.
+    public func remoteURL(_ name: String = "origin") -> String? {
+        var dir = gitDir
+        if let common = try? String(contentsOf: gitDir.appending(path: "commondir"), encoding: .utf8) {
+            let path = common.trimmingCharacters(in: .whitespacesAndNewlines)
+            dir = (path.hasPrefix("/") ? URL(fileURLWithPath: path) : gitDir.appending(path: path)).standardizedFileURL
+        }
+        guard let config = try? String(contentsOf: dir.appending(path: "config"), encoding: .utf8) else { return nil }
+        return Self.remoteURL(name, inConfig: config)
+    }
+
+    /// `url` of `[remote "<name>"]` in a git config's text.
+    static func remoteURL(_ name: String, inConfig config: String) -> String? {
+        var inSection = false
+        for raw in config.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("[") {
+                let header = line.replacingOccurrences(of: " ", with: "")
+                inSection = header == "[remote\"\(name)\"]"
+                continue
+            }
+            guard inSection, let eq = line.firstIndex(of: "=") else { continue }
+            if line[..<eq].trimmingCharacters(in: .whitespaces) == "url" {
+                return line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+            }
+        }
+        return nil
+    }
+}
+
+/// A short-lived child process (`git`, `gh`): its standard output, or its error text thrown on a non-zero exit.
+enum ShortProcess {
+    /// `label` names it in the error thrown when it fails without saying why ("git status").
+    static func run(_ executable: URL, _ args: [String], environment: [String: String], label: String,
+                    timeout: Duration? = nil) async throws -> Data {
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = args
+        process.environment = environment
         let out = Pipe(), err = Pipe()
         process.standardOutput = out
         process.standardError = err
@@ -99,7 +139,11 @@ public struct GitRepo: Sendable, Equatable {
             process.terminationHandler = { c.yield($0.terminationStatus); c.finish() }
         }
         try process.run()
-        // Read both pipes while git runs: a full pipe would otherwise block it from exiting.
+        let watchdog = timeout.map { limit in
+            Task.detached { try? await Task.sleep(for: limit); if process.isRunning { process.terminate() } }
+        }
+        defer { watchdog?.cancel() }
+        // Read both pipes while it runs: a full pipe would otherwise block it from exiting.
         async let outData = Task.detached { out.fileHandleForReading.readDataToEndOfFile() }.value
         async let errData = Task.detached { err.fileHandleForReading.readDataToEndOfFile() }.value
         let (stdout, stderr) = await (outData, errData)
@@ -107,7 +151,7 @@ public struct GitRepo: Sendable, Equatable {
         for await code in exit { status = code }
         guard status == 0 else {
             let text = String(decoding: stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            throw Failure(message: text.isEmpty ? "git \(args.first ?? "") exited with \(status)" : text)
+            throw GitRepo.Failure(message: text.isEmpty ? "\(label) exited with \(status)" : text)
         }
         return stdout
     }

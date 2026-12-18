@@ -139,9 +139,19 @@ extension AppModel {
     /// The Settings switch for the Next step card's `wrap_up` (on unless turned off).
     static let nextStepToolKey = "nextStepTool"
 
-    /// The App tools a headless spawn is served now.
-    func appTools() -> AppToolRegistry {
-        .standard(nextStep: defaults.object(forKey: Self.nextStepToolKey) as? Bool ?? true)
+    /// The App tools a headless spawn of this Session is served now.
+    func appTools(for id: SessionID) -> AppToolRegistry {
+        .standard(nextStep: defaults.object(forKey: Self.nextStepToolKey) as? Bool ?? true,
+                  pullRequestStatus: { [weak self] in await self?.pullRequestReport(id) ?? "{}" })
+    }
+
+    /// `get_status`'s answer (ADR 0178): the Session's PRs, asked about now.
+    func pullRequestReport(_ id: SessionID) async -> String {
+        await pullRequests.refreshNow(id)
+        let items = pullRequests.bySession[id.rawValue] ?? []
+        let problem = items.lazy.compactMap { self.pullRequests.problems[$0.host] }.first
+            ?? pullRequests.problems["github.com"]
+        return PullRequestReport.text(items, problem: problem)
     }
 
     // MARK: Tool permissions (ADR 0132)

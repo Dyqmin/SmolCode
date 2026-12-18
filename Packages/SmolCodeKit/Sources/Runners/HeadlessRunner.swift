@@ -299,9 +299,12 @@ public final class HeadlessRunner: SessionRunner {
                 pendingRequests.append(permission)
                 setState(.awaitingApproval)
             case .other(subtype: "mcp_message", let body):
-                let reply = servedTools.respond(server: body["server_name"]?.stringValue ?? "",
-                                                message: body["message"] ?? .null)
-                answer(request.requestID, .controlSuccess(requestID: request.requestID, response: ["mcp_response": reply]))
+                // Answered when the tool is done: one may ask something first (`get_status`, ADR 0178).
+                let tools = servedTools, id = request.requestID
+                Task { [weak self] in
+                    let reply = await tools.respond(server: body["server_name"]?.stringValue ?? "", message: body["message"] ?? .null)
+                    self?.answer(id, .controlSuccess(requestID: id, response: ["mcp_response": reply]))
+                }
             case .other:
                 break
             }

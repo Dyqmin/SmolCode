@@ -198,7 +198,14 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Tool runs and Thinking:** plain text, like the desktop app (ADR 0155): the summary in secondary ink
   (primary on hover) and a chevron, no capsule or symbol; a failed group keeps a red symbol before its red title. Expanded steps sit in a wash card. Errors use the red wash and are always open.
 - **Pull request links** (ADR 0153): `arrow.triangle.pull` in system purple at 85% of the text size before the
-  link, a thin space, then the link in the link color; a bare URL reads "repo#N".
+  link, a thin space, then the link in the link color; a bare URL reads "repo#N", then " · title" once GitHub
+  answered (ADR 0177).
+- **Sidebar pull requests** (ADR 0177): after the title, before the cache ring, the PR glyph (`arrow.triangle.merge`
+  when merged, else `arrow.triangle.pull`) at caption size, semibold, then the count when more than one, in the
+  state's colour: open `added` green, draft secondary ink, merged system purple (as the links), closed `removed`
+  red, tertiary until GitHub answers. Hover (350 ms) opens a 320 pt popover: per PR, the title (callout, medium,
+  one line), then the state's glyph and name in its colour · `repo #N` in secondary · `+N −M` in the diff colours
+  (caption, monospaced digits); rows wash on hover like other list rows.
 - **Step group titles** (ADR 0151): after the title, a failure badge in red ("Failed", "2 failed") or a refusal
   badge in tertiary ("Blocked"), then the edits' `+N −M` in the diff colors (a zero side left out). An auto mode
   refusal inside the group is labeled "Blocked" with `shield`, like "Stopped" and "Declined".

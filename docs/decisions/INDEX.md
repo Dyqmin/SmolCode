@@ -178,3 +178,5 @@
 - [0174](0174-the-index-writes-only-what-changed.md) — The index writes only what changed, and the open Session in one write — accepted
 - [0175](0175-the-model-label-names-the-version.md) — The model under the field always names the version, from the Account's model list, never "Default"; forks run on their Session's model — accepted
 - [0176](0176-a-fork-shows-what-it-copied.md) — A fork shows the conversation it copied and a "Forked from" line where it branched — accepted
+- [0177](0177-sessions-know-their-pull-requests.md) — Sessions know their pull requests, with titles and states from GitHub through gh's token, asked on events only — accepted
+- [0178](0178-get-status-app-tool.md) — get_status, the first PR App tool, answers from the app's PR cache after asking GitHub; App tool handlers are async — accepted
