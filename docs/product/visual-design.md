@@ -203,9 +203,11 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Sidebar pull requests** (ADR 0177): after the title, before the cache ring, the PR glyph (`arrow.triangle.merge`
   when merged, else `arrow.triangle.pull`) at caption size, semibold, then the count when more than one, in the
   state's colour: open `added` green, draft secondary ink, merged system purple (as the links), closed `removed`
-  red, tertiary until GitHub answers. Hover (350 ms) opens a 320 pt popover: per PR, the title (callout, medium,
-  one line), then the state's glyph and name in its colour · `repo #N` in secondary · `+N −M` in the diff colours
-  (caption, monospaced digits); rows wash on hover like other list rows.
+  red, tertiary until GitHub answers. Hover (350 ms) opens a hover card just right of the sidebar, its first row
+  level with the Session (ADR 0179): no arrow, the raised panel (radius 22, the window's shadow), 352 pt wide,
+  8 pt padding; per PR a row (radius 14, a wash on hover) with the title (13 pt, regular, one line), then the
+  state's glyph and name in its colour · `repo #N` in secondary · `+N −M` in the diff colours (12 pt, monospaced
+  digits, numbers verbatim).
 - **Step group titles** (ADR 0151): after the title, a failure badge in red ("Failed", "2 failed") or a refusal
   badge in tertiary ("Blocked"), then the edits' `+N −M` in the diff colors (a zero side left out). An auto mode
   refusal inside the group is labeled "Blocked" with `shield`, like "Stopped" and "Declined".

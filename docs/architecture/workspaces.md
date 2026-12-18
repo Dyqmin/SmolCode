@@ -127,8 +127,9 @@ The above is the `chosen` rule, every Workspace's default. A Workspace stores it
   (prompt text cut to 160 characters in SQL).
 - A row with pull requests (ADR 0177) shows `PullRequestBadge` before the cache ring: the PR glyph in the most active
   state's colour (open, then draft, merged, closed; `PullRequestLook.summary`) and the count when there's more than
-  one. Hovering it for a moment opens `PullRequestList`: each PR's title, state, `repo #N` and lines added and
-  removed; a click opens it in the browser. When GitHub couldn't be asked, the list says why (no `gh`, signed out,
+  one. Hovering it for a moment opens `PullRequestList` in a hover card beside the sidebar (`hoverCard`, a
+  borderless child panel without an arrow; ADR 0179): each PR's title, state, `repo #N` and lines added and
+  removed; a click opens it in the browser and closes the card. When GitHub couldn't be asked, the list says why (no `gh`, signed out,
   rate limit). The data is `PullRequestsModel.bySession` (read-model.md, "Pull requests").
 - The Workspace switcher is the **Workspace menu** (`WorkspaceMenu`), a popover from the Workspace card at the
   top of the sidebar (⇧⌘O): the Workspaces in their order with ⌃1…⌃9, then Add Folder to <Workspace>… (a

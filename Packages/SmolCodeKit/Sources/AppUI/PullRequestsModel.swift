@@ -25,7 +25,7 @@ final class PullRequestsModel {
 
     /// Each Session's PRs, in the order it came to them.
     private(set) var bySession: [String: [Item]] = [:]
-    /// Why GitHub couldn't be asked, by host (the popover says so).
+    /// Why GitHub couldn't be asked, by host (the hover card says so).
     private(set) var problems: [String: GitHubProblem] = [:]
     /// Moves when a title or state the transcript shows changed: its replies with PR links are built again.
     private(set) var titlesVersion = 0

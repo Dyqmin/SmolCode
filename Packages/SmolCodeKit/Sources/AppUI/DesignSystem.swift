@@ -41,10 +41,10 @@ extension View {
     /// Chrome that floats *over* content and must read at a glance (alerts, the command Picker, prompt
     /// history). In `ink` it's an opaque raised panel, a step lighter than the window, with a visible edge and
     /// a soft shadow: translucent glass over the transcript blurred the text behind into its own. `system`
-    /// keeps the native glass.
-    func raisedPanel(_ theme: Theme) -> some View {
+    /// keeps the native glass. `shadow: false` when a window of its own draws it (a hover card, ADR 0179).
+    func raisedPanel(_ theme: Theme, shadow: Bool = true) -> some View {
         let shape = RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
-        return modifier(RaisedPanel(theme: theme, shape: shape))
+        return modifier(RaisedPanel(theme: theme, shape: shape, shadow: shadow))
     }
 
     /// A filled panel beside content (Session cards). In `ink` it's a flat fill a shade above the window, no
@@ -82,6 +82,7 @@ private struct FilledPanel<S: InsettableShape>: ViewModifier {
 private struct RaisedPanel<S: InsettableShape>: ViewModifier {
     let theme: Theme
     let shape: S
+    let shadow: Bool
 
     func body(content: Content) -> some View {
         switch theme.surface {
@@ -91,7 +92,7 @@ private struct RaisedPanel<S: InsettableShape>: ViewModifier {
             content
                 .background(shape.fill(theme.palette.color(\.raised)))
                 .overlay(shape.strokeBorder(Ink.raisedEdge(theme), lineWidth: 1).allowsHitTesting(false))
-                .shadow(color: .black.opacity(theme.isDarkInk ? 0.55 : 0.14), radius: 18, y: 8)
+                .shadow(color: .black.opacity(shadow ? (theme.isDarkInk ? 0.55 : 0.14) : 0), radius: 18, y: 8)
         }
     }
 }

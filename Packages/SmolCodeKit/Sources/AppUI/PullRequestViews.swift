@@ -47,13 +47,14 @@ enum PullRequestLook: Equatable, CaseIterable {
 }
 
 /// The sidebar row's PR mark (ADR 0177): the glyph in the state's colour, the count when there's more than one, and on
-/// hover a popover listing them, like the desktop app.
+/// hover a card listing them beside the sidebar, like the desktop app (ADR 0179).
 struct PullRequestBadge: View {
     let items: [PullRequestsModel.Item]
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
     @State private var overBadge = false
-    @State private var overList = false
+    @State private var overCard = false
     @State private var shown = false
     @State private var pending: Task<Void, Never>?
 
@@ -61,69 +62,84 @@ struct PullRequestBadge: View {
         let look = PullRequestLook.summary(items)
         HStack(spacing: theme.spacing.xxs) {
             Image(systemName: look.symbol)
-            if items.count > 1 { Text("\(items.count)").monospacedDigit() }
+            if items.count > 1 { Text(verbatim: "\(items.count)").monospacedDigit() }
         }
         .font(.ui(size: theme.type.uiCaption, weight: .semibold))
         .foregroundStyle(look.color(theme))
         .contentShape(Rectangle())
         .onHover { overBadge = $0; follow() }
-        .popover(isPresented: $shown, arrowEdge: .trailing) {
-            PullRequestList(items: items)
-                .onHover { overList = $0; follow() }
-                .environment(model).themedPresentation(theme)
+        .hoverCard(isPresented: shown, rows: items.count) {
+            // The card is a window of its own: it gets the theme and appearance here.
+            PullRequestList(items: items, problem: problem, onOpen: close)
+                .onHover { overCard = $0; follow() }
+                .environment(\.theme, theme).environment(\.colorScheme, colorScheme).themedText(theme)
         }
     }
 
-    /// Opens a moment after the pointer arrives, and stays while it's over the badge or the list.
+    /// Why titles or states are missing, when GitHub couldn't be asked for one of these PRs.
+    private var problem: GitHubProblem? {
+        guard items.contains(where: { $0.status == nil }) else { return nil }
+        return items.lazy.compactMap { model.pullRequests.problems[$0.host] }.first
+    }
+
+    /// Opens a moment after the pointer arrives, and stays while it's over the badge or the card.
     private func follow() {
         pending?.cancel()
-        let want = overBadge || overList
+        let want = overBadge || overCard
         guard want != shown else { return }
         pending = Task {
             try? await Task.sleep(for: .milliseconds(want ? 350 : 200))
             guard !Task.isCancelled else { return }
-            shown = overBadge || overList
+            shown = overBadge || overCard
         }
+    }
+
+    /// After a click opens a PR in the browser: the card goes, and doesn't come back with the app.
+    private func close() {
+        pending?.cancel()
+        overBadge = false
+        overCard = false
+        shown = false
     }
 }
 
-/// A Session's pull requests: title, state, repository and number, lines added and removed. A click opens one on the
-/// forge.
+/// A Session's pull requests on a raised card: per PR the title, then state · repository and number, and the lines
+/// added and removed. A click opens one on the forge.
 struct PullRequestList: View {
     let items: [PullRequestsModel.Item]
-    @Environment(AppModel.self) private var model
+    let problem: GitHubProblem?
+    var onOpen: () -> Void = {}
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-            ForEach(items) { PullRequestListRow(item: $0) }
-            if let note = note {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(items) { PullRequestListRow(item: $0, onOpen: onOpen) }
+            if let note {
                 Text(note)
-                    .font(.ui(.caption)).foregroundStyle(theme.textColor(.tertiary))
+                    .font(.ui(size: theme.type.uiSmall)).foregroundStyle(theme.textColor(.tertiary))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
             }
         }
-        .padding(theme.spacing.xs)
-        .frame(width: 320)  // raw: about the desktop app's PR list
+        .padding(theme.spacing.s)
+        .frame(width: 352)  // raw: the desktop app's PR card
+        .raisedPanel(theme, shadow: false)
     }
 
-    /// Why titles or states are missing, when GitHub couldn't be asked for one of these PRs.
     private var note: String? {
-        guard items.contains(where: { $0.status == nil }) else { return nil }
-        let problem = items.lazy.compactMap { model.pullRequests.problems[$0.host] }.first
         switch problem {
-        case .ghMissing?: return "Install the GitHub CLI (gh) and sign in to see titles and states."
-        case .notSignedIn(let host)?: return "Sign in with gh auth login --hostname \(host) to see titles and states."
-        case .rateLimited?: return "GitHub's rate limit is reached; titles and states come later."
-        case .failed(let why)?: return "Couldn't ask GitHub: \(why)"
-        case nil: return nil
+        case .ghMissing?: "Install the GitHub CLI (gh) and sign in to see titles and states."
+        case .notSignedIn(let host)?: "Sign in with gh auth login --hostname \(host) to see titles and states."
+        case .rateLimited?: "GitHub's rate limit is reached; titles and states come later."
+        case .failed(let why)?: "Couldn't ask GitHub: \(why)"
+        case nil: nil
         }
     }
 }
 
 struct PullRequestListRow: View {
     let item: PullRequestsModel.Item
+    var onOpen: () -> Void = {}
     @Environment(\.theme) private var theme
     @State private var hovering = false
 
@@ -131,10 +147,11 @@ struct PullRequestListRow: View {
         let look = PullRequestLook(item.status)
         Button {
             if let url = URL(string: item.url) { NSWorkspace.shared.open(url) }
+            onOpen()
         } label: {
             VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                 Text(item.status.map(\.title).flatMap { $0.isEmpty ? nil : $0 } ?? item.reference)
-                    .font(.ui(.callout).weight(.medium))
+                    .font(.ui(size: theme.type.ui))
                     .foregroundStyle(theme.textColor(.primary))
                     .lineLimit(1).truncationMode(.tail)
                 HStack(spacing: theme.spacing.xs) {
@@ -143,19 +160,20 @@ struct PullRequestListRow: View {
                         Text(look.label)
                     }
                     .foregroundStyle(look.color(theme))
-                    Text("·").foregroundStyle(theme.textColor(.tertiary))
-                    Text("\(item.repository) #\(item.number)").foregroundStyle(theme.textColor(.secondary)).lineLimit(1)
+                    // Verbatim: a PR number is a name, not a quantity ("#26428", never "#26,428").
+                    Text(verbatim: "· \(item.repository) #\(item.number)")
+                        .foregroundStyle(theme.textColor(.secondary)).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: theme.spacing.s)
                     if let added = item.status?.additions, let removed = item.status?.deletions {
-                        Text("+\(added)").foregroundStyle(theme.palette.color(\.added))
-                        Text("−\(removed)").foregroundStyle(theme.palette.color(\.removed))
+                        Text(verbatim: "+\(added)").foregroundStyle(theme.palette.color(\.added))
+                        Text(verbatim: "−\(removed)").foregroundStyle(theme.palette.color(\.removed))
                     }
                 }
-                .font(.ui(.caption)).monospacedDigit()
+                .font(.ui(size: theme.type.uiSmall)).monospacedDigit()
             }
-            .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
+            .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.s - theme.spacing.xxs)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous)
+            .background(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
                 .fill(theme.textColor(.primary).opacity(hovering ? 0.07 : 0)))
             .contentShape(Rectangle())
         }
