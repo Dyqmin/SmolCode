@@ -187,3 +187,4 @@
 - [0183](0183-bypass-stays-in-its-session.md) — Bypass permissions holds only for the Session it was picked in, and ⇧⇥ skips it — accepted
 - [0184](0184-text-levels-and-status-colors-reach-the-screen.md) — Text levels are the theme's own style, and status colors are fitted to what they sit on — accepted
 - [0185](0185-new-sessions-start-in-their-workspace.md) — ⌘N preselects the open Workspace's own last folder, and the folder and branch are picked on the new Session screen — accepted
+- [0186](0186-jetbrains-islands-is-the-default-theme.md) — JetBrains Islands is the default theme, and the old default is called Stone — accepted

@@ -8,27 +8,37 @@ import Testing
 struct ThemePresetTests {
     @Test func bundledPresetsLoadWithTheDefaultFirst() {
         let presets = ThemeStore.bundled()
-        #expect(presets.first?.id == ThemeStore.defaultPresetID)
+        #expect(presets.first?.id == "jetbrains-islands")
+        #expect(presets.first?.theme == Theme.default)  // ADR 0186
+        #expect(presets.first { $0.id == "default" }?.name == "Stone")
+        #expect(presets.first { $0.id == "default" }?.theme == Theme.base)
         #expect(presets.contains { $0.id == "geist-replies" })
         let classic = presets.first { $0.id == "classic" }
         #expect(classic?.theme.fonts.chrome == FontTokens.system)
         // Only the tokens a preset names change.
-        #expect(classic?.theme.spacing == Theme.default.spacing)
-        #expect(classic?.theme.palette == Theme.default.palette)
+        #expect(classic?.theme.spacing == Theme.base.spacing)
+        #expect(classic?.theme.palette == Theme.base.palette)
         let mono = presets.first { $0.id == "monochrome" }
         #expect(mono?.theme.palette.accent == "#F4F4F5")
-        #expect(Theme.default.palette.window == "#1C1A17")  // ADR 0098
+        #expect(Theme.base.palette.window == "#1C1A17")  // ADR 0098
         #expect(presets.first { $0.id == "amber" }?.theme.palette.accent == "#E9A23B")
+    }
+
+    /// Colors read outside a view start in the default theme too, before the app sets one (ADR 0186).
+    @Test func everythingStartsInTheDefaultTheme() {
+        #expect(Theme.current == Theme.default)
+        #expect(Palette.current == Theme.default.palette)
+        #expect(SyntaxColors.color(for: "keyword") == NSColor(hex: "#CF8E6D"))
     }
 
     /// Light ink (ADR 0102): the preset's light palette replaces the dark one; missing colors take the stone light.
     @Test func lightInkTakesThePresetsLightPalette() throws {
-        let light = Theme.default.resolved(tone: .light)
+        let light = Theme.base.resolved(tone: .light)
         #expect(light.palette == Palette.light)
         #expect(!light.isDarkInk)
-        #expect(Theme.default.resolved(tone: .dark).palette == Theme.default.palette)
+        #expect(Theme.base.resolved(tone: .dark).palette == Theme.base.palette)
         let macOS = try #require(ThemeStore.bundled().first { $0.id == ThemeStore.macOSPresetID })
-        #expect(macOS.theme.resolved(tone: .light).palette == Theme.default.palette)  // system surface: no light palette
+        #expect(macOS.theme.resolved(tone: .light).palette == Theme.base.palette)  // system surface: no light palette
         let mono = try #require(ThemeStore.bundled().first { $0.id == "monochrome" })
         #expect(mono.theme.resolved(tone: .light).palette.window == "#F4F4F5")
         let data = Data(##"{"theme": {"lightPalette": {"accent": "#FF0000"}}}"##.utf8)
@@ -42,7 +52,7 @@ struct ThemePresetTests {
         let islands = try #require(ThemeStore.bundled().first { $0.id == "jetbrains-islands" })
         #expect(islands.theme.palette.syntax["keyword"] == "#CF8E6D")
         #expect(islands.theme.resolved(tone: .light).palette.syntax["keyword"] == "#0033B3")
-        #expect(Theme.default.palette.syntax.isEmpty)
+        #expect(Theme.base.palette.syntax.isEmpty)
         defer { Theme.current = .default }
         Theme.current = islands.theme.resolved(tone: .dark)
         #expect(SyntaxColors.color(for: "string.special") == NSColor(hex: "#6AAB73"))
@@ -88,9 +98,9 @@ struct ThemePresetTests {
     @Test func theCodeThemeHasItsOwnSyntaxColors() throws {
         let islands = try #require(ThemeStore.bundled().first { $0.id == "jetbrains-islands" })
         defer { Theme.current = .default; Theme.code = nil }
-        Theme.current = .default.resolved(tone: .dark)
+        Theme.current = .base.resolved(tone: .dark)
         Theme.code = nil
-        #expect(SyntaxColors.color(for: "keyword", scope: .code) == nil)  // inherits the default: system colors
+        #expect(SyntaxColors.color(for: "keyword", scope: .code) == nil)  // inherits Stone: system colors
         Theme.code = islands.theme.resolved(tone: .dark)
         #expect(SyntaxColors.color(for: "keyword", scope: .code) == NSColor(hex: "#CF8E6D"))
         #expect(SyntaxColors.color(for: "keyword", scope: .app) == nil)

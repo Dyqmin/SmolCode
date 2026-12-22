@@ -42,7 +42,7 @@ public struct AppSettingsView: View {
                 Text("Light").tag(AppearanceMode.light.rawValue)
                 Text("Match system").tag(AppearanceMode.system.rawValue)
             }
-            Text("Colors, fonts and sizes as data (ADR 0089); macOS draws with the system's colors and Liquid Glass. The code theme and appearance apply to the Files panel and Find in Files; Inherit uses the ones above. Add your own as JSON in Application Support › \(AppIdentity.supportFolderName) › Themes: only the tokens you change, the rest stays default.")
+            Text("Colors, fonts and sizes as data (ADR 0089); macOS draws with the system's colors and Liquid Glass. The code theme and appearance apply to the Files panel and Find in Files; Inherit uses the ones above. Add your own as JSON in Application Support › \(AppIdentity.supportFolderName) › Themes: only the tokens you change, the rest comes from Stone.")
                 .font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("Use the terminal by default for all Sessions", isOn: $terminalByDefault)

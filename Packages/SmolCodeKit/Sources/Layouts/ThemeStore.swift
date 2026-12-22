@@ -2,13 +2,13 @@ import AppCore
 import Foundation
 
 /// A named set of Theme tokens (ADR 0089): a bundled preset or a user's file. The file holds only the tokens it
-/// changes; everything else keeps the default, so a preset stays small and survives new tokens.
+/// changes; everything else comes from `Theme.base`, so a preset stays small and survives new tokens.
 ///
 /// ```jsonc
 /// {"name": "Geist replies", "theme": {"fonts": {"reply": "Geist", "replyMono": "Geist Mono"}}}
 /// ```
 public struct ThemePreset: Sendable, Identifiable, Equatable {
-    /// The file's name without `theme-` and `.json` ("default", "classic", or the user's file name).
+    /// The file's name without `theme-` and `.json` ("jetbrains-islands", "classic", or the user's file name).
     public let id: String
     public let name: String
     public let theme: Theme
@@ -19,20 +19,30 @@ public struct ThemePreset: Sendable, Identifiable, Equatable {
         var theme: Theme?
     }
 
-    /// Lenient like Layout files: a missing token takes its default; an unreadable file is nil.
+    /// Lenient like Layout files: a missing token takes the base's; an unreadable file is nil.
     public static func decode(_ data: Data, id: String, isBundled: Bool) -> ThemePreset? {
         guard let file = try? JSONDecoder().decode(File.self, from: data) else { return nil }
-        return ThemePreset(id: id, name: file.name ?? id, theme: file.theme ?? .default, isBundled: isBundled)
+        return ThemePreset(id: id, name: file.name ?? id, theme: file.theme ?? .base, isBundled: isBundled)
     }
 
-    public static let fallback = ThemePreset(id: ThemeStore.defaultPresetID, name: "Default", theme: .default, isBundled: true)
+    public static let fallback = ThemePreset(id: ThemeStore.defaultPresetID, name: "JetBrains Islands", theme: .default, isBundled: true)
+
+    /// One bundled preset, without reading the others.
+    static func bundled(_ id: String) -> ThemePreset? {
+        let name = "theme-\(id)"
+        guard let url = Bundle.module.url(forResource: name, withExtension: "json")
+                ?? Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Themes"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return decode(data, id: id, isBundled: true)
+    }
 }
 
 /// The theme presets: bundled ones (`Resources/Themes/theme-*.json`) and the user's
 /// (`<Application Support>/<app>/Themes/*.json`, hot-reloaded). Which one is in use is the app's setting.
 @MainActor @Observable
 public final class ThemeStore {
-    nonisolated public static let defaultPresetID = "default"
+    /// ADR 0186. The preset with the id "default" is Stone, the default until then.
+    nonisolated public static let defaultPresetID = "jetbrains-islands"
     /// The preset drawn with macOS's colors and Liquid Glass (ADR 0124), the old System appearance.
     nonisolated public static let macOSPresetID = "macos"
     /// The UserDefaults key of the preset in use.

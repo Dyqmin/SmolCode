@@ -260,7 +260,7 @@ public struct Palette: Sendable, Codable, Equatable {
 
     /// The palette of the theme in use, for colors read outside a view's environment (Attention dots in AppKit
     /// rows). The app sets it whenever the theme changes.
-    @MainActor public static var current = Palette()
+    @MainActor public static var current = Theme.default.palette
 }
 
 /// Where code is drawn (ADR 0125): with the app's theme (replies, diffs) or the code theme (the Files panel and
@@ -278,7 +278,7 @@ public enum SyntaxColors {
         var code: [String: NSColor]?
     }
 
-    private static let tables = Mutex(Tables())
+    private static let tables = Mutex(Tables(app: Theme.default.palette.syntax.mapValues { NSColor(hex: $0) }))
 
     /// The app theme's colors; empty (system colors) on the system surface. Set with `Theme.current`.
     public static func set(_ hex: [String: String]) {
@@ -438,10 +438,10 @@ public struct Theme: Sendable, Codable, Equatable {
         self.fonts = fonts
     }
 
-    /// Lenient: tokens added later fall back to their defaults.
+    /// Lenient: tokens a preset doesn't name, or added later, come from `base`.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        let d = Theme.default
+        let d = Theme.base
         spring = try c.decodeIfPresent(SpringToken.self, forKey: .spring) ?? d.spring
         spacing = try c.decodeIfPresent(Spacing.self, forKey: .spacing) ?? d.spacing
         radius = try c.decodeIfPresent(Radius.self, forKey: .radius) ?? d.radius
@@ -486,8 +486,13 @@ public struct Theme: Sendable, Codable, Equatable {
         didSet { SyntaxColors.setCode(code.map { $0.surface == .ink ? $0.palette.syntax : [:] }) }
     }
 
-    /// Slightly underdamped (ζ = 0.8, ADR 0044): a small overshoot, settled in about 0.45 s.
-    public static let `default` = Theme(spring: SpringToken(mass: 1, stiffness: 320, damping: 0.8 * 2 * 320.0.squareRoot()))
+    /// The theme a new install starts with, and every view and test without a chosen one: the default preset,
+    /// JetBrains Islands (ADR 0186).
+    public static let `default` = ThemePreset.bundled(ThemeStore.defaultPresetID)?.theme ?? base
+
+    /// The tokens every preset builds on: a preset file names only what it changes. On its own it's the Stone preset.
+    /// The spring is slightly underdamped (ζ = 0.8, ADR 0044): a small overshoot, settled in about 0.45 s.
+    public static let base = Theme(spring: SpringToken(mass: 1, stiffness: 320, damping: 0.8 * 2 * 320.0.squareRoot()))
 }
 
 /// Decodes a preset's `lightPalette` leniently onto `Palette.light`, not the dark defaults.

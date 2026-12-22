@@ -1,5 +1,6 @@
 import AppKit
 import Git
+import Layouts
 import AppCore
 @testable import ReadModel
 import SwiftUI
@@ -75,7 +76,8 @@ struct LineChangesTests {
             window.isReleasedWhenClosed = false
             window.appearance = NSAppearance(named: .aqua)
             window.contentView = NSHostingView(rootView: CodeTextView(id: "a.ts", version: 1, text: text, spans: nil, diff: diff)
-                .frame(width: 500, height: 600))
+                .frame(width: 500, height: 600)
+                .environment(\.theme, Theme.default.resolved(tone: .light)))  // the window's tone
             window.orderFrontRegardless()
             defer { window.close() }
             window.layoutIfNeeded()
@@ -98,8 +100,8 @@ struct LineChangesTests {
             for x in stride(from: 0, to: bitmap.pixelsWide, by: 2) {
                 for y in stride(from: 0, to: bitmap.pixelsHigh, by: 2) {
                     guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-                    if c.greenComponent - c.redComponent > 0.04 { green += 1; if x < gutter { gutterGreen += 1 } }
-                    if c.redComponent - c.greenComponent > 0.04 { red += 1 }
+                    if c.greenComponent - c.redComponent > 0.02 { green += 1; if x < gutter { gutterGreen += 1 } }
+                    if c.redComponent - c.greenComponent > 0.02 { red += 1 }
                 }
             }
             let height = textView.layoutManager!.usedRect(for: textView.textContainer!).height
@@ -112,6 +114,7 @@ struct LineChangesTests {
         }
         let line = CodeTextView.font.ascender - CodeTextView.font.descender
         #expect(shown.height - plain.height >= 4 * line)  // four removed lines
+        #expect(plain.green == 0 && plain.red == 0)
         #expect(shown.green - plain.green > 100 && shown.red - plain.red > 100 && shown.gutterGreen - plain.gutterGreen > 10)
     }
 }

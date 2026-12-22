@@ -114,8 +114,9 @@ grid, ADR 0075), corner radii (`Radius`: 6, 8, 10, 14, 22, 28, always continuous
 (728, ADR 0087), the surface style (`surface`: `ink` or `system`) and ink's tone (`inkTone`: `dark` or `light`,
 with the light colors in `lightPalette`, decoded onto `Palette.light`; ADR 0102), the reading and chrome sizes (`type`:
 `Typography`, ADRs 0040 and 0075), the font families (`fonts`: `FontTokens`, chrome and reply, ADR 0089), small
-control sizes (`controls`, ADR 0075), and the **spring**. Decoding is lenient: a missing token takes its
-default.
+control sizes (`controls`, ADR 0075), and the **spring**. Decoding is lenient: a missing token takes
+`Theme.base`'s. `Theme.default` is the default preset, JetBrains Islands (ADR 0186): what views, tests and a new
+install start with. The base alone is the Stone preset (id `default`, kept for saved choices).
 
 **Theme presets** (ADR 0089): `ThemeStore` lists the bundled presets (`Resources/Themes/theme-<id>.json`) and the
 user's (`<Application Support>/SmolCode/Themes/*.json`, FSEvents hot reload). A preset file is

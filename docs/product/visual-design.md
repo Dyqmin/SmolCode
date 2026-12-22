@@ -11,7 +11,7 @@ button family, a 4 pt grid, and containers that make room before their content a
 ## Surface style
 
 The look is data: a **theme preset** (Settings › Theme) is a JSON file of the `Theme` tokens it changes, bundled
-(Default, Amber, Monochrome, JetBrains Islands, Geist replies, Classic, macOS) or the user's own in Application
+(JetBrains Islands, the default since [ADR 0186](../decisions/0186-jetbrains-islands-is-the-default-theme.md); Stone, Amber, Monochrome, Geist replies, Classic, macOS) or the user's own in Application
 Support › SmolCode › Themes ([ADR 0089](../decisions/0089-design-system-presets-monochrome-geist.md)). The preset's
 `Theme.surface` picks how the window and glass are drawn; Settings › Appearance picks the tone for every preset:
 **Dark** (default), **Light** or **Match system** ([ADR 0124](../decisions/0124-appearance-is-a-tone-macos-is-a-theme.md)).
@@ -21,7 +21,10 @@ colors there ([ADR 0125](../decisions/0125-code-theme.md)). Settings › Code ap
 **Inherit** (default), Dark, Light or Match system ([ADR 0126](../decisions/0126-code-appearance.md)). The colors are in `Theme.palette`:
 
 - **Ink** (every preset but macOS): warm stone shades instead of borders (ADR 0098), dark unless the Appearance is
-  light (ADR 0102, 0124: `Theme.inkTone`; the shades come from the preset's `lightPalette`, see below). Window `#1C1A17` (opaque)
+  light (ADR 0102, 0124: `Theme.inkTone`; the shades come from the preset's `lightPalette`, see below). JetBrains Islands
+  is cool instead: window and sidebar `#26282C`, content panel `#191A1C`, tiles `#313337`, raised panels `#26282B`; its
+  light has window `#E9EAEE` and a white content panel. The other values here are Stone's, the base every preset
+  builds on (`Theme.base`): window `#1C1A17` (opaque)
   with the sidebar on it, the content panel `#252320`, tiles `#33302C`, raised panels `#2B2926`. The Amber
   preset has ADR 0097's cooler shades and amber accent; Monochrome the neutral near-black ones.
   The composer's glass is tinted with the window's shade at 80% (ADR 0098) and gets a 1 pt edge, white 18% at the top to 8% at the bottom
@@ -99,10 +102,10 @@ reads at the sizes of the `Typography` theme token (ADR 0040), tuned against the
 ## Color
 
 Color is used where it carries information (ADR 0065). Light and dark come from the system (system style;
-ink is dark or light by its tone, ADR 0102). Values below are the dark ink ones; light ink's are in `Palette.light`.
+ink is dark or light by its tone, ADR 0102). Values below are Stone's dark ones unless they name a preset; light ink's are in `Palette.light`.
 
-- **One accent:** warm near-white (`palette.accent` `#F3EFE8`, `#1C1A17` in light appearance), never system
-  blue (ADR 0098; amber in the Amber preset, blue in JetBrains Islands). It's the window's tint: Send and the one primary action, focus, a
+- **One accent:** the preset's (`palette.accent`): `#3574F0` blue in JetBrains Islands, the default; warm near-white
+  in Stone (`#F3EFE8`, `#1C1A17` in light appearance; ADR 0098), amber in Amber. Never the system accent. It's the window's tint: Send and the one primary action, focus, a
   chrome button's "on" fill. Text on it uses `palette.onAccent`. The selected Session row uses
   `palette.selection` with `onSelection` text (the accent, filled). Code uses `.tint`,
   not `Color.accentColor`.
