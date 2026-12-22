@@ -10,12 +10,14 @@ import SwiftUI
 struct SessionListView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    /// Whether the pointer is over the list: its scroll bar flashes when it enters, like `PanelScrollView`'s.
+    @State private var hovering = false
 
     var body: some View {
         @Bindable var model = model
         VStack(spacing: 0) {
         if !model.sidebar.workspaces.isEmpty {
-            WorkspaceCard().padding(.horizontal, theme.spacing.s).padding(.bottom, theme.spacing.xs)
+            WorkspaceCard().padding(.horizontal, theme.spacing.s).padding(.top, theme.spacing.s).padding(.bottom, theme.spacing.xs)
         }
         // Selection is drawn by the rows in the app's accent (ADR 0065): the List's own highlight always uses the
         // system accent and ignores `.tint`. Clicks select; the arrow keys move through the visible rows.
@@ -48,6 +50,8 @@ struct SessionListView: View {
             }
         }
         .listStyle(.sidebar)
+        .scrollIndicatorsFlash(trigger: hovering)
+        .onHover { if $0 != hovering { hovering = $0 } }
         .themedText(theme)
         .onMoveCommand { direction in
             guard direction == .up || direction == .down else { return }

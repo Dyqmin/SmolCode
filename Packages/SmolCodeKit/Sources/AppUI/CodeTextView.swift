@@ -82,7 +82,7 @@ struct CodeTextView: NSViewRepresentable {
         textView.textContainerInset = NSSize(width: theme.spacing.s, height: theme.spacing.m)
         textView.setAccessibilityLabel("File contents")
 
-        let scroll = NSScrollView()
+        let scroll = PanelScrollView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true

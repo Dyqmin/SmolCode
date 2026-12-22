@@ -216,6 +216,21 @@ private struct PanelResizeEdge: ViewModifier {
     }
 }
 
+/// A panel's scroll view: its scroll bar shows for a moment when the pointer enters, then while scrolling.
+class PanelScrollView: NSScrollView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        flashScrollers()
+    }
+}
+
 /// A panel resize handle being dragged. To AppKit that isn't a live resize (`inLiveResize` stays false), so views
 /// that measure by width (the transcript) check `isActive` too and finish their work on `didEnd`, as they do on
 /// `NSWindow.didEndLiveResizeNotification` (ADR 0157).

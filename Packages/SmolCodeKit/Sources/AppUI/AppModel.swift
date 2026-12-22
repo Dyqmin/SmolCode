@@ -1391,6 +1391,9 @@ public final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
     /// formatting: the first format loads ICU's date patterns (~10 ms), which the sidebar rows' tooltips need for the
     /// window's first frame (ADR 0167).
     override public init() {
+        // Thin scroll bars that show while scrolling, also with a mouse connected, when macOS would otherwise show wide
+        // ones all the time in every panel. A registered default: System Settings' own choice ("Always") still wins.
+        UserDefaults.standard.register(defaults: ["AppleShowScrollBars": "WhenScrolling"])
         BundledFonts.warmUp()
         DispatchQueue.global(qos: .userInitiated).async { _ = Date.now.formatted(date: .abbreviated, time: .shortened) }
         LegacyIdentityMigration.runAtLaunch()

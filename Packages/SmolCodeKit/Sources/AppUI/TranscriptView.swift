@@ -1084,7 +1084,7 @@ struct TranscriptTable: NSViewRepresentable {
 /// keeps its readable column clear of the aside card (ADR 0103) with a trailing content inset: the column's shift at
 /// the scroll view's own width (`AsideRoom.columnShift`), worked out each time it tiles, so a resize sets the inset and
 /// lays the table out once. The scroller stays at the edge.
-final class TranscriptScrollView: NSScrollView {
+final class TranscriptScrollView: PanelScrollView {
     var floating = FloatingInsets() { didSet { if floating != oldValue { tile() } } }
     var theme = Theme.default { didSet { if theme != oldValue { tile() } } }
     /// Called when a tile is done, the table at its final width (`Coordinator.scrollViewDidTile`).

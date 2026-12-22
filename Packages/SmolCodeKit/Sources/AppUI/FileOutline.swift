@@ -42,7 +42,7 @@ struct FileOutline: NSViewRepresentable {
         outline.setAccessibilityLabel("Files")
         context.coordinator.outline = outline
 
-        let scroll = NSScrollView()
+        let scroll = PanelScrollView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -474,7 +474,7 @@ final class FileCell: NSTableCellView {
         let entry = node.entry
         shown = .entry(entry)
         icon.image = entry.isFolder ? FileIcons.folder() : FileIcons.image(for: entry.name)
-        toolTip = nil
+        toolTip = entry.name  // the whole name when the column cuts it
         dot.isHidden = mark == nil
         dot.layer?.backgroundColor = (mark == .added ? NSColor.systemGreen : NSColor.systemOrange).cgColor
         showText()
@@ -507,6 +507,14 @@ final class FileCell: NSTableCellView {
         setAccessibilityLabel("Unversioned Files, \(count) file\(count == 1 ? "" : "s")")
     }
 
+    /// An attributed string's paragraph style wins over the field's line break mode: without this, a long name is cut
+    /// with no "…". In the middle, so the extension stays.
+    private static let truncating: NSParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingMiddle
+        return style
+    }()
+
     private func showText() {
         let font = NSFont.ui(size: textSize, weight: selectedText == nil ? .regular : .medium)
         let color = selectedText ?? .labelColor
@@ -515,17 +523,17 @@ final class FileCell: NSTableCellView {
         case .entry(let entry)?:
             detail.isHidden = true
             label.lineBreakMode = .byTruncatingMiddle
-            label.attributedStringValue = NSAttributedString(string: entry.name, attributes: [.font: font, .foregroundColor: color])
+            label.attributedStringValue = NSAttributedString(string: entry.name, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: Self.truncating])
             counts.stringValue = ""
         case .change(let row)?:
-            var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+            var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: Self.truncating]
             if row.kind == .deleted {
                 attributes[.foregroundColor] = selectedText ?? .secondaryLabelColor
                 attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
             }
             // The name, then under it its folder dimmed and a step smaller (files of the same name tell apart).
             let path = row.path as NSString
-            label.lineBreakMode = .byTruncatingTail
+            label.lineBreakMode = .byTruncatingMiddle
             label.attributedStringValue = NSAttributedString(string: path.lastPathComponent, attributes: attributes)
             let folder = path.deletingLastPathComponent
             detail.isHidden = folder.isEmpty
