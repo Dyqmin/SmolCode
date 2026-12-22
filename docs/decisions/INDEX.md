@@ -192,3 +192,4 @@
 - [0188](0188-one-rule-for-washes-choices-and-button-order.md) — One rule each for hover washes, the current choice and button order — accepted
 - [0189](0189-a-row-that-grows-never-moves-what-is-on-screen.md) — A transcript row that grows never moves what's on screen, and a reply's height is estimated from its text's length — proposed
 - [0190](0190-flat-panels-each-with-its-own-bar.md) — The panels are flat and fill the window, each with a bar of its own, and scroll bars show only while used — accepted
+- [0191](0191-panels-beside-the-session-slide.md) — The panels beside the Session slide in and out at their final width; what's finished moves, nothing is laid out per frame — proposed

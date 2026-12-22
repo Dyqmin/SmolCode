@@ -44,6 +44,8 @@ struct PanelBar<Content: View>: View {
     var trailing: CGFloat = 0
     /// The sidebar's own bar: in the system style it's on the sidebar's material already.
     var inSidebar = false
+    /// How far its shade reaches past its trailing edge, under a panel sliding in or out.
+    var overhang: CGFloat = 0
     @ViewBuilder var content: Content
     @Environment(\.theme) private var theme
 
@@ -54,11 +56,14 @@ struct PanelBar<Content: View>: View {
             .frame(maxWidth: .infinity)
             .windowDragArea()
             .background {
-                if theme.surface == .ink {
-                    theme.palette.color(\.sidebar)
-                } else if !inSidebar {
-                    SidebarMaterial()
+                Group {
+                    if theme.surface == .ink {
+                        theme.palette.color(\.sidebar)
+                    } else if !inSidebar {
+                        SidebarMaterial()
+                    }
                 }
+                .padding(.trailing, -overhang)
             }
             .zIndex(1)  // its popovers open over the content below
     }

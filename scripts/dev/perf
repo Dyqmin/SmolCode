@@ -27,6 +27,10 @@
 #                                         each step's time from the frame change to the committed display
 #                                         (RESIZE_ARGS: extra launch arguments; RESIZE_SESSION=long: the Session with
 #                                         real-sized replies, or a Session's ID; PROFILE=1: Time Profiler on run 1)
+#   scripts/dev/perf slide NAME [N]       open and close Files, then the side chat, N times (default 3; the app's
+#                                         -panelBench): per slide, its frames, those over 8.4 ms and 16.8 ms, the mean
+#                                         and longest gap, and the gaps (SLIDE_SESSION: long, or a Session's ID;
+#                                         SLIDE_PROJECTS: another projects folder; SLIDE_ARGS: extra launch arguments; PROFILE=1: Time Profiler)
 #   scripts/dev/perf switch NAME [RUNS]   switch Sessions (the app's -switchBenchPath): small, bench and long Session in
 #                                         turn, 5 rounds, RUNS times (default 2): per Session, from the selection to the
 #                                         frame that shows its rows (shown_ms; first visit apart: _cold), the longest
@@ -324,6 +328,28 @@ PY
       quit_all
     done
     [ -n "$PROFILE" ] && echo "profile: $PERF/prof-resize-$n.txt" || true ;;
+
+  slide)
+    need_disk; tools; need_fixtures; quit_all; n=$2; count=${3:-3}; proj=${SLIDE_PROJECTS:-$PERF/projects}
+    sup=$PERF/support-slide-$n-${proj:t}; out=$PERF/slide-$n.txt; rm -f $out
+    session=$BENCH_SESSION; [ "$SLIDE_SESSION" = long ] && session=$LONG_SESSION
+    [[ "$SLIDE_SESSION" == *-*-*-*-* ]] && session=$SLIDE_SESSION
+    if [ ! -d $sup ]; then mkdir -p $sup; launch $n $sup $proj $session; sleep 8; kill $(pid_of $n); sleep 2; fi
+    launch $n $sup $proj $session -filesPanelOpen NO -frameLogPath $out -panelBench $count -panelBenchQuit YES ${=SLIDE_ARGS}
+    sleep 1.5; p=$(pid_of $n); echo $p > $PERF/pid
+    [ -n "$PROFILE" ] && { sleep 4; $0 profile slide-$n ${PROFILE_SECS:-$((count * 5))} >/dev/null & }
+    for _ in $(seq 1 $((30 + count * 12))); do kill -0 $p 2>/dev/null || break; sleep 0.5; done
+    quit_all
+    python3 - $out $count <<'PY'
+import sys
+rows = [[float(x) for x in l.split()[1:]] for l in open(sys.argv[1]) if l.startswith("panel ")]
+n = int(sys.argv[2])
+for i, r in enumerate(rows):
+    name = ("files" if i < 2 * n else "side chat") + (" open" if i % 2 == 0 else " close")
+    print(f"{name:15} frames={len(r)} over8={sum(x > 8.4 for x in r)} over16={sum(x > 16.8 for x in r)} "
+          f"mean_ms={sum(r) / len(r):.1f} longest_ms={max(r):.0f}  " + " ".join(f"{x:.0f}" for x in r))
+PY
+    ;;
 
   switch)
     need_disk; tools; need_fixtures; quit_all; n=$2; runs=${3:-2}; sup=$PERF/support-$n

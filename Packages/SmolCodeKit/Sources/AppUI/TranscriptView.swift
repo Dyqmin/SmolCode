@@ -706,10 +706,10 @@ struct TranscriptTable: NSViewRepresentable {
 
         /// Re-measures stale rows for at most a few milliseconds (then again on the next turn of the run loop), keeping
         /// what the user reads in place: the document's offscreen heights settle over a few frames, with no freeze.
-        /// Waits while a live resize goes on (even one that keeps the width).
+        /// Waits while a live resize or a panel's slide goes on (even one that keeps the width).
         private func remeasureStale() {
             remeasureScheduled = false
-            guard let table, !resizePending, !frozen else { return }
+            guard let table, !resizePending, !frozen, !PanelDrag.isActive else { return }
             let start = CACurrentMediaTime(), width = layoutWidth
             var changed = IndexSet()
             while let i = staleQueue.popLast() {
@@ -782,7 +782,10 @@ struct TranscriptTable: NSViewRepresentable {
             thawHeights()
         }
 
-        @objc func panelDragEnded(_ note: Notification) { thawHeights() }
+        @objc func panelDragEnded(_ note: Notification) {
+            thawHeights()
+            scheduleRemeasure()  // stale rows waited, also when no width changed
+        }
 
         /// Rows keep their heights while a resize goes on, but for the ones it lays out (ADR 0161): the table is made
         /// to ask about every row now, and gets the same answers until the resize ends.
@@ -1259,7 +1262,8 @@ enum ScrollTrace {
 
 /// A debug log of frame timing (`-frameLogPath FILE`): one line per second with the frames the transcript's display
 /// link got, how many vsyncs were missed (the main thread was busy past a frame's deadline: what shows as a stutter
-/// while scrolling) and the longest gap. Measured inside the app, so it needs no system-wide tracing.
+/// while scrolling) and the longest gap. Each panel slide or resize drag adds a line with every frame's gap in ms.
+/// Measured inside the app, so it needs no system-wide tracing.
 @MainActor
 final class FrameLog: NSObject {
     private let handle: FileHandle
@@ -1267,6 +1271,7 @@ final class FrameLog: NSObject {
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0, secondStart: CFTimeInterval = 0
     private var frames = 0, missed = 0, longest: CFTimeInterval = 0
+    private var panelGaps: [Double] = []
 
     init?(view: NSView) {
         guard let path = UserDefaults.standard.string(forKey: "frameLogPath") else { return nil }
@@ -1288,6 +1293,13 @@ final class FrameLog: NSObject {
             frames += 1
             missed += max(Int((gap / frame).rounded()) - 1, 0)
             longest = max(longest, gap)
+            if PanelDrag.isActive {
+                panelGaps.append(gap * 1000)
+            } else if !panelGaps.isEmpty {
+                panelGaps.append(gap * 1000)  // the frame after: what waited for the end
+                handle.write(Data(("panel " + panelGaps.map { String(format: "%.0f", $0) }.joined(separator: " ") + "\n").utf8))
+                panelGaps = []
+            }
         } else {
             secondStart = now
         }

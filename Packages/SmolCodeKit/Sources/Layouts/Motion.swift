@@ -3,6 +3,13 @@ import QuartzCore
 import SwiftUI
 
 public extension SpringToken {
+    /// Seconds until the spring first reaches its target, before it overshoots and settles.
+    var arrival: Double {
+        let natural = Double((stiffness / mass).squareRoot()), ratio = Double(dampingRatio)
+        guard ratio < 1 else { return 6 / natural }  // no crossing: within about 2% by then
+        return (.pi - acos(ratio)) / (natural * (1 - ratio * ratio).squareRoot())
+    }
+
     /// SwiftUI animation for this spring, or `nil` when Reduce Motion is on (one switch for the app).
     func animation(reduceMotion: Bool) -> Animation? {
         guard !reduceMotion else { return nil }

@@ -1,0 +1,42 @@
+import SwiftUI
+import Testing
+@testable import Layouts
+
+/// Panels sliding beside the Session (ADR 0191).
+@MainActor struct PanelSlidesTests {
+    @Test func aPanelMovesWithTheOnesAfterIt() {
+        let slides = PanelSlides()
+        slides.begin(1, width: 400, open: true)
+        #expect(slides.distance == 400)
+        #expect(slides.shift(from: 0) == 400 && slides.shift(from: 1) == 400)
+        slides.begin(0, width: 600, open: false)  // Files closing meanwhile
+        slides.move(1, to: 0.5)
+        #expect(slides.shift(from: 0) == 200 && slides.shift(from: 1) == 200)
+        slides.move(0, to: 0)
+        #expect(slides.shift(from: 0) == 800 && slides.shift(from: 1) == 200)
+        slides.end(0); slides.end(1)
+        #expect(slides.shift() == 0 && slides.distance == 0)
+    }
+
+    @Test func turningAroundKeepsThePlaceAndTheMeasuredWidth() {
+        let slides = PanelSlides()
+        slides.begin(0, width: 600, open: true)
+        slides.measured(0, width: 480)  // the row had less room
+        slides.move(0, to: 1)
+        slides.begin(0, width: 600, open: false)
+        #expect(slides.distance == 480 && slides.shift() == 0)
+    }
+
+    @Test func effectsStopAtTheEdges() {
+        func x(_ shift: CGFloat) -> CGFloat { PanelShift(shift: shift, distance: 400).effectValue(size: .zero).m31 }
+        #expect(x(-12) == 0 && x(150) == 150 && x(412) == 400)
+        // A centered column moves half as far as the panel's edge.
+        let column = ColumnShift(shift: 400, distance: 400) { _ in 0 }
+        #expect(column.effectValue(size: CGSize(width: 700, height: 1)).m31 == 200)
+    }
+
+    @Test func theSpringArrivesBeforeItSettles() {
+        let t = Theme.base.spring.arrival
+        #expect(t > 0.2 && t < 0.3)
+    }
+}

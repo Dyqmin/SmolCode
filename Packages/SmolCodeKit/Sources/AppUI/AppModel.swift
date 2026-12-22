@@ -390,6 +390,7 @@ public final class AppModel {
         // Debugging and memory tests: `-openSession <id>` opens a Session at launch.
         if let id = defaults.string(forKey: "openSession") { select(SessionID(id)) }
         ResizeBench.startIfAsked()
+        PanelBench.startIfAsked(self)
         SwitchBench.startIfAsked()
     }
 

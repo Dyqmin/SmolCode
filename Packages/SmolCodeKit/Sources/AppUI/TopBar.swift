@@ -68,6 +68,7 @@ private struct PanelCorner: Shape {
 /// Component `topBar`: the Session's bar.
 struct TopBar: View {
     @Environment(AppModel.self) private var model
+    @Environment(ToggleState.self) private var toggles
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -76,11 +77,11 @@ struct TopBar: View {
         // the bar showed the window's controls twice (hiding) or its title under the traffic lights (showing).
         GeometryReader { geo in
             let atWindowEdge = geo.frame(in: .global).minX < TitleBar.trafficLightsWidth
-            PanelBar(trailing: theme.spacing.s) {
+            PanelBar(trailing: theme.spacing.s, overhang: toggles.slides.distance) {
                 if atWindowEdge { WindowControlsRoom() }
                 titleBlock.padding(.leading, atWindowEdge ? theme.spacing.s : theme.spacing.ml)
                 Spacer(minLength: theme.spacing.m)
-                trailing
+                trailing.modifier(PanelShift(shift: toggles.slides.shift(), distance: toggles.slides.distance))
             }
         }
         .frame(height: TitleBar.height)

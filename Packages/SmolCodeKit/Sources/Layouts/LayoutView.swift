@@ -15,6 +15,8 @@ public final class ToggleState {
     public func toggleAside(_ id: String) {
         if asidesHidden.contains(id) { asidesHidden.remove(id) } else { asidesHidden.insert(id) }
     }
+    /// Panels sliding in or out beside the Session.
+    public let slides = PanelSlides()
     public init() {}
 
     public func selected(_ id: String) -> Int { selection[id] ?? 0 }
@@ -57,7 +59,7 @@ public struct LayoutView: View {
             .padding(theme.spacing.edges(padding))
         case .panel(let content):
             // Panels beside it (Files, side chat) give way before it gets narrower than this.
-            ContentPanel { child(content) }.frame(minWidth: ContentPanelMetrics.minWidth)
+            ContentPanel(overhang: toggles.slides.distance) { child(content) }.frame(minWidth: ContentPanelMetrics.minWidth)
                 .panelWidth(ContentPanelMetrics.minWidth...CGFloat.infinity)
         case .sidebar(let sidebar, let detail, let rail):
             NavigationSplitView(columnVisibility: Binding(
@@ -135,15 +137,21 @@ public enum ContentPanelMetrics {
 }
 
 public struct ContentPanel<Content: View>: View {
+    let overhang: CGFloat
     @ViewBuilder var content: Content
-    public init(@ViewBuilder content: () -> Content) { self.content = content() }
+    /// `overhang`: how far it draws past its trailing edge, under a panel sliding in or out.
+    public init(overhang: CGFloat = 0, @ViewBuilder content: () -> Content) {
+        self.overhang = overhang
+        self.content = content()
+    }
     @Environment(\.theme) private var theme
 
     public var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(theme.surface == .ink ? theme.palette.color(\.content) : Color(nsColor: .textBackgroundColor))
-            .clipped()
+            .background((theme.surface == .ink ? theme.palette.color(\.content) : Color(nsColor: .textBackgroundColor))
+                .padding(.trailing, -overhang))
+            .clipShape(TrailingOverhang(overhang: overhang))
     }
 }
 
@@ -192,6 +200,7 @@ struct AsideContainer: View {
     let aside: LayoutView
     let visible: Bool
     @Environment(\.theme) private var theme
+    @Environment(ToggleState.self) private var toggles
     /// The card's width while it shows; its collapsed form's width doesn't count.
     @State private var asideWidth: CGFloat = 0
     /// Whether the base keeps `minBase` beside the card.
@@ -207,8 +216,13 @@ struct AsideContainer: View {
 
     var body: some View {
         let reserve = asideWidth > 0 ? asideWidth + theme.spacing.m * 2 + scroller : 0
+        let slides = toggles.slides
         base
             .environment(\.asideReserve, visible && roomy ? reserve : 0)
+            .modifier(ColumnShift(shift: slides.shift(), distance: slides.distance) { [visible, theme] width in
+                let shown = visible && width - reserve >= Self.minBase
+                return AsideRoom.columnShift(width: width, reserve: shown ? reserve : 0, theme: theme)
+            })
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .topTrailing) {
                 aside
@@ -218,6 +232,7 @@ struct AsideContainer: View {
                     .opacity(roomy ? 1 : 0)
                     .allowsHitTesting(roomy)
                     .accessibilityHidden(!roomy)
+                    .modifier(PanelShift(shift: slides.shift(), distance: slides.distance))
             }
             .onGeometryChange(for: Bool.self) { $0.size.width - reserve >= Self.minBase } action: { roomy = $0 }
     }

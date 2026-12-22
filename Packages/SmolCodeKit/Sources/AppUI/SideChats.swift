@@ -53,7 +53,6 @@ extension AppModel {
 
     /// ⌘; and the Session menu: shows or hides the panel.
     func toggleSideChatPanel() {
-        // Not animated (ADR 0101): a springing width re-lays out every row of the main transcript each frame.
         sideChatPanelOpen.toggle()
         if sideChatPanelOpen { loadSideTranscript() }
     }

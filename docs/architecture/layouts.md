@@ -110,6 +110,12 @@ from the Layout file.
 - The window's controls (`WindowControls`) are one set drawn above the Layout by `AppRootView`; the bar at the window's
   leading edge only keeps their room. As a set per bar, toggling swapped the button under the pointer, and SwiftUI drops
   the second and later clicks of a quick series on a button that didn't get the first.
+- **Slides** (ADR 0191): Files and the side chat are `SlidingPanel`s. While one slides, `PanelRow` lays the row out with the
+  panel at its final width, and `PanelSlides` (in `ToggleState`) says how far out it still is; `PanelShift` moves the
+  panel, the Session's trailing controls and the environment card, `ColumnShift` the Session's column (half as far).
+  Nothing is laid out per frame. The Session's panel and bar draw past their trailing edge meanwhile (`overhang`), under
+  the panel. Only the effects read the moving value: a view that reads it redraws on every slide. `PanelRow` returns no
+  alignment guides, or SwiftUI lays out every panel to look for one.
 - Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the bars' toggle and ⌘B flip
   it; ADR 0090). The split view moves its columns about 3 frames after that, so a view beside the sidebar that depends
   on it reads where it is (`geo.frame(in: .global)`), not the toggle: the Session's bar does, or it would draw the

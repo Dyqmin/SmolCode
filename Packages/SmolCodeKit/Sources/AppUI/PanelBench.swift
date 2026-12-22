@@ -1,0 +1,27 @@
+import AppKit
+
+/// A debug benchmark of the panels' slides (`-panelBench N`, with `-frameLogPath FILE`, which logs every frame of a
+/// slide). A few seconds after launch it opens and closes Files N times, then the side chat N times, from inside the
+/// app: pressing the buttons through accessibility keeps the main thread busy during the slide. `-panelBenchQuit YES`
+/// quits after. `scripts/dev/perf slide` runs it.
+@MainActor
+enum PanelBench {
+    private static var started = false
+
+    static func startIfAsked(_ model: AppModel) {
+        let count = UserDefaults.standard.integer(forKey: "panelBench")
+        guard !started, count > 0 else { return }
+        started = true
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            for toggle in [model.toggleFilesPanel, model.toggleSideChatPanel] {
+                for _ in 0..<(count * 2) {
+                    toggle()
+                    try? await Task.sleep(for: .milliseconds(1200))
+                }
+            }
+            // Not from the task: quitting waits for work on the main actor, which this would hold.
+            if UserDefaults.standard.bool(forKey: "panelBenchQuit") { DispatchQueue.main.async { NSApp.terminate(nil) } }
+        }
+    }
+}

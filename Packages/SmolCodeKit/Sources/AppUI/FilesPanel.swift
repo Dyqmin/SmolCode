@@ -18,61 +18,61 @@ struct FilesPanel: View {
     static let minWidth: CGFloat = 280
 
     var body: some View {
-        if model.filesPanelOpen, let folder = model.selectedSessionFolder {
-            ContentPanel {
-                if shownWidth < Self.minWidth {
-                    // Too narrow beside the Session's panel: say so instead of squeezing the tree.
-                    ContentUnavailableView("Not enough room", systemImage: "arrow.left.and.right",
-                                           description: Text("Widen the window or hide the sidebar (⌘B) to see the files."))
-                } else {
-                    VStack(spacing: 0) {
-                        FilesHeader(files: model.files, treeShown: $treeShown, find: model.findInFiles) { model.filesPanelOpen = false }
-                        Hairline()
-                        HStack(spacing: 0) {
-                            VStack(spacing: 0) {
-                                if let path = model.files.selected?.path {
-                                    HStack(spacing: 0) {
-                                        PathBar(files: model.files, path: path)
-                                        Spacer(minLength: 0)
+        if let folder = model.selectedSessionFolder {
+            SlidingPanel(place: 0, open: model.filesPanelOpen, width: 0...max(0, width)) {
+                ContentPanel {
+                    if shownWidth < Self.minWidth {
+                        // Too narrow beside the Session's panel: say so instead of squeezing the tree.
+                        ContentUnavailableView("Not enough room", systemImage: "arrow.left.and.right",
+                                               description: Text("Widen the window or hide the sidebar (⌘B) to see the files."))
+                    } else {
+                        VStack(spacing: 0) {
+                            FilesHeader(files: model.files, treeShown: $treeShown, find: model.findInFiles) { model.filesPanelOpen = false }
+                            Hairline()
+                            HStack(spacing: 0) {
+                                VStack(spacing: 0) {
+                                    if let path = model.files.selected?.path {
+                                        HStack(spacing: 0) {
+                                            PathBar(files: model.files, path: path)
+                                            Spacer(minLength: 0)
+                                        }
+                                        .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
                                     }
-                                    .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
+                                    FileViewerPane(files: model.files, treeShown: treeShown).frame(maxHeight: .infinity)
                                 }
-                                FileViewerPane(files: model.files, treeShown: treeShown).frame(maxHeight: .infinity)
+                                .frame(maxWidth: .infinity)
+                                if treeShown {
+                                    Hairline(axis: .vertical)
+                                        .overlay { PanelResizeHandle(width: $treeWidth, range: 180...480) }
+                                    // No minimums inside: the panel takes exactly the width it's offered.
+                                    FileTreePane(files: model.files).frame(width: min(treeWidth, shownWidth / 2))
+                                }
                             }
-                            .frame(maxWidth: .infinity)
-                            if treeShown {
-                                Hairline(axis: .vertical)
-                                    .overlay { PanelResizeHandle(width: $treeWidth, range: 180...480) }
-                                // No minimums inside: the panel takes exactly the width it's offered.
-                                FileTreePane(files: model.files).frame(width: min(treeWidth, shownWidth / 2))
-                            }
+                            // Fills the panel even with no file open and the tree hidden, so the header stays on top.
+                            .frame(maxHeight: .infinity)
                         }
-                        // Fills the panel even with no file open and the tree hidden, so the header stays on top.
-                        .frame(maxHeight: .infinity)
                     }
                 }
+                // Its remembered width when there's room; it narrows before the Session's panel does (the stack's
+                // `PanelRow` fills bounded panels first) and never makes the window overflow.
+                .frame(minWidth: 0, maxWidth: width)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shownWidth = $0 }
+                .panelResizeEdge(width: $width, range: 480...1400)
+                .codeThemed()
+                .task(id: folder) { model.files.attach(folder) }
+                .onChange(of: model.changesVersion, initial: true) { model.files.setSessionChanges(model.changes) }
+                // The Session list (or a diff tab of it) follows the transcript while it shows: read again a moment after
+                // it stops growing.
+                .task(id: showsSessionChanges ? model.transcript?.generation : nil) {
+                    guard showsSessionChanges else { return }
+                    if model.changes != nil { try? await Task.sleep(for: .milliseconds(500)) }
+                    guard !Task.isCancelled else { return }
+                    await model.loadChanges()
+                }
+                .onDisappear { model.files.detach() }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Files")
             }
-            // Its remembered width when there's room; it narrows before the Session's panel does (the stack's
-            // `PanelRow` fills bounded panels first) and never makes the window overflow.
-            .frame(minWidth: 0, maxWidth: width)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shownWidth = $0 }
-            .panelResizeEdge(width: $width, range: 480...1400)
-            .codeThemed()
-            .task(id: folder) { model.files.attach(folder) }
-            .onChange(of: model.changesVersion, initial: true) { model.files.setSessionChanges(model.changes) }
-            // The Session list (or a diff tab of it) follows the transcript while it shows: read again a moment after
-            // it stops growing.
-            .task(id: showsSessionChanges ? model.transcript?.generation : nil) {
-                guard showsSessionChanges else { return }
-                if model.changes != nil { try? await Task.sleep(for: .milliseconds(500)) }
-                guard !Task.isCancelled else { return }
-                await model.loadChanges()
-            }
-            .onDisappear { model.files.detach() }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Files")
-            // Its frame's range, given to `PanelRow`; after `onGeometryChange`, which hides it.
-            .panelWidth(0...max(0, width))
         }
     }
 
