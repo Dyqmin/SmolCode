@@ -725,7 +725,7 @@ struct BranchChip: View {
         Button { open = true } label: {
             CardIcon(symbol: worktree ? "square.split.bottomrightquarter" : "arrow.triangle.branch")
             HStack(spacing: theme.spacing.xs) {
-                Text(worktree ? "\(branch) · New worktree" : branch).lineLimit(1)
+                Text(worktree ? "\(branch) · New worktree" : branch).lineLimit(1).truncationMode(.middle)
                 Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
             }
         }

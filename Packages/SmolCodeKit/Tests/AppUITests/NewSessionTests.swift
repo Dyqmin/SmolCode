@@ -46,6 +46,49 @@ struct NewSessionTests {
         #expect(try model.store.sections(of: ws.id!).count == 1)
     }
 
+    /// ADR 0185: each Workspace preselects its own last folder, never one of another Workspace.
+    @Test func eachWorkspacePreselectsItsOwnFolder() async throws {
+        let (model, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let paths = ["shop", "api", "blog"].map { support.appending(path: $0).path }
+        let shop = try model.createWorkspace(name: "Shop", repos: Array(paths[0...1]))
+        let blog = try model.createWorkspace(name: "Blog", repos: [paths[2]])
+        let empty = try model.createWorkspace(name: "Empty", repos: [])
+        func preselected(in ws: WorkspaceRecord) -> String? {
+            model.preselectedFolder(in: ws.id!).map { PathNormalizer.normalize($0.path) }
+        }
+        #expect(preselected(in: shop) == PathNormalizer.normalize(paths[0]))  // nothing picked: its first folder
+
+        model.switchWorkspace(shop.id!)
+        model.newSessionFromTopBar()
+        model.setDraftFolder(URL(fileURLWithPath: paths[1]), for: try #require(model.selectedSessionID))
+        #expect(preselected(in: shop) == PathNormalizer.normalize(paths[1]))
+        #expect(preselected(in: blog) == PathNormalizer.normalize(paths[2]))  // not the one picked in Shop
+        #expect(preselected(in: empty) == nil)
+
+        // No folder is a pick too, and stays in its Workspace.
+        model.switchWorkspace(blog.id!)
+        model.newSessionFromTopBar()
+        model.setDraftFolder(nil, for: try #require(model.selectedSessionID))
+        #expect(preselected(in: blog) == nil)
+        #expect(preselected(in: shop) == PathNormalizer.normalize(paths[1]))
+    }
+
+    /// Right after a switch the selected record is still the last Session's: a new Session must not show its changes.
+    @Test func aNewSessionDoesNotShowTheLastSessionsChanges() async throws {
+        let (model, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let known = SessionID(Fixtures.manifest.sessions["basic"]!)
+        model.select(known)
+        for _ in 0..<200 where model.selectedSession == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.selectedSession?.id == known.rawValue)
+        await model.loadChanges()
+        try #require(model.changeTotals?.files ?? 0 > 0)
+        model.startNewSession(folder: support)
+        await model.loadChanges()
+        #expect(model.changeTotals?.files ?? 0 == 0)
+    }
+
     @Test func noFolderGetsAScratchFolderAndTheNoFolderSection() async throws {
         let (model, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }

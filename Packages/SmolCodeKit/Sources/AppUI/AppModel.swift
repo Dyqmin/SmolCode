@@ -554,9 +554,9 @@ public final class AppModel {
         return id
     }
 
-    /// The top bar's + and ⌘N: preselects the folder picked last.
+    /// The top bar's + and ⌘N: preselects the folder picked last in this Workspace (ADR 0185).
     func newSessionFromTopBar() {
-        startNewSession(folder: lastPickedFolder)
+        startNewSession(folder: preselectedFolder(in: currentWorkspaceID))
     }
 
     /// A Section's +: the Section's remembered folder, else its repo; the Session files into that Section.
@@ -572,7 +572,7 @@ public final class AppModel {
         drafts[id]?.branch = nil
         drafts[id]?.worktree = false
         newSessions[id] = folder
-        lastPickedFolder = folder
+        rememberPick(folder)
         if let folder { rememberFolder(folder) }
         if selectedSessionID == id { transcript = TranscriptModel(sessionID: id, fileURL: draftTranscriptURL(id)) }
     }
@@ -601,7 +601,7 @@ public final class AppModel {
         if selectedSessionID == id, draft.folder == nil || draft.worktreePath != nil {
             transcript = TranscriptModel(sessionID: id, fileURL: transcriptURL(cwd: cwd, id: id))
         }
-        lastPickedFolder = draft.folder
+        rememberPick(draft.folder)
         if let folder = draft.folder { rememberFolder(folder) }
         guard let ws = currentWorkspaceID else { return }
         if let section = draft.sectionID {
@@ -643,10 +643,27 @@ public final class AppModel {
         path.hasPrefix(paths.scratch.path + "/") || path.contains("/Application Support/Claude/scratch-workspaces/")
     }
 
-    /// The folder the top bar's + preselects: the one picked last (nil: No folder).
-    private(set) var lastPickedFolder: URL? {
-        get { defaults.string(forKey: "lastPickedFolder").flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) } }
-        set { defaults.set(newValue?.path ?? "", forKey: "lastPickedFolder") }
+    /// The folder the top bar's + preselects in a Workspace (nil: No folder; ADR 0185): the one picked last there. With
+    /// no pick yet, the one picked last anywhere if it's one of the Workspace's folders, else its first Section's.
+    func preselectedFolder(in workspace: Int64?) -> URL? {
+        func url(_ path: String) -> URL? { path.isEmpty ? nil : URL(fileURLWithPath: path) }
+        let anywhere = defaults.string(forKey: "lastPickedFolder") ?? ""
+        guard let ws = workspace else { return url(anywhere) }
+        if let picked = lastPickedFolders["\(ws)"] { return url(picked) }
+        let folders = ((try? store.sections(of: ws)) ?? []).compactMap(\.repoPath)
+        if !anywhere.isEmpty, folders.contains(PathNormalizer.normalize(anywhere)) { return url(anywhere) }
+        return folders.first.flatMap(url)
+    }
+
+    /// By Workspace ID; an empty path is No folder.
+    private var lastPickedFolders: [String: String] {
+        defaults.dictionary(forKey: "lastPickedFolders") as? [String: String] ?? [:]
+    }
+
+    private func rememberPick(_ folder: URL?) {
+        defaults.set(folder?.path ?? "", forKey: "lastPickedFolder")
+        guard let ws = currentWorkspaceID else { return }
+        defaults.set(lastPickedFolders.merging(["\(ws)": folder?.path ?? ""]) { $1 }, forKey: "lastPickedFolders")
     }
 
     private func rememberFolder(_ folder: URL) {
@@ -1493,7 +1510,9 @@ extension AppModel {
 
     /// Reads the changes off the main actor.
     func loadChanges() async {
-        guard let id = selectedSessionID, let url = selectedSession?.url ?? transcript?.fileURL else { changes = []; return }
+        // `selectedSession` arrives a moment after a switch: until then it's still the last Session's record.
+        guard let id = selectedSessionID, let url = selectedSession.flatMap({ $0.id == id.rawValue ? $0.url : nil }) ?? transcript?.fileURL
+        else { changes = []; return }
         let found = await Task.detached(priority: .userInitiated) {
             (try? FileChanges.read(TranscriptFileReader(fileURL: url))) ?? []
         }.value

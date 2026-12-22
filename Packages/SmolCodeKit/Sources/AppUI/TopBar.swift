@@ -372,15 +372,10 @@ struct EnvironmentCard: View {
             .padding(.bottom, theme.spacing.xs)
             let branch = model.selectedSession?.gitBranch.flatMap { $0.isEmpty || $0 == "HEAD" ? nil : $0 }
             let totals = model.changeTotals.flatMap { $0.files > 0 ? $0 : nil }
-            if model.drafts[id] != nil || branch != nil || totals != nil || model.mcpFolder(id) != nil {
+            if branch != nil || totals != nil || model.mcpFolder(id) != nil {
                 Hairline().padding(.horizontal, theme.spacing.xs)
             }
-            if let draft = model.drafts[id] {
-                VStack(alignment: .leading, spacing: 0) {
-                    FolderChip(id: id)
-                    if draft.repo != nil { BranchChip(id: id) }
-                }
-            } else if let branch {
+            if let branch {
                 row {
                     CardIcon(symbol: "arrow.triangle.branch")
                     Text(branch).font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.textSecondary)
@@ -426,8 +421,8 @@ struct EnvironmentCard: View {
     }
 }
 
-/// A row icon of the Environment card, in one column: the same width whatever the symbol, so the Mac, folder,
-/// branch, Changes and Connectors icons line up.
+/// A row icon of the Environment card, in one column: the same width whatever the symbol, so the Mac, branch,
+/// Changes and Connectors icons line up. The new Session screen's folder and branch chips use it too.
 struct CardIcon: View {
     @Environment(\.theme) private var theme
     let symbol: String
@@ -436,8 +431,9 @@ struct CardIcon: View {
     }
 }
 
-/// A clickable row or chip of the Environment card: the same inset, gap and height as its plain rows, a wash on
-/// hover. `fill` spans the card (Changes); otherwise it hugs its label (the folder, branch and Connectors chips).
+/// A clickable row or chip of the Environment card or the new Session screen: the same inset, gap and height as the
+/// card's plain rows, a wash on hover. `fill` spans the card (Changes); otherwise it hugs its label (the folder,
+/// branch and Connectors chips).
 struct CardRowButtonStyle: ButtonStyle {
     var fill = false
     var selected = false

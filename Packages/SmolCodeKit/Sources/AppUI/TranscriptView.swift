@@ -42,7 +42,7 @@ private struct TranscriptContent: View {
             .overlay {
                 if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, model.startingPrompts[transcript.sessionID] == nil,
                    model.drafts[transcript.sessionID] != nil {
-                    NewSessionHero()
+                    NewSessionHero(id: transcript.sessionID)
                 }
             }
             // Keyed by the model, not the Session: a draft's model is replaced when its folder is fixed (No folder
@@ -1263,24 +1263,30 @@ final class FrameLog: NSObject {
     }
 }
 
-/// A new Session before its first prompt (ADR 0103): a quiet question over the empty transcript; the folder and
-/// branch are picked in the environment card.
+/// A new Session before its first prompt (ADR 0103): a quiet question over the empty transcript, with the folder and
+/// branch it will work in, picked here and nowhere else (ADR 0185).
 private struct NewSessionHero: View {
-    @Environment(ToggleState.self) private var toggles
+    let id: SessionID
+    @Environment(AppModel.self) private var model
+    @Environment(\.floatingInsets) private var insets
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(spacing: theme.spacing.xs + theme.spacing.xxs) {
+        VStack(spacing: theme.spacing.s) {
+            Spacer(minLength: 0).frame(maxHeight: 220)  // raw: the design's hero offset, less in a short window
             Text("What are we working on?")
                 .font(.ui(size: theme.type.title + 5, weight: .semibold)).tracking(-0.3)  // raw: the design's 22 pt
                 .foregroundStyle(.primary)
-            Text(toggles.asideVisible(environmentCardAside) ? "Pick a folder and branch on the right, then start typing."
-                                                            : "Start typing. ⌘I shows the folder and branch.")
-                .font(.ui(size: theme.type.ui)).foregroundStyle(.textTertiary)
+                .allowsHitTesting(false)
+            HStack(spacing: theme.spacing.xs) {
+                FolderChip(id: id)
+                if model.drafts[id]?.repo != nil { BranchChip(id: id) }
+            }
+            Spacer(minLength: 0)
         }
         .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .padding(.top, 220)  // raw: the design's hero offset
-        .allowsHitTesting(false)
+        .padding(.top, insets.top).padding(.bottom, insets.bottom)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .readableColumn(theme)  // centered over the composer, beside the environment card
     }
 }
