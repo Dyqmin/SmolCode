@@ -28,6 +28,7 @@ public struct LayoutView: View {
     @Environment(ToggleState.self) private var toggles
     @Environment(MotionSettings.self) private var motion
     @Environment(\.theme) private var theme
+    @State private var divider = DividerPosition()
 
     public init(node: LayoutNode, registry: ComponentRegistry) {
         self.node = node
@@ -65,6 +66,7 @@ public struct LayoutView: View {
                 // Both columns run to the window's top edge: each panel's own bar is the hidden title bar's strip.
                 child(sidebar)
                     .ignoresSafeArea(.container, edges: .top)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { divider.x = $0 }
                     .navigationSplitViewColumnWidth(min: 220, ideal: 280)
                     .toolbar(removing: .sidebarToggle)  // the bars have their own
             } detail: {
@@ -75,6 +77,7 @@ public struct LayoutView: View {
                 }
                 .ignoresSafeArea(.container, edges: .top)
             }
+            .overlay(alignment: .topLeading) { if toggles.sidebarVisible { DividerCover(divider: divider) } }
         case .toggle(let id, let children):
             let index = toggles.selected(id)
             ZStack {
@@ -96,6 +99,31 @@ public struct LayoutView: View {
 
     private func child(_ node: LayoutNode) -> LayoutView {
         LayoutView(node: node, registry: registry)
+    }
+}
+
+/// Where the `sidebar` container's sidebar ends: its own trailing edge, since SwiftUI can report the detail column's
+/// leading edge at twice its real place (macOS 27). An object only `DividerCover` reads, so moving the divider
+/// doesn't redraw the Layout.
+@MainActor @Observable
+private final class DividerPosition {
+    var x: CGFloat = 0
+}
+
+/// Hides the split view's own divider, which SwiftUI can't turn off: a line of the sidebar's shade over it. Ink only;
+/// the system sidebar is a material, which a flat color wouldn't match.
+private struct DividerCover: View {
+    let divider: DividerPosition
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if theme.surface == .ink, divider.x >= 1 {
+            theme.palette.color(\.sidebar)
+                .frame(width: 1)
+                .offset(x: divider.x - 1)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)  // the divider under it still drags
+        }
     }
 }
 

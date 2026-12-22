@@ -105,6 +105,8 @@ from the Layout file.
 - Each panel's own bar (`PanelBar`, ADR 0190) is the hidden title bar's strip, so the `sidebar` container's columns
   run to the window's top edge (they ignore the top safe area). What sits under a bar must not ignore it again: the
   transcript would run up under the bar.
+- SwiftUI can't turn off the split view's divider, so in ink `DividerCover` draws a line of the sidebar's shade over it
+  (it follows the sidebar's trailing edge, and the divider under it still drags).
 - Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the bars' toggle and ⌘B flip
   it; ADR 0090). The split view moves its columns about 3 frames after that, so a view beside the sidebar that depends
   on it reads where it is (`geo.frame(in: .global)`), not the toggle: the Session's bar does, or it would draw the

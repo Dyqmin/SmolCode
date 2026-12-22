@@ -29,8 +29,8 @@ extension View {
 }
 
 /// The bar across the top of a panel (sidebar, Session, Files, side chat). All have the hidden title bar's height
-/// and a hairline inside their bottom edge, and all are on the sidebar's shade, so together they read as one strip
-/// across the window; empty space in any of them moves the window.
+/// and the sidebar's shade, with no lines in or under them, so together they read as one strip across the window;
+/// empty space in any of them moves the window.
 struct PanelBar<Content: View>: View {
     var leading: CGFloat = 0
     var trailing: CGFloat = 0
@@ -53,7 +53,6 @@ struct PanelBar<Content: View>: View {
                     SidebarMaterial()
                 }
             }
-            .overlay(alignment: .bottom) { Hairline().allowsHitTesting(false) }
             .zIndex(1)  // its popovers open over the content below
     }
 }
