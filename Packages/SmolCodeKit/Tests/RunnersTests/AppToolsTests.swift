@@ -133,6 +133,18 @@ func realCLICallsOurWrapUp() async throws {
     #expect(made.first?["recap"]?.stringValue?.isEmpty == false)
 }
 
+/// `get_status` passes on the PR its `url` names (ADR 0181).
+@Test func getStatusTakesAURL() async {
+    let tools = AppToolRegistry.standard(nextStep: false, pullRequestStatus: { $0 ?? "latest" })
+    func call(_ args: JSONValue) async -> String? {
+        let message: JSONValue = ["id": 1, "method": "tools/call", "params": ["name": "get_status", "arguments": args]]
+        let answer = await tools.respond(server: tools.servers[0].name, message: message)
+        return answer["result"]?["content"]?.arrayValue?.first?["text"]?.stringValue
+    }
+    #expect(await call([:]) == "latest")
+    #expect(await call(["url": "https://github.com/acme/webapp/pull/9"]) == "https://github.com/acme/webapp/pull/9")
+}
+
 /// The `get_status` probe (ADR 0178; runners.md, "Porting a desktop app tool"): one real turn with
 /// `SMOLCODE_REAL_CLI=<claude>` (and `SMOLCODE_REAL_MODEL` for another model), `--no-session-persistence`, in an
 /// empty folder. Asked whether the PR's CI passes, Claude finds `get_status` behind ToolSearch, calls it without a
@@ -154,7 +166,7 @@ func realCLICallsOurGetStatus() async throws {
          "checks": {"available": true, "passing": 5, "failing": 1, "pending": 0, "skipped": 0, "cancelled": 0,
          "failingChecks": ["unit-tests (node 22)"]}, "reviewDecision": "REVIEW_REQUIRED", "mergeable": "MERGEABLE"}
         """
-    let tools = AppToolRegistry.standard(nextStep: false, pullRequestStatus: { calls.withLock { $0 += 1 }; return answer })
+    let tools = AppToolRegistry.standard(nextStep: false, pullRequestStatus: { _ in calls.withLock { $0 += 1 }; return answer })
     let runner = HeadlessRunner(launcher: SupervisedHeadlessLauncher(supervisor: supervisor, executable: exe),
                                 lock: try makeLock(dir))
     runner.appTools = { _ in tools }

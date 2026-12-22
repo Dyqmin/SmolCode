@@ -252,6 +252,8 @@ final class PullRequestsModel {
         do {
             try store.savePullRequests(rows)
             try store.bindBranchPullRequests(bindings)
+            // Read back at once: the observation delivers later, and `refreshNow`'s caller answers from `bySession`.
+            apply(try await store.db.read { try SessionIndexStore.sessionPullRequests($0) })
         } catch {
             problems["index"] = .failed(String(describing: error))
         }

@@ -56,6 +56,10 @@ public struct PullRequestStatus: Sendable, Codable, Equatable {
     public var checks: Checks?
     public var createdAt: Date?
     public var closedAt: Date?
+    /// Review threads nobody resolved, among the newest 100; nil in an answer kept from before this was asked.
+    public var unresolvedThreads: Int?
+    /// Why GitHub took an open PR out of the merge queue, when it did and the PR isn't queued again.
+    public var mergeQueueRemovalReason: String?
 
     public struct Checks: Sendable, Codable, Equatable {
         public var passing = 0
@@ -80,7 +84,8 @@ public struct PullRequestStatus: Sendable, Codable, Equatable {
     public init(id: PullRequestID, title: String, state: State, isDraft: Bool = false, additions: Int? = nil,
                 deletions: Int? = nil, headRef: String? = nil, baseRef: String? = nil, headRepository: String? = nil,
                 reviewDecision: String? = nil, mergeable: String? = nil, mergeStateStatus: String? = nil,
-                isInMergeQueue: Bool? = nil, checks: Checks? = nil, createdAt: Date? = nil, closedAt: Date? = nil) {
+                isInMergeQueue: Bool? = nil, checks: Checks? = nil, createdAt: Date? = nil, closedAt: Date? = nil,
+                unresolvedThreads: Int? = nil, mergeQueueRemovalReason: String? = nil) {
         self.id = id
         self.title = title
         self.state = state
@@ -97,6 +102,8 @@ public struct PullRequestStatus: Sendable, Codable, Equatable {
         self.checks = checks
         self.createdAt = createdAt
         self.closedAt = closedAt
+        self.unresolvedThreads = unresolvedThreads
+        self.mergeQueueRemovalReason = mergeQueueRemovalReason
     }
 
     /// Merged or closed: not asked again on a refresh (a reopened PR is caught by its Session's next turn).

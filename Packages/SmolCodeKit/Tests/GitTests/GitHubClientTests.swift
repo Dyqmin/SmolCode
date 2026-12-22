@@ -150,6 +150,23 @@ private func client(_ fake: FakeGitHub, tokens: FakeTokens = FakeTokens()) -> Gi
                                                failingNames: ["lint", "ci/deploy"]))
 }
 
+@Test func readsUnresolvedThreadsAndWhyItLeftTheMergeQueue() async throws {
+    let extra = """
+        , "isInMergeQueue": false, "reviewThreads": {"nodes": [{"isResolved": false}, {"isResolved": true}, {"isResolved": false}]},
+        "timelineItems": {"nodes": [{"reason": "failed checks"}]}
+        """
+    let fake = FakeGitHub(visible: ["work": ["acme"]], prs: [
+        .init(repo: "acme/webapp", number: 5, title: "T", extra: extra),
+        .init(repo: "acme/webapp", number: 6, title: "M", state: "MERGED", extra: extra),
+    ])
+    let open = PullRequestID(host: "github.com", repository: "acme/webapp", number: 5)
+    let merged = PullRequestID(host: "github.com", repository: "acme/webapp", number: 6)
+    let found = await client(fake).statuses([open, merged]).found
+    #expect(found[open]?.unresolvedThreads == 2)
+    #expect(found[open]?.mergeQueueRemovalReason == "failed checks")
+    #expect(found[merged]?.mergeQueueRemovalReason == nil)
+}
+
 @Test func aRefusedTokenAndTheRateLimitAreProblems() async throws {
     let refused = GitHubClient(tokens: FakeTokens(), userAgent: "Test") { request in
         (Data(), HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!)

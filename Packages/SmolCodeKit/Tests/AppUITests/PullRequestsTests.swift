@@ -106,7 +106,7 @@ struct PullRequestsModelTests {
         ]))
         model.start()
         await model.refreshNow(SessionID("s1"))
-        await waitFor { model.bySession["s1"]?.first?.status != nil }
+        // No waiting: `get_status` answers from this as soon as the refresh returns.
         let items = try #require(model.bySession["s1"])
         #expect(items.map(\.number) == [12])
         #expect(items.first?.source == "branch")
@@ -117,7 +117,8 @@ struct PullRequestsModelTests {
         let open = PullRequestStatus(
             id: PullRequestID(host: "github.com", repository: "acme/webapp", number: 12), title: "Feature X", state: .open,
             isDraft: true, headRef: "feature/x", baseRef: "main", reviewDecision: "REVIEW_REQUIRED", mergeable: "MERGEABLE",
-            checks: .init(passing: 2, failing: 1, failingNames: ["lint"]))
+            isInMergeQueue: false, checks: .init(passing: 2, failing: 1, failingNames: ["lint"]), unresolvedThreads: 3,
+            mergeQueueRemovalReason: "failed checks")
         let merged = PullRequestStatus(id: PullRequestID(host: "github.com", repository: "acme/webapp", number: 9),
                                        title: "Earlier", state: .merged, checks: .init(passing: 4))
         let items = [
@@ -135,8 +136,19 @@ struct PullRequestsModelTests {
         #expect(checks["failing"] as? Int == 1)
         #expect(checks["failingChecks"] as? [String] == ["lint"])
         #expect(report["reviewDecision"] as? String == "REVIEW_REQUIRED")
+        #expect(report["unresolvedReviewThreads"] as? Int == 3)
+        #expect((report["mergeQueue"] as? [String: Any])?["removedReason"] as? String == "failed checks")
         let others = try #require(report["otherBoundPrs"] as? [[String: Any]])
         #expect(others.first?["checks"] as? String == "passed")
+
+        let named = try JSONSerialization.jsonObject(with: Data(PullRequestReport.text(
+            items, url: "https://github.com/Acme/webapp/pull/9/files", problem: nil).utf8)) as! [String: Any]
+        #expect((named["pr"] as? [String: Any])?["number"] as? Int == 9)
+        #expect((named["otherBoundPrs"] as? [[String: Any]])?.first?["number"] as? Int == 12)
+        let stranger = try JSONSerialization.jsonObject(with: Data(PullRequestReport.text(
+            items, url: "https://github.com/acme/webapp/pull/404", problem: nil).utf8)) as! [String: Any]
+        #expect(stranger["bound"] as? Bool == false)
+        #expect((stranger["otherBoundPrs"] as? [[String: Any]])?.count == 2)
 
         let none = try JSONSerialization.jsonObject(with: Data(PullRequestReport.text([], problem: .ghMissing).utf8)) as! [String: Any]
         #expect(none["bound"] as? Bool == false)

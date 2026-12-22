@@ -142,16 +142,16 @@ extension AppModel {
     /// The App tools a headless spawn of this Session is served now.
     func appTools(for id: SessionID) -> AppToolRegistry {
         .standard(nextStep: defaults.object(forKey: Self.nextStepToolKey) as? Bool ?? true,
-                  pullRequestStatus: { [weak self] in await self?.pullRequestReport(id) ?? "{}" })
+                  pullRequestStatus: { [weak self] url in await self?.pullRequestReport(id, url: url) ?? "{}" })
     }
 
-    /// `get_status`'s answer (ADR 0178): the Session's PRs, asked about now.
-    func pullRequestReport(_ id: SessionID) async -> String {
+    /// `get_status`'s answer (ADRs 0178, 0181): the Session's PRs, asked about now; `url` names one of them.
+    func pullRequestReport(_ id: SessionID, url: String? = nil) async -> String {
         await pullRequests.refreshNow(id)
         let items = pullRequests.bySession[id.rawValue] ?? []
         let problem = items.lazy.compactMap { self.pullRequests.problems[$0.host] }.first
             ?? pullRequests.problems["github.com"]
-        return PullRequestReport.text(items, problem: problem)
+        return PullRequestReport.text(items, url: url, problem: problem)
     }
 
     // MARK: Tool permissions (ADR 0132)

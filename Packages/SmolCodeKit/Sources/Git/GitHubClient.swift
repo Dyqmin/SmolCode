@@ -310,6 +310,10 @@ public actor GitHubClient {
           additions deletions headRefName baseRefName createdAt closedAt
           headRepository { nameWithOwner }
           repository { nameWithOwner }
+          reviewThreads(last: 100) { nodes { isResolved } }
+          timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) {
+            nodes { ... on RemovedFromMergeQueueEvent { reason } }
+          }
           commits(last: 1) { nodes { commit { statusCheckRollup { state
             contexts(first: 100) {
               checkRunCountsByState { state count }
@@ -380,6 +384,10 @@ struct PullRequestNode: Decodable, Sendable {
     struct Commit: Decodable, Sendable { var statusCheckRollup: Rollup? }
     struct CommitNode: Decodable, Sendable { var commit: Commit }
     struct Commits: Decodable, Sendable { var nodes: [CommitNode]? }
+    struct Thread: Decodable, Sendable { var isResolved: Bool }
+    struct Threads: Decodable, Sendable { var nodes: [Thread]? }
+    struct QueueRemoval: Decodable, Sendable { var reason: String? }
+    struct Timeline: Decodable, Sendable { var nodes: [QueueRemoval]? }
 
     var number: Int
     var title: String?
@@ -398,6 +406,8 @@ struct PullRequestNode: Decodable, Sendable {
     var headRepository: Named?
     var repository: Named
     var commits: Commits?
+    var reviewThreads: Threads?
+    var timelineItems: Timeline?
 
     static let failingRuns: Set = ["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]
 
@@ -408,7 +418,10 @@ struct PullRequestNode: Decodable, Sendable {
             title: title ?? "", state: state, isDraft: isDraft ?? false, additions: additions, deletions: deletions,
             headRef: headRefName, baseRef: baseRefName, headRepository: headRepository?.nameWithOwner,
             reviewDecision: reviewDecision, mergeable: mergeable, mergeStateStatus: mergeStateStatus,
-            isInMergeQueue: isInMergeQueue, checks: checks, createdAt: createdAt, closedAt: closedAt)
+            isInMergeQueue: isInMergeQueue, checks: checks, createdAt: createdAt, closedAt: closedAt,
+            unresolvedThreads: reviewThreads?.nodes.map { $0.count { !$0.isResolved } },
+            // Only while it matters: open, and not queued again since.
+            mergeQueueRemovalReason: state == .open && isInMergeQueue != true ? timelineItems?.nodes?.last?.reason : nil)
     }
 
     /// Check runs and commit statuses, counted like the desktop app's `get_status` (passing, failing, pending,

@@ -5,8 +5,18 @@ import Git
 /// `get_status`'s answer (ADR 0178), shaped like the desktop app's (`bound`, `pr`, `checks`, `reviewDecision`,
 /// mergeability, `otherBoundPrs`; cli-facts, "Desktop app tool surface"), without its CI monitor switches.
 enum PullRequestReport {
-    /// The bound PR is the newest open one, else the newest; the rest are `otherBoundPrs`.
-    static func text(_ items: [PullRequestsModel.Item], problem: GitHubProblem?) -> String {
+    /// The bound PR is the one `url` names, else the newest open one, else the newest; the rest are `otherBoundPrs`.
+    static func text(_ items: [PullRequestsModel.Item], url: String? = nil, problem: GitHubProblem?) -> String {
+        if let url, !url.isEmpty {
+            guard let named = items.first(where: { same($0.url, url) }) else {
+                var out: [String: JSONValue] = [
+                    "bound": false, "note": "That URL isn't one of this session's pull requests; otherBoundPrs lists those.",
+                ]
+                if !items.isEmpty { out["otherBoundPrs"] = .array(items.map(other)) }
+                return encode(.object(out))
+            }
+            return report(named, among: items, problem: problem)
+        }
         guard let bound = items.last(where: { $0.status?.state == .open }) ?? items.last else {
             var out: [String: JSONValue] = [
                 "bound": false,
@@ -16,13 +26,29 @@ enum PullRequestReport {
             if let problem { out["error"] = .string(describe(problem)) }
             return encode(.object(out))
         }
+        return report(bound, among: items, problem: problem)
+    }
+
+    /// The same PR, whatever follows the number and however the repository is cased.
+    private static func same(_ a: String, _ b: String) -> Bool {
+        guard let x = PullRequestID(url: a), let y = PullRequestID(url: b) else { return a == b }
+        return x.url.lowercased() == y.url.lowercased()
+    }
+
+    private static func report(_ bound: PullRequestsModel.Item, among items: [PullRequestsModel.Item],
+                               problem: GitHubProblem?) -> String {
         var out: [String: JSONValue] = ["bound": true, "pr": pr(bound)]
         if let s = bound.status {
             out["checks"] = checks(s.checks)
             if let v = s.reviewDecision { out["reviewDecision"] = .string(v) }
             if let v = s.mergeable { out["mergeable"] = .string(v) }
             if let v = s.mergeStateStatus { out["mergeStateStatus"] = .string(v) }
-            if let v = s.isInMergeQueue { out["mergeQueue"] = ["queued": .bool(v)] }
+            if let v = s.unresolvedThreads { out["unresolvedReviewThreads"] = .number(Double(v)) }
+            if let v = s.isInMergeQueue {
+                var queue: [String: JSONValue] = ["queued": .bool(v)]
+                if let why = s.mergeQueueRemovalReason { queue["removedReason"] = .string(why) }
+                out["mergeQueue"] = .object(queue)
+            }
         } else {
             out["checks"] = ["available": false,
                              "error": .string(problem.map(describe) ?? "GitHub hasn't answered for this pull request yet.")]

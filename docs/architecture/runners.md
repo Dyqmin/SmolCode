@@ -289,12 +289,12 @@ servers hosted by the app"); no process or port of their own.
   `SMOLCODE_REAL_MODEL` picks another model for the second). The CLI simulator doesn't replay
   `mcp_message` yet.
 
-- **`get_status`** (ADR 0178, the desktop app's `ccd_pr` `get_status`; its rules in cli-facts, "`ccd_pr` in
-  detail"): `AppTool.getStatus(_:)` with no input, `automatic`, not always loaded. Its answer
+- **`get_status`** (ADRs 0178, 0181, the desktop app's `ccd_pr` `get_status`; its rules in cli-facts, "`ccd_pr` in
+  detail"): `AppTool.getStatus(_:)` with an optional `url` (one of the Session's PRs), `automatic`, not always loaded. Its answer
   (`AppModel.pullRequestReport`) refreshes the Session's PRs and branches first (`PullRequestsModel.refreshNow`,
   read-model.md "Pull requests"), then returns `PullRequestReport.text`: the desktop app's JSON shape without the
-  CI monitor (`bound`, `pr`, `checks`, `reviewDecision`, mergeability, `otherBoundPrs`; the bound PR is the newest
-  open one). Not yet: `bind_pr`, `set_monitor`, another Session's PRs.
+  CI monitor (`bound`, `pr`, `checks`, `reviewDecision`, mergeability, `unresolvedReviewThreads`, `mergeQueue`,
+  `otherBoundPrs`; the bound PR is the one `url` names, else the newest open one). Not yet: `bind_pr`, `set_monitor`, another Session's PRs.
 
 ### Porting a desktop app tool
 

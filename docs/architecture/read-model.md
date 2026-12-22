@@ -418,7 +418,9 @@ Code: `FileChanges`, `FileChange`, `FileEdit`, `LineDiff` (ReadModel); shown by 
 
 ## Pull requests (ADR 0177)
 
-A Session's pull requests, for the sidebar's badge and list, reply link titles and `get_status` (ADR 0178).
+A Session's pull requests, for the sidebar's badge and list, reply link titles and `get_status` (ADRs 0178, 0181:
+unresolved review threads and why it left the merge queue are only for the tool). `refreshNow` reads the index back
+before it returns, so its caller sees the new answers.
 
 - **Indexed from the JSONL:** `SessionIndexer.collectPullRequests` reads the Session's *own* lines (a desktop fork's
   copies keep the parent's `sessionId`): `pr-link` lines become `session_pr` rows with `source = 'link'`, and each
