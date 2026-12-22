@@ -167,6 +167,18 @@ extension SessionIndexStore {
         try db.write { try $0.execute(sql: "UPDATE section SET name = ? WHERE id = ?", arguments: [name, id]) }
     }
 
+    /// Names a Session in the app only (ADR 0187); nil or blank goes back to its own title.
+    public func renameSession(_ id: SessionID, to name: String?) throws {
+        let name = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        try db.write { db in
+            if name.isEmpty {
+                try db.execute(sql: "DELETE FROM session_name WHERE sessionId = ?", arguments: [id.rawValue])
+            } else {
+                try db.execute(sql: "INSERT OR REPLACE INTO session_name (sessionId, name) VALUES (?, ?)", arguments: [id.rawValue, name])
+            }
+        }
+    }
+
     /// Deletes a Section; its Sessions leave the Workspace (their transcripts stay, and Session search can
     /// import them again). A repo Section takes its folder out of the Workspace too (ADR 0049).
     public func deleteSection(_ id: Int64) throws {
@@ -279,9 +291,13 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
     /// The last turn's recap and whether it waits on the user (ADR 0144).
     public var nextStepRecap: String? = nil
     public var nextStepBlocked: Bool? = nil
+    /// The name given in the app (ADR 0187).
+    public var name: String? = nil
 
     public var sessionID: SessionID { SessionID(id) }
-    public var displayName: String { title ?? firstPrompt ?? id }
+    public var displayName: String { name ?? originalName }
+    /// Its name without one given in the app.
+    public var originalName: String { title ?? firstPrompt ?? id }
 
     /// `lastActivityAt` to the minute, all that shows: nearly every line the CLI appends moves it, and the sidebar
     /// would change with each one. Order by `s.lastActivityAt`.
@@ -289,7 +305,8 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
         SELECT s.id, s.title, substr(s.firstPrompt, 1, 160) AS firstPrompt, s.cwd,
                strftime('%Y-%m-%d %H:%M', s.lastActivityAt) AS lastActivityAt,
                s.entrypointsSeen, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
-               s.path, s.gitBranch, s.nextStepRecap, s.nextStepBlocked
+               s.path, s.gitBranch, s.nextStepRecap, s.nextStepBlocked,
+               (SELECT name FROM session_name WHERE sessionId = s.id) AS name
         FROM session s
         """
 }
@@ -351,6 +368,8 @@ public struct SidebarSnapshot: Sendable, Equatable {
     public var sessionCounts: [Int64: Int] = [:]
     /// Sessions whose last turn stopped until the user answers (ADR 0144), in every Workspace.
     public var blocked: Set<String> = []
+    /// Names given in the app, by Session ID (ADR 0187).
+    public var names: [String: String] = [:]
 
     public init() {}
 }
@@ -375,6 +394,7 @@ extension SessionIndexStore {
         snap.blocked = Set(try String.fetchAll(db, sql: """
             SELECT id FROM session WHERE nextStepBlocked = 1 AND isRun = 0 AND isSideChat = 0
             """))
+        for row in try Row.fetchAll(db, sql: "SELECT sessionId, name FROM session_name") { snap.names[row["sessionId"]] = row["name"] }
         guard let ws else { return snap }
         let sections = try SectionRecord.filter(Column("workspaceId") == ws).order(Column("sortOrder"), Column("id")).fetchAll(db)
         let rows = try Row.fetchAll(db, sql: Membership.with + """
@@ -396,7 +416,8 @@ extension SessionIndexStore {
         let rows = try Row.fetchAll(db, sql: Membership.with + """
             SELECT s.id, s.title, substr(s.firstPrompt, 1, 300) AS firstPrompt, s.cwd, s.lastActivityAt,
                    s.entrypointsSeen, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
-                   s.path, s.gitBranch, a.workspaceId AS assignedWorkspaceId, a.sectionId AS assignedSectionId
+                   s.path, s.gitBranch, (SELECT name FROM session_name WHERE sessionId = s.id) AS name,
+                   a.workspaceId AS assignedWorkspaceId, a.sectionId AS assignedSectionId
             FROM session s LEFT JOIN membership a ON a.sessionId = s.id
             WHERE s.isRun = 0 AND s.isSideChat = 0
             ORDER BY s.lastActivityAt DESC, s.id LIMIT ?

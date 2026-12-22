@@ -49,6 +49,7 @@ public struct AppRootView: View {
                     }
                     // Here, not on the sidebar: it opens with the sidebar hidden too.
                     .sheet(item: $model.workspaceEditor) { mode in WorkspaceEditor(mode: mode).environment(model).themedPresentation(theme) }
+                    .modifier(SessionRenameAlert(model: model))
                     .sheet(isPresented: $model.showModelPicker) { ModelPickerSheet().environment(model).themedPresentation(theme) }
                     .sheet(isPresented: $model.showWorktrees) { WorktreesSheet().environment(model).themedPresentation(theme) }
                     .sheet(item: $model.mcpEditor) { request in MCPEditorSheet(id: request.id).environment(model).themedPresentation(theme) }
@@ -245,6 +246,8 @@ public struct AppCommands: Commands {
                 if let id = model?.selectedSessionID, let url = model?.remoteLinks[id] { NSWorkspace.shared.open(url) }
             }
             .disabled(model?.selectedSessionID.flatMap { model?.remoteLinks[$0] } == nil)
+            Button("Rename Session…") { if let id = model?.selectedSessionID { model?.startRenaming(id) } }
+                .disabled(model?.selectedSession == nil)
             Button("Fork Session") { if let id = model?.selectedSessionID { model?.forkSession(id) } }
                 .disabled(!(model?.canFork(model?.selectedSessionID) ?? false))
             Button(model?.filesPanelOpen == true ? "Hide Files" : "Show Files") { model?.toggleFilesPanel() }

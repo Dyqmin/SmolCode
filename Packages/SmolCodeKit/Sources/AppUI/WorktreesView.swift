@@ -32,7 +32,7 @@ extension AppModel {
             let id = record.map { SessionID($0.id) }
                 ?? newSessions.first { PathNormalizer.normalize($0.value.path) == path }?.key
             let running = id.map { runtimes[$0]?.runner.isProcessRunning == true || terminals[$0]?.isProcessRunning == true } ?? false
-            rows.append(WorktreeRow(worktree: w, session: id, sessionTitle: record.flatMap { $0.title ?? $0.firstPrompt },
+            rows.append(WorktreeRow(worktree: w, session: id, sessionTitle: record.flatMap { sidebar.names[$0.id] ?? $0.title ?? $0.firstPrompt },
                                     running: running, changedFiles: await w.changedFiles(),
                                     unmergedCommits: await w.unmergedCommits()))
         }

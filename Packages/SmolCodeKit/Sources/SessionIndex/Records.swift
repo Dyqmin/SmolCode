@@ -71,7 +71,8 @@ public struct SessionRecord: Codable, Sendable, Equatable, FetchableRecord, Pers
     public var branchList: [String] { (branches ?? "").split(separator: "\n").map(String.init) }
     public var url: URL { URL(fileURLWithPath: path) }
 
-    /// The name shown in the UI: the latest title, else the first prompt.
+    /// The Session's own name: the latest title, else the first prompt. One given in the app wins over it
+    /// (`SidebarSnapshot.names`, ADR 0187).
     public var displayName: String {
         title ?? firstPrompt.map { String($0.prefix(120)) } ?? id
     }

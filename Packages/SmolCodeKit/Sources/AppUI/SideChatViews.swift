@@ -100,7 +100,7 @@ private struct SideChatHeader: View {
                             .padding(.horizontal, theme.spacing.s + theme.spacing.xxs).padding(.vertical, theme.spacing.xxs + 1)
                             .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.05)))
                     }
-                    Text("Asks about “\(model.selectedSession?.displayName ?? "this Session")” · the Session keeps going")
+                    Text("Asks about “\(model.selectedSessionName ?? "this Session")” · the Session keeps going")
                         .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textSecondary).lineLimit(1)
                 }
                 Spacer(minLength: theme.spacing.s)

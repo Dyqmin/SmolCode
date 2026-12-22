@@ -53,9 +53,10 @@ enum SessionSearchRanking {
         var scored: [(SessionSearchResult, Int, Int)] = []
         var seen = Set<String>()
         for (index, s) in sessions.enumerated() {
-            let name = s.summary.title ?? s.summary.firstPrompt ?? ""
+            let own = s.summary.title ?? s.summary.firstPrompt ?? ""
+            let name = s.summary.name ?? own
             let folder = s.summary.cwd.map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""
-            let others = [folder, s.summary.gitBranch ?? "", label(s)].joined(separator: " ")
+            let others = [folder, s.summary.gitBranch ?? "", label(s), s.summary.name == nil ? "" : own].joined(separator: " ")
             // Every word has to match, in the name or (scored lower, so names win) in the other fields.
             var score = 0
             var matched = true

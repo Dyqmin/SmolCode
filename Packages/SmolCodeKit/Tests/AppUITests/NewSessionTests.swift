@@ -1,3 +1,5 @@
+import SwiftUI
+import AppKit
 import AppCore
 import Foundation
 @testable import SessionIndex
@@ -87,6 +89,47 @@ struct NewSessionTests {
         model.startNewSession(folder: support)
         await model.loadChanges()
         #expect(model.changeTotals?.files ?? 0 == 0)
+    }
+
+    /// Rename Session… opens its dialog on the window with the name filled in, and the open Session takes the new one (ADR 0187).
+    @Test func renamingTheOpenSession() async throws {
+        let (model, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let id = SessionID(Fixtures.manifest.sessions["basic"]!)
+        model.select(id)
+        for _ in 0..<200 where model.selectedSession == nil { try await Task.sleep(for: .milliseconds(10)) }
+        _ = try model.createWorkspace(name: "Client X", repos: [])  // the sidebar's data is watched from here on
+        let original = try #require(model.selectedSessionName)
+
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Color.clear.modifier(SessionRenameAlert(model: model)))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        func dialog() async throws -> (fields: [String], buttons: [String]) {
+            model.startRenaming(id)
+            for _ in 0..<200 where window.attachedSheet == nil { try await Task.sleep(for: .milliseconds(10)) }
+            try await Task.sleep(for: .milliseconds(400))
+            let sheet = try #require(window.attachedSheet)
+            func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
+            let views = all(try #require(sheet.contentView))
+            let found = (views.compactMap { ($0 as? NSTextField).flatMap { $0.isEditable ? $0.stringValue : nil } },
+                         views.compactMap { ($0 as? NSButton)?.title }.filter { !$0.isEmpty })
+            window.endSheet(sheet)
+            model.renamingSession = nil
+            for _ in 0..<200 where window.attachedSheet != nil { try await Task.sleep(for: .milliseconds(10)) }
+            return found
+        }
+        let first = try await dialog()
+        #expect(first.fields == [original])
+        #expect(!first.buttons.contains("Use Original Name"))
+
+        model.renameSession(id, to: "Checkout bug")
+        for _ in 0..<200 where model.selectedSessionName != "Checkout bug" { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.selectedSessionName == "Checkout bug" && model.title(of: id) == "Checkout bug")
+        let second = try await dialog()
+        #expect(second.fields == ["Checkout bug"])
+        #expect(second.buttons.contains("Use Original Name"))
     }
 
     @Test func noFolderGetsAScratchFolderAndTheNoFolderSection() async throws {

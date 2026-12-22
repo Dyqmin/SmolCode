@@ -23,7 +23,7 @@ Features by area. **M1** = Milestone 1, **M2** = Milestone 2, **later** = deferr
 - M1: Compaction points marked in the transcript.
 - M1: Catch-up card from `lastSeenOffset`.
 - M1: Session names from `custom-title` / `ai-title` / `agent-name` (the latest wins); fallback is the first
-  prompt.
+  prompt. Rename Session… gives one a name in the app only (ADR 0187).
 - M2: Syntax highlighting, native and in-process (no web views, no JavaScriptCore highlighters), with grammars
   current enough for today's frameworks: giallo with VS Code's TextMate grammars (ADR 0111, replacing
   tree-sitter, ADR 0034).

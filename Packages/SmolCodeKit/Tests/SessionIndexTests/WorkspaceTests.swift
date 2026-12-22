@@ -40,6 +40,35 @@ struct WorkspaceStoreTests {
         #expect(snapshot.sections.allSatisfy { $0.sessions.isEmpty })
     }
 
+    /// A name given in the app (ADR 0187) shows in the sidebar and Session search, outlives the row, and goes when cleared.
+    @Test func aSessionKeepsTheNameGivenInTheApp() async throws {
+        let (_, indexer) = try await indexed()
+        let store = indexer.store
+        let ws = try store.createWorkspace(name: "Client X", repos: [m.cwds["repoA"]!])
+        let id = SessionID(m.sessions["basic"]!)
+        try store.moveSession(id, toSection: try #require(try store.sections(of: ws.id!).first?.id))
+        func shown() throws -> [String?] {
+            try store.db.read { db in
+                let sidebar = try SessionIndexStore.sidebar(db, workspaceId: ws.id)
+                return [sidebar.sections.flatMap(\.sessions).first { $0.sessionID == id }?.displayName,
+                        try SessionIndexStore.searchableSessions(db).first { $0.id == id.rawValue }?.summary.displayName]
+            }
+        }
+        let original = try #require(try shown().first ?? nil)
+        try store.renameSession(id, to: "  Checkout bug ")
+        #expect(try shown() == ["Checkout bug", "Checkout bug"])
+
+        var record = try #require(try store.session(id))
+        record.title = "Claude's title"
+        try await store.db.write { [record] in try record.update($0) }  // the indexer's write
+        #expect(try shown() == ["Checkout bug", "Checkout bug"])
+        record.title = original
+        try await store.db.write { [record] in try record.update($0) }
+
+        try store.renameSession(id, to: " ")
+        #expect(try shown() == [original, original])
+    }
+
     @Test func customSectionHoldsMovedSessionsUntilDeleted() async throws {
         let (_, indexer) = try await indexed()
         let store = indexer.store

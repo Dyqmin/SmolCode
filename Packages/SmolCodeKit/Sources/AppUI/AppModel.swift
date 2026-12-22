@@ -280,6 +280,9 @@ public final class AppModel {
 
     /// The Workspace editor sheet (create or edit), opened from the switcher or the sidebar.
     var workspaceEditor: WorkspaceEditor.Mode?
+    /// The Session whose Rename dialog is open, and the name in its field.
+    var renamingSession: SessionID?
+    var renameText = ""
     /// Idle `claude` processes of the Workspace just left, offered for stopping (M2 step 30). Nothing stops
     /// without the user's yes.
     var leftBehind: LeftBehind?
@@ -843,9 +846,23 @@ public final class AppModel {
         pendingForks[id].map { .fork(id, from: $0.from, at: $0.at) } ?? .new(id)
     }
 
-    /// A Session's name for UI copy: its title, else its first prompt.
+    /// A Session's name for UI copy: the one given in the app (ADR 0187), else its title, else its first prompt.
     func title(of id: SessionID) -> String {
-        (try? store.session(id))??.displayName ?? "Session"
+        sidebar.names[id.rawValue] ?? (try? store.session(id))??.displayName ?? "Session"
+    }
+
+    /// The open Session's name; nil before its first prompt.
+    var selectedSessionName: String? { selectedSession.map { sidebar.names[$0.id] ?? $0.displayName } }
+
+    /// Opens the Rename dialog with the Session's name filled in.
+    func startRenaming(_ id: SessionID) {
+        renameText = title(of: id)
+        renamingSession = id
+    }
+
+    /// Names a Session in the app only; nil or blank goes back to its own title (ADR 0187).
+    func renameSession(_ id: SessionID, to name: String?) {
+        do { try store.renameSession(id, to: name) } catch { processStatus = "Couldn't rename the Session: \(error.localizedDescription)" }
     }
 
     /// A Session can be forked once its transcript exists (not a new or pending Session).
@@ -1245,7 +1262,7 @@ public final class AppModel {
     private func notify(_ id: SessionID) {
         guard Bundle.main.bundleIdentifier != nil else { return }  // unit tests run without an app bundle
         let center = UNUserNotificationCenter.current()
-        let title = (try? store.session(id))?.flatMap { $0.title ?? $0.firstPrompt } ?? "A Session"
+        let title = sidebar.names[id.rawValue] ?? (try? store.session(id))?.flatMap { $0.title ?? $0.firstPrompt } ?? "A Session"
         center.requestAuthorization(options: [.alert, .badge]) { granted, _ in
             guard granted else { return }
             let content = UNMutableNotificationContent()

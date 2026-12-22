@@ -23,6 +23,8 @@ session_exclusion(sessionId, workspaceId)          -- removed from a Workspace i
   row context menu's "Move to" does the same from the keyboard).
 - Any Section can be collapsed from its header (name and chevron; ADR 0108), remembered in the app's defaults
   (`sectionsCollapsed`); its Sessions then leave the list and the arrow keys skip them.
+- A Session can be renamed (Rename Session… in the row's menu and the Session menu; `session_name`, ADR 0187). The name
+  is the app's only and wins over the transcript's titles until Use Original Name.
 - Any Section can be renamed or deleted (header menu, with a confirmation). Deleting takes its Sessions out
   of the Workspace; a repo Section also takes its folder out (`deleteSection`, ADR 0049).
 - Deleting a Workspace (its editor) asks first: its Sections go, its Sessions leave it, nothing on disk changes.

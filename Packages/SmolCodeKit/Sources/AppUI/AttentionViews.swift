@@ -189,7 +189,7 @@ struct SessionHeaderView: View {
         }
         .frame(maxWidth: .infinity)
         // The window title stays set (Window menu, Mission Control); the top bar shows the jump bar instead.
-        .navigationTitle(id == nil ? (model.currentWorkspace?.name ?? AppIdentity.name) : (record?.displayName ?? "New Session"))
+        .navigationTitle(id == nil ? (model.currentWorkspace?.name ?? AppIdentity.name) : (model.selectedSessionName ?? "New Session"))
     }
 
 }

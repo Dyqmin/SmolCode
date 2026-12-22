@@ -69,6 +69,8 @@ The bootstrap assumption ("first lines for metadata") is only partly true (see
   They're picked up by the incremental read (everything past `readOffset`), with the latest value winning.
   For a first index of a large file, a bounded **tail read** (the last ~64 KB, aligned to a line start)
   gives the current title and last activity without reading the middle.
+- A name given in the app is in `session_name` (`v21-session-names`, ADR 0187), read with the sidebar
+  (`SidebarSnapshot.names`, `SessionSummary.name`): not a `session` column, which the indexer would overwrite.
 - `custom-title.json` in the session folder is an alternative title source.
 - `relocated` entries update the Session's cwd (they matter for Workspace assignment).
 - `~/.claude/history.jsonl` can seed prompt history quickly, but transcripts stay the source of truth.

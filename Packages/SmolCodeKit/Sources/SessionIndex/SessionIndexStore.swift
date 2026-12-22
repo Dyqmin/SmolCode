@@ -273,6 +273,14 @@ public final class SessionIndexStore: Sendable {
                 t.column("json", .text).notNull()
             }
         }
+        m.registerMigration("v21-session-names") { db in
+            // ADR 0187: names given in the app. Not a `session` column: the indexer writes whole rows from its own
+            // copy, and drops the row of a missing file.
+            try db.create(table: "session_name") { t in
+                t.primaryKey("sessionId", .text)
+                t.column("name", .text).notNull()
+            }
+        }
         return m
     }
 }

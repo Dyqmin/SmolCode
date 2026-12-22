@@ -174,6 +174,7 @@ struct SessionRow: View {
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.select(session.sessionID) }
         .contextMenu {
+            Button("Rename Session…", systemImage: "pencil") { model.startRenaming(session.sessionID) }
             Button("Fork Session", systemImage: "arrow.triangle.branch") { model.forkSession(session.sessionID) }
             Divider()
             Menu("Move to") {
@@ -286,6 +287,24 @@ struct WorkspaceSwitcher: View {
                 .padding(theme.spacing.s)
             }
         }
+    }
+}
+
+/// Rename Session… (ADR 0187), from the row's menu or the Session menu. On the window, so it opens with the sidebar hidden.
+struct SessionRenameAlert: ViewModifier {
+    @Bindable var model: AppModel
+
+    func body(content: Content) -> some View {
+        let id = model.renamingSession
+        let renamed = id.map { model.sidebar.names[$0.rawValue] != nil } ?? false
+        content
+            .alert("Rename Session", isPresented: Binding { model.renamingSession != nil } set: { if !$0 { model.renamingSession = nil } },
+                   presenting: id) { id in
+                TextField("Name", text: $model.renameText)
+                Button("Rename") { model.renameSession(id, to: model.renameText) }.disabled(model.renameText.trimmingCharacters(in: .whitespaces).isEmpty)
+                if renamed { Button("Use Original Name") { model.renameSession(id, to: nil) } }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in Text("The name shows only in \(AppIdentity.name). The terminal and other apps keep the original one.") }
     }
 }
 
