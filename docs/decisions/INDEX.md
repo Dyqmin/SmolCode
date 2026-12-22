@@ -184,3 +184,4 @@
 - [0180](0180-two-line-session-rows.md) — Sidebar Session rows have two lines, the second with the time since activity and the pull requests — accepted
 - [0181](0181-get-status-follows-the-desktop-apps-newer-definition.md) — get_status follows the desktop app's newer definition, with a url input, unresolved threads, the merge queue's reason and the data rule — accepted
 - [0182](0182-an-edited-or-forked-prompt-keeps-its-images.md) — Editing, rewinding to or forking from a prompt keeps its images — accepted
+- [0183](0183-bypass-stays-in-its-session.md) — Bypass permissions holds only for the Session it was picked in, and ⇧⇥ skips it — accepted

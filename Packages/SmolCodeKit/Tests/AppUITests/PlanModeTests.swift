@@ -46,6 +46,39 @@ struct PlanModeTests {
         #expect(SessionMode(cli: "default") == .manual && SessionMode.manual.cli == "default")
     }
 
+    /// Bypass holds only for the Session it was picked in (ADR 0183): no other Session starts in it, also not from a last
+    /// pick saved by an earlier version, and ⇧⇥ never lands on it.
+    @Test func bypassStaysInItsSession() async throws {
+        let support = FileManager.default.temporaryDirectory.appending(path: "bypass-\(UUID().uuidString)")
+        var paths = AppPaths.standard
+        paths.support = support
+        let defaults = MemoryDefaults()
+        let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: defaults)
+        model.newSession(in: FileManager.default.temporaryDirectory)
+        let id = try #require(model.selectedSessionID)
+        await model.setMode(.acceptEdits, for: id)
+        await model.setMode(.bypass, for: id)
+        #expect(model.currentMode(id) == .bypass)
+        #expect(model.modeAndEffortArguments(for: id).contains(["--permission-mode", "bypassPermissions"]))
+
+        let older = SessionID(UUID().uuidString)  // no mode of its own
+        #expect(model.currentMode(older) == .acceptEdits)
+        model.newSession(in: FileManager.default.temporaryDirectory)
+        let new = try #require(model.selectedSessionID)
+        #expect(new != id && model.currentMode(new) == .acceptEdits)
+
+        defaults.set("bypass", forKey: "newSessionMode")
+        #expect(model.newSessionMode == nil && model.currentMode(older) == nil)
+        #expect(!model.modeAndEffortArguments(for: older).contains("--permission-mode"))
+
+        await model.cycleMode(for: id)
+        #expect(model.currentMode(id) == .auto)
+        for _ in SessionMode.allCases {
+            await model.cycleMode(for: id)
+            #expect(model.currentMode(id) != .bypass)
+        }
+    }
+
     /// The terminal starts in the mode the menu shows, with the bypass option only in Bypass (ADR 0165): the TUI
     /// shows a Bypass warning whenever the option is passed.
     @Test func terminalStartsInTheShownModeWithBypassOnlyInBypass() async throws {

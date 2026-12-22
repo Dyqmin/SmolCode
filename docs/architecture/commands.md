@@ -167,5 +167,6 @@ Code: `SessionIndexStore.recentPrompts` / `searchPrompts(_:cwdPrefix:)`, `AppMod
   plan` at the next start (`AppModel.planModeWanted`). With text it enters plan mode and sends the text.
   The mode menu under the field follows the mode the CLI reports (`SessionRuntime.permissionMode`).
 - The mode menu under the field (ADR 0103) sets any permission mode the same way (`AppModel.setMode`:
-  `set_permission_mode`, else `--permission-mode` from `AppModel.modeWanted`); ⇧⇥ in the field cycles. Effort:
+  `set_permission_mode`, else `--permission-mode` from `AppModel.modeWanted`); ⇧⇥ in the field cycles, without
+  Bypass (ADR 0183). Effort:
   `apply_flag_settings` on a running process, else `--effort` (kept per Session like the model).

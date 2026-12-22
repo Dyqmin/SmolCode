@@ -1757,10 +1757,12 @@ enum DraftCheckoutError: Error, CustomStringConvertible {
 extension AppModel {
     /// The model new Sessions start with: the one picked last, in any Session (nil: the default; ADR 0156).
     var newSessionModel: String? { defaults.string(forKey: "newSessionModel") }
-    /// The effort and mode new Sessions start with: the ones picked last, in any Session (ADR 0156). Plan isn't
-    /// kept: it's picked for a task.
+    /// The effort and mode new Sessions start with: the ones picked last, in any Session (ADR 0156). Plan and
+    /// Bypass aren't kept (ADR 0183); a Bypass saved by an earlier version is ignored.
     var newSessionEffort: EffortLevel? { defaults.string(forKey: "newSessionEffort").flatMap(EffortLevel.init) }
-    var newSessionMode: SessionMode? { defaults.string(forKey: "newSessionMode").flatMap(SessionMode.init(rawValue:)) }
+    var newSessionMode: SessionMode? {
+        defaults.string(forKey: "newSessionMode").flatMap(SessionMode.init(rawValue:)).flatMap { $0.isKeptAsLastPick ? $0 : nil }
+    }
 
     func setDraftModel(_ name: String, for id: SessionID) {
         guard drafts[id] != nil else { return }

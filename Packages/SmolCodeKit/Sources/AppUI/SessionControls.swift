@@ -13,6 +13,13 @@ import SwiftUI
 enum SessionMode: String, CaseIterable, Identifiable {
     case auto, manual, acceptEdits, plan, bypass
 
+    /// The modes ⇧⇥ steps through: Bypass is only picked in the menu (ADR 0183).
+    static let cycled = allCases.filter { $0 != .bypass }
+
+    /// Whether picking it makes it the start of other Sessions too (ADR 0156): not Plan, which is picked for a task,
+    /// nor Bypass, which holds only for the Session it was picked in (ADR 0183).
+    var isKeptAsLastPick: Bool { self != .plan && self != .bypass }
+
     var id: String { rawValue }
 
     var cli: String {
@@ -130,16 +137,16 @@ extension AppModel {
         if mode == .plan { await setPlanMode(true, for: id); return }
         if planModeWanted.contains(id) || currentMode(id) == .plan { modeBeforePlan[id] = mode.cli; await setPlanMode(false, for: id) }
         modeWanted[id] = mode
-        defaults.set(mode.rawValue, forKey: "newSessionMode")
+        if mode.isKeptAsLastPick { defaults.set(mode.rawValue, forKey: "newSessionMode") }
         guard let rt = runtimes[id], rt.runner.isProcessRunning, rt.permissionMode != mode.cli else { return }
         do { try await rt.runner.setPermissionMode(mode.cli) } catch {
             processStatus = "Couldn't switch to \(mode.name): \(error)"
         }
     }
 
-    /// ⇧⇥: the next mode in the menu's order.
+    /// ⇧⇥: the next mode in the menu's order, without Bypass (ADR 0183); from Bypass, the first one.
     func cycleMode(for id: SessionID) async {
-        let all = SessionMode.allCases
+        let all = SessionMode.cycled
         let next = currentMode(id).flatMap { all.firstIndex(of: $0) }.map { all[($0 + 1) % all.count] } ?? .auto
         await setMode(next, for: id)
     }
