@@ -48,7 +48,7 @@ from the Layout file.
 // node:
 {"component": "transcript", "params": {…}}                       // a registered component
 {"kind": "split" | "stack", "axis": "horizontal" | "vertical", "children": [<node>…]}
-{"kind": "sidebar", "sidebar": <node>, "detail": <node>, "rail": <node>}  // NavigationSplitView; rail shows while the sidebar is hidden (ADR 0101)
+{"kind": "sidebar", "sidebar": <node>, "detail": <node>, "rail": <node>}  // SidebarContainer (ADR 0192); rail shows while the sidebar is hidden (ADR 0101)
 {"kind": "toggle", "id": "mainSurface", "children": [<node>…]}   // one surface, content switches
 {"kind": "overlay", "base": <node>, "top": <node>, "bottom": <node>, "trailing": <node>}  // float over base
 {"kind": "panel", "child": <node>}                               // a square content panel (ADRs 0090, 0190)
@@ -105,21 +105,20 @@ from the Layout file.
 - Each panel's own bar (`PanelBar`, ADR 0190) is the hidden title bar's strip, so the `sidebar` container's columns
   run to the window's top edge (they ignore the top safe area). What sits under a bar must not ignore it again: the
   transcript would run up under the bar.
-- SwiftUI can't turn off the split view's divider, so in ink `DividerCover` draws a line of the sidebar's shade over it
-  (it follows the sidebar's trailing edge, and the divider under it still drags).
 - The window's controls (`WindowControls`) are one set drawn above the Layout by `AppRootView`; the bar at the window's
   leading edge only keeps their room. As a set per bar, toggling swapped the button under the pointer, and SwiftUI drops
   the second and later clicks of a quick series on a button that didn't get the first.
-- **Slides** (ADR 0191): Files and the side chat are `SlidingPanel`s. While one slides, `PanelRow` lays the row out with the
+- **Slides** (ADRs 0191, 0192): the sidebar, Files and the side chat are `SlidingPanel`s, the sidebar from the leading edge
+  (`ToggleState.sidebarSlides`). While one slides, `PanelRow` lays the row out with the
   panel at its final width, and `PanelSlides` (in `ToggleState`) says how far out it still is; `PanelShift` moves the
   panel, the Session's trailing controls and the environment card, `ColumnShift` the Session's column (half as far).
   Nothing is laid out per frame. The Session's panel and bar draw past their trailing edge meanwhile (`overhang`), under
   the panel. Only the effects read the moving value: a view that reads it redraws on every slide. `PanelRow` returns no
   alignment guides, or SwiftUI lays out every panel to look for one.
 - Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the bars' toggle and ⌘B flip
-  it; ADR 0090). The split view moves its columns about 3 frames after that, so a view beside the sidebar that depends
-  on it reads where it is (`geo.frame(in: .global)`), not the toggle: the Session's bar does, or it would draw the
-  window's controls twice, or its title under the traffic lights, until the columns move.
+  it; ADR 0090). The Session's panel
+  gets to the window's edge when the slide ends, so its bar reads where it is (`geo.frame(in: .global)`), not the toggle, to
+  know whether it holds the room for the window's controls.
 
 ## Theme tokens
 

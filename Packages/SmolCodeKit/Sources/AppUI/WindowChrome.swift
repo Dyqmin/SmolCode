@@ -15,6 +15,10 @@ enum TitleBar {
     static let height: CGFloat = 32
     /// Room for the traffic lights (close, minimize, zoom) at the leading edge.
     static let trafficLightsWidth: CGFloat = 72
+    /// How far the window's controls reach: the traffic lights and three buttons, with their gaps.
+    static func controlsWidth(_ theme: Theme) -> CGFloat {
+        trafficLightsWidth + 3 * (theme.spacing.xs + theme.controls.icon + theme.spacing.xxs)
+    }
 }
 
 extension View {
@@ -44,8 +48,8 @@ struct PanelBar<Content: View>: View {
     var trailing: CGFloat = 0
     /// The sidebar's own bar: in the system style it's on the sidebar's material already.
     var inSidebar = false
-    /// How far its shade reaches past its trailing edge, under a panel sliding in or out.
-    var overhang: CGFloat = 0
+    /// How far its shade reaches past its edges, under panels sliding in or out.
+    var overhang = (leading: CGFloat(0), trailing: CGFloat(0))
     @ViewBuilder var content: Content
     @Environment(\.theme) private var theme
 
@@ -63,22 +67,10 @@ struct PanelBar<Content: View>: View {
                         SidebarMaterial()
                     }
                 }
-                .padding(.trailing, -overhang)
+                .padding(.leading, -overhang.leading).padding(.trailing, -overhang.trailing)
             }
             .zIndex(1)  // its popovers open over the content below
     }
-}
-
-/// The system sidebar's material, for the bars beside it (system style).
-private struct SidebarMaterial: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .sidebar
-        view.blendingMode = .behindWindow
-        return view
-    }
-
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 // MARK: Buttons

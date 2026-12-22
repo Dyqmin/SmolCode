@@ -72,16 +72,19 @@ struct TopBar: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        // Whether the bar reaches the traffic lights is read from where the panel is, in the same layout pass, not from
-        // the sidebar's toggle: the split view moves its columns a frame or two after the toggle flips, and meanwhile
-        // the bar showed the window's controls twice (hiding) or its title under the traffic lights (showing).
+        // Whether the bar reaches the traffic lights is read from where the panel is, not from the sidebar's toggle: it
+        // gets there when the sidebar's slide ends. Until then the title moves to its place beside them.
+        let sidebar = toggles.sidebarSlides, slides = toggles.slides
+        let titleAtEdge = TitleBar.controlsWidth(theme) + theme.spacing.xs + theme.spacing.s
         GeometryReader { geo in
             let atWindowEdge = geo.frame(in: .global).minX < TitleBar.trafficLightsWidth
-            PanelBar(trailing: theme.spacing.s, overhang: toggles.slides.distance) {
+            PanelBar(trailing: theme.spacing.s, overhang: (sidebar.distance, slides.distance)) {
                 if atWindowEdge { WindowControlsRoom() }
                 titleBlock.padding(.leading, atWindowEdge ? theme.spacing.s : theme.spacing.ml)
+                    .modifier(PanelShift(shift: sidebar.shift(), distance: sidebar.distance,
+                                         travel: titleAtEdge - sidebar.distance - theme.spacing.ml))
                 Spacer(minLength: theme.spacing.m)
-                trailing.modifier(PanelShift(shift: toggles.slides.shift(), distance: toggles.slides.distance))
+                trailing.modifier(PanelShift(shift: slides.shift(), distance: slides.distance, travel: slides.distance))
             }
         }
         .frame(height: TitleBar.height)
@@ -91,6 +94,7 @@ struct TopBar: View {
                 PanelCorner(radius: theme.radius.medium).fill(theme.palette.color(\.sidebar), style: FillStyle(eoFill: true))
                     .frame(width: theme.radius.medium * 2, height: theme.radius.medium * 2)
                     .offset(y: theme.radius.medium * 2)
+                    .modifier(PanelShift(shift: sidebar.shift(), distance: sidebar.distance, travel: -sidebar.distance))
                     .allowsHitTesting(false)
             }
         }

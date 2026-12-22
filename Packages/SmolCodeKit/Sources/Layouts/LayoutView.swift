@@ -17,6 +17,8 @@ public final class ToggleState {
     }
     /// Panels sliding in or out beside the Session.
     public let slides = PanelSlides()
+    /// The sidebar sliding in or out.
+    public let sidebarSlides = PanelSlides()
     public init() {}
 
     public func selected(_ id: String) -> Int { selection[id] ?? 0 }
@@ -30,7 +32,6 @@ public struct LayoutView: View {
     @Environment(ToggleState.self) private var toggles
     @Environment(MotionSettings.self) private var motion
     @Environment(\.theme) private var theme
-    @State private var divider = DividerPosition()
 
     public init(node: LayoutNode, registry: ComponentRegistry) {
         self.node = node
@@ -59,27 +60,10 @@ public struct LayoutView: View {
             .padding(theme.spacing.edges(padding))
         case .panel(let content):
             // Panels beside it (Files, side chat) give way before it gets narrower than this.
-            ContentPanel(overhang: toggles.slides.distance) { child(content) }.frame(minWidth: ContentPanelMetrics.minWidth)
+            ContentPanel(leading: toggles.sidebarSlides.distance, trailing: toggles.slides.distance) { child(content) }.frame(minWidth: ContentPanelMetrics.minWidth)
                 .panelWidth(ContentPanelMetrics.minWidth...CGFloat.infinity)
         case .sidebar(let sidebar, let detail, let rail):
-            NavigationSplitView(columnVisibility: Binding(
-                get: { toggles.sidebarVisible ? .all : .detailOnly },
-                set: { toggles.sidebarVisible = $0 != .detailOnly })) {
-                // Both columns run to the window's top edge: each panel's own bar is the hidden title bar's strip.
-                child(sidebar)
-                    .ignoresSafeArea(.container, edges: .top)
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { divider.x = $0 }
-                    .navigationSplitViewColumnWidth(min: 220, ideal: 280)
-                    .toolbar(removing: .sidebarToggle)  // the bars have their own
-            } detail: {
-                HStack(spacing: 0) {
-                    // While the sidebar is hidden, the rail holds the traffic lights' place (ADR 0101).
-                    if !toggles.sidebarVisible, let rail { child(rail) }
-                    child(detail)
-                }
-                .ignoresSafeArea(.container, edges: .top)
-            }
-            .overlay(alignment: .topLeading) { if toggles.sidebarVisible { DividerCover(divider: divider) } }
+            SidebarContainer(sidebar: child(sidebar), detail: child(detail), rail: rail.map(child))
         case .toggle(let id, let children):
             let index = toggles.selected(id)
             ZStack {
@@ -104,31 +88,6 @@ public struct LayoutView: View {
     }
 }
 
-/// Where the `sidebar` container's sidebar ends: its own trailing edge, since SwiftUI can report the detail column's
-/// leading edge at twice its real place (macOS 27). An object only `DividerCover` reads, so moving the divider
-/// doesn't redraw the Layout.
-@MainActor @Observable
-private final class DividerPosition {
-    var x: CGFloat = 0
-}
-
-/// Hides the split view's own divider, which SwiftUI can't turn off: a line of the sidebar's shade over it. Ink only;
-/// the system sidebar is a material, which a flat color wouldn't match.
-private struct DividerCover: View {
-    let divider: DividerPosition
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        if theme.surface == .ink, divider.x >= 1 {
-            theme.palette.color(\.sidebar)
-                .frame(width: 1)
-                .offset(x: divider.x - 1)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)  // the divider under it still drags
-        }
-    }
-}
-
 /// `panel`: the content on a square panel that fills its place, on its own shade. Ink: `palette.content`; system:
 /// the text background.
 public enum ContentPanelMetrics {
@@ -137,11 +96,12 @@ public enum ContentPanelMetrics {
 }
 
 public struct ContentPanel<Content: View>: View {
-    let overhang: CGFloat
+    let leading: CGFloat, trailing: CGFloat
     @ViewBuilder var content: Content
-    /// `overhang`: how far it draws past its trailing edge, under a panel sliding in or out.
-    public init(overhang: CGFloat = 0, @ViewBuilder content: () -> Content) {
-        self.overhang = overhang
+    /// `leading`, `trailing`: how far it draws past its edges, under panels sliding in or out.
+    public init(leading: CGFloat = 0, trailing: CGFloat = 0, @ViewBuilder content: () -> Content) {
+        self.leading = leading
+        self.trailing = trailing
         self.content = content()
     }
     @Environment(\.theme) private var theme
@@ -150,8 +110,8 @@ public struct ContentPanel<Content: View>: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background((theme.surface == .ink ? theme.palette.color(\.content) : Color(nsColor: .textBackgroundColor))
-                .padding(.trailing, -overhang))
-            .clipShape(TrailingOverhang(overhang: overhang))
+                .padding(.leading, -leading).padding(.trailing, -trailing))
+            .clipShape(Overhang(leading: leading, trailing: trailing))
     }
 }
 
@@ -216,13 +176,15 @@ struct AsideContainer: View {
 
     var body: some View {
         let reserve = asideWidth > 0 ? asideWidth + theme.spacing.m * 2 + scroller : 0
-        let slides = toggles.slides
+        let slides = toggles.slides, sidebar = toggles.sidebarSlides
+        let columnShift: @Sendable (CGFloat) -> CGFloat = { [visible, theme] width in
+            let shown = visible && width - reserve >= Self.minBase
+            return AsideRoom.columnShift(width: width, reserve: shown ? reserve : 0, theme: theme)
+        }
         base
             .environment(\.asideReserve, visible && roomy ? reserve : 0)
-            .modifier(ColumnShift(shift: slides.shift(), distance: slides.distance) { [visible, theme] width in
-                let shown = visible && width - reserve >= Self.minBase
-                return AsideRoom.columnShift(width: width, reserve: shown ? reserve : 0, theme: theme)
-            })
+            .modifier(ColumnShift(shift: slides.shift(), distance: slides.distance, shiftAtWidth: columnShift))
+            .modifier(ColumnShift(shift: sidebar.shift(), distance: sidebar.distance, edge: .leading, shiftAtWidth: columnShift))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .topTrailing) {
                 aside
@@ -232,7 +194,7 @@ struct AsideContainer: View {
                     .opacity(roomy ? 1 : 0)
                     .allowsHitTesting(roomy)
                     .accessibilityHidden(!roomy)
-                    .modifier(PanelShift(shift: slides.shift(), distance: slides.distance))
+                    .modifier(PanelShift(shift: slides.shift(), distance: slides.distance, travel: slides.distance))
             }
             .onGeometryChange(for: Bool.self) { $0.size.width - reserve >= Self.minBase } action: { roomy = $0 }
     }

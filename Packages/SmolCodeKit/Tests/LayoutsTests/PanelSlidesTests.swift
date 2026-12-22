@@ -28,11 +28,14 @@ import Testing
     }
 
     @Test func effectsStopAtTheEdges() {
-        func x(_ shift: CGFloat) -> CGFloat { PanelShift(shift: shift, distance: 400).effectValue(size: .zero).m31 }
+        func x(_ shift: CGFloat) -> CGFloat { PanelShift(shift: shift, distance: 400, travel: 400).effectValue(size: .zero).m31 }
         #expect(x(-12) == 0 && x(150) == 150 && x(412) == 400)
         // A centered column moves half as far as the panel's edge.
         let column = ColumnShift(shift: 400, distance: 400) { _ in 0 }
         #expect(column.effectValue(size: CGSize(width: 700, height: 1)).m31 == 200)
+        // With the sidebar out, the wide panel starts at the window's edge: the column's center moves the other way.
+        let beside = ColumnShift(shift: 300, distance: 300, edge: .leading) { _ in 0 }
+        #expect(beside.effectValue(size: CGSize(width: 700, height: 1)).m31 == -150)
     }
 
     @Test func theSpringArrivesBeforeItSettles() {

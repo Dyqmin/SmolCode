@@ -44,10 +44,13 @@ public final class PanelSlides {
 public struct PanelShift: GeometryEffect {
     var shift: CGFloat
     let distance: CGFloat
+    /// How far this view moves over the whole slide; negative towards the leading edge.
+    let travel: CGFloat
 
-    public init(shift: CGFloat, distance: CGFloat) {
+    public init(shift: CGFloat, distance: CGFloat, travel: CGFloat) {
         self.shift = shift
         self.distance = distance
+        self.travel = travel
     }
 
     public var animatableData: CGFloat {
@@ -56,7 +59,8 @@ public struct PanelShift: GeometryEffect {
     }
 
     public func effectValue(size: CGSize) -> ProjectionTransform {
-        ProjectionTransform(CGAffineTransform(translationX: min(max(shift, 0), distance), y: 0))
+        guard distance > 0 else { return ProjectionTransform() }
+        return ProjectionTransform(CGAffineTransform(translationX: travel * min(max(shift / distance, 0), 1), y: 0))
     }
 }
 
@@ -65,6 +69,8 @@ public struct PanelShift: GeometryEffect {
 struct ColumnShift: GeometryEffect {
     var shift: CGFloat
     let distance: CGFloat
+    /// The side the panel slides on. At the leading edge the wide Session panel also starts further out.
+    var edge: HorizontalEdge = .trailing
     /// The card's room at a panel width.
     let shiftAtWidth: @Sendable (CGFloat) -> CGFloat
 
@@ -77,14 +83,15 @@ struct ColumnShift: GeometryEffect {
         guard distance > 0 else { return ProjectionTransform() }
         let wide = size.width + distance
         let travel = ((wide - shiftAtWidth(wide)) - (size.width - shiftAtWidth(size.width))) / 2
+            - (edge == .leading ? distance : 0)
         return ProjectionTransform(CGAffineTransform(translationX: travel * min(max(shift / distance, 0), 1), y: 0))
     }
 }
 
 /// The Session's panel reaches this much further while panels slide: what they haven't covered yet.
-struct TrailingOverhang: Shape {
-    let overhang: CGFloat
+struct Overhang: Shape {
+    let leading: CGFloat, trailing: CGFloat
     func path(in rect: CGRect) -> Path {
-        Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width + overhang, height: rect.height))
+        Path(CGRect(x: rect.minX - leading, y: rect.minY, width: rect.width + leading + trailing, height: rect.height))
     }
 }

@@ -36,7 +36,7 @@ struct PanelRow: Layout {
     }
 
     /// No alignment guides of its own: asked for one, a `Layout` places (and so lays out) all its children to find it, and
-    /// the split view asks on every frame of a slide.
+    /// its container asks on every frame of a slide.
     func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
                            cache: inout ()) -> CGFloat? { nil }
     func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,

@@ -1,7 +1,7 @@
 import AppKit
 
 /// A debug benchmark of the panels' slides (`-panelBench N`, with `-frameLogPath FILE`, which logs every frame of a
-/// slide). A few seconds after launch it opens and closes Files N times, then the side chat N times, from inside the
+/// slide). A few seconds after launch it opens and closes Files N times, then the side chat, then the sidebar, from inside the
 /// app: pressing the buttons through accessibility keeps the main thread busy during the slide. `-panelBenchQuit YES`
 /// quits after. `scripts/dev/perf slide` runs it.
 @MainActor
@@ -14,7 +14,7 @@ enum PanelBench {
         started = true
         Task {
             try? await Task.sleep(for: .seconds(6))
-            for toggle in [model.toggleFilesPanel, model.toggleSideChatPanel] {
+            for toggle in [model.toggleFilesPanel, model.toggleSideChatPanel, { model.toggles.sidebarVisible.toggle() }] {
                 for _ in 0..<(count * 2) {
                     toggle()
                     try? await Task.sleep(for: .milliseconds(1200))

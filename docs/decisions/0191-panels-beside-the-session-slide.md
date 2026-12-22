@@ -1,9 +1,9 @@
 ---
 number: 0191
 title: The panels beside the Session slide in and out at their final width; what's finished moves, nothing is laid out per frame
-status: proposed
+status: accepted
 date: 2026-12-22
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/layouts.md, docs/product/visual-design.md]
 ---
 ## Decision
@@ -35,5 +35,5 @@ add a panel and wrap the text, before anything moves, and about 45 ms at the end
 
 - **Changing the Session's width on every frame:** measured, too slow (above).
 
-Open: the terminal's surface moves half as far, like the column, though it starts at the leading edge. The sidebar still
-appears at once. A plain row instead of `NavigationSplitView` measured the same, so a container of our own is possible.
+Open: the terminal's surface moves half as far, like the column, though it starts at the leading edge. The sidebar
+followed in ADR 0192.

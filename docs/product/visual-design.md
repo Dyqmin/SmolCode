@@ -65,7 +65,7 @@ Five kinds, and nothing else:
 - The window opens at 1180 × 760 (minimum 720 × 440). The system title bar is hidden. The sidebar and the panels
   (Session, Files, side chat) are **square and flat** and fill the window: no gap, corner or shadow, only a 1 pt
   hairline below the bars at the Files and side chat edges, grabbed over `spacing.panelGrab` (8 pt). The sidebar and
-  the Session meet with no line (system style: the split view's own), and the Session's top leading corner is rounded
+  the Session meet with no line, and the Session's top leading corner is rounded
   (radius `medium`, ink only). Color does the
   rest: the sidebar on its own shade, the panels on `palette.content` under their bars (ADR 0190). Small things stay round: the
   composer, bubbles, cards, buttons, selected rows. The terminal sits inset in the Session's panel on the window's
@@ -331,8 +331,8 @@ package, `SmolCode/AppIcon.icon`; Xcode builds the glass icon and the `.icns` fr
 - The one spring overshoots slightly, like Droppy's (ζ = 0.8, ADR 0044); it never bounces back and forth.
 - **Room first, then content:** a container (expanding step, Picker) changes size on the
   spring; its content fades in on the same spring from 98% scale, never cross-fading two boxes.
-- **Panels beside the Session** (Files, side chat) slide in from the trailing edge at their full width and out again on
-  the spring, without its overshoot; the Session's text wraps once and glides to its new place (ADR 0191).
+- **Panels beside the Session** (sidebar, Files, side chat) slide in from their edge of the window at their full width and out again on
+  the spring, without its overshoot; the Session's text wraps once and glides to its new place (ADRs 0191, 0192).
 - Hover and press: a pressed button scales to 97% on the spring and comes back. Something with no fill of its own gets a
   `primary` wash: `Wash.hover` 7%, `Wash.on` 10% (selected, or its popover open), `Wash.pressed` 14%; what has a resting
   fill deepens it (ADR 0188).
