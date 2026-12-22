@@ -25,6 +25,7 @@ session_exclusion(sessionId, workspaceId)          -- removed from a Workspace i
   (`sectionsCollapsed`); its Sessions then leave the list and the arrow keys skip them.
 - Any Section can be renamed or deleted (header menu, with a confirmation). Deleting takes its Sessions out
   of the Workspace; a repo Section also takes its folder out (`deleteSection`, ADR 0049).
+- Deleting a Workspace (its editor) asks first: its Sections go, its Sessions leave it, nothing on disk changes.
 - New Sessions (ADR 0047): the top bar's New Session (⌘N) preselects the folder picked last; a Section's + preselects the
   Section's `defaultFolder` (else its repo). The folder picker in the environment card (ADR 0103) changes it until the first prompt
   (No folder, recent folders, Open Folder…). At the first prompt (`AppModel.commitDraft`) No folder gets a

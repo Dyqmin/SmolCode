@@ -312,6 +312,7 @@ struct WorkspaceEditor: View {
     @State private var accountId = AccountRecord.defaultID
     /// The `folders` membership rule (ADR 0128): Sessions from other apps in these folders show up.
     @State private var showsOtherApps = false
+    @State private var deleting = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
@@ -354,10 +355,10 @@ struct WorkspaceEditor: View {
             HStack {
                 Button("Add Folder…", action: addFolder)
                 if case .edit(let id) = mode {
-                    Button("Delete Workspace", role: .destructive) {
-                        try? model.deleteWorkspace(id)
-                        dismiss()
-                    }
+                    Button("Delete Workspace…", role: .destructive) { deleting = true }
+                        .confirmationDialog("Delete “\(savedName(id))”?", isPresented: $deleting) {
+                            Button("Delete Workspace", role: .destructive) { delete(id) }
+                        } message: { Text(deleteMessage(id)) }
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
@@ -396,6 +397,24 @@ struct WorkspaceEditor: View {
             MainActor.assumeIsolated {
                 for url in panel.urls where !repos.contains(url.path) { repos.append(url.path) }
             }
+        }
+    }
+
+    /// The Workspace's name as saved, not as being typed.
+    private func savedName(_ id: Int64) -> String { model.sidebar.workspaces.first { $0.id == id }?.name ?? name }
+
+    private func deleteMessage(_ id: Int64) -> String {
+        let count = model.sidebar.sessionCounts[id] ?? 0
+        guard count > 0 else { return "Its Sections are deleted. It has no Sessions." }
+        return "Its Sections are deleted, and its \(count == 1 ? "Session leaves" : "\(count) Sessions leave") it. No Session is deleted from disk; Import Session… brings them into another Workspace."
+    }
+
+    private func delete(_ id: Int64) {
+        do {
+            try model.deleteWorkspace(id)
+            dismiss()
+        } catch {
+            self.error = "Couldn't delete the Workspace: \(error.localizedDescription)"
         }
     }
 
