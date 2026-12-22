@@ -63,7 +63,7 @@ extension TranscriptContent {
         // A fork's preview shows its parent's conversation: forking from it forks the parent (ADR 0176).
         let forkSource = t.preview?.parent ?? id
         return TranscriptIntents(
-            fork: { at, draft in model.forkSession(forkSource, at: at, draft: draft) },
+            fork: { at, draft, images in model.forkSession(forkSource, at: at, draft: draft, images: images) },
             rewind: { row in model.requestRewind(id, before: row) },
             sendEdit: { row, text in Task { await model.edit(id, prompt: row, text: text) } },
             canRewind: model.canRewind(id),
@@ -413,7 +413,7 @@ struct TranscriptTable: NSViewRepresentable {
                 return RowActions(
                     kind: .prompt, timestamp: t.timestamp(of: r),
                     copy: { Self.copy(text()) },
-                    fork: { [intents] in intents.fork(t.anchor(before: index), text()) },
+                    fork: { [intents] in intents.fork(t.anchor(before: index), text(), t.promptImages(of: r)) },
                     rewind: canRewind ? { [intents] in intents.rewind(r) } : nil,
                     edit: canRewind ? { [weak self] in
                         t.editText = text()
@@ -422,7 +422,7 @@ struct TranscriptTable: NSViewRepresentable {
                     cancelEdit: { [weak self] in self?.toggle(r, animated: false) { $0.editing = nil } },
                     sendEdit: { [weak self, intents] in
                         let edited = t.editText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !edited.isEmpty else { return }
+                        guard !edited.isEmpty || !t.promptImages(of: r).isEmpty else { return }
                         // No height change here: the row is hidden by the rewind right away, then the edited
                         // prompt shows as the pending prompt (one change instead of three).
                         t.editing = nil
@@ -437,7 +437,7 @@ struct TranscriptTable: NSViewRepresentable {
                 copy: { Self.copy(t.replyText(endingAt: end)) },
                 fork: { [intents] in
                     guard let uuid = t.lastUUID(of: last) else { return }
-                    intents.fork(uuid, nil)
+                    intents.fork(uuid, nil, [])
                 })
         }
 
@@ -1093,11 +1093,11 @@ final class TranscriptScrollView: NSScrollView {
 /// What the transcript's action bars ask the app to do (ADR 0059).
 struct TranscriptIntents {
     /// A fork keeping the conversation up to a line (nil: none of it, a new Session in the same folder), with
-    /// an optional draft for the composer.
-    var fork: (_ at: String?, _ draft: String?) -> Void = { _, _ in }
+    /// an optional draft and its images for the composer.
+    var fork: (_ at: String?, _ draft: String?, _ images: [ShownImage]) -> Void = { _, _, _ in }
     /// Rewind to before a prompt (asks first).
     var rewind: (TranscriptRow) -> Void = { _ in }
-    /// Send an edited prompt: rewind to before it, then send the new text.
+    /// Send an edited prompt: rewind to before it, then send the new text with its images.
     var sendEdit: (TranscriptRow, String) -> Void = { _, _ in }
     /// Rewind and Edit need the Session idle and headless.
     var canRewind = false

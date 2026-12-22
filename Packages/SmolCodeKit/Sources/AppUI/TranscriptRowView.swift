@@ -79,7 +79,7 @@ struct TranscriptRowView: View {
                         PromptImageStrip(images: images).padding(.leading, 72)  // raw: the bubble's 72 pt lead
                     }
                     if let editing, let actions {
-                        PromptEditor(text: editing, cancel: actions.cancelEdit, send: actions.sendEdit)
+                        PromptEditor(text: editing, hasImages: !images.isEmpty, cancel: actions.cancelEdit, send: actions.sendEdit)
                     } else if !text.isEmpty || !images.isEmpty {
                         if !text.isEmpty { PromptBubble(text: text) }
                         if let actions { PromptActionBar(actions: actions, visible: hovering && !actions.placeholder) }
@@ -666,6 +666,8 @@ private struct PromptActionBar: View {
 /// the message and sends the new text (ADR 0059). Esc cancels.
 private struct PromptEditor: View {
     @Binding var text: String
+    /// The message's images are sent again with it (ADR 0182), so its text may be empty.
+    var hasImages = false
     let cancel: () -> Void
     let send: () -> Void
     @FocusState private var focused: Bool
@@ -688,7 +690,7 @@ private struct PromptEditor: View {
                 Button("Send", action: send)
                     .controlSize(.small)
                     .buttonStyle(.borderedProminent)
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(!hasImages && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)

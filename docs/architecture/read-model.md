@@ -144,7 +144,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   their payloads; tool-result text (often whole files) isn't decoded at this level.
 - **Images in prompts** (ADR 0170): the outline knows only how many (`EntryMetadata.imageCount`, from the block
   kinds). Decoding a prompt row reads its line again for the images (`PromptImages`, base64, often megabytes) and
-  keeps 256 px thumbnails (`ShownImage`); Quick Look reads the line once more. A prompt of images only has empty
+  keeps 256 px thumbnails (`ShownImage`); Quick Look reads the line once more, and so does sending the
+  images again (an edit, a rewind, a fork from the prompt: `ShownImage.originals`, ADR 0182). A prompt of images only has empty
   text and still counts as a prompt. A tool result's images (`ToolResult.imageCount`) get no thumbnail until
   the step is opened; then the line is read once for all of them, off the main thread.
 - `TranscriptModel` (AppUI) decodes a row's lines with `entry(at:)` only when the row is shown, and keeps

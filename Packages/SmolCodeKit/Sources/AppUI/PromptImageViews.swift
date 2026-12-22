@@ -39,6 +39,18 @@ struct ShownImage: Sendable, Equatable, Identifiable {
         }
     }
 
+    /// The full images of a prompt, to send again (an edit, a rewind, a fork; ADR 0182): each line is read once.
+    /// Fewer than asked for when some can't be read.
+    @concurrent nonisolated static func originals(of images: [ShownImage]) async -> [PromptImage] {
+        var lines: [String: [PromptImage]] = [:]
+        return images.compactMap { shown in
+            guard case .line(let file, let offset, let index) = shown.source else { return shown.full() }
+            let key = "\(file.path)#\(offset)"
+            if lines[key] == nil { lines[key] = PromptImages.read(TranscriptFileReader(fileURL: file), at: offset) }
+            return lines[key]?.dropFirst(index).first
+        }
+    }
+
     /// The images of a tool result, without thumbnails: nothing is read until the step is opened.
     nonisolated static func ofToolResult(file: URL, offset: ByteOffset, toolUseID: String, count: Int) -> [ShownImage] {
         (0..<count).map { i in
@@ -331,6 +343,17 @@ extension AppModel {
         if shown.count < images.count { processStatus = "Couldn't read an image." }
         guard !shown.isEmpty else { return }
         composerImages[id, default: []] += shown
+    }
+
+    /// A prompt's images go back to the composer of `id` with its text (a rewind, a fork from your message; ADR 0182).
+    /// One already waiting there isn't added again: a rewind undone and made again.
+    func bringBackImages(_ images: [ShownImage], to id: SessionID) async {
+        guard !images.isEmpty else { return }
+        let originals = await ShownImage.originals(of: images)
+        if originals.count < images.count { processStatus = "Couldn't read an image of the message." }
+        let waiting = (composerImages[id] ?? []).compactMap { if case .image(let image) = $0.source { image.data } else { nil } }
+        let shown = originals.filter { !waiting.contains($0.data) }.compactMap(ShownImage.pending)
+        if !shown.isEmpty { composerImages[id, default: []] += shown }
     }
 
     func removeImage(_ image: ShownImage.ID) {

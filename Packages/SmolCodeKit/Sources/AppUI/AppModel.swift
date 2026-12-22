@@ -673,10 +673,10 @@ public final class AppModel {
     }
 
     /// Starts a fork of `parent` in the composer (ADR 0039). `message` (a line's uuid) forks from there,
-    /// dropping what came after it. `draft` goes into the composer (a fork from your message, ADR 0059); with a
+    /// dropping what came after it. `draft` and `images` go into the composer (a fork from your message, ADR 0059); with a
     /// draft and no `message` (your first message) there's nothing to keep, so it's a new Session in the same
     /// folder. Nothing runs until the first prompt is sent.
-    func forkSession(_ parent: SessionID, at message: String? = nil, draft: String? = nil) {
+    func forkSession(_ parent: SessionID, at message: String? = nil, draft: String? = nil, images: [ShownImage] = []) {
         guard let cwd = cwd(of: parent) else { processStatus = "Couldn't fork: the Session's folder is unknown."; return }
         if draft != nil, message == nil {
             let id = startNewSession(folder: cwd, section: (try? store.assignment(of: parent))??.sectionId)
@@ -690,6 +690,7 @@ public final class AppModel {
             select(id)
         }
         if let draft { composerPrefill = draft }
+        if !images.isEmpty, let id = selectedSessionID { Task { await bringBackImages(images, to: id) } }
     }
 
     /// A fork or side chat runs on its Session's model (ADR 0175).
@@ -724,6 +725,7 @@ public final class AppModel {
         var promptUUID: String?
         var anchor: String
         var text: String
+        var images: [ShownImage] = []
         /// The CLI saved a file checkpoint for this message, so code can be restored too.
         var canRestoreCode: Bool
     }
@@ -748,9 +750,11 @@ public final class AppModel {
         }
         let uuid: String? = if case .prompt(let u, _) = row { u } else { nil }
         let url = t.fileURL
+        let images = t.promptImages(of: row)
         Task {
             let restorable = await Task.detached { uuid.map { FileRewind.hasCheckpoint(transcript: url, promptUUID: $0) } ?? false }.value
-            rewindRequest = RewindRequest(session: id, row: row, promptUUID: uuid, anchor: anchor, text: text, canRestoreCode: restorable)
+            rewindRequest = RewindRequest(session: id, row: row, promptUUID: uuid, anchor: anchor, text: text, images: images,
+                                          canRestoreCode: restorable)
         }
     }
 
@@ -788,7 +792,10 @@ public final class AppModel {
         let hidden = transcript?.sessionID == r.session ? transcript!.rangeHidden(from: r.row) : r.row.firstOffset..<(r.row.firstOffset + 1)
         pendingRewinds[r.session] = PendingRewind(anchor: r.anchor, hidden: hidden, promptText: r.text)
         if transcript?.sessionID == r.session { transcript?.hide(hidden) }
-        if prefill { composerPrefill = r.text }
+        if prefill {
+            composerPrefill = r.text
+            await bringBackImages(r.images, to: r.session)
+        }
         return true
     }
 
@@ -799,12 +806,19 @@ public final class AppModel {
         if transcript?.sessionID == id { transcript?.unhide() }
     }
 
-    /// Sends an edited message: rewinds the conversation (not the code) to before it, then sends the new text.
+    /// Sends an edited message: rewinds the conversation (not the code) to before it, then sends the new text with
+    /// the message's images (ADR 0182). An image that can't be read stops it before anything is rewound.
     func edit(_ id: SessionID, prompt row: TranscriptRow, text: String) async {
         guard let t = transcript, t.sessionID == id, let index = t.rows.firstIndex(of: row), let anchor = t.anchor(before: index) else { return }
+        let shown = t.promptImages(of: row)
+        let images = shown.isEmpty ? [] : await ShownImage.originals(of: shown)
+        guard images.count == shown.count else {
+            processStatus = "Couldn't send the edit: an image of the message can't be read."
+            return
+        }
         let request = RewindRequest(session: id, row: row, promptUUID: nil, anchor: anchor, text: text, canRestoreCode: false)
         guard await confirmRewind(request, restoreCode: false, prefill: false) else { return }
-        await send(text)
+        await send(text, images: images)
     }
 
     /// The launch for a new Session's first prompt: a fork if it was started as one.

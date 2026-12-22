@@ -506,6 +506,10 @@ final class TranscriptModel {
         if case .prompt(let text, _, _) = content(for: row) { text } else { nil }
     }
 
+    func promptImages(of row: TranscriptRow) -> [ShownImage] {
+        if case .prompt(_, _, let images) = content(for: row) { images } else { [] }
+    }
+
     func setShowUnsupported(_ on: Bool) async {
         guard on != showUnsupported else { return }
         showUnsupported = on
