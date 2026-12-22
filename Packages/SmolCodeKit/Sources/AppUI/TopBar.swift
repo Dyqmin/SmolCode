@@ -17,8 +17,6 @@ let environmentCardAside = "environmentCard"
 /// is hidden, so the title never slides under the traffic lights.
 private struct WindowControls: View {
     @Environment(AppModel.self) private var model
-    /// Pushes Find Session to the bar's trailing edge.
-    var spread = false
 
     var body: some View {
         Color.clear.frame(width: TitleBar.trafficLightsWidth).allowsHitTesting(false)
@@ -26,7 +24,6 @@ private struct WindowControls: View {
         Button { model.newSessionFromTopBar() } label: { Label("New Session", systemImage: "square.and.pencil") }
             .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
             .help("New Session (⌘N)")
-        if spread { Spacer(minLength: 0) }
         Button { model.sessionSearch = .workspace } label: { Label("Find Session", systemImage: "magnifyingglass") }
             .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
             .help("Find a Session, here or in any Workspace (⌘K)")
@@ -38,7 +35,22 @@ struct SidebarBar: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        PanelBar(trailing: theme.spacing.s, inSidebar: true) { WindowControls(spread: true) }
+        PanelBar(trailing: theme.spacing.s, inSidebar: true) {
+            WindowControls()
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// What rounds the Session panel's top leading corner, under its bar: the part of the square outside a rounded corner,
+/// drawn over the panel in the bar's color. The panel itself isn't clipped, so its scroll views need no mask.
+private struct PanelCorner: Shape {
+    let radius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(rect)
+        path.addPath(UnevenRoundedRectangle(topLeadingRadius: radius, style: .continuous).path(in: rect))
+        return path
     }
 }
 
@@ -61,6 +73,15 @@ struct TopBar: View {
             }
         }
         .frame(height: TitleBar.height)
+        .overlay(alignment: .bottomLeading) {
+            // Ink only: the system sidebar's material has no flat color to fill it with.
+            if theme.surface == .ink {
+                PanelCorner(radius: theme.radius.medium).fill(theme.palette.color(\.sidebar), style: FillStyle(eoFill: true))
+                    .frame(width: theme.radius.medium * 2, height: theme.radius.medium * 2)
+                    .offset(y: theme.radius.medium * 2)
+                    .allowsHitTesting(false)
+            }
+        }
         .zIndex(1)  // its popovers open over the content below
         // The changes count: read from the JSONL when a Session opens and after each turn (not while streaming).
         .task(id: ChangesKey(id: model.selectedSessionID, active: model.selectedRuntime?.isTurnActive == true)) {

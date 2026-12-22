@@ -65,7 +65,8 @@ Five kinds, and nothing else:
 - The window opens at 1180 × 760 (minimum 720 × 440). The system title bar is hidden. The sidebar and the panels
   (Session, Files, side chat) are **square and flat** and fill the window: no gap, corner or shadow, only a 1 pt
   hairline below the bars at the Files and side chat edges, grabbed over `spacing.panelGrab` (8 pt). The sidebar and
-  the Session meet with no line (system style: the split view's own). Color does the
+  the Session meet with no line (system style: the split view's own), and the Session's top leading corner is rounded
+  (radius `medium`, ink only). Color does the
   rest: the sidebar on its own shade, the panels on `palette.content` under their bars (ADR 0190). Small things stay round: the
   composer, bubbles, cards, buttons, selected rows. The terminal sits inset in the Session's panel on the window's
   shade with a hairline edge.
@@ -155,7 +156,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 ### Screens
 
 - **Bars** (ADRs 0103, 0190): 32 pt tall, so their controls share the traffic lights' center line. The **sidebar's**:
-  the traffic lights, Show/Hide Sidebar and New Session, then Find Session at its trailing edge. The **Session's**:
+  the traffic lights, Show/Hide Sidebar, New Session and Find Session, side by side. The **Session's**:
   "folder / title" (13 pt; the folder medium `secondary`, a `quaternary` slash, the title semibold) and the **prompt
   cache timer** (no status pill: the sidebar's dot says it) (a 13 pt ring with a pie that empties, "4m" monospaced;
   amber with an amber wash under a minute; "–" when cold), which opens **Usage** (context ring and tokens, cache pie
