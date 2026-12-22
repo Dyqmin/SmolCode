@@ -98,8 +98,7 @@ struct CacheRingDot: View {
         } else if state != .idle {
             ring(0).help(state.label)
         }
-        // Idle and cold draws nothing, so it takes no room: the row's title fades out at the edge instead of
-        // before an empty slot.
+        // Idle and cold draws nothing, so it takes no room: the row's pull requests sit at the edge.
     }
 
     private func ring(_ remaining: Double) -> some View {

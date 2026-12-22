@@ -202,8 +202,8 @@ extension SessionRow {
     }
 }
 
-/// A Session row's two lines: the title (and the forks chevron) with the Attention dot and cache ring at the end;
-/// under it, how long ago the Session was last active and, at the end, its pull requests.
+/// A Session row's two lines: the title with the forks chevron at the end; under it, how long ago the Session was
+/// last active and, at the end, its pull requests and the Attention dot with its cache ring.
 struct SessionRowLabel: View {
     let title: String
     let lastActivity: Date?
@@ -219,25 +219,23 @@ struct SessionRowLabel: View {
     var body: some View {
         let muted = selected ? theme.palette.color(\.onSelection).opacity(Palette.mutedOnSelection) : theme.textColor(.secondary)
         VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-            HStack(spacing: theme.spacing.s) {
-                HStack(spacing: theme.spacing.xs) {
-                    FadingTitle(text: title)
-                    if forkCount > 0 {
-                        Button(action: toggleForks) {
-                            Image(systemName: forksExpanded ? "chevron.down" : "chevron.right")
-                                .font(.ui(size: theme.type.uiCaption, weight: .semibold))
-                                .foregroundStyle(muted)
-                                .frame(width: theme.controls.icon - theme.spacing.xs, height: theme.controls.icon - theme.spacing.xs)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("\(forksExpanded ? "Hide" : "Show") \(forkCount) fork\(forkCount == 1 ? "" : "s")")
-                        .accessibilityLabel(forksExpanded ? "Hide forks" : "Show forks")
-                    }
-                }
-                .layoutPriority(1)
+            HStack(spacing: theme.spacing.xs) {
+                FadingTitle(text: title)
                 Spacer(minLength: 0)
-                CacheRingDot(state: state, warmth: warmth, onSelection: selected)
+                if forkCount > 0 {
+                    Button(action: toggleForks) {
+                        Image(systemName: forksExpanded ? "chevron.down" : "chevron.right")
+                            .font(.ui(size: theme.type.uiCaption, weight: .semibold))
+                            .foregroundStyle(muted)
+                            .frame(width: theme.controls.icon - theme.spacing.xs, height: theme.controls.icon - theme.spacing.xs)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    // Its click area reaches past the line: centered over the dot below, and no taller than the title.
+                    .padding(.vertical, -theme.spacing.xxs).padding(.trailing, -theme.spacing.xxs)
+                    .help("\(forksExpanded ? "Hide" : "Show") \(forkCount) fork\(forkCount == 1 ? "" : "s")")
+                    .accessibilityLabel(forksExpanded ? "Hide forks" : "Show forks")
+                }
             }
             HStack(spacing: theme.spacing.s) {
                 // Moves on when the label would change: each minute in the first hour, then hourly, then daily.
@@ -250,7 +248,9 @@ struct SessionRowLabel: View {
                 Spacer(minLength: 0)
                 // The Session's pull requests (ADR 0177), like the desktop app: glyph, count, a card on hover.
                 if !pullRequests.isEmpty { PullRequestBadge(items: pullRequests, onSelection: selected) }
+                CacheRingDot(state: state, warmth: warmth, onSelection: selected)
             }
+            .frame(height: CacheRingDot.size)  // the same with and without the ring
         }
     }
 }
