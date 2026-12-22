@@ -28,6 +28,14 @@ extension View {
     }
 }
 
+extension View {
+    /// A `PanelBar`'s height and button size.
+    func panelBarControls(_ theme: Theme) -> some View {
+        environment(\.chromeCircle, theme.controls.icon + theme.spacing.xxs)  // 24 pt: clear of the window's top edge
+            .frame(height: TitleBar.height)
+    }
+}
+
 /// The bar across the top of a panel (sidebar, Session, Files, side chat). All have the hidden title bar's height
 /// and the sidebar's shade, with no lines in or under them, so together they read as one strip across the window;
 /// empty space in any of them moves the window.
@@ -42,8 +50,7 @@ struct PanelBar<Content: View>: View {
     var body: some View {
         HStack(spacing: theme.spacing.xs) { content }
             .padding(.leading, leading).padding(.trailing, trailing)
-            .environment(\.chromeCircle, theme.controls.icon + theme.spacing.xxs)  // 24 pt: clear of the window's top edge
-            .frame(height: TitleBar.height)
+            .panelBarControls(theme)
             .frame(maxWidth: .infinity)
             .windowDragArea()
             .background {

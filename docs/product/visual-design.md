@@ -156,7 +156,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 ### Screens
 
 - **Bars** (ADRs 0103, 0190): 32 pt tall, so their controls share the traffic lights' center line. The **sidebar's**:
-  the traffic lights, Show/Hide Sidebar, New Session and Find Session, side by side. The **Session's**:
+  the traffic lights, Show/Hide Sidebar, New Session and Find Session, side by side (one set for the window, drawn above
+  the bars, so quick clicks on the toggle all count). The **Session's**:
   "folder / title" (13 pt; the folder medium `secondary`, a `quaternary` slash, the title semibold) and the **prompt
   cache timer** (no status pill: the sidebar's dot says it) (a 13 pt ring with a pie that empties, "4m" monospaced;
   amber with an amber wash under a minute; "–" when cold), which opens **Usage** (context ring and tokens, cache pie

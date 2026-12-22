@@ -13,21 +13,32 @@ import SwiftUI
 /// The `aside` id of the environment card (default-layout.json).
 let environmentCardAside = "environmentCard"
 
-/// The window's own controls beside the traffic lights: in the sidebar's bar, or in the Session's while the sidebar
-/// is hidden, so the title never slides under the traffic lights.
-private struct WindowControls: View {
+/// The window's own controls beside the traffic lights. One set for the window, drawn above the Layout (AppRootView), so
+/// toggling the sidebar never swaps the button under the pointer: SwiftUI drops the second click of a quick series on a
+/// button that didn't get the first. The bar at the window's leading edge (the sidebar's, or the Session's while the
+/// sidebar is hidden) keeps their room with `WindowControlsRoom`.
+struct WindowControls: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
 
     var body: some View {
-        Color.clear.frame(width: TitleBar.trafficLightsWidth).allowsHitTesting(false)
-        SidebarToggleButton(style: .chromeGhost)
-        Button { model.newSessionFromTopBar() } label: { Label("New Session", systemImage: "square.and.pencil") }
-            .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-            .help("New Session (⌘N)")
-        Button { model.sessionSearch = .workspace } label: { Label("Find Session", systemImage: "magnifyingglass") }
-            .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-            .help("Find a Session, here or in any Workspace (⌘K)")
+        HStack(spacing: theme.spacing.xs) {
+            Color.clear.frame(width: TitleBar.trafficLightsWidth).allowsHitTesting(false)
+            SidebarToggleButton(style: .chromeGhost)
+            Button { model.newSessionFromTopBar() } label: { Label("New Session", systemImage: "square.and.pencil") }
+                .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                .help("New Session (⌘N)")
+            Button { model.sessionSearch = .workspace } label: { Label("Find Session", systemImage: "magnifyingglass") }
+                .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                .help("Find a Session, here or in any Workspace (⌘K)")
+        }
+        .panelBarControls(theme)
     }
+}
+
+/// The room `WindowControls` takes in a bar.
+private struct WindowControlsRoom: View {
+    var body: some View { WindowControls().hidden() }
 }
 
 /// Component `sidebarBar`.
@@ -36,7 +47,7 @@ struct SidebarBar: View {
 
     var body: some View {
         PanelBar(trailing: theme.spacing.s, inSidebar: true) {
-            WindowControls()
+            WindowControlsRoom()
             Spacer(minLength: 0)
         }
     }
@@ -66,7 +77,7 @@ struct TopBar: View {
         GeometryReader { geo in
             let atWindowEdge = geo.frame(in: .global).minX < TitleBar.trafficLightsWidth
             PanelBar(trailing: theme.spacing.s) {
-                if atWindowEdge { WindowControls() }
+                if atWindowEdge { WindowControlsRoom() }
                 titleBlock.padding(.leading, atWindowEdge ? theme.spacing.s : theme.spacing.ml)
                 Spacer(minLength: theme.spacing.m)
                 trailing

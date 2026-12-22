@@ -10,7 +10,7 @@ Native building blocks, each registered under a stable `ComponentID`:
 | ComponentID | What |
 |---|---|
 | `sessionList` | The sidebar: Workspace › Section › Session |
-| `sidebarBar` | The sidebar's bar (ADR 0190): traffic lights, Show Sidebar, New Session, Find Session |
+| `sidebarBar` | The sidebar's bar (ADR 0190): room for the traffic lights and the window's controls (Show Sidebar, New Session, Find Session) |
 | `topBar` | The Session's bar (ADRs 0103, 0190): "folder / title", the prompt cache timer (opens Usage), Terminal / Files; the sidebar bar's controls too while its panel is at the window's edge |
 | `environmentCard` | Where the Session runs (ADR 0103): environment, branch (folder and branch pickers before the first prompt), Changes. Placed in an `aside`; its corner button hides it, leaving that button as a small circle (ADR 0158) |
 | `transcript` | The grouped transcript (`NSTableView`) |
@@ -107,6 +107,9 @@ from the Layout file.
   transcript would run up under the bar.
 - SwiftUI can't turn off the split view's divider, so in ink `DividerCover` draws a line of the sidebar's shade over it
   (it follows the sidebar's trailing edge, and the divider under it still drags).
+- The window's controls (`WindowControls`) are one set drawn above the Layout by `AppRootView`; the bar at the window's
+  leading edge only keeps their room. As a set per bar, toggling swapped the button under the pointer, and SwiftUI drops
+  the second and later clicks of a quick series on a button that didn't get the first.
 - Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the bars' toggle and ⌘B flip
   it; ADR 0090). The split view moves its columns about 3 frames after that, so a view beside the sidebar that depends
   on it reads where it is (`geo.frame(in: .global)`), not the toggle: the Session's bar does, or it would draw the

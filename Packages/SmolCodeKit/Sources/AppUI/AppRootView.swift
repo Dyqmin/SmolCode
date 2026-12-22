@@ -37,6 +37,7 @@ public struct AppRootView: View {
                     // The title bar is hidden: the Layout starts at the window's top edge, under the traffic
                     // lights; the bars make room for them (ADR 0190).
                     .ignoresSafeArea(.container, edges: .top)
+                    .overlay(alignment: .topLeading) { WindowControls().ignoresSafeArea() }
                     .modifier(DebugPanelBeside(shown: model.showDebug))
                     .sheet(item: $model.nativeReport) { report in
                         Group {
