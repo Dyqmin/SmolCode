@@ -16,9 +16,11 @@ public struct PickerEntry: Identifiable, Sendable, Equatable {
     public var badge: String?
     /// Commands: a monospaced title with the subtitle on the same line (ADR 0093).
     public var inline = false
+    /// The current choice, marked at the row's end.
+    public var chosen = false
 
     public init(id: String, title: String, subtitle: String? = nil, detail: String? = nil, symbol: String? = nil, keywords: String = "",
-                badge: String? = nil, inline: Bool = false) {
+                badge: String? = nil, inline: Bool = false, chosen: Bool = false) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
@@ -27,6 +29,7 @@ public struct PickerEntry: Identifiable, Sendable, Equatable {
         self.keywords = keywords
         self.badge = badge
         self.inline = inline
+        self.chosen = chosen
     }
 }
 
@@ -287,6 +290,7 @@ private struct PickerRow: View {
                     .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.05)))
                     .fixedSize()
             }
+            if entry.chosen { ChosenMark().accessibilityLabel("current") }
         }
         .font(.ui(size: theme.type.ui + 0.5))  // raw: popover rows a half step above chrome text
         .padding(.vertical, theme.spacing.xxs)

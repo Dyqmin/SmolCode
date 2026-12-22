@@ -97,6 +97,23 @@ private struct RaisedPanel<S: InsettableShape>: ViewModifier {
     }
 }
 
+/// The wash over something with no fill of its own (rows, ghost buttons, pills), in `primary` (ADR 0188). What has a
+/// resting fill (cards, wash buttons) deepens its own instead.
+enum Wash {
+    static let hover = 0.07
+    /// Selected, or its popover is open.
+    static let on = 0.1
+    static let pressed = 0.14
+}
+
+/// Marks the current choice in a menu or Picker, at the row's end; the row keeps its icon (ADR 0188).
+struct ChosenMark: View {
+    @Environment(\.theme) private var theme
+    var body: some View {
+        Image(systemName: "checkmark").font(.ui(size: theme.type.uiSmall, weight: .semibold)).foregroundStyle(.primary)
+    }
+}
+
 /// Ink surface colors (visual-design.md). The shades themselves are in `Theme.palette`.
 enum Ink {
     /// A raised panel's 1 pt edge: light on dark ink, dark on light ink.
@@ -303,7 +320,7 @@ struct BarButtonStyle: ButtonStyle {
                 .foregroundStyle(enabled ? .textSecondary : .textQuaternary)
                 .frame(minWidth: theme.controls.icon + theme.spacing.s - 2, minHeight: theme.controls.icon + theme.spacing.xxs)
                 .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
-                    .fill(Color.primary.opacity(configuration.isPressed ? 0.14 : hovering && enabled ? 0.08 : 0)))
+                    .fill(Color.primary.opacity(configuration.isPressed ? Wash.pressed : hovering && enabled ? Wash.hover : 0)))
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
         }

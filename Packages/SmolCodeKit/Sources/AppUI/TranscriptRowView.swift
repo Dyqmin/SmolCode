@@ -770,7 +770,7 @@ private struct TurnChangeLine: View {
             .font(.reply(size: theme.type.secondary))
             .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
             .contentShape(Rectangle())
-            .background(Color.primary.opacity(hovering ? 0.04 : 0))
+            .background(Color.primary.opacity(hovering ? Wash.hover : 0))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

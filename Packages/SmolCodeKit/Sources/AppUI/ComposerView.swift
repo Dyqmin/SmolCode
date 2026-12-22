@@ -699,11 +699,11 @@ private struct FolderPicker: View {
     @MainActor private func entries() -> [PickerEntry] {
         let current = model.drafts[id]?.folder?.path
         var list = [PickerEntry(id: Self.noFolder, title: "No folder", subtitle: "A scratch folder of its own",
-                                symbol: current == nil ? "checkmark" : "folder.badge.questionmark")]
+                                symbol: "folder.badge.questionmark", chosen: current == nil)]
         list += model.folderChoices().map { path in
             PickerEntry(id: path, title: URL(fileURLWithPath: path).lastPathComponent,
                         subtitle: (path as NSString).abbreviatingWithTildeInPath,
-                        symbol: path == current ? "checkmark" : "folder", keywords: path)
+                        symbol: "folder", keywords: path, chosen: path == current)
         }
         list.append(PickerEntry(id: Self.openFolder, title: "Open Folder…", symbol: "folder.badge.plus", keywords: "open browse"))
         return list
@@ -793,7 +793,7 @@ private struct BranchPicker: View {
         let chosen = draft?.branch ?? head
         return branches.map { name in
             PickerEntry(id: name, title: name, detail: name == head ? "checked out" : nil,
-                        symbol: name == chosen ? "checkmark" : "arrow.triangle.branch", keywords: name)
+                        symbol: "arrow.triangle.branch", keywords: name, chosen: name == chosen)
         }
     }
 }
@@ -822,7 +822,7 @@ struct MicButton: View {
         }
         .frame(width: theme.controls.composerSend - 2, height: theme.controls.composerSend - 2)  // raw: the Send button's 36 pt
         .contentShape(Circle())
-        .background(Circle().fill(Color.primary.opacity(hovering && dictation.phase == .idle ? 0.06 : 0)))
+        .background(Circle().fill(Color.primary.opacity(hovering && dictation.phase == .idle ? Wash.hover : 0)))
         .onHover { hovering = $0 }
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { _ in

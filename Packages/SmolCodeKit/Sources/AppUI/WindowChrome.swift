@@ -67,8 +67,8 @@ struct ChromeButtonStyle: ButtonStyle {
 
         private var fill: AnyShapeStyle {
             if on { return AnyShapeStyle(.tint) }
-            let base = ghost ? 0 : 0.06
-            return AnyShapeStyle(Color.primary.opacity(configuration.isPressed ? base + 0.1 : hovering ? base + 0.06 : base))
+            if ghost { return AnyShapeStyle(Color.primary.opacity(configuration.isPressed ? Wash.pressed : hovering ? Wash.hover : 0)) }
+            return AnyShapeStyle(Color.primary.opacity(configuration.isPressed ? 0.16 : hovering ? 0.12 : 0.06))
         }
     }
 }
@@ -189,7 +189,7 @@ struct WorkspaceCard: View {
             }
             .padding(theme.spacing.s + theme.spacing.xxs)
             .background(RoundedRectangle(cornerRadius: theme.radius.l, style: .continuous)
-                .fill(Color.primary.opacity(model.showWorkspaceSwitcher ? 0.08 : hovering ? 0.06 : 0.035)))
+                .fill(Color.primary.opacity(model.showWorkspaceSwitcher ? Wash.on : hovering ? Wash.hover : 0.035)))
             .contentShape(RoundedRectangle(cornerRadius: theme.radius.l, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -298,7 +298,7 @@ struct MenuRow<Label: View>: View {
                 .frame(maxWidth: .infinity, minHeight: theme.controls.bar + theme.spacing.xs, alignment: .leading)
                 .padding(.horizontal, theme.spacing.m)
                 .background(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
-                    .fill(Color.primary.opacity(selected ? 0.1 : hovering ? 0.06 : 0)))
+                    .fill(Color.primary.opacity(selected ? Wash.on : hovering ? Wash.hover : 0)))
                 .contentShape(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous))
         }
         .buttonStyle(.plain)

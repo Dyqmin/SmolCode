@@ -411,21 +411,23 @@ struct ApprovalCardView: View {
             } else if request.isPlanApproval, let plan {
                 PlanDecisionBar(commentCount: plan.commentCount(), decide: plan.decide)
             } else if request.isPlanApproval {
-                Button("Accept") { respond(.allow(request)) }.buttonStyle(.washProminent).keyboardShortcut(.defaultAction)
                 Button("Revise…") { respond(.deny(message: "The user wants to keep planning.")) }.buttonStyle(.wash)
+                Spacer()
+                Button("Accept") { respond(.allow(request)) }.buttonStyle(.washProminent).keyboardShortcut(.defaultAction)
             } else {
-                Button("Allow Once") { respond(.allow(request)) }.buttonStyle(.washProminent).keyboardShortcut(.defaultAction)
-                if request.permissionSuggestions.contains(where: { $0["destination"]?.stringValue == "session" }) {
-                    Button("Allow for This Session") { respond(.allow(request, rememberingFor: "session")) }
-                        .buttonStyle(.wash).help(suggestionHelp("session"))
-                }
+                // The primary button ends the row, as in every card and sheet (ADR 0188); the wider grants sit further from it.
+                Button("Deny", role: .destructive) { respond(.deny(message: "The user denied this.")) }.buttonStyle(.wash)
+                Spacer()
                 if let always = ["localSettings", "projectSettings", "userSettings"].first(where: { d in
                     request.permissionSuggestions.contains { $0["destination"]?.stringValue == d } }) {
                     Button("Always Allow") { respond(.allow(request, rememberingFor: always)) }
                         .buttonStyle(.wash).help(suggestionHelp(always) + " Claude Code saves this rule in its settings.")
                 }
-                Spacer()
-                Button("Deny", role: .destructive) { respond(.deny(message: "The user denied this.")) }.buttonStyle(.wash)
+                if request.permissionSuggestions.contains(where: { $0["destination"]?.stringValue == "session" }) {
+                    Button("Allow for This Session") { respond(.allow(request, rememberingFor: "session")) }
+                        .buttonStyle(.wash).help(suggestionHelp("session"))
+                }
+                Button("Allow Once") { respond(.allow(request)) }.buttonStyle(.washProminent).keyboardShortcut(.defaultAction)
             }
         }
     }
@@ -561,7 +563,7 @@ private struct QuestionOptionRow: View {
             }
             .padding(.vertical, theme.spacing.xs).padding(.horizontal, theme.spacing.xs)
             .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
-                .fill(Color.primary.opacity(hovering ? 0.05 : 0)))
+                .fill(Color.primary.opacity(hovering ? Wash.hover : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

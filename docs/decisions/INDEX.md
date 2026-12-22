@@ -189,3 +189,4 @@
 - [0185](0185-new-sessions-start-in-their-workspace.md) — ⌘N preselects the open Workspace's own last folder, and the folder and branch are picked on the new Session screen — accepted
 - [0186](0186-jetbrains-islands-is-the-default-theme.md) — JetBrains Islands is the default theme, and the old default is called Stone — accepted
 - [0187](0187-session-names-given-in-the-app.md) — Renaming a Session names it in the app only — accepted
+- [0188](0188-one-rule-for-washes-choices-and-button-order.md) — One rule each for hover washes, the current choice and button order — accepted

@@ -1352,8 +1352,8 @@ public final class AppModel {
             return PickerEntry(id: String(ws.id!), title: ws.name,
                                subtitle: repos.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: ", "),
                                detail: "\(sidebar.sessionCounts[ws.id!] ?? 0)",
-                               symbol: ws.id == sidebar.workspaceId ? "checkmark" : "square.stack.3d.up",
-                               keywords: repos.joined(separator: " "))
+                               symbol: "square.stack.3d.up",
+                               keywords: repos.joined(separator: " "), chosen: ws.id == sidebar.workspaceId)
         } + [PickerEntry(id: "new", title: "New Workspace…", symbol: "plus")]
     }
 }

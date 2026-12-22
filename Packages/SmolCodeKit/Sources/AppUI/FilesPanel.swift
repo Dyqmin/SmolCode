@@ -296,7 +296,7 @@ private struct FileViewerTab: View {
                     }
                 }
             }
-            .background(Capsule(style: .continuous).fill(Color.primary.opacity(selected ? 0.1 : hovering ? 0.05 : 0)))
+            .background(Capsule(style: .continuous).fill(Color.primary.opacity(selected ? Wash.on : hovering ? Wash.hover : 0)))
             .overlay(alignment: .trailing) {
                 if hovering {
                     Button(action: close) {

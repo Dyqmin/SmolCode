@@ -42,10 +42,10 @@ Five kinds, and nothing else:
 
 | Surface | Used for | Look |
 |---|---|---|
-| **Window** | sidebar, transcript, terminal | system: system backgrounds; ink: `#141416`, the sidebar `#1A1A1D`. Content runs under the composer |
+| **Window** | sidebar, transcript, terminal | system: system backgrounds; ink: `palette.window`, the sidebar `palette.sidebar`. Content runs under the composer |
 | **Glass** | floating chrome: composer | Liquid Glass (`glassEffect`), regular variant |
 | **Panel** | the content panel (`panel` Layout node, ADR 0090) and tiles inside popovers | ink: `palette.content` for the content panel, `palette.panel` for tiles; system: the text background with a hairline |
-| **Raised** | chrome over the transcript that must read at a glance: alerts, the command Picker, prompt history, the undo pill (ADR 0063) | ink: opaque `#2A2A2F`, 1 pt edge white 10%, soft shadow; system: glass |
+| **Raised** | chrome over the transcript that must read at a glance: alerts, the command Picker, prompt history, the undo pill (ADR 0063) | ink: opaque `palette.raised`, 1 pt edge white 10%, soft shadow; system: glass |
 | **Wash** | things inside content: your prompts, code, tool results, approval cards, buttons | flat fill, `primary` at 6–10% opacity, no stroke |
 
 - Glass is only for things that float above content. Content never gets glass, and glass never gets a
@@ -221,7 +221,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Files changed** (ADR 0150): at the end of a reply, above its action bar, a card with the Next step's hairline
   outline (radius `bubble`, no fill), one line per file changed in the turn: `chevron.left.forwardslash.chevron.right`
   in secondary, the file name, and the lines added and removed in the diff colors (a zero side left out), secondary
-  reply text, padding `ml` × `m`; hover adds a 4% wash, a pointing hand, the full path as help. A click opens the
+  reply text, padding `ml` × `m`; hover adds the hover wash, a pointing hand, the full path as help. A click opens the
   file's changes in the Files panel.
 - **Next step** (ADR 0143): the transcript's last row when the last turn left a question: no fill, a 1 pt
   hairline outline (`primary` at 10%, radius `bubble`), padding `ml` × `m` with `xxl` on the trailing side for a
@@ -322,7 +322,11 @@ package, `SmolCode/AppIcon.icon`; Xcode builds the glass icon and the `.icns` fr
 - The one spring overshoots slightly, like Droppy's (ζ = 0.8, ADR 0044); it never bounces back and forth.
 - **Room first, then content:** a container (expanding step, Picker) changes size on the
   spring; its content fades in on the same spring from 98% scale, never cross-fading two boxes.
-- Hover and press: a pressed button scales to 97% on the spring and comes back.
+- Hover and press: a pressed button scales to 97% on the spring and comes back. Something with no fill of its own gets a
+  `primary` wash: `Wash.hover` 7%, `Wash.on` 10% (selected, or its popover open), `Wash.pressed` 14%; what has a resting
+  fill deepens it (ADR 0188).
+- **The current choice** in a menu or Picker has a checkmark at the row's end (`ChosenMark`); the row keeps its icon (ADR 0188).
+- **Button order:** refusing or going back leads, the primary button ends the row, in cards as in sheets (ADR 0188).
 - **Running shine** (ADR 0155): a running step's title has a soft band of primary ink sweep across it left to
   right in 1.6 s, then rest, every 2.8 s (Core Animation, ADR 0146), with the step's elapsed time after it. The transcript's last step group shines too, without a time, while the
   turn runs and nothing streams after it.

@@ -310,7 +310,7 @@ struct ControlPillStyle: ButtonStyle {
 
         private var fill: Color {
             if let tint { return theme.palette.color(tint).opacity(Self.wash(on || hovering)) }
-            return Color.primary.opacity(configuration.isPressed ? 0.14 : on || hovering ? 0.1 : 0)
+            return Color.primary.opacity(configuration.isPressed ? Wash.pressed : on ? Wash.on : hovering ? Wash.hover : 0)
         }
     }
 }
@@ -365,7 +365,7 @@ private struct ModeMenu: View {
                         Text(mode.summary).font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.textSecondary)  // raw: 11.5 pt
                     }
                     Spacer(minLength: theme.spacing.s)
-                    if mode == current { Image(systemName: "checkmark").font(.ui(size: theme.type.uiSmall, weight: .semibold)) }
+                    if mode == current { ChosenMark() }
                     KeyCap("\(i + 1)")
                 }
                 .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [])
@@ -442,7 +442,7 @@ private struct ModelEffortPopover: View {
                         Text(known?.description ?? m.summary).font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.textSecondary)  // raw: 11.5 pt
                     }
                     Spacer(minLength: theme.spacing.s)
-                    if current { Image(systemName: "checkmark").font(.ui(size: theme.type.uiSmall, weight: .semibold)) }
+                    if current { ChosenMark() }
                 }
             }
             MenuRow { more.toggle() } label: {

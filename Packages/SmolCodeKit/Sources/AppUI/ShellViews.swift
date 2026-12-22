@@ -166,7 +166,7 @@ struct SessionRow: View {
         // `.tint`. Hover is a faint wash, and lifts the selected fill a little, like the desktop app (ADR 0108).
         .listRowBackground(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
             .fill(selected ? AnyShapeStyle(theme.palette.color(\.selection).opacity(hovering ? 0.88 : 1))
-                           : AnyShapeStyle(theme.textColor(.primary).opacity(hovering ? 0.07 : 0)))
+                           : AnyShapeStyle(theme.textColor(.primary).opacity(hovering ? Wash.hover : 0)))
             .padding(.horizontal, theme.spacing.s))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(session.displayName), \(state.label)\(isFork ? ", fork" : forkCount > 0 ? ", \(forkCount) forks" : "")"

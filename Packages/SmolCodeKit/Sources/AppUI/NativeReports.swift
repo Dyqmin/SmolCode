@@ -126,7 +126,7 @@ struct ModelPickerSheet: View {
                 let current = model.selectedSessionID.flatMap(model.sessionModel)
                 picker = PickerModel(placeholder: "Switch model", source: {
                     AppModel.modelChoices.map { PickerEntry(id: $0.name, title: $0.name, subtitle: $0.summary,
-                                                            symbol: $0.name == (current ?? "default") ? "checkmark" : "cpu") }
+                                                            symbol: "cpu", chosen: $0.name == (current ?? "default")) }
                 }, onChoose: { entry in
                     dismiss()
                     Task { await model.switchModel(to: entry.id) }

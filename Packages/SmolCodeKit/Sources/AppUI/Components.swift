@@ -103,7 +103,7 @@ struct IconButton: View {
                 .foregroundStyle(hovering ? .textPrimary : .textSecondary)
                 .frame(width: theme.controls.icon, height: theme.controls.icon)
                 .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
-                    .fill(Color.primary.opacity(hovering ? 0.07 : 0)))
+                    .fill(Color.primary.opacity(hovering ? Wash.hover : 0)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

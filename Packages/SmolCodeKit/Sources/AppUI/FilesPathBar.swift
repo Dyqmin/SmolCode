@@ -72,7 +72,7 @@ private struct PathSegment: View {
                 .lineLimit(1)
                 .padding(.horizontal, theme.spacing.xs).padding(.vertical, theme.spacing.xxs)
                 .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
-                    .fill(Color.primary.opacity(showing ? 0.1 : hovering ? 0.06 : 0)))
+                    .fill(Color.primary.opacity(showing ? Wash.on : hovering ? Wash.hover : 0)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -186,7 +186,7 @@ struct FolderListRow: View {
             .padding(.trailing, theme.spacing.s)
             .frame(height: height)
             .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
-                .fill(Color.primary.opacity(current ? 0.1 : hovering ? 0.06 : 0)))
+                .fill(Color.primary.opacity(current ? Wash.on : hovering ? Wash.hover : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

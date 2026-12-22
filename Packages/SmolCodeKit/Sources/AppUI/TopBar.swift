@@ -156,7 +156,7 @@ struct CacheTimerButton: View {
                 .padding(.horizontal, theme.spacing.s + 1)  // raw: the design's 9 pt
                 .frame(height: theme.controls.icon + theme.spacing.xxs)
                 .background(Capsule(style: .continuous).fill(
-                    warn ? theme.palette.color(\.needsYou).opacity(0.1) : Color.primary.opacity(open || hovering ? 0.08 : 0)))
+                    warn ? theme.palette.color(\.needsYou).opacity(0.1) : Color.primary.opacity(open ? Wash.on : hovering ? Wash.hover : 0)))
                 .contentShape(Capsule(style: .continuous))
             }
             .buttonStyle(.plain)
@@ -459,7 +459,7 @@ struct CardRowButtonStyle: ButtonStyle {
                 .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
                 .frame(height: theme.controls.bar + theme.spacing.xxs)
                 .background(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
-                    .fill(Color.primary.opacity(configuration.isPressed ? 0.14 : selected ? 0.1 : hovering && enabled ? 0.06 : 0)))
+                    .fill(Color.primary.opacity(configuration.isPressed ? Wash.pressed : selected ? Wash.on : hovering && enabled ? Wash.hover : 0)))
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
         }

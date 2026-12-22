@@ -184,7 +184,7 @@ struct PullRequestListRow: View {
             .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.s - theme.spacing.xxs)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
-                .fill(theme.textColor(.primary).opacity(hovering ? 0.07 : 0)))
+                .fill(theme.textColor(.primary).opacity(hovering ? Wash.hover : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
