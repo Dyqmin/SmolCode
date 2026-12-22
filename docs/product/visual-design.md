@@ -209,7 +209,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   answered (ADR 0177).
 - **Sidebar pull requests** (ADR 0177): at the end of the row's second line (ADR 0180), the PR glyph (`arrow.triangle.merge`
   when merged, else `arrow.triangle.pull`) at caption size, semibold, then the count when more than one, in the
-  state's colour: open `added` green, draft secondary ink, merged system purple (as the links), closed `removed`
+  state's colour: open `added` green, draft secondary ink, merged `merged` soft purple (system purple in the macOS theme), closed `removed`
   red, tertiary until GitHub answers. Hover (350 ms) opens a hover card just right of the sidebar, its first row
   level with the Session (ADR 0179): no arrow, the raised panel (radius 22, the window's shadow), 352 pt wide,
   8 pt padding; per PR a row (radius 14, a wash on hover) with the title (13 pt, regular, one line), then the

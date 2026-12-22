@@ -3,8 +3,8 @@ import Git
 import Layouts
 import SwiftUI
 
-/// How pull requests read at a glance (ADR 0177): GitHub's colours, open green, draft gray, merged purple (like the
-/// transcript's PR glyph, ADR 0153), closed red; gray until GitHub has answered.
+/// How pull requests read at a glance (ADR 0177): GitHub's colours, open green, draft gray, merged a soft
+/// purple, closed red; gray until GitHub has answered.
 enum PullRequestLook: Equatable, CaseIterable {
     case open, draft, merged, closed, unknown
 
@@ -42,13 +42,15 @@ enum PullRequestLook: Equatable, CaseIterable {
             case .open: return theme.colorOnSelection(\.added)
             case .closed: return theme.colorOnSelection(\.removed)
             case .draft, .unknown: return theme.palette.color(\.onSelection).opacity(Palette.mutedOnSelection)
+            case .merged where theme.surface == .ink: return theme.colorOnSelection(\.merged)
             case .merged: break
             }
         }
         return switch self {
         case .open: theme.palette.color(\.added)
         case .draft: theme.textColor(.secondary)
-        case .merged: Color(nsColor: .systemPurple)
+        // The macOS theme has one palette for both appearances: the system purple adapts.
+        case .merged: theme.surface == .ink ? theme.palette.color(\.merged) : Color(nsColor: .systemPurple)
         case .closed: theme.palette.color(\.removed)
         case .unknown: theme.textColor(.tertiary)
         }

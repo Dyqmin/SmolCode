@@ -35,7 +35,7 @@ struct PaletteContrastTests {
     /// Marks (3:1) and colored text (4.5:1) where they're drawn (ADR 0184).
     @Test func statusColorsShowOnTheirSurfaces() {
         let marks: [(String, KeyPath<Palette, String>)] = [("working", \.working), ("needsYou", \.needsYou), ("done", \.done)]
-        let texts: [(String, KeyPath<Palette, String>)] = [("added", \.added), ("removed", \.removed), ("link", \.link)]
+        let texts: [(String, KeyPath<Palette, String>)] = [("added", \.added), ("removed", \.removed), ("merged", \.merged), ("link", \.link)]
         each { name, p, _ in
             for (label, color) in marks {
                 for surface in [p.sidebar, p.content, p.raised] {
@@ -55,7 +55,7 @@ struct PaletteContrastTests {
     /// The selected row can be the opposite tone of the sidebar: its dots, ring, PR mark and quiet text are fitted to it.
     @Test func theSelectedRowKeepsItsStatusVisible() {
         each { name, p, _ in
-            for color in [\Palette.working, \.needsYou, \.done, \.added, \.removed] {
+            for color in [\Palette.working, \.needsYou, \.done, \.added, \.removed, \.merged] {
                 let ratio = Contrast.ratio(p.fittedOnSelection(color), p.selectionFill)
                 #expect(ratio >= 3, "\(name): \(p[keyPath: color]) on the selection is \(ratio)")
             }

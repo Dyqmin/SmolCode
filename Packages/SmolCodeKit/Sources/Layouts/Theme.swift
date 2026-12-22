@@ -199,6 +199,8 @@ public struct Palette: Sendable, Codable, Equatable {
     public var added = "#4ADE80"
     /// Lines removed in a diff.
     public var removed = "#F87171"
+    /// A merged pull request: a soft purple.
+    public var merged = "#B794E6"
     /// Code colors by highlight role (`keyword`, `string`, `string.special`…; ADR 0123), ink only. A role missing
     /// here takes its parent's color (`string.special` → `string`), then the system color `SyntaxPalette` gives it.
     public var syntax: [String: String] = [:]
@@ -216,7 +218,7 @@ public struct Palette: Sendable, Codable, Equatable {
         p.body = "#3A3530"; p.heading = "#1C1A17"
         p.text = "#24211D"; p.textSecondary = "#645D54"; p.textTertiary = "#6C655D"; p.textQuaternary = "#878179"
         p.working = "#8A8378"; p.needsYou = "#CC7006"; p.done = "#159C47"; p.link = "#2F6BD8"
-        p.added = "#12843C"; p.removed = "#DC2626"; p.activity = "#C15F3C"
+        p.added = "#12843C"; p.removed = "#DC2626"; p.merged = "#8250DF"; p.activity = "#C15F3C"
         return p
     }()
 
@@ -241,6 +243,7 @@ public struct Palette: Sendable, Codable, Equatable {
         working = try v(.working, d.working); needsYou = try v(.needsYou, d.needsYou)
         done = try v(.done, d.done); link = try v(.link, d.link)
         added = try v(.added, d.added); removed = try v(.removed, d.removed)
+        merged = try v(.merged, d.merged)
         activity = try v(.activity, d.activity)
         syntax = try c.decodeIfPresent([String: String].self, forKey: .syntax) ?? d.syntax
     }
