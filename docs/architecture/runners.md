@@ -366,7 +366,7 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 - The composer is an `NSTextView`: Return sends, Shift/Option-Return adds a line, Esc interrupts (the
   control message, never SIGINT). A Session whose live process belongs to someone else is view-only.
 - Approval, question and plan cards are inline rows after the transcript, never modals. A tool card shows
-  what will run (command, file, edit preview), the reason (the text streamed before the request, or Bash's
+  what will run (command, file, edit preview; its start, with "Show all" when cut, `ApprovalPreview`), the reason (the text streamed before the request, or Bash's
   description), and Allow Once / Allow for This Session / Always Allow / Deny. "This session" and "always"
   reply with the request's own `permission_suggestions` for that destination (`updatedPermissions`,
   verified for `session`, cli-facts). "Always Allow" lets the CLI write the suggestion's settings file

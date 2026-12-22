@@ -263,12 +263,11 @@ struct ApprovalCardView: View {
             code(command)
             if let d = request.description ?? input["description"]?.stringValue { Text(d).font(.ui(.callout)).foregroundStyle(.secondary) }
         } else if let path = input["file_path"]?.stringValue ?? input["notebook_path"]?.stringValue {
-            Label(path, systemImage: "doc").font(.uiMono(.callout)).lineLimit(2).truncationMode(.middle)
+            Label(path, systemImage: "doc").font(.uiMono(.callout)).lineLimit(2).truncationMode(.middle).help(path)
             if let old = input["old_string"]?.stringValue, let new = input["new_string"]?.stringValue {
-                code("− " + old.prefix(400).replacingOccurrences(of: "\n", with: "\n− ")
-                     + "\n+ " + new.prefix(400).replacingOccurrences(of: "\n", with: "\n+ "))
-            } else if let content = input["content"]?.stringValue {
-                code(String(content.prefix(600)))
+                ApprovalCode(preview: .edit(old: old, new: new))
+            } else if let content = input["content"]?.stringValue ?? input["new_source"]?.stringValue {
+                code(content)
             }
         } else if input.objectValue?.isEmpty != true, input != .null {
             code(compactJSON(input))
@@ -437,20 +436,104 @@ struct ApprovalCardView: View {
             .joined(separator: "; ")
     }
 
-    private func code(_ s: String) -> some View {
-        Text(s)
-            .font(.uiMono(size: theme.type.uiSmall))
-            .lineLimit(12)
-            .textSelection(.enabled)
-            .padding(theme.spacing.m)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .wash(radius: theme.radius.control, opacity: 0.06)
-    }
+    private func code(_ s: String) -> some View { ApprovalCode(preview: ApprovalPreview(s)) }
 
     private func compactJSON(_ v: JSONValue) -> String {
         let enc = JSONEncoder()
         enc.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
-        return (try? String(decoding: enc.encode(v), as: UTF8.self)).map { String($0.prefix(800)) } ?? ""
+        return (try? String(decoding: enc.encode(v), as: UTF8.self)) ?? ""
+    }
+}
+
+/// The start of what a request will run or write, and whether that's all of it. The cut is made here, never by the
+/// text's line limit, so the card always knows when it isn't showing everything and can say so.
+struct ApprovalPreview: Equatable {
+    static let maxLines = 12, maxCharacters = 800
+
+    let full: String
+    let shown: String
+    var isCut: Bool { shown != full }
+    /// "40 lines", or the characters when only a long line was cut.
+    var sizeLabel: String {
+        let lines = Self.lineCount(full)
+        return lines > Self.lineCount(shown) ? "\(lines) lines" : "\(full.count.formatted()) characters"
+    }
+    var showAllTitle: String { "Show all \(sizeLabel)" }
+
+    init(_ text: String) {
+        full = text
+        shown = Self.head(text, lines: Self.maxLines, characters: Self.maxCharacters)
+    }
+
+    private init(full: String, shown: String) { self.full = full; self.shown = shown }
+
+    /// An edit as removed and added lines. Each side is cut on its own, so a long old text can't push the new one out.
+    static func edit(old: String, new: String) -> ApprovalPreview {
+        func marked(_ s: String, _ mark: String) -> String { mark + s.replacingOccurrences(of: "\n", with: "\n" + mark) }
+        func short(_ s: String) -> String {
+            let head = head(s, lines: maxLines / 2, characters: maxCharacters / 2)
+            return head == s ? s : head + "…"
+        }
+        return ApprovalPreview(full: marked(old, "− ") + "\n" + marked(new, "+ "),
+                               shown: marked(short(old), "− ") + "\n" + marked(short(new), "+ "))
+    }
+
+    private static func head(_ text: String, lines: Int, characters: Int) -> String {
+        // A final newline isn't a line of its own.
+        let body = text.last?.isNewline == true ? text.dropLast() : text[...]
+        let parts = body.split(maxSplits: lines, omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        let end = parts.count > lines ? parts[lines - 1].endIndex : text.endIndex
+        return String(text[..<end].prefix(characters))
+    }
+
+    private static func lineCount(_ s: String) -> Int {
+        s.count(where: \.isNewline) + (s.last?.isNewline == true ? 0 : 1)
+    }
+}
+
+/// What will run or be written, in code: its start, and all of it, scrolling, after "Show all".
+private struct ApprovalCode: View {
+    let preview: ApprovalPreview
+    @State private var expanded = false
+    @State private var fullHeight: CGFloat = .infinity
+    @Environment(\.theme) private var theme
+    /// The tallest the opened text gets, so the card's buttons stay in a small window.
+    private static let maxHeight: CGFloat = 240
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
+            if expanded {
+                ScrollView {
+                    text(preview.full)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
+                }
+                .scrollIndicatorsFlash(onAppear: true)
+                .frame(height: min(fullHeight, Self.maxHeight))
+            } else {
+                text(preview.shown)
+            }
+            if preview.isCut {
+                HStack(spacing: theme.spacing.s) {
+                    Button(expanded ? "Show less" : preview.showAllTitle) { expanded.toggle() }
+                        .buttonStyle(.wash)
+                    // The box can end between two lines, and the scroller hides: say that there's more.
+                    if expanded, fullHeight > Self.maxHeight {
+                        Text("\(preview.sizeLabel), scroll to read them all").font(.ui(.caption)).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .padding(theme.spacing.m)
+        .wash(radius: theme.radius.control, opacity: 0.06)
+        .onChange(of: preview) { expanded = false }  // the next request, or another option's preview
+    }
+
+    private func text(_ s: String) -> some View {
+        Text(s)
+            .font(.uiMono(size: theme.type.uiSmall))
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

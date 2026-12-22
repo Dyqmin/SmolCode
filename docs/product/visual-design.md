@@ -299,7 +299,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   The text bar types in monospace while in shell mode (ADR 0070).
 - **Approval cards:** wash cards with the "needs you" tint, above the composer on an opaque content-colored
   surface (ADR 0092). Buttons from the wash family; the
-  default action (Allow Once, Answer, Approve Plan) is the one filled accent button.
+  default action (Allow Once, Answer, Approve Plan) is the one filled accent button. What will run is never cut
+  silently: past 12 lines or 800 characters a "Show all 40 lines" button opens the rest in a scrolling box.
 - **Buttons:** one flat family. A symbol is a circle, a label is a pill, neutral wash by default, accent
   fill for the single primary action. No bordered buttons inside content, and wash and glass never mix
   on one button.
