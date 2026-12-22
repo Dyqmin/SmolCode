@@ -29,11 +29,13 @@ extension View {
 }
 
 /// The bar across the top of a panel (sidebar, Session, Files, side chat). All have the hidden title bar's height
-/// and a hairline inside their bottom edge, so together they read as one straight line across the window; empty
-/// space in any of them moves the window.
+/// and a hairline inside their bottom edge, and all are on the sidebar's shade, so together they read as one strip
+/// across the window; empty space in any of them moves the window.
 struct PanelBar<Content: View>: View {
     var leading: CGFloat = 0
     var trailing: CGFloat = 0
+    /// The sidebar's own bar: in the system style it's on the sidebar's material already.
+    var inSidebar = false
     @ViewBuilder var content: Content
     @Environment(\.theme) private var theme
 
@@ -44,9 +46,28 @@ struct PanelBar<Content: View>: View {
             .frame(height: TitleBar.height)
             .frame(maxWidth: .infinity)
             .windowDragArea()
+            .background {
+                if theme.surface == .ink {
+                    theme.palette.color(\.sidebar)
+                } else if !inSidebar {
+                    SidebarMaterial()
+                }
+            }
             .overlay(alignment: .bottom) { Hairline().allowsHitTesting(false) }
             .zIndex(1)  // its popovers open over the content below
     }
+}
+
+/// The system sidebar's material, for the bars beside it (system style).
+private struct SidebarMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 // MARK: Buttons

@@ -65,11 +65,12 @@ Five kinds, and nothing else:
 - The window opens at 1180 × 760 (minimum 720 × 440). The system title bar is hidden. The sidebar and the panels
   (Session, Files, side chat) are **square and flat** and fill the window: no gap, corner or shadow, only a 1 pt
   hairline where they meet, grabbed over `spacing.panelGrab` (8 pt) at the Files and side chat edges. Color does the
-  rest: the sidebar on its own shade, the panels on `palette.content` (ADR 0190). Small things stay round: the
+  rest: the sidebar on its own shade, the panels on `palette.content` under their bars (ADR 0190). Small things stay round: the
   composer, bubbles, cards, buttons, selected rows. The terminal sits inset in the Session's panel on the window's
   shade with a hairline edge.
 - **One bar per panel** (`PanelBar`, ADR 0190), all `TitleBar.height` (32 pt) with a hairline inside the bottom edge,
-  so they read as one straight line across the window. Empty space in any of them moves the window.
+  all on the sidebar's shade (ink: `palette.sidebar`; system: the sidebar material), so they read as one strip across
+  the window. Empty space in any of them moves the window.
 - **Scroll bars** are the system's thin ones, also with a mouse connected: they show while scrolling and for a moment
   when the pointer enters a panel (`PanelScrollView`). "Always" in System Settings still wins (ADR 0190).
 - The transcript fills the detail column edge to edge and scrolls **under** the composer

@@ -38,8 +38,7 @@ struct SidebarBar: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        PanelBar(trailing: theme.spacing.s) { WindowControls(spread: true) }
-            .background { if theme.surface == .ink { theme.palette.color(\.sidebar) } }
+        PanelBar(trailing: theme.spacing.s, inSidebar: true) { WindowControls(spread: true) }
     }
 }
 
