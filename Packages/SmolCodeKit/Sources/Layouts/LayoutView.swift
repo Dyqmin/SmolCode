@@ -8,8 +8,6 @@ public final class ToggleState {
     public var selection: [String: Int] = [:]
     /// Whether a `sidebar` container shows its sidebar (the top bar's toggle flips it).
     public var sidebarVisible = true
-    /// The sidebar column's width, so the top bar can line up with it (ADR 0103).
-    public var sidebarWidth: CGFloat = 0
     /// `aside` nodes the user hid, by id (the card's own corner button flips the environment card's).
     public var asidesHidden: Set<String> = []
 
@@ -64,20 +62,18 @@ public struct LayoutView: View {
             NavigationSplitView(columnVisibility: Binding(
                 get: { toggles.sidebarVisible ? .all : .detailOnly },
                 set: { toggles.sidebarVisible = $0 != .detailOnly })) {
-                // The top bar above holds the hidden title bar's strip and the traffic lights (ADR 0103), so the
-                // columns start under it.
-                child(sidebar).navigationSplitViewColumnWidth(min: 220, ideal: 280)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { toggles.sidebarWidth = $0 }
-                    .toolbar(removing: .sidebarToggle)  // the top bar has its own
+                // Both columns run to the window's top edge: each panel's own bar is the hidden title bar's strip.
+                child(sidebar)
+                    .ignoresSafeArea(.container, edges: .top)
+                    .navigationSplitViewColumnWidth(min: 220, ideal: 280)
+                    .toolbar(removing: .sidebarToggle)  // the bars have their own
             } detail: {
                 HStack(spacing: 0) {
                     // While the sidebar is hidden, the rail holds the traffic lights' place (ADR 0101).
                     if !toggles.sidebarVisible, let rail { child(rail) }
                     child(detail)
                 }
-                // Beside the sidebar, the other half of the `panelGap`, so the divider sits mid-gap (the sidebar keeps
-                // the first half, ADR 0137); without it, `s` from the window's edge.
-                .padding(.leading, toggles.sidebarVisible ? theme.spacing.panelHalfGap : theme.spacing.s)
+                .ignoresSafeArea(.container, edges: .top)
             }
         case .toggle(let id, let children):
             let index = toggles.selected(id)
@@ -103,8 +99,8 @@ public struct LayoutView: View {
     }
 }
 
-/// `panel` (ADR 0090): the content on a rounded panel a step above the window, clipped to its corners. Ink:
-/// `palette.content`; system: the text background with a hairline edge.
+/// `panel`: the content on a square panel that fills its place, on its own shade. Ink: `palette.content`; system:
+/// the text background.
 public enum ContentPanelMetrics {
     /// The Session's panel keeps at least this width when panels open beside it (ADR 0112).
     public static let minWidth: CGFloat = 360
@@ -116,12 +112,10 @@ public struct ContentPanel<Content: View>: View {
     @Environment(\.theme) private var theme
 
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: theme.radius.panel, style: .continuous)
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(shape.fill(theme.surface == .ink ? theme.palette.color(\.content) : Color(nsColor: .textBackgroundColor)))
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.primary.opacity(theme.surface == .ink ? 0.04 : 0.08), lineWidth: 1).allowsHitTesting(false))
+            .background(theme.surface == .ink ? theme.palette.color(\.content) : Color(nsColor: .textBackgroundColor))
+            .clipped()
     }
 }
 
@@ -177,8 +171,11 @@ struct AsideContainer: View {
 
     static let minBase: CGFloat = 560
 
-    /// Room for the base's scroller at the trailing edge: the card sits left of it, never over it.
-    private var scroller: CGFloat { NSScroller.scrollerWidth(for: .regular, scrollerStyle: NSScroller.preferredScrollerStyle) }
+    /// Room for the base's scroller at the trailing edge when it always shows. The thin one that shows while scrolling
+    /// fits in the card's own margin.
+    private var scroller: CGFloat {
+        NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    }
 
     var body: some View {
         let reserve = asideWidth > 0 ? asideWidth + theme.spacing.m * 2 + scroller : 0

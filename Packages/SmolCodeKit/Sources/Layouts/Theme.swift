@@ -40,12 +40,10 @@ public struct Spacing: Sendable, Codable, Equatable {
     public var xxl: CGFloat = 32
     public init() {}
 
-    /// Between panels (sidebar, Session, Files, side chat), each gap centered on its resize edge (ADR 0137).
-    public var panelGap: CGFloat { s }
-    /// Each side's half of `panelGap`: how far a resize edge is from the panels on both sides of it.
-    public var panelHalfGap: CGFloat { panelGap / 2 }
-    /// How wide a resize edge between panels can be grabbed: wider than the gap, into both panels (ADR 0137).
-    public var panelGrab: CGFloat { ml }
+    /// Between panels (sidebar, Session, Files, side chat): none, they meet at a hairline.
+    public var panelGap: CGFloat { 0 }
+    /// How wide the hairline between panels can be grabbed, into both panels.
+    public var panelGrab: CGFloat { s }
 
     /// The token called `name` ("xs", "m"…, or `panelGap`), for Layout files; nil or an unknown name is 0.
     /// Padding from a token list, CSS order: one name for all edges; two: vertical, horizontal; three: top,

@@ -49,8 +49,8 @@ private struct TranscriptContent: View {
             // gets its scratch folder at the first prompt, ADR 0047), and the table's coordinator holds the model
             // it was made with. Keyed by Session ID, it kept reading the old, empty model.
             .id(ObjectIdentifier(transcript))
-            // Runs under the toolbar and the floating composer; the scroll view insets its content instead.
-            .ignoresSafeArea(.container, edges: .top)
+            // Runs under the floating composer and banners (the scroll view insets its content), never under the
+            // Session's bar: ignoring the safe area here would extend it up to the window's top edge.
         } else if model.sidebar.workspaces.isEmpty {
             // The first launch: the one step that fills the sidebar.
             ContentUnavailableView {
@@ -1119,9 +1119,8 @@ final class TranscriptScrollView: NSScrollView {
             applying = true
             contentInsets = edges
             // The scroller runs the panel's whole height (the content insets would shorten it to the space between the
-            // floating cards and the composer), clear of the panel's rounded corners.
-            let corner = theme.radius.panel / 2
-            scrollerInsets = NSEdgeInsets(top: corner - edges.top, left: 0, bottom: corner - edges.bottom, right: -edges.right)
+            // floating cards and the composer).
+            scrollerInsets = NSEdgeInsets(top: -edges.top, left: 0, bottom: -edges.bottom, right: -edges.right)
             applying = false
         }
         super.tile()

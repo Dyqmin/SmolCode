@@ -52,7 +52,6 @@ struct PlanView: View {
         .padding(.top, insets.safeTop + insets.top + theme.spacing.m)
         .padding(.bottom, insets.bottom + theme.spacing.m)
         .frame(maxWidth: .infinity)
-        .ignoresSafeArea(.container, edges: .top)
     }
 }
 

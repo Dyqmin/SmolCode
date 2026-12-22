@@ -138,7 +138,7 @@
 - [0134](0134-connectors-only-in-the-session-card.md) — Connectors are switched only from the Session card's Connectors row; no composer button — accepted
 - [0135](0135-connector-switches-per-folder.md) — Connector switches are per folder, shared by every Session in it; no per-Session choice and no folder default — accepted
 - [0136](0136-connectors-chip-in-the-session-card.md) — Connectors are a chip in the Environment card like the folder and branch, and the card's icons share one column — accepted
-- [0137](0137-panel-gaps-8pt-with-16pt-grab-areas.md) — The gaps between panels are 8 pt everywhere, each centered on its resize edge with a 16 pt grab area — accepted
+- [0137](0137-panel-gaps-8pt-with-16pt-grab-areas.md) — The gaps between panels are 8 pt everywhere, each centered on its resize edge with a 16 pt grab area — superseded by 0190
 - [0138](0138-streaming-text-paced-and-faded-in.md) — Streaming text is paced and fades in on the spring, run by Core Animation under a mask — accepted
 - [0139](0139-file-type-icons-from-the-jetbrains-set.md) — File-type icons from the JetBrains New UI set, and tree rows selected like Session rows — accepted
 - [0140](0140-very-long-lines-stay-plain.md) — Lines over 10,000 characters are not highlighted, and their files don't wrap — accepted
@@ -191,3 +191,4 @@
 - [0187](0187-session-names-given-in-the-app.md) — Renaming a Session names it in the app only — accepted
 - [0188](0188-one-rule-for-washes-choices-and-button-order.md) — One rule each for hover washes, the current choice and button order — accepted
 - [0189](0189-a-row-that-grows-never-moves-what-is-on-screen.md) — A transcript row that grows never moves what's on screen, and a reply's height is estimated from its text's length — proposed
+- [0190](0190-flat-panels-each-with-its-own-bar.md) — The panels are flat and fill the window, each with a bar of its own, and scroll bars show only while used — accepted

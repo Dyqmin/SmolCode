@@ -378,7 +378,7 @@ share used; a click opens the `/context` breakdown (ADR 0058).
 Code: `CacheTimerButton`, `UsagePopover`, `EnvironmentCard` (AppUI, `TopBar.swift`), `PlanUsageCard`,
 `ContextBar` (`SessionControls.swift`), `PlanLimits` (Runners).
 
-- The top bar's cache timer is `CacheWarmth` of the selected Session; it opens Usage: context (click: the
+- The Session bar's cache timer is `CacheWarmth` of the selected Session; it opens Usage: context (click: the
   breakdown), the prompt cache's time left, Remote Control. It redraws only when what it shows changes
   (`CacheClock.Schedule`): a ring step (1/12, like the sidebar's Cache ring), the minute, and each second of the
   last minute; a cold cache shows "–" and costs nothing. A finite `TimelineSchedule` must end on a far-future entry

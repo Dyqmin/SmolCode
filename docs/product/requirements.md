@@ -29,7 +29,7 @@ Features by area. **M1** = Milestone 1, **M2** = Milestone 2, **later** = deferr
   tree-sitter, ADR 0034).
 - M2: Diff view as a primary output, from `file-history-*` entries and tool inputs.
 - M2: Context meter per Session. Cache ring with hit ratio (cache-read tokens / input tokens).
-- M2: The top bar's prompt cache timer with Usage (context with a breakdown, cache time left, Remote Control),
+- M2: The Session bar's prompt cache timer with Usage (context with a breakdown, cache time left, Remote Control),
   the environment card (environment, branch, changes), mode, model, effort and context under the field, plan
   usage in the sidebar (ADR 0103).
 - M1: Streaming text with an anchored scroll that appends without reflowing existing content

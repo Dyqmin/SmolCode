@@ -35,7 +35,7 @@ public struct AppRootView: View {
                 @Bindable var model = model
                 LayoutView(node: model.layouts.layout.root, registry: registry)
                     // The title bar is hidden: the Layout starts at the window's top edge, under the traffic
-                    // lights; the top bar makes room for them (ADR 0103).
+                    // lights; the bars make room for them (ADR 0190).
                     .ignoresSafeArea(.container, edges: .top)
                     .modifier(DebugPanelBeside(shown: model.showDebug))
                     .sheet(item: $model.nativeReport) { report in
@@ -173,7 +173,8 @@ public enum DefaultComponents {
         r.register(.transcript, title: "Transcript") { _ in TranscriptView() }
         r.register(.terminal, title: "Terminal") { _ in TerminalPane() }
         r.register(.sessionHeader, title: "Session header") { _ in SessionHeaderView() }
-        r.register(.topBar, title: "Top bar") { _ in TopBar() }
+        r.register(.sidebarBar, title: "Sidebar bar") { _ in SidebarBar() }
+        r.register(.topBar, title: "Session bar") { _ in TopBar() }
         r.register(.environmentCard, title: "Environment") { _ in EnvironmentCard() }
         r.register(.composer, title: "Composer") { _ in ComposerView() }
         r.register(.debugPanel, title: "Debug") { _ in DebugPanelView() }

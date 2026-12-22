@@ -192,9 +192,9 @@ struct UsageBar: View {
 }
 
 extension View {
-    /// The gap at this panel's leading edge as its resize handle (side chat, Files panel): `spacing.panelGrab` wide,
-    /// centered on the `panelGap` the default Layout puts between panels, so it reaches into the panels on both sides
-    /// (ADR 0137). Dragging left widens the panel within `range`.
+    /// The hairline at this panel's leading edge and its resize handle (side chat, Files panel): `spacing.panelGrab`
+    /// wide, centered on the hairline, so it reaches into the panels on both sides. Dragging left widens the panel
+    /// within `range`.
     func panelResizeEdge(width: Binding<Double>, range: ClosedRange<Double>) -> some View {
         modifier(PanelResizeEdge(width: width, range: range))
     }
@@ -207,8 +207,11 @@ private struct PanelResizeEdge: ViewModifier {
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .leading) {
+            Hairline(axis: .vertical).allowsHitTesting(false)
+        }
+        .overlay(alignment: .leading) {
             PanelResizeHandle(width: $width, range: range, grab: theme.spacing.panelGrab)
-                .offset(x: -theme.spacing.panelHalfGap - theme.spacing.panelGrab / 2)
+                .offset(x: -theme.spacing.panelGrab / 2)
         }
     }
 }

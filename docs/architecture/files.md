@@ -9,7 +9,7 @@ Modules: `Files` (data, no UI), `Git` (`GitChanges`) and `AppUI` (`FilesModel`, 
 The selected Session's folder (`AppModel.selectedSessionFolder`), as a tree, or the Session's or git's changed files
 (see Changes), and the files you open from it in a read-only viewer, a tab each: a file as it is from the tree, its
 diff from a change list (a diff tab, unchanged lines folded). Component `filesPanel`, beside the Session's panel; Session ▸ Show Files
-(⌘⇧E) and the top bar's folder button toggle it (`AppModel.filesPanelOpen`, remembered).
+(⌘⇧E) and the Session bar's folder button toggle it (`AppModel.filesPanelOpen`, remembered).
 
 ## Data (`Files` module)
 

@@ -69,12 +69,6 @@ struct SessionListView: View {
         }
         PlanUsageCard().padding(.horizontal, theme.spacing.s).padding(.top, theme.spacing.s).padding(.bottom, theme.spacing.m)
         }
-        // Level with the content panel's top edge, right under the top bar: the split view's sidebar column starts
-        // 10 pt lower by itself.
-        .padding(.top, -10)  // raw: the sidebar column's own top inset (measured, macOS 27.2)
-        // Cards and rows end half the `panelGap` before the column's divider (ADR 0137): the column insets its rows
-        // by `s` on both sides, so the content runs past the trailing edge by the difference.
-        .padding(.trailing, -(theme.spacing.s - theme.spacing.panelHalfGap))
         // Ink: the sidebar is its own shade, a step above the window (ADR 0065).
         .background { if theme.surface == .ink { theme.palette.color(\.sidebar).ignoresSafeArea() } }
     }

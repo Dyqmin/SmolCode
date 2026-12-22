@@ -88,7 +88,7 @@ beside its Session (⌘;, `/btw`), and a quiet marker in the transcript shows wh
 
 The panel beside a Session that shows its folder's files, like the desktop app's: a header with a tab per open
 file and the shown file's path as segments (each lists its folder), then a read-only code viewer and a list that can
-be hidden: the folder's tree, or the Session's or git's Changes (Files · Session · Git, ADR 0145). Session ▸ Show Files (⌘⇧E) or the top bar's folder button. It never
+be hidden: the folder's tree, or the Session's or git's Changes (Files · Session · Git, ADR 0145). Session ▸ Show Files (⌘⇧E) or the Session bar's folder button. It never
 edits: Open in Default App hands a file over; Code comments and Attach as Context send code to Claude. Component
 `filesPanel`. ADRs 0112, 0113.
 
@@ -238,7 +238,7 @@ The card at the bottom of the sidebar with the 5-hour and weekly plan limits, th
 
 ## Usage
 
-The popover from the top bar's prompt cache timer: context used, the prompt cache's time left, Remote Control.
+The popover from the Session bar's prompt cache timer: context used, the prompt cache's time left, Remote Control.
 Code: `UsagePopover`. ADR 0103.
 
 ## Workspace card

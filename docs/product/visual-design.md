@@ -57,17 +57,21 @@ Five kinds, and nothing else:
 - Every corner is continuous (`.continuous`). Radii (`Radius`): **3.5** (inline code chips), **6** `small` (tool
   rows, small buttons), **8** `control` (tabs, icon buttons' hover wash, comment cards), **10** `medium` (code
   blocks, wash cards), **14** `bubble` (prompt bubbles, message fields, sidebar and popover rows), **22** `large`
-  (popovers, raised panels, Picker), **28** `panel` (the content panel, the composer; ADR 0089).
+  (popovers, raised panels, Picker), **28** `panel` (the composer; ADR 0089).
   Nested shapes are concentric: inner radius = outer radius − padding.
 
 ## Layout
 
-- The window opens at 1180 × 760 (minimum 720 × 440). The system title bar is hidden; the sidebar's header
-  makes room for the traffic lights, and the content sits in a rounded **content panel** (`radius.panel`,
-  `palette.content`) inset `spacing.m` from the window, with its own header (ADR 0090). The side chat is a
-  second panel beside it, with a "Side chat" title and `/btw` pill (ADR 0096). Panels (and the sidebar) are
-  `spacing.panelGap` (8 pt) apart; each gap is a resize edge with a 16 pt grab area (ADR 0137). The terminal sits inset in the
-  content panel on the window's shade with a hairline edge.
+- The window opens at 1180 × 760 (minimum 720 × 440). The system title bar is hidden. The sidebar and the panels
+  (Session, Files, side chat) are **square and flat** and fill the window: no gap, corner or shadow, only a 1 pt
+  hairline where they meet, grabbed over `spacing.panelGrab` (8 pt) at the Files and side chat edges. Color does the
+  rest: the sidebar on its own shade, the panels on `palette.content` (ADR 0190). Small things stay round: the
+  composer, bubbles, cards, buttons, selected rows. The terminal sits inset in the Session's panel on the window's
+  shade with a hairline edge.
+- **One bar per panel** (`PanelBar`, ADR 0190), all `TitleBar.height` (32 pt) with a hairline inside the bottom edge,
+  so they read as one straight line across the window. Empty space in any of them moves the window.
+- **Scroll bars** are the system's thin ones, also with a mouse connected: they show while scrolling and for a moment
+  when the pointer enters a panel (`PanelScrollView`). "Always" in System Settings still wins (ADR 0190).
 - The transcript fills the detail column edge to edge and scrolls **under** the composer
   (scroll edge effect from the system). The floating parts come from the Layout's `overlay` node
   ([layouts](../architecture/layouts.md)).
@@ -148,16 +152,17 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 
 ### Screens
 
-- **Top bar** (ADR 0103): full width, `TitleBar.height` (32 pt, so its controls share the traffic lights'
-  center line), on the window's shade; positions never shift. Over the sidebar: the traffic lights, Show/Hide Sidebar and New Session (ghost chrome buttons). Over
-  the panel: "folder / title" (13 pt; the folder medium `secondary`, a `quaternary` slash, the title semibold),
-  and the **prompt cache timer** (no status pill: the sidebar's dot says it) (a 13 pt ring with a pie that empties, "4m" monospaced; amber with an amber
-  wash under a minute; "–" when cold), which opens **Usage** (context ring and tokens, cache pie and time left,
-  Remote Control). Trailing: Terminal, Files, Search (the environment card hides from its own corner button, ADR 0158) (Connectors moved to the environment card, ADRs 0133, 0134), as round chrome buttons
-  (`ChromeButtonStyle`, which the bar makes true icon-only circles of `controls.icon + xxs` (24 pt, clear of
-  the window's edge; `spacing.ml` from the trailing edge) through `chromeCircle`: a faint wash, the accent fill while their surface shows). The window title is still set for
-  the Window menu. The sidebar and the content panel start right under it, so its controls have the same
-  gap above and below.
+- **Bars** (ADRs 0103, 0190): 32 pt tall, so their controls share the traffic lights' center line. The **sidebar's**:
+  the traffic lights, Show/Hide Sidebar and New Session, then Find Session at its trailing edge. The **Session's**:
+  "folder / title" (13 pt; the folder medium `secondary`, a `quaternary` slash, the title semibold) and the **prompt
+  cache timer** (no status pill: the sidebar's dot says it) (a 13 pt ring with a pie that empties, "4m" monospaced;
+  amber with an amber wash under a minute; "–" when cold), which opens **Usage** (context ring and tokens, cache pie
+  and time left, Remote Control); trailing, Terminal and Files. While the sidebar is hidden, the sidebar's controls sit
+  before the title. **Files**: the open files' tabs, Find in Files, the tree's toggle, close. **Side chat**: its title
+  with the `/btw` pill, + and close; what it asks about and its tabs sit under the bar. Buttons are `ChromeButtonStyle`,
+  which the bar makes true icon-only circles of `controls.icon + xxs` (24 pt, clear of the window's edge) through
+  `chromeCircle`: a faint wash or none, the accent fill while their surface shows. The window title is still set for
+  the Window menu.
 - **Environment card** (ADR 0103): 280 pt at the panel's top-trailing corner, on the field surface (radius
   `l`): this Mac's name with a "Local" pill, a hairline, the branch in monospace (a "worktree" pill when it is
   one), a Changes row with `+N −M` in the diff colors that opens the Files panel's Session list (ADR 0145), and a Connectors chip ("6
@@ -166,8 +171,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   (`CardIcon`, `CardRowButtonStyle`, ADR 0136). Before the first
   prompt the folder and branch pickers sit in it. The transcript and composer column stays centered in the panel
   and moves left only as far as it must to clear the card, while the transcript's scroll view keeps the
-  panel's full width, its scroller at the panel's edge and its full height (clear of the corners) and the card left of the scroller's width; narrow
-  windows hide the card.
+  panel's full width, its scroller at the panel's edge and its full height. The card sits `spacing.m` from the panel's top and trailing
+  edges, and further in by the scroller's width only when scroll bars always show; narrow windows hide the card.
 - **Under the field** (ADR 0103): quiet pills (12.5 pt, 26 pt tall, a wash on hover or while open):
   the permission mode (Plan in the link blue, Accept edits in the added green, Bypass in the removed red, each
   with a 13% wash of its color), then the model with the effort's glyph (⇣ low blue, • medium, ⇡ high amber,
@@ -183,9 +188,9 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Sidebar** (ADR 0090): the **Workspace card** (tile with the initial, name, "N folders · M Sessions"), which opens the
   Workspace menu (Workspaces with ⌃1…⌃9 and a dot where a Session needs you; Add Folder, Edit, New Workspace,
   Import Session); then the Sections as quiet captions (name and a chevron that collapses the Section; ADR 0108) with a + on hover, and
-  two lines per Session (ADR 0180): the title, the forks chevron right after it, and the cache ring (Attention dot)
-  at the end; under it how long ago it was last active ("5m ago", caption size, secondary ink, monospaced digits)
-  and its pull requests at the end. A title too long fades out at its end (`FadingTitle`). Forks sit indented under their original, no branch
+  two lines per Session (ADR 0180): the title, with the forks chevron at the row's end; under it how long ago it was last active
+  ("5m ago", caption size, secondary ink, monospaced digits) and, at the end, its pull requests and the cache ring
+  (Attention dot), centered under the chevron (ADR 0190). A row is as tall with the dot as without. A title too long fades out at its end (`FadingTitle`). Forks sit indented under their original, no branch
   symbol. The selected row is filled with `palette.selection` (radius 14, 2 pt between neighbouring rows; ADR 0097), and its dot, cache ring and
   PR mark take shades that show on that fill (3:1, `Theme.colorOnSelection`, ADR 0184); hover is a faint wash, and
   lifts the selected fill a little (ADR 0108). The repo isn't repeated: the Section
@@ -207,7 +212,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Pull request links** (ADR 0153): `arrow.triangle.pull` in system purple at 85% of the text size before the
   link, a thin space, then the link in the link color; a bare URL reads "repo#N", then " · title" once GitHub
   answered (ADR 0177).
-- **Sidebar pull requests** (ADR 0177): at the end of the row's second line (ADR 0180), the PR glyph (`arrow.triangle.merge`
+- **Sidebar pull requests** (ADR 0177): at the end of the row's second line, before the Attention dot (ADRs 0180, 0190), the PR glyph (`arrow.triangle.merge`
   when merged, else `arrow.triangle.pull`) at caption size, semibold, then the count when more than one, in the
   state's colour: open `added` green, draft secondary ink, merged `merged` soft purple (system purple in the macOS theme), closed `removed`
   red, tertiary until GitHub answers. Hover (350 ms) opens a hover card just right of the sidebar, its first row
@@ -245,18 +250,18 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   ([ADR 0111](../decisions/0111-giallo-textmate-highlighting.md)), by role: in ink, the theme's `palette.syntax` colors (ADR 0123; a role it lacks takes its parent's, then the
   system color; the Files panel and Find in Files take the code theme's); otherwise system colors: keywords pink, strings red, numbers and constants orange, types teal,
   functions blue, properties purple, comments secondary. The JetBrains Islands preset sets them.
-- **Files panel (ADR 0112, 0113):** its own content panel beside the Session's. A header across it: 26 pt tabs
+- **Files panel (ADR 0112, 0113):** its own content panel beside the Session's. Its bar holds 26 pt tabs
   (the file-type icon, then the name in the UI font at `type.ui`, the tree's size; the chosen one washed; on hover × over the name's end, the name fading under it, × gets a
-  circle when hovered), the tree's toggle and the close button as ghost chrome; below, the path as monospaced
-  segments (a wash on hover; each opens a small tree of its folder) and a ⋯ menu. Then a hairline and the viewer
-  leading, the tree trailing (it can hide). Code 12 pt monospaced with tertiary line numbers. The list: a segmented
-  control (Files · Session · Git) over it, 24 pt rows (a JetBrains New UI tree row, not the system's sidebar size), names at `type.ui` on the panel's surface selected and hovered like Session rows, full-colour JetBrains file-type icons (ADR 0139), a
+  circle when hovered), Find in Files, the tree's toggle and the close button as ghost chrome. Under the bar, a
+  segmented control (Files · Session · Git; choosing one shows a hidden tree) with the shown file's controls and a ⋯
+  menu trailing (ADR 0190). Then a hairline and the viewer leading, under the file's path as monospaced segments (a
+  wash on hover; each opens a small tree of its folder), the tree trailing (it can hide). Code 12 pt monospaced with tertiary line numbers. The list: 24 pt rows (a JetBrains New UI tree row, not the system's sidebar size), names at `type.ui` (a long one cut in the middle, the whole name as tooltip) on the panel's surface selected and hovered like Session rows, full-colour JetBrains file-type icons (ADR 0139), a
   6 pt dot for git changes (orange modified, green new) on files and the folders holding them. The Session and Git
   lists (ADR 0145): rows of icon and name, its folder under the name in tertiary a step smaller (the row as tall as its two lines, ADR 0154; the path as tooltip), with `+X −Y` trailing in the theme's
   `added` / `removed` colors, a step smaller and monospaced; a deleted name struck through in secondary; untracked
   files under an "Unversioned Files" row with a folder icon and their count. A diff in the code view: added lines
   and their gutter washed in `added` at 14%, removed lines between the lines on `removed` at 14%, syntax-colored;
-  the header's path row adds `+N −M` and chevron ghost buttons for the previous and next change, then Show Whole
+  the row under the bar adds `+N −M` and chevron ghost buttons for the previous and next change, then Show Whole
   File / Fold Unchanged Lines (arrows out of / into a line) and Open File (`doc.text`). A diff tab's name is in the
   accent color with a caption-size ± after it. Folded unchanged lines: a bar a line and `spacing.s` high, the code's
   text color at 5% (10% hovered, pointing hand), "N unchanged lines" in secondary at `type.uiCaption`; in the gutter

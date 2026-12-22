@@ -66,7 +66,7 @@ struct SideChatPanel: View {
 
     var body: some View {
         if model.sideChatPanelOpen, model.selectedSessionID != nil {
-            // Its own content panel beside the Session's (ADR 0090); the gap between them is the resize handle.
+            // Its own content panel beside the Session's (ADR 0090); the hairline between them is the resize handle.
             ContentPanel {
                 VStack(spacing: 0) {
                     SideChatHeader()
@@ -76,7 +76,7 @@ struct SideChatPanel: View {
             }
             .frame(width: width)
             .panelWidth(width...width)
-            // The gap at the leading edge resizes it (300–720 pt, remembered).
+            // The leading edge resizes it (300–720 pt, remembered).
             .panelResizeEdge(width: $width, range: 300...720)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Side chat")
@@ -91,18 +91,12 @@ private struct SideChatHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
-            // Title and what it asks about (ADR 0096), then the tabs.
-            HStack(spacing: theme.spacing.s) {
-                VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-                    HStack(spacing: theme.spacing.s + theme.spacing.xxs) {
-                        Text("Side chat").font(.ui(size: theme.type.title - 1, weight: .semibold))
-                        Text("/btw").font(.ui(size: theme.type.uiCaption, weight: .medium)).foregroundStyle(.textSecondary)
-                            .padding(.horizontal, theme.spacing.s + theme.spacing.xxs).padding(.vertical, theme.spacing.xxs + 1)
-                            .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.05)))
-                    }
-                    Text("Asks about “\(model.selectedSessionName ?? "this Session")” · the Session keeps going")
-                        .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textSecondary).lineLimit(1)
-                }
+            // Its bar, level with the other panels', then what it asks about (ADR 0096) and the tabs.
+            PanelBar(leading: theme.spacing.ml, trailing: theme.spacing.s) {
+                Text("Side chat").font(.ui(size: theme.type.ui, weight: .semibold))
+                Text("/btw").font(.ui(size: theme.type.uiCaption, weight: .medium)).foregroundStyle(.textSecondary)
+                    .padding(.horizontal, theme.spacing.s).padding(.vertical, 1)
+                    .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.05)))
                 Spacer(minLength: theme.spacing.s)
                 Button { model.newSideChat() } label: { Label("New side chat", systemImage: "plus") }
                     .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
@@ -111,12 +105,15 @@ private struct SideChatHeader: View {
                     .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
                     .help("Close the side chat panel (⌘;)")
             }
-            if model.selectedSideChats.count > 1 || (model.openSideChat == nil && !model.selectedSideChats.isEmpty) {
-                tabs
+            VStack(alignment: .leading, spacing: theme.spacing.s) {
+                Text("Asks about “\(model.selectedSessionName ?? "this Session")” · the Session keeps going")
+                    .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textSecondary).lineLimit(1)
+                if model.selectedSideChats.count > 1 || (model.openSideChat == nil && !model.selectedSideChats.isEmpty) {
+                    tabs
+                }
             }
+            .padding(.horizontal, theme.spacing.ml).padding(.bottom, theme.spacing.s)
         }
-        .padding(.leading, theme.spacing.xl).padding(.trailing, theme.spacing.m)
-        .padding(.top, theme.spacing.ml).padding(.bottom, theme.spacing.m)
     }
 
     private var tabs: some View {

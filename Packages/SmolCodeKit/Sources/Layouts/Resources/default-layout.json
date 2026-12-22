@@ -1,26 +1,33 @@
 {
   "schemaVersion": 1,
   "root": {
-    "kind": "stack",
-    "axis": "vertical",
-    "children": [
-      {
-        "component": "topBar"
-      },
-      {
-        "kind": "sidebar",
-        "sidebar": {
-          "component": "sessionList"
+    "kind": "sidebar",
+    "sidebar": {
+      "kind": "stack",
+      "axis": "vertical",
+      "children": [
+        {
+          "component": "sidebarBar"
         },
-        "detail": {
-          "kind": "stack",
-          "axis": "horizontal",
-          "spacing": "panelGap",
-          "padding": "none m m none",
-          "children": [
-            {
-              "kind": "panel",
-              "child": {
+        {
+          "component": "sessionList"
+        }
+      ]
+    },
+    "detail": {
+      "kind": "stack",
+      "axis": "horizontal",
+      "children": [
+        {
+          "kind": "panel",
+          "child": {
+            "kind": "stack",
+            "axis": "vertical",
+            "children": [
+              {
+                "component": "topBar"
+              },
+              {
                 "kind": "overlay",
                 "base": {
                   "kind": "aside",
@@ -60,16 +67,16 @@
                   }
                 }
               }
-            },
-            {
-              "component": "filesPanel"
-            },
-            {
-              "component": "sideChat"
-            }
-          ]
+            ]
+          }
+        },
+        {
+          "component": "filesPanel"
+        },
+        {
+          "component": "sideChat"
         }
-      }
-    ]
+      ]
+    }
   }
 }

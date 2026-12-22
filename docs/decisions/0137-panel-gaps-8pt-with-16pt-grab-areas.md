@@ -1,7 +1,7 @@
 ---
 number: 0137
 title: The gaps between panels are 8 pt everywhere, each centered on its resize edge with a 16 pt grab area
-status: accepted
+status: superseded by 0190
 date: 2026-12-09
 decided-by: "@Dyqmin"
 affects: [docs/architecture/layouts.md, docs/product/visual-design.md]

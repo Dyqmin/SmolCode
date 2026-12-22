@@ -6,34 +6,62 @@ import Runners
 import SystemConfiguration
 import SwiftUI
 
-// The window's top bar and the environment card (ADR 0103). The bar has fixed positions that never shift: the
-// traffic lights, Show Sidebar and New Session over the sidebar; the Session's "folder / title", its Attention
-// state and the prompt cache timer over the content; the panel buttons at the trailing edge. The card hides and shows from its own corner button (ADR 0158).
+// The sidebar's and the Session's bars, and the environment card (ADR 0103). Each panel has its own bar: the traffic
+// lights, Show Sidebar, New Session and Find Session over the sidebar; the Session's "folder / title", the prompt
+// cache timer and the panel buttons over the Session. The card hides and shows from its own corner button (ADR 0158).
 
 /// The `aside` id of the environment card (default-layout.json).
 let environmentCardAside = "environmentCard"
 
-/// Component `topBar`.
-struct TopBar: View {
+/// The window's own controls beside the traffic lights: in the sidebar's bar, or in the Session's while the sidebar
+/// is hidden, so the title never slides under the traffic lights.
+private struct WindowControls: View {
     @Environment(AppModel.self) private var model
-    @Environment(ToggleState.self) private var toggles
-    @Environment(\.theme) private var theme
-
-    /// The traffic lights are centered in the hidden title bar's height; so is everything in the bar.
-    static var height: CGFloat { TitleBar.height }
+    /// Pushes Find Session to the bar's trailing edge.
+    var spread = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            leading
-            titleBlock
-            Spacer(minLength: theme.spacing.m)
-            trailing
+        Color.clear.frame(width: TitleBar.trafficLightsWidth).allowsHitTesting(false)
+        SidebarToggleButton(style: .chromeGhost)
+        Button { model.newSessionFromTopBar() } label: { Label("New Session", systemImage: "square.and.pencil") }
+            .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+            .help("New Session (⌘N)")
+        if spread { Spacer(minLength: 0) }
+        Button { model.sessionSearch = .workspace } label: { Label("Find Session", systemImage: "magnifyingglass") }
+            .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+            .help("Find a Session, here or in any Workspace (⌘K)")
+    }
+}
+
+/// Component `sidebarBar`.
+struct SidebarBar: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        PanelBar(trailing: theme.spacing.s) { WindowControls(spread: true) }
+            .background { if theme.surface == .ink { theme.palette.color(\.sidebar) } }
+    }
+}
+
+/// Component `topBar`: the Session's bar.
+struct TopBar: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        // Whether the bar reaches the traffic lights is read from where the panel is, in the same layout pass, not from
+        // the sidebar's toggle: the split view moves its columns a frame or two after the toggle flips, and meanwhile
+        // the bar showed the window's controls twice (hiding) or its title under the traffic lights (showing).
+        GeometryReader { geo in
+            let atWindowEdge = geo.frame(in: .global).minX < TitleBar.trafficLightsWidth
+            PanelBar(trailing: theme.spacing.s) {
+                if atWindowEdge { WindowControls() }
+                titleBlock.padding(.leading, atWindowEdge ? theme.spacing.s : theme.spacing.ml)
+                Spacer(minLength: theme.spacing.m)
+                trailing
+            }
         }
-        .padding(.trailing, theme.spacing.ml)
-        .environment(\.chromeCircle, theme.controls.icon + theme.spacing.xxs)  // 24 pt: clear of the window's top edge
-        .frame(height: Self.height)
-        .frame(maxWidth: .infinity)
-        .windowDragArea()
+        .frame(height: TitleBar.height)
         .zIndex(1)  // its popovers open over the content below
         // The changes count: read from the JSONL when a Session opens and after each turn (not while streaming).
         .task(id: ChangesKey(id: model.selectedSessionID, active: model.selectedRuntime?.isTurnActive == true)) {
@@ -45,26 +73,6 @@ struct TopBar: View {
         var id: SessionID?
         var active: Bool
     }
-
-    /// Over the sidebar (as wide as it, plus the gap before the panel); narrower while it's hidden.
-    private var leading: some View {
-        HStack(spacing: theme.spacing.xxs) {
-            Color.clear.frame(width: TitleBar.trafficLightsWidth)
-            SidebarToggleButton(style: ChromeButtonStyle(on: false, ghost: !toggles.sidebarVisible))
-            Button { model.newSessionFromTopBar() } label: { Label("New Session", systemImage: "square.and.pencil") }
-                .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-                .help("New Session (⌘N)")
-            Spacer(minLength: 0)
-        }
-        .frame(width: toggles.sidebarVisible && toggles.sidebarWidth > 0
-               ? max(toggles.sidebarWidth + panelTextInset, minLeading) : minLeading)
-    }
-
-    /// Past the sidebar's divider, where the title starts so it keeps its place over the Session's panel (ADR 0137):
-    /// the panel starts half the `panelGap` past the divider, `s - panelGap / 2` closer than it used to.
-    private var panelTextInset: CGFloat { theme.spacing.m - (theme.spacing.s - theme.spacing.panelHalfGap) }
-
-    private var minLeading: CGFloat { TitleBar.trafficLightsWidth + (theme.controls.icon + theme.spacing.xxs) * 2 + theme.spacing.m }
 
     @ViewBuilder private var titleBlock: some View {
         let id = model.selectedSessionID
@@ -79,9 +87,8 @@ struct TopBar: View {
             .font(.ui(size: theme.type.ui))
             .lineLimit(1).truncationMode(.tail)
             .layoutPriority(1)
-            if let id, model.drafts[id] == nil { CacheTimerButton() }
+            if let id, model.drafts[id] == nil { CacheTimerButton().fixedSize() }
         }
-        .padding(.leading, theme.spacing.l)
     }
 
     private var title: String {
@@ -102,9 +109,6 @@ struct TopBar: View {
                 .disabled(model.selectedSessionFolder == nil)
                 .help("Files in the Session's folder (⌘⇧E)")
             }
-            Button { model.sessionSearch = .workspace } label: { Label("Find Session", systemImage: "magnifyingglass") }
-                .labelStyle(.iconOnly).buttonStyle(.chrome)
-                .help("Find a Session, here or in any Workspace (⌘K)")
         }
     }
 }

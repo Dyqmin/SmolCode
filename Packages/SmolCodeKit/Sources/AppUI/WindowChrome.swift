@@ -28,6 +28,27 @@ extension View {
     }
 }
 
+/// The bar across the top of a panel (sidebar, Session, Files, side chat). All have the hidden title bar's height
+/// and a hairline inside their bottom edge, so together they read as one straight line across the window; empty
+/// space in any of them moves the window.
+struct PanelBar<Content: View>: View {
+    var leading: CGFloat = 0
+    var trailing: CGFloat = 0
+    @ViewBuilder var content: Content
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: theme.spacing.xs) { content }
+            .padding(.leading, leading).padding(.trailing, trailing)
+            .environment(\.chromeCircle, theme.controls.icon + theme.spacing.xxs)  // 24 pt: clear of the window's top edge
+            .frame(height: TitleBar.height)
+            .frame(maxWidth: .infinity)
+            .windowDragArea()
+            .overlay(alignment: .bottom) { Hairline().allowsHitTesting(false) }
+            .zIndex(1)  // its popovers open over the content below
+    }
+}
+
 // MARK: Buttons
 
 /// A round chrome button (header, sidebar header): a symbol in a `controls.bar` circle, or a symbol and a short
@@ -57,7 +78,7 @@ struct ChromeButtonStyle: ButtonStyle {
                                  : hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.textSecondary))
                 .padding(.horizontal, circle == nil ? theme.spacing.s : 0)
                 .frame(minWidth: circle ?? theme.controls.bar, minHeight: circle ?? theme.controls.bar)
-                .frame(width: circle, height: circle)  // icon-only chrome in the top bar: a true circle
+                .frame(width: circle, height: circle)  // icon-only chrome in a panel's bar: a true circle
                 .background(Capsule(style: .continuous).fill(fill))
                 .contentShape(Capsule(style: .continuous))
                 .opacity(enabled ? 1 : 0.4)
@@ -74,7 +95,7 @@ struct ChromeButtonStyle: ButtonStyle {
 }
 
 extension EnvironmentValues {
-    /// Set by the top bar (ADR 0103): chrome buttons below it are icon-only circles of this size.
+    /// Set by `PanelBar` (ADR 0190): chrome buttons below it are icon-only circles of this size.
     @Entry var chromeCircle: CGFloat? = nil
 }
 

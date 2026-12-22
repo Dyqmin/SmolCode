@@ -10,7 +10,8 @@ Native building blocks, each registered under a stable `ComponentID`:
 | ComponentID | What |
 |---|---|
 | `sessionList` | The sidebar: Workspace › Section › Session |
-| `topBar` | The window's full-width top bar (ADR 0103): traffic lights, Show Sidebar, New Session; "folder / title", Attention state, the prompt cache timer (opens Usage); Terminal / Files / Search |
+| `sidebarBar` | The sidebar's bar (ADR 0190): traffic lights, Show Sidebar, New Session, Find Session |
+| `topBar` | The Session's bar (ADRs 0103, 0190): "folder / title", the prompt cache timer (opens Usage), Terminal / Files; the sidebar bar's controls too while its panel is at the window's edge |
 | `environmentCard` | Where the Session runs (ADR 0103): environment, branch (folder and branch pickers before the first prompt), Changes. Placed in an `aside`; its corner button hides it, leaving that button as a small circle (ADR 0158) |
 | `transcript` | The grouped transcript (`NSTableView`) |
 | `terminal` | The Runner-owned SwiftTerm view, or the "start terminal" placeholder |
@@ -50,7 +51,7 @@ from the Layout file.
 {"kind": "sidebar", "sidebar": <node>, "detail": <node>, "rail": <node>}  // NavigationSplitView; rail shows while the sidebar is hidden (ADR 0101)
 {"kind": "toggle", "id": "mainSurface", "children": [<node>…]}   // one surface, content switches
 {"kind": "overlay", "base": <node>, "top": <node>, "bottom": <node>, "trailing": <node>}  // float over base
-{"kind": "panel", "child": <node>}                               // the rounded content panel (ADR 0090)
+{"kind": "panel", "child": <node>}                               // a square content panel (ADRs 0090, 0190)
 {"kind": "aside", "id": "environmentCard", "base": <node>, "aside": <node>}  // a card at the top-trailing corner; base makes room (ADR 0103)
 // "stack" also takes optional "spacing" (a Theme.spacing token: "m", "ml"…) and "padding": one to four tokens
 // in CSS order ("none m m" = top none, sides m, bottom m; ADR 0103)
@@ -72,11 +73,12 @@ from the Layout file.
   unknown `overlay` as a placeholder. `trailing` floats at the top-trailing corner without
   insetting the base and reads the overlay's width from `floatingInsets.width` (the default Layout leaves it empty since
   the changes sheet went, ADR 0145; without a `trailing` child the width stays 0, so a resize doesn't change the base's
-  environment on every frame). The default Layout is `stack(vertical: [topBar, sidebar(sessionList, stack(horizontal, spacing panelGap, padding "none m m none" (`spacing.panelGap`, `s`, the one name a Layout file may use besides the scale; the sidebar's content ends half of it before its divider and the `sidebar` container pads its detail the other half, `s` while the sidebar is hidden, so every gap has its resize edge mid-gap; ADR 0137):
-  [panel(overlay(base: aside(environmentCard, base: overlay(top: [sessionHeader], base:
-  toggle[transcript, terminal, planView], bottom: composer), aside: environmentCard))),
-  filesPanel, sideChat]))])` (ADRs 0090, 0103, 0112, 0122, 0137, 0145). A panel beside the Session resizes from
-  its leading gap with `panelResizeEdge`: a `spacing.panelGrab`-wide (16 pt) handle centered on the gap (ADR 0137).
+  environment on every frame). The default Layout is `sidebar(stack(vertical: [sidebarBar, sessionList]), stack(horizontal:
+  [panel(stack(vertical: [topBar, overlay(base: aside(environmentCard, base: overlay(top: [sessionHeader], base:
+  toggle[transcript, terminal, planView], bottom: composer), aside: environmentCard))])), filesPanel, sideChat]))`
+  (ADRs 0090, 0103, 0112, 0122, 0145, 0190). The panels meet with no gap (`spacing.panelGap` is 0; it stays a name a
+  Layout file may use). A panel beside the Session draws a hairline at its leading edge and resizes from it with
+  `panelResizeEdge`: a `spacing.panelGrab`-wide (8 pt) handle centered on the hairline.
 - A horizontal `stack` is laid out by `PanelRow` (ADR 0112), not an `HStack`: every child gets its minimum width,
   then children with a bounded maximum (panels beside the Session: Files, side chat) get the extra up to it, then
   unbounded ones (the Session's `panel`, which keeps at least `ContentPanelMetrics.minWidth`, 360 pt) the rest; a
@@ -86,11 +88,11 @@ from the Layout file.
   sizes they never take, kept by SwiftUI (~5 MB with the Session's and the Files panel), and ran again on every
   layout pass. A child without one is measured. The row takes the height it's given and measures heights only when
   there's none. `onGeometryChange` hides a layout value from the row: `panelWidth` goes after it. The `rail` slot of `sidebar` (ADR 0101) still decodes; the default
-  Layout no longer uses it, since the top bar holds the traffic lights.
+  Layout no longer uses it, since the bars hold the traffic lights.
 - `aside` (ADR 0103): the `aside` child floats at the top-trailing corner, `spacing.m` in; while it shows (not in
   `ToggleState.asidesHidden`) and the base keeps at least 560 pt beside it, a readable column stays centered in the
   whole base and moves left only as far as it must to clear the card (the card's room is its width plus
-  `2 × spacing.m` plus the system scroller's width, which the card also keeps clear of). That room is the
+  `2 × spacing.m`, plus the scroller's width when scroll bars always show). That room is the
   `asideReserve` environment value (0 while the card doesn't show), which an `overlay` passes on as
   `floatingInsets.trailing`; each readable column works out its own shift from its own width
   (`AsideRoom.columnShift`, as trailing padding) when it's laid out: `readableColumn` in a `Layout`, the transcript
@@ -100,11 +102,13 @@ from the Layout file.
   on every frame. Scroll views keep their full width. Without that room the card hides. A child
   that draws nothing takes no room. A card the user hid is still drawn and takes no room: its component shows a
   collapsed form, the button that shows it again (ADR 0158).
-- The top bar holds the hidden title bar's strip, so the `sidebar` container's columns start under it (they no
-  longer ignore the top safe area).
-- Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the top bar's toggle
-  and ⌘B flip it; ADR 0090); its column width in `ToggleState.sidebarWidth`, which the top bar lines up with
-  (ADR 0103).
+- Each panel's own bar (`PanelBar`, ADR 0190) is the hidden title bar's strip, so the `sidebar` container's columns
+  run to the window's top edge (they ignore the top safe area). What sits under a bar must not ignore it again: the
+  transcript would run up under the bar.
+- Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the bars' toggle and ⌘B flip
+  it; ADR 0090). The split view moves its columns about 3 frames after that, so a view beside the sidebar that depends
+  on it reads where it is (`geo.frame(in: .global)`), not the toggle: the Session's bar does, or it would draw the
+  window's controls twice, or its title under the traffic lights, until the columns move.
 
 ## Theme tokens
 

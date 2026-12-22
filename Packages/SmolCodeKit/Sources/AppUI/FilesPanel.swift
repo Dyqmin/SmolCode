@@ -2,8 +2,8 @@ import Files
 import Layouts
 import SwiftUI
 
-/// The Files panel (component `filesPanel`, ADR 0112, 0113): a header across the panel (the open files' tabs, the
-/// shown file's path as segments), then a read-only code viewer and, trailing, the Session folder's tree with a
+/// The Files panel (component `filesPanel`, ADR 0112, 0113): a header across the panel (the open files' tabs, what
+/// the list shows), then the shown file's path over a read-only code viewer and, trailing, the Session folder's tree with a
 /// filter, which can be hidden. No width while closed; both edges resize.
 struct FilesPanel: View {
     @Environment(AppModel.self) private var model
@@ -29,7 +29,17 @@ struct FilesPanel: View {
                         FilesHeader(files: model.files, treeShown: $treeShown, find: model.findInFiles) { model.filesPanelOpen = false }
                         Hairline()
                         HStack(spacing: 0) {
-                            FileViewerPane(files: model.files, treeShown: treeShown).frame(maxWidth: .infinity)
+                            VStack(spacing: 0) {
+                                if let path = model.files.selected?.path {
+                                    HStack(spacing: 0) {
+                                        PathBar(files: model.files, path: path)
+                                        Spacer(minLength: 0)
+                                    }
+                                    .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
+                                }
+                                FileViewerPane(files: model.files, treeShown: treeShown).frame(maxHeight: .infinity)
+                            }
+                            .frame(maxWidth: .infinity)
                             if treeShown {
                                 Hairline(axis: .vertical)
                                     .overlay { PanelResizeHandle(width: $treeWidth, range: 180...480) }
@@ -69,10 +79,10 @@ struct FilesPanel: View {
     private var showsSessionChanges: Bool { model.files.mode == .session || model.files.selected?.mode == .session }
 }
 
-/// Across the top of the panel: the tabs with the tree's toggle and the close button, then the shown file's path
-/// as segments (each lists its folder) with the file's actions.
+/// The top of the panel: its bar (the tabs, Find in Files, the tree's toggle, close), level with the other panels'
+/// bars; then what the list shows (files, the Session's changes, git's) and the shown file's actions.
 struct FilesHeader: View {
-    let files: FilesModel
+    @Bindable var files: FilesModel
     @Binding var treeShown: Bool
     /// Opens Find in Files (ADR 0118).
     let find: () -> Void
@@ -80,8 +90,8 @@ struct FilesHeader: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.spacing.xs) {
-            HStack(spacing: theme.spacing.xs) {
+        VStack(spacing: 0) {
+            PanelBar(leading: theme.spacing.s, trailing: theme.spacing.s) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: theme.spacing.xxs) {
                         ForEach(files.tabs) { tab in
@@ -91,35 +101,46 @@ struct FilesHeader: View {
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                .fixedSize(horizontal: files.tabs.isEmpty, vertical: false)
                 Spacer(minLength: 0)
                 Button(action: find) { Label("Find in Files", systemImage: "text.magnifyingglass") }
                     .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-                    .environment(\.chromeCircle, theme.controls.send)
                     .help("Search the files' text (⌘⇧F)")
                 Button { treeShown.toggle() } label: {
                     Label(treeShown ? "Hide File Tree" : "Show File Tree", systemImage: "sidebar.right")
                 }
                 .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-                .environment(\.chromeCircle, theme.controls.send)
                 .help(treeShown ? "Hide the file tree" : "Show the file tree")
                 Button(action: close) { Label("Close Files", systemImage: "xmark") }
                     .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-                    .environment(\.chromeCircle, theme.controls.send)
                     .help("Close the Files panel (⌘⇧E)")
             }
-            if let path = files.selected?.path {
-                HStack(spacing: theme.spacing.s) {
-                    PathBar(files: files, path: path)
-                    Spacer(minLength: 0)
+            HStack(spacing: theme.spacing.s) {
+                Picker("Show", selection: mode) {
+                    Text("Files").tag(FilesModel.Mode.files)
+                    Text("Session").tag(FilesModel.Mode.session)
+                    Text("Git").tag(FilesModel.Mode.git)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("Show the folder's files, the files this Session changed, or what changed since the last commit")
+                Spacer(minLength: 0)
+                if let path = files.selected?.path {
                     if let file = files.selectedFile, file.isDiff {
                         DiffNavigation(files: files, diff: files.diff(for: file))
                     }
                     actions(path)
                 }
-                .padding(.leading, theme.spacing.s)
             }
+            .padding(.horizontal, theme.spacing.m)
+            .frame(height: theme.controls.send + theme.spacing.m)
         }
-        .padding(.horizontal, theme.spacing.m).padding(.top, theme.spacing.m).padding(.bottom, theme.spacing.xs)
+    }
+
+    /// Choosing a list shows it, also when the tree was hidden.
+    private var mode: Binding<FilesModel.Mode> {
+        Binding(get: { files.mode }, set: { files.mode = $0; treeShown = true })
     }
 
     private func actions(_ path: String) -> some View {
@@ -323,24 +344,14 @@ private struct FileViewerTab: View {
     }
 }
 
-/// The list beside the viewer (ADR 0145): a switch between the folder's tree, the Session's changed files and git's,
-/// then that list (or why it's empty).
+/// The list beside the viewer (ADR 0145): the folder's tree, the Session's changed files or git's (or why it's empty).
 struct FileTreePane: View {
-    @Bindable var files: FilesModel
+    let files: FilesModel
     @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Show", selection: $files.mode) {
-                Text("Files").tag(FilesModel.Mode.files)
-                Text("Session").tag(FilesModel.Mode.session)
-                Text("Git").tag(FilesModel.Mode.git)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .help("Show the folder's files, the files this Session changed, or what changed since the last commit")
-            .padding(theme.spacing.m)
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             if files.mode == .files, files.listing?.truncated == true {
                 Text("Showing the first \(FileListing.walkLimit.formatted()) files")

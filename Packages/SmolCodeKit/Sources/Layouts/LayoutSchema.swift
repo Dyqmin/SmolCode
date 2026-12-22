@@ -16,9 +16,9 @@ public struct ComponentID: Sendable, Hashable, Codable, RawRepresentable, Expres
 
     // The built-in components (layouts.md). The registry is open: anything can register more.
     public static let sessionList: ComponentID = "sessionList"
-    /// The window's full-width top bar (ADR 0103): traffic lights, sidebar and New Session, the Session's title,
-    /// the prompt cache timer, and the panel buttons.
+    /// The Session's bar (ADRs 0103, 0190): its title, the cache timer, Terminal and Files.
     public static let topBar: ComponentID = "topBar"
+    public static let sidebarBar: ComponentID = "sidebarBar"
     /// Where the Session runs (ADR 0103): environment, branch, changes. Floats in an `aside`.
     public static let environmentCard: ComponentID = "environmentCard"
     public static let transcript: ComponentID = "transcript"
