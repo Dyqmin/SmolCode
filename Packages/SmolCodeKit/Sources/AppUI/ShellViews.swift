@@ -154,7 +154,7 @@ struct SessionRow: View {
                             usage: session.lastUsageJSON.flatMap { try? JSONDecoder().decode(Usage.self, from: Data($0.utf8)) }),
                         pullRequests: prs, selected: selected, forkCount: forkCount, forksExpanded: forksExpanded,
                         toggleForks: toggleForks)
-        .font(.ui(size: theme.type.ui + 0.5, weight: selected ? .medium : .regular))  // raw: rows a half step above chrome text
+        .font(.ui(size: theme.type.ui + 0.5))  // raw: rows a half step above chrome text
         .foregroundStyle(selected ? theme.palette.color(\.onSelection) : theme.textColor(.primary))
         .padding(.leading, isFork ? theme.spacing.ml : 0)
         .padding(.vertical, theme.spacing.xs)
