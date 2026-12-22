@@ -1276,7 +1276,7 @@ private struct NewSessionHero: View {
                 .foregroundStyle(.primary)
             Text(toggles.asideVisible(environmentCardAside) ? "Pick a folder and branch on the right, then start typing."
                                                             : "Start typing. ⌘I shows the folder and branch.")
-                .font(.ui(size: theme.type.ui)).foregroundStyle(.tertiary)
+                .font(.ui(size: theme.type.ui)).foregroundStyle(.textTertiary)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

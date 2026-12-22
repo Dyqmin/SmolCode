@@ -13,7 +13,7 @@
       "accent": "#B86E00", "accentLight": "#B86E00", "onAccent": "#FFFFFF", "onAccentLight": "#FFFFFF", "selection": "#E9A23B40", "onSelection": "#1C1C1F",
       "window": "#F2F2F4", "sidebar": "#F2F2F4", "content": "#FBFBFC", "panel": "#E9E9EC", "raised": "#FFFFFF", "body": "#2C2C30",
       "heading": "#111113", "text": "#1C1C1F", "textSecondary": "#62626A", "textTertiary": "#68686E", "textQuaternary": "#85858A", "field": "#FFFFFF",
-      "fieldEdge": "#DCDCE0", "working": "#8E8E93", "needsYou": "#C98A00", "done": "#2F9E6A"
+      "fieldEdge": "#DCDCE0", "working": "#8B8B90", "needsYou": "#BB8000", "done": "#2F9E6A"
     }
   }
 }

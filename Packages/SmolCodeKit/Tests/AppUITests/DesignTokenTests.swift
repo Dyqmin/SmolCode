@@ -40,4 +40,20 @@ struct DesignTokenTests {
         }
         #expect(found.isEmpty, "Use Theme tokens (or say why after `// raw:`):\n\(found.joined(separator: "\n"))")
     }
+
+    /// Text levels are `.textSecondary` and so on, never SwiftUI's `.secondary`: on a `Text` that one ignores the theme's
+    /// colors and fades the first level (ADR 0184).
+    @Test func textLevelsAreTheThemes() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../Sources/AppUI").standardizedFileURL
+        let level = #"\.(?:secondary|tertiary|quaternary)\b"#
+        let regex = try NSRegularExpression(pattern: #"(?:foregroundStyle|AnyShapeStyle)\("# + level + #"|foregroundStyle\([^()]*[?:] "# + level)
+        for file in try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) where file.pathExtension == "swift" {
+            for (i, line) in try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n").enumerated() {
+                let code = line.components(separatedBy: "//").first ?? ""
+                #expect(regex.firstMatch(in: code, range: NSRange(code.startIndex..., in: code)) == nil,
+                        "\(file.lastPathComponent):\(i + 1): use .textSecondary, .textTertiary or .textQuaternary")
+            }
+        }
+    }
 }

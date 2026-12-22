@@ -230,12 +230,12 @@ struct ApprovalCardView: View {
                 .labelStyle(TintedIconLabelStyle(tint: ThemeColor.needsYou.color))
             if let mcp = MCPToolName(request.toolName) {
                 // The CLI's display name drops the server (`GetAccessibleAtlassianResources`); say where it runs.
-                Text("A tool of the MCP server \(mcp.serverLabel)").font(.ui(.callout)).foregroundStyle(.secondary)
+                Text("A tool of the MCP server \(mcp.serverLabel)").font(.ui(.callout)).foregroundStyle(.textSecondary)
             }
             if request.isQuestion { questions } else if request.isPlanApproval { planSummary } else { toolDetails }
             if let reason, !reason.isEmpty, !request.isQuestion, !request.isPlanApproval {
                 VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-                    Text("Reason").font(.ui(.caption)).foregroundStyle(.secondary)
+                    Text("Reason").font(.ui(.caption)).foregroundStyle(.textSecondary)
                     Text(reason).lineLimit(4).font(.ui(.callout)).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -261,7 +261,7 @@ struct ApprovalCardView: View {
         let input = request.input
         if let command = input["command"]?.stringValue {
             code(command)
-            if let d = request.description ?? input["description"]?.stringValue { Text(d).font(.ui(.callout)).foregroundStyle(.secondary) }
+            if let d = request.description ?? input["description"]?.stringValue { Text(d).font(.ui(.callout)).foregroundStyle(.textSecondary) }
         } else if let path = input["file_path"]?.stringValue ?? input["notebook_path"]?.stringValue {
             Label(path, systemImage: "doc").font(.uiMono(.callout)).lineLimit(2).truncationMode(.middle).help(path)
             if let old = input["old_string"]?.stringValue, let new = input["new_string"]?.stringValue {
@@ -289,7 +289,7 @@ struct ApprovalCardView: View {
             VStack(alignment: .leading, spacing: theme.spacing.s) {
                 HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
                     if let header = q["header"]?.stringValue, !header.isEmpty {
-                        Text(header).font(.ui(.caption).weight(.medium)).foregroundStyle(.secondary)
+                        Text(header).font(.ui(.caption).weight(.medium)).foregroundStyle(.textSecondary)
                             .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xxs)
                             .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.06)))
                     }
@@ -326,7 +326,7 @@ struct ApprovalCardView: View {
         HStack(spacing: theme.spacing.xxs) {
             IconButton(systemImage: "chevron.left", help: "Previous question") { page = max(page - 1, 0) }
                 .disabled(page == 0)
-            Text("\(page + 1) of \(count)").font(.ui(.caption)).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+            Text("\(page + 1) of \(count)").font(.ui(.caption)).foregroundStyle(.textSecondary).monospacedDigit().fixedSize()
             IconButton(systemImage: "chevron.right", help: "Next question") { page = min(page + 1, count - 1) }
                 .disabled(page == count - 1)
         }
@@ -387,7 +387,7 @@ struct ApprovalCardView: View {
 
     @ViewBuilder private var planSummary: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(request.planTitle).font(.ui(.callout)).foregroundStyle(.secondary).lineLimit(2)
+            Text(request.planTitle).font(.ui(.callout)).foregroundStyle(.textSecondary).lineLimit(2)
             Spacer()
             if let plan {
                 Button(action: plan.open) { Text("Open plan").foregroundStyle(Color(nsColor: .linkColor)) }
@@ -518,7 +518,7 @@ private struct ApprovalCode: View {
                         .buttonStyle(.wash)
                     // The box can end between two lines, and the scroller hides: say that there's more.
                     if expanded, fullHeight > Self.maxHeight {
-                        Text("\(preview.sizeLabel), scroll to read them all").font(.ui(.caption)).foregroundStyle(.secondary)
+                        Text("\(preview.sizeLabel), scroll to read them all").font(.ui(.caption)).foregroundStyle(.textSecondary)
                     }
                 }
             }
@@ -551,11 +551,11 @@ private struct QuestionOptionRow: View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
                 Image(systemName: multi ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle"))
-                    .foregroundStyle(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.textSecondary))
                     .frame(width: theme.controls.icon)
                 VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                     Text(label).font(.ui(.callout))
-                    if let detail { Text(detail).font(.ui(.caption)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                    if let detail { Text(detail).font(.ui(.caption)).foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true) }
                 }
                 Spacer(minLength: 0)
             }

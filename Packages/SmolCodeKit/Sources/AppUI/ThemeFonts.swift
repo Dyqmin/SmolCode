@@ -113,6 +113,21 @@ private struct ThemedText: ViewModifier {
     }
 }
 
+/// A theme text level as a style, for `foregroundStyle`: `.textSecondary` instead of SwiftUI's `.secondary` (ADR 0184).
+/// Applied straight to a `Text`, `.secondary` and `.tertiary` ignore the levels `themedText` sets and fade the first one
+/// to 50% and 25%, which fell to 1.7:1; this one always resolves to the theme's own color.
+struct TextLevelStyle: ShapeStyle {
+    let level: ThemeText.Level
+    func resolve(in environment: EnvironmentValues) -> Color { environment.theme.textColor(level) }
+}
+
+extension ShapeStyle where Self == TextLevelStyle {
+    static var textPrimary: TextLevelStyle { .init(level: .primary) }
+    static var textSecondary: TextLevelStyle { .init(level: .secondary) }
+    static var textTertiary: TextLevelStyle { .init(level: .tertiary) }
+    static var textQuaternary: TextLevelStyle { .init(level: .quaternary) }
+}
+
 extension Theme {
     /// A text level as a fixed color (ink: the palette's; system: the label colors). For places that restyle
     /// relative levels themselves, like the sidebar List's section headers.
@@ -137,7 +152,7 @@ extension Theme {
 /// Text colors for AppKit views (the composer's text view, the diff table, the Plan view): the theme's in ink,
 /// the system's label colors otherwise.
 enum ThemeText {
-    enum Level { case primary, secondary, tertiary, quaternary }
+    enum Level: Sendable { case primary, secondary, tertiary, quaternary }
 
     @MainActor static func color(_ level: Level, in theme: Theme = Theme.current) -> NSColor {
         guard theme.surface == .ink else {

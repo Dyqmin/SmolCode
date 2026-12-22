@@ -280,10 +280,10 @@ struct AccountPicker: View {
     @ViewBuilder private var status: some View {
         let account = selected
         HStack(spacing: theme.spacing.s) {
-            Text(account.configDir ?? "~/.claude").font(.ui(.caption)).foregroundStyle(.secondary)
+            Text(account.configDir ?? "~/.claude").font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .lineLimit(1).truncationMode(.middle)
-            Text("·").foregroundStyle(.secondary)
-            Text(statusText(account)).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
+            Text("·").foregroundStyle(.textSecondary)
+            Text(statusText(account)).font(.ui(.caption)).foregroundStyle(.textSecondary).lineLimit(1)
             Spacer()
             Button("Check") { Task { await model.checkAccountStatus(account) } }
                 .buttonStyle(.borderless).font(.ui(.caption))
@@ -295,7 +295,7 @@ struct AccountPicker: View {
         }
         if model.pendingLogins.contains(accountId) {
             HStack(spacing: theme.spacing.s) {
-                Text("Finish logging in in Terminal.").font(.ui(.caption)).foregroundStyle(.secondary)
+                Text("Finish logging in in Terminal.").font(.ui(.caption)).foregroundStyle(.textSecondary)
                 Button("Done? Check Again") { Task { await model.checkAccountStatus(account) } }
                     .buttonStyle(.borderless).font(.ui(.caption))
             }
@@ -327,7 +327,7 @@ struct AccountPicker: View {
                 Button("Choose…", action: chooseFolder)
             }
             Text("The CLI's folder for this login, settings and Sessions. If you already use it in the terminal, type it exactly as CLAUDE_CONFIG_DIR is set there (no symlink resolved, no slash added or removed): the CLI keeps the login per path, so another spelling shows as logged out. A new folder is filled by the CLI at the first run.")
-                .font(.ui(.caption)).foregroundStyle(.secondary)
+                .font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let formError { Text(formError).font(.ui(.caption)).foregroundStyle(.red) }
             HStack {

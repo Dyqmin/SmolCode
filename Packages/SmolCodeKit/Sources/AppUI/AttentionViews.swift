@@ -11,7 +11,10 @@ import SwiftUI
 struct AttentionDot: View {
     let state: AttentionState
     var size: CGFloat = 9
+    /// On the selected sidebar row, whose fill needs its own shade of the color (ADR 0184).
+    var onSelection = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.theme) private var theme
 
     var body: some View {
         Group {
@@ -19,7 +22,7 @@ struct AttentionDot: View {
                 // Core Animation runs the pulse (no work in the app per frame); one clock for every dot, so dots in
                 // the same state breathe together, which is calmer.
                 LayerDots(dots: [CGRect(x: 0, y: 0, width: size, height: size)], box: CGSize(width: size, height: size),
-                          color: ThemeColor.attention(state).color,
+                          color: color,
                           animation: LoopingOpacity(period: pulse.period, low: pulse.minOpacity, curve: .wave))
             } else {
                 shape
@@ -31,11 +34,21 @@ struct AttentionDot: View {
         .accessibilityLabel(state.label)
     }
 
+    private var color: Color {
+        guard onSelection else { return ThemeColor.attention(state).color }
+        return switch state {
+        case .needsYou: theme.colorOnSelection(\.needsYou)
+        case .working: theme.colorOnSelection(\.working)
+        case .doneUnreviewed: theme.colorOnSelection(\.done)
+        case .idle: .clear
+        }
+    }
+
     @ViewBuilder private var shape: some View {
         if state == .idle {
             Color.clear
         } else {
-            Circle().fill(ThemeColor.attention(state).color)
+            Circle().fill(color)
         }
     }
 }
@@ -68,6 +81,7 @@ struct AttentionPulse: Equatable {
 struct CacheRingDot: View {
     let state: AttentionState
     let warmth: CacheWarmth?
+    var onSelection = false
     @Environment(\.theme) private var theme
     /// Even sizes: the dot sits a whole point from the ring on every side, so it stays centered on 1x displays
     /// (15 around 8 left a half point that rounding pushed to one side).
@@ -89,15 +103,16 @@ struct CacheRingDot: View {
     }
 
     private func ring(_ remaining: Double) -> some View {
-        ZStack {
+        let line = onSelection ? theme.palette.color(\.onSelection).opacity(Palette.mutedOnSelection) : theme.textColor(.secondary)
+        return ZStack {
             if remaining > 0 {
                 // Inset by half the line, so the stroke stays inside the frame instead of straddling its edge.
-                Circle().inset(by: Self.lineWidth / 2).stroke(theme.textColor(.secondary).opacity(0.25), lineWidth: Self.lineWidth)
+                Circle().inset(by: Self.lineWidth / 2).stroke(line.opacity(0.25), lineWidth: Self.lineWidth)
                 Circle().inset(by: Self.lineWidth / 2).trim(from: 0, to: remaining)
-                    .stroke(theme.textColor(.secondary), style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .butt))
+                    .stroke(line, style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
             }
-            AttentionDot(state: state, size: Self.dotSize)
+            AttentionDot(state: state, size: Self.dotSize, onSelection: onSelection)
         }
         .frame(width: Self.size, height: Self.size)
         .transaction { $0.animation = nil }  // steps, not a drain
@@ -242,7 +257,7 @@ struct NotLoggedInBanner: View {
 
     var body: some View {
         HStack(spacing: theme.spacing.m) {
-            Image(systemName: "person.crop.circle.badge.exclamationmark").foregroundStyle(.secondary)
+            Image(systemName: "person.crop.circle.badge.exclamationmark").foregroundStyle(.textSecondary)
             Text("Not logged in to \(account.name).").font(.ui(.callout))
             Spacer(minLength: 8)
             Button("Later") { model.notLoggedInAccount = nil }.buttonStyle(.wash)
@@ -266,7 +281,7 @@ struct LeftBehindBanner: View {
 
     var body: some View {
         HStack(spacing: theme.spacing.m) {
-            Image(systemName: "moon.zzz").foregroundStyle(.secondary)
+            Image(systemName: "moon.zzz").foregroundStyle(.textSecondary)
             Text(offer.sessions.count == 1
                  ? "1 Session from \(offer.workspaceName) is still running, idle."
                  : "\(offer.sessions.count) Sessions from \(offer.workspaceName) are still running, idle.")

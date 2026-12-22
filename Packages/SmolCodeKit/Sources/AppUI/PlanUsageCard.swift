@@ -26,7 +26,7 @@ struct PlanUsageCard: View {
                         }
                     }
                 }
-                .font(.ui(size: theme.type.uiCaption + 0.5, weight: .medium)).foregroundStyle(.tertiary)  // raw: 11.5 pt caption
+                .font(.ui(size: theme.type.uiCaption + 0.5, weight: .medium)).foregroundStyle(.textTertiary)  // raw: 11.5 pt caption
                 .frame(height: theme.controls.icon)  // the same height with or without the button
                 LimitBar(name: "5-hour limit", window: model.planLimits?.fiveHour, length: 5 * 3600, now: context.date)
                 LimitBar(name: "Weekly limit", window: model.planLimits?.weekly, length: 7 * 86400, now: context.date)
@@ -70,7 +70,7 @@ private struct LimitBar: View {
                 Spacer()
                 Text(fresh.map { $0.utilization.formatted(.percent.precision(.fractionLength(0))) } ?? "—")
                     .font(.uiMono(size: theme.type.uiSmall))
-                    .foregroundStyle(level == .neutral ? AnyShapeStyle(.secondary) : AnyShapeStyle(level.fill))
+                    .foregroundStyle(level == .neutral ? AnyShapeStyle(.textSecondary) : AnyShapeStyle(level.fill))
             }
             .font(.ui(size: theme.type.uiSmall + 0.5))  // raw: the design's 12.5 pt
             UsageBar(fraction: used, marks: pace.map { [$0] } ?? [])
@@ -83,7 +83,7 @@ private struct LimitBar: View {
                 Spacer()
                 if let resets = fresh?.resetsAt { Text(Self.left(until: resets, now: now)).monospacedDigit() }
             }
-            .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary)
+            .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textTertiary)
         }
     }
 

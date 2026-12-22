@@ -19,7 +19,7 @@ struct VisualRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             Label("Made a visual", systemImage: "chart.xyaxis.line")
-                .font(.ui(size: theme.type.secondary)).foregroundStyle(.secondary)
+                .font(.ui(size: theme.type.secondary)).foregroundStyle(.textSecondary)
                 .help(title)
             Group {
                 if measuring {

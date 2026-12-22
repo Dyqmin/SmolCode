@@ -20,11 +20,11 @@ struct NextStepCard: View {
             // Only a blocked turn gets a caption: the card's place at the end already says what it is.
             if step.blocked {
                 Label("Waiting for your answer", systemImage: "arrow.turn.down.right")
-                    .font(.ui(.caption)).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.textSecondary)
             }
             if !step.recap.isEmpty {
                 Text(step.recap)
-                    .font(.reply(size: theme.type.secondary)).lineSpacing(3).foregroundStyle(.secondary)
+                    .font(.reply(size: theme.type.secondary)).lineSpacing(3).foregroundStyle(.textSecondary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -93,7 +93,7 @@ struct PastNextStepView: View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             if !step.recap.isEmpty {
                 Text(step.recap)
-                    .font(.reply(size: theme.type.secondary)).lineSpacing(3).foregroundStyle(.secondary)
+                    .font(.reply(size: theme.type.secondary)).lineSpacing(3).foregroundStyle(.textSecondary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -102,7 +102,7 @@ struct PastNextStepView: View {
                     Text("•")
                     Text(step.answers[i].label).textSelection(.enabled)
                 }
-                .font(.reply(size: theme.type.secondary)).foregroundStyle(.secondary)
+                .font(.reply(size: theme.type.secondary)).foregroundStyle(.textSecondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

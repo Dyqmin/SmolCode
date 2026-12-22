@@ -117,8 +117,10 @@ ink is dark or light by its tone, ADR 0102). Values below are the dark ink ones;
   line, around its glyphs only (ADR 0084).
 - **Text levels (ink, ADR 0099):** chrome text `palette.text` `#F3EFE8`, then `textSecondary` `#A39C92`,
   `textTertiary` `#9D978D`, `textQuaternary` `#7D7973`; every bundled palette meets WCAG AA on each surface (4.5:1 for
-  text, 3:1 for quaternary; ADR 0168, `PaletteContrastTests`). SwiftUI's `.primary`/`.secondary`/`.tertiary` map to
-  them (`themedText`), the sidebar uses fixed `theme.textColor(_:)`, AppKit text `ThemeText.color(_:)`.
+  text, 3:1 for quaternary; ADR 0168, `PaletteContrastTests`). In SwiftUI use
+  `.foregroundStyle(.textSecondary)` / `.textTertiary` / `.textQuaternary`, never `.secondary`: on a `Text` that one
+  fades the first level instead (ADR 0184, `DesignTokenTests`). The sidebar uses fixed `theme.textColor(_:)`, AppKit
+  text `ThemeText.color(_:)`.
   Popovers and sheets are opaque `palette.raised` (`themedPresentation`).
 - **Text hierarchy (ink):** reply body `#DCD6CC`, headings `#F8F5EF` and larger, `secondary` for metadata, `tertiary` for hints. Labels on Session cards use
   `Color.cardLabel` (primary at 75%). Prose is never dimmed to look calm; metadata is.
@@ -135,7 +137,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 | `MessageField` | Writing to Claude outside the composer: side chats, plan comments, Revise. Return sends, Shift-Return adds a line, Escape cancels, stop while busy. `messageFieldSurface(theme)` when it stands alone |
 | `IconButton` | An icon-only action: the reply and prompt action bars, panel headers (+, ×) |
 | `RemoveButton` | The small × in a chip or comment card |
-| `Hairline` | A quiet 1 pt separator (`primary` at 7%) between panes inside a surface (Session search, Find in Files, the Files panel's header and tree); the system `Divider` is too bright on ink |
+| `Hairline` | A quiet 1 pt separator (`primary` at 7%) between panes inside a surface (Session search, Find in Files, the Files panel's header and tree); the system `Divider` is too bright on ink, so it's only used in menus and system Pickers |
 | `UsageBar` | Every usage bar (context under the field, the context meter, plan usage): one height (5 pt), a faint track, the fill colored by `UsageLevel`, optional marks (compactions, pace) |
 | `DismissButton` | The × of a raised panel or card (22 pt circle) |
 | `.wash` / `.washProminent` / `.washCircle` / `.washCircleProminent` | Every button with a label or a symbol (`WashButtonStyle`) |
@@ -181,7 +183,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   two lines per Session (ADR 0180): the title, the forks chevron right after it, and the cache ring (Attention dot)
   at the end; under it how long ago it was last active ("5m ago", caption size, secondary ink, monospaced digits)
   and its pull requests at the end. A title too long fades out at its end (`FadingTitle`). Forks sit indented under their original, no branch
-  symbol. The selected row is filled with `palette.selection` (radius 14; ADR 0097); hover is a faint wash, and
+  symbol. The selected row is filled with `palette.selection` (radius 14; ADR 0097), and its dot, cache ring and
+  PR mark take shades that show on that fill (3:1, `Theme.colorOnSelection`, ADR 0184); hover is a faint wash, and
   lifts the selected fill a little (ADR 0108). The repo isn't repeated: the Section
   says it. At the bottom the **Plan usage** card (ADR 0103): radius `large` on the content shade, "Plan usage",
   then the 5-hour and weekly limits, each a name and share, a full-width `UsageBar` with a pace mark for the

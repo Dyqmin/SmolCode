@@ -249,7 +249,7 @@ struct PromptImageStrip: View {
                 if let image = ThumbnailCache.image(shown) {
                     Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
                 } else {
-                    Image(systemName: "photo").foregroundStyle(.secondary)
+                    Image(systemName: "photo").foregroundStyle(.textSecondary)
                 }
             }
             .frame(width: side, height: side)

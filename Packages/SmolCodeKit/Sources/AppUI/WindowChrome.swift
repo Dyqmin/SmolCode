@@ -54,7 +54,7 @@ struct ChromeButtonStyle: ButtonStyle {
             configuration.label
                 .font(.ui(size: circle == nil ? theme.type.ui : theme.type.uiSmall))
                 .foregroundStyle(on ? AnyShapeStyle(theme.palette.onAccentColor)
-                                 : hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                                 : hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.textSecondary))
                 .padding(.horizontal, circle == nil ? theme.spacing.s : 0)
                 .frame(minWidth: circle ?? theme.controls.bar, minHeight: circle ?? theme.controls.bar)
                 .frame(width: circle, height: circle)  // icon-only chrome in the top bar: a true circle
@@ -107,16 +107,16 @@ struct StatusPill: View {
         .accessibilityLabel(state.label)
     }
 
-    private var tint: Color? {
+    private var tint: KeyPath<Palette, String>? {
         switch state {
-        case .needsYou: theme.palette.color(\.needsYou)
-        case .doneUnreviewed: theme.palette.color(\.done)
+        case .needsYou: \.needsYou
+        case .doneUnreviewed: \.done
         case .working, .idle: nil
         }
     }
 
-    private var foreground: Color { tint.map { $0.mix(with: .white, by: 0.3) } ?? .secondary }
-    private var background: Color { tint?.opacity(0.12) ?? Color.primary.opacity(0.05) }
+    private var foreground: Color { tint.map { theme.textOnOwnWash($0, opacity: 0.12) } ?? theme.textColor(.secondary) }
+    private var background: Color { tint.map { theme.palette.color($0).opacity(0.12) } ?? Color.primary.opacity(0.05) }
 }
 
 /// A key cap ("⌃1", "↵", "⇥") in popovers and buttons. `onFill`: inside a filled button (a prominent one's
@@ -135,7 +135,7 @@ struct KeyCap: View {
         let shape = RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
         Text(text)
             .font(.uiMono(size: theme.type.uiCaption - 0.5, weight: .medium))  // raw: key caps a half step below captions
-            .foregroundStyle(onFill ? AnyShapeStyle(.foreground.opacity(0.85)) : AnyShapeStyle(.secondary))
+            .foregroundStyle(onFill ? AnyShapeStyle(.foreground.opacity(0.85)) : AnyShapeStyle(.textSecondary))
             .padding(.horizontal, theme.spacing.xs + 1)
             .padding(.vertical, theme.spacing.xxs)
             .background(shape.fill(onFill ? AnyShapeStyle(.foreground.opacity(0.08)) : AnyShapeStyle(Color.primary.opacity(0.04))))
@@ -177,7 +177,7 @@ struct WorkspaceCard: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(ws?.name ?? "No Workspace").font(.ui(size: theme.type.ui + 1, weight: .semibold))
                         .foregroundStyle(.primary).lineLimit(1)
-                    Text(model.workspaceSummary).font(.ui(size: theme.type.uiSmall)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(model.workspaceSummary).font(.ui(size: theme.type.uiSmall)).foregroundStyle(.textSecondary).lineLimit(1)
                 }
                 Spacer(minLength: theme.spacing.xs)
                 if model.needsYouElsewhere > 0 {
@@ -185,7 +185,7 @@ struct WorkspaceCard: View {
                         .help("\(model.needsYouElsewhere) need you in other Workspaces")
                 }
                 Image(systemName: "chevron.up.chevron.down").font(.ui(size: theme.type.uiCaption, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.textTertiary)
             }
             .padding(theme.spacing.s + theme.spacing.xxs)
             .background(RoundedRectangle(cornerRadius: theme.radius.l, style: .continuous)
@@ -256,24 +256,24 @@ struct WorkspaceMenu: View {
                     Button("Edit “\(ws.name)”…") { close(); if let id = ws.id { model.workspaceEditor = .edit(id) } }
                 }
             }
-            if !model.sidebar.workspaces.isEmpty { Divider().padding(.vertical, theme.spacing.xs).padding(.horizontal, theme.spacing.xs) }
+            if !model.sidebar.workspaces.isEmpty { Hairline().padding(.vertical, theme.spacing.xs).padding(.horizontal, theme.spacing.xs) }
             if let ws = model.currentWorkspace {
                 MenuRow { close(); model.addFolderToCurrentWorkspace() } label: {
-                    Text("Add Folder to \(ws.name)…").foregroundStyle(.secondary)
+                    Text("Add Folder to \(ws.name)…").foregroundStyle(.textSecondary)
                 }
                 MenuRow { close(); if let id = ws.id { model.workspaceEditor = .edit(id) } } label: {
-                    Text("Edit \(ws.name)…").foregroundStyle(.secondary)
+                    Text("Edit \(ws.name)…").foregroundStyle(.textSecondary)
                 }
             }
             MenuRow { close(); model.workspaceEditor = .create } label: {
-                Text("New Workspace…").foregroundStyle(.secondary)
+                Text("New Workspace…").foregroundStyle(.textSecondary)
             }
             if model.currentWorkspaceID != nil {
                 MenuRow { close(); model.sessionSearch = .unsorted } label: {
-                    Text("Import Session…").foregroundStyle(.secondary)
+                    Text("Import Session…").foregroundStyle(.textSecondary)
                     Spacer(minLength: theme.spacing.s)
                     if model.sidebar.unsortedCount > 0 {
-                        Text("\(model.sidebar.unsortedCount)").font(.ui(.caption)).monospacedDigit().foregroundStyle(.tertiary)
+                        Text("\(model.sidebar.unsortedCount)").font(.ui(.caption)).monospacedDigit().foregroundStyle(.textTertiary)
                     }
                 }
             }

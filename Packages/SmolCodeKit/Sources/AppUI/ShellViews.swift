@@ -222,7 +222,7 @@ struct SessionRowLabel: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let muted = selected ? theme.palette.color(\.onSelection).opacity(0.6) : theme.textColor(.secondary)
+        let muted = selected ? theme.palette.color(\.onSelection).opacity(Palette.mutedOnSelection) : theme.textColor(.secondary)
         VStack(alignment: .leading, spacing: theme.spacing.xxs) {
             HStack(spacing: theme.spacing.s) {
                 HStack(spacing: theme.spacing.xs) {
@@ -242,7 +242,7 @@ struct SessionRowLabel: View {
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 0)
-                CacheRingDot(state: state, warmth: warmth)
+                CacheRingDot(state: state, warmth: warmth, onSelection: selected)
             }
             HStack(spacing: theme.spacing.s) {
                 // Moves on when the label would change: each minute in the first hour, then hourly, then daily.
@@ -254,7 +254,7 @@ struct SessionRowLabel: View {
                 .monospacedDigit()
                 Spacer(minLength: 0)
                 // The Session's pull requests (ADR 0177), like the desktop app: glyph, count, a card on hover.
-                if !pullRequests.isEmpty { PullRequestBadge(items: pullRequests) }
+                if !pullRequests.isEmpty { PullRequestBadge(items: pullRequests, onSelection: selected) }
             }
         }
     }
@@ -338,7 +338,7 @@ struct WorkspaceEditor: View {
                                     Image(systemName: "plus.circle")
                                     Text(s.path).lineLimit(1).truncationMode(.middle)
                                     Spacer()
-                                    Text("\(s.sessions)").foregroundStyle(.secondary)
+                                    Text("\(s.sessions)").foregroundStyle(.textSecondary)
                                 }
                             }
                             .buttonStyle(.borderless)
@@ -350,7 +350,7 @@ struct WorkspaceEditor: View {
             VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                 Toggle("Show Sessions from other apps", isOn: $showsOtherApps)
                 Text("Sessions started in the terminal or the desktop app in these folders appear in their folder's Section. Remove one from the Workspace to hide it.")
-                    .font(.ui(.caption)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.ui(.caption)).foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Button("Add Folder…", action: addFolder)
@@ -460,15 +460,15 @@ struct DebugPanelView: View {
                 Toggle("Split out failing steps", isOn: $splitFailingSteps)
                     .onChange(of: splitFailingSteps) { _, on in Task { await model.transcript?.setSplitErrors(on) } }
                 Text("Each failing step gets its own red, expanded group, instead of staying in its group like the desktop app.")
-                    .font(.ui(.caption)).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.textSecondary)
             }
             Section("Process groups (\(snapshot.groups.count))") {
-                if snapshot.groups.isEmpty { Text("None running").foregroundStyle(.secondary) }
+                if snapshot.groups.isEmpty { Text("None running").foregroundStyle(.textSecondary) }
                 ForEach(snapshot.groups) { g in
                     VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                         Text(g.entry.session.rawValue.prefix(8) + "… · pgid \(g.pgid)").font(.uiMono(.callout))
                         Text("\(g.members.count) process\(g.members.count == 1 ? "" : "es") · \(Self.mb(g.footprint)) · \(Self.age(g.age))")
-                            .font(.ui(.caption)).foregroundStyle(.secondary)
+                            .font(.ui(.caption)).foregroundStyle(.textSecondary)
                     }
                 }
             }
@@ -478,7 +478,7 @@ struct DebugPanelView: View {
                         .font(.uiMono(.caption))
                 }
                 HStack {
-                    Text(snapshot.lastAudit ?? "No audit yet").font(.ui(.caption)).foregroundStyle(.secondary)
+                    Text(snapshot.lastAudit ?? "No audit yet").font(.ui(.caption)).foregroundStyle(.textSecondary)
                     Spacer()
                     Button("Audit Now") { Task { _ = await model.services.auditNow(); await refresh() } }
                         .disabled(!model.ownsProcesses)
@@ -493,7 +493,7 @@ struct DebugPanelView: View {
                         VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                             Text("\(u.type ?? "no type") @ \(u.offset)").font(.uiMono(.caption))
                             if let text = raw[u.offset] {
-                                Text(text).font(.uiMono(.caption2)).foregroundStyle(.secondary).lineLimit(6).textSelection(.enabled)
+                                Text(text).font(.uiMono(.caption2)).foregroundStyle(.textSecondary).lineLimit(6).textSelection(.enabled)
                             } else {
                                 Button("Show raw JSON") { raw[u.offset] = rawLine(id, u.offset) }.buttonStyle(.link).font(.ui(.caption))
                             }

@@ -71,8 +71,8 @@ struct TopBar: View {
         HStack(spacing: theme.spacing.s + theme.spacing.xxs) {
             HStack(spacing: 0) {
                 if let folder = model.selectedFolderName {
-                    Text(folder).fontWeight(.medium).foregroundStyle(.secondary)
-                    Text("/").foregroundStyle(.quaternary).padding(.horizontal, theme.spacing.xs + theme.spacing.xxs)
+                    Text(folder).fontWeight(.medium).foregroundStyle(.textSecondary)
+                    Text("/").foregroundStyle(.textQuaternary).padding(.horizontal, theme.spacing.xs + theme.spacing.xxs)
                 }
                 Text(title).fontWeight(.semibold).foregroundStyle(.primary)
             }
@@ -152,7 +152,7 @@ struct CacheTimerButton: View {
                     CacheRing(fraction: warmth?.remaining(at: context.date) ?? 0, color: CacheClock.color(left, theme), size: 13)  // raw: the bar's small ring
                     Text(CacheClock.short(left, known: warmth != nil)).font(.uiMono(size: theme.type.uiCaption + 0.5))  // raw: 11.5 pt
                 }
-                .foregroundStyle(warn ? AnyShapeStyle(theme.palette.color(\.needsYou)) : open || hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                .foregroundStyle(warn ? AnyShapeStyle(theme.palette.color(\.needsYou)) : open || hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.textSecondary))
                 .padding(.horizontal, theme.spacing.s + 1)  // raw: the design's 9 pt
                 .frame(height: theme.controls.icon + theme.spacing.xxs)
                 .background(Capsule(style: .continuous).fill(
@@ -258,7 +258,7 @@ struct UsagePopover: View {
                         Text(usage.map { "Context · \(Int(($0.fraction * 100).rounded()))% used" } ?? "Context").fontWeight(.medium)
                         Text(usage.map { "\(ContextMeterBar.compact($0.tokens)) of \(ContextMeterBar.compact($0.window)) tokens · /compact frees space" }
                              ?? "No reply yet in this Session")
-                            .font(.ui(size: theme.type.uiSmall)).foregroundStyle(.secondary)
+                            .font(.ui(size: theme.type.uiSmall)).foregroundStyle(.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
@@ -275,14 +275,14 @@ struct UsagePopover: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Prompt cache · \(CacheClock.label(left, known: warmth != nil))").fontWeight(.medium)
                         Text("Reply within the timer and the next message is cheaper and faster.")
-                            .font(.ui(size: theme.type.uiSmall)).foregroundStyle(.secondary)
+                            .font(.ui(size: theme.type.uiSmall)).foregroundStyle(.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
             .help("An estimate from the time since the last reply and the cache's lifetime.")
             if let id = model.selectedSessionID, model.canUseRemoteControl(id) {
-                Divider()
+                Hairline()
                 RemoteControlSection(id: id)
             }
         }
@@ -363,7 +363,7 @@ struct EnvironmentCard: View {
                 CardIcon(symbol: "laptopcomputer")
                 Text(env.name).fontWeight(.medium).lineLimit(1)
                 Text(env.kind.rawValue)
-                    .font(.ui(size: theme.type.uiCaption - 0.5)).foregroundStyle(.secondary)  // raw: the design's 10.5 pt pill
+                    .font(.ui(size: theme.type.uiCaption - 0.5)).foregroundStyle(.textSecondary)  // raw: the design's 10.5 pt pill
                     .padding(.horizontal, theme.spacing.xs + theme.spacing.xxs).padding(.vertical, 1)
                     .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.08)))
                 Spacer(minLength: button)  // room for the corner button
@@ -373,7 +373,7 @@ struct EnvironmentCard: View {
             let branch = model.selectedSession?.gitBranch.flatMap { $0.isEmpty || $0 == "HEAD" ? nil : $0 }
             let totals = model.changeTotals.flatMap { $0.files > 0 ? $0 : nil }
             if model.drafts[id] != nil || branch != nil || totals != nil || model.mcpFolder(id) != nil {
-                Divider().padding(.horizontal, theme.spacing.xs)
+                Hairline().padding(.horizontal, theme.spacing.xs)
             }
             if let draft = model.drafts[id] {
                 VStack(alignment: .leading, spacing: 0) {
@@ -383,10 +383,10 @@ struct EnvironmentCard: View {
             } else if let branch {
                 row {
                     CardIcon(symbol: "arrow.triangle.branch")
-                    Text(branch).font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.secondary)
+                    Text(branch).font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.textSecondary)
                         .lineLimit(1).truncationMode(.middle)
                     if let cwd = model.selectedSession?.cwd, model.worktree(at: cwd) != nil {
-                        Text("worktree").font(.ui(size: theme.type.uiCaption - 0.5)).foregroundStyle(.secondary)  // raw: 10.5 pt pill
+                        Text("worktree").font(.ui(size: theme.type.uiCaption - 0.5)).foregroundStyle(.textSecondary)  // raw: 10.5 pt pill
                             .padding(.horizontal, theme.spacing.xs + theme.spacing.xxs).padding(.vertical, 1)
                             .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.08)))
                     }
@@ -432,7 +432,7 @@ struct CardIcon: View {
     @Environment(\.theme) private var theme
     let symbol: String
     var body: some View {
-        Image(systemName: symbol).foregroundStyle(.tertiary).frame(width: theme.spacing.ml)
+        Image(systemName: symbol).foregroundStyle(.textTertiary).frame(width: theme.spacing.ml)
     }
 }
 
@@ -458,7 +458,7 @@ struct CardRowButtonStyle: ButtonStyle {
         var body: some View {
             HStack(spacing: CardRowButtonStyle.gap(theme)) { configuration.label }
                 .font(.ui(size: theme.type.ui))
-                .foregroundStyle(enabled ? .secondary : .quaternary)
+                .foregroundStyle(enabled ? .textSecondary : .textQuaternary)
                 .padding(.horizontal, CardRowButtonStyle.inset(theme))
                 .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
                 .frame(height: theme.controls.bar + theme.spacing.xxs)

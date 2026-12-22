@@ -66,11 +66,11 @@ enum SessionMode: String, CaseIterable, Identifiable {
     }
 
     /// Plan blue, Accept edits green, Bypass red; the others neutral.
-    @MainActor func tint(_ theme: Theme) -> Color? {
+    var tint: KeyPath<Palette, String>? {
         switch self {
-        case .plan: theme.palette.color(\.link)
-        case .acceptEdits: theme.palette.color(\.added)
-        case .bypass: theme.palette.color(\.removed)
+        case .plan: \.link
+        case .acceptEdits: \.added
+        case .bypass: \.removed
         case .auto, .manual: nil
         }
     }
@@ -283,22 +283,22 @@ struct ComposerControls: View {
 /// A quiet pill under the field; filled while its popover is open, tinted when the mode has a color.
 struct ControlPillStyle: ButtonStyle {
     var on = false
-    var tint: Color?
+    var tint: KeyPath<Palette, String>?
 
     func makeBody(configuration: Configuration) -> some View { PillBody(configuration: configuration, on: on, tint: tint) }
 
     private struct PillBody: View {
         let configuration: Configuration
         let on: Bool
-        let tint: Color?
+        let tint: KeyPath<Palette, String>?
         @Environment(\.theme) private var theme
         @State private var hovering = false
 
         var body: some View {
             configuration.label
                 .font(.ui(size: theme.type.uiSmall + 0.5))  // raw: the design's 12.5 pt chips
-                .foregroundStyle(tint.map { AnyShapeStyle($0.mix(with: .white, by: theme.isDarkInk ? 0.3 : 0)) }
-                                 ?? (on || hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary)))
+                .foregroundStyle(tint.map { AnyShapeStyle(theme.textOnOwnWash($0, opacity: Self.wash(on || hovering))) }
+                                 ?? (on || hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.textSecondary)))
                 .padding(.horizontal, theme.spacing.m)
                 .frame(height: theme.controls.bar - 6)  // raw: the 26 pt pills under the field
                 .background(Capsule(style: .continuous).fill(fill))
@@ -306,8 +306,10 @@ struct ControlPillStyle: ButtonStyle {
                 .onHover { hovering = $0 }
         }
 
+        private static func wash(_ lit: Bool) -> Double { lit ? 0.2 : 0.13 }
+
         private var fill: Color {
-            if let tint { return tint.opacity(on || hovering ? 0.2 : 0.13) }
+            if let tint { return theme.palette.color(tint).opacity(Self.wash(on || hovering)) }
             return Color.primary.opacity(configuration.isPressed ? 0.14 : on || hovering ? 0.1 : 0)
         }
     }
@@ -328,7 +330,7 @@ struct ModeMenuButton: View {
                 Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
             }
         }
-        .buttonStyle(ControlPillStyle(on: open, tint: mode?.tint(theme)))
+        .buttonStyle(ControlPillStyle(on: open, tint: mode?.tint))
         .help("Permission mode (⇧⇥ cycles)")
         .accessibilityLabel("Permission mode: \(mode?.name ?? "default")")
         .popover(isPresented: $open, arrowEdge: .top) {
@@ -351,7 +353,7 @@ private struct ModeMenu: View {
                 Spacer()
                 Text("⇧⇥ to cycle").fontWeight(.regular)
             }
-            .font(.ui(size: theme.type.uiCaption + 0.5, weight: .medium)).foregroundStyle(.tertiary)  // raw: the design's 11.5 pt caption
+            .font(.ui(size: theme.type.uiCaption + 0.5, weight: .medium)).foregroundStyle(.textTertiary)  // raw: the design's 11.5 pt caption
             .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
             ForEach(Array(SessionMode.allCases.enumerated()), id: \.element) { i, mode in
                 MenuRow(selected: mode == current) {
@@ -359,8 +361,8 @@ private struct ModeMenu: View {
                     Task { await model.setMode(mode, for: id) }
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(mode.name).foregroundStyle(mode.tint(theme).map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
-                        Text(mode.summary).font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.secondary)  // raw: 11.5 pt
+                        Text(mode.name).foregroundStyle(mode.tint.map { AnyShapeStyle(theme.palette.color($0)) } ?? AnyShapeStyle(.primary))
+                        Text(mode.summary).font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.textSecondary)  // raw: 11.5 pt
                     }
                     Spacer(minLength: theme.spacing.s)
                     if mode == current { Image(systemName: "checkmark").font(.ui(size: theme.type.uiSmall, weight: .semibold)) }
@@ -437,17 +439,17 @@ private struct ModelEffortPopover: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(known?.displayName ?? m.name)
-                        Text(known?.description ?? m.summary).font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.secondary)  // raw: 11.5 pt
+                        Text(known?.description ?? m.summary).font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.textSecondary)  // raw: 11.5 pt
                     }
                     Spacer(minLength: theme.spacing.s)
                     if current { Image(systemName: "checkmark").font(.ui(size: theme.type.uiSmall, weight: .semibold)) }
                 }
             }
             MenuRow { more.toggle() } label: {
-                Text("More models").foregroundStyle(.secondary)
+                Text("More models").foregroundStyle(.textSecondary)
                 Spacer()
                 Image(systemName: more ? "chevron.down" : "chevron.right").font(.ui(size: theme.type.uiCaption, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.textSecondary)
             }
             if more {
                 ScrollView {
@@ -460,7 +462,7 @@ private struct ModelEffortPopover: View {
                                 Text(m.name)
                                 Spacer(minLength: theme.spacing.s)
                                 Text(m.name == "default" ? model.defaultModelSummary(catalog) : m.summary)
-                                    .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary).lineLimit(1)
+                                    .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textTertiary).lineLimit(1)
                             }
                         }
                     }
@@ -468,13 +470,13 @@ private struct ModelEffortPopover: View {
                 }
                 .frame(maxHeight: 150)
             }
-            Divider().padding(.horizontal, theme.spacing.xs).padding(.vertical, theme.spacing.s)
-            Text("Effort").font(.ui(size: theme.type.uiCaption + 0.5, weight: .medium)).foregroundStyle(.tertiary)  // raw: 11.5 pt caption
+            Hairline().padding(.horizontal, theme.spacing.xs).padding(.vertical, theme.spacing.s)
+            Text("Effort").font(.ui(size: theme.type.uiCaption + 0.5, weight: .medium)).foregroundStyle(.textTertiary)  // raw: 11.5 pt caption
                 .padding(.horizontal, theme.spacing.m)
             EffortSegments(selected: effort) { level in Task { await model.setEffort(level, for: id) } }
                 .padding(.horizontal, theme.spacing.xs)
             Text((effort?.summary ?? "The CLI's default effort") + " · applies from your next message")
-                .font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.secondary)  // raw: 11.5 pt
+                .font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.textSecondary)  // raw: 11.5 pt
                 .padding(.horizontal, theme.spacing.m).padding(.top, theme.spacing.xs)
         }
         .padding(theme.spacing.s)
@@ -498,7 +500,7 @@ private struct EffortSegments: View {
                         Text(level.name)
                     }
                     .font(.ui(size: theme.type.uiSmall, weight: on ? .medium : .regular))
-                    .foregroundStyle(on ? AnyShapeStyle(theme.palette.onAccentColor) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(on ? AnyShapeStyle(theme.palette.onAccentColor) : AnyShapeStyle(.textSecondary))
                     .frame(maxWidth: .infinity).frame(height: theme.controls.bar - 2)  // raw: inside the capsule's inset
                     .background(Capsule(style: .continuous).fill(on ? AnyShapeStyle(theme.palette.accentColor) : AnyShapeStyle(Color.clear)))
                     .contentShape(Capsule(style: .continuous))
@@ -532,7 +534,7 @@ struct ContextBar: View {
                     .monospacedDigit()
                 }
                 .font(.ui(size: theme.type.uiSmall))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.textTertiary)
                 .padding(.horizontal, theme.spacing.s)
                 .frame(height: theme.controls.bar - 6)  // raw: as tall as the pills
                 .contentShape(Rectangle())

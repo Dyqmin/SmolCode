@@ -27,17 +27,17 @@ struct MCPEditorSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             if let name = detail, let row = rows.first(where: { $0.name == name }) {
                 detailHeader(row)
-                Divider()
+                Hairline()
                 MCPServerDetail(id: id, row: row)
             } else {
                 Text("Connectors").font(.ui(.title3).weight(.semibold)).padding([.horizontal, .top], theme.spacing.l)
-                Text(intro).font(.ui(.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(intro).font(.ui(.callout)).foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, theme.spacing.l).padding(.top, theme.spacing.xs).padding(.bottom, theme.spacing.m)
-                Divider()
+                Hairline()
                 if adding { form } else { list(rows) }
             }
             if let problem {
-                Label(problem, systemImage: "info.circle").font(.ui(.callout)).foregroundStyle(.secondary)
+                Label(problem, systemImage: "info.circle").font(.ui(.callout)).foregroundStyle(.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, theme.spacing.l).padding(.top, theme.spacing.m)
             }
@@ -80,7 +80,7 @@ struct MCPEditorSheet: View {
         let inactive = rows.filter(\.isUnavailable)
         return List {
             Section {
-                if active.isEmpty { Text("None.").foregroundStyle(.secondary) }
+                if active.isEmpty { Text("None.").foregroundStyle(.textSecondary) }
                 ForEach(active) { row in line(row) }
             } header: {
                 HStack {
@@ -117,7 +117,7 @@ struct MCPEditorSheet: View {
                     MCPStatusDot(state: row.status?.state)
                     VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                         Text(row.title).font(.ui(.body))
-                        Text(caption(row)).font(.ui(.caption)).foregroundStyle(.secondary)
+                        Text(caption(row)).font(.ui(.caption)).foregroundStyle(.textSecondary)
                             .lineLimit(2).truncationMode(.middle)
                     }
                     Spacer(minLength: theme.spacing.s)
@@ -147,7 +147,7 @@ struct MCPEditorSheet: View {
             }
             Button("Details") { problem = nil; detail = row.name }
             if let server = row.config {
-                Divider()
+                Hairline()
                 Button("Remove…", role: .destructive) { confirming = server }
             }
         } label: {
@@ -172,7 +172,7 @@ struct MCPEditorSheet: View {
                 VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                     Text(row.title).font(.ui(.title2).weight(.semibold))
                     Text([row.kind, row.status?.host ?? row.place].compactMap { $0 }.joined(separator: " · "))
-                        .font(.ui(.callout)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        .font(.ui(.callout)).foregroundStyle(.textSecondary).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer()
                 if busy == row.name { ProgressView().controlSize(.small) } else { signIn(row); menu(row) }
@@ -252,7 +252,7 @@ struct MCPEditorSheet: View {
                         .frame(height: theme.controls.bar * 2.5)
                 }
                 Text("One KEY=value per line. Saved in Claude Code's config as plain text.")
-                    .font(.ui(.caption)).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.textSecondary)
             } else {
                 TextField("URL", text: $draft.url, prompt: Text("https://mcp.example.com/mcp"))
                 LabeledContent("Headers") {
@@ -260,7 +260,7 @@ struct MCPEditorSheet: View {
                         .frame(height: theme.controls.bar * 2.5)
                 }
                 Text("One Name: value per line. Most servers need none: choose Connect after adding it.")
-                    .font(.ui(.caption)).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.textSecondary)
             }
         }
         .formStyle(.grouped)

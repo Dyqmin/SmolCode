@@ -18,7 +18,7 @@ struct RemoteControlSection: View {
                 Label {
                     Text("Remote Control")
                 } icon: {
-                    Image(systemName: "iphone.radiowaves.left.and.right").foregroundStyle(.secondary).frame(width: 16)
+                    Image(systemName: "iphone.radiowaves.left.and.right").foregroundStyle(.textSecondary).frame(width: 16)
                 }
                 .font(.ui(size: theme.type.ui))
             }
@@ -27,7 +27,7 @@ struct RemoteControlSection: View {
             if on {
                 HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
                     Circle().fill(color).frame(width: 7, height: 7).frame(width: 16)
-                    Text(status).font(.ui(size: theme.type.uiSmall)).foregroundStyle(.secondary)
+                    Text(status).font(.ui(size: theme.type.uiSmall)).foregroundStyle(.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let link = model.remoteLinks[id] {
@@ -83,7 +83,7 @@ struct QRCodeView: View {
                 Image(nsImage: image).interpolation(.none).resizable().frame(width: 180, height: 180)
                     .padding(theme.spacing.m).background(Color.white, in: RoundedRectangle(cornerRadius: theme.radius.control, style: .continuous))
             }
-            Text("Scan with your phone's camera").font(.ui(.caption)).foregroundStyle(.secondary)
+            Text("Scan with your phone's camera").font(.ui(.caption)).foregroundStyle(.textSecondary)
         }
     }
 

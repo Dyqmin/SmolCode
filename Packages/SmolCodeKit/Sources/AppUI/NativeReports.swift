@@ -26,7 +26,7 @@ struct ContextReportView: View {
         VStack(alignment: .leading, spacing: theme.spacing.ml) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Context").font(.ui(.title3).weight(.semibold))
-                Text(report["model"]?.stringValue ?? "").foregroundStyle(.secondary)
+                Text(report["model"]?.stringValue ?? "").foregroundStyle(.textSecondary)
                 Spacer()
                 Button { dismiss() } label: { Image(systemName: "xmark") }.buttonStyle(.washCircle).keyboardShortcut(.cancelAction)
             }
@@ -38,18 +38,18 @@ struct ContextReportView: View {
                     GridRow {
                         Circle().fill(color(c)).frame(width: 8, height: 8)
                         Text(c.name)
-                        Text(ContextMeterBar.compact(c.tokens)).monospacedDigit().foregroundStyle(.secondary)
+                        Text(ContextMeterBar.compact(c.tokens)).monospacedDigit().foregroundStyle(.textSecondary)
                             .gridColumnAlignment(.trailing)
                         Text(c.kind == "deferred" ? "loaded on demand" : c.kind == "buffer" ? "kept free for compaction" : "")
-                            .font(.ui(.caption)).foregroundStyle(.tertiary)
+                            .font(.ui(.caption)).foregroundStyle(.textTertiary)
                     }
                 }
             }
             if let threshold = report["autoCompactThreshold"]?.doubleValue, report["isAutoCompactEnabled"]?.boolValue == true {
-                Text("Auto-compacts at \(ContextMeterBar.compact(Int(threshold))) tokens.").font(.ui(.callout)).foregroundStyle(.secondary)
+                Text("Auto-compacts at \(ContextMeterBar.compact(Int(threshold))) tokens.").font(.ui(.callout)).foregroundStyle(.textSecondary)
             }
             Text("From Claude Code's own count for this app's process of the Session. Another app (the desktop app, a terminal) loads other tools and MCP servers, so its split differs; the total is the same conversation.")
-                .font(.ui(.caption)).foregroundStyle(.tertiary)
+                .font(.ui(.caption)).foregroundStyle(.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(theme.spacing.xl)
@@ -107,7 +107,7 @@ struct UsageReportView: View {
                 MarkdownView(blocks: MarkdownBlocks.parse(text.replacingOccurrences(of: "\n", with: "  \n")))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text("From Claude Code (/usage). It makes no API call.").font(.ui(.caption)).foregroundStyle(.tertiary)
+            Text("From Claude Code (/usage). It makes no API call.").font(.ui(.caption)).foregroundStyle(.textTertiary)
         }
         .padding(theme.spacing.xl)
         .frame(width: 520, height: 460)

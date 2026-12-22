@@ -100,7 +100,7 @@ struct IconButton: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.ui(size: theme.type.uiSmall))
-                .foregroundStyle(hovering ? .primary : .secondary)
+                .foregroundStyle(hovering ? .textPrimary : .textSecondary)
                 .frame(width: theme.controls.icon, height: theme.controls.icon)
                 .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
                     .fill(Color.primary.opacity(hovering ? 0.07 : 0)))
@@ -123,7 +123,7 @@ struct RemoveButton: View {
 
     var body: some View {
         Button(action: action) { Image(systemName: "xmark") }
-            .buttonStyle(.plain).foregroundStyle(.secondary).font(.ui(.caption))
+            .buttonStyle(.plain).foregroundStyle(.textSecondary).font(.ui(.caption))
             .help(help).accessibilityLabel(accessibilityLabel)
     }
 }
@@ -140,9 +140,9 @@ struct QuoteChip: View {
 
     var body: some View {
         HStack(spacing: theme.spacing.s) {
-            Image(systemName: place == nil ? "arrowshape.turn.up.left" : "text.quote").foregroundStyle(.secondary)
+            Image(systemName: place == nil ? "arrowshape.turn.up.left" : "text.quote").foregroundStyle(.textSecondary)
             if let place {
-                Text(place).font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                Text(place).font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.textSecondary).lineLimit(1).fixedSize()
             }
             Text("“\(text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " "))”")
                 .lineLimit(1).truncationMode(.tail)
@@ -264,7 +264,7 @@ struct SearchDialogBar<Field: View, Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: theme.spacing.m) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
+            Image(systemName: "magnifyingglass").foregroundStyle(.textTertiary)
             field
             trailing
         }

@@ -35,7 +35,7 @@ struct PlanView: View {
                 Button("Back to Transcript", action: model.closePlan).buttonStyle(.wash).keyboardShortcut(.cancelAction)
             }
             Label("Select any text to leave a comment for Claude", systemImage: "text.bubble")
-                .font(.ui(.caption)).foregroundStyle(.secondary)
+                .font(.ui(.caption)).foregroundStyle(.textSecondary)
             PlanTextView(markdown: request.planText, comments: comments, fontSize: theme.type.prose) { comment in
                 model.addPlanComment(comment, to: request)
             }
@@ -68,7 +68,7 @@ struct PlanCommentList: View {
                 ForEach(comments) { c in
                     HStack(alignment: .top, spacing: theme.spacing.s) {
                         VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-                            Text(c.quote).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(2)
+                            Text(c.quote).font(.ui(.caption)).foregroundStyle(.textSecondary).lineLimit(2)
                                 .padding(.leading, theme.spacing.s)
                                 .overlay(alignment: .leading) { Rectangle().fill(Color.accentColor.opacity(0.6)).frame(width: 2) }
                             Text(c.text).font(.ui(.callout)).fixedSize(horizontal: false, vertical: true)
@@ -113,7 +113,7 @@ struct PlanDecisionBar: View {
                 .buttonStyle(.wash).disabled(revising)
                 .help("Keep planning, with your comments")
                 if commentCount > 0 {
-                    Text("Comments go with Revise").font(.ui(.caption)).foregroundStyle(.tertiary)
+                    Text("Comments go with Revise").font(.ui(.caption)).foregroundStyle(.textTertiary)
                 }
                 Spacer()
                 Button("Accept") { decide(.accept) }.buttonStyle(.wash)

@@ -185,3 +185,4 @@
 - [0181](0181-get-status-follows-the-desktop-apps-newer-definition.md) — get_status follows the desktop app's newer definition, with a url input, unresolved threads, the merge queue's reason and the data rule — accepted
 - [0182](0182-an-edited-or-forked-prompt-keeps-its-images.md) — Editing, rewinding to or forking from a prompt keeps its images — accepted
 - [0183](0183-bypass-stays-in-its-session.md) — Bypass permissions holds only for the Session it was picked in, and ⇧⇥ skips it — accepted
+- [0184](0184-text-levels-and-status-colors-reach-the-screen.md) — Text levels are the theme's own style, and status colors are fitted to what they sit on — accepted

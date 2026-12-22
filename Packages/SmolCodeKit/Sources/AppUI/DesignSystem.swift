@@ -300,7 +300,7 @@ struct BarButtonStyle: ButtonStyle {
             configuration.label
                 .labelStyle(.iconOnly)
                 .font(.ui(size: theme.type.ui))
-                .foregroundStyle(enabled ? .secondary : .quaternary)
+                .foregroundStyle(enabled ? .textSecondary : .textQuaternary)
                 .frame(minWidth: theme.controls.icon + theme.spacing.s - 2, minHeight: theme.controls.icon + theme.spacing.xxs)
                 .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
                     .fill(Color.primary.opacity(configuration.isPressed ? 0.14 : hovering && enabled ? 0.08 : 0)))

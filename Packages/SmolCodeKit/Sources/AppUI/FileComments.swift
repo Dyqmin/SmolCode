@@ -23,7 +23,7 @@ struct CommentEditorCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
-            Text(label).font(.ui(.caption)).foregroundStyle(.secondary)
+            Text(label).font(.ui(.caption)).foregroundStyle(.textSecondary)
             HStack(alignment: .bottom, spacing: theme.spacing.s) {
                 TextField("Add a comment", text: $text, axis: .vertical)
                     .textFieldStyle(.plain).font(.ui(.body))
@@ -35,7 +35,7 @@ struct CommentEditorCard: View {
                         return .handled
                     }
                 Button { save(text) } label: { Image(systemName: "text.bubble") }
-                    .buttonStyle(.plain).foregroundStyle(empty ? .tertiary : .secondary)
+                    .buttonStyle(.plain).foregroundStyle(empty ? .textTertiary : .textSecondary)
                     .disabled(empty)
                     .help("Add to prompt (Return)")
                     .accessibilityLabel("Add to prompt")
@@ -61,7 +61,7 @@ struct CommentCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
-            Text(CommentLines.label(comment.line, comment.lastLine) + " · Added to prompt").font(.ui(.caption)).foregroundStyle(.secondary)
+            Text(CommentLines.label(comment.line, comment.lastLine) + " · Added to prompt").font(.ui(.caption)).foregroundStyle(.textSecondary)
             HStack(alignment: .lastTextBaseline, spacing: theme.spacing.s) {
                 Text(comment.text).font(.ui(.body)).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)

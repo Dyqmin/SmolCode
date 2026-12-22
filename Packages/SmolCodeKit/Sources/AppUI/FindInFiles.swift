@@ -230,7 +230,7 @@ struct FindInFilesView: View {
                 }
         } trailing: {
             if find.searching { ProgressView().controlSize(.small) }
-            Text(find.summary).font(.ui(size: theme.type.uiCaption)).monospacedDigit().foregroundStyle(.tertiary).lineLimit(1)
+            Text(find.summary).font(.ui(size: theme.type.uiCaption)).monospacedDigit().foregroundStyle(.textTertiary).lineLimit(1)
             HStack(spacing: theme.spacing.xxs) {
                 toggle("Aa", "Match Case", "c", $find.caseSensitive)
                 toggle("W", "Words", "w", $find.wholeWord)
@@ -281,7 +281,7 @@ struct FindInFilesView: View {
             HStack(spacing: theme.spacing.s) {
                 Text((match.path as NSString).lastPathComponent).font(.uiMono(size: theme.type.uiSmall, weight: .medium))
                 Text((match.path as NSString).deletingLastPathComponent)
-                    .font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.tertiary).lineLimit(1).truncationMode(.head)
+                    .font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.textTertiary).lineLimit(1).truncationMode(.head)
                 Spacer(minLength: theme.spacing.m)
                 Button { model.openMatch(match) } label: {
                     HStack(spacing: theme.spacing.s) { Text("Open"); Text("↵").opacity(0.6) }
@@ -319,7 +319,7 @@ struct FindInFilesView: View {
             KeyCap("↵"); Text("open in Files ·")
             KeyCap("esc"); Text("close")
         }
-        .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary)
+        .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textTertiary)
         .padding(.horizontal, theme.spacing.xl).padding(.vertical, theme.spacing.m)
     }
 }
@@ -340,7 +340,7 @@ struct MatchRow: View {
             Text(Self.attributed(match, spans: spans)).font(.uiMono(size: theme.type.uiSmall)).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text("\(Self.shortPath(match.path)) \(match.line)")
-                .font(.ui(size: theme.type.uiCaption)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                .font(.ui(size: theme.type.uiCaption)).monospacedDigit().foregroundStyle(.textSecondary).lineLimit(1)
                 .truncationMode(.head)
                 .layoutPriority(1)
         }

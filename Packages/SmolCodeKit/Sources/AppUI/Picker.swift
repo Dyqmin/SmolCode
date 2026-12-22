@@ -173,7 +173,7 @@ public struct PickerView: View {
             }
             .padding(.leading, theme.spacing.l).padding(.trailing, theme.spacing.s)
             .frame(minHeight: theme.controls.bar + theme.spacing.xl)
-            Divider()
+            Hairline()
             PickerListView(model: model)
         }
         .onAppear { focused = true }
@@ -250,7 +250,7 @@ public struct PickerListView: View {
                 }
             }
             .overlay {
-                if model.rows.isEmpty { Text("No matches").foregroundStyle(.secondary) }
+                if model.rows.isEmpty { Text("No matches").foregroundStyle(.textSecondary) }
             }
     }
 }
@@ -263,26 +263,26 @@ private struct PickerRow: View {
     var body: some View {
         HStack(spacing: theme.spacing.m) {
             if let symbol = entry.symbol {
-                Image(systemName: symbol).foregroundStyle(highlighted ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                Image(systemName: symbol).foregroundStyle(highlighted ? AnyShapeStyle(.primary) : AnyShapeStyle(.textSecondary))
                     .frame(width: 18)
             }
             if entry.inline {
                 Text(entry.title).font(.uiMono(size: theme.type.ui - 0.5)).foregroundStyle(.primary).lineLimit(1).fixedSize()  // raw: mono reads larger
                 if let subtitle = entry.subtitle {
-                    Text(subtitle).font(.ui(size: theme.type.ui - 0.5)).foregroundStyle(.secondary).lineLimit(1)  // raw: matches the name
+                    Text(subtitle).font(.ui(size: theme.type.ui - 0.5)).foregroundStyle(.textSecondary).lineLimit(1)  // raw: matches the name
                 }
             } else {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(entry.title).lineLimit(1).foregroundStyle(highlighted ? .primary : .secondary)
+                    Text(entry.title).lineLimit(1).foregroundStyle(highlighted ? .textPrimary : .textSecondary)
                     if let subtitle = entry.subtitle {
-                        Text(subtitle).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(subtitle).font(.ui(.caption)).foregroundStyle(.textSecondary).lineLimit(1)
                     }
                 }
             }
             Spacer(minLength: 8)
-            if let detail = entry.detail { Text(detail).font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary).lineLimit(1) }
+            if let detail = entry.detail { Text(detail).font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textTertiary).lineLimit(1) }
             if let badge = entry.badge {
-                Text(badge).font(.ui(size: theme.type.uiCaption, weight: .medium)).foregroundStyle(.secondary)
+                Text(badge).font(.ui(size: theme.type.uiCaption, weight: .medium)).foregroundStyle(.textSecondary)
                     .padding(.horizontal, theme.spacing.s + theme.spacing.xxs).padding(.vertical, theme.spacing.xxs + 1)
                     .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.05)))
                     .fixedSize()

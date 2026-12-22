@@ -31,7 +31,7 @@ struct TaskListItemView: View {
             icon.font(.ui(size: theme.type.secondary)).frame(width: theme.controls.icon - theme.spacing.xs)
             Text(item.text)
                 .font(.ui(size: theme.type.secondary, weight: item.status == .inProgress ? .medium : .regular))
-                .foregroundStyle(item.status == .inProgress ? .primary : .secondary)
+                .foregroundStyle(item.status == .inProgress ? .textPrimary : .textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -40,9 +40,9 @@ struct TaskListItemView: View {
 
     @ViewBuilder private var icon: some View {
         switch item.status {
-        case .completed: Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary)
+        case .completed: Image(systemName: "checkmark.circle.fill").foregroundStyle(.textSecondary)
         case .inProgress: Image(systemName: "circle.circle").foregroundStyle(.tint)
-        case .pending: Image(systemName: "circle.dashed").foregroundStyle(.tertiary)
+        case .pending: Image(systemName: "circle.dashed").foregroundStyle(.textTertiary)
         }
     }
 

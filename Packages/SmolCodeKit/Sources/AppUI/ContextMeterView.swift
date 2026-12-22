@@ -24,7 +24,7 @@ struct ContextMeterBar: View {
             UsageBar(fraction: usage.fraction,
                      marks: usage.compactions.map { Double($0) / Double(max(usage.window, 1)) }, width: width)
             Text(usage.fraction, format: .percent.precision(.fractionLength(0)))
-                .font(.ui(.caption)).monospacedDigit().foregroundStyle(.secondary)
+                .font(.ui(.caption)).monospacedDigit().foregroundStyle(.textSecondary)
         }
         .help(Self.help(usage))
         .accessibilityElement()

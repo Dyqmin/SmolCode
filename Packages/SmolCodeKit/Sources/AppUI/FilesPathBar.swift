@@ -15,7 +15,7 @@ struct PathBar: View {
         if path.hasPrefix("/") {
             // A file outside the folder (the Session edited it, ADR 0145): the tree has no folders to list.
             Text((path as NSString).abbreviatingWithTildeInPath)
-                .font(.uiMono(size: theme.type.uiCaption)).foregroundStyle(.secondary)
+                .font(.uiMono(size: theme.type.uiCaption)).foregroundStyle(.textSecondary)
                 .lineLimit(1).truncationMode(.head)
                 .padding(.horizontal, theme.spacing.xs)
                 .help(path)
@@ -42,7 +42,7 @@ struct PathBar: View {
             HStack(spacing: 0) {
                 ForEach(Array(parts.enumerated()), id: \.offset) { i, name in
                     if i > 0 {
-                        Text("/").font(.uiMono(size: theme.type.uiCaption)).foregroundStyle(.quaternary)
+                        Text("/").font(.uiMono(size: theme.type.uiCaption)).foregroundStyle(.textQuaternary)
                     }
                     let last = i == parts.count - 1
                     PathSegment(files: files, name: name, current: path, last: last,
@@ -68,7 +68,7 @@ private struct PathSegment: View {
     var body: some View {
         Button { showing.toggle() } label: {
             Text(name).font(.uiMono(size: theme.type.uiCaption))
-                .foregroundStyle(last || hovering || showing ? .primary : .secondary)
+                .foregroundStyle(last || hovering || showing ? .textPrimary : .textSecondary)
                 .lineLimit(1)
                 .padding(.horizontal, theme.spacing.xs).padding(.vertical, theme.spacing.xxs)
                 .background(RoundedRectangle(cornerRadius: theme.radius.small, style: .continuous)
@@ -181,7 +181,7 @@ struct FolderListRow: View {
                 Spacer(minLength: 0)
             }
             .font(.ui(size: theme.type.uiSmall))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.textSecondary)
             .padding(.leading, theme.spacing.xs + CGFloat(depth) * theme.spacing.m)
             .padding(.trailing, theme.spacing.s)
             .frame(height: height)

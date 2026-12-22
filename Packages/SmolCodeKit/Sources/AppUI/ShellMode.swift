@@ -277,14 +277,14 @@ struct ShellRunView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
-                Text("$").foregroundStyle(.tertiary)
+                Text("$").foregroundStyle(.textTertiary)
                 Text(run.command.isEmpty ? "shell output" : run.command).lineLimit(3).textSelection(.enabled)
                 Spacer(minLength: 8)
                 status
             }
             .font(.uiMono(size: theme.type.code))
             if let note {
-                Label(note, systemImage: "terminal").font(.ui(.caption)).foregroundStyle(.secondary)
+                Label(note, systemImage: "terminal").font(.ui(.caption)).foregroundStyle(.textSecondary)
             }
             if !output.isEmpty {
                 let lines = output.split(separator: "\n", omittingEmptySubsequences: false)
@@ -293,13 +293,13 @@ struct ShellRunView: View {
                     : (running ? lines.suffix(Self.previewLines) : lines.prefix(Self.previewLines)).joined(separator: "\n")
                 Text(shown)
                     .font(.uiMono(size: theme.type.code - 1))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.textSecondary)
                     .lineSpacing(2)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 if long, let toggle, !running {
                     Button(expanded ? "Show less" : "Show all \(lines.count) lines", action: toggle)
-                        .buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.secondary)
+                        .buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.textSecondary)
                 }
             }
             if let onAsk, run.failed, !running {
@@ -331,28 +331,28 @@ struct ShellRunView: View {
             if running, let startedAt {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text(Self.elapsed(context.date.timeIntervalSince(startedAt)))
-                        .font(.ui(.caption)).monospacedDigit().foregroundStyle(.tertiary)
+                        .font(.ui(.caption)).monospacedDigit().foregroundStyle(.textTertiary)
                 }
             }
             if running {
                 ProgressView().controlSize(.mini)
                 if let onStop {
-                    Button("Stop", action: onStop).buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.secondary)
+                    Button("Stop", action: onStop).buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.textSecondary)
                         .help("Stop this command")
                 }
             } else if let code = run.exitCode, code != 0 {
                 Label("exit \(code)" + (duration.map { " · " + Self.elapsed($0) } ?? ""), systemImage: "xmark.octagon.fill")
                     .labelStyle(TintedIconLabelStyle(tint: .red)).font(.ui(.caption))
             } else if let duration {
-                Text(Self.elapsed(duration)).font(.ui(.caption)).monospacedDigit().foregroundStyle(.tertiary)
+                Text(Self.elapsed(duration)).font(.ui(.caption)).monospacedDigit().foregroundStyle(.textTertiary)
             }
             if let onRerun, !running {
                 Button(action: onRerun) { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .buttonStyle(.plain).foregroundStyle(.textSecondary)
                     .help("Run again").accessibilityLabel("Run \(run.command) again")
             }
             if attached, !running, note == nil {
-                Text("goes with your next message").font(.ui(.caption)).foregroundStyle(.tertiary)
+                Text("goes with your next message").font(.ui(.caption)).foregroundStyle(.textTertiary)
             }
             if let onRemove {
                 DismissButton(action: onRemove).help(note == nil && !running ? "Don't send this to Claude" : "Remove")

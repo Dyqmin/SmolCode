@@ -64,9 +64,9 @@ struct WorktreesSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Worktrees").font(.ui(.title3).weight(.semibold)).padding([.horizontal, .top], theme.spacing.l)
             Text("Made for new Sessions in \((model.paths.worktrees.path as NSString).abbreviatingWithTildeInPath). Removing one deletes its folder; its branch goes too unless it has commits of its own.")
-                .font(.ui(.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.ui(.callout)).foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, theme.spacing.l).padding(.top, theme.spacing.xs).padding(.bottom, theme.spacing.m)
-            Divider()
+            Hairline()
             Group {
                 if let rows, rows.isEmpty {
                     ContentUnavailableView("No worktrees", systemImage: "square.split.bottomrightquarter",
@@ -79,7 +79,7 @@ struct WorktreesSheet: View {
             }
             .frame(minHeight: 260)
             if let note {
-                Label(note, systemImage: "info.circle").font(.ui(.callout)).foregroundStyle(.secondary)
+                Label(note, systemImage: "info.circle").font(.ui(.callout)).foregroundStyle(.textSecondary)
                     .padding(.horizontal, theme.spacing.l).padding(.top, theme.spacing.m)
             }
             HStack {
@@ -106,10 +106,10 @@ struct WorktreesSheet: View {
     private func line(_ row: WorktreeRow) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: theme.spacing.m) {
             Image(systemName: row.worktree.mainRepo == nil ? "exclamationmark.triangle" : "square.split.bottomrightquarter")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.textSecondary)
             VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                 Text(heading(row)).lineLimit(1)
-                Text(details(row)).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(2)
+                Text(details(row)).font(.ui(.caption)).foregroundStyle(.textSecondary).lineLimit(2)
             }
             Spacer()
             if let id = row.session {

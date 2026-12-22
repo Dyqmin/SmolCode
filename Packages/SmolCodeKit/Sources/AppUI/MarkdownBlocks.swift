@@ -157,7 +157,7 @@ struct MarkdownView: View {
         case .code(let language, let code, let highlighted):
             VStack(alignment: .leading, spacing: theme.spacing.s) {
                 if let language, !language.isEmpty {
-                    Text(language).font(.ui(.caption2).weight(.medium)).foregroundStyle(.tertiary)
+                    Text(language).font(.ui(.caption2).weight(.medium)).foregroundStyle(.textTertiary)
                 }
                 Text(highlighted ?? AttributedString(code))
                     .font(.replyMono(size: type.code))
@@ -169,7 +169,7 @@ struct MarkdownView: View {
             .wash(radius: theme.radius.medium, opacity: 0.05)
         case .listItem(let depth, let marker, let s):
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
-                Text(marker).foregroundStyle(.secondary).monospacedDigit()
+                Text(marker).foregroundStyle(.textSecondary).monospacedDigit()
                 InlineText(s).lineSpacing(type.proseLineSpacing).fixedSize(horizontal: false, vertical: true)
             }
             .font(.reply(size: type.prose))
@@ -188,7 +188,7 @@ struct MarkdownView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .wash(radius: theme.radius.medium, opacity: 0.04)
         case .quote(let s):
-            InlineText(s).font(.reply(size: type.prose)).lineSpacing(type.proseLineSpacing).foregroundStyle(.secondary)
+            InlineText(s).font(.reply(size: type.prose)).lineSpacing(type.proseLineSpacing).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, theme.spacing.m)
                 .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }

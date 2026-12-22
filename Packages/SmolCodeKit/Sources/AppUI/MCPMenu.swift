@@ -133,7 +133,7 @@ struct ConnectorsPanel: View {
             if rows.isEmpty {
                 Text(snapshot == nil ? "Only connectors in this folder's config are known until Refresh or the first message."
                                      : "No connectors Claude can use here.")
-                    .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.secondary)
+                    .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, theme.spacing.s)
             } else {
@@ -147,7 +147,7 @@ struct ConnectorsPanel: View {
             }
             .padding(.horizontal, theme.spacing.s)
             Text(footnote(snapshot, hidden: hidden))
-                .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary)
+                .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, theme.spacing.s)
         }
@@ -180,9 +180,9 @@ struct MCPServerRow: View {
         HStack(alignment: .center, spacing: theme.spacing.s) {
             MCPStatusDot(state: row.status?.state)
             VStack(alignment: .leading, spacing: 0) {
-                Text(row.title).font(.ui(size: theme.type.ui)).foregroundStyle(on ? .primary : .secondary)
+                Text(row.title).font(.ui(size: theme.type.ui)).foregroundStyle(on ? .textPrimary : .textSecondary)
                     .lineLimit(1).truncationMode(.middle)
-                Text(caption).font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary).lineLimit(1)
+                Text(caption).font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textTertiary).lineLimit(1)
             }
             .help(row.name)
             Spacer(minLength: theme.spacing.s)

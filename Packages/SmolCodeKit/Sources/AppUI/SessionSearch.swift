@@ -327,13 +327,13 @@ private struct ResultRow: View {
             HStack(spacing: theme.spacing.s) {
                 AttentionDot(state: state, size: 7)  // raw: the row's dot
                 if forkOf != nil {
-                    Image(systemName: "arrow.triangle.branch").font(.ui(size: theme.type.uiCaption)).foregroundStyle(.secondary)
+                    Image(systemName: "arrow.triangle.branch").font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textSecondary)
                         .accessibilityLabel("Fork")
                 }
                 Text(s.displayName).font(.ui(size: theme.type.ui + 0.5, weight: .medium)).foregroundStyle(.primary).lineLimit(1)  // raw: rows
                 Spacer(minLength: 4)
                 Text(location ?? s.lastActivityAt.map { RelativeTime.short($0) } ?? "")
-                    .font(.ui(size: theme.type.uiCaption)).monospacedDigit().foregroundStyle(.tertiary).lineLimit(1)
+                    .font(.ui(size: theme.type.uiCaption)).monospacedDigit().foregroundStyle(.textTertiary).lineLimit(1)
             }
             Group {
                 if let prompt = result.matchedPrompt {
@@ -342,7 +342,7 @@ private struct ResultRow: View {
                     Text(meta(s, forkOf: forkOf))
                 }
             }
-            .font(.ui(size: theme.type.uiSmall)).foregroundStyle(.secondary).lineLimit(2)
+            .font(.ui(size: theme.type.uiSmall)).foregroundStyle(.textSecondary).lineLimit(2)
             .padding(.leading, 7 + theme.spacing.s)  // raw: under the title, past the dot
         }
         .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
@@ -381,7 +381,7 @@ private struct SessionPreview: View {
                         Text(s.summary.displayName).font(.ui(size: theme.type.title, weight: .semibold)).lineLimit(1)
                         StatusPill(state: search.app.attention(of: s.summary.sessionID))
                     }
-                    Text(details(s)).font(.uiMono(size: theme.type.uiCaption)).foregroundStyle(.secondary).lineLimit(2)
+                    Text(details(s)).font(.uiMono(size: theme.type.uiCaption)).foregroundStyle(.textSecondary).lineLimit(2)
                 }
                 Spacer(minLength: theme.spacing.m)
                 if s.workspaceId == nil, search.app.currentWorkspaceID != nil {
@@ -409,7 +409,7 @@ private struct SessionPreview: View {
             .defaultScrollAnchor(.bottom)
             .overlay {
                 if transcript == nil { ProgressView().controlSize(.small) }
-                else if transcript?.rows.isEmpty == true { Text("Nothing to preview").foregroundStyle(.tertiary) }
+                else if transcript?.rows.isEmpty == true { Text("Nothing to preview").foregroundStyle(.textTertiary) }
             }
             Hairline()
             HStack(spacing: theme.spacing.xs) {
@@ -419,7 +419,7 @@ private struct SessionPreview: View {
                 KeyCap("↵"); Text("open ·")
                 KeyCap("⇥"); Text("scope")
             }
-            .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary)
+            .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textTertiary)
             .padding(.horizontal, theme.spacing.xl).padding(.vertical, theme.spacing.m)
         }
         .task(id: result.id) {

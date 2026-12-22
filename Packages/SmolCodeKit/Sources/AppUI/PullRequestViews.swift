@@ -35,8 +35,17 @@ enum PullRequestLook: Equatable, CaseIterable {
         }
     }
 
-    func color(_ theme: Theme) -> Color {
-        switch self {
+    /// `onSelection`: on the selected sidebar row (ADR 0184).
+    func color(_ theme: Theme, onSelection: Bool = false) -> Color {
+        if onSelection {
+            switch self {
+            case .open: return theme.colorOnSelection(\.added)
+            case .closed: return theme.colorOnSelection(\.removed)
+            case .draft, .unknown: return theme.palette.color(\.onSelection).opacity(Palette.mutedOnSelection)
+            case .merged: break
+            }
+        }
+        return switch self {
         case .open: theme.palette.color(\.added)
         case .draft: theme.textColor(.secondary)
         case .merged: Color(nsColor: .systemPurple)
@@ -50,6 +59,7 @@ enum PullRequestLook: Equatable, CaseIterable {
 /// hover a card listing them beside the sidebar, like the desktop app (ADR 0179).
 struct PullRequestBadge: View {
     let items: [PullRequestsModel.Item]
+    var onSelection = false
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.colorScheme) private var colorScheme
@@ -65,7 +75,7 @@ struct PullRequestBadge: View {
             if items.count > 1 { Text(verbatim: "\(items.count)").monospacedDigit() }
         }
         .font(.ui(size: theme.type.uiCaption, weight: .semibold))
-        .foregroundStyle(look.color(theme))
+        .foregroundStyle(look.color(theme, onSelection: onSelection))
         .contentShape(Rectangle())
         .onHover { overBadge = $0; follow() }
         .hoverCard(isPresented: shown, rows: items.count) {

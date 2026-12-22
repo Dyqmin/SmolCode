@@ -277,7 +277,7 @@ private struct FileViewerTab: View {
             Image(nsImage: FileIcons.image(for: name, dark: colorScheme == .dark))
             Text(name).font(.ui(size: theme.type.ui))  // the tree's size and font
                 .foregroundStyle(against != nil ? AnyShapeStyle(theme.palette.accentColor.opacity(selected ? 1 : 0.8))
-                                 : selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                                 : selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.textSecondary))
                 .lineLimit(1)
             if against != nil {
                 Image(systemName: "plusminus").font(.ui(size: theme.type.uiCaption, weight: .semibold))
@@ -305,7 +305,7 @@ private struct FileViewerTab: View {
                             .background(Circle().fill(Color.primary.opacity(hoveringClose ? 0.12 : 0)))
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain).foregroundStyle(hoveringClose ? .primary : .secondary)
+                    .buttonStyle(.plain).foregroundStyle(hoveringClose ? .textPrimary : .textSecondary)
                     .onHover { hoveringClose = $0 }
                     .padding(.trailing, theme.spacing.xs)
                     .help("Close \(name)")
@@ -344,7 +344,7 @@ struct FileTreePane: View {
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             if files.mode == .files, files.listing?.truncated == true {
                 Text("Showing the first \(FileListing.walkLimit.formatted()) files")
-                    .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.tertiary)
+                    .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textTertiary)
                     .padding(theme.spacing.s)
             }
         }
@@ -381,7 +381,7 @@ struct FileTreePane: View {
     private func note(_ title: String, _ detail: String) -> some View {
         VStack(spacing: theme.spacing.xs) {
             Text(title).font(.ui(size: theme.type.ui, weight: .medium))
-            Text(detail).font(.ui(size: theme.type.uiSmall)).foregroundStyle(.secondary)
+            Text(detail).font(.ui(size: theme.type.uiSmall)).foregroundStyle(.textSecondary)
         }
         .multilineTextAlignment(.center)
         .padding(theme.spacing.l)
@@ -402,7 +402,7 @@ private struct DiffNavigation: View {
             if let diff {
                 Group {
                     if diff.isEmpty {
-                        Text("No changes").foregroundStyle(.secondary)
+                        Text("No changes").foregroundStyle(.textSecondary)
                     } else {
                         DiffCounts(added: diff.addedCount, removed: diff.removedCount)
                     }
@@ -410,7 +410,7 @@ private struct DiffNavigation: View {
                 .font(.uiMono(size: theme.type.uiCaption))
                 .padding(.trailing, theme.spacing.xs)
                 if diff.unplaced > 0 {
-                    Image(systemName: "info.circle").foregroundStyle(.secondary)
+                    Image(systemName: "info.circle").foregroundStyle(.textSecondary)
                         .help("\(diff.unplaced) of this Session's edits to this file aren't in it any more: it changed since.")
                         .padding(.trailing, theme.spacing.xs)
                 }

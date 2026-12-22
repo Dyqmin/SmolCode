@@ -33,12 +33,12 @@ struct SideChatMarkerView: View {
     private func caption(_ item: SideChatItem) -> some View {
         Button { action(item.id) } label: {
             Label {
-                Text("Side chat · ").foregroundStyle(.tertiary) + Text(item.question)
+                Text("Side chat · ").foregroundStyle(.textTertiary) + Text(item.question)
             } icon: {
                 Image(systemName: SideChatSymbol.name)
             }
             .font(.ui(.caption))
-            .foregroundStyle(item.id == open ? .primary : .secondary)
+            .foregroundStyle(item.id == open ? .textPrimary : .textSecondary)
             .lineLimit(1)
             .truncationMode(.tail)
             // A small pill between the rules, like a tool run (ADR 0096).
@@ -96,12 +96,12 @@ private struct SideChatHeader: View {
                 VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                     HStack(spacing: theme.spacing.s + theme.spacing.xxs) {
                         Text("Side chat").font(.ui(size: theme.type.title - 1, weight: .semibold))
-                        Text("/btw").font(.ui(size: theme.type.uiCaption, weight: .medium)).foregroundStyle(.secondary)
+                        Text("/btw").font(.ui(size: theme.type.uiCaption, weight: .medium)).foregroundStyle(.textSecondary)
                             .padding(.horizontal, theme.spacing.s + theme.spacing.xxs).padding(.vertical, theme.spacing.xxs + 1)
                             .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.05)))
                     }
                     Text("Asks about “\(model.selectedSession?.displayName ?? "this Session")” · the Session keeps going")
-                        .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textSecondary).lineLimit(1)
                 }
                 Spacer(minLength: theme.spacing.s)
                 Button { model.newSideChat() } label: { Label("New side chat", systemImage: "plus") }
@@ -142,7 +142,7 @@ private struct SideChatHeader: View {
                 .font(.ui(.callout)).lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: 180, alignment: .leading)
                 .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
-                .foregroundStyle(selected ? .primary : .secondary)
+                .foregroundStyle(selected ? .textPrimary : .textSecondary)
                 .background(Capsule(style: .continuous).fill(Color.primary.opacity(selected ? 0.08 : 0)))
                 .contentShape(Rectangle())
         }
@@ -172,11 +172,11 @@ private struct SideChatContent: View {
                 }
         } else {
             VStack(spacing: theme.spacing.m) {
-                Image(systemName: SideChatSymbol.name).font(.ui(.title2)).foregroundStyle(.secondary)
+                Image(systemName: SideChatSymbol.name).font(.ui(.title2)).foregroundStyle(.textSecondary)
                 Text("Ask on the side").font(.ui(.headline))
                 Text("A side chat is a fork of this Session: it knows the conversation so far and can use tools, "
                      + "and nothing in it changes the Session. It's marked in the transcript where you asked.")
-                    .font(.ui(.callout)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.ui(.callout)).foregroundStyle(.textSecondary).multilineTextAlignment(.center)
                     .frame(maxWidth: 300)
             }
             .padding(theme.spacing.xl)

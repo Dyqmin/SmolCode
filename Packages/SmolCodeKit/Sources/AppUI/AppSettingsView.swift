@@ -43,15 +43,15 @@ public struct AppSettingsView: View {
                 Text("Match system").tag(AppearanceMode.system.rawValue)
             }
             Text("Colors, fonts and sizes as data (ADR 0089); macOS draws with the system's colors and Liquid Glass. The code theme and appearance apply to the Files panel and Find in Files; Inherit uses the ones above. Add your own as JSON in Application Support › \(AppIdentity.supportFolderName) › Themes: only the tokens you change, the rest stays default.")
-                .font(.ui(.caption)).foregroundStyle(.secondary)
+                .font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("Use the terminal by default for all Sessions", isOn: $terminalByDefault)
             Text("Headless (claude -p) with the native composer is the default. Turn this on if headless usage stops drawing from your subscription, or if you prefer the terminal. Each Session can still switch between turns.")
-                .font(.ui(.caption)).foregroundStyle(.secondary)
+                .font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("End turns with a Next step card", isOn: $nextStepTool)
             Text("Claude gets a wrap_up tool and calls it at the end of a turn that did work: a short recap, and a question with answers to click when the next move is yours. It costs one more request per such turn. Applies from a Session's next start; sessions in the terminal don't get it.")
-                .font(.ui(.caption)).foregroundStyle(.secondary)
+                .font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Section {
                 ForEach(AttentionSound.allCases) { SoundPicker(sound: $0) }
@@ -59,14 +59,14 @@ public struct AppSettingsView: View {
                 Text("Sounds")
             } footer: {
                 Text("Played when a Session this app runs starts needing you, or finishes a turn you haven’t seen. Off until you choose a macOS sound or an audio file on this Mac.")
-                    .font(.ui(.caption)).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Section {
                 Picker("Engine", selection: $dictationEngine) {
                     ForEach(DictationEngineID.allCases) { Text($0.title).tag($0) }
                 }
-                Text(dictationEngine.summary).font(.ui(.caption)).foregroundStyle(.secondary)
+                Text(dictationEngine.summary).font(.ui(.caption)).foregroundStyle(.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if dictationEngine.needsLanguage {
                     Picker("Language", selection: $dictationLanguage) {
@@ -78,7 +78,7 @@ public struct AppSettingsView: View {
                 Text("Dictation")
             } footer: {
                 Text("The mic is left of Send. Filler words (um, yyy, eee) are always removed. Apple Intelligence then tidies English only: it has no Polish. Everything runs on this Mac.")
-                    .font(.ui(.caption)).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             UpdatesSettingsSection()

@@ -11,12 +11,12 @@ struct AnsweredQuestionsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(items.indices, id: \.self) { i in
-                if i > 0 { Divider() }
+                if i > 0 { Hairline() }
                 VStack(alignment: .leading, spacing: theme.spacing.xs) {
                     Text(items[i].question).font(.ui(size: theme.type.secondary)).fixedSize(horizontal: false, vertical: true)
                     Text(items[i].answer ?? (answered ? "Skipped" : "Not answered"))
                         .font(.ui(size: theme.type.secondary))
-                        .foregroundStyle(items[i].answer == nil ? .tertiary : .secondary)
+                        .foregroundStyle(items[i].answer == nil ? .textTertiary : .textSecondary)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }

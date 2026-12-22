@@ -95,7 +95,7 @@ struct UpdatesSettingsSection: View {
             Text(updater.isAvailable
                  ? "Once a day the app asks GitHub whether a newer release exists; nothing else is sent. A downloaded update installs when you quit. Check for Updates… is in the \(AppIdentity.name) menu."
                  : "Updates are off in this build (a development or test copy).")
-                .font(.ui(.caption)).foregroundStyle(.secondary)
+                .font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

@@ -75,7 +75,7 @@ struct MCPServerDetail: View {
     }
 
     private func label(_ text: String) -> some View {
-        Text(text).font(.ui(.callout)).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+        Text(text).font(.ui(.callout)).foregroundStyle(.textSecondary).gridColumnAlignment(.trailing)
     }
 
     // MARK: Tools
@@ -85,11 +85,11 @@ struct MCPServerDetail: View {
         if all.isEmpty {
             Text(row.status?.state == .connected ? "This server offers no tools."
                  : "Its tools show once it's connected.")
-                .font(.ui(.callout)).foregroundStyle(.secondary)
+                .font(.ui(.callout)).foregroundStyle(.textSecondary)
         } else {
             VStack(alignment: .leading, spacing: theme.spacing.m) {
                 Text("Choose when Claude may use these tools in Sessions started from this app. Rules in Claude Code's own settings still apply, and Bypass mode asks for nothing.")
-                    .font(.ui(.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.ui(.callout)).foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true)
                 group("Interactive tools", all.filter { !$0.readOnly })
                 group("Read-only tools", all.filter(\.readOnly))
             }
@@ -102,7 +102,7 @@ struct MCPServerDetail: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text(title).font(.ui(.headline))
-                    Text("\(tools.count)").font(.ui(.callout)).foregroundStyle(.tertiary)
+                    Text("\(tools.count)").font(.ui(.callout)).foregroundStyle(.textTertiary)
                     Spacer()
                     PolicyMenu(policy: policies.count == 1 ? policies.first : nil) { set($0, tools) }
                 }
@@ -113,7 +113,7 @@ struct MCPServerDetail: View {
                             VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                                 Text(tool.name).font(.ui(.callout).monospaced())
                                 if let d = tool.description, !d.isEmpty {
-                                    Text(d).font(.ui(.caption)).foregroundStyle(.secondary).lineLimit(1)
+                                    Text(d).font(.ui(.caption)).foregroundStyle(.textSecondary).lineLimit(1)
                                 }
                             }
                             .help(tool.description ?? tool.name)
@@ -121,7 +121,7 @@ struct MCPServerDetail: View {
                             PolicyMenu(policy: model.mcpToolPolicy(row.name, tool.name, for: id)) { set($0, [tool]) }
                         }
                         .padding(.vertical, theme.spacing.s)
-                        if tool.id != tools.last?.id { Divider() }
+                        if tool.id != tools.last?.id { Hairline() }
                     }
                 }
                 .padding(.horizontal, theme.spacing.m)

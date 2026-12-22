@@ -93,7 +93,7 @@ struct TranscriptRowView: View {
                 VStack(alignment: .leading, spacing: theme.type.blockSpacing) {
                     if let thinking {
                         Disclosure(title: "Thinking", systemImage: "brain", expanded: expanded, toggle: toggle) {
-                            Text(thinking).font(.reply(size: theme.type.secondary)).lineSpacing(4).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            Text(thinking).font(.reply(size: theme.type.secondary)).lineSpacing(4).foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     switch ReplyRenderer.current {
@@ -102,7 +102,7 @@ struct TranscriptRowView: View {
                     }
                     ForEach(unsupported, id: \.self) { type in
                         Label("Unsupported block “\(type)”", systemImage: "questionmark.square.dashed")
-                            .font(.ui(.caption)).foregroundStyle(.secondary)
+                            .font(.ui(.caption)).foregroundStyle(.textSecondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -128,17 +128,17 @@ struct TranscriptRowView: View {
 
             case .compaction(let trigger, let preTokens):
                 HStack(spacing: theme.spacing.s) {
-                    VStack { Divider() }
+                    Hairline()
                     Label(compactionLabel(trigger, preTokens), systemImage: "arrow.down.right.and.arrow.up.left")
-                        .font(.ui(.caption)).foregroundStyle(.secondary).fixedSize()
-                    VStack { Divider() }
+                        .font(.ui(.caption)).foregroundStyle(.textSecondary).fixedSize()
+                    Hairline()
                 }
                 .accessibilityElement(children: .combine)
 
             case .commandOutput(let text):
                 // Under the command's prompt, on the right with it: what the command printed, quiet.
                 Text(text)
-                    .font(.reply(size: theme.type.secondary)).foregroundStyle(.secondary)
+                    .font(.reply(size: theme.type.secondary)).foregroundStyle(.textSecondary)
                     .lineLimit(expanded ? nil : 4)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -149,20 +149,20 @@ struct TranscriptRowView: View {
 
             case .stopped:
                 Label("Stopped", systemImage: "stop.circle")
-                    .font(.ui(.caption)).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .help("You stopped this turn.")
                     .accessibilityLabel("You stopped this turn")
 
             case .compactSummary(let text):
                 Disclosure(title: "Summary of the earlier conversation", systemImage: "text.alignleft", expanded: expanded, toggle: toggle) {
-                    Text(text).font(.reply(size: theme.type.secondary)).lineSpacing(4).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Text(text).font(.reply(size: theme.type.secondary)).lineSpacing(4).foregroundStyle(.textSecondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
 
             case .unsupported(let type, let raw):
                 VStack(alignment: .leading, spacing: theme.spacing.xs) {
                     Label("Unsupported line “\(type ?? "no type")”", systemImage: "questionmark.square.dashed").font(.ui(.caption))
-                    Text(raw).font(.uiMono(.caption)).foregroundStyle(.secondary).lineLimit(6).textSelection(.enabled)
+                    Text(raw).font(.uiMono(.caption)).foregroundStyle(.textSecondary).lineLimit(6).textSelection(.enabled)
                 }
 
             case .visual(let title, let code):
@@ -192,7 +192,7 @@ struct TranscriptRowView: View {
                 NextStepCard(step: step, answer: answer, dismiss: dismiss)
 
             case .missing:
-                Text("This line couldn't be read.").font(.ui(.caption)).foregroundStyle(.secondary)
+                Text("This line couldn't be read.").font(.ui(.caption)).foregroundStyle(.textSecondary)
             }
             if !turnChanges.isEmpty {
                 TurnChangesCard(changes: turnChanges, open: openChange)
@@ -271,7 +271,7 @@ struct Disclosure<Content: View>: View {
                     if tint != .secondary {
                         Image(systemName: systemImage).foregroundStyle(tint)
                     }
-                    Text(title).foregroundStyle(tint == .secondary ? AnyShapeStyle(hovering ? .primary : .secondary) : AnyShapeStyle(tint))
+                    Text(title).foregroundStyle(tint == .secondary ? AnyShapeStyle(hovering ? .textPrimary : .textSecondary) : AnyShapeStyle(tint))
                         .lineLimit(1)
                         .overlay {
                             if running && !reduceMotion {
@@ -279,16 +279,16 @@ struct Disclosure<Content: View>: View {
                             }
                         }
                     if let badge {
-                        Text(badge.text).foregroundStyle(badge.isFailure ? AnyShapeStyle(.red) : AnyShapeStyle(.tertiary)).fixedSize()
+                        Text(badge.text).foregroundStyle(badge.isFailure ? AnyShapeStyle(.red) : AnyShapeStyle(.textTertiary)).fixedSize()
                     }
                     if let diff { DiffCounts(added: diff.added, removed: diff.removed, hidesZero: true).fixedSize() }
                     if running, let since {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             Text(Self.elapsed(context.date.timeIntervalSince(since)))
-                                .monospacedDigit().foregroundStyle(.tertiary)
+                                .monospacedDigit().foregroundStyle(.textTertiary)
                         }
                     }
-                    Image(systemName: "chevron.right").font(.ui(.caption2).weight(.semibold)).foregroundStyle(.tertiary)
+                    Image(systemName: "chevron.right").font(.ui(.caption2).weight(.semibold)).foregroundStyle(.textTertiary)
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
                 .font(.ui(size: theme.type.secondary))
@@ -340,11 +340,11 @@ struct StepView: View {
             HStack(alignment: .firstTextBaseline, spacing: theme.spacing.s) {
                 Text(step.name).font(.ui(size: theme.type.secondary, weight: .medium))
                 Text(step.detail).font(step.isToolCall ? .uiMono(size: theme.type.code - 1) : .ui(size: theme.type.secondary))
-                    .foregroundStyle(.secondary).lineLimit(2)
+                    .foregroundStyle(.textSecondary).lineLimit(2)
                 if step.isError { Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).accessibilityLabel("failed") }
                 if let stop = step.stop {
                     Label(Self.stopLabel(stop), systemImage: Self.stopSymbol(stop))
-                        .font(.ui(.caption)).foregroundStyle(.secondary).fixedSize()
+                        .font(.ui(.caption)).foregroundStyle(.textSecondary).fixedSize()
                         .help(Self.stopHelp(stop))
                 }
                 Spacer(minLength: 0)
@@ -354,7 +354,7 @@ struct StepView: View {
                 }
                 if step.result != nil || !step.images.isEmpty {
                     Button(step.isToolCall ? (open ? "Hide result" : "Show result") : (open ? "Hide" : "Show"), action: toggle)
-                        .buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.secondary)
+                        .buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(.textSecondary)
                 }
             }
             // Images in the result (ADR 0170), above its text.
@@ -366,7 +366,7 @@ struct StepView: View {
                 Text(result)
                     .font(step.isToolCall ? .uiMono(size: theme.type.code - 1) : .ui(size: theme.type.secondary))
                     .lineSpacing(step.isToolCall ? 2 : 4)
-                    .foregroundStyle(step.isError ? .red : .secondary)
+                    .foregroundStyle(step.isError ? AnyShapeStyle(.red) : AnyShapeStyle(.textSecondary))
                     .lineLimit(40)
                     .textSelection(.enabled)
                     .padding(theme.spacing.s)
@@ -449,10 +449,10 @@ struct SentCommentCard: View {
                 Text("\((comment.path as NSString).lastPathComponent):\(CommentLines.short(comment.line, comment.lastLine))")
                     .font(.uiMono(size: theme.type.uiSmall))
             }
-            .font(.ui(.caption)).foregroundStyle(.secondary)
+            .font(.ui(.caption)).foregroundStyle(.textSecondary)
             if !comment.code.isEmpty {
                 Text(comment.code.trimmingCharacters(in: .whitespaces))
-                    .font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.secondary)
+                    .font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.textSecondary)
                     .lineLimit(3).truncationMode(.tail)
             }
             Text(comment.text)
@@ -484,7 +484,7 @@ struct QuoteBar: View {
             Text(text)
                 .font(.reply(size: theme.type.prose))
                 .lineSpacing(theme.type.proseLineSpacing - 2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.textSecondary)
                 .lineLimit(lineLimit)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -519,7 +519,7 @@ struct ExcerptCard: View {
                         .font(.uiMono(size: theme.type.uiCaption)).lineLimit(1).truncationMode(.middle)
                 }
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.textSecondary)
         }
         .padding(theme.spacing.m)
         .frame(maxWidth: 260, alignment: .leading)
@@ -612,7 +612,7 @@ private struct BarTime: View {
     var body: some View {
         if let date {
             Text(date, format: .relative(presentation: .named))
-                .font(.ui(.caption)).foregroundStyle(.tertiary)
+                .font(.ui(.caption)).foregroundStyle(.textTertiary)
                 .help(date.formatted(date: .abbreviated, time: .shortened))
         }
     }
@@ -684,7 +684,7 @@ private struct PromptEditor: View {
                 .onExitCommand(perform: cancel)
             HStack(spacing: theme.spacing.s) {
                 Text("The conversation after this message is set aside.")
-                    .font(.ui(.caption)).foregroundStyle(.secondary)
+                    .font(.ui(.caption)).foregroundStyle(.textSecondary)
                 Spacer(minLength: 0)
                 Button("Cancel", action: cancel).controlSize(.small)
                 Button("Send", action: send)
@@ -743,7 +743,7 @@ struct TurnChangesCard: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(changes.indices, id: \.self) { i in
                 TurnChangeLine(change: changes[i]) { open(changes[i].path) }
-                if i < changes.count - 1 { Divider().opacity(0.5) }
+                if i < changes.count - 1 { Hairline() }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -762,7 +762,7 @@ private struct TurnChangeLine: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: theme.spacing.s) {
-                Image(systemName: "chevron.left.forwardslash.chevron.right").foregroundStyle(.secondary)
+                Image(systemName: "chevron.left.forwardslash.chevron.right").foregroundStyle(.textSecondary)
                 Text((change.path as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle)
                 DiffCounts(added: change.added, removed: change.removed, hidesZero: true)
                 Spacer(minLength: 0)
@@ -797,7 +797,7 @@ struct ForkMarkerView: View {
             .help("Open “\(marker.title)”")
         }
         .font(.reply(size: theme.type.secondary))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.textSecondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, theme.spacing.xl)
         .padding(.bottom, theme.spacing.s)
