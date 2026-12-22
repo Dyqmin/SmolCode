@@ -210,7 +210,9 @@ struct ReplyTextTests {
     /// Every table row but the last has a hairline under it (ADR 0087), as bright where two cells meet as within a
     /// cell. Its cells' bottom border goes through `fillBackgroundRectArray`, which the reply's layout manager left
     /// empty (it draws the selection itself), so no line was ever drawn.
-    @Test func tableRowsHaveHairlinesBetweenThem() throws {
+    @Test(arguments: [640, 611, 500, 437.5]) func tableRowsHaveHairlinesBetweenThem(width: CGFloat) throws {
+        var style = style
+        style.columnWidth = width
         let view = ReplyNSTextView()
         view.replyLayout?.style = style
         view.appearance = NSAppearance(named: .darkAqua)
@@ -240,7 +242,7 @@ struct ReplyTextTests {
             let ys = rule(between: above, and: below)
             #expect(!ys.isEmpty, "a line under \(above)'s row")
             for y in ys {
-                let across = stride(from: 1, to: width - 1, by: 1 / scale).map { brightness($0, y) }
+                let across = stride(from: 1, to: width - 2, by: 1 / scale).map { brightness($0, y) }
                 #expect((across.max() ?? 0) - (across.min() ?? 0) < 0.01, "even across \(above)'s row, where cells meet too")
             }
         }

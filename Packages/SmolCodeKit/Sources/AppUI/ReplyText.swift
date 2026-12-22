@@ -538,12 +538,14 @@ final class ReplyLayoutManager: NSLayoutManager {
     override func fillBackgroundRectArray(_ rectArray: UnsafePointer<NSRect>, count rectCount: Int,
                                           forCharacterRange charRange: NSRange, color: NSColor) {
         guard let style, color == style.tableRuleColor else { return }
-        // Collapsed borders straddle the cell's edge, so each cell's reaches half a point into the next one's, and the
-        // translucent line drew a brighter dot where they overlapped: snapped to whole points, they meet.
+        // Cells meet between whole points. Without antialiasing a pixel belongs to one of them, so the translucent line
+        // has no brighter dot there. The rects stay as they are: AppKit clips a middle row's to its cell, so one moved
+        // to a whole point left a gap.
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current?.shouldAntialias = false
         color.setFill()
-        for r in UnsafeBufferPointer(start: rectArray, count: rectCount) {
-            NSRect(x: ceil(r.minX), y: r.minY, width: ceil(r.maxX) - ceil(r.minX), height: r.height).fill(using: .sourceOver)
-        }
+        for r in UnsafeBufferPointer(start: rectArray, count: rectCount) { r.fill(using: .sourceOver) }
     }
 
     /// The rects a selection of `chars` is drawn in: per line, from the first to the last selected glyph
