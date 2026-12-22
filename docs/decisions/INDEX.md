@@ -190,4 +190,4 @@
 - [0186](0186-jetbrains-islands-is-the-default-theme.md) — JetBrains Islands is the default theme, and the old default is called Stone — accepted
 - [0187](0187-session-names-given-in-the-app.md) — Renaming a Session names it in the app only — accepted
 - [0188](0188-one-rule-for-washes-choices-and-button-order.md) — One rule each for hover washes, the current choice and button order — accepted
-- [0189](0189-every-row-is-measured-once-a-session-is-open.md) — Every transcript row is measured shortly after a Session opens, and a row that grows never moves what's on screen — proposed
+- [0189](0189-a-row-that-grows-never-moves-what-is-on-screen.md) — A transcript row that grows never moves what's on screen, and a reply's height is estimated from its text's length — proposed

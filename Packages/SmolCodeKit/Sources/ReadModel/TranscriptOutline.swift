@@ -118,6 +118,9 @@ public struct TranscriptOutlineBuilder: Sendable {
     /// each block ends). The app hides a streaming reply's blocks once their lines are here.
     public private(set) var recentMessageLines: [String: Int] = [:]
     private var recentMessageOrder: [String] = []
+    /// How long the text of each line of a reply is, by the line's offset: its row's height is estimated from it until
+    /// it's decoded.
+    public private(set) var replyLengths: [ByteOffset: Int] = [:]
 
     /// Index in `rows` of the open tool run, if the last row is one.
     private var openRun: Int?
@@ -231,6 +234,7 @@ public struct TranscriptOutlineBuilder: Sendable {
                                 resultOffset: m.offset, isError: false))
         }
         if prose {
+            replyLengths[m.offset] = m.blocks.reduce(0) { $0 + ($1.type == "text" ? $1.textLength : 0) }
             let id = m.messageID ?? "line-\(m.offset)"
             if case .assistantMessage(let last, var offsets)? = rows.last, last == id, openRun == nil {
                 offsets.append(m.offset)

@@ -227,12 +227,14 @@ struct RawBlockHead: Decodable {
         let c = try decoder.container(keyedBy: AnyKey.self)
         let type: String? = c.lenient(AnyKey("type"))
         if type == "text" { text = c.lenient(AnyKey("text")) }
+        let thinking: String? = type == "thinking" ? c.lenient(AnyKey("thinking")) : nil
         head = BlockHead(
             type: type ?? "",
             toolName: type == "tool_use" ? c.lenient(AnyKey("name")) : nil,
             toolUseID: type == "tool_use" ? c.lenient(AnyKey("id")) : (type == "tool_result" ? c.lenient(AnyKey("tool_use_id")) : nil),
             isError: type == "tool_result" ? (c.lenient(AnyKey("is_error")) ?? false) : false,
-            isEmptyThinking: type == "thinking" && (c.lenient(AnyKey("thinking")) as String?).map { $0.isEmpty } ?? true)
+            isEmptyThinking: type == "thinking" && (thinking ?? "").isEmpty,
+            textLength: (text ?? thinking)?.utf8.count ?? 0)
         if type == "tool_use", NextSteps.isNextStepTool(head.toolName), let input: JSONValue = c.lenient(AnyKey("input")) {
             head.nextStep = NextSteps.head(input: input)
         }
@@ -327,6 +329,7 @@ struct EntryDecoder {
                 BlockHead(type: $0.type ?? "", toolName: $0.name, toolUseID: $0.type == "tool_use" ? $0.id : $0.toolUseID,
                           isError: $0.isError ?? false,
                           isEmptyThinking: $0.type == "thinking" && ($0.thinking ?? "").isEmpty,
+                          textLength: ($0.text ?? $0.thinking)?.utf8.count ?? 0,
                           nextStep: $0.type == "tool_use" && NextSteps.isNextStepTool($0.name) ? $0.input.map(NextSteps.head(input:)) : nil)
             }
         }

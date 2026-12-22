@@ -541,6 +541,9 @@ final class TranscriptModel {
     /// How far the outline has read: the end the user sees when scrolled to the bottom.
     var readOffset: ByteOffset { builder.readOffset }
 
+    /// How long a reply's text is, known before it's decoded.
+    func replyLength(_ offsets: [ByteOffset]) -> Int { offsets.reduce(0) { $0 + (builder.replyLengths[$1] ?? 0) } }
+
     func isDecoded(_ row: TranscriptRow) -> Bool { cache[row.id] != nil }
 
     /// Decoded content for a row, from the cache or by decoding its lines now.
@@ -553,9 +556,7 @@ final class TranscriptModel {
         })
     }
 
-    func content(for row: TranscriptRow) -> RowContent { content(for: row, keep: true) }
-
-    private func content(for row: TranscriptRow, keep: Bool) -> RowContent {
+    func content(for row: TranscriptRow) -> RowContent {
         if let hit = cache[row.id] { return hit }
         let decoded: RowContent
         if case .taskList(let calls, _) = row {
@@ -564,21 +565,11 @@ final class TranscriptModel {
             decoded = Self.decode(row, reader: TranscriptFileReader(fileURL: fileURL))
         }
         cache[row.id] = decoded
-        guard keep else { return decoded }
         cacheOrder.append(row.id)
         if cacheOrder.count > Self.cacheLimit {
             cache.removeValue(forKey: cacheOrder.removeFirst())
         }
         return decoded
-    }
-
-    /// Runs `body` with the row decoded, without keeping a row that wasn't: measuring every row of a transcript would push
-    /// the ones on screen out of the cache.
-    func withContent<T>(of row: TranscriptRow, _ body: () -> T) -> T {
-        guard cache[row.id] == nil else { return body() }
-        _ = content(for: row, keep: false)
-        defer { cache.removeValue(forKey: row.id) }
-        return body()
     }
 
     /// Task lists after each call whose result has arrived, by call: folding resumes from the nearest one.
