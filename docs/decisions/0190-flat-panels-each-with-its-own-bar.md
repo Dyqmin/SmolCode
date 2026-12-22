@@ -41,6 +41,7 @@ from the edge.
 ## Alternatives considered
 
 - **Scroll bars that stay while the pointer is in a panel:** needs a scroller of our own; the system's was enough.
+- **The environment card's branch and changes in the Session's bar**, the rest in a popover: Dominik turned it down, it
+  would bloat the bar. The card stays.
 
-Open, for later: the environment card's place in the flat layout (its branch and changes could move into the Session's
-bar), and narrow windows, where Files still only shrinks (it could cover the Session or drop its tree).
+Open, for later: narrow windows, where Files still only shrinks (it could cover the Session or drop its tree).
