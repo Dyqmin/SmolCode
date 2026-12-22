@@ -157,7 +157,7 @@ struct SessionRow: View {
         .font(.ui(size: theme.type.ui + 0.5))  // raw: rows a half step above chrome text
         .foregroundStyle(selected ? theme.palette.color(\.onSelection) : theme.textColor(.primary))
         .padding(.leading, isFork ? theme.spacing.ml : 0)
-        .padding(.vertical, theme.spacing.xs)
+        .padding(.vertical, theme.spacing.xs + theme.spacing.xxs / 2)  // plus the gap around the fill
         .contentShape(Rectangle())
         .onTapGesture { model.select(session.sessionID) }
         .onHover { hovering = $0 }
@@ -167,7 +167,8 @@ struct SessionRow: View {
         .listRowBackground(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
             .fill(selected ? AnyShapeStyle(theme.palette.color(\.selection).opacity(hovering ? 0.88 : 1))
                            : AnyShapeStyle(theme.textColor(.primary).opacity(hovering ? Wash.hover : 0)))
-            .padding(.horizontal, theme.spacing.s))
+            .padding(.horizontal, theme.spacing.s)
+            .padding(.vertical, theme.spacing.xxs / 2))  // a 2 pt gap between neighbouring fills
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(session.displayName), \(state.label)\(isFork ? ", fork" : forkCount > 0 ? ", \(forkCount) forks" : "")"
                             + (session.lastActivityAt.map { ", \(RelativeTime.ago($0))" } ?? "") + Self.pullRequestsLabel(prs))

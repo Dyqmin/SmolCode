@@ -186,7 +186,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   two lines per Session (ADR 0180): the title, the forks chevron right after it, and the cache ring (Attention dot)
   at the end; under it how long ago it was last active ("5m ago", caption size, secondary ink, monospaced digits)
   and its pull requests at the end. A title too long fades out at its end (`FadingTitle`). Forks sit indented under their original, no branch
-  symbol. The selected row is filled with `palette.selection` (radius 14; ADR 0097), and its dot, cache ring and
+  symbol. The selected row is filled with `palette.selection` (radius 14, 2 pt between neighbouring rows; ADR 0097), and its dot, cache ring and
   PR mark take shades that show on that fill (3:1, `Theme.colorOnSelection`, ADR 0184); hover is a faint wash, and
   lifts the selected fill a little (ADR 0108). The repo isn't repeated: the Section
   says it. At the bottom the **Plan usage** card (ADR 0103): radius `large` on the content shade, "Plan usage",
