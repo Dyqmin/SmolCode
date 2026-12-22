@@ -163,6 +163,7 @@ public enum CommandDiscovery {
 
     /// Opens read-only and reads at most `limit` bytes.
     static func readData(_ url: URL, limit: Int) -> Data? {
+        guard !Task.isCancelled else { return nil }  // the rest of a cancelled scan costs no file reads
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         return try? handle.read(upToCount: limit) ?? Data()

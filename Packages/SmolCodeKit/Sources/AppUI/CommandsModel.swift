@@ -10,6 +10,9 @@ final class CommandsModel {
     let registry = CommandRegistry()
     @ObservationIgnored private var watcher: CommandDiscoveryWatcher?
     @ObservationIgnored private let defaults = UserDefaults.standard
+    /// The discovery running now. A new one cancels it, so quick switches don't stack scans of every plugin's files,
+    /// and an older result never lands over a newer one.
+    @ObservationIgnored private var scan: Task<Void, Never>?
     @ObservationIgnored private var repos: [URL] = []
     @ObservationIgnored private var config: ClaudeConfigFolder = .default
     private(set) var recency: [String: Date] = [:]
@@ -25,10 +28,11 @@ final class CommandsModel {
         self.repos = repos
         self.config = config
         let roots = DiscoveryRoots.default(config: config, repos: repos)
-        Task {
-            let found = await Task.detached(priority: .utility) { CommandDiscovery.discover(roots) }.value
-            self.registry.setEntries(found, for: .discovered)
-            self.refreshBuiltIns()
+        scan?.cancel()
+        scan = Task.detached(priority: .utility) { [weak self] in
+            let found = CommandDiscovery.discover(roots)
+            guard !Task.isCancelled else { return }  // a cancelled scan is incomplete
+            await self?.show(found)
         }
         watcher?.stop()
         watcher = CommandDiscoveryWatcher(roots: roots) { [weak self] entries in
@@ -39,6 +43,14 @@ final class CommandsModel {
         }
         watcher?.start()
     }
+
+    private func show(_ found: [CommandEntry]) {
+        guard !Task.isCancelled else { return }
+        registry.setEntries(found, for: .discovered)
+        refreshBuiltIns()
+    }
+
+    deinit { scan?.cancel() }
 
     /// The headless init event lists what really works headless for this CLI version.
     func learn(from info: SystemInit) {
