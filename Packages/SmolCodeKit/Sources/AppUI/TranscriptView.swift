@@ -51,6 +51,15 @@ private struct TranscriptContent: View {
             .id(ObjectIdentifier(transcript))
             // Runs under the toolbar and the floating composer; the scroll view insets its content instead.
             .ignoresSafeArea(.container, edges: .top)
+        } else if model.sidebar.workspaces.isEmpty {
+            // The first launch: the one step that fills the sidebar.
+            ContentUnavailableView {
+                Label("Create your first Workspace", systemImage: "square.stack.3d.up")
+            } description: {
+                Text("Group your repos into a Workspace to sort Sessions automatically.")
+            } actions: {
+                Button("New Workspace…") { model.workspaceEditor = .create }.buttonStyle(.washProminent)
+            }
         } else {
             ContentUnavailableView("Select a Session", systemImage: "sidebar.left")
         }

@@ -39,15 +39,11 @@ struct SessionListView: View {
                         .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
                 }
             }
-            if model.sidebar.workspaces.isEmpty {
+            // With nothing selected the main area offers this (`TranscriptView`): one button at a time.
+            if model.sidebar.workspaces.isEmpty, model.selectedSessionID != nil {
                 Section {
-                    VStack(alignment: .leading, spacing: theme.spacing.s) {
-                        Text("Group your repos into a Workspace to sort Sessions automatically.")
-                            .font(.ui(.callout)).foregroundStyle(theme.textColor(.secondary))
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button("New Workspace…") { model.workspaceEditor = .create }
-                    }
-                    .padding(.vertical, theme.spacing.xs)
+                    Button("New Workspace…") { model.workspaceEditor = .create }.buttonStyle(.wash)
+                        .padding(.vertical, theme.spacing.xs)
                 }
             }
         }
@@ -81,7 +77,6 @@ struct SessionListView: View {
         .padding(.trailing, -(theme.spacing.s - theme.spacing.panelHalfGap))
         // Ink: the sidebar is its own shade, a step above the window (ADR 0065).
         .background { if theme.surface == .ink { theme.palette.color(\.sidebar).ignoresSafeArea() } }
-        .sheet(item: $model.workspaceEditor) { mode in WorkspaceEditor(mode: mode).themedPresentation(theme) }
     }
 }
 

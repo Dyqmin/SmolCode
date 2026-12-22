@@ -142,6 +142,7 @@ The above is the `chosen` rule, every Workspace's default. A Workspace stores it
   top of the sidebar (⇧⌘O): the Workspaces in their order with ⌃1…⌃9, then Add Folder to <Workspace>… (a
   Section per folder), Edit…, New Workspace… and Import Session…. "New Workspace…" and "Edit …" open a sheet
   with the name, repo folders and suggestions (the most used cwds among Unsorted Sessions).
+- With no Workspace yet, the main area offers New Workspace…; while a Session shows there, the sidebar does instead.
 - Switching Workspaces offers to stop idle processes in the Workspace being left (M2).
 
 ## Naming

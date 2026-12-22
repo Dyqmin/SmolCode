@@ -47,6 +47,8 @@ public struct AppRootView: View {
                         }
                         .themedPresentation(theme)
                     }
+                    // Here, not on the sidebar: it opens with the sidebar hidden too.
+                    .sheet(item: $model.workspaceEditor) { mode in WorkspaceEditor(mode: mode).environment(model).themedPresentation(theme) }
                     .sheet(isPresented: $model.showModelPicker) { ModelPickerSheet().environment(model).themedPresentation(theme) }
                     .sheet(isPresented: $model.showWorktrees) { WorktreesSheet().environment(model).themedPresentation(theme) }
                     .sheet(item: $model.mcpEditor) { request in MCPEditorSheet(id: request.id).environment(model).themedPresentation(theme) }
