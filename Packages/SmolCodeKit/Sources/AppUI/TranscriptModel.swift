@@ -553,7 +553,9 @@ final class TranscriptModel {
         })
     }
 
-    func content(for row: TranscriptRow) -> RowContent {
+    func content(for row: TranscriptRow) -> RowContent { content(for: row, keep: true) }
+
+    private func content(for row: TranscriptRow, keep: Bool) -> RowContent {
         if let hit = cache[row.id] { return hit }
         let decoded: RowContent
         if case .taskList(let calls, _) = row {
@@ -562,11 +564,21 @@ final class TranscriptModel {
             decoded = Self.decode(row, reader: TranscriptFileReader(fileURL: fileURL))
         }
         cache[row.id] = decoded
+        guard keep else { return decoded }
         cacheOrder.append(row.id)
         if cacheOrder.count > Self.cacheLimit {
             cache.removeValue(forKey: cacheOrder.removeFirst())
         }
         return decoded
+    }
+
+    /// Runs `body` with the row decoded, without keeping a row that wasn't: measuring every row of a transcript would push
+    /// the ones on screen out of the cache.
+    func withContent<T>(of row: TranscriptRow, _ body: () -> T) -> T {
+        guard cache[row.id] == nil else { return body() }
+        _ = content(for: row, keep: false)
+        defer { cache.removeValue(forKey: row.id) }
+        return body()
     }
 
     /// Task lists after each call whose result has arrived, by call: folding resumes from the nearest one.

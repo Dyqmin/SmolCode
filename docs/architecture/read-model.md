@@ -158,7 +158,11 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   the preview's last row, or for a started fork (`ForkOrigin` from the index) the row before its first prompt
   after the last copied one.
 - `NSTableView` with reused cells, each hosting a SwiftUI row. Heights are measured at the column width for
-  decoded rows; undecoded rows use an estimate that's corrected when they appear. The last 8 rows are always
+  decoded rows; undecoded rows use an estimate until they're measured: 0.3 s after a Session opens (or its width or theme
+  changes) every row without a height is measured in slices of a few milliseconds, nearest the reading position first,
+  without keeping it decoded (ADR 0189), so the scroller's knob has its real size and place. A row shown before then is
+  corrected when it appears. While rows change height, a visible row that isn't one of them stays put, never the top of
+  one that grows. The heights of the last 8 transcripts are kept in memory for the next switch. The last 8 rows are always
   measured for real: new lines land there while you watch, and an estimate shrank the document for a frame. Expanding a row runs
   `noteHeightOfRows(withIndexesChanged:)` inside an `NSAnimationContext` timed by the spring (instant under
   Reduce Motion).
