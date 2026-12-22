@@ -83,11 +83,9 @@ fn samples(index: usize) -> Vec<String> {
     found
 }
 
-/// The texts a language is compared on. Stylus never finishes on the mixed text (its grammar backtracks without end,
-/// in a registry of its own too): it gets a little Stylus instead.
+/// The texts a language is compared on.
 fn texts(index: usize) -> Vec<String> {
-    let sink = if GRAMMARS[index].name == "stylus" { "body\n  color red\n  .a\n    margin 0 auto\n" } else { SINK };
-    std::iter::once(sink.to_string()).chain(samples(index)).collect()
+    std::iter::once(SINK.to_string()).chain(samples(index)).collect()
 }
 
 fn coloured(registry: &Registry, index: usize, text: &str) -> Option<Vec<(u32, u32, u8)>> {
@@ -109,4 +107,17 @@ fn every_language_colours_as_with_a_registry_of_its_own() {
         }
     }
     assert!(differ.is_empty(), "coloured differently with the shared regexes: {differ:?}");
+}
+
+/// Text on which Stylus's `declaration` rule began inside itself without end (build.rs, `without_endless_declaration`),
+/// also through a language that embeds Stylus. If the fix is lost, this never finishes.
+#[test]
+fn stylus_finishes_on_any_text() {
+    for language in ["stylus", "vue-vine"] {
+        let index = index_of(language).unwrap();
+        let registry = own_registry(index).unwrap();
+        for text in ["a {b;c}\n", "{\"\n", "a;1\n", "a{-x\n", "{+\n", "data:image/png;base64,AAAA\n", "`  ;1(echo \n"] {
+            assert!(coloured(&registry, index, text).is_some(), "{language}: {text:?}");
+        }
+    }
 }

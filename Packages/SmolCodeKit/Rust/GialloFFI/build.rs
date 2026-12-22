@@ -41,6 +41,18 @@ struct Grammar {
     embedded_in: Option<Vec<String>>,
 }
 
+/// Stylus's `declaration` can begin on no text at all right after a `;` or `{`, and includes itself through `$self`.
+/// Where nothing else matches there (`a {b;c}`), it begins again inside itself without end, using gigabytes: VS Code's
+/// tokenizer stops a rule that does that, giallo 0.6.0's doesn't. `(?!\G)` keeps it from beginning where it just began.
+fn without_endless_declaration(json: Vec<u8>) -> Vec<u8> {
+    let mut grammar: serde_json::Value = serde_json::from_slice(&json).unwrap();
+    let begin = &mut grammar["repository"]["declaration"]["begin"];
+    assert_eq!(begin.as_str(), Some(r"((?<=^)[^\n\S]+)|((?<=;)[^\n\S]*)|((?<=\{)[^\n\S]*)"),
+        "Stylus's `declaration` rule changed: check whether it still needs this fix");
+    *begin = r"((?<=^)[^\n\S]+)|((?!\G)(?<=;)[^\n\S]*)|((?!\G)(?<=\{)[^\n\S]*)".into();
+    serde_json::to_vec(&grammar).unwrap()
+}
+
 fn main() {
     let vendor = Path::new("vendor/tm-grammars");
     for path in ["grammar-policy.json", "src/roles.rs", "vendor/tm-grammars/grammars.json"] {
@@ -91,6 +103,7 @@ fn main() {
     let mut table = String::from("pub static GRAMMARS: &[GrammarEntry] = &[\n");
     for name in &names {
         let json = std::fs::read(vendor.join("package/grammars").join(format!("{name}.json"))).unwrap();
+        let json = if *name == "stylus" { without_endless_declaration(json) } else { json };
         check.add_grammar_from_bytes(&json).unwrap_or_else(|e| panic!("grammar {name}: {e}"));
         std::fs::write(out.join(format!("grammars/{name}.zst")), zstd::encode_all(json.as_slice(), 19).unwrap()).unwrap();
         let deps: Vec<String> = dependencies(name).iter().map(|d| format!("{d:?}")).collect();
