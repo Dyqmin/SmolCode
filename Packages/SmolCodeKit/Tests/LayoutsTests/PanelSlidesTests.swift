@@ -43,3 +43,29 @@ import Testing
         #expect(t > 0.2 && t < 0.3)
     }
 }
+
+/// Panels opened by ID (ADR 0193).
+@MainActor struct PanelStateTests {
+    @Test func onlyRememberedPanelsAreOpenAgain() throws {
+        let name = "PanelStateTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let toggles = ToggleState(defaults: defaults, remembering: [.filesPanel])
+        #expect(!toggles.panel(.filesPanel).open)
+        toggles.panel(.filesPanel).open = true
+        toggles.panel(.sideChat).open = true
+        #expect(defaults.bool(forKey: "filesPanelOpen"))  // the key from before panels had IDs
+        let next = ToggleState(defaults: defaults, remembering: [.filesPanel])
+        #expect(next.panel(.filesPanel).open && !next.panel(.sideChat).open)
+    }
+
+    @Test func openingAPanelRedrawsOnlyWhatReadsIt() {
+        let toggles = ToggleState()
+        nonisolated(unsafe) var changed = false
+        withObservationTracking { _ = toggles.panel(.sideChat).open } onChange: { changed = true }
+        toggles.panel(.filesPanel).open = true
+        #expect(!changed)
+        toggles.panel(.sideChat).open = true
+        #expect(changed)
+    }
+}

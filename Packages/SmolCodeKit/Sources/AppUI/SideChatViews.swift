@@ -61,25 +61,15 @@ struct SideChatMarkerView: View {
 /// open side chat's conversation and a field to ask. Hidden (no width) while closed.
 struct SideChatPanel: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    @AppStorage("sideChatWidth") private var width: Double = 420
 
     var body: some View {
         if model.selectedSessionID != nil {
-            SlidingPanel(place: 1, open: model.sideChatPanelOpen, width: width...width) {
-                // Its own content panel beside the Session's (ADR 0090); the hairline between them is the resize handle.
-                ContentPanel {
-                    VStack(spacing: 0) {
-                        SideChatHeader()
-                        SideChatContent().frame(maxHeight: .infinity)
-                        SideChatField()
-                    }
+            SidePanel(.sideChat, title: "Side chat", defaultWidth: 420, range: 300...720) {
+                VStack(spacing: 0) {
+                    SideChatHeader()
+                    SideChatContent().frame(maxHeight: .infinity)
+                    SideChatField()
                 }
-                .frame(width: width)
-                // The leading edge resizes it (300–720 pt, remembered).
-                .panelResizeEdge(width: $width, range: 300...720)
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Side chat")
             }
         }
     }

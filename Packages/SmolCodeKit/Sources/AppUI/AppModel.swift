@@ -64,7 +64,7 @@ public final class AppModel {
     public let store: SessionIndexStore
     @ObservationIgnored public let indexer: SessionIndexer
     public let layouts: LayoutStore
-    public let toggles = ToggleState()
+    public let toggles: ToggleState
     public let motion = MotionSettings()
     let activity = ActivityMonitor()
     let commands = CommandsModel()
@@ -98,8 +98,9 @@ public final class AppModel {
     /// Comments on a proposed plan, per Session, until it's answered (ADR 0072).
     var planReviews: [SessionID: PlanReview] = [:]
     /// The Files panel beside the Session (ADR 0112), and its data while open.
-    var filesPanelOpen = false {
-        didSet { defaults.set(filesPanelOpen, forKey: "filesPanelOpen") }
+    var filesPanelOpen: Bool {
+        get { toggles.panel(.filesPanel).open }
+        set { toggles.panel(.filesPanel).open = newValue }
     }
     let files = FilesModel()
 
@@ -108,7 +109,10 @@ public final class AppModel {
     /// Side chats (ADR 0074): whether the panel shows, the selected Session's side chats from the index, where
     /// each branched in its transcript, the open one per Session, and the ones made here that the index hasn't
     /// listed yet.
-    var sideChatPanelOpen = false
+    var sideChatPanelOpen: Bool {
+        get { toggles.panel(.sideChat).open }
+        set { toggles.panel(.sideChat).open = newValue }
+    }
     var sideChatsOfFamily: [SideChatSummary] = []
     var sideChatBranchOffsets: [String: ByteOffset] = [:]
     var activeSideChat: [SessionID: SessionID] = [:]
@@ -266,7 +270,10 @@ public final class AppModel {
     /// The started model, for the app delegate's quit handling. One window, one model.
     static weak var current: AppModel?
     /// The debug inspector (⌥⌘I).
-    var showDebug = false
+    var showDebug: Bool {
+        get { toggles.panel(.debugPanel).open }
+        set { toggles.panel(.debugPanel).open = newValue }
+    }
     /// The Workspace switcher popover (⇧⌘O).
     var showWorkspaceSwitcher = false
 
@@ -313,6 +320,7 @@ public final class AppModel {
     public init(paths: AppPaths = .standard, inMemoryIndex: Bool = false, defaults: UserDefaults = .standard) throws {
         self.paths = paths
         self.defaults = defaults
+        toggles = ToggleState(defaults: defaults, remembering: [.filesPanel])
         store = inMemoryIndex ? try SessionIndexStore() : try SessionIndexStore(path: paths.indexDatabase.path)
         let accounts = (try? store.accounts()) ?? []
         indexedRoots = Self.projectsRoots(accounts, paths: paths)
@@ -322,7 +330,6 @@ public final class AppModel {
         if let saved = defaults.dictionary(forKey: "workspaceRecency") as? [String: Date] { workspaceRecency = saved }
         modeWanted = ((defaults.dictionary(forKey: "sessionModes") as? [String: String]) ?? [:])
             .reduce(into: [:]) { all, e in if let mode = SessionMode(rawValue: e.value) { all[SessionID(e.key)] = mode } }
-        filesPanelOpen = defaults.bool(forKey: "filesPanelOpen")
         shellHistory = defaults.stringArray(forKey: "shellHistory") ?? []
         sectionsCollapsed = Set((defaults.array(forKey: "sectionsCollapsed") as? [Int64]) ?? [])
         mcpToolPolicyStore = defaults.dictionary(forKey: "mcpToolPolicies") as? [String: String] ?? [:]

@@ -9,7 +9,7 @@ Modules: `Files` (data, no UI), `Git` (`GitChanges`) and `AppUI` (`FilesModel`, 
 The selected Session's folder (`AppModel.selectedSessionFolder`), as a tree, or the Session's or git's changed files
 (see Changes), and the files you open from it in a read-only viewer, a tab each: a file as it is from the tree, its
 diff from a change list (a diff tab, unchanged lines folded). Component `filesPanel`, beside the Session's panel; Session ▸ Show Files
-(⌘⇧E) and the Session bar's folder button toggle it (`AppModel.filesPanelOpen`, remembered).
+(⌘⇧E) and the Session bar's folder button toggle it (`AppModel.filesPanelOpen`, the open state of `ToggleState.panel(.filesPanel)`, remembered).
 
 ## Data (`Files` module)
 
@@ -67,13 +67,13 @@ diff from a change list (a diff tab, unchanged lines folded). Component `filesPa
 
 ## Views
 
-- `FilesPanel`: a `ContentPanel` with `FilesHeader` across the top (tabs, the tree's toggle, close; the path bar
+- `FilesPanel`: a `SidePanel` (ADR 0193) with `FilesHeader` across the top (tabs, the tree's toggle, close; the path bar
   and ⋯ actions), then the viewer (leading) and the tree (trailing; hidden when `filesTreeShown` is off), a resize
   handle at the panel's leading edge (480–1400 pt, default 640) and one between viewer and tree (180–480 pt, at
-  most half the panel).
+  most half the panel, laid out by `TreeSplit`).
   It takes its remembered width when there's room and narrows first; below 280 pt it shows "Not enough room".
 - The Layout's horizontal stack is `PanelRow` (Layouts): every child gets its minimum, then bounded children
-  (Files, side chat) get the extra up to their maximum, then the Session's panel (minimum 360 pt) the rest, so the
+  (the side panels) get the extra up to their maximum, then the Session's panel (minimum 360 pt) the rest, so the
   row never overflows the window.
 - `PathBar` (`FilesPathBar.swift`): the shown file's path as segments; each opens a popover with `FolderList`, a
   small lazy tree of the segment's folder (the file's own segment: the folder it's in) built from `FileTree`, the

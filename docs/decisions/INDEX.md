@@ -194,3 +194,4 @@
 - [0190](0190-flat-panels-each-with-its-own-bar.md) — The panels are flat and fill the window, each with a bar of its own, and scroll bars show only while used — accepted
 - [0191](0191-panels-beside-the-session-slide.md) — The panels beside the Session slide in and out at their final width; what's finished moves, nothing is laid out per frame — accepted
 - [0192](0192-the-sidebar-is-a-panel-of-our-own.md) — The sidebar is a panel of our own, not a NavigationSplitView column — accepted
+- [0193](0193-one-container-for-the-side-panels.md) — Every panel beside the Session is a SidePanel, opened by its ID and placed by the Layout — accepted

@@ -331,7 +331,7 @@ package, `SmolCode/AppIcon.icon`; Xcode builds the glass icon and the `.icns` fr
 - The one spring overshoots slightly, like Droppy's (ζ = 0.8, ADR 0044); it never bounces back and forth.
 - **Room first, then content:** a container (expanding step, Picker) changes size on the
   spring; its content fades in on the same spring from 98% scale, never cross-fading two boxes.
-- **Panels beside the Session** (sidebar, Files, side chat) slide in from their edge of the window at their full width and out again on
+- **Panels beside the Session** (sidebar, Files, side chat, Debug) slide in from their edge of the window at their full width and out again on
   the spring, without its overshoot; the Session's text wraps once and glides to its new place (ADRs 0191, 0192).
 - Hover and press: a pressed button scales to 97% on the spring and comes back. Something with no fill of its own gets a
   `primary` wash: `Wash.hover` 7%, `Wash.on` 10% (selected, or its popover open), `Wash.pressed` 14%; what has a resting

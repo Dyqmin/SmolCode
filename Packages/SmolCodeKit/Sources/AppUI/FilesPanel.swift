@@ -7,76 +7,92 @@ import SwiftUI
 /// filter, which can be hidden. No width while closed; both edges resize.
 struct FilesPanel: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    @AppStorage("filesPanelWidth") private var width: Double = 640
-    @AppStorage("filesTreeWidth") private var treeWidth: Double = 260
-    @AppStorage("filesTreeShown") private var treeShown = true
-
-    @State private var shownWidth: CGFloat = .infinity
-
-    /// Below this the panel shows a note instead of the viewer and tree.
-    static let minWidth: CGFloat = 280
 
     var body: some View {
         if let folder = model.selectedSessionFolder {
-            SlidingPanel(place: 0, open: model.filesPanelOpen, width: 0...max(0, width)) {
-                ContentPanel {
-                    if shownWidth < Self.minWidth {
-                        // Too narrow beside the Session's panel: say so instead of squeezing the tree.
-                        ContentUnavailableView("Not enough room", systemImage: "arrow.left.and.right",
-                                               description: Text("Widen the window or hide the sidebar (⌘B) to see the files."))
-                    } else {
-                        VStack(spacing: 0) {
-                            FilesHeader(files: model.files, treeShown: $treeShown, find: model.findInFiles) { model.filesPanelOpen = false }
-                            Hairline()
-                            HStack(spacing: 0) {
-                                VStack(spacing: 0) {
-                                    if let path = model.files.selected?.path {
-                                        HStack(spacing: 0) {
-                                            PathBar(files: model.files, path: path)
-                                            Spacer(minLength: 0)
-                                        }
-                                        .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
-                                    }
-                                    FileViewerPane(files: model.files, treeShown: treeShown).frame(maxHeight: .infinity)
-                                }
-                                .frame(maxWidth: .infinity)
-                                if treeShown {
-                                    Hairline(axis: .vertical)
-                                        .overlay { PanelResizeHandle(width: $treeWidth, range: 180...480) }
-                                    // No minimums inside: the panel takes exactly the width it's offered.
-                                    FileTreePane(files: model.files).frame(width: min(treeWidth, shownWidth / 2))
-                                }
-                            }
-                            // Fills the panel even with no file open and the tree hidden, so the header stays on top.
-                            .frame(maxHeight: .infinity)
-                        }
-                    }
-                }
-                // Its remembered width when there's room; it narrows before the Session's panel does (the stack's
-                // `PanelRow` fills bounded panels first) and never makes the window overflow.
-                .frame(minWidth: 0, maxWidth: width)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shownWidth = $0 }
-                .panelResizeEdge(width: $width, range: 480...1400)
-                .codeThemed()
-                .task(id: folder) { model.files.attach(folder) }
-                .onChange(of: model.changesVersion, initial: true) { model.files.setSessionChanges(model.changes) }
-                // The Session list (or a diff tab of it) follows the transcript while it shows: read again a moment after
-                // it stops growing.
-                .task(id: showsSessionChanges ? model.transcript?.generation : nil) {
-                    guard showsSessionChanges else { return }
-                    if model.changes != nil { try? await Task.sleep(for: .milliseconds(500)) }
-                    guard !Task.isCancelled else { return }
-                    await model.loadChanges()
-                }
-                .onDisappear { model.files.detach() }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Files")
+            SidePanel(.filesPanel, title: "Files", defaultWidth: 640, range: 480...1400) {
+                FilesPanelContent(folder: folder)
             }
+            .codeThemed()
         }
+    }
+}
+
+private struct FilesPanelContent: View {
+    let folder: URL
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    @AppStorage("filesTreeWidth") private var treeWidth: Double = 260
+    @AppStorage("filesTreeShown") private var treeShown = true
+
+    var body: some View {
+        VStack(spacing: 0) {
+            FilesHeader(files: model.files, treeShown: $treeShown, find: model.findInFiles) { model.filesPanelOpen = false }
+            Hairline()
+            TreeSplit(treeWidth: treeWidth) {
+                VStack(spacing: 0) {
+                    if let path = model.files.selected?.path {
+                        HStack(spacing: 0) {
+                            PathBar(files: model.files, path: path)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
+                    }
+                    FileViewerPane(files: model.files, treeShown: treeShown).frame(maxHeight: .infinity)
+                }
+                .frame(maxWidth: .infinity)
+                if treeShown {
+                    Hairline(axis: .vertical)
+                        .overlay { PanelResizeHandle(width: $treeWidth, range: 180...480) }
+                    FileTreePane(files: model.files)
+                }
+            }
+            // Fills the panel even with no file open and the tree hidden, so the header stays on top.
+            .frame(maxHeight: .infinity)
+        }
+        .task(id: folder) { model.files.attach(folder) }
+        .onChange(of: model.changesVersion, initial: true) { model.files.setSessionChanges(model.changes) }
+        // The Session list (or a diff tab of it) follows the transcript while it shows: read again a moment after
+        // it stops growing.
+        .task(id: showsSessionChanges ? model.transcript?.generation : nil) {
+            guard showsSessionChanges else { return }
+            if model.changes != nil { try? await Task.sleep(for: .milliseconds(500)) }
+            guard !Task.isCancelled else { return }
+            await model.loadChanges()
+        }
+        .onDisappear { model.files.detach() }
     }
 
     private var showsSessionChanges: Bool { model.files.mode == .session || model.files.selected?.mode == .session }
+}
+
+/// The viewer and, trailing, a line and the tree at its remembered width, at most half the panel. A `Layout`, so the
+/// panel's width is read while laying out and never kept as state, which would redraw the panel on every frame of a
+/// resize.
+private struct TreeSplit: Layout {
+    let treeWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions(by: CGSize(width: treeWidth * 2, height: treeWidth))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var end = bounds.maxX
+        if subviews.count == 3 {
+            let line = subviews[1].sizeThatFits(ProposedViewSize(width: nil, height: bounds.height)).width
+            for (subview, width) in [(subviews[2], min(treeWidth, bounds.width / 2)), (subviews[1], line)] {
+                end -= width
+                subview.place(at: CGPoint(x: end, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
+            }
+        }
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: max(0, end - bounds.minX), height: bounds.height))
+    }
+
+    // None, as `PanelRow`: asked for one, a `Layout` lays its children out to find it.
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout ()) -> CGFloat? { nil }
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout ()) -> CGFloat? { nil }
 }
 
 /// The top of the panel: its bar (the tabs, Find in Files, the tree's toggle, close), level with the other panels'

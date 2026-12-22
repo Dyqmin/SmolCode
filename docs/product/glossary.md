@@ -84,6 +84,11 @@ it opens in the Side chat panel
 beside its Session (⌘;, `/btw`), and a quiet marker in the transcript shows where it branched. Code:
 `SideChatMarker`, `SideChatPanel`. ADR 0074.
 
+## Side panel
+
+A panel beside the Session that opens and closes, slides, and keeps its own width: Files, the side chat, Debug. The
+Session's own panel is the primary one: always there, as wide as what's left. Code: `SidePanel`, `PanelState`. ADR 0193.
+
 ## Files panel
 
 The panel beside a Session that shows its folder's files, like the desktop app's: a header with a tab per open

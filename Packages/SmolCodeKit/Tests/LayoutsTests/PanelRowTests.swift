@@ -49,4 +49,25 @@ struct PanelRowTests {
             #expect(!a.widths.contains { $0 == 0 || $0 == .infinity }, "measured at \(a.widths)")
         }
     }
+    /// Side panels all report 0…their width (ADR 0193): the row never overflows, and what one needs to be of use comes
+    /// before an even share that would leave both useless.
+    @MainActor @Test(arguments: [(1500, [440, 640, 420]), (820, [360, 90, 370]), (600, [360, 120, 120]),
+                                 (360, [360, 0, 0])] as [(Double, [CGFloat])])
+    func sidePanelsGiveWayInANarrowRow(width: Double, expected: [CGFloat]) async throws {
+        let asked = [Asked(), Asked(), Asked()]
+        let row = PanelRow(spacing: 0) {
+            Probe(asked: asked[0]) { Color.clear }.panelWidth(360...CGFloat.infinity)
+            Probe(asked: asked[1]) { Color.clear }.panelWidth(0...640, usable: 280)
+            Probe(asked: asked[2]) { Color.clear }.panelWidth(0...420, usable: 280)
+        }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1500, height: 300), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: row.frame(width: width, height: 300))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(asked.map(\.placed) == expected)
+    }
 }

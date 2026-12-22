@@ -1,6 +1,21 @@
 import AppKit
 import SwiftUI
 
+/// Whether a panel beside the Session shows (ADR 0193). An object per panel, so opening one redraws only what reads
+/// that one.
+@MainActor @Observable
+public final class PanelState {
+    public var open: Bool {
+        didSet { if open != oldValue { save?(open) } }
+    }
+    @ObservationIgnored private let save: ((Bool) -> Void)?
+
+    init(open: Bool = false, save: ((Bool) -> Void)? = nil) {
+        self.open = open
+        self.save = save
+    }
+}
+
 /// Which child a `toggle` container shows, keyed by the toggle's `id`. Components flip it through the
 /// environment (for example "Open in terminal"); the surface stays one view whose content changes.
 @MainActor @Observable
@@ -19,7 +34,29 @@ public final class ToggleState {
     public let slides = PanelSlides()
     /// The sidebar sliding in or out.
     public let sidebarSlides = PanelSlides()
-    public init() {}
+    @ObservationIgnored private var panels: [ComponentID: PanelState] = [:]
+    @ObservationIgnored private let defaults: UserDefaults?
+    @ObservationIgnored private let remembered: Set<ComponentID>
+
+    /// `remembering`: the panels that are open again at the next launch, kept in `defaults` as "<id>Open".
+    public init(defaults: UserDefaults? = nil, remembering: Set<ComponentID> = []) {
+        self.defaults = defaults
+        remembered = remembering
+    }
+
+    /// The panel with this ID (its component's), closed until something opens it.
+    public func panel(_ id: ComponentID) -> PanelState {
+        if let panel = panels[id] { return panel }
+        let panel: PanelState
+        if let defaults, remembered.contains(id) {
+            let key = "\(id.rawValue)Open"
+            panel = PanelState(open: defaults.bool(forKey: key)) { defaults.set($0, forKey: key) }
+        } else {
+            panel = PanelState()
+        }
+        panels[id] = panel
+        return panel
+    }
 
     public func selected(_ id: String) -> Int { selection[id] ?? 0 }
     public func select(_ index: Int, in id: String) { selection[id] = index }
@@ -52,7 +89,7 @@ public struct LayoutView: View {
             let gap = theme.spacing.named(spacing)
             Group {
                 if axis == .horizontal {
-                    PanelRow(spacing: gap) { ForEach(children.indices, id: \.self) { child(children[$0]) } }
+                    PanelRow(spacing: gap) { ForEach(children.indices, id: \.self) { child(children[$0]).environment(\.panelPlace, $0) } }
                 } else {
                     VStack(spacing: gap) { ForEach(children.indices, id: \.self) { child(children[$0]) } }
                 }

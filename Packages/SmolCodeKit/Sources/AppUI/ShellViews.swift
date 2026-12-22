@@ -445,6 +445,27 @@ struct WorkspaceEditor: View {
     }
 }
 
+/// The Debug panel (component `debugPanel`, ⌥⌘I): the debug view in a panel beside the Session.
+struct DebugPanel: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        SidePanel(.debugPanel, title: "Debug", defaultWidth: 340, range: 280...640) {
+            VStack(spacing: 0) {
+                PanelBar(leading: theme.spacing.ml, trailing: theme.spacing.s) {
+                    Text("Debug").font(.ui(size: theme.type.ui, weight: .semibold))
+                    Spacer(minLength: theme.spacing.s)
+                    Button { model.showDebug = false } label: { Label("Close Debug", systemImage: "xmark") }
+                        .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                        .help("Close the Debug panel (⌥⌘I)")
+                }
+                DebugPanelView().frame(maxHeight: .infinity)
+            }
+        }
+    }
+}
+
 /// The debug view (roadmap step 21): app footprint, process groups (age, footprint), the Ledger, the last
 /// audit, unsupported JSONL rows of the open Session, and Layout and index errors. Refreshes every 2 s while
 /// it's open, and nothing runs while it's closed.

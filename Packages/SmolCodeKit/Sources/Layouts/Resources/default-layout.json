@@ -75,6 +75,9 @@
         },
         {
           "component": "sideChat"
+        },
+        {
+          "component": "debugPanel"
         }
       ]
     }

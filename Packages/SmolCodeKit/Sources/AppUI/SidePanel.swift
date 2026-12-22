@@ -1,0 +1,68 @@
+import AppCore
+import Layouts
+import SwiftUI
+
+/// The container of every panel beside the Session (Files, side chat, Debug; ADR 0193): it slides, resizes from its
+/// leading edge, remembers its width, gives way in a narrow window and is gone while closed. The content knows nothing
+/// about the window, so it could be shown anywhere else.
+///
+/// To add a panel: a `ComponentID`, a component whose view is a `SidePanel` around the content, and a place in
+/// default-layout.json's horizontal stack. `ToggleState.panel(id)` opens it; its place comes from the Layout.
+///
+/// What it guarantees, so that no panel has to: nothing is laid out per frame of a slide, the row never measures the
+/// content at widths it doesn't get, and a resize changes state here only when it crosses `minWidth`.
+struct SidePanel<Content: View>: View {
+    let id: ComponentID
+    /// For VoiceOver.
+    let title: String
+    /// What the resize handle allows; the row may give less.
+    let range: ClosedRange<Double>
+    /// Below this the panel says there's no room instead of squeezing its content.
+    let minWidth: CGFloat
+    @ViewBuilder let content: Content
+    /// Remembered as "<id>Width".
+    @AppStorage private var width: Double
+    @State private var tooNarrow = false
+    @Environment(ToggleState.self) private var toggles
+
+    init(_ id: ComponentID, title: String, defaultWidth: Double, range: ClosedRange<Double>, minWidth: CGFloat = 280,
+         @ViewBuilder content: () -> Content) {
+        self.id = id
+        self.title = title
+        self.range = range
+        self.minWidth = minWidth
+        self.content = content()
+        _width = AppStorage(wrappedValue: defaultWidth, "\(id.rawValue)Width")
+    }
+
+    var body: some View {
+        SlidingPanel(open: toggles.panel(id).open, width: 0...max(0, width), usable: minWidth) {
+            ContentPanel {
+                content
+                    // Too narrow: kept (its scroll positions, its tasks) at one width, so a resize doesn't lay it out.
+                    .frame(width: tooNarrow ? minWidth : nil)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .opacity(tooNarrow ? 0 : 1)
+                    .disabled(tooNarrow)
+                    .accessibilityHidden(tooNarrow)
+                    .overlay {
+                        if tooNarrow {
+                            // In a sliver only the symbol: the text would break inside its words.
+                            ViewThatFits(in: .horizontal) {
+                                ContentUnavailableView("Not enough room", systemImage: "arrow.left.and.right",
+                                                       description: Text("Widen the window or hide the sidebar (⌘B)."))
+                                    .frame(minWidth: minWidth / 2, idealWidth: minWidth / 2, maxWidth: .infinity)
+                                Image(systemName: "arrow.left.and.right").foregroundStyle(.textSecondary)
+                                    .accessibilityLabel("Not enough room")
+                            }
+                        }
+                    }
+            }
+            .frame(minWidth: 0, maxWidth: width)
+            .onGeometryChange(for: Bool.self) { [minWidth] in $0.size.width < minWidth } action: { tooNarrow = $0 }
+            .panelResizeEdge(width: $width, range: range)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(title)
+        }
+    }
+}

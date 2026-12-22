@@ -22,11 +22,13 @@ import SwiftUI
 public struct SlidingPanel<Content: View>: View {
     /// The window's edge it slides from.
     let edge: HorizontalEdge
-    /// Its place among the panels at that edge, leading first.
-    let place: Int
     let open: Bool
     let width: ClosedRange<CGFloat>
+    /// The width it needs to be of use (`PanelRow`).
+    let usable: CGFloat
     @ViewBuilder let content: Content
+    /// Its place among the panels at that edge, leading first: where the Layout has it.
+    @Environment(\.panelPlace) private var place
     @Environment(\.theme) private var theme
     @Environment(MotionSettings.self) private var motion
     @Environment(ToggleState.self) private var toggles
@@ -35,13 +37,17 @@ public struct SlidingPanel<Content: View>: View {
     /// Counts slides, so the end of one that was turned around does nothing.
     @State private var slide = 0
     @State private var sliding = false
+    /// The width the row gives it, which may be less than it asks for. Not observed: only the next slide reads it.
+    @State private var given = Given()
 
-    public init(edge: HorizontalEdge = .trailing, place: Int = 0, open: Bool, width: ClosedRange<CGFloat>,
+    private final class Given { var width: CGFloat? }
+
+    public init(edge: HorizontalEdge = .trailing, open: Bool, width: ClosedRange<CGFloat>, usable: CGFloat = 0,
                 @ViewBuilder content: () -> Content) {
         self.edge = edge
-        self.place = place
         self.open = open
         self.width = width
+        self.usable = usable
         self.content = content()
         _shown = State(initialValue: open)
     }
@@ -51,13 +57,16 @@ public struct SlidingPanel<Content: View>: View {
     public var body: some View {
         if open || shown {
             content
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { slides.measured(place, width: $0) }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                    given.width = $0
+                    slides.measured(place, width: $0)
+                }
                 .modifier(PanelShift(shift: slides.shift(from: place), distance: slides.distance,
                                      travel: edge == .trailing ? slides.distance : -slides.distance))
                 .allowsHitTesting(open)
                 .onChange(of: open, initial: true) { if open != shown || sliding { move() } }
                 .onDisappear { finish() }
-                .panelWidth(width)
+                .panelWidth(width, usable: usable)
         }
     }
 
@@ -70,7 +79,8 @@ public struct SlidingPanel<Content: View>: View {
             shown = open
             return
         }
-        slides.begin(place, width: width.upperBound, open: open)
+        // Closing, it travels the width it has: in a narrow window that's not the one it asks for.
+        slides.begin(place, width: open ? width.upperBound : given.width ?? width.upperBound, open: open)
         if !sliding { sliding = true; PanelDrag.slides += 1 }
         // After the pass that adds the panel, whose cost would eat the first frames.
         DispatchQueue.main.async {
@@ -167,9 +177,9 @@ struct SidebarContainer: View {
 
     var body: some View {
         PanelRow(spacing: 0) {
-            SlidingPanel(edge: .leading, open: toggles.sidebarVisible, width: width...width) {
+            SlidingPanel(edge: .leading, open: toggles.sidebarVisible, width: 0...width) {
                 sidebar
-                    .frame(width: width)
+                    .frame(minWidth: 0, maxWidth: width)  // narrower when the window is
                     .background { if theme.surface == .system { SidebarMaterial() } }
                     .overlay(alignment: .trailing) {
                         PanelResizeHandle(width: $width, range: Self.range, grab: theme.spacing.panelGrab, edge: .trailing)

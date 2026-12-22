@@ -38,7 +38,6 @@ public struct AppRootView: View {
                     // lights; the bars make room for them (ADR 0190).
                     .ignoresSafeArea(.container, edges: .top)
                     .overlay(alignment: .topLeading) { WindowControls().ignoresSafeArea() }
-                    .modifier(DebugPanelBeside(shown: model.showDebug))
                     .sheet(item: $model.nativeReport) { report in
                         Group {
                             switch report {
@@ -146,25 +145,6 @@ extension AppRootView {
     }
 }
 
-/// The Debug panel (⌥⌘I) at the window's trailing edge while it shows, resizable from its leading edge like the
-/// panels beside the Session. Not an `.inspector`: that wraps the whole window in a split view and a second hosting
-/// view, open or not, and every frame of a window resize laid both out (about a sixth of each frame).
-private struct DebugPanelBeside: ViewModifier {
-    let shown: Bool
-    @AppStorage("debugPanelWidth") private var width: Double = 340
-
-    func body(content: Content) -> some View {
-        HStack(spacing: 0) {
-            content
-            if shown {
-                Hairline(axis: .vertical)
-                    .overlay { PanelResizeHandle(width: $width, range: 280...640) }
-                DebugPanelView().frame(width: width)
-            }
-        }
-    }
-}
-
 /// Registers the built-in components (layouts.md, "Component registry").
 @MainActor
 public enum DefaultComponents {
@@ -178,7 +158,7 @@ public enum DefaultComponents {
         r.register(.topBar, title: "Session bar") { _ in TopBar() }
         r.register(.environmentCard, title: "Environment") { _ in EnvironmentCard() }
         r.register(.composer, title: "Composer") { _ in ComposerView() }
-        r.register(.debugPanel, title: "Debug") { _ in DebugPanelView() }
+        r.register(.debugPanel, title: "Debug") { _ in DebugPanel() }
         r.register(.contextMeter, title: "Context meter") { _ in ContextMeterView() }
         r.register(.diffView, title: "Changes (retired)") { _ in EmptyView() }  // ADR 0145
         r.register(.planView, title: "Plan") { _ in PlanView() }

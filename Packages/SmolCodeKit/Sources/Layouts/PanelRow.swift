@@ -51,6 +51,13 @@ struct PanelRow: Layout {
         let present = maxes.filter { $0 > 0 }.count
         var widths = mins
         var extra = available - spacing * CGFloat(max(present - 1, 0)) - mins.reduce(0, +)
+        // Two panels sharing too little would both be useless: what makes one usable goes to the trailing one first.
+        for j in subviews.indices.reversed() {
+            let more = min(subviews[j][PanelUsableWidth.self], maxes[j]) - widths[j]
+            guard more > 0, more <= extra else { continue }
+            widths[j] += more
+            extra -= more
+        }
         // Bounded children first (panels beside the Session), then unbounded ones, each up to its maximum.
         let bounded = { (j: Int) in maxes[j] < .infinity }
         let order = subviews.indices.filter(bounded) + subviews.indices.filter { !bounded($0) }
@@ -83,10 +90,21 @@ public struct PanelWidth: LayoutValueKey {
     public static let defaultValue: ClosedRange<CGFloat>? = nil
 }
 
+/// The width below which a panel in a `PanelRow` is of no use (0: any width will do).
+struct PanelUsableWidth: LayoutValueKey {
+    static let defaultValue: CGFloat = 0
+}
+
+extension EnvironmentValues {
+    /// A child's index in its horizontal `stack`: the order in which panels slide past each other.
+    @Entry var panelPlace: Int = 0
+}
+
 public extension View {
     /// How narrow and how wide this panel gets in a horizontal `stack` (`PanelRow`): what its frame says, given
     /// without the row measuring its content. Set it after any `onGeometryChange`, which hides it from the row.
-    func panelWidth(_ range: ClosedRange<CGFloat>) -> some View {
-        layoutValue(key: PanelWidth.self, value: range)
+    /// `usable`: the width it needs to be of use, which it gets before panels share what's left.
+    func panelWidth(_ range: ClosedRange<CGFloat>, usable: CGFloat = 0) -> some View {
+        layoutValue(key: PanelWidth.self, value: range).layoutValue(key: PanelUsableWidth.self, value: usable)
     }
 }
