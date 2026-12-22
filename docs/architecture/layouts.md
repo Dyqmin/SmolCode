@@ -100,7 +100,7 @@ from the Layout file.
   in its scroll view's `tile()` as a trailing content inset, with its scroller put back at the edge, so the column
   slides live during a resize like any other width change. Nothing published changes while a window resizes, except
   when the card hides or shows (ADR 0159): the shift as state changed the environment, and laid the window out twice,
-  on every frame. Scroll views keep their full width. Without that room the card hides. A child
+  on every frame. Scroll views keep their full width. Without that room the card fades out. A child
   that draws nothing takes no room. A card the user hid is still drawn and takes no room: its component shows a
   collapsed form, the button that shows it again (ADR 0158).
 - Each panel's own bar (`PanelBar`, ADR 0190) is the hidden title bar's strip, so the `sidebar` container's columns
@@ -120,7 +120,8 @@ from the Layout file.
   panel at its final width, and `PanelSlides` (in `ToggleState`) says how far out it still is, by the panel's index in its
   stack (`panelPlace`); `PanelShift` moves the
   panel, the Session's trailing controls and the environment card, `ColumnShift` the Session's column (half as far).
-  Nothing is laid out per frame. The Session's panel and bar draw past their trailing edge meanwhile (`overhang`), under
+  An effect on something that animates its own size (the card collapsing) goes on a frame around it that doesn't, or it
+  jumps to the new size's place at once. Nothing is laid out per frame. The Session's panel and bar draw past their trailing edge meanwhile (`overhang`), under
   the panel. Only the effects read the moving value: a view that reads it redraws on every slide. `PanelRow` returns no
   alignment guides, or SwiftUI lays out every panel to look for one.
 - Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the bars' toggle and ⌘B flip

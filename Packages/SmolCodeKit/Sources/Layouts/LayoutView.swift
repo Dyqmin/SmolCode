@@ -198,6 +198,7 @@ struct AsideContainer: View {
     let visible: Bool
     @Environment(\.theme) private var theme
     @Environment(ToggleState.self) private var toggles
+    @Environment(MotionSettings.self) private var motion
     /// The card's width while it shows; its collapsed form's width doesn't count.
     @State private var asideWidth: CGFloat = 0
     /// Whether the base keeps `minBase` beside the card.
@@ -228,9 +229,13 @@ struct AsideContainer: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if visible { asideWidth = $0 } }
                     .padding(theme.spacing.m)
                     .padding(.trailing, scroller)
-                    .opacity(roomy ? 1 : 0)
+                    // Only the opacity: the card's place changes in the same pass, and the slide moves that.
+                    .animation(theme.spring.animation(reduceMotion: motion.reduceMotion)) { $0.opacity(roomy ? 1 : 0) }
                     .allowsHitTesting(roomy)
                     .accessibilityHidden(!roomy)
+                    // The effect goes on a frame that never changes size: on the card itself it jumped to the new size's
+                    // place at once, and the card collapsed (and grew) from the wrong corner.
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .modifier(PanelShift(shift: slides.shift(), distance: slides.distance, travel: slides.distance))
             }
             .onGeometryChange(for: Bool.self) { $0.size.width - reserve >= Self.minBase } action: { roomy = $0 }
