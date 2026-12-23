@@ -1,9 +1,9 @@
 ---
 number: 0197
 title: The side pane opens plain terminals, a tab each, that belong to their Session
-status: proposed
+status: accepted
 date: 2026-12-23
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/layouts.md, docs/architecture/process-lifecycle.md, docs/architecture/runners.md, docs/product/glossary.md, docs/product/visual-design.md]
 ---
 ## Decision

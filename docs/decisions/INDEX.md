@@ -198,4 +198,4 @@
 - [0194](0194-one-side-pane-with-tabs.md) — Files and side chats are tabs of one side pane, one showing at a time — accepted
 - [0195](0195-maximize-the-side-pane.md) — The side pane maximizes over the Session, which keeps its width underneath — accepted
 - [0196](0196-changes-is-its-own-pane-tab.md) — Changes is a side pane tab of its own, with the Session's and git's changes; Files keeps the tree — accepted
-- [0197](0197-terminal-tabs-in-the-side-pane.md) — The side pane opens plain terminals, a tab each, that belong to their Session — proposed
+- [0197](0197-terminal-tabs-in-the-side-pane.md) — The side pane opens plain terminals, a tab each, that belong to their Session — accepted
