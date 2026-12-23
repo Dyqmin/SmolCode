@@ -4,8 +4,8 @@ import Git
 import Layouts
 import SwiftUI
 
-/// The list of the Files and Changes tabs (ADR 0112, 0145, 0196): an `NSOutlineView` over `FileTree`, so only visible rows exist and a
-/// folder's children are looked up when it opens; or, for the Session's or git's changes, a flat list of changed files
+/// The list of the Files and Changes tabs (ADR 0112, 0145, 0196): an `NSOutlineView`, so only visible rows exist and a
+/// folder is read from disk when it opens (ADR 0203); or, for the Session's or git's changes, a flat list of changed files
 /// with their counts (git's untracked files folded under one row, made when it opens). Clicking a file opens it;
 /// clicking a folder opens or closes it. The selection is only what was chosen in it: selecting a tab doesn't move it
 /// or scroll the list (ADR 0113).
@@ -65,10 +65,10 @@ struct FileOutline: NSViewRepresentable {
 
     /// A row: a folder or file of the tree. Kept small: with every folder open a large repo has one per path.
     class Node: NSObject {
-        let entry: FileTree.Entry
+        let entry: FileEntry
         var children: [Node]?
 
-        init(entry: FileTree.Entry) { self.entry = entry }
+        init(entry: FileEntry) { self.entry = entry }
     }
 
     /// A changed file in the Session or Git list.
@@ -77,7 +77,7 @@ struct FileOutline: NSViewRepresentable {
 
         init(_ row: FilesModel.ChangeRow) {
             self.row = row
-            super.init(entry: FileTree.Entry(path: row.path, isFolder: false))
+            super.init(entry: FileEntry(path: row.path, isFolder: false))
         }
     }
 
@@ -87,7 +87,7 @@ struct FileOutline: NSViewRepresentable {
 
         init(_ paths: [String]) {
             self.paths = paths
-            super.init(entry: FileTree.Entry(path: "", isFolder: true))
+            super.init(entry: FileEntry(path: "", isFolder: true))
         }
     }
 
@@ -102,13 +102,13 @@ struct FileOutline: NSViewRepresentable {
         private struct Shown: Equatable {
             var mode: FilesModel.Mode
             var folder: URL?
-            var generation = 0
             var session: [FilesModel.ChangeRow] = []
             var git = FilesModel.GitState.idle
         }
         private var shown: Shown?
         /// Where each list was scrolled to.
         private var scrolled: [FilesModel.Mode: NSPoint] = [:]
+        private var shownFolders = 0
         private var shownMarks = 0
         private var shownCounts = 0
         private var shownRefreshes = 0
@@ -141,11 +141,16 @@ struct FileOutline: NSViewRepresentable {
             }
             var new = Shown(mode: files.mode, folder: files.folder)
             switch files.mode {
-            case .files: new.generation = files.generation
+            case .files: break  // its folders update one by one
             case .session: new.session = files.sessionRows
             case .git: new.git = files.git
             }
-            guard new != shown else { return }
+            let foldersChanged = shownFolders != files.generation
+            shownFolders = files.generation
+            guard new != shown else {
+                if foldersChanged, new.mode == .files { updateFolders() }
+                return
+            }
             // Each list keeps where it was scrolled to.
             let clip = outline.enclosingScrollView?.contentView
             if let old = shown, let clip { scrolled[old.mode] = clip.bounds.origin }
@@ -153,7 +158,7 @@ struct FileOutline: NSViewRepresentable {
             shown = new
             switch new.mode {
             case .files:
-                roots = (files.tree?.children(of: "") ?? []).map { Node(entry: $0) }
+                roots = (files.loadedChildren(of: "") ?? []).map { Node(entry: $0) }
             case .session:
                 roots = new.session.map(ChangeNode.init)
             case .git:
@@ -175,6 +180,27 @@ struct FileOutline: NSViewRepresentable {
                 clip.scroll(to: scrolled[new.mode] ?? .zero)
                 outline.enclosingScrollView?.reflectScrolledClipView(clip)
             }
+        }
+
+        /// Updates the rows of the folders whose contents changed. The rows of what's still there stay the same objects,
+        /// so the outline keeps them open and the list where it's scrolled to.
+        private func updateFolders() {
+            guard let outline else { return }
+            restoring = true
+            func update(_ nodes: [Node], _ folder: String, _ parent: Node?) {
+                var nodes = nodes
+                if let entries = files.loadedChildren(of: folder), entries != nodes.map(\.entry) {
+                    let old = Dictionary(nodes.map { ($0.entry, $0) }, uniquingKeysWith: { a, _ in a })
+                    nodes = entries.map { old[$0] ?? Node(entry: $0) }
+                    if let parent { parent.children = nodes } else { roots = nodes }
+                    outline.reloadItem(parent, reloadChildren: true)
+                }
+                for node in nodes { if let children = node.children { update(children, node.entry.path, node) } }
+            }
+            update(roots, "", nil)
+            expandSaved(roots)  // a folder that came back, or the first read
+            restoreChosen()
+            restoring = false
         }
 
         /// Configures the rows on screen that `which` picks again.
@@ -263,7 +289,7 @@ struct FileOutline: NSViewRepresentable {
                 if let untracked = node as? UntrackedNode {
                     node.children = untracked.paths.map { ChangeNode(.init(path: $0, kind: .untracked)) }
                 } else {
-                    node.children = (files.tree?.children(of: node.entry.path) ?? []).map { Node(entry: $0) }
+                    node.children = files.children(of: node.entry.path).map { Node(entry: $0) }
                 }
             }
             return node.children ?? []
@@ -305,7 +331,8 @@ struct FileOutline: NSViewRepresentable {
             } else if let untracked = node as? UntrackedNode {
                 cell.configure(untracked: untracked.paths.count)
             } else {
-                cell.configure(node, mark: node.entry.isFolder ? files.folderMark(node.entry.path) : files.mark(node.entry.path))
+                cell.configure(node, mark: node.entry.isFolder ? files.folderMark(node.entry.path) : files.mark(node.entry.path),
+                               ignored: files.isIgnored(node.entry.path))
             }
         }
 
@@ -462,7 +489,7 @@ final class FileCell: NSTableCellView {
     }
 
     private enum Shown {
-        case entry(FileTree.Entry)
+        case entry(FileEntry, ignored: Bool)
         case change(FilesModel.ChangeRow)
         case untracked(Int)
     }
@@ -478,19 +505,21 @@ final class FileCell: NSTableCellView {
     /// The theme's diff colors, for the counts.
     var diffColors: (added: NSColor, removed: NSColor) = (.systemGreen, .systemRed)
 
-    func configure(_ node: FileOutline.Node, mark: FileMark?) {
+    func configure(_ node: FileOutline.Node, mark: FileMark?, ignored: Bool) {
         let entry = node.entry
-        shown = .entry(entry)
+        shown = .entry(entry, ignored: ignored)
+        icon.alphaValue = ignored ? 0.5 : 1  // raw: dimmed with the name
         icon.image = entry.isFolder ? FileIcons.folder() : FileIcons.image(for: entry.name)
         toolTip = entry.name  // the whole name when the column cuts it
         dot.isHidden = mark == nil
         dot.layer?.backgroundColor = (mark == .added ? NSColor.systemGreen : NSColor.systemOrange).cgColor
         showText()
-        setAccessibilityLabel(entry.name + (mark == .added ? ", new" : mark == .modified ? ", modified" : ""))
+        setAccessibilityLabel(entry.name + (mark == .added ? ", new" : mark == .modified ? ", modified" : "") + (ignored ? ", ignored by git" : ""))
     }
 
     func configure(change row: FilesModel.ChangeRow) {
         shown = .change(row)
+        icon.alphaValue = 1
         let name = (row.path as NSString).lastPathComponent
         icon.image = FileIcons.image(for: name)
         toolTip = row.path
@@ -508,6 +537,7 @@ final class FileCell: NSTableCellView {
 
     func configure(untracked count: Int) {
         shown = .untracked(count)
+        icon.alphaValue = 1
         icon.image = FileIcons.folder()
         toolTip = "Files git doesn't track yet (not ignored)"
         dot.isHidden = true
@@ -528,7 +558,8 @@ final class FileCell: NSTableCellView {
         let color = selectedText ?? .labelColor
         let small = NSFont.uiMono(size: textSize - 2)  // raw: the counts a step smaller, as in the header
         switch shown {
-        case .entry(let entry)?:
+        case .entry(let entry, let ignored)?:
+            let color = selectedText ?? (ignored ? .tertiaryLabelColor : .labelColor)
             detail.isHidden = true
             label.lineBreakMode = .byTruncatingMiddle
             label.attributedStringValue = NSAttributedString(string: entry.name, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: Self.truncating])

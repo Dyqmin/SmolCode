@@ -81,8 +81,8 @@ How these rules are drawn (surfaces, radii, type, the button family) is in [visu
   over 2,000 edits with every snippet highlighted settles at +31 MB (normal-use cap), and highlighting
   the same 100 snippets 20× doesn't grow. With giallo (ADR 0111, 2026-12-04) it settles at +27 MB; grammars
   load per language in use (1–8 MB each). Files panel (ADR 0112, `FilesPanelTests`, 2026-12-10, Debug, a
-  committed git repo of 50,000 files in 5,520 folders): listing +7 MB, every folder expanded and scrolled
-  through (55,539 rows) +18–19 MB, so ~26 MB with the panel's tree (normal-use cap, the test window's own ~17 MB
+  committed git repo of 50,000 files in 5,520 folders): opening +0.8 MB, every folder expanded and scrolled
+  through (55,539 rows) +40 MB (2026-12-23, ADR 0203: only opened folders are read; normal-use cap, the test window's own ~17 MB
   left out); 8 tabs of the largest files shown (~900 KB of TypeScript each, 780,000 highlight spans) add
   ~27–29 MB more (heap +12–13 MB: packed spans, only the shown tab's text, colours drawn from the spans), reported
   but not capped. Closing the panel returns the live heap to where it was (the footprint

@@ -93,9 +93,8 @@ final class FilesPanelTests: XCTestCase {
         XCTAssertEqual(p.terminationStatus, 0, "child")
         let r = try JSONDecoder().decode(ScenarioResult.self, from: Data(contentsOf: out))
         print("MEMORY files-panel (child process): \(r.line()) MB")
-        XCTAssertEqual(r.notes["paths"], Double(Self.fileCount + Self.bigFiles.count + Self.newFiles))
         XCTAssertEqual(r.notes["rows"], Double(Self.fileCount + Self.folderCount + 1 + Self.bigFiles.count + Self.newFiles))
-        // The panel itself: the listing, plus every folder expanded and scrolled through. The window's own
+        // The panel itself: the first folder, plus every folder expanded and scrolled through. The window's own
         // one-time cost (SwiftUI and AppKit, ~15 MB) is left out: the app already has a window.
         let panel = (r.mb("listed") - r.baselineMB) + (r.mb("expanded-all") - r.mb("window"))
         XCTAssertLessThanOrEqual(panel, Budget.normalUseDeltaMB, "files panel, everything expanded: +\(panel) MB (cap \(Budget.normalUseDeltaMB) MB)")
@@ -153,8 +152,7 @@ final class FilesPanelTests: XCTestCase {
             await phase("baseline")
             let files = FilesModel()
             files.attach(repo)
-            try await until(.seconds(60)) { files.tree != nil }
-            result.notes["paths"] = Double(files.listing?.paths.count ?? 0)
+            try await until(.seconds(60)) { files.loadedChildren(of: "") != nil }
             await phase("listed")
 
             var host: Host? = Host(files)
@@ -184,7 +182,7 @@ final class FilesPanelTests: XCTestCase {
             // Twice more: what stays after closing is malloc's to reuse, so later rounds mustn't add to it.
             for round in 1...2 {
                 files.attach(repo)
-                try await until(.seconds(60)) { files.tree != nil }
+                try await until(.seconds(60)) { files.loadedChildren(of: "") != nil }
                 for path in Self.bigFiles {
                     files.select(.init(path: path))
                     try await until(.seconds(60)) { files.selectedFile?.spans != nil }
@@ -211,9 +209,13 @@ final class FilesPanelTests: XCTestCase {
     func testTreeSpeedWithEverythingExpanded() throws {
         let repo = try Self.makeRepo()
         runMain(timeout: 300) {
+            // Reading the first folder, as opening the tab does (without the polling below).
+            let clock = ContinuousClock()
+            let opening = (0..<5).map { _ in clock.measure { _ = FolderReader.read("", in: repo) } }.sorted()[2]
+            print("FILES TREE first folder read: \(opening)")
             let files = FilesModel()
             files.attach(repo)
-            try await until(.seconds(60)) { files.tree != nil }
+            try await until(.seconds(60)) { files.loadedChildren(of: "") != nil }
             let host = Host(files)
             defer { host.close() }
             var lines: [String] = ["FILES TREE SPEED (\(Self.fileCount) files, \(Self.folderCount) folders; median of 5, ms)"]

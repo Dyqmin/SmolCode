@@ -109,7 +109,7 @@ struct FolderList: View {
     }
 
     private struct Row: Identifiable {
-        let entry: FileTree.Entry
+        let entry: FileEntry
         let depth: Int
         var id: String { entry.path }
     }
@@ -117,7 +117,7 @@ struct FolderList: View {
     private var rows: [Row] {
         var out: [Row] = []
         func add(_ path: String, _ depth: Int) {
-            for entry in files.tree?.children(of: path) ?? [] {
+            for entry in files.children(of: path) {
                 out.append(Row(entry: entry, depth: depth))
                 if entry.isFolder, expanded.contains(entry.path) { add(entry.path, depth + 1) }
             }
@@ -135,7 +135,8 @@ struct FolderList: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows) { row in
                         FolderListRow(entry: row.entry, depth: row.depth, current: row.entry.path == current,
-                                      open: expanded.contains(row.entry.path), height: rowHeight) {
+                                      open: expanded.contains(row.entry.path),
+                                      ignored: files.isIgnored(row.entry.path), height: rowHeight) {
                             if row.entry.isFolder {
                                 if expanded.contains(row.entry.path) { expanded.remove(row.entry.path) } else { expanded.insert(row.entry.path) }
                             } else {
@@ -155,10 +156,12 @@ struct FolderList: View {
 }
 
 struct FolderListRow: View {
-    let entry: FileTree.Entry
+    let entry: FileEntry
     let depth: Int
     let current: Bool
     let open: Bool
+    /// Git ignores it: dimmed, as in the tree.
+    let ignored: Bool
     let height: CGFloat
     let action: () -> Void
     @Environment(\.theme) private var theme
@@ -176,8 +179,9 @@ struct FolderListRow: View {
                 let dark = colorScheme == .dark
                 Image(nsImage: entry.isFolder ? FileIcons.folder(dark: dark) : FileIcons.image(for: entry.name, dark: dark))
                     .frame(width: theme.spacing.ml)
+                    .opacity(ignored ? 0.5 : 1)  // raw: as in the tree
                 Text(entry.name).lineLimit(1).truncationMode(.middle)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(ignored ? .textTertiary : .textPrimary)
                 Spacer(minLength: 0)
             }
             .font(.ui(size: theme.type.uiSmall))
@@ -192,7 +196,7 @@ struct FolderListRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .id(entry.path)
-        .accessibilityLabel(entry.name)
+        .accessibilityLabel(entry.name + (ignored ? ", ignored by git" : ""))
         .accessibilityAddTraits(current ? .isSelected : [])
         .accessibilityValue(entry.isFolder ? (open ? "expanded" : "collapsed") : "")
     }

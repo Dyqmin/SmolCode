@@ -204,3 +204,4 @@
 - [0200](0200-composer-floats-over-the-maximized-side-pane.md) — The composer floats over a maximized Files or Changes tab, as a small bar that grows when clicked — accepted
 - [0201](0201-a-slide-lays-out-its-end-first.md) — A slide lays the row out as it will be at the end, closing too, and only then moves — superseded by 0202
 - [0202](0202-the-panel-shell-is-appkit.md) — The window's panel shell is AppKit, with a SwiftUI hosting view in each pane — accepted
+- [0203](0203-the-file-tree-reads-open-folders.md) — The file tree reads the open folders from disk, and git only marks them; ignored files show dimmed — proposed

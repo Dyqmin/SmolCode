@@ -9,27 +9,6 @@ public enum FileMark: Sendable, Equatable {
 }
 
 extension GitRepo {
-    /// The files under `folder` the way the user's editor shows them: tracked and untracked, without what
-    /// `.gitignore` hides or what's deleted, each once, sorted by UTF-8 bytes. Paths are relative to `folder`.
-    /// Two `git ls-files` runs (ADR 0112).
-    public func files(in folder: URL) async throws -> [String] {
-        async let listed = Self.runData(in: folder, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
-        async let deleted = Self.runData(in: folder, ["ls-files", "-z", "--deleted"])
-        let gone = Set(Self.paths(try await deleted))
-        var paths = Self.paths(try await listed)
-        // In place: a large repo lists tens of thousands of paths, and every copy or set of them stays in the
-        // footprint as freed pages malloc keeps. git prints the tracked files sorted, the untracked ones after.
-        paths.sort { $0.utf8.lexicographicallyPrecedes($1.utf8) }
-        // A file both staged and changed is listed once per stage in a conflict; keep one.
-        var kept = 0
-        for i in paths.indices where (kept == 0 || paths[i] != paths[kept - 1]) && !gone.contains(paths[i]) {
-            paths.swapAt(kept, i)
-            kept += 1
-        }
-        paths.removeLast(paths.count - kept)
-        return paths
-    }
-
     /// The NUL-separated paths of a `-z` listing, read from its bytes into an array of the exact size (no
     /// `String` of the whole output, no array of substrings).
     static func paths(_ output: Data) -> [String] {
@@ -45,14 +24,33 @@ extension GitRepo {
         }
     }
 
+    /// `folder`'s place in its repository ("" at the top, else ending in "/"), for `marks(in:prefix:)`.
+    public static func prefix(of folder: URL) async throws -> String {
+        try await run(in: folder, ["rev-parse", "--show-prefix"]).trimmingCharacters(in: .newlines)
+    }
+
     /// Changed files under `folder`, relative to it, from `git status`. Deleted files aren't listed (they're
-    /// not in the tree).
-    public func marks(in folder: URL) async throws -> [String: FileMark] {
-        // `status --porcelain` paths are relative to the repository root; the prefix is `folder`'s place in it.
-        async let prefixOutput = Self.run(in: folder, ["rev-parse", "--show-prefix"])
-        async let statusOutput = Self.run(in: folder, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "."])
-        let prefix = try await prefixOutput.trimmingCharacters(in: .newlines)
-        return Self.parseStatus(try await statusOutput, prefix: prefix)
+    /// not in the tree). `status --porcelain` paths are relative to the repository's top, hence `prefix`.
+    public static func marks(in folder: URL, prefix: String) async throws -> [String: FileMark] {
+        parseStatus(try await run(in: folder, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "."]), prefix: prefix)
+    }
+
+    /// Which of `paths` (relative to `folder`) git ignores; a tracked file never is. Throws when one of them is in a
+    /// submodule, which git won't answer for from outside it.
+    public static func ignored(_ paths: [String], in folder: URL) async throws -> Set<String> {
+        // By the rules alone first: with the index git compares each path with every tracked file (5,000 paths in a
+        // 50,000-file repository: 1.6 s, against 0.02 s). Then only what the rules match, to leave out tracked files.
+        let matched = try await checkIgnore(paths, in: folder, options: ["--no-index"])
+        return Set(try await checkIgnore(matched, in: folder))
+    }
+
+    private static func checkIgnore(_ paths: [String], in folder: URL, options: [String] = []) async throws -> [String] {
+        guard !paths.isEmpty else { return [] }
+        // "./": a name starting with ":" would be read as pathspec magic.
+        let input = Data(paths.map { "./" + $0 + "\0" }.joined().utf8)
+        // It exits 1 when none is ignored.
+        let output = try await runData(in: folder, ["check-ignore"] + options + ["-z", "--stdin"], input: input, accepting: [0, 1])
+        return Self.paths(output).map { String($0.dropFirst(2)) }
     }
 
     /// `git status --porcelain=v1 -z` entries: `XY path`, and for renames and copies a second NUL-ended field

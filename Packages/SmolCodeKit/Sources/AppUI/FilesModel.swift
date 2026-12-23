@@ -7,7 +7,7 @@ import ReadModel
 
 /// The state of the side pane's Files tab or of its Changes tab, an object each (ADRs 0112, 0145, 0196): the open files,
 /// the list beside the viewer (the folder's tree; or the Session's or git's changes), and the shown file's diff in
-/// Changes. It holds data only while its tab exists (`attach`); `detach` stops watching and lets the listing, git's
+/// Changes. It holds data only while its tab exists (`attach`); `detach` stops watching and lets the tree, git's
 /// changes and the open files go, keeping just which files were open per folder.
 @MainActor @Observable
 final class FilesModel {
@@ -86,13 +86,13 @@ final class FilesModel {
     @ObservationIgnored fileprivate var stale = false
 
     private(set) var folder: URL?
-    private(set) var listing: FileListing?
-    private(set) var tree: FileTree?
-    /// Bumped when the listing's files change (the tree reloads).
+    /// The tree's folders read so far, by path ("" is the Session's folder): the open ones, and those opened before
+    /// (ADR 0203). `generation` tells when one changes.
+    @ObservationIgnored private var folders: [String: [FileEntry]] = [:]
+    /// Bumped when a folder already read has other contents (the tree updates it).
     private(set) var generation = 0
-    /// Bumped when only git's marks change (the tree redraws its rows).
+    /// Bumped when git's marks or what it ignores change (the tree redraws its rows).
     private(set) var marksGeneration = 0
-    private(set) var loading = false
     /// The list beside the viewer: always the tree in Files; in Changes the Session's (the default) or git's, chosen per
     /// run. The open files keep what they show.
     var mode: Mode {
@@ -115,9 +115,18 @@ final class FilesModel {
     /// The git run in flight, and whether another was asked for meanwhile.
     @ObservationIgnored fileprivate var gitRun: UUID?
     @ObservationIgnored fileprivate var gitAgain = false
-    /// A listing in flight, and whether the folder changed again meanwhile (one more runs after it).
-    @ObservationIgnored private var listingRun: UUID?
-    @ObservationIgnored private var listingAgain = false
+    /// Folders to read (again), and the run reading them.
+    @ObservationIgnored private var toRead: Set<String> = []
+    @ObservationIgnored private var readRun: UUID?
+    /// Git's marks of the files, and the `git status` in flight (one at a time, ADR 0169: `marksAgain` asks for one more).
+    @ObservationIgnored private var marks: [String: FileMark] = [:]
+    @ObservationIgnored private var marksRun: UUID?
+    @ObservationIgnored private var marksAgain = false
+    @ObservationIgnored private var gitPrefix: String?
+    /// What git ignores directly in each folder read, the folders to ask it about, and the run asking.
+    @ObservationIgnored private var ignored: [String: Set<String>] = [:]
+    @ObservationIgnored private var toCheck: Set<String> = []
+    @ObservationIgnored private var checkRun: UUID?
     /// Bumped after each git run, changed or not.
     fileprivate(set) var gitRefreshes = 0
     /// Untracked files' line counts (nil: binary or too large), and the dates they were counted at.
@@ -152,19 +161,22 @@ final class FilesModel {
 
     // MARK: Lifecycle
 
-    /// Shows `folder` (the selected Session's): lists it, watches it and reopens its files.
+    /// Shows `folder` (the selected Session's): reads its open folders, watches it and reopens its files.
     func attach(_ folder: URL) {
         guard folder != self.folder else { return }
         detach()
         self.folder = folder
         let state = saved[folder]
         expanded = state?.expanded ?? []
-        let watcher = FolderWatcher(folder: folder) { [weak self] urls in
-            Task { @MainActor in self?.folderChanged(urls) }
+        let watcher = FolderWatcher(folder: folder) { [weak self] changes in
+            Task { @MainActor in self?.folderChanged(changes) }
         }
         watcher.start()
         self.watcher = watcher
-        if kind == .files { Task { await reload() } }  // Changes shows no tree
+        if kind == .files {  // Changes shows no tree
+            read(expanded.filter { path in Self.parents(of: path).allSatisfy(expanded.contains) }.union([""]))
+            loadMarks()
+        }
         sessionRows = Self.rows(of: sessionChanges ?? [], in: folder)
         if mode == .git { loadGit() }
         for tab in state?.tabs ?? [] { open(tab.path, mode: tab.mode, select: false) }
@@ -199,18 +211,24 @@ final class FilesModel {
         if let folder { saved[folder] = (tabs.map(\.id), selected, expanded) }
         folder = nil
         stale = false
-        listing = nil
-        tree = nil
+        folders = [:]
+        toRead = []
+        readRun = nil
+        marks = [:]
+        folderMarks = [:]
+        marksRun = nil
+        marksAgain = false
+        gitPrefix = nil
+        ignored = [:]
+        toCheck = []
+        checkRun = nil
         tabs = []
         selected = nil
         expanded = []
-        loading = false
         sessionRows = []
         git = .idle
         gitRun = nil
         gitAgain = false
-        listingRun = nil
-        listingAgain = false
         lineCounts = [:]
         countDates = [:]
         countQueue = []
@@ -223,42 +241,163 @@ final class FilesModel {
         revealOnDiff = nil
     }
 
-    /// Lists the folder again. One listing at a time: changes during a run ask for one more after it, so a burst
-    /// of events (`npm ci`, a build) can't pile up listings, each a git run or a walk of the whole tree.
-    func reload() async {
+    // MARK: Tree
+
+    /// What's directly in `folder` ("" is the Session's folder), read from disk the first time it's asked for.
+    func children(of folder: String) -> [FileEntry] {
+        _ = generation  // a view that shows them follows their changes
+        if let known = folders[folder] { return known }
+        guard let root = self.folder else { return [] }
+        let entries = FolderReader.read(folder, in: root) ?? []
+        folders[folder] = entries
+        checkIgnored([folder])
+        return entries
+    }
+
+    /// `folder`'s contents if they were read already.
+    func loadedChildren(of folder: String) -> [FileEntry]? { folders[folder] }
+
+    /// Reads `paths` (again) off the main thread, one batch at a time: what's asked for meanwhile goes in the next.
+    private func read(_ paths: Set<String>) {
+        toRead.formUnion(paths)
+        guard readRun == nil, !toRead.isEmpty, let root = folder else { return }
+        let run = UUID()
+        readRun = run
+        let batch = toRead
+        toRead = []
+        Task { [weak self] in
+            let read = await Task.detached(priority: .userInitiated) {
+                batch.map { ($0, FolderReader.read($0, in: root)) }
+            }.value
+            guard let self, self.readRun == run else { return }
+            self.readRun = nil
+            var changed: Set<String> = []
+            for (path, entries) in read where self.folders[path] != entries {
+                self.folders[path] = entries  // nil: it's gone, and its parent no longer shows it
+                if entries == nil { self.ignored[path] = nil } else { changed.insert(path) }
+            }
+            if !changed.isEmpty {
+                self.generation += 1
+                self.checkIgnored(changed)
+            }
+            self.read([])
+        }
+    }
+
+    /// The folders above `path`, without the Session's.
+    private static func parents(of path: String) -> [String] {
+        path.indices.filter { path[$0] == "/" }.map { String(path[..<$0]) }
+    }
+
+    // MARK: Git's marks
+
+    func mark(_ path: String) -> FileMark? { marks[path] }
+
+    /// A folder's mark: modified when anything in it is, else added when something new is in it.
+    func folderMark(_ path: String) -> FileMark? { folderMarks[path] }
+
+    /// Whether git ignores `path`, or a folder above it.
+    func isIgnored(_ path: String) -> Bool {
+        _ = marksGeneration  // a view that shows it follows its changes
+        var parent = ""
+        for step in Self.parents(of: path) + [path] {
+            if ignored[parent]?.contains(step) == true { return true }
+            parent = step
+        }
+        return false
+    }
+
+    /// Asks git for the marks: one run at a time, and one more after it when asked meanwhile, so a burst of events
+    /// (a build, a checkout) can't pile up git processes (ADR 0169). The tree never waits for it.
+    private func loadMarks() {
         guard let folder else { return }
-        guard listingRun == nil else {
-            listingAgain = true
+        guard marksRun == nil else {
+            marksAgain = true
             return
         }
         let run = UUID()
-        listingRun = run
-        loading = listing == nil
-        let listing = await FileListing.load(folder)
-        guard folder == self.folder, listingRun == run else { return }
-        listingRun = nil
-        defer {
-            if listingAgain {
-                listingAgain = false
-                Task { await reload() }
+        marksRun = run
+        let known = gitPrefix
+        Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) { () -> (prefix: String, marks: [String: FileMark])? in
+                guard GitRepo.find(containing: folder) != nil else { return nil }
+                var prefix = known
+                if prefix == nil { prefix = try? await GitRepo.prefix(of: folder) }
+                guard let prefix, let marks = try? await GitRepo.marks(in: folder, prefix: prefix) else { return nil }
+                return (prefix, marks)
+            }.value
+            guard let self, self.marksRun == run else { return }
+            self.marksRun = nil
+            if let result {  // a failed run keeps the marks shown
+                self.gitPrefix = result.prefix
+                if result.marks != self.marks {
+                    self.marks = result.marks
+                    self.folderMarks = Self.folderMarks(result.marks)
+                    self.marksGeneration += 1
+                }
+            }
+            if self.marksAgain {
+                self.marksAgain = false
+                self.loadMarks()
             }
         }
-        if listing != self.listing {
-            if var kept = self.listing, kept.paths == listing.paths, kept.fromGit == listing.fromGit,
-               kept.truncated == listing.truncated {
-                // Only git's marks moved (a file was edited): keep the paths and the tree, which a rebuild would make
-                // again row by row, every open folder expanded anew.
-                kept.marks = listing.marks
-                self.listing = kept
-                marksGeneration += 1
-            } else {
-                self.listing = listing
-                tree = FileTree(paths: listing.paths)
-                generation += 1
+    }
+
+    /// Asks git which of the entries of `paths` (folders read already) it ignores, one run at a time. Inside an ignored
+    /// folder everything is, so there's nothing to ask.
+    private func checkIgnored(_ paths: Set<String>) {
+        toCheck.formUnion(paths)
+        guard checkRun == nil, !toCheck.isEmpty, let root = folder else { return }
+        let batch = toCheck.filter { !isIgnored($0) }.compactMap { path in folders[path].map { (path, $0.map(\.path)) } }
+        toCheck = []
+        guard !batch.isEmpty else { return }
+        let run = UUID()
+        checkRun = run
+        Task { [weak self] in
+            let result = await Self.ignored(batch, in: root)
+            guard let self, self.checkRun == run else { return }
+            self.checkRun = nil
+            var changed = false, freed = false
+            for (path, _) in batch where self.folders[path] != nil {
+                let old = self.ignored[path] ?? [], new = result[path] ?? []
+                guard old != new else { continue }
+                self.ignored[path] = new
+                changed = true
+                if !old.isSubset(of: new) { freed = true }
             }
-            folderMarks = Self.folderMarks(listing.marks)
+            if changed { self.marksGeneration += 1 }
+            // A folder not ignored any more: what's in it wasn't asked about.
+            if freed { self.toCheck.formUnion(self.folders.keys) }
+            self.checkIgnored([])
         }
-        loading = false
+    }
+
+    /// The ignored entries of each folder: one git run for all of them, or one each when git refuses the lot (a
+    /// submodule's files can only be asked about from inside it).
+    private nonisolated static func ignored(_ folders: [(path: String, entries: [String])], in root: URL) async -> [String: Set<String>] {
+        guard GitRepo.find(containing: root) != nil else { return [:] }
+        if let all = try? await GitRepo.ignored(folders.flatMap(\.entries), in: root) {
+            return Dictionary(uniqueKeysWithValues: folders.map { ($0.path, all.intersection($0.entries)) })
+        }
+        var result: [String: Set<String>] = [:]
+        for folder in folders {
+            let prefix = folder.path.isEmpty ? "" : folder.path + "/"
+            let names = folder.entries.map { String($0.dropFirst(prefix.count)) }
+            let found = try? await GitRepo.ignored(names, in: root.appending(path: folder.path))
+            result[folder.path] = Set((found ?? []).map { prefix + $0 })
+        }
+        return result
+    }
+
+    /// Folder marks, worked out once per `git status`.
+    @ObservationIgnored private var folderMarks: [String: FileMark] = [:]
+
+    private static func folderMarks(_ marks: [String: FileMark]) -> [String: FileMark] {
+        var folders: [String: FileMark] = [:]
+        for (path, mark) in marks {
+            for folder in parents(of: path) where folders[folder] != .modified { folders[folder] = mark }
+        }
+        return folders
     }
 
     // MARK: Open files
@@ -266,26 +405,6 @@ final class FilesModel {
     /// A file's URL: relative to the folder, or absolute (a file outside it the Session edited).
     func url(_ path: String) -> URL? {
         path.hasPrefix("/") ? URL(fileURLWithPath: path) : folder?.appending(path: path)
-    }
-
-    func mark(_ path: String) -> FileMark? { listing?.marks[path] }
-
-    /// A folder's mark: modified when anything in it is, else added when something new is in it.
-    func folderMark(_ path: String) -> FileMark? { folderMarks[path] }
-
-    /// Folder marks, worked out once per listing.
-    @ObservationIgnored private var folderMarks: [String: FileMark] = [:]
-
-    private static func folderMarks(_ marks: [String: FileMark]) -> [String: FileMark] {
-        var folders: [String: FileMark] = [:]
-        for (path, mark) in marks {
-            var folder = (path as NSString).deletingLastPathComponent
-            while !folder.isEmpty {
-                if folders[folder] != .modified { folders[folder] = mark == .modified ? .modified : (folders[folder] ?? .added) }
-                folder = (folder as NSString).deletingLastPathComponent
-            }
-        }
-        return folders
     }
 
     var selectedFile: OpenFile? { tabs.first { $0.id == selected } }
@@ -388,26 +507,33 @@ final class FilesModel {
 
     // MARK: Changes on disk
 
-    /// Folders whose changes the panel ignores: what a walk skips, except `.git` (a commit or stage moves the marks).
-    static let ignoredChangeFolders = FileListing.skippedFolders.subtracting([".git"])
+    /// Folders inside which changes don't run git again; `.git` does (a commit or stage moves the marks).
+    static let ignoredChangeFolders = FolderReader.skippedFolders.subtracting([".git"])
 
-    /// Every changed URL lies inside an ignored folder (at any depth under `folder`).
-    static func onlyInSkippedFolders(_ urls: [URL], of folder: URL) -> Bool {
-        let root = folder.standardizedFileURL.pathComponents.count
-        return !urls.isEmpty && urls.allSatisfy { url in
-            url.standardizedFileURL.pathComponents.dropFirst(root).contains { ignoredChangeFolders.contains($0) }
+    /// Every change lies inside an ignored folder, at any depth.
+    static func onlyInSkippedFolders(_ changes: [String]) -> Bool {
+        !changes.isEmpty && changes.allSatisfy { path in
+            path.split(separator: "/").contains { ignoredChangeFolders.contains(String($0)) }
         }
     }
 
-    private func folderChanged(_ urls: [URL]) {
-        guard let folder else { return }
+    private func folderChanged(_ changes: [String]) {
+        guard folder != nil else { return }
         if kind == .changes, !showing {
             stale = true
             return
         }
-        // Changes only inside folders the listing leaves out (`npm ci` rewriting node_modules) change nothing shown.
-        if !Self.onlyInSkippedFolders(urls, of: folder) {
-            if kind == .files { Task { await reload() } }
+        // Of the folders the tree has read, the changed ones and those below them (`mv dist.tmp dist` only names the
+        // folder it's in).
+        read(Set(folders.keys.filter { folder in
+            changes.contains { $0.isEmpty || folder == $0 || folder.hasPrefix($0 + "/") }
+        }))
+        // `npm ci` rewriting node_modules moves no marks.
+        if !Self.onlyInSkippedFolders(changes) {
+            if kind == .files {
+                loadMarks()
+                checkIgnored(Set(folders.keys))  // a .gitignore may have changed
+            }
             if mode == .git || selected?.mode == .git { loadGit() }
         }
         reloadChangedFiles()

@@ -2,11 +2,15 @@ import CoreServices
 import Foundation
 
 /// FSEvents on a folder while the Files panel is open (ADR 0112): folder-level events, coalesced over `latency`
-/// seconds, delivered as the changed folders. It only observes.
+/// seconds, delivered as the changed folders' paths relative to it ("" is the folder itself). Anything below a changed folder may
+/// have changed too: one moved into place, or events FSEvents dropped (it then names the folder to scan again). It
+/// only observes.
 public final class FolderWatcher: @unchecked Sendable {
-    public typealias Handler = @Sendable ([URL]) -> Void
+    public typealias Handler = @Sendable ([String]) -> Void
 
     private let folder: URL
+    /// The folder's path as given and with its links resolved, which is how FSEvents reports it.
+    private let roots: [String]
     private let latency: TimeInterval
     private let handler: Handler
     private let queue = DispatchQueue(label: "FolderWatcher", qos: .utility)
@@ -14,6 +18,12 @@ public final class FolderWatcher: @unchecked Sendable {
 
     public init(folder: URL, latency: TimeInterval = 1, handler: @escaping Handler) {
         self.folder = folder
+        var roots = [folder.path]
+        if let real = realpath(folder.path, nil) {
+            roots.insert(String(cString: real), at: 0)
+            free(real)
+        }
+        self.roots = roots
         self.latency = latency
         self.handler = handler
     }
@@ -29,8 +39,8 @@ public final class FolderWatcher: @unchecked Sendable {
             guard let info else { return }
             let watcher = Unmanaged<FolderWatcher>.fromOpaque(info).takeUnretainedValue()
             let array = Unmanaged<CFArray>.fromOpaque(paths).takeUnretainedValue() as? [String] ?? []
-            let urls = Set(array.prefix(count)).map { URL(fileURLWithPath: $0) }
-            if !urls.isEmpty { watcher.handler(urls) }
+            let changes = Set(array.prefix(count).map { FolderWatcher.relative($0, roots: watcher.roots) })
+            if !changes.isEmpty { watcher.handler(Array(changes)) }
         }
         guard let s = FSEventStreamCreate(nil, callback, &context, [folder.path] as CFArray,
                                           FSEventStreamEventId(kFSEventStreamEventIdSinceNow), latency,
@@ -39,6 +49,18 @@ public final class FolderWatcher: @unchecked Sendable {
         FSEventStreamSetDispatchQueue(s, queue)
         FSEventStreamStart(s)
         stream = s
+    }
+
+    /// An event's path relative to the watched folder; one outside it (a parent rescanned, a path spelled another
+    /// way) means anything may have changed.
+    static func relative(_ path: String, roots: [String]) -> String {
+        var path = path
+        while path.count > 1, path.hasSuffix("/") { path.removeLast() }
+        for root in roots {
+            let prefix = root.hasSuffix("/") ? root : root + "/"
+            if path.hasPrefix(prefix) { return String(path.dropFirst(prefix.count)) }
+        }
+        return ""
     }
 
     public func stop() {

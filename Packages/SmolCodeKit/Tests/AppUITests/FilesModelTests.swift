@@ -21,15 +21,14 @@ struct FilesModelTests {
         #expect(condition())
     }
 
-    /// `npm ci` rewriting node_modules mustn't list the folder again; a change anywhere else, `.git` included, does.
+    /// `npm ci` rewriting node_modules mustn't run git again; a change anywhere else, `.git` included, does.
     @Test func changesOnlyInSkippedFoldersAreIgnored() {
-        let root = URL(fileURLWithPath: "/repo")
-        let modules = [root.appending(path: "node_modules/a/lib"), root.appending(path: "libs/x/node_modules/b")]
-        #expect(FilesModel.onlyInSkippedFolders(modules, of: root))
-        #expect(!FilesModel.onlyInSkippedFolders(modules + [root.appending(path: "src")], of: root))
-        #expect(!FilesModel.onlyInSkippedFolders([root.appending(path: ".git")], of: root))
-        #expect(!FilesModel.onlyInSkippedFolders([root], of: root))
-        #expect(!FilesModel.onlyInSkippedFolders([], of: root))
+        let modules = ["node_modules/a/lib", "libs/x/node_modules/b"]
+        #expect(FilesModel.onlyInSkippedFolders(modules))
+        #expect(!FilesModel.onlyInSkippedFolders(modules + ["src"]))
+        #expect(!FilesModel.onlyInSkippedFolders([".git"]))
+        #expect(!FilesModel.onlyInSkippedFolders([""]))
+        #expect(!FilesModel.onlyInSkippedFolders([]))
     }
 
     @Test func listsOpensAndRestores() async throws {
@@ -38,8 +37,8 @@ struct FilesModelTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let files = FilesModel()
         files.attach(folder)
-        try await eventually { files.tree != nil }
-        #expect(files.tree?.children(of: "").map(\.name) == ["src", "README.md"])
+        try await eventually { files.loadedChildren(of: "") != nil }
+        #expect(files.children(of: "").map(\.name) == ["src", "README.md"])
 
         files.open("src/main.swift")
         try await eventually { files.selectedFile?.spans != nil }
@@ -49,42 +48,109 @@ struct FilesModelTests {
         // Closing the panel lets the data go; opening it again brings the tab back.
         files.expanded = ["src"]
         files.detach()
-        #expect(files.tabs.isEmpty && files.tree == nil)
+        #expect(files.tabs.isEmpty && files.loadedChildren(of: "") == nil)
         files.attach(folder)
         #expect(files.tabs.map(\.path) == ["src/main.swift"] && files.selected == .init(path: "src/main.swift"))
         #expect(files.expanded == ["src"])
+        // The open folders are read with it.
+        try await eventually { files.loadedChildren(of: "src")?.map(\.path) == ["src/main.swift"] }
         files.detach()
     }
 
-    /// Editing a file only moves git's marks: the tree stays (no rebuild of every row); a new file lists anew.
-    @Test func markChangesKeepTheTree() async throws {
+    private func git(_ args: String...) throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        p.arguments = ["-C", folder.path, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"] + args
+        try p.run()
+        p.waitUntilExit()
+    }
+
+    /// The watcher end to end: an edit only moves git's marks, a new file updates its folder, and a folder nobody
+    /// opened isn't read.
+    @Test func followsChangesOnDisk() async throws {
         try write("a.ts", "a\n")
-        try write("b.ts", "b\n")
+        try write("src/b.ts", "b\n")
+        try write("other/c.ts", "c\n")
         defer { try? FileManager.default.removeItem(at: folder) }
-        for args in [["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]] {
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-            p.arguments = ["-C", folder.path] + args
-            try p.run()
-            p.waitUntilExit()
-        }
+        try git("init", "-q"); try git("add", "."); try git("commit", "-qm", "x")
         let files = FilesModel()
         files.attach(folder)
-        try await eventually { files.tree != nil }
+        defer { files.detach() }
+        try await eventually { files.loadedChildren(of: "") != nil }
+        #expect(files.children(of: "src").map(\.name) == ["b.ts"])
+        try await Task.sleep(for: .seconds(1.5))  // the events of making the folder
         let generation = files.generation
-        #expect(files.mark("a.ts") == nil)
 
         try write("a.ts", "changed\n")
-        // The watcher may be listing already: `reload` then returns at once, and the marks come with a later listing.
-        await files.reload()
         try await eventually { files.mark("a.ts") == .modified }
-        #expect(files.generation == generation && files.marksGeneration > 0)
+        #expect(files.generation == generation)
 
-        try write("c.ts", "c\n")
-        await files.reload()
-        try await eventually { files.mark("c.ts") == .added }
-        #expect(files.generation == generation + 1)
-        files.detach()
+        try write("src/new.ts", "n\n")
+        try await eventually { files.mark("src/new.ts") == .added }
+        try await eventually { files.loadedChildren(of: "src")?.map(\.name) == ["b.ts", "new.ts"] }
+        #expect(files.folderMark("src") == .added)
+        #expect(files.loadedChildren(of: "other") == nil)
+
+        // A folder swapped in: only its parent is reported.
+        try write("tmp/swapped.ts", "s\n")
+        try FileManager.default.removeItem(at: folder.appending(path: "src"))
+        try FileManager.default.moveItem(at: folder.appending(path: "tmp"), to: folder.appending(path: "src"))
+        try await eventually { files.loadedChildren(of: "src")?.map(\.name) == ["swapped.ts"] }
+        try FileManager.default.removeItem(at: folder.appending(path: "src"))
+        try await eventually { files.loadedChildren(of: "src") == nil && !files.children(of: "").contains { $0.name == "src" } }
+    }
+
+    /// Ignored files are in the tree, dimmed; what's in an ignored folder too; a changed .gitignore counts.
+    @Test func ignoredFilesShowDimmed() async throws {
+        try write(".gitignore", ".env\ndist/\n")
+        try write(".env", "K=1\n")
+        try write("dist/app.js", "1\n")
+        try write("a.ts", "a\n")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try git("init", "-q"); try git("add", "."); try git("commit", "-qm", "x")
+        let files = FilesModel()
+        files.attach(folder)
+        defer { files.detach() }
+        try await eventually { files.isIgnored(".env") }
+        #expect(files.children(of: "").map(\.name) == ["dist", ".env", ".gitignore", "a.ts"])
+        #expect(files.children(of: "dist").map(\.path) == ["dist/app.js"])
+        #expect(files.isIgnored("dist") && files.isIgnored("dist/app.js") && !files.isIgnored("a.ts"))
+
+        try write(".gitignore", "*.js\n")
+        try await eventually { !files.isIgnored(".env") && !files.isIgnored("dist") && files.isIgnored("dist/app.js") }
+    }
+
+    /// The outline keeps its rows, open folders included, when a folder's contents change.
+    @Test func outlineUpdatesFoldersInPlace() async throws {
+        try write("a/one.ts", "1\n")
+        try write("b/two.ts", "2\n")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = FilesModel()
+        files.expanded = []
+        files.attach(folder)
+        defer { files.detach() }
+        try await eventually { files.loadedChildren(of: "") != nil }
+        let outline = NSOutlineView()
+        let column = NSTableColumn(identifier: .init("file"))
+        outline.addTableColumn(column)
+        outline.outlineTableColumn = column
+        let coordinator = FileOutline.Coordinator(files: files)
+        outline.dataSource = coordinator
+        outline.delegate = coordinator
+        coordinator.outline = outline
+        coordinator.update()
+        func rows() -> [String] { (0..<outline.numberOfRows).compactMap { (outline.item(atRow: $0) as? FileOutline.Node)?.entry.path } }
+        #expect(rows() == ["a", "b"])
+        outline.expandItem(outline.item(atRow: 1))
+        #expect(rows() == ["a", "b", "b/two.ts"] && files.expanded == ["b"])
+        let b = outline.item(atRow: 1) as? FileOutline.Node
+
+        try write("aa/new.ts", "n\n")
+        try write("b/three.ts", "3\n")
+        try await eventually { files.loadedChildren(of: "")?.count == 3 && files.loadedChildren(of: "b")?.count == 2 }
+        coordinator.update()
+        #expect(rows() == ["a", "aa", "b", "b/three.ts", "b/two.ts"])
+        #expect(outline.item(atRow: 2) as? FileOutline.Node === b && files.expanded == ["b"])
     }
 
     /// The Git list (ADR 0145): git's changes with counts, untracked files counted when asked, and a file opened from
@@ -150,7 +216,7 @@ struct FilesModelTests {
         files.select(.init(path: "a.ts", mode: .git))
         files.visibleLines = ("a.ts", 20...40)
         #expect(files.middleLine == 30)
-        #expect(files.tree == nil)  // Changes doesn't list the folder
+        #expect(files.loadedChildren(of: "") == nil)  // Changes doesn't read the folder
         files.detach()
     }
 

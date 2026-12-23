@@ -104,9 +104,9 @@ ADR 0200.
 
 The side pane's tab that shows a Session's folder, like the desktop app's: a header with a tab per open
 file and the shown file's path as segments (each lists its folder), then a read-only code viewer and the folder's
-tree, which can be hidden. Session ▸ Show Files (⌘⇧E). It never
+tree, which can be hidden. The tree shows every file; those git ignores are dimmed (ADR 0203). Session ▸ Show Files (⌘⇧E). It never
 edits: Open in Default App hands a file over; Code comments and Attach as Context send code to Claude. Component
-`filesPanel`, now a pane tab's ID. ADRs 0112, 0113, 0194.
+`filesPanel`, now a pane tab's ID. ADRs 0112, 0113, 0194, 0203.
 
 ## Find in Files
 

@@ -3,24 +3,34 @@ import Testing
 @testable import Files
 @testable import Git
 
-struct FileTreeTests {
-    let tree = FileListing(folder: URL(fileURLWithPath: "/x"), paths: [
-        "README.md", "src/app.ts", "src/lib/a.ts", "src/lib/b.ts", "src-gen/x.ts", "src0.txt", "docs/guide.md", "Zeta.txt",
-    ], fromGit: true).paths
-
-    @Test func rootListsFoldersFirstInFinderOrder() {
-        let entries = FileTree(paths: tree).children(of: "")
-        #expect(entries.map(\.name) == ["docs", "src", "src-gen", "README.md", "src0.txt", "Zeta.txt"])
-        #expect(entries.filter(\.isFolder).map(\.path) == ["docs", "src", "src-gen"])
+struct FolderReaderTests {
+    /// One folder at a time, folders first in Finder's order; ignored files and empty folders show, git's own don't.
+    @Test func readsOneFolder() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "FolderReader-\(UUID().uuidString)")
+        let fm = FileManager.default
+        for dir in [".git", "src/lib", "empty", "node_modules/x"] {
+            try fm.createDirectory(at: root.appending(path: dir), withIntermediateDirectories: true)
+        }
+        defer { try? fm.removeItem(at: root) }
+        for file in [".env", ".DS_Store", "file10.txt", "file2.txt", "src/app.ts", "src/lib/a.ts"] {
+            try Data().write(to: root.appending(path: file))
+        }
+        try fm.createSymbolicLink(at: root.appending(path: "loop"), withDestinationURL: root)
+        let entries = try #require(FolderReader.read("", in: root))
+        #expect(entries.map(\.name) == ["empty", "node_modules", "src", ".env", "file2.txt", "file10.txt", "loop"])
+        #expect(entries.filter(\.isFolder).map(\.path) == ["empty", "node_modules", "src"])
+        #expect(FolderReader.read("src", in: root)?.map(\.path) == ["src/lib", "src/app.ts"])
+        #expect(FolderReader.read("empty", in: root) == [])
+        #expect(FolderReader.read("missing", in: root) == nil)
     }
 
-    /// "src-gen" and "src0.txt" sort next to "src/" byte-wise; they must not leak into it.
-    @Test func aFoldersChildrenAreOnlyItsOwn() {
-        let t = FileTree(paths: tree)
-        #expect(t.children(of: "src").map(\.name) == ["lib", "app.ts"])
-        #expect(t.children(of: "src/lib").map(\.path) == ["src/lib/a.ts", "src/lib/b.ts"])
-        #expect(t.children(of: "missing").isEmpty)
-        #expect(t.contains("src/lib/b.ts") && !t.contains("src/lib"))
+    @Test func eventPathsBecomeRelative() {
+        let roots = ["/private/tmp/x", "/tmp/x"]
+        #expect(FolderWatcher.relative("/private/tmp/x/a/b/", roots: roots) == "a/b")
+        #expect(FolderWatcher.relative("/tmp/x/a", roots: roots) == "a")
+        // The folder itself, and anything outside it: all of it may have changed.
+        #expect(FolderWatcher.relative("/private/tmp/x", roots: roots) == "")
+        #expect(FolderWatcher.relative("/private/tmp/xy/a", roots: roots) == "")
     }
 }
 
@@ -78,58 +88,33 @@ struct GitListingTests {
         #expect(marks == ["a.ts": .modified, "new.ts": .added, "to.ts": .modified, "added.ts": .added])
     }
 
-    /// A real repository: ignored and deleted files stay out; listing a subfolder gives paths relative to it.
-    @Test func listsWhatTheEditorShows() async throws {
+    /// A real repository, asked from a subfolder: marks and ignored files come relative to it.
+    @Test func marksAndIgnoredFiles() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "FilesGit-\(UUID().uuidString)")
         let fm = FileManager.default
-        try fm.createDirectory(at: root.appending(path: "sub"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: root.appending(path: "sub/out"), withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: root) }
         func write(_ path: String, _ text: String = "x\n") throws { try Data(text.utf8).write(to: root.appending(path: path)) }
-        try write(".gitignore", "*.log\n")
-        try write("sub/kept.ts"); try write("sub/gone.ts"); try write("sub/debug.log"); try write("top.md")
-        for args in [["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]] {
+        try write(".gitignore", "*.log\nout/\n")
+        try write("sub/kept.ts"); try write("sub/gone.ts"); try write("sub/debug.log"); try write("sub/:odd.log")
+        try write("sub/tracked.log"); try write("sub/out/a.js")
+        for args in [["init", "-q"], ["add", "."], ["add", "-f", "sub/tracked.log"],
+                     ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"]] {
             _ = try await GitRepo.run(in: root, args)
         }
         try fm.removeItem(at: root.appending(path: "sub/gone.ts"))
         try write("sub/new.ts")
         try write("sub/kept.ts", "changed\n")
 
-        let listing = await FileListing.load(root.appending(path: "sub"))
-        #expect(listing.fromGit)
-        #expect(listing.paths == ["kept.ts", "new.ts"])
-        #expect(listing.marks == ["kept.ts": .modified, "new.ts": .added])
-    }
-
-    /// git lists the tracked files sorted, then the untracked ones, and a file in a merge conflict once per stage:
-    /// the listing has each file once, all sorted by bytes.
-    @Test func listsAConflictOnceAndSortsUntrackedFilesIn() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "FilesGit-\(UUID().uuidString)")
-        let fm = FileManager.default
-        try fm.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: root) }
-        func write(_ path: String, _ text: String = "x\n") throws { try Data(text.utf8).write(to: root.appending(path: path)) }
-        func git(_ args: String...) async throws { _ = try await GitRepo.run(in: root, ["-c", "user.name=t", "-c", "user.email=t@t"] + args) }
-        try write("b.ts", "base\n"); try write("d.ts")
-        try await git("init", "-q", "-b", "main"); try await git("add", "."); try await git("commit", "-qm", "base")
-        try await git("switch", "-qc", "other"); try write("b.ts", "other\n"); try await git("commit", "-qam", "other")
-        try await git("switch", "-q", "main"); try write("b.ts", "main\n"); try await git("commit", "-qam", "main")
-        _ = try? await git("merge", "-q", "other")  // conflicts: b.ts is listed for stages 1, 2 and 3
-        try write("a.ts"); try write("c.ts")  // untracked, between and before the tracked ones
-
-        let listing = await FileListing.load(root)
-        #expect(listing.paths == ["a.ts", "b.ts", "c.ts", "d.ts"])
-        #expect(listing.marks["b.ts"] == .modified)
-    }
-
-    @Test func walksOutsideGitSkippingVendorFolders() throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "FilesWalk-\(UUID().uuidString)")
-        let fm = FileManager.default
-        try fm.createDirectory(at: root.appending(path: "node_modules/x"), withIntermediateDirectories: true)
-        try fm.createDirectory(at: root.appending(path: "a"), withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: root) }
-        try Data().write(to: root.appending(path: "node_modules/x/i.js"))
-        try Data().write(to: root.appending(path: "a/b.txt"))
-        let listing = FileListing.walk(root)
-        #expect(!listing.fromGit && listing.paths == ["a/b.txt"])
+        let sub = root.appending(path: "sub")
+        let prefix = try await GitRepo.prefix(of: sub)
+        #expect(prefix == "sub/")
+        #expect(try await GitRepo.marks(in: sub, prefix: prefix) == ["kept.ts": .modified, "new.ts": .added])
+        #expect(try await GitRepo.ignored(["kept.ts", "debug.log", ":odd.log", "tracked.log", "out"], in: sub)
+            == ["debug.log", ":odd.log", "out"])
+        #expect(try await GitRepo.ignored(["kept.ts"], in: sub) == [])
+        // Far more than a pipe holds, so git answers while it's still being asked.
+        let many = (0..<5_000).map { "some/long/enough/folder/file\($0).log" }
+        #expect(try await GitRepo.ignored(many, in: sub).count == many.count)
     }
 }

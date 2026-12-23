@@ -324,11 +324,6 @@ struct FileTreePane: View {
                 .frame(height: theme.controls.send + theme.spacing.m)
             }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            if files.mode == .files, files.listing?.truncated == true {
-                Text("Showing the first \(FileListing.walkLimit.formatted()) files")
-                    .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textTertiary)
-                    .padding(theme.spacing.s)
-            }
         }
     }
 
@@ -346,7 +341,7 @@ struct FileTreePane: View {
     private var placeholder: (title: String, detail: String)?? {
         switch files.mode {
         case .files:
-            return files.tree == nil && files.loading ? .some(nil) : nil
+            return nil  // read from disk at once: no spinner
         case .session:
             if model.changes == nil { return .some(nil) }
             return files.sessionRows.isEmpty ? ("No changes", "This Session hasn't edited or written any files.") : nil

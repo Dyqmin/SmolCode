@@ -16,24 +16,21 @@ read-only viewer and a list that can hide:
 
 ## Data (`Files` module)
 
-- `FileListing.load(folder)`: in git, `GitRepo.files(in:)` (`git ls-files -z --cached --others --exclude-standard`
-  minus `--deleted`, read from git's bytes into an array of the exact size, then sorted and each file kept once in
-  place: no `String` of the whole output, no array of substrings, no copy or set of the paths, which stayed in the
-  footprint as freed pages) and `GitRepo.marks(in:)` (`git status --porcelain=v1 -z`, paths made relative to the folder
-  with `rev-parse --show-prefix`). Outside git, or when git fails, a walk that skips `.git`, `node_modules`,
-  `.build`, `DerivedData` and the like, stopping at 50,000 files (`truncated`). Paths are relative and sorted by
-  UTF-8 bytes; `FileListing` keeps an array that comes sorted rather than a sorted copy.
-- `FileTree`: a folder's children by binary search over the sorted paths (everything under `a/` sits together;
-  after a subfolder's first path the search jumps to `<name>0`, since `0` follows `/`). Folders first, then files,
-  in Finder's order. Nothing per folder is built ahead. An `Entry` holds only its path and whether it's a folder
-  (the name is worked out when asked): a file's path is the listing's own string.
+- `FolderReader.read(folder, in: root)` ([ADR 0203](../decisions/0203-the-file-tree-reads-open-folders.md)): one folder's
+  contents from disk (`readdir`: a `URL` per file took more memory than the rows), folders first, then files, in Finder's order; without `.git` and `.DS_Store`; nil when it can't be read.
+  A symbolic link is a file, so the tree can't loop. A `FileEntry` holds only its path and whether it's a folder (the name is
+  worked out when asked).
+- Git's side (`RepoFiles.swift`, Git): `GitRepo.marks(in:prefix:)` (`git status --porcelain=v1 -z`, paths made relative to
+  the folder with `prefix(of:)`, `rev-parse --show-prefix`) and `GitRepo.ignored(_:in:)` (`git check-ignore -z --stdin`, with
+  `--no-index` first and then only on what matched, since with the index it compares each path with every tracked file: a
+  tracked file is never ignored; a path in a submodule makes it fail).
 - `FuzzyMatch`: the query's letters in order; word starts, runs, the file name and an exact name (without
   extension) rank higher; shorter paths win ties. The best 200, with matched offsets for bolding. Unused since the
   tree's filter went (ADR 0145), kept for when it comes back.
 - `FileContent.read`: text up to 1 MB; a NUL in the first 8 KB means binary; invalid UTF-8 decodes with
   replacement characters. `FileContent.lineCount`: the same limits, counting line breaks (and a last line without
   one), for an untracked file's `+N`.
-- `FolderWatcher`: FSEvents on the folder, folder-level events coalesced over 1 s.
+- `FolderWatcher`: FSEvents on the folder, folder-level events coalesced over 1 s, given as paths relative to it.
 - `ContentSearch` (Find in Files, ADR 0118): `rg --json` in the folder (`--hidden`, the walk's skipped folders as
   `!name/` globs, `--max-filesize` 1 MB, `--max-count` 200, `--no-config`, `--fixed-strings` unless Regex, `-i`
   unless Match Case, `-w` for Words, the query after `--regexp`). Output is read as it comes, split on `\n`
@@ -46,18 +43,23 @@ read-only viewer and a list that can hide:
 ## State (`FilesModel`, AppUI)
 
 One object per pane tab (ADR 0196): `AppModel.files` (`kind` `.files`) and `AppModel.changedFiles` (`.changes`). Each has its
-own open files, watcher, `attach` and `detach`, so closing one tab leaves the other alone. The Changes one never lists the
-folder (`tree` stays nil).
+own open files, watcher, `attach` and `detach`, so closing one tab leaves the other alone. The Changes one never reads the
+folder.
 
-- `attach(folder)` when the tab is first shown (or the Session changes): starts the watcher, lists, reopens the folder's
-  tabs; `detach()` when the pane tab or the side pane closes (not while another tab shows): stops watching and drops the listing and open files, keeping only which files
+- `attach(folder)` when the tab is first shown (or the Session changes): starts the watcher, reads the open folders, reopens the folder's
+  tabs; `detach()` when the pane tab or the side pane closes (not while another tab shows): stops watching and drops the tree's folders and open files, keeping only which files
   were open and which folders expanded, per folder, for this run.
-- A change in the folder lists it again and reloads an open file whose modification date changed. When only git's
-  marks changed (a file was edited), the listing keeps its paths and the tree stays (`marksGeneration`): the rows
-  on screen take the new marks. A rebuild would make every row again and expand every open folder anew.
-- One listing at a time (ADR 0169): changes while one runs ask for one more after it. Changes only inside
-  `node_modules`, `.build` or `DerivedData` (anywhere in the folder) don't list it again or refresh git's list;
-  `.git` still does.
+- **The tree** (`children(of:)`): `folders` holds the contents of each folder read. Opening the tab reads the Session's folder
+  and the open ones off the main thread; a folder opened later is read at once, on the main thread, so its rows are there
+  when it opens. A folder closed again stays read, until `detach`.
+- **A change on disk** reads again, off the main thread, the folders in `folders` that changed and those below them (one moved
+  into place only shows as a change of its parent). `generation` is bumped when one has other contents, and `FileOutline`
+  updates that folder's rows. Open files whose modification date changed load again.
+- **Git's marks** come after: `loadMarks` (`git status`) and `checkIgnored` (one `check-ignore` for all the folders asked
+  about, or one per folder, from inside it, when a submodule makes it fail; nothing is asked inside an ignored folder). One
+  run of each at a time, and one more after it when asked meanwhile (ADR 0169). Each change on disk asks for both, since a
+  `.gitignore` may have changed; changes only inside `node_modules`, `.build` or `DerivedData` don't, `.git` does. New ones
+  bump `marksGeneration`: the rows on screen take them, the tree stays.
 - Tabs (`TabID`: a path and the list it was opened from, `.files` for the file as it is; in Changes a file can have a
   diff tab from each list): at most 8 in each model (the oldest unselected closes). A tab's file loads when the tab is first selected (tabs
   restored with the folder cost nothing until looked at), off the main thread; it shows plain, then highlights
@@ -85,7 +87,7 @@ folder (`tree` stays nil).
   (the side panels) get the extra up to their maximum, then the Session's panel (minimum 360 pt) the rest, so the
   row never overflows the window.
 - `PathBar` (`FilesPathBar.swift`): the shown file's path as segments; each opens a popover with `FolderList`, a
-  small lazy tree of the segment's folder (the file's own segment: the folder it's in) built from `FileTree`, the
+  small lazy tree of the segment's folder (the file's own segment: the folder it's in) built from `FilesModel.children(of:)`, the
   folders down to the shown file open and the file marked. Choosing a file opens it. In Changes the path is plain text.
 - `FileOutline`: `NSOutlineView` (source-list style on the panel's surface), in Changes under the list's switch
   (Session · Git, a segmented control); a click opens a file or toggles a
@@ -242,20 +244,23 @@ committed files in 5,520 folders, a few changed, and 8 TypeScript files of ~900 
 
 | | Footprint | Live heap |
 |---|---|---|
-| Listed (50,018 paths, marks) | +7.3 MB | +5 MB |
-| Every folder expanded and scrolled through (55,539 rows) | +18–19 MB | +12 MB |
+| Opened, no folder open (2026-12-23, ADR 0203) | +0.8 MB | +0.1 MB |
+| Every folder expanded and scrolled through (55,539 rows; 2026-12-23) | +40 MB | +22 MB |
 | 8 tabs of the largest files, highlighted (780,000 spans) | +27–29 MB | +12–13 MB |
 | Closed | heap back to the window's, +1–6 MB (TypeScript's grammar, kept) | |
 
-The panel was 149 MB (+112 MB of row views kept, see Views) and before that, 2026-12-04, listed +15 MB, expanded
+Until ADR 0203 the whole repository was listed on opening: +7.3 MB, and +18–19 MB with every folder expanded (each path is now
+its own string, and a folder read is kept beside its rows). Reading the first folder takes 0.1–0.2 ms.
+
+Before that, the panel was 149 MB (+112 MB of row views kept, see Views) and before that, 2026-12-04, listed +15 MB, expanded
 +25 MB, tabs +28–36 MB (heap +18 MB). Listing from git's bytes in place saved ~8 MB; rows of 48 bytes (path and
 children only) and no table by path −6 MB of heap at 55,000 rows; colours drawn from the spans −3 MB of heap for the
 shown tab and ~10 MB of footprint over 8 tab switches. What's left of the tree is mostly the outline's own (~6.5 MB
 of heap at 55,000 rows); peak 220 → ~90 MB. Of the rest, a highlight in isolation leaves +13 MB of footprint for
 +3 MB of heap (freed pages the allocator keeps).
 
-Speed, median of 5 (ms): expanding a folder 4.1 with 46 rows shown, 5.3 with 55,429; the longest main-thread
-stretch while an expansion animates 10–14; a tree update 0.0 either way. Row count doesn't slow
+Speed, median of 5 (ms): expanding a folder 4.4 with 46 rows shown, 8.0 with 55,429 (2026-12-23, reading it from disk); the longest main-thread
+stretch while an expansion animates 14–16; a tree update 0.0 either way. Row count doesn't slow
 expanding or its animation.
 
 The tabs were +49 MB / +45 MB with 32-byte spans and every tab's text kept; packed spans and only the shown

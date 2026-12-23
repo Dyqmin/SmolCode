@@ -271,7 +271,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   (the file-type icon, then the name in the UI font at `type.ui`, the tree's size; the chosen one washed; on hover × over the name's end, the name fading under it, × gets a
   circle when hovered), Find in Files and the tree's toggle as ghost chrome. Then a hairline and the viewer leading, under the file's path as monospaced segments (a
   wash on hover; each opens a small tree of its folder) with a ⋯ menu trailing, the tree trailing (it can hide). Code 12 pt monospaced with tertiary line numbers. The list: 24 pt rows (a JetBrains New UI tree row, not the system's sidebar size), names at `type.ui` (a long one cut in the middle, the whole name as tooltip) on the panel's surface selected and hovered like Session rows, full-colour JetBrains file-type icons (ADR 0139), a
-  6 pt dot for git changes (orange modified, green new) on files and the folders holding them. **Changes** (ADR 0196, `plusminus`)
+  6 pt dot for git changes (orange modified, green new) on files and the folders holding them; what git ignores has its name in tertiary and its icon at 50% (ADR 0203). **Changes** (ADR 0196, `plusminus`)
   is laid out the same, with a segmented control (Session · Git) over its list. Its
   lists (ADR 0145): rows of icon and name, its folder under the name in tertiary a step smaller (the row as tall as its two lines, ADR 0154; the path as tooltip), with `+X −Y` trailing in the theme's
   `added` / `removed` colors, a step smaller and monospaced; a deleted name struck through in secondary; untracked

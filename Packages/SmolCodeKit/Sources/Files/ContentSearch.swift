@@ -74,7 +74,7 @@ public enum ContentSearch {
     public static func arguments(_ query: ContentQuery) -> [String] {
         var args = ["--json", "--no-config", "--hidden", "--max-filesize", "\(FileContent.limit)",
                     "--max-count", "\(perFileLimit)"]
-        for folder in FileListing.skippedFolders.sorted() { args += ["--glob", "!\(folder)/"] }
+        for folder in FolderReader.skippedFolders.sorted() { args += ["--glob", "!\(folder)/"] }
         args.append(query.caseSensitive ? "--case-sensitive" : "--ignore-case")
         if query.wholeWord { args.append("--word-regexp") }
         if !query.regex { args.append("--fixed-strings") }

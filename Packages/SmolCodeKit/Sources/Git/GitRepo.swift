@@ -80,13 +80,13 @@ public struct GitRepo: Sendable, Equatable {
         String(decoding: try await runData(in: folder, args), as: UTF8.self)
     }
 
-    /// `run(in:_:)`'s output as bytes.
-    static func runData(in folder: URL, _ args: [String]) async throws -> Data {
+    /// `run(in:_:)`'s output as bytes; `input` is its standard input, `accepting` the exit codes that aren't failures.
+    static func runData(in folder: URL, _ args: [String], input: Data? = nil, accepting: Set<Int32> = [0]) async throws -> Data {
         var env = ProcessInfo.processInfo.environment
         env["GIT_TERMINAL_PROMPT"] = "0"
         env["GIT_OPTIONAL_LOCKS"] = "0"  // `status` mustn't take the index lock from an editor or another git
         return try await ShortProcess.run(URL(fileURLWithPath: "/usr/bin/git"), ["-C", folder.path] + args, environment: env,
-                                          label: "git \(args.first ?? "")")
+                                          label: "git \(args.first ?? "")", input: input, accepting: accepting)
     }
 
     /// The URL of a remote (`origin` by default), read from the repository's `config` (a worktree's is the main
@@ -124,7 +124,7 @@ public struct GitRepo: Sendable, Equatable {
 enum ShortProcess {
     /// `label` names it in the error thrown when it fails without saying why ("git status").
     static func run(_ executable: URL, _ args: [String], environment: [String: String], label: String,
-                    timeout: Duration? = nil) async throws -> Data {
+                    timeout: Duration? = nil, input: Data? = nil, accepting: Set<Int32> = [0]) async throws -> Data {
         let process = Process()
         process.executableURL = executable
         process.arguments = args
@@ -132,7 +132,14 @@ enum ShortProcess {
         let out = Pipe(), err = Pipe()
         process.standardOutput = out
         process.standardError = err
-        process.standardInput = FileHandle.nullDevice
+        let stdin = input.map { _ in Pipe() }
+        if let stdin {
+            process.standardInput = stdin
+            // Writing to a process that already quit fails instead of killing the app.
+            _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        } else {
+            process.standardInput = FileHandle.nullDevice
+        }
         // The exit arrives through the termination handler, set before `run()`: `waitUntilExit()` on a
         // background thread sometimes never returned after git had exited (it hung tests for hours).
         let exit = AsyncStream<Int32> { c in
@@ -143,13 +150,19 @@ enum ShortProcess {
             Task.detached { try? await Task.sleep(for: limit); if process.isRunning { process.terminate() } }
         }
         defer { watchdog?.cancel() }
+        if let stdin, let input {
+            Task.detached {
+                try? stdin.fileHandleForWriting.write(contentsOf: input)
+                try? stdin.fileHandleForWriting.close()
+            }
+        }
         // Read both pipes while it runs: a full pipe would otherwise block it from exiting.
         async let outData = Task.detached { out.fileHandleForReading.readDataToEndOfFile() }.value
         async let errData = Task.detached { err.fileHandleForReading.readDataToEndOfFile() }.value
         let (stdout, stderr) = await (outData, errData)
         var status: Int32 = -1
         for await code in exit { status = code }
-        guard status == 0 else {
+        guard accepting.contains(status) else {
             let text = String(decoding: stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             throw GitRepo.Failure(message: text.isEmpty ? "\(label) exited with \(status)" : text)
         }
