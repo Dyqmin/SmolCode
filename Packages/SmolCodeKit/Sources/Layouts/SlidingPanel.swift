@@ -17,7 +17,7 @@ import SwiftUI
 }
 
 /// A panel beside the Session (sidebar, Files, side chat) that slides in from its edge of the window and out again on
-/// the spring (ADRs 0191, 0192), at its final width throughout. It's open from the start when it first appears that way (launch, another
+/// the spring (ADRs 0191, 0192, 0201), at its final width throughout. It's open from the start when it first appears that way (launch, another
 /// Session): no slide.
 public struct SlidingPanel<Content: View>: View {
     /// The window's edge it slides from.
@@ -45,7 +45,11 @@ public struct SlidingPanel<Content: View>: View {
     /// The width the row gives it, which may be less than it asks for. Not observed: only the next slide reads it.
     @State private var given = Given()
 
-    private final class Given { var width: CGFloat? }
+    private final class Given {
+        var width: CGFloat?
+        /// Its whole width, also what it covers while maximized.
+        var full: CGFloat?
+    }
 
     public init(edge: HorizontalEdge = .trailing, open: Bool, width: ClosedRange<CGFloat>, usable: CGFloat = 0,
                 cover: PanelCover? = nil, @ViewBuilder content: () -> Content) {
@@ -66,18 +70,28 @@ public struct SlidingPanel<Content: View>: View {
     /// How far it moves over a slide. Maximized, it goes all its width out by itself, and stays while others slide.
     private var travel: CGFloat {
         guard edge == .trailing else { return -slides.distance }
-        guard cover?.covering == true else { return slides.distance }
-        return sliding ? slides.distance + extra : 0
+        guard covering else { return slides.distance }
+        return sliding ? given.full ?? slides.distance + extra : 0
+    }
+
+    private var covering: Bool { cover?.covering == true }
+    /// Sliding out: the row is laid out without it already.
+    private var leaving: PanelLeaving? {
+        !open && sliding ? PanelLeaving(width: given.width ?? width.upperBound, edge: edge) : nil
     }
 
     public var body: some View {
         if open || shown {
             content
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                    guard leaving == nil else { return }
+                    given.full = $0
                     given.width = $0 - extra
                     slides.measured(place, width: $0 - extra)
                 }
-                .modifier(PanelShift(shift: slides.shift(from: place), distance: slides.distance, travel: travel))
+                // Maximized, it's laid out over the Session both ways.
+                .modifier(PanelShift(shift: slides.shift(from: place), distance: slides.distance,
+                                     laidOut: covering ? 0 : slides.laidOut(from: place), travel: travel))
                 .modifier(PanelShift(shift: cover?.slide.shift() ?? 0, distance: cover?.slide.distance ?? 0,
                                      travel: cover?.slide.distance ?? 0))
                 .allowsHitTesting(open)
@@ -89,7 +103,8 @@ public struct SlidingPanel<Content: View>: View {
                     cover?.reset()
                 }
                 .panelWidth(width, usable: usable)
-                .layoutValue(key: PanelCoveringKey.self, value: cover?.covering == true ? .covers : nil)
+                .layoutValue(key: PanelCoveringKey.self, value: covering ? .covers : nil)
+                .layoutValue(key: PanelLeaving.self, value: leaving)
         }
     }
 
@@ -237,7 +252,7 @@ private struct DetailCorner: View {
             Outside(radius: radius).fill(theme.palette.color(\.sidebar), style: FillStyle(eoFill: true))
                 .frame(width: radius * 2, height: radius * 2)
                 .offset(y: ContentPanelMetrics.barHeight)
-                .modifier(PanelShift(shift: sidebar.shift(), distance: sidebar.distance, travel: -sidebar.distance))
+                .modifier(PanelShift(sidebar, travel: -sidebar.distance))
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }

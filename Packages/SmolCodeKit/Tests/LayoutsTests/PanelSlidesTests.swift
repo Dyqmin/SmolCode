@@ -31,11 +31,39 @@ import Testing
         func x(_ shift: CGFloat) -> CGFloat { PanelShift(shift: shift, distance: 400, travel: 400).effectValue(size: .zero).m31 }
         #expect(x(-12) == 0 && x(150) == 150 && x(412) == 400)
         // A centered column moves half as far as the panel's edge.
-        let column = ColumnShift(shift: 400, distance: 400) { _ in 0 }
+        let centered: @Sendable (CGFloat) -> CGFloat = { ($0 - 500) / 2 }
+        let column = ColumnShift(shift: 400, distance: 400, leading: centered)
         #expect(column.effectValue(size: CGSize(width: 700, height: 1)).m31 == 200)
-        // With the sidebar out, the wide panel starts at the window's edge: the column's center moves the other way.
-        let beside = ColumnShift(shift: 300, distance: 300, edge: .leading) { _ in 0 }
+        // With the sidebar out, the wide panel starts at the window's edge: the column moves the other way.
+        let beside = ColumnShift(shift: 300, distance: 300, edge: .leading, leading: centered)
         #expect(beside.effectValue(size: CGSize(width: 700, height: 1)).m31 == -150)
+    }
+
+    /// A closing panel's row is laid out without it: things start back where they were and end where they're laid out.
+    @Test func closingMovesToTheLayoutWithoutThePanel() {
+        let slides = PanelSlides()
+        slides.begin(0, width: 400, open: false)
+        #expect(slides.laidOut() == 400 && slides.overhang == 0)
+        #expect(PanelShift(slides, travel: 400).effectValue(size: .zero).m31 == -400)
+        slides.move(0, to: 0)
+        #expect(PanelShift(slides, travel: 400).effectValue(size: .zero).m31 == 0)
+        // Turned around halfway: laid out with it again, and still at the same place.
+        slides.move(0, to: 0.5)
+        let before = 400 + PanelShift(slides, travel: 400).effectValue(size: .zero).m31
+        slides.begin(0, width: 400, open: true)
+        #expect(slides.overhang == 400)
+        #expect(PanelShift(slides, travel: 400).effectValue(size: .zero).m31 == before)
+    }
+
+    /// The column's leading edge is at one place whichever way the row is laid out, also where the column gets narrower.
+    @Test func aColumnStartsAtTheSamePlaceInBothLayouts() {
+        let theme = Theme.base
+        let leading: @Sendable (CGFloat) -> CGFloat = { AsideRoom.column(in: $0, reserve: 0, theme: theme).x }
+        for shift in [CGFloat(0), 130, 600] {
+            let opening = ColumnShift(shift: shift, distance: 600, leading: leading).effectValue(size: CGSize(width: 500, height: 1)).m31
+            let closing = ColumnShift(shift: shift, distance: 600, laidOut: 600, leading: leading).effectValue(size: CGSize(width: 1100, height: 1)).m31
+            #expect(abs(leading(500) + opening - (leading(1100) + closing)) < 0.01)
+        }
     }
 
     @Test func theSpringArrivesBeforeItSettles() {

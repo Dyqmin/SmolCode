@@ -4,7 +4,8 @@ import SwiftUI
 /// minimum width; then children with a bounded maximum (panels beside the Session: Files up to its remembered
 /// width, the side chat's fixed width) get the extra space up to that maximum; what's left goes to the unbounded
 /// ones (the Session's panel). An `HStack` splits space between flexible children evenly and lets the row
-/// overflow the window instead. A child that draws nothing (a closed panel) gets no gap.
+/// overflow the window instead. A closing panel (`PanelLeaving`) takes no room: it's placed just past where it was, and
+/// moves there. A child that draws nothing (a closed panel) gets no gap.
 ///
 /// A child says its range with `panelWidth(_:)`; one that doesn't is measured at no width and at
 /// unlimited width, which lays its whole content out twice more at sizes it never takes (and SwiftUI keeps those
@@ -35,6 +36,11 @@ struct PanelRow: Layout {
             // Maximized (`PanelCover`): over the Session's panel too, whose own width doesn't change.
             let covering = subview[PanelCoveringKey.self]
             let start = covering == .covers && session != nil ? sessionX : x
+            if let leaving = subview[PanelLeaving.self], covering != .covers {
+                subview.place(at: CGPoint(x: leaving.edge == .leading ? x - leaving.width : x, y: bounds.minY), anchor: .topLeading,
+                              proposal: ProposedViewSize(width: leaving.width, height: bounds.height))
+                continue
+            }
             subview.place(at: CGPoint(x: start, y: covering == .covered ? bounds.maxY : bounds.minY), anchor: .topLeading,
                           proposal: ProposedViewSize(width: x + width - start, height: bounds.height))
             if width > 0 { x += width + spacing }
@@ -50,7 +56,7 @@ struct PanelRow: Layout {
 
     /// Each child's width in a row `available` wide.
     func widths(for available: CGFloat?, _ subviews: Subviews) -> [CGFloat] {
-        let ranges = subviews.map { $0[PanelWidth.self] }
+        let ranges = subviews.map { $0[PanelLeaving.self] == nil ? $0[PanelWidth.self] : 0...0 }
         let mins = zip(subviews, ranges).map { s, r in r?.lowerBound ?? s.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width }
         let maxes = zip(subviews, ranges).map { s, r in r?.upperBound ?? s.sizeThatFits(ProposedViewSize(width: .infinity, height: nil)).width }
         guard let available else { return maxes }
@@ -94,6 +100,13 @@ struct PanelRow: Layout {
 /// `AnyView` and modifiers, so a component sets it on its own view.
 public struct PanelWidth: LayoutValueKey {
     public static let defaultValue: ClosedRange<CGFloat>? = nil
+}
+
+/// Set on a panel while it slides out: the width it keeps, and the edge it leaves by.
+struct PanelLeaving: LayoutValueKey, Equatable {
+    var width: CGFloat
+    var edge: HorizontalEdge
+    static let defaultValue: PanelLeaving? = nil
 }
 
 /// The width below which a panel in a `PanelRow` is of no use (0: any width will do).

@@ -202,3 +202,4 @@
 - [0198](0198-app-icon-mouse-at-the-controls.md) — The app icon is a small mouse steering a terracotta head by two cables — accepted
 - [0199](0199-environment-card-toggles-from-the-session-bar.md) — The environment card is off by default, toggles from the Session's bar, and sits in the center of a new Session — accepted
 - [0200](0200-composer-floats-over-the-maximized-side-pane.md) — The composer floats over a maximized Files or Changes tab, as a small bar that grows when clicked — proposed
+- [0201](0201-a-slide-lays-out-its-end-first.md) — A slide lays the row out as it will be at the end, closing too, and only then moves — proposed

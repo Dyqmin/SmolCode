@@ -214,6 +214,7 @@ private struct PanelResizeEdge: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay(alignment: .leading) {
             Hairline(axis: .vertical).padding(.top, TitleBar.height).allowsHitTesting(false)
+                .modifier(FollowsSidebar(part: enabled ? 0 : 1))  // off while maximized
         }
         .overlay(alignment: .leading) {
             if enabled {

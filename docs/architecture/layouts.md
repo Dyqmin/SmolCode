@@ -146,18 +146,20 @@ from the Layout file.
   Session's takes `composerInsert` and `composerPrefill`. `composerFocusRequest` opens the floating one, or ends the cover where
   there is none (`SidePane`). `ClickRegion` watches for clicks outside it: a view that belongs to it, such as the Picker, has a
   `ClickRegion.Marker` behind it. The code view gets `floatingComposerRoom` as a bottom safe area once the cover has settled.
-- **Slides** (ADRs 0191, 0192): the sidebar and the side panels are `SlidingPanel`s, the sidebar from the leading edge
-  (`ToggleState.sidebarSlides`). While one slides, `PanelRow` lays the row out with the
-  panel at its final width, and `PanelSlides` (in `ToggleState`) says how far out it still is, by the panel's index in its
-  stack (`panelPlace`); `PanelShift` moves the
-  panel, the Session's trailing controls and the environment card, `ColumnShift` the Session's column (half as far).
+- **Slides** (ADRs 0191, 0192, 0201): the sidebar and the side panels are `SlidingPanel`s, the sidebar from the leading edge
+  (`ToggleState.sidebarSlides`). From its first frame a slide has the row laid out as at its
+  end: `PanelRow` gives an opening panel its final width, and a closing one (`PanelLeaving`) no room, placing it past the edge. `PanelSlides` (in `ToggleState`) says how far out it still is, by the panel's index in its
+  stack (`panelPlace`); `PanelSlides.laidOut` is the part that belongs to closing panels, so an
+  effect's `travel` is always from "panels in" to "panels out", whichever of the two is laid out. `PanelShift` moves the
+  panel, the Session's trailing controls and the environment card, `ColumnShift` the Session's column (by its leading edge),
+  `FollowsSidebar` what's in the maximized side pane; a new tab with content at its leading edge needs it.
   An effect on something that animates its own size (the card showing or hiding) goes on a frame around it that doesn't, or it
-  jumps to the new size's place at once. Nothing is laid out per frame. The Session's panel and bar draw past their trailing edge meanwhile (`overhang`), under
+  jumps to the new size's place at once. Nothing is laid out per frame. The Session's panel and bar draw past their edge while a panel opens (`overhang`), under
   the panel. Only the effects read the moving value: a view that reads it redraws on every slide. `PanelRow` returns no
   alignment guides, or SwiftUI lays out every panel to look for one.
 - Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the bars' toggle and ⌘B flip
   it; ADR 0090). The Session's panel
-  gets to the window's edge when the slide ends, so its bar reads where it is (`geo.frame(in: .global)`), not the toggle, to
+  gets to the window's edge when the sidebar starts to slide out, so its bar reads where it is (`geo.frame(in: .global)`), not the toggle, to
   know whether it holds the room for the window's controls.
 
 ## Theme tokens

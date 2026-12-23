@@ -9,7 +9,7 @@ struct PanelRowTests {
     /// Records the widths its content is asked about.
     private final class Asked: @unchecked Sendable {
         var widths: [CGFloat?] = []
-        var placed: CGFloat = 0
+        var placed: CGFloat = 0; var x: CGFloat = 0
     }
     private struct Probe: Layout {
         let asked: Asked
@@ -19,6 +19,7 @@ struct PanelRowTests {
         }
         func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
             asked.placed = bounds.width
+            asked.x = bounds.minX
         }
     }
 
@@ -69,5 +70,25 @@ struct PanelRowTests {
         window.layoutIfNeeded()
         try await Task.sleep(for: .milliseconds(100))
         #expect(asked.map(\.placed) == expected)
+    }
+
+    /// A panel sliding out (ADR 0201) keeps its width, past the edge, while the Session has the whole row.
+    @MainActor @Test func aLeavingPanelTakesNoRoom() async throws {
+        let asked = [Asked(), Asked(), Asked()]
+        let row = PanelRow(spacing: 0) {
+            Probe(asked: asked[0]) { Color.clear }.panelWidth(0...280).layoutValue(key: PanelLeaving.self, value: .init(width: 280, edge: .leading))
+            Probe(asked: asked[1]) { Color.clear }.panelWidth(360...CGFloat.infinity)
+            Probe(asked: asked[2]) { Color.clear }.panelWidth(0...640, usable: 280).layoutValue(key: PanelLeaving.self, value: .init(width: 500, edge: .trailing))
+        }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1500, height: 300), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: row.frame(width: 1000, height: 300))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(asked.map(\.placed) == [280, 1000, 500])
+        #expect(asked.map(\.x) == [-280, 0, 1000])
     }
 }

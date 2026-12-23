@@ -103,7 +103,7 @@ public struct LayoutView: View {
         case .panel(let content):
             // Panels beside it (Files, side chat) give way before it gets narrower than this.
             let cover = toggles.sidePane.cover
-            ContentPanel(leading: toggles.sidebarSlides.distance, trailing: toggles.slides.distance) { child(content) }.frame(minWidth: ContentPanelMetrics.minWidth)
+            ContentPanel(leading: toggles.sidebarSlides.overhang, trailing: toggles.slides.overhang) { child(content) }.frame(minWidth: ContentPanelMetrics.minWidth)
                 .allowsHitTesting(!cover.covering)
                 .accessibilityHidden(true, isEnabled: cover.covering)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cover.beside = $0 }
@@ -226,14 +226,15 @@ struct AsideContainer: View {
     var body: some View {
         let reserve = asideWidth > 0 ? asideWidth + theme.spacing.m * 2 + scroller : 0
         let slides = toggles.slides, sidebar = toggles.sidebarSlides
-        let columnShift: @Sendable (CGFloat) -> CGFloat = { [visible, theme] width in
+        let columnLeading: @Sendable (CGFloat) -> CGFloat = { [visible, theme] width in
             let shown = visible && width - reserve >= Self.minBase
-            return AsideRoom.columnShift(width: width, reserve: shown ? reserve : 0, theme: theme)
+            return AsideRoom.column(in: width, reserve: shown ? reserve : 0, theme: theme).x
         }
         base
             .environment(\.asideReserve, visible && roomy ? reserve : 0)
-            .modifier(ColumnShift(shift: slides.shift(), distance: slides.distance, shiftAtWidth: columnShift))
-            .modifier(ColumnShift(shift: sidebar.shift(), distance: sidebar.distance, edge: .leading, shiftAtWidth: columnShift))
+            .modifier(ColumnShift(shift: slides.shift(), distance: slides.distance, laidOut: slides.laidOut(), leading: columnLeading))
+            .modifier(ColumnShift(shift: sidebar.shift(), distance: sidebar.distance, laidOut: sidebar.laidOut(), edge: .leading,
+                                  leading: columnLeading))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .topTrailing) {
                 aside
@@ -247,7 +248,7 @@ struct AsideContainer: View {
                     // The effect goes on a frame that never changes size: on the card itself it jumped to the new size's
                     // place at once, and the card collapsed (and grew) from the wrong corner.
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .modifier(PanelShift(shift: slides.shift(), distance: slides.distance, travel: slides.distance))
+                    .modifier(PanelShift(slides, travel: slides.distance))
             }
             .onGeometryChange(for: Bool.self) { $0.size.width - reserve >= Self.minBase } action: { roomy = $0 }
     }

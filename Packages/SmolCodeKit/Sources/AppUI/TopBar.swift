@@ -61,24 +61,28 @@ struct TopBar: View {
 
     var body: some View {
         // Whether the bar reaches the traffic lights is read from where the panel is, not from the sidebar's toggle: it
-        // gets there when the sidebar's slide ends. Until then the title moves to its place beside them.
+        // gets there when the sidebar starts to slide out. The title moves to its place beside them.
         let sidebar = toggles.sidebarSlides, slides = toggles.slides
         let titleAtEdge = TitleBar.controlsWidth(theme) + theme.spacing.xs + theme.spacing.s
         GeometryReader { geo in
-            // The side pane's toggle sits over the bar's end while no panel is open beside it. Both ends of a slide count:
-            // laid out with the panel in, the bar's controls start (or end) where they are with it out.
+            // The side pane's toggle sits over the bar's end while no panel is open beside it. Both ends of a slide count.
             let after = geo.bounds(of: .named(TitleBar.layoutSpace)).map { $0.maxX - geo.size.width } ?? 0
             let toggle = SidePaneToggle.room(theme)
             let atWindowEdge = geo.frame(in: .global).minX < TitleBar.trafficLightsWidth
-            PanelBar(trailing: theme.spacing.s, overhang: (sidebar.distance, slides.distance)) {
+            PanelBar(trailing: theme.spacing.s, overhang: (sidebar.overhang, slides.overhang)) {
                 if atWindowEdge { WindowControlsRoom() }
                 titleBlock.padding(.leading, atWindowEdge ? theme.spacing.s : theme.spacing.ml)
-                    .modifier(PanelShift(shift: sidebar.shift(), distance: sidebar.distance,
-                                         travel: titleAtEdge - sidebar.distance - theme.spacing.ml))
+                    .modifier(PanelShift(sidebar, travel: titleAtEdge - sidebar.distance - theme.spacing.ml))
                 Spacer(minLength: theme.spacing.m)
                 trailing.padding(.trailing, after < 1 ? toggle : 0)
-                    .modifier(PanelShift(shift: slides.shift(), distance: slides.distance,
-                                         travel: slides.distance - (after >= 1 && after - slides.distance < 1 ? toggle : 0)))
+                    // The title has its room at the end already: it comes out from under the controls as they move.
+                    .background {
+                        if slides.laidOut() + sidebar.laidOut() > 0 {
+                            PanelBarSurface().padding(.leading, -theme.spacing.m)
+                                .padding(.trailing, -slides.distance - sidebar.distance)
+                        }
+                    }
+                    .modifier(PanelShift(slides, travel: slides.distance - (after + slides.laidOut() >= 1 && after - slides.overhang < 1 ? toggle : 0)))
             }
         }
         .frame(height: TitleBar.height)

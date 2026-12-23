@@ -42,6 +42,15 @@ extension View {
     }
 }
 
+/// What the bars are drawn on: the sidebar's shade.
+struct PanelBarSurface: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if theme.surface == .ink { theme.palette.color(\.sidebar) } else { SidebarMaterial() }
+    }
+}
+
 /// The bar across the top of a panel (sidebar, Session, Files, side chat). All have the hidden title bar's height
 /// and the sidebar's shade, with no lines in or under them, so together they read as one strip across the window;
 /// empty space in any of them moves the window.
@@ -63,11 +72,7 @@ struct PanelBar<Content: View>: View {
             .windowDragArea()
             .background {
                 Group {
-                    if theme.surface == .ink {
-                        theme.palette.color(\.sidebar)
-                    } else if !inSidebar {
-                        SidebarMaterial()
-                    }
+                    if theme.surface == .ink || !inSidebar { PanelBarSurface() }
                 }
                 .padding(.leading, -overhang.leading).padding(.trailing, -overhang.trailing)
             }

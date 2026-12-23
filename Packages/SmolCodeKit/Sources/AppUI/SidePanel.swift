@@ -42,7 +42,7 @@ struct SidePanel<Content: View>: View {
         let covering = cover?.covering == true
         SlidingPanel(open: toggles.panel(id).open, width: 0...max(0, width), usable: minWidth, cover: cover) {
             // Maximized, it's what the panels sliding on both sides uncover.
-            ContentPanel(leading: covering ? toggles.sidebarSlides.distance : 0, trailing: covering ? toggles.slides.distance : 0) {
+            ContentPanel(leading: covering ? toggles.sidebarSlides.overhang : 0, trailing: covering ? toggles.slides.overhang : 0) {
                 content
                     // Too narrow: kept (its scroll positions, its tasks) at one width, so a resize doesn't lay it out.
                     .frame(width: tooNarrow ? minWidth : nil)

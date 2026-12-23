@@ -357,10 +357,7 @@ private struct ReadableColumnLayout: Layout {
     let reserve: CGFloat
 
     private func column(in width: CGFloat) -> (x: CGFloat, width: CGFloat) {
-        let margin = theme.spacing.xl
-        let shift = AsideRoom.columnShift(width: width, reserve: reserve, theme: theme)
-        let column = max(0, min(theme.readableWidth, width - shift - 2 * margin))
-        return ((width - column - 2 * margin - shift) / 2 + margin, column)
+        AsideRoom.column(in: width, reserve: reserve, theme: theme)
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

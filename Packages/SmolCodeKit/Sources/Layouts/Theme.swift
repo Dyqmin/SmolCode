@@ -585,4 +585,12 @@ public enum AsideRoom {
         let column = theme.readableWidth + theme.spacing.xl * 2
         return min(reserve, max(0, column + 2 * reserve - width)).rounded()
     }
+
+    /// Where the readable column goes in `width`: `readableWidth` at most, `xl` margins, clear of the card.
+    public static func column(in width: CGFloat, reserve: CGFloat, theme: Theme) -> (x: CGFloat, width: CGFloat) {
+        let margin = theme.spacing.xl
+        let shift = columnShift(width: width, reserve: reserve, theme: theme)
+        let column = max(0, min(theme.readableWidth, width - shift - 2 * margin))
+        return ((width - column - 2 * margin - shift) / 2 + margin, column)
+    }
 }
