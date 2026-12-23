@@ -7,7 +7,7 @@ import SwiftUI
     let id: ComponentID
     let title: String
     let symbol: String
-    /// For the + menu; the menu bar's item has the real one.
+    /// Shown in the tab's tooltip and the + menu; the menu bar's item has the real one.
     let shortcut: String
     /// Why there's nothing to show now, if so.
     let unavailable: (AppModel) -> String?
@@ -23,6 +23,33 @@ import SwiftUI
         SidePaneTab(id: .sideChat, title: "Side chat", symbol: SideChatSymbol.name, shortcut: "⌘;",
                     unavailable: { _ in nil }) { _ in AnyView(SideChatPanel()) },
     ]
+
+    /// A tab as the bar draws it.
+    struct BarTab: Identifiable {
+        let id: AnyHashable
+        let title: String
+        let selected: Bool
+        let select: () -> Void
+        let close: () -> Void
+    }
+
+    /// Its tabs in the bar: one, but for side chats one each, named by their question.
+    func barTabs(_ model: AppModel) -> [BarTab] {
+        let pane = model.toggles.sidePane, shown = pane.selected == id
+        guard id == .sideChat, let parent = model.selectedSessionID else {
+            return [BarTab(id: id, title: title, selected: shown, select: { pane.show(id) }, close: { pane.close(id) })]
+        }
+        let chats = model.sideChatTabs[parent] ?? SideChatTabs()
+        var tabs = chats.tabs.map { chat in
+            BarTab(id: chat.id, title: chat.title, selected: shown && chats.active == chat.id,
+                   select: { model.showSideChat(chat.id) }, close: { model.closeSideChatTab(chat.id) })
+        }
+        if chats.showsNew {
+            tabs.append(BarTab(id: "new side chat", title: "New side chat", selected: shown && chats.active == nil,
+                               select: { model.newSideChat() }, close: { model.closeSideChatTab(nil) }))
+        }
+        return tabs
+    }
 
     static func with(_ id: ComponentID) -> SidePaneTab? { all.first { $0.id == id } }
 }
@@ -44,23 +71,23 @@ struct SidePane: View {
     }
 }
 
-/// The pane's tabs and + for more.
+/// The pane's tabs and + for more. More tabs than fit scroll.
 private struct SidePaneBar: View {
     let pane: SidePaneState
+    @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @State private var adding = false
 
     var body: some View {
         PanelBar(leading: theme.spacing.s, trailing: theme.spacing.s) {
-            ForEach(pane.tabs.compactMap(SidePaneTab.with)) { tab in
-                ClosableTab(name: tab.title, selected: tab.id == pane.selected,
-                            select: { pane.show(tab.id) }, close: { pane.close(tab.id) }) {
-                    Image(systemName: tab.symbol).font(.ui(size: theme.type.uiSmall))
-                    Text(tab.title).font(.ui(size: theme.type.ui)).lineLimit(1)
+            ViewThatFits(in: .horizontal) {
+                tabs
+                ScrollViewReader { reader in
+                    ScrollView(.horizontal, showsIndicators: false) { tabs }
+                        .onChange(of: selected, initial: true) { _, id in if let id { reader.scrollTo(id) } }
                 }
-                .foregroundStyle(tab.id == pane.selected ? .textPrimary : .textSecondary)
-                .help("\(tab.title) (\(tab.shortcut))")
             }
+            .layoutPriority(1)
             Button { adding.toggle() } label: { Label("Open a tab", systemImage: "plus") }
                 .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
                 .help("Open a tab")
@@ -68,6 +95,87 @@ private struct SidePaneBar: View {
             Spacer(minLength: 0)
             SidePaneToggle.Room()
         }
+    }
+
+    private var selected: AnyHashable? {
+        pane.selected.flatMap(SidePaneTab.with)?.barTabs(model).first(where: \.selected)?.id
+    }
+
+    private var tabs: some View {
+        HStack(spacing: theme.spacing.xs) {
+            ForEach(pane.tabs.compactMap(SidePaneTab.with)) { kind in
+                ForEach(kind.barTabs(model)) { tab in
+                    ClosableTab(name: tab.title, selected: tab.selected, select: tab.select, close: tab.close) {
+                        Image(systemName: kind.symbol).font(.ui(size: theme.type.uiSmall))
+                        AtMost(width: 160) { Text(tab.title).font(.ui(size: theme.type.ui)).lineLimit(1) }
+                    }
+                    .foregroundStyle(tab.selected ? .textPrimary : .textSecondary)
+                    .help("\(tab.title) (\(kind.shortcut))")
+                    .id(tab.id)
+                }
+            }
+        }
+    }
+}
+
+/// One view at its own width, up to `width` (a `maxWidth` frame would always take all of it).
+private struct AtMost: Layout {
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// The + menu: Files, a new side chat, then the Session's side chats that have no tab.
+private struct SidePaneMenu: View {
+    let pane: SidePaneState
+    let close: () -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+
+    /// The latest ones; older ones open from their markers in the transcript.
+    private static let listed = 8
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+            ForEach(SidePaneTab.all.filter { $0.id != .sideChat }) { tab in
+                MenuRow { close(); pane.show(tab.id) } label: {
+                    icon(tab.symbol)
+                    Text(tab.title)
+                    Spacer(minLength: theme.spacing.s)
+                    KeyCap(tab.shortcut)
+                }
+                .disabled(tab.unavailable(model) != nil)
+            }
+            MenuRow { close(); model.newSideChat() } label: {
+                icon(SideChatSymbol.name)
+                Text("New side chat")
+            }
+            .disabled(!model.canStartSideChat)
+            let others = model.otherSideChats.prefix(Self.listed)
+            if !others.isEmpty {
+                Hairline().padding(theme.spacing.xs)
+                ForEach(others) { chat in
+                    MenuRow { close(); model.showSideChat(chat.id) } label: {
+                        icon(SideChatSymbol.name)
+                        Text(chat.question).lineLimit(1).foregroundStyle(.textSecondary)
+                    }
+                    .help(chat.question)
+                }
+            }
+        }
+        .padding(theme.spacing.s)
+        .frame(width: 240)
+        .themedPresentation(theme)
+    }
+
+    private func icon(_ symbol: String) -> some View {
+        Image(systemName: symbol).foregroundStyle(.textSecondary).frame(width: theme.controls.icon)
     }
 }
 
@@ -97,31 +205,6 @@ struct SidePaneToggle: View {
     struct Room: View {
         @Environment(\.theme) private var theme
         var body: some View { Color.clear.frame(width: SidePaneToggle.room(theme) - theme.spacing.xs, height: 1) }
-    }
-}
-
-/// The + menu: every tab with its shortcut. One that's in the bar already is shown.
-private struct SidePaneMenu: View {
-    let pane: SidePaneState
-    let close: () -> Void
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-            ForEach(SidePaneTab.all) { tab in
-                MenuRow { close(); pane.show(tab.id) } label: {
-                    Image(systemName: tab.symbol).foregroundStyle(.textSecondary).frame(width: theme.controls.icon)
-                    Text(tab.title)
-                    Spacer(minLength: theme.spacing.s)
-                    KeyCap(tab.shortcut)
-                }
-                .disabled(tab.unavailable(model) != nil)
-            }
-        }
-        .padding(theme.spacing.s)
-        .frame(width: 220)
-        .themedPresentation(theme)
     }
 }
 

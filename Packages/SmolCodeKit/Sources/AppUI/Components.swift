@@ -27,25 +27,28 @@ struct MessageField: View {
     var focusOnAppear = true
     /// The field takes focus again whenever this changes (another side chat opened).
     var focusKey: AnyHashable? = nil
+    /// Where the text is kept, when that isn't the field itself.
+    var draft: Binding<String>? = nil
     let onSubmit: (String) -> Void
 
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var isEnabled
-    @State private var text = ""
+    @State private var ownText = ""
     @FocusState private var focused: Bool
 
-    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var text: Binding<String> { draft ?? $ownText }
+    private var trimmed: String { text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canSend: Bool { enabled && !busy && (allowsEmpty || !trimmed.isEmpty) }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: theme.spacing.s) {
-            TextField(placeholder, text: $text, axis: .vertical)
+            TextField(placeholder, text: text, axis: .vertical)
                 .textFieldStyle(.plain).font(font).lineLimit(lineLimit)
                 .focused($focused)
                 // As tall as the send button, so one line sits centered beside it.
                 .frame(minHeight: theme.controls.send)
                 .onKeyPress(.return, phases: .down) { press in
-                    if press.modifiers.contains(.shift) || press.modifiers.contains(.option) { text += "\n" } else { submit() }
+                    if press.modifiers.contains(.shift) || press.modifiers.contains(.option) { text.wrappedValue += "\n" } else { submit() }
                     return .handled
                 }
                 .onExitCommand(perform: onCancel)
@@ -74,7 +77,7 @@ struct MessageField: View {
     private func submit() {
         guard canSend else { return }
         let t = trimmed
-        text = ""
+        text.wrappedValue = ""
         onSubmit(t)
     }
 }

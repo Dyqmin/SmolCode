@@ -110,7 +110,11 @@ public final class AppModel {
     var sideChatPanelOpen: Bool { toggles.sidePane.isShown(.sideChat) }
     var sideChatsOfFamily: [SideChatSummary] = []
     var sideChatBranchOffsets: [String: ByteOffset] = [:]
-    var activeSideChat: [SessionID: SessionID] = [:]
+    var sideChatTabs: [SessionID: SideChatTabs] = [:]
+    /// Questions being written, so each side chat's field keeps its own.
+    var sideChatDrafts: [SideChatDraft: String] = [:]
+    /// The Session whose last side chat tab was closed: the tab stays while the pane slides out, then goes.
+    @ObservationIgnored var closingSideChats: SessionID?
     var startingSideChats: [SessionID: StartingSideChat] = [:]
     /// Which Session each side chat run here belongs to (its "needs you" counts for that Session).
     var sideChatParents: [SessionID: SessionID] = [:]

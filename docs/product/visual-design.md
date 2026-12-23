@@ -162,11 +162,11 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   cache timer** (no status pill: the sidebar's dot says it) (a 13 pt ring with a pie that empties, "4m" monospaced;
   amber with an amber wash under a minute; "–" when cold), which opens **Usage** (context ring and tokens, cache pie
   and time left, Remote Control); trailing, Terminal. While the sidebar is hidden, the sidebar's controls sit
-  before the title. The **side pane's** (ADR 0194): its tabs (symbol and name, 26 pt, the chosen one washed, × on hover),
-  and **+** (a popover of the kinds of tab with their key caps). The pane's **toggle** has a fixed place at the window's top
-  trailing corner, over whichever bar ends there. Under the pane's bar each tab has a
-  second row of the same height, over a hairline. **Files**: the open files' tabs, Find in Files, the tree's toggle (a list
-  symbol). **Side chat**: a tab per side chat, New side chat (a pencil); what it asks about is said in a new one. Buttons are `ChromeButtonStyle`,
+  before the title. The **side pane's** (ADR 0194): its tabs (symbol and name, a side chat's being its question, up to 160 pt; 26 pt tall, the chosen one washed, × on hover),
+  and **+** (a popover: Files, New side chat, then the side chats without a tab). The pane's **toggle** has a fixed place at the window's top
+  trailing corner, over whichever bar ends there. Files has a
+  second row of the same height: the open files' tabs, Find in Files, the tree's toggle (a list
+  symbol). A side chat has none; a new one says what it asks about. Buttons are `ChromeButtonStyle`,
   which the bar makes true icon-only circles of `controls.icon + xxs` (24 pt, clear of the window's edge) through
   `chromeCircle`: a faint wash or none, the accent fill while their surface shows. The window title is still set for
   the Window menu.

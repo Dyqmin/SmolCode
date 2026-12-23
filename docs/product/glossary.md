@@ -80,7 +80,7 @@ The main surface that shows a plan Claude proposed (`ExitPlanMode`), in place of
 
 A fork of a Session made to ask something on the side, like the desktop app's Side chat. It knows the
 conversation so far and can use tools, and nothing in it changes the Session. It isn't listed in the sidebar (ADR 0100):
-it opens in the side pane's Side chat tab
+it opens as a tab of the side pane
 beside its Session (⌘;, `/btw`), and a quiet marker in the transcript shows where it branched. Code:
 `SideChatMarker`, `SideChatPanel`. ADR 0074.
 
@@ -91,8 +91,8 @@ Session's own panel is the primary one: always there, as wide as what's left. Co
 
 ## Side pane
 
-The side panel that holds Files and the side chat as tabs, one showing at a time. Its tabs are **pane tabs**; an open file
-or a side chat has a tab in the row below them. Code: `SidePane`, `SidePaneTab`, `SidePaneState`. ADR 0194.
+The side panel that holds Files and side chats as tabs, one showing at a time. Its tabs are **pane tabs**: Files, and one
+per side chat. An open file has a tab in the row below them. Code: `SidePane`, `SidePaneTab`, `SidePaneState`. ADR 0194.
 
 ## Files panel
 

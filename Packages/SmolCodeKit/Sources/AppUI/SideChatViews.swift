@@ -57,72 +57,19 @@ struct SideChatMarkerView: View {
     }
 }
 
-/// The side pane's Side chat tab (ADRs 0074, 0194): a tab per side chat, the open side chat's conversation and a field
-/// to ask.
+/// The side pane's side chat (ADRs 0074, 0194): the conversation of the one whose tab shows, and a field to ask. One view
+/// for all of a Session's side chat tabs.
 struct SideChatPanel: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(spacing: 0) {
-            SideChatHeader()
-            Hairline()
             SideChatContent().frame(maxHeight: .infinity)
             SideChatField()
         }
         // The transcript is read while the tab exists, however it was opened or closed.
         .onAppear { model.loadSideTranscript() }
-        .onDisappear { model.loadSideTranscript() }
-    }
-}
-
-/// The side pane's second row: a tab per side chat, and a new one.
-private struct SideChatHeader: View {
-    @Environment(\.theme) private var theme
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        HStack(spacing: theme.spacing.xs) {
-            tabs
-            Spacer(minLength: 0)
-            Button { model.newSideChat() } label: { Label("New side chat", systemImage: "square.and.pencil") }
-                .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-                .disabled(!model.canStartSideChat).help("New side chat")
-        }
-        .padding(.horizontal, theme.spacing.s)
-        .panelBarControls(theme)
-    }
-
-    private var tabs: some View {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: theme.spacing.xs) {
-                    ForEach(model.selectedSideChats) { item in
-                        tab(item)
-                    }
-                    if model.openSideChat == nil {
-                        Label("New side chat", systemImage: SideChatSymbol.name)
-                            .font(.ui(.callout)).lineLimit(1)
-                            .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
-                            .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.08)))
-                    }
-                }
-            }
-            .scrollBounceBehavior(.basedOnSize)
-    }
-
-    private func tab(_ item: SideChatItem) -> some View {
-        let selected = model.openSideChat == item.id
-        return Button { model.showSideChat(item.id) } label: {
-            Label(item.question, systemImage: SideChatSymbol.name)
-                .font(.ui(.callout)).lineLimit(1).truncationMode(.tail)
-                .frame(maxWidth: 180, alignment: .leading)
-                .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
-                .foregroundStyle(selected ? .textPrimary : .textSecondary)
-                .background(Capsule(style: .continuous).fill(Color.primary.opacity(selected ? 0.08 : 0)))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(item.question)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .onDisappear { model.sideChatPanelClosed() }
     }
 }
 
@@ -196,12 +143,19 @@ private struct SideChatField: View {
                          onStop: { Task { await model.interruptSideChat() } },
                          focusOnAppear: !model.toggles.sidePane.restored,
                          focusKey: FocusKey(chat: model.openSideChat, open: model.sideChatPanelOpen,
-                                            request: model.sideChatFocusRequest)) { q in
+                                            request: model.sideChatFocusRequest),
+                         draft: draft) { q in
                 Task { await model.askSideChat(q) }
             }
             .messageFieldSurface(theme)
         }
         .padding(theme.spacing.m)
+    }
+
+    private var draft: Binding<String>? {
+        guard let parent = model.selectedSessionID else { return nil }
+        let key = SideChatDraft(parent: parent, chat: model.openSideChat)
+        return Binding { [model] in model.sideChatDrafts[key] ?? "" } set: { [model] in model.sideChatDrafts[key] = $0.isEmpty ? nil : $0 }
     }
 
     private struct FocusKey: Hashable {

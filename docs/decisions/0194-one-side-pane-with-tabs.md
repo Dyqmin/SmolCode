@@ -1,6 +1,6 @@
 ---
 number: 0194
-title: Files and the side chat are tabs of one side pane, one showing at a time
+title: Files and side chats are tabs of one side pane, one showing at a time
 status: accepted
 date: 2026-12-23
 decided-by: "@Dyqmin"
@@ -12,8 +12,11 @@ Amends ADRs 0074, 0112 and 0193. The first of three steps; Maximize and a Change
 
 - **One pane** (component `sidePane`, a `SidePanel`) replaces the Files and Side chat panels. One tab shows at a time,
   and all share one width (300–1400 pt, starting at what Files had), so switching never wraps the Session's text again.
-- **Its bar holds the pane's tabs**, a **+** menu that lists every kind of tab with its shortcut. A tab closes with ×; closing the last one closes the pane. Open files and side chats are tabs in a second row,
-  not pane tabs.
+- **Its bar holds the pane's tabs** and a **+** menu. A tab closes with ×; closing the last one closes the
+  pane. Open files are tabs in a second row, not pane tabs.
+- **Each side chat is a pane tab**, named by its question; one not asked yet is "New side chat". + starts one, and lists the
+  Session's side chats that have no tab. Closing a tab keeps the side chat. The side chat has no row of its own, and each
+  one's field keeps its half-written question. Which ones have tabs is per Session and kept for the run.
 - **One toggle for the pane**, at the window's top trailing corner whether it's open or closed. It opens the pane as it was, on
   Files when it has no tabs. The Session bar's folder button goes.
 - **⌘⇧E and ⌘;** open the pane on their tab, switch to it, or close the pane when it's showing already. What opens a file,
@@ -43,5 +46,7 @@ tabs built. Slides cost the same within the noise, and lay nothing out per frame
 ## Alternatives considered
 
 - **A pane tab per open file**, as in Antigravity: files would crowd out the other tabs.
+- **One Side chat tab with a row of side chats under it:** tried; the pane tab said nothing, and + did nothing while it
+  showed.
 - **Only the shown tab built:** a switch would lose a half-written question and load the folder again.
 - **Debug as a tab:** it would hide what it's used to watch.

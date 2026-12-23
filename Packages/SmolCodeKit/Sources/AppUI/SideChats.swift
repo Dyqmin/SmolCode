@@ -41,7 +41,7 @@ extension AppModel {
 
     /// The side chat open in the panel for the selected Session (nil: a new one).
     var openSideChat: SessionID? {
-        guard let parent = selectedSessionID, let id = activeSideChat[parent] else { return nil }
+        guard let parent = selectedSessionID, let id = sideChatTabs[parent]?.active else { return nil }
         return selectedSideChats.contains { $0.id == id } ? id : nil
     }
 
@@ -53,22 +53,53 @@ extension AppModel {
 
     /// ⌘; and the Session menu: shows the side pane's Side chat tab, or closes the pane.
     func toggleSideChatPanel() {
+        closingSideChats = nil
         toggles.sidePane.toggle(.sideChat)
         if sideChatPanelOpen { loadSideTranscript() }
     }
 
-    /// The tab's New side chat: a new side chat (the field asks the first question).
+    /// The + menu's New side chat: a tab whose field asks the first question.
     func newSideChat() {
         guard let parent = selectedSessionID else { return }
-        activeSideChat[parent] = nil
+        closingSideChats = nil
+        sideChatTabs[parent, default: SideChatTabs()].new()
         toggles.sidePane.show(.sideChat)
+        sideChatFocusRequest += 1
+        loadSideTranscript()
+    }
+
+    /// The selected Session's side chats without a tab, newest first (the + menu).
+    var otherSideChats: [SideChatItem] {
+        guard let parent = selectedSessionID else { return [] }
+        let open = Set(sideChatTabs[parent]?.tabs.map(\.id) ?? [])
+        return selectedSideChats.reversed().filter { !open.contains($0.id) }
+    }
+
+    /// Closes a side chat's tab (nil: the new one's). The side chat stays: its marker and the + menu open it again.
+    func closeSideChatTab(_ id: SessionID?) {
+        guard let parent = selectedSessionID else { return }
+        sideChatDrafts[SideChatDraft(parent: parent, chat: id)] = nil
+        if sideChatTabs[parent, default: SideChatTabs()].close(id) {
+            loadSideTranscript()
+            return
+        }
+        toggles.sidePane.close(.sideChat)
+        if toggles.sidePane.isOpen { sideChatTabs[parent] = nil } else { closingSideChats = parent }
+    }
+
+    /// The side chat's view is gone (its tab or the pane closed).
+    func sideChatPanelClosed() {
+        if let parent = closingSideChats { sideChatTabs[parent] = nil }
+        closingSideChats = nil
         loadSideTranscript()
     }
 
     /// Opens a side chat in the panel (a tab, or a marker in the transcript).
     func showSideChat(_ id: SessionID) {
         guard let parent = selectedSessionID else { return }
-        activeSideChat[parent] = id
+        closingSideChats = nil
+        let title = selectedSideChats.first { $0.id == id }?.question ?? "Side chat"
+        sideChatTabs[parent, default: SideChatTabs()].open(id, title: title)
         toggles.sidePane.show(.sideChat)
         loadSideTranscript()
     }
@@ -78,7 +109,7 @@ extension AppModel {
         let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { newSideChat(); return }
         guard let parent = selectedSessionID else { return }
-        activeSideChat[parent] = nil
+        sideChatTabs[parent, default: SideChatTabs()].new()
         await askSideChat(q)
     }
 
@@ -106,7 +137,8 @@ extension AppModel {
         if let mode = sideChatMode(of: parent) { modeWanted[id] = mode }
         let anchor = transcript?.sessionID == parent ? transcript?.rows.last?.firstOffset : nil
         startingSideChats[id] = StartingSideChat(parent: parent, question: text, anchorRow: anchor)
-        activeSideChat[parent] = id
+        closingSideChats = nil
+        sideChatTabs[parent, default: SideChatTabs()].asked(id, title: text)
         toggles.sidePane.show(.sideChat)
         loadSideTranscript()
         // A quote from Ask in Side Chat goes after the reminder, as the desktop app's `<!-- attach -->` (ADR 0110).

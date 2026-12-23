@@ -195,4 +195,4 @@
 - [0191](0191-panels-beside-the-session-slide.md) — The panels beside the Session slide in and out at their final width; what's finished moves, nothing is laid out per frame — accepted
 - [0192](0192-the-sidebar-is-a-panel-of-our-own.md) — The sidebar is a panel of our own, not a NavigationSplitView column — accepted
 - [0193](0193-one-container-for-the-side-panels.md) — Every panel beside the Session is a SidePanel, opened by its ID and placed by the Layout — accepted
-- [0194](0194-one-side-pane-with-tabs.md) — Files and the side chat are tabs of one side pane, one showing at a time — accepted
+- [0194](0194-one-side-pane-with-tabs.md) — Files and side chats are tabs of one side pane, one showing at a time — accepted
