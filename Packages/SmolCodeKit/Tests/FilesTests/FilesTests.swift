@@ -113,8 +113,9 @@ struct GitListingTests {
         #expect(try await GitRepo.ignored(["kept.ts", "debug.log", ":odd.log", "tracked.log", "out"], in: sub)
             == ["debug.log", ":odd.log", "out"])
         #expect(try await GitRepo.ignored(["kept.ts"], in: sub) == [])
+        #expect(try await GitRepo.matchingIgnoreRules(["kept.ts", "debug.log", "tracked.log"], in: sub) == ["debug.log", "tracked.log"])
         // Far more than a pipe holds, so git answers while it's still being asked.
         let many = (0..<5_000).map { "some/long/enough/folder/file\($0).log" }
-        #expect(try await GitRepo.ignored(many, in: sub).count == many.count)
+        #expect(try await GitRepo.matchingIgnoreRules(many, in: sub).count == many.count)
     }
 }

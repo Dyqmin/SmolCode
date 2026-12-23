@@ -35,13 +35,16 @@ extension GitRepo {
         parseStatus(try await run(in: folder, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "."]), prefix: prefix)
     }
 
-    /// Which of `paths` (relative to `folder`) git ignores; a tracked file never is. Throws when one of them is in a
-    /// submodule, which git won't answer for from outside it.
+    /// Which of `paths` (relative to `folder`) the ignore rules match, tracked files too: quick in any repository. Throws
+    /// when one of them is in a submodule, which git won't answer for from outside it.
+    public static func matchingIgnoreRules(_ paths: some Sequence<String>, in folder: URL) async throws -> Set<String> {
+        Set(try await checkIgnore(paths, in: folder, options: ["--no-index"]))
+    }
+
+    /// Which of `paths` git ignores; a tracked file never is. Git compares each path with every tracked file (5,000 paths
+    /// in a 50,000-file repository: 1.6 s, against 0.02 s by the rules alone), so ask only about what the rules match.
     public static func ignored(_ paths: some Sequence<String>, in folder: URL) async throws -> Set<String> {
-        // By the rules alone first: with the index git compares each path with every tracked file (5,000 paths in a
-        // 50,000-file repository: 1.6 s, against 0.02 s). Then only what the rules match, to leave out tracked files.
-        let matched = try await checkIgnore(paths, in: folder, options: ["--no-index"])
-        return matched.isEmpty ? [] : Set(try await checkIgnore(matched, in: folder))
+        Set(try await checkIgnore(paths, in: folder))
     }
 
     private static func checkIgnore(_ paths: some Sequence<String>, in folder: URL, options: [String] = []) async throws -> [String] {

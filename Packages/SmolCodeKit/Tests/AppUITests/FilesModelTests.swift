@@ -106,13 +106,23 @@ struct FilesModelTests {
         try write(".env", "K=1\n")
         try write("dist/app.js", "1\n")
         try write("a.ts", "a\n")
+        try write("tracked/.env", "K=2\n")
         defer { try? FileManager.default.removeItem(at: folder) }
-        try git("init", "-q"); try git("add", "."); try git("commit", "-qm", "x")
+        try git("init", "-q"); try git("add", "."); try git("add", "-f", "tracked/.env"); try git("commit", "-qm", "x")
         let files = FilesModel()
         files.attach(folder)
         defer { files.detach() }
         try await eventually { files.isIgnored(".env") }
-        #expect(files.children(of: "").map(\.name) == ["dist", ".env", ".gitignore", "a.ts"])
+        // A tracked file the rules match isn't ignored.
+        #expect(files.children(of: "tracked").map(\.name) == [".env"])
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(!files.isIgnored("tracked/.env"))
+        // Known at once when the panel opens again.
+        files.detach()
+        files.attach(folder)
+        #expect(files.isIgnored(".env") && !files.isIgnored("tracked/.env"))
+        try await eventually { files.loadedChildren(of: "") != nil }
+        #expect(files.children(of: "").map(\.name) == ["dist", "tracked", ".env", ".gitignore", "a.ts"])
         #expect(files.children(of: "dist").map(\.name) == ["app.js"])
         #expect(files.isIgnored("dist") && files.isIgnored("dist/app.js") && !files.isIgnored("a.ts"))
 

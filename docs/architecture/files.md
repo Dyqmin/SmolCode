@@ -21,9 +21,9 @@ read-only viewer and a list that can hide:
   A symbolic link is a file, so the tree can't loop. A `FileEntry` holds only its name and whether it's a folder; its
   path is made from its folder's (`path(in:)`).
 - Git's side (`RepoFiles.swift`, Git): `GitRepo.marks(in:prefix:)` (`git status --porcelain=v1 -z`, paths made relative to
-  the folder with `prefix(of:)`, `rev-parse --show-prefix`) and `GitRepo.ignored(_:in:)` (`git check-ignore -z --stdin`, with
-  `--no-index` first and then only on what matched, since with the index it compares each path with every tracked file: a
-  tracked file is never ignored; a path in a submodule makes it fail).
+  the folder with `prefix(of:)`, `rev-parse --show-prefix`) `GitRepo.matchingIgnoreRules(_:in:)`
+  (`git check-ignore --no-index -z --stdin`: the rules alone, quick) and `GitRepo.ignored(_:in:)` (without `--no-index`: a tracked
+  file is never ignored, but it compares each path with every tracked file). A path in a submodule makes both fail.
 - `FuzzyMatch`: the query's letters in order; word starts, runs, the file name and an exact name (without
   extension) rank higher; shorter paths win ties. The best 200, with matched offsets for bolding. Unused since the
   tree's filter went (ADR 0145), kept for when it comes back.
@@ -48,7 +48,8 @@ folder.
 
 - `attach(folder)` when the tab is first shown (or the Session changes): starts the watcher, reads the open folders, reopens the folder's
   tabs; `detach()` when the pane tab or the side pane closes (not while another tab shows): stops watching and drops the tree's folders and open files, keeping only which files
-  were open, which folders expanded and where the lists were scrolled, per folder, for this run.
+  were open, which folders expanded, where the lists were scrolled and what git ignores (so it's dimmed from the start), per
+  folder, for this run.
 - **The tree** (`children(of:)`): `folders` holds the contents of each folder read. Opening the tab reads the Session's folder
   and the open ones off the main thread; a folder opened later is read at once, on the main thread, so its rows are there
   when it opens. A folder closed again stays read, until `detach`.
@@ -56,7 +57,9 @@ folder.
   into place only shows as a change of its parent). `generation` is bumped when one has other contents, and `FileOutline`
   updates that folder's rows. Open files whose modification date changed load again.
 - **Git's marks** come after: `loadMarks` (`git status`) and `checkIgnored` (one `check-ignore` for all the folders asked
-  about, or one per folder, from inside it, when a submodule makes it fail; nothing is asked inside an ignored folder). One
+  about, or one per folder, from inside it, when a submodule makes it fail; nothing is asked inside an ignored folder). What the rules
+  match is dimmed at once; asked about only that, git then says what's tracked, which shows plain and is remembered
+  (`trackedMatches`), so it doesn't dim for a moment at each check. One
   run of each at a time, and one more after it when asked meanwhile (ADR 0169). Each change on disk asks for both, since a
   `.gitignore` may have changed; changes only inside `node_modules`, `.build` or `DerivedData` don't, `.git` does. New ones
   bump `marksGeneration`: the rows on screen take them, the tree stays.

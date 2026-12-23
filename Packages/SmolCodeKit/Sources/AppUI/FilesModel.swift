@@ -125,6 +125,8 @@ final class FilesModel {
     @ObservationIgnored private var gitPrefix: String?
     /// The names git ignores directly in each folder read, the folders to ask it about, and the run asking.
     @ObservationIgnored private var ignored: [String: Set<String>] = [:]
+    /// The names the ignore rules match but git tracks: not dimmed while git is asked again.
+    @ObservationIgnored private var trackedMatches: [String: Set<String>] = [:]
     @ObservationIgnored private var toCheck: Set<String> = []
     @ObservationIgnored private var checkRun: UUID?
     /// Bumped after each git run, changed or not.
@@ -158,9 +160,10 @@ final class FilesModel {
     private static var lastHighlight: Task<Void, Never>?
     /// How far down each list is scrolled (`FileOutline` keeps it).
     @ObservationIgnored var scrolled: [Mode: CGFloat] = [:]
-    /// Open tabs, the selected one, expanded folders and the lists' scroll positions per folder, restored when its panel
+    /// Open tabs, the selected one, expanded folders, the lists' scroll positions and what git ignores (dimmed from the start, then checked) per folder, restored when its panel
     /// opens again.
-    @ObservationIgnored private var saved: [URL: (tabs: [TabID], selected: TabID?, expanded: Set<String>, scrolled: [Mode: CGFloat])] = [:]
+    @ObservationIgnored private var saved: [URL: (tabs: [TabID], selected: TabID?, expanded: Set<String>, scrolled: [Mode: CGFloat],
+                                              ignored: [String: Set<String>], trackedMatches: [String: Set<String>])] = [:]
 
     // MARK: Lifecycle
 
@@ -172,6 +175,8 @@ final class FilesModel {
         let state = saved[folder]
         expanded = state?.expanded ?? []
         scrolled = state?.scrolled ?? [:]
+        ignored = state?.ignored ?? [:]
+        trackedMatches = state?.trackedMatches ?? [:]
         let watcher = FolderWatcher(folder: folder) { [weak self] changes in
             Task { @MainActor in self?.folderChanged(changes) }
         }
@@ -212,7 +217,7 @@ final class FilesModel {
         watcher = nil
         for task in highlights.values { task.cancel() }
         highlights = [:]
-        if let folder { saved[folder] = (tabs.map(\.id), selected, expanded, scrolled) }
+        if let folder { saved[folder] = (tabs.map(\.id), selected, expanded, scrolled, ignored, trackedMatches) }
         folder = nil
         stale = false
         folders = [:]
@@ -224,6 +229,7 @@ final class FilesModel {
         marksAgain = false
         gitPrefix = nil
         ignored = [:]
+        trackedMatches = [:]
         toCheck = []
         checkRun = nil
         tabs = []
@@ -348,7 +354,8 @@ final class FilesModel {
     }
 
     /// Asks git which of the entries of `paths` (folders read already) it ignores, one run at a time. Inside an ignored
-    /// folder everything is, so there's nothing to ask.
+    /// folder everything is, so there's nothing to ask. What the ignore rules match is dimmed right away; then git says
+    /// which of it is tracked, and so not ignored, which takes long in a large repository.
     private func checkIgnored(_ paths: Set<String>) {
         toCheck.formUnion(paths)
         guard checkRun == nil, !toCheck.isEmpty, let root = folder else { return }
@@ -358,41 +365,69 @@ final class FilesModel {
         let run = UUID()
         checkRun = run
         Task { [weak self] in
-            let result = await Self.ignored(batch, in: root)
+            let matched = await Self.matchingIgnoreRules(batch, in: root)
             guard let self, self.checkRun == run else { return }
-            self.checkRun = nil
-            var changed = false, freed = false
-            for (path, _) in batch where self.folders[path] != nil {
-                let old = self.ignored[path] ?? [], new = result[path] ?? []
-                guard old != new else { continue }
-                self.ignored[path] = new.isEmpty ? nil : new
-                changed = true
-                if !old.isSubset(of: new) { freed = true }
+            let asked = batch.map(\.path)
+            self.setIgnored(asked) { (matched[$0] ?? []).subtracting(self.trackedMatches[$0] ?? []) }
+            if !matched.isEmpty {
+                let ignored = await Self.ignored(matched, in: root)
+                guard self.checkRun == run else { return }
+                for path in asked {
+                    let tracked = (matched[path] ?? []).subtracting(ignored[path] ?? [])
+                    self.trackedMatches[path] = tracked.isEmpty ? nil : tracked
+                }
+                self.setIgnored(asked) { ignored[$0] ?? [] }
             }
-            if changed { self.marksGeneration += 1 }
-            // A folder not ignored any more: what's in it wasn't asked about.
-            if freed { self.toCheck.formUnion(self.folders.keys) }
+            self.checkRun = nil
             self.checkIgnored([])
         }
     }
 
-    /// The names ignored in each folder (none: no entry): one git run for all of them, or one each when git refuses the
-    /// lot (a submodule's files can only be asked about from inside it).
-    private nonisolated static func ignored(_ folders: [(path: String, entries: [FileEntry])], in root: URL) async -> [String: Set<String>] {
+    private func setIgnored(_ paths: [String], _ names: (String) -> Set<String>) {
+        var changed = false, freed = false
+        for path in paths where folders[path] != nil {
+            let old = ignored[path] ?? [], new = names(path)
+            guard old != new else { continue }
+            ignored[path] = new.isEmpty ? nil : new
+            changed = true
+            if !old.isSubset(of: new) { freed = true }
+        }
+        if changed { marksGeneration += 1 }
+        // A folder not ignored any more: what's in it wasn't asked about.
+        if freed { toCheck.formUnion(folders.keys) }
+    }
+
+    /// The names the ignore rules match in each folder (none: no entry): one git run for all of them, or one each when git
+    /// refuses the lot (a submodule's files can only be asked about from inside it).
+    private nonisolated static func matchingIgnoreRules(_ folders: [(path: String, entries: [FileEntry])], in root: URL) async -> [String: Set<String>] {
         guard GitRepo.find(containing: root) != nil else { return [:] }
-        var result: [String: Set<String>] = [:]
         // Lazily: each path is made as git's input is written, not all of them first.
         let paths = folders.lazy.flatMap { folder in folder.entries.lazy.map { $0.path(in: folder.path) } }
-        if let all = try? await GitRepo.ignored(paths, in: root) {
-            for path in all {
-                let (folder, name) = split(path)
-                result[folder, default: []].insert(name)
-            }
-            return result
-        }
+        if let all = try? await GitRepo.matchingIgnoreRules(paths, in: root) { return byFolder(all) }
+        var result: [String: Set<String>] = [:]
         for folder in folders {
-            let found = try? await GitRepo.ignored(folder.entries.lazy.map(\.name), in: root.appending(path: folder.path))
+            let found = try? await GitRepo.matchingIgnoreRules(folder.entries.lazy.map(\.name), in: root.appending(path: folder.path))
             if let found, !found.isEmpty { result[folder.path] = found }
+        }
+        return result
+    }
+
+    /// Of the names the ignore rules match, those git ignores (it doesn't track them); all of them when it can't say.
+    private nonisolated static func ignored(_ matched: [String: Set<String>], in root: URL) async -> [String: Set<String>] {
+        let paths = matched.flatMap { folder, names in names.map { folder.isEmpty ? $0 : folder + "/" + $0 } }
+        if let all = try? await GitRepo.ignored(paths, in: root) { return byFolder(all) }
+        var result: [String: Set<String>] = [:]
+        for (folder, names) in matched {
+            result[folder] = (try? await GitRepo.ignored(names, in: root.appending(path: folder))) ?? names
+        }
+        return result
+    }
+
+    private nonisolated static func byFolder(_ paths: Set<String>) -> [String: Set<String>] {
+        var result: [String: Set<String>] = [:]
+        for path in paths {
+            let (folder, name) = split(path)
+            result[folder, default: []].insert(name)
         }
         return result
     }
