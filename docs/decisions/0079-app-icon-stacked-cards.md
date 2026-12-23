@@ -1,7 +1,7 @@
 ---
 number: 0079
 title: The app icon is a stack of Session cards with one amber "needs you" badge, authored in Icon Composer
-status: accepted
+status: superseded by 0198
 date: 2026-11-30
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/visual-design.md]

@@ -330,9 +330,10 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 
 ## App icon
 
-Three rounded Session cards stacked upward on an ink gradient, with one amber dot as a badge on the front
-card: one Session needs you ([ADR 0079](../decisions/0079-app-icon-stacked-cards.md)). It's an Icon Composer
-package, `SmolCode/AppIcon.icon`; Xcode builds the glass icon and the `.icns` from it.
+A white mouse steering a boxy terracotta head by two cables, on solid `#1E1F22`
+([ADR 0198](../decisions/0198-app-icon-mouse-at-the-controls.md)). It's an Icon Composer package,
+`SmolCode/AppIcon.icon`, with a glass group each for the mouse, the cables and the head; Xcode builds the glass icon
+and the `.icns` from it.
 
 ## Motion
 

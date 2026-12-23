@@ -80,7 +80,7 @@
 - [0076](0076-cli-record-replay-simulator.md) — Recordings of real headless turns are the one description of how the CLI behaves; a harness profile, a recorder, a replayer and a drift check work from them — superseded by 0077
 - [0077](0077-recordings-stay-local-schema-is-public.md) — Real recordings stay local; the repo holds a schema and content-free skeletons derived from them — accepted
 - [0078](0078-attention-dots-all-filled.md) — Every Attention dot is a filled dot; states differ by color and motion — accepted
-- [0079](0079-app-icon-stacked-cards.md) — The app icon is a stack of Session cards with one amber "needs you" badge, authored in Icon Composer — accepted
+- [0079](0079-app-icon-stacked-cards.md) — The app icon is a stack of Session cards with one amber "needs you" badge, authored in Icon Composer — superseded by 0198
 - [0080](0080-app-name-smolcode.md) — The app is named SmolCode, bundle ID com.dominikdonoch.SmolCode; data from the placeholder identity is carried over once — accepted
 - [0081](0081-shared-builds-ad-hoc-dmg.md) — Builds are shared as an ad-hoc-signed, un-notarized disk image made by scripts/make-release — superseded by 0127
 - [0082](0082-reply-text-in-appkit.md) — A reply's Markdown is one selectable AppKit text, so a selection runs across paragraphs, lists, code and tables — accepted
@@ -199,3 +199,4 @@
 - [0195](0195-maximize-the-side-pane.md) — The side pane maximizes over the Session, which keeps its width underneath — accepted
 - [0196](0196-changes-is-its-own-pane-tab.md) — Changes is a side pane tab of its own, with the Session's and git's changes; Files keeps the tree — accepted
 - [0197](0197-terminal-tabs-in-the-side-pane.md) — The side pane opens plain terminals, a tab each, that belong to their Session — accepted
+- [0198](0198-app-icon-mouse-at-the-controls.md) — The app icon is a small mouse steering a terracotta head by two cables — accepted
