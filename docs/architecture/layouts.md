@@ -138,6 +138,8 @@ from the Layout file.
   window's edge once nothing of it shows. While covering, the pane draws what panels sliding at either side uncover, and its
   tabs keep clear of the window's controls when the sidebar is hidden. A panel that closes while maximized slides out over its whole
   width; `reset` follows when it's gone.
+- **The rounded corner beside the sidebar** is `SidebarContainer`'s (`DetailCorner`), drawn over whatever panel is at the
+  detail's leading edge, under its bar (`ContentPanelMetrics.barHeight`). A panel never draws its own.
 - **The floating composer** (ADR 0200): `FloatingComposer` lies over the pane's content while `AppModel.composerFloats` (the pane
   maximized, on a tab with `SidePaneTab.floatsComposer`). It's a bar, or a second `ComposerView` while `ComposerDraft.floatingOpen`.
   Both composers show `AppModel.composerDraft`; only one follows typing (`acts`: the floating one while it's open), and only the

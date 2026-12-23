@@ -53,18 +53,6 @@ struct SidebarBar: View {
     }
 }
 
-/// What rounds the Session panel's top leading corner, under its bar: the part of the square outside a rounded corner,
-/// drawn over the panel in the bar's color. The panel itself isn't clipped, so its scroll views need no mask.
-private struct PanelCorner: Shape {
-    let radius: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path(rect)
-        path.addPath(UnevenRoundedRectangle(topLeadingRadius: radius, style: .continuous).path(in: rect))
-        return path
-    }
-}
-
 /// Component `topBar`: the Session's bar.
 struct TopBar: View {
     @Environment(AppModel.self) private var model
@@ -94,16 +82,6 @@ struct TopBar: View {
             }
         }
         .frame(height: TitleBar.height)
-        .overlay(alignment: .bottomLeading) {
-            // Ink only: the system sidebar's material has no flat color to fill it with.
-            if theme.surface == .ink {
-                PanelCorner(radius: theme.radius.medium).fill(theme.palette.color(\.sidebar), style: FillStyle(eoFill: true))
-                    .frame(width: theme.radius.medium * 2, height: theme.radius.medium * 2)
-                    .offset(y: theme.radius.medium * 2)
-                    .modifier(PanelShift(shift: sidebar.shift(), distance: sidebar.distance, travel: -sidebar.distance))
-                    .allowsHitTesting(false)
-            }
-        }
         .zIndex(1)  // its popovers open over the content below
         // The changes count: read from the JSONL when a Session opens and after each turn (not while streaming).
         .task(id: ChangesKey(id: model.selectedSessionID, active: model.selectedRuntime?.isTurnActive == true)) {

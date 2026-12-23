@@ -223,6 +223,37 @@ public struct SidebarMaterial: NSViewRepresentable {
     public func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
+/// Rounds the top leading corner of what's beside the sidebar, under its bar. It belongs to the place, not to a panel, so
+/// whichever panel is there has it: the Session's, or one maximized over it. It's the part of the square outside a rounded
+/// corner, drawn over the panel in the bar's color: nothing is clipped, so scroll views need no mask.
+private struct DetailCorner: View {
+    @Environment(\.theme) private var theme
+    @Environment(ToggleState.self) private var toggles
+
+    var body: some View {
+        // Ink only: the system sidebar's material has no flat color to fill it with.
+        if theme.surface == .ink {
+            let sidebar = toggles.sidebarSlides, radius = theme.radius.medium
+            Outside(radius: radius).fill(theme.palette.color(\.sidebar), style: FillStyle(eoFill: true))
+                .frame(width: radius * 2, height: radius * 2)
+                .offset(y: ContentPanelMetrics.barHeight)
+                .modifier(PanelShift(shift: sidebar.shift(), distance: sidebar.distance, travel: -sidebar.distance))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private struct Outside: Shape {
+        let radius: CGFloat
+
+        func path(in rect: CGRect) -> Path {
+            var path = Path(rect)
+            path.addPath(UnevenRoundedRectangle(topLeadingRadius: radius, style: .continuous).path(in: rect))
+            return path
+        }
+    }
+}
+
 /// `sidebar` (ADR 0192): the sidebar, a panel like those on the other side of the Session, and the rest of the window.
 /// Both run to the window's top edge: each panel's own bar is the hidden title bar's strip.
 struct SidebarContainer: View {
@@ -250,7 +281,7 @@ struct SidebarContainer: View {
             .zIndex(1)  // over what the Session's panel draws under it during a slide
             HStack(spacing: 0) {
                 if !toggles.sidebarVisible, let rail { rail }
-                detail
+                detail.overlay(alignment: .topLeading) { DetailCorner() }
             }
             .panelWidth(ContentPanelMetrics.minWidth...CGFloat.infinity)
         }

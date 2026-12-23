@@ -140,6 +140,8 @@ public struct LayoutView: View {
 public enum ContentPanelMetrics {
     /// The Session's panel keeps at least this width when panels open beside it (ADR 0112).
     public static let minWidth: CGFloat = 360
+    /// The bar across the top of every panel: the hidden title bar's height.
+    public static let barHeight: CGFloat = 32
 }
 
 public struct ContentPanel<Content: View>: View {

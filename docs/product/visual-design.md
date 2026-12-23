@@ -65,8 +65,8 @@ Five kinds, and nothing else:
 - The window opens at 1180 × 760 (minimum 720 × 440). The system title bar is hidden. The sidebar and the panels
   (Session, side pane, Debug) are **square and flat** and fill the window: no gap, corner or shadow, only a 1 pt
   hairline below the bars at the side panels' edges, grabbed over `spacing.panelGrab` (8 pt). The sidebar and
-  the Session meet with no line, and the Session's top leading corner is rounded
-  (radius `medium`, ink only). Color does the
+  the Session meet with no line, and the top leading corner of what's beside the sidebar, under its bar, is rounded
+  (radius `medium`, ink only), whichever panel is there: the Session's, or the maximized side pane. Color does the
   rest: the sidebar on its own shade, the panels on `palette.content` under their bars (ADR 0190). Small things stay round: the
   composer, bubbles, cards, buttons, selected rows. The terminal sits inset in the Session's panel on the window's
   shade with a hairline edge.

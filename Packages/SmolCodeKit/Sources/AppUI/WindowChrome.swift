@@ -12,7 +12,7 @@ import SwiftUI
 /// Fixed metrics of the hidden title bar the chrome lines up with.
 enum TitleBar {
     /// The height the traffic lights are centered in.
-    static let height: CGFloat = 32
+    static let height = ContentPanelMetrics.barHeight
     /// The whole Layout's coordinate space: how a bar knows it reaches the window's trailing edge.
     static let layoutSpace = "layout"
     /// Room for the traffic lights (close, minimize, zoom) at the leading edge.
