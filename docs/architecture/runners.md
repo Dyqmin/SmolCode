@@ -109,7 +109,7 @@ and the state: `ProgramStatusTracker`, `TerminalAttentionCenter`.
 
 `ShellTerminal` is the side pane's shell, not a Runner. It shares the pieces above: `TerminalConnection`, `TerminalBridge`,
 `TerminalContainerView` with its key routing, a view it owns. What differs: it starts once its view has a size (the first prompt is
-written at the right width), takes the theme's font and colors, keeps 5,000 lines, and gets the keyboard only through `focus()`.
+written at the right width), takes the theme's font and colors (the 16 ANSI ones too), keeps 5,000 lines, and gets the keyboard only through `focus()`.
 `runsProgram` compares the PTY's foreground process group with the shell's.
 
 ### State for terminal Sessions

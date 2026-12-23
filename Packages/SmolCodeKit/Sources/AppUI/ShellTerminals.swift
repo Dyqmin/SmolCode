@@ -153,6 +153,7 @@ struct CloseShellTerminalDialog: ViewModifier {
 struct ShellTerminalPanel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Group {
@@ -183,9 +184,17 @@ struct ShellTerminalPanel: View {
     }
 
     private var look: ShellTerminalLook {
-        let ink = theme.surface == .ink, font = NSFont.uiMono(size: theme.type.ui)
-        return ink ? ShellTerminalLook(font: font, text: NSColor(hex: theme.palette.text), background: NSColor(hex: theme.palette.content),
-                                       caret: NSColor(hex: theme.palette.text))
-            : ShellTerminalLook(font: font, text: .textColor, background: .textBackgroundColor, caret: .textColor)
+        let font = NSFont.uiMono(size: theme.type.ui)
+        if theme.surface == .ink {
+            let p = theme.palette
+            return ShellTerminalLook(font: font, text: NSColor(hex: p.text), background: NSColor(hex: p.content),
+                                     caret: NSColor(hex: p.text), ansi: p.ansi(dark: theme.isDarkInk).map { NSColor(hex: $0) })
+        }
+        // The system surface has no shades of its own: the default palette's hues on the system's background.
+        let dark = colorScheme == .dark
+        var p = dark ? Palette() : .light
+        p.content = dark ? "#1E1E1E" : "#FFFFFF"
+        return ShellTerminalLook(font: font, text: .textColor, background: .textBackgroundColor, caret: .textColor,
+                                 ansi: p.ansi(dark: dark).map { NSColor(hex: $0) })
     }
 }

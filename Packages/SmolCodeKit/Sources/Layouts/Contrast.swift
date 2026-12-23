@@ -75,6 +75,20 @@ extension Palette {
     }
 }
 
+extension Palette {
+    /// The terminal's 16 ANSI colors (ADR 0197), black to white, then their bright forms: the theme's own hues, each
+    /// fitted to 4.5:1 on the content. Black and white keep their roles as backgrounds: on dark, black is the window's
+    /// shade; on light, black is the text and white a gray that still shows (3:1).
+    public func ansi(dark: Bool) -> [String] {
+        let hues = [removed, added, needsYou, link, merged, "#56B6C2"].map {
+            Contrast.fitted($0, on: [content], toward: text, minimum: 4.5)
+        }
+        let bright = hues.map { Contrast.mix($0, heading, 0.3) }
+        return dark ? [window] + hues + [body, textTertiary] + bright + [heading]
+            : [text] + hues + [textQuaternary, textTertiary] + bright + [textSecondary]
+    }
+}
+
 extension Theme {
     /// A status color for the selected sidebar row.
     public func colorOnSelection(_ color: KeyPath<Palette, String>) -> Color {

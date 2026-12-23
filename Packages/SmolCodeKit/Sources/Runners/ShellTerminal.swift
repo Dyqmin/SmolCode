@@ -140,6 +140,12 @@ public final class ShellTerminal: Identifiable {
         return wantsFocus
     }
 
+    private static func color(_ c: NSColor) -> SwiftTerm.Color {
+        let c = c.usingColorSpace(.sRGB) ?? c
+        func part(_ v: CGFloat) -> UInt16 { UInt16((min(max(v, 0), 1) * 65535).rounded()) }
+        return SwiftTerm.Color(red: part(c.redComponent), green: part(c.greenComponent), blue: part(c.blueComponent))
+    }
+
     fileprivate func apply(_ new: ShellTerminalLook) {
         guard new != look else { return }
         look = new
@@ -147,21 +153,25 @@ public final class ShellTerminal: Identifiable {
         view.nativeForegroundColor = new.text
         view.nativeBackgroundColor = new.background
         view.caretColor = new.caret
+        view.installColors(new.ansi.map(Self.color))
     }
 }
 
-/// The theme's part of a shell terminal; the 16 ANSI colors are SwiftTerm's.
+/// The theme's part of a shell terminal.
 public struct ShellTerminalLook: Equatable {
     var font: NSFont
     var text: NSColor
     var background: NSColor
     var caret: NSColor
+    /// The 16 ANSI colors, black to white, then their bright forms.
+    var ansi: [NSColor]
 
-    public init(font: NSFont, text: NSColor, background: NSColor, caret: NSColor) {
+    public init(font: NSFont, text: NSColor, background: NSColor, caret: NSColor, ansi: [NSColor]) {
         self.font = font
         self.text = text
         self.background = background
         self.caret = caret
+        self.ansi = ansi
     }
 }
 

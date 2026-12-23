@@ -260,7 +260,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   system color; the Files panel and Find in Files take the code theme's); otherwise system colors: keywords pink, strings red, numbers and constants orange, types teal,
   functions blue, properties purple, comments secondary. The JetBrains Islands preset sets them.
 - **Terminal tab (ADR 0197):** a shell on the panel's own surface, no card around it: `chromeMono` at `type.ui`, the theme's text color for text
-  and caret, `spacing.m` before it and `spacing.s` above and below. Without a shell: a short line and New Terminal.
+  and caret, the 16 ANSI colors from the theme's own hues (`Palette.ansi`: red `removed`, green `added`, yellow `needsYou`, blue `link`,
+  magenta `merged`, a fixed cyan), each fitted to 4.5:1 on the panel, `spacing.m` before it and `spacing.s` above and below. Without a shell: a short line and New Terminal.
 - **Files panel (ADR 0112, 0113, 0194):** the side pane's Files tab. Its first row holds 26 pt tabs
   (the file-type icon, then the name in the UI font at `type.ui`, the tree's size; the chosen one washed; on hover × over the name's end, the name fading under it, × gets a
   circle when hovered), Find in Files and the tree's toggle as ghost chrome. Then a hairline and the viewer leading, under the file's path as monospaced segments (a

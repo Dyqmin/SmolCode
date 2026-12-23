@@ -79,6 +79,18 @@ struct PaletteContrastTests {
         }
     }
 
+    /// The terminal's colors on its background (ADR 0197). Black on dark is a background, not text.
+    @Test func terminalColorsAreReadable() {
+        each { name, p, dark in
+            let ansi = p.ansi(dark: dark)
+            #expect(ansi.count == 16)
+            for (i, color) in ansi.enumerated() where !(dark && i == 0) {
+                let ratio = Contrast.ratio(color, p.content), minimum = !dark && i == 7 ? 3 : 4.5
+                #expect(ratio >= minimum, "\(name): ANSI \(i) \(color) is \(ratio)")
+            }
+        }
+    }
+
     @Test func fittingChangesNothingThatAlreadyPasses() {
         #expect(Contrast.fitted("#FBBF24", on: ["#1C1A17"], toward: "#FFFFFF", minimum: 3) == "#FBBF24")
         #expect(Contrast.over("#FFFFFF80", "#000000") == "#808080")
