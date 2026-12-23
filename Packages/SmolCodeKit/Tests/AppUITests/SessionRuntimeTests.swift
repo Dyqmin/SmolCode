@@ -98,7 +98,7 @@ struct SessionRuntimeTests {
     /// the ones after it together, and any other change publishes what was held back first.
     @Test func textDeltasArePublishedAtMostEveryInterval() async throws {
         let (rt, conn) = try await runtime()
-        rt.publishInterval = .milliseconds(500)
+        rt.publishInterval = .seconds(600)  // never runs out here, however busy the machine is
         func ev(_ event: String) -> String {
             #"{"type":"stream_event","event":\#(event),"session_id":"s","parent_tool_use_id":null,"uuid":"\#(UUID().uuidString)","api_message_id":"msg_p"}"#
         }
@@ -115,8 +115,6 @@ struct SessionRuntimeTests {
         conn.emit(delta(" there"))
         await settle()
         #expect(text == "Hel")
-        try await Task.sleep(for: .milliseconds(650))
-        #expect(text == "Hello there")
         // Held back, then an approval arrives: its reason, the text before it, is whole at once.
         conn.emit(delta("?"))
         conn.emit(try approvalRequest())
@@ -128,6 +126,23 @@ struct SessionRuntimeTests {
         await settle()
         #expect(text == "Hello there?!")
         #expect(rt.inFlight.first?.blocks[0]?.stopped == true)
+    }
+
+    /// Text held back goes out by itself once the interval is over, with nothing else arriving.
+    @Test func heldBackTextIsPublishedAfterTheInterval() async throws {
+        let (rt, conn) = try await runtime()
+        rt.publishInterval = .milliseconds(200)
+        func ev(_ event: String) -> String {
+            #"{"type":"stream_event","event":\#(event),"session_id":"s","parent_tool_use_id":null,"uuid":"\#(UUID().uuidString)","api_message_id":"msg_h"}"#
+        }
+        conn.emit(ev(#"{"type":"message_start","message":{"id":"msg_h","role":"assistant","content":[],"usage":{}}}"#))
+        conn.emit(ev(#"{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#))
+        for text in ["Hel", "lo", " there"] {
+            conn.emit(ev(#"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"\#(text)"}}"#))
+        }
+        let deadline = ContinuousClock.now + .seconds(20)
+        while rt.inFlight.first?.blocks[0]?.text != "Hello there", .now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(rt.inFlight.first?.blocks[0]?.text == "Hello there")
     }
 
     /// The first `can_use_tool` request in the control channel fixture, as the CLI writes it.

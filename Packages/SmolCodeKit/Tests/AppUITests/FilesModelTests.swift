@@ -75,13 +75,15 @@ struct FilesModelTests {
         #expect(files.mark("a.ts") == nil)
 
         try write("a.ts", "changed\n")
+        // The watcher may be listing already: `reload` then returns at once, and the marks come with a later listing.
         await files.reload()
-        #expect(files.mark("a.ts") == .modified)
+        try await eventually { files.mark("a.ts") == .modified }
         #expect(files.generation == generation && files.marksGeneration > 0)
 
         try write("c.ts", "c\n")
         await files.reload()
-        #expect(files.generation == generation + 1 && files.mark("c.ts") == .added)
+        try await eventually { files.mark("c.ts") == .added }
+        #expect(files.generation == generation + 1)
         files.detach()
     }
 
