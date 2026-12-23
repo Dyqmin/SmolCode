@@ -165,7 +165,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   before the title. The **side pane's** (ADR 0194): its tabs (symbol and name, a side chat's being its question, up to 160 pt; 26 pt tall, the chosen one washed, × on hover),
   and **+** (a popover: Files, Changes, New side chat, then the side chats without a tab). **Maximize** (⇧⌘M, arrows pointing out; pointing in to go
   back) sits before the toggle, with a Needs you pill before it when the covered chat waits for an answer (ADR 0195). The pane's **toggle** has a fixed place at the window's top
-  trailing corner, over whichever bar ends there. Files has a
+  trailing corner, over whichever bar ends there. Its icon and the sidebar toggle's are a pair (`PaneIcon`): a window with the panel
+  marked off at its edge, filled while the panel is open. Files has a
   second row of the same height: the open files' tabs, Find in Files, the tree's toggle (a list
   symbol); Changes has the open diffs' tabs and its list's toggle (ADR 0196). A side chat has none; a new one says what it asks about. Buttons are `ChromeButtonStyle`,
   which the bar makes true icon-only circles of `controls.icon + xxs` (24 pt, clear of the window's edge) through

@@ -194,6 +194,31 @@ struct KeyCap: View {
 
 // MARK: Sidebar header and Workspace card
 
+/// The icon of a toggle for a panel at the window's edge: a window with the panel marked off, filled while it's open.
+/// Drawn, as SF Symbols has the filled form but no plain one to go with it.
+struct PaneIcon: View {
+    let edge: HorizontalEdge
+    let open: Bool
+
+    var body: some View {
+        let window = RoundedRectangle(cornerRadius: 3, style: .continuous)  // raw: the icon's own drawing, as the sizes below
+        // One mask, so a translucent color doesn't show where the lines meet.
+        Rectangle()
+            .mask {
+                window.strokeBorder(lineWidth: 1)
+                    .background(alignment: edge == .leading ? .leading : .trailing) {
+                        ZStack(alignment: edge == .leading ? .trailing : .leading) {
+                            Rectangle().opacity(open ? 1 : 0)
+                            Rectangle().frame(width: 1)
+                        }
+                        .frame(width: 6)
+                    }
+                    .clipShape(window)
+            }
+            .frame(width: 15, height: 12)
+    }
+}
+
 /// Shows or hides the sidebar (⌘B).
 struct SidebarToggleButton: View {
     @Environment(ToggleState.self) private var toggles
@@ -201,7 +226,9 @@ struct SidebarToggleButton: View {
 
     var body: some View {
         Button { toggles.sidebarVisible.toggle() } label: {
-            Label(toggles.sidebarVisible ? "Hide Sidebar" : "Show Sidebar", systemImage: "sidebar.left")
+            Label { Text(toggles.sidebarVisible ? "Hide Sidebar" : "Show Sidebar") } icon: {
+                PaneIcon(edge: .leading, open: toggles.sidebarVisible)
+            }
         }
         .labelStyle(.iconOnly).buttonStyle(style)
         .help(toggles.sidebarVisible ? "Hide the sidebar (⌘B)" : "Show the sidebar (⌘B)")

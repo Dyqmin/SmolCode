@@ -242,7 +242,7 @@ struct SidePaneToggle: View {
         if model.selectedSessionID != nil {
             let open = model.toggles.sidePane.isOpen
             Button { model.toggles.sidePane.togglePane() } label: {
-                Label(open ? "Hide Side Pane" : "Show Side Pane", systemImage: "sidebar.right")
+                Label { Text(open ? "Hide Side Pane" : "Show Side Pane") } icon: { PaneIcon(edge: .trailing, open: open) }
             }
             .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
             .help(open ? "Hide the side pane" : "Show the side pane")
