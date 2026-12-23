@@ -224,6 +224,8 @@ spring.caAnimation(keyPath:reduceMotion:)  -> CASpringAnimation?   // AppKit / C
 
 ## Future seams (build none of it now)
 
+- **An AppKit panel shell** ([ADR 0202](../decisions/0202-the-panel-shell-is-appkit.md), proposed, on `feat/appkit-panel-shell`): would replace the
+  slides, `PanelRow` and Maximize described above.
 - **Mods:** JavaScriptCore behavior mods with a capability manifest (`network`, `exec`, `readFiles`), where
   only declared APIs are bridged. Seam: commands (`CommandSource.mod`) and components are registries, so mods
   register into them like built-ins.
