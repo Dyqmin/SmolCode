@@ -538,14 +538,21 @@ final class ReplyLayoutManager: NSLayoutManager {
     override func fillBackgroundRectArray(_ rectArray: UnsafePointer<NSRect>, count rectCount: Int,
                                           forCharacterRange charRange: NSRange, color: NSColor) {
         guard let style, color == style.tableRuleColor else { return }
-        // Cells meet between whole points. Without antialiasing a pixel belongs to one of them, so the translucent line
-        // has no brighter dot there. The rects stay as they are: AppKit clips a middle row's to its cell, so one moved
-        // to a whole point left a gap.
-        NSGraphicsContext.saveGraphicsState()
-        defer { NSGraphicsContext.restoreGraphicsState() }
-        NSGraphicsContext.current?.shouldAntialias = false
+        guard let cg = NSGraphicsContext.current?.cgContext else { return }
+        // Cells meet between whole points, which on a 1x display is inside a pixel: both drew it, a brighter dot in the
+        // translucent line. Edges snap down to device pixels, so it goes to the right-hand cell only. Down, not up:
+        // AppKit clips a middle row's rect to its cell, so one that ends further right would leave a gap.
+        cg.saveGState()
+        defer { cg.restoreGState() }
+        cg.setShouldAntialias(false)
         color.setFill()
-        for r in UnsafeBufferPointer(start: rectArray, count: rectCount) { r.fill(using: .sourceOver) }
+        func snap(_ v: CGFloat) -> CGFloat { (v + 0.001).rounded(.down) }
+        for r in UnsafeBufferPointer(start: rectArray, count: rectCount) {
+            let d = cg.convertToDeviceSpace(r)
+            let x = snap(d.minX)
+            let pixels = CGRect(x: x, y: snap(d.minY), width: snap(d.maxX) - x, height: max(1, d.height.rounded()))
+            cg.convertToUserSpace(pixels).fill(using: .sourceOver)
+        }
     }
 
     /// The rects a selection of `chars` is drawn in: per line, from the first to the last selected glyph

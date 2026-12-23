@@ -210,7 +210,7 @@ struct ReplyTextTests {
     /// Every table row but the last has a hairline under it (ADR 0087), as bright where two cells meet as within a
     /// cell. Its cells' bottom border goes through `fillBackgroundRectArray`, which the reply's layout manager left
     /// empty (it draws the selection itself), so no line was ever drawn.
-    @Test(arguments: [640, 611, 500, 437.5]) func tableRowsHaveHairlinesBetweenThem(width: CGFloat) throws {
+    @Test(arguments: [640, 611, 500, 437.5], [1, 2]) func tableRowsHaveHairlinesBetweenThem(width: CGFloat, scale: CGFloat) throws {
         var style = style
         style.columnWidth = width
         let view = ReplyNSTextView()
@@ -223,9 +223,13 @@ struct ReplyTextTests {
         view.textStorage?.setAttributedString(ReplyTextBuilder.attributed(MarkdownBlocks.parse(md), style: style))
         let layout = try #require(view.layoutManager), storage = try #require(view.textStorage)
         layout.ensureLayout(for: try #require(view.textContainer))
-        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: bitmap)
-        let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+        // At a set scale, not the display's: cells meet at different pixels on a 1x and a 2x display.
+        let shown = NSRect(x: 0, y: 0, width: width.rounded(.down), height: 400)  // whole pixels at either scale
+        let bitmap = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(shown.width * scale), pixelsHigh: Int(400 * scale), bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = shown.size
+        view.cacheDisplay(in: shown, to: bitmap)
         func brightness(_ x: CGFloat, _ y: CGFloat) -> CGFloat {
             bitmap.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.deviceRGB)?.brightnessComponent ?? 0
         }
@@ -240,7 +244,7 @@ struct ReplyTextTests {
         }
         for (above, below) in [("Name", "alpha"), ("alpha", "beta")] {
             let ys = rule(between: above, and: below)
-            #expect(!ys.isEmpty, "a line under \(above)'s row")
+            #expect(ys.count == Int(scale), "a line 1 pt thick under \(above)'s row")
             for y in ys {
                 let across = stride(from: 1, to: width - 2, by: 1 / scale).map { brightness($0, y) }
                 #expect((across.max() ?? 0) - (across.min() ?? 0) < 0.01, "even across \(above)'s row, where cells meet too")
