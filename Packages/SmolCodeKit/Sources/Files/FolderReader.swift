@@ -26,9 +26,9 @@ public enum FolderReader {
     /// What's directly in `folder` (relative to `root`; "" is `root`): folders first, then files, each in Finder's
     /// order. A symbolic link is a file, so the tree can't loop. Nil when it can't be read (gone, not allowed).
     public static func read(_ folder: String, in root: URL) -> [FileEntry]? {
-        let url = folder.isEmpty ? root : root.appending(path: folder, directoryHint: .isDirectory)
+        let path = folder.isEmpty ? root.path : root.path + "/" + folder
         // `readdir`, not `FileManager`: a `URL` with its resource values per file cost far more memory than the rows.
-        guard let dir = opendir(url.path) else { return nil }
+        guard let dir = opendir(path) else { return nil }
         defer { closedir(dir) }
         let prefix = folder.isEmpty ? "" : folder + "/"
         var items: [(name: String, isFolder: Bool)] = []
@@ -40,14 +40,16 @@ public enum FolderReader {
             var isFolder = item.pointee.d_type == DT_DIR
             if item.pointee.d_type == DT_UNKNOWN {  // some network volumes don't say
                 var info = stat()
-                isFolder = lstat(url.path + "/" + name, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
+                isFolder = lstat(path + "/" + name, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
             }
             items.append((name, isFolder))
         }
-        return items
-        .sorted { a, b in
-            a.isFolder != b.isFolder ? a.isFolder : a.name.localizedStandardCompare(b.name) == .orderedAscending
+        // Comparing bridges each name to an `NSString`: let them go with the folder.
+        autoreleasepool {
+            items.sort { a, b in
+                a.isFolder != b.isFolder ? a.isFolder : a.name.localizedStandardCompare(b.name) == .orderedAscending
+            }
         }
-        .map { FileEntry(path: prefix + $0.name, isFolder: $0.isFolder) }
+        return items.map { FileEntry(path: prefix + $0.name, isFolder: $0.isFolder) }
     }
 }

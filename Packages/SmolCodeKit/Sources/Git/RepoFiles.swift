@@ -46,8 +46,15 @@ extension GitRepo {
 
     private static func checkIgnore(_ paths: [String], in folder: URL, options: [String] = []) async throws -> [String] {
         guard !paths.isEmpty else { return [] }
-        // "./": a name starting with ":" would be read as pathspec magic.
-        let input = Data(paths.map { "./" + $0 + "\0" }.joined().utf8)
+        // "./": a name starting with ":" would be read as pathspec magic. Written straight into one buffer: a string per
+        // path would stay in the footprint as freed pages.
+        var input = Data()
+        input.reserveCapacity(paths.reduce(0) { $0 + $1.utf8.count + 3 })
+        for path in paths {
+            input.append(contentsOf: "./".utf8)
+            input.append(contentsOf: path.utf8)
+            input.append(0)
+        }
         // It exits 1 when none is ignored.
         let output = try await runData(in: folder, ["check-ignore"] + options + ["-z", "--stdin"], input: input, accepting: [0, 1])
         return Self.paths(output).map { String($0.dropFirst(2)) }

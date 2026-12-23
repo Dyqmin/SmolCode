@@ -245,7 +245,7 @@ committed files in 5,520 folders, a few changed, and 8 TypeScript files of ~900 
 | | Footprint | Live heap |
 |---|---|---|
 | Opened, no folder open (2026-12-23, ADR 0203) | +0.8 MB | +0.1 MB |
-| Every folder expanded and scrolled through (55,539 rows; 2026-12-23) | +40 MB | +22 MB |
+| Every folder expanded and scrolled through (55,539 rows; 2026-12-23) | +33 MB | +22 MB |
 | 8 tabs of the largest files, highlighted (780,000 spans) | +27–29 MB | +12–13 MB |
 | Closed | heap back to the window's, +1–6 MB (TypeScript's grammar, kept) | |
 
