@@ -172,6 +172,10 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   which the bar makes true icon-only circles of `controls.icon + xxs` (24 pt, clear of the window's edge) through
   `chromeCircle`: a faint wash or none, the accent fill while their surface shows. The window title is still set for
   the Window menu.
+- **Floating composer** (ADR 0200): over a maximized Files or Changes tab, `spacing.l` from the bottom, centered, on the field
+  surface with a soft shadow. The bar: 340 pt wide, `composerSend + s` tall, the text on one line (`secondary` while it's a
+  status), a `text.bubble` "2 comments" and a paperclip count in accent on a 15% accent capsule, the mic. Clicked, the surface
+  grows on the spring to the readable width while the contents fade; the field has no surface of its own inside it.
 - **Environment card** (ADRs 0103, 0199): off by default, shown by its button in the Session's bar, left of Terminal (accent
   while on). 280 pt at the panel's top-trailing corner, on the field surface (radius
   `l`): this Mac's name with a "Local" pill, a hairline, the branch in monospace (a "worktree" pill when it is

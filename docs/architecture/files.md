@@ -113,7 +113,8 @@ folder (`tree` stays nil).
   text; widths follow the text container. `FileViewerPane` builds the cards from `AppModel.pendingComments` for the
   shown file, plus the comment being written or edited.
   `CodeCommentText` writes the desktop app's text (through `PromptComments`, ReadModel, which reads it back); `AppModel.takingComments` puts it before the message when
-  sending. A chip's click calls `showCode(path, line:)`: in Changes when it's showing that file's diff,
+  sending. Attach as Context gives the composer the keyboard: the floating one while the pane is maximized (ADR 0200), else the
+  Session's. A chip's click calls `showCode(path, line:)`: in Changes when it's showing that file's diff,
   else `showFile`: the Files tab opens, the file opens (after attaching, if
   the tab was closed) and `FilesModel.reveal` scrolls the line to the middle.
 - A row (`Node`) holds its entry and, once opened, its children: 48 bytes; a filter match is a `MatchNode`.

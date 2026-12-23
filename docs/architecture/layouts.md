@@ -138,6 +138,12 @@ from the Layout file.
   window's edge once nothing of it shows. While covering, the pane draws what panels sliding at either side uncover, and its
   tabs keep clear of the window's controls when the sidebar is hidden. A panel that closes while maximized slides out over its whole
   width; `reset` follows when it's gone.
+- **The floating composer** (ADR 0200): `FloatingComposer` lies over the pane's content while `AppModel.composerFloats` (the pane
+  maximized, on a tab with `SidePaneTab.floatsComposer`). It's a bar, or a second `ComposerView` while `ComposerDraft.floatingOpen`.
+  Both composers show `AppModel.composerDraft`; only one follows typing (`acts`: the floating one while it's open), and only the
+  Session's takes `composerInsert` and `composerPrefill`. `composerFocusRequest` opens the floating one, or ends the cover where
+  there is none (`SidePane`). `ClickRegion` watches for clicks outside it: a view that belongs to it, such as the Picker, has a
+  `ClickRegion.Marker` behind it. The code view gets `floatingComposerRoom` as a bottom safe area once the cover has settled.
 - **Slides** (ADRs 0191, 0192): the sidebar and the side panels are `SlidingPanel`s, the sidebar from the leading edge
   (`ToggleState.sidebarSlides`). While one slides, `PanelRow` lays the row out with the
   panel at its final width, and `PanelSlides` (in `ToggleState`) says how far out it still is, by the panel's index in its

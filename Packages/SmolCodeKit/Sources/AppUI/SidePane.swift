@@ -11,17 +11,21 @@ import SwiftUI
     let shortcut: String
     /// Why there's nothing to show now, if so.
     let unavailable: (AppModel) -> String?
+    /// Maximized, the composer floats over it (ADR 0200). Not over a tab you type in.
+    var floatsComposer = false
     let content: (AppModel) -> AnyView
 
     static let all: [SidePaneTab] = [
         SidePaneTab(id: .filesPanel, title: "Files", symbol: "folder", shortcut: "⌘⇧E",
-                    unavailable: { $0.selectedSessionFolder == nil ? "This Session has no folder." : nil }) { model in
+                    unavailable: { $0.selectedSessionFolder == nil ? "This Session has no folder." : nil },
+                    floatsComposer: true) { model in
             AnyView(Group {
                 if let folder = model.selectedSessionFolder { ContentPanel { FilesPanel(folder: folder) }.codeThemed() }
             })
         },
         SidePaneTab(id: .changes, title: "Changes", symbol: "plusminus", shortcut: "⇧⌘D",
-                    unavailable: { $0.selectedSessionFolder == nil ? "This Session has no folder." : nil }) { model in
+                    unavailable: { $0.selectedSessionFolder == nil ? "This Session has no folder." : nil },
+                    floatsComposer: true) { model in
             AnyView(Group {
                 if let folder = model.selectedSessionFolder { ContentPanel { ChangesPanel(folder: folder) }.codeThemed() }
             })
@@ -81,12 +85,15 @@ struct SidePane: View {
                 VStack(spacing: 0) {
                     SidePaneBar(pane: model.toggles.sidePane)
                     SidePaneContent(pane: model.toggles.sidePane)
+                        .overlay(alignment: .bottom) { FloatingComposer() }
                 }
             }
             .modifier(CloseShellTerminalDialog())
-            // Choosing a Session, or putting something in the composer (a quote, code), is about the chat.
+            // Choosing a Session is about the chat, and so is putting something in the composer (code), unless it floats here.
             .onChange(of: model.selectedSessionID) { model.toggles.sidePane.cover.end() }
-            .onChange(of: model.composerFocusRequest) { model.toggles.sidePane.cover.end() }
+            .onChange(of: model.composerFocusRequest) {
+                if model.composerFloats { model.composerDraft.floatingOpen = true } else { model.toggles.sidePane.cover.end() }
+            }
             // The keyboard leaves the composer, which nobody sees now, and comes back with it.
             .onChange(of: model.toggles.sidePane.cover.wanted) { _, wanted in
                 if !wanted {
@@ -279,11 +286,19 @@ struct SidePaneToggle: View {
     }
 }
 
+extension EnvironmentValues {
+    /// How much of a tab's bottom the floating composer's bar covers: code can scroll clear of it.
+    @Entry var floatingComposerRoom: CGFloat = 0
+}
+
 private struct SidePaneContent: View {
     let pane: SidePaneState
     @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
 
     var body: some View {
+        // Once the pane is in place, so nothing is laid out while it moves.
+        let room = pane.cover.settled && model.composerFloats ? FloatingComposer.room(theme) : 0
         TabStack {
             ForEach(pane.tabs.filter(pane.built.contains).compactMap(SidePaneTab.with)) { tab in
                 let shown = tab.id == pane.selected
@@ -301,6 +316,7 @@ private struct SidePaneContent: View {
                 .layoutValue(key: TabStack.Tab.self, value: .init(id: tab.id, shown: shown))
             }
         }
+        .environment(\.floatingComposerRoom, room)
         .frame(maxHeight: .infinity)
         .clipped()
     }

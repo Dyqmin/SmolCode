@@ -94,6 +94,12 @@ The side panel that holds Files, Changes, terminals and side chats as tabs, one 
 Changes, and one per terminal and side chat. An open file or diff has a tab in the row below them. **Maximized** (⇧⌘M), it covers
 the Session's panel. Code: `SidePane`, `SidePaneTab`, `SidePaneState`, `PanelCover`. ADRs 0194, 0195.
 
+## Floating composer
+
+The composer over a maximized Files or Changes tab: a small bar that grows into the whole composer when clicked and shrinks on a
+click outside it, Esc or Send. It holds the same message as the Session's composer. Code: `FloatingComposer`, `ComposerDraft`.
+ADR 0200.
+
 ## Files panel
 
 The side pane's tab that shows a Session's folder, like the desktop app's: a header with a tab per open

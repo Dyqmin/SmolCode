@@ -204,6 +204,8 @@ public final class AppModel {
     var accountStatus: [Int64: AccountStatusCheck] = [:]
     /// The Accounts' `projects` folders the indexer and watcher use now.
     @ObservationIgnored var indexedRoots: [URL] = []
+    /// What's typed in the composer (ADR 0200).
+    let composerDraft = ComposerDraft()
     /// Text a visual's `sendPrompt()` puts into the composer (consumed by `ComposerView`).
     var composerPrefill: String?
     /// Dictated text to add to the composer's text (consumed by `ComposerView`).

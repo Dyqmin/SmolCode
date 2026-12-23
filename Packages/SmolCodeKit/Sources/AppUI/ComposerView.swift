@@ -12,17 +12,9 @@ import SwiftUI
 struct ComposerView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    @State private var text = ""
+    /// Set for the one floating over a maximized side pane (ADR 0200): what counts as a click inside it.
+    var floating: ClickRegion?
     @State private var height: CGFloat = 22
-    /// The accepted command, shown as a Chip left of the text view (commands.md, "The Chip").
-    @State private var chip: CommandEntry?
-    /// `!` typed at the start: Return runs the text as a shell command (ADR 0068).
-    @State private var shellMode = false
-    /// ↑ in shell mode walks back through earlier commands (ADR 0070): how far back, nil when not browsing.
-    @State private var shellHistoryIndex: Int?
-    /// Set while history fills the field, so that change doesn't end browsing.
-    @State private var fillingFromHistory = false
-    @State private var pickerDismissed = false
     @State private var picker: PickerModel?
     @Namespace private var glass
     /// Prompt history (⌃R): its own Picker with a search field, above the composer.
@@ -31,6 +23,31 @@ struct ComposerView: View {
     /// Bumped to give the keyboard back to the text field, e.g. when prompt history closes: its search field
     /// had the keyboard, and removing it leaves the window with no focused field.
     @State private var focusRequest = 0
+
+    // What's typed is the model's: the Session's composer and the floating one show the same.
+    private var draft: ComposerDraft { model.composerDraft }
+    private var text: String {
+        get { draft.text }
+        nonmutating set { draft.text = newValue }
+    }
+    private var chip: CommandEntry? {
+        get { draft.chip }
+        nonmutating set { draft.chip = newValue }
+    }
+    private var shellMode: Bool {
+        get { draft.shellMode }
+        nonmutating set { draft.shellMode = newValue }
+    }
+    private var shellHistoryIndex: Int? {
+        get { draft.shellHistoryIndex }
+        nonmutating set { draft.shellHistoryIndex = newValue }
+    }
+    private var pickerDismissed: Bool {
+        get { draft.pickerDismissed }
+        nonmutating set { draft.pickerDismissed = newValue }
+    }
+    /// Of the two, the one that follows what's typed.
+    private var acts: Bool { floating != nil || !draft.floatingOpen }
 
     var body: some View {
         if let id = model.selectedSessionID, !(model.showsTerminal && model.terminal(for: id)?.isProcessRunning == true) {
@@ -71,6 +88,7 @@ struct ComposerView: View {
                                     }
                                     .frame(maxWidth: .infinity).frame(height: 340)
                                     .raisedPanel(theme)
+                                    .background { ClickRegion.Marker(region: floating) }
                                     .offset(y: -(340 + 8))
                                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
                                 } else if pickerOpen, let picker {
@@ -79,6 +97,7 @@ struct ComposerView: View {
                                         .frame(maxWidth: .infinity).frame(height: h)
                                         .raisedPanel(theme)
                                         .glassEffectID("picker", in: glass)
+                                        .background { ClickRegion.Marker(region: floating) }
                                         .offset(y: -(h + 8))
                                         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
                                 }
@@ -87,41 +106,34 @@ struct ComposerView: View {
                     }
                 }
             }
-            // The transcript fades out behind the composer instead of running under the controls (ADR 0103): the
-            // panel's color, from clear at the top of the fade to solid at the field, across the column and its
-            // margins, down to the panel's edge. Not hit-testable, so the transcript above stays clickable.
-            .background {
-                ComposerFade(height: theme.spacing.xl)
-                    .padding(.horizontal, -theme.spacing.xl)
-                    .padding(.top, -theme.spacing.xl)
-                    .padding(.bottom, -theme.spacing.s)
-                    .allowsHitTesting(false)
-            }
-            .readableColumn(theme)
-            // The controls under the field sit centered between the field and the panel's edge (ADR 0103).
-            .padding(.bottom, theme.spacing.s)
-            // Room for the fade, counted in the composer's height so a transcript at its end ends above it.
-            .padding(.top, theme.spacing.xl)
+            .modifier(ComposerPlace(floating: floating != nil))
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: pickerOpen)
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: runtime?.pendingRequests.first?.requestID)
-            .onChange(of: text) { _, new in textChanged(new) }
+            // Covered by the maximized side pane, its shortcuts (⌘↩, an approval's) are off.
+            .disabled(floating == nil && model.toggles.sidePane.cover.settled)
+            .onChange(of: text) { _, new in if acts { textChanged(new) } }
             .onChange(of: historyAll) { history?.refresh() }
-            .onChange(of: model.composerFocusRequest) { focusRequest += 1 }
+            .onChange(of: model.composerFocusRequest) {
+                // While the side pane covers the chat, `SidePane` says where the request goes.
+                let pane = model.toggles.sidePane
+                if floating != nil || !(pane.isOpen && pane.cover.wanted) { focusRequest += 1 }
+            }
             .onChange(of: model.composerInsert) { _, new in
-                guard let new else { return }
+                guard floating == nil, let new else { return }
                 let gap = text.isEmpty || text.last?.isWhitespace == true ? "" : " "
                 text += gap + new
                 model.composerInsert = nil
             }
             .onChange(of: model.composerPrefill) { _, new in
-                guard let new else { return }
+                guard floating == nil, let new else { return }
                 text = new
                 model.composerPrefill = nil
             }
             .onAppear {
                 makePicker()
+                if let q = SlashCommandRules.query(for: text, dismissed: pickerDismissed) { picker?.query = q }
                 // A prefill set while switching Sessions (a fork from your message) arrives before this view.
-                if let prefill = model.composerPrefill { text = prefill; model.composerPrefill = nil }
+                if floating == nil, let prefill = model.composerPrefill { text = prefill; model.composerPrefill = nil }
             }
         }
     }
@@ -159,7 +171,7 @@ struct ComposerView: View {
                         .accessibilityLabel("Command \(chip.name)")
                         .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
                 }
-                ComposerTextView(text: $text, height: $height, placeholder: placeholder(runtime), monospaced: shellMode,
+                ComposerTextView(text: Bindable(draft).text, height: $height, placeholder: placeholder(runtime), monospaced: shellMode,
                                  focusRequest: focusRequest, folder: model.selectedSessionFolder?.path,
                                  onFileAction: { model.perform($1, onMention: $0) }, onKey: handleKey,
                                  onImages: shellMode ? nil : { model.attachImages($0) })
@@ -186,9 +198,9 @@ struct ComposerView: View {
                     .padding(.leading, theme.spacing.xxs)
             }
         }
-        .padding(theme.spacing.s - 1)  // raw: the design's 7 pt inset
-        // An opaque field with a hairline edge, the largest rounded shape (ADRs 0092, 0100).
-        .fieldSurface(theme, radius: multiline ? theme.radius.panel - theme.spacing.xs : theme.radius.panel)
+        .padding(floating == nil ? theme.spacing.s - 1 : 0)  // raw: the design's 7 pt inset
+        .modifier(ComposerFieldSurface(floating: floating != nil,
+                                       radius: multiline ? theme.radius.panel - theme.spacing.xs : theme.radius.panel))
     }
 
     /// The + button: files chosen in an open panel go into the text as `@path` mentions (relative to the
@@ -245,14 +257,14 @@ struct ComposerView: View {
         // Sent, but the process isn't taking it yet (the shell's PATH, a checkout, the spawn): not idle.
         if let id = model.selectedSessionID, model.startingPrompts[id] != nil { return "Starting Claude…" }
         switch runtime?.state {
-        case .running?: return "Claude is working… Esc stops"
+        case .running?: return floating == nil ? "Claude is working… Esc stops" : "Claude is working… ⌘. stops"
         case .awaitingApproval?: return "Claude is waiting for you"
         default: return "Message Claude — / for commands, ⌃R for history"
         }
     }
 
     private func textChanged(_ new: String) {
-        if fillingFromHistory { fillingFromHistory = false } else { shellHistoryIndex = nil }
+        if draft.fillingFromHistory { draft.fillingFromHistory = false } else { shellHistoryIndex = nil }
         if !shellMode, chip == nil, new.hasPrefix("!") {
             model.motion.animate { shellMode = true }
             text = String(new.dropFirst())
@@ -324,6 +336,7 @@ struct ComposerView: View {
         case .escape:
             // Layered: an open jump-bar popover closes first; only then does Esc stop the turn.
             if model.closeChromePopover() { return true }
+            if floating != nil { draft.floatingOpen = false; return true }  // ⌘. stops the turn
             Task { await model.interrupt() }; return true
         case .backspaceOnEmpty:
             if shellMode { model.motion.animate { shellMode = false }; return true }
@@ -341,7 +354,7 @@ struct ComposerView: View {
         let history = model.shellHistory
         guard !history.isEmpty else { return false }
         let next = back ? min((shellHistoryIndex ?? -1) + 1, history.count - 1) : (shellHistoryIndex ?? 0) - 1
-        fillingFromHistory = true
+        draft.fillingFromHistory = true
         if next < 0 {
             shellHistoryIndex = nil
             text = ""
@@ -362,32 +375,39 @@ struct ComposerView: View {
     /// Sends what's typed. `orAnswer` (⌘↩ or the send button, not Return): an empty field with nothing attached
     /// sends the next step card's first answer instead, like clicking it.
     private func submit(orAnswer: Bool = false) {
+        let sent = send(orAnswer: orAnswer)
+        if sent, floating != nil { draft.floatingOpen = false }
+    }
+
+    /// False when there was nothing to send.
+    private func send(orAnswer: Bool) -> Bool {
         let args = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if orAnswer, chip == nil, !shellMode, args.isEmpty, model.attachedShell.isEmpty, model.pendingComments.isEmpty,
            model.pendingImages.isEmpty, let answer = nextStepAnswer {
             Task { await model.send(answer) }
-            return
+            return true
         }
         if let chip {
             self.chip = nil
             text = ""
             Task { await model.run(chip, args: args) }
-            return
+            return true
         }
         if shellMode {
-            guard !args.isEmpty else { return }
+            guard !args.isEmpty else { return false }
             text = ""
             shellHistoryIndex = nil
             model.runShell(args)  // stays in shell mode for the next command; Backspace leaves it
-            return
+            return true
         }
         // Return on an empty field with commands, code comments or images attached sends just them: Claude looks
         // at the output or the images, or reads the comments as what to do (ADR 0114).
         guard !args.isEmpty || !model.attachedShell.isEmpty || !model.pendingComments.isEmpty
-                || !model.pendingImages.isEmpty else { return }
+                || !model.pendingImages.isEmpty else { return false }
         text = ""
         pickerDismissed = false
         Task { await model.sendTyped(args) }
+        return true
     }
 }
 
@@ -1057,6 +1077,47 @@ private struct PendingApprovalCard: View {
     }
 }
 
+
+/// Where the composer sits: the Session's in the readable column over a fade, the floating one as wide as it's given.
+private struct ComposerPlace: ViewModifier {
+    let floating: Bool
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        if floating {
+            content
+        } else {
+            content
+                // The transcript fades out behind the composer instead of running under the controls (ADR 0103): the
+                // panel's color, from clear at the top of the fade to solid at the field, across the column and its
+                // margins, down to the panel's edge. Not hit-testable, so the transcript above stays clickable.
+                .background {
+                    ComposerFade(height: theme.spacing.xl)
+                        .padding(.horizontal, -theme.spacing.xl)
+                        .padding(.top, -theme.spacing.xl)
+                        .padding(.bottom, -theme.spacing.s)
+                        .allowsHitTesting(false)
+                }
+                .readableColumn(theme)
+                // The controls under the field sit centered between the field and the panel's edge (ADR 0103).
+                .padding(.bottom, theme.spacing.s)
+                // Room for the fade, counted in the composer's height so a transcript at its end ends above it.
+                .padding(.top, theme.spacing.xl)
+        }
+    }
+}
+
+/// The field's own surface; the floating composer's is around all of it.
+private struct ComposerFieldSurface: ViewModifier {
+    let floating: Bool
+    let radius: CGFloat
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        // An opaque field with a hairline edge, the largest rounded shape (ADRs 0092, 0100).
+        if floating { content } else { content.fieldSurface(theme, radius: radius) }
+    }
+}
 
 /// Behind the composer: the content panel's color, fading in over `height` at the top, then solid.
 private struct ComposerFade: View {
