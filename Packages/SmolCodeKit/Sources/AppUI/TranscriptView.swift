@@ -1186,7 +1186,7 @@ final class HostingCell: NSTableCellView {
 
     /// Flipped, so the content hangs from the cell's top while its height animates. Unflipped, it hung from the
     /// bottom: an expanding row's header slid in from above the clip instead of staying put.
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     /// Top-aligned: SwiftUI centers content that doesn't fit its frame, so while a row's height animated the row
     /// jumped (up when it expanded, down when it collapsed) and slid back as the spring settled.

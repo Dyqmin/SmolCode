@@ -67,6 +67,8 @@ public final class SlideAnchorView: NSView {
     private let host: NSHostingController<AnyView>
     private let sizing: SlideAnchorSizing
     let leading: Bool
+    /// The content's own size, until the content changes.
+    private var ideal: CGSize?
 
     init(_ root: AnyView, sizing: SlideAnchorSizing, leading: Bool) {
         self.leading = leading
@@ -78,19 +80,26 @@ public final class SlideAnchorView: NSView {
         host.sizingOptions = sizing == .fills ? [] : [.intrinsicContentSize]
         host.view.autoresizingMask = [.width, .height]
         addSubview(host.view)
-        (host as? AnchorHost)?.resized = { [weak self] in self?.invalidateIntrinsicContentSize() }
+        (host as? AnchorHost)?.resized = { [weak self] in
+            self?.ideal = nil
+            self?.invalidateIntrinsicContentSize()
+        }
     }
 
     required init?(coder: NSCoder) { nil }
 
-    public override var isFlipped: Bool { true }
+    nonisolated public override var isFlipped: Bool { true }  // `nonisolated`: see `PanelShellView`
     public override var intrinsicContentSize: NSSize { sizing == .fills ? NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric) : host.view.intrinsicContentSize }
 
-    func set(_ root: AnyView) { host.rootView = root }
+    func set(_ root: AnyView) {
+        ideal = nil
+        host.rootView = root
+    }
 
     func size(for proposal: ProposedViewSize) -> CGSize {
         if sizing == .fills { return proposal.replacingUnspecifiedDimensions() }
-        let ideal = host.view.intrinsicContentSize
+        let ideal = self.ideal ?? host.view.intrinsicContentSize
+        self.ideal = ideal
         if sizing == .ideal { return CGSize(width: min(ideal.width, proposal.width ?? .infinity), height: ideal.height) }
         let size = host.sizeThatFits(in: CGSize(width: proposal.width ?? ideal.width, height: proposal.height ?? ideal.height))
         return CGSize(width: size.width.isFinite ? size.width : ideal.width, height: size.height.isFinite ? size.height : ideal.height)

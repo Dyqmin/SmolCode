@@ -90,6 +90,10 @@ from the Layout file.
   trailing one first, then evenly (ADRs 0112, 0193). A closed panel is just past its edge.
 - An `NSViewRepresentable` around a lot of content needs `sizeThatFits`: without it SwiftUI asks AppKit for the view's own size,
   which solves the constraints of everything in it. In the shell that was half of a slide's work.
+- **The shell's part of a resize step** is kept small, since everything in the window is below it: `isFlipped` is `nonisolated`
+  (Swift checks an isolated override's actor on every conversion of a point), a pane's host says it has no safe area (AppKit
+  worked one out for each scroll view in it), the backdrop is shown and sized only while something slides, and hidden handles
+  stay where they are. Together these were 17% of a resize's instructions. Measure with `perf resize`.
 - `aside` (ADR 0103): the `aside` child floats at the top-trailing corner, `spacing.m` in; while it shows (not in
   `ToggleState.asidesHidden`) and the base keeps at least 560 pt beside it, a readable column stays centered in the
   whole base and moves left only as far as it must to clear the card (the card's room is its width plus

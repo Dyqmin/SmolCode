@@ -1128,7 +1128,7 @@ final class LineNumberRuler: NSRulerView {
         if onAdd != nil { addCursorRect(bounds, cursor: .pointingHand) }
     }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     override func drawHashMarksAndLabels(in rect: NSRect) {
         guard let textView, let layout = textView.layoutManager, let container = textView.textContainer else { return }

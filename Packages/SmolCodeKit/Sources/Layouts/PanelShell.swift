@@ -118,6 +118,12 @@ struct ShellState: Equatable {
     var unavailable: Set<ComponentID> = []
 }
 
+/// A pane's content reaches the window's top and draws its own bar there, so it has no safe area. Without this, AppKit worked one
+/// out again for every scroll view in the pane on each step of a resize.
+private final class PaneHost: NSHostingView<AnyView> {
+    nonisolated override var safeAreaInsets: NSEdgeInsets { NSEdgeInsets() }
+}
+
 /// One pane: a hosting view, and how it moves.
 @MainActor private final class Pane {
     let context = PaneContext()
@@ -126,7 +132,7 @@ struct ShellState: Equatable {
     var span: PanelFrames.Span?
 
     init(_ root: AnyView) {
-        host = NSHostingView(rootView: root.environmentPane(context))
+        host = PaneHost(rootView: root.environmentPane(context))
         host.sizingOptions = []
         host.safeAreaRegions = []
         host.wantsLayer = true
@@ -192,11 +198,14 @@ final class PanelShellView: NSView {
             host.wantsLayer = true
             addSubview(host)
         }
+        backdrop.isHidden = true
     }
 
     required init?(coder: NSCoder) { nil }
 
-    override var isFlipped: Bool { true }
+    /// `nonisolated`: AppKit asks for every conversion of a point or a rect below this view, many times per frame of a resize, and
+    /// Swift checks an isolated override's actor each time.
+    nonisolated override var isFlipped: Bool { true }
 
     // MARK: Contents
 
@@ -319,8 +328,10 @@ final class PanelShellView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        backdrop.frame = bounds
-        corner.frame = CGRect(x: frames.session.x, y: ContentPanelMetrics.barHeight, width: Self.cornerSize, height: Self.cornerSize)
+        // Only a slide leaves places uncovered; laid out all the time, it cost every step of a resize.
+        if sliding { backdrop.frame = bounds }
+        let corner = CGRect(x: frames.session.x, y: ContentPanelMetrics.barHeight, width: Self.cornerSize, height: Self.cornerSize)
+        if self.corner.frame != corner { self.corner.frame = corner }
         // What nobody sees waits: a hidden pane is laid out when nothing moves.
         if let session, !session.host.isHidden || !(sliding || inLiveResize) { place(session, frames.session) }
         if let sidebar, let span = frames.sidebar, !sidebar.host.isHidden || !(sliding || inLiveResize) { place(sidebar, span) }
@@ -332,6 +343,7 @@ final class PanelShellView: NSView {
         placeHandles(frames)
         if let start, let spring {
             for pane in panes where !pane.host.isHidden { pane.host.layoutSubtreeIfNeeded() }
+            backdrop.layoutSubtreeIfNeeded()
             move(from: start, on: spring, frames)
         }
     }
@@ -357,6 +369,7 @@ final class PanelShellView: NSView {
         for pane in panes where pane.host.isHidden && !(pane === session && state.covered && cover.settled) { pane.host.isHidden = false }
         if !state.covered, cover.settled { cover.settled = false }
         if !sliding { sliding = true; PanelDrag.slides += 1 }
+        backdrop.isHidden = false
     }
 
     /// Everything is laid out as it will be. Each pane moves there from where it was, and in it the anchors, so that on screen each
@@ -427,6 +440,7 @@ final class PanelShellView: NSView {
         corner.layer?.removeAnimation(forKey: Self.slideKey)
         guard sliding else { return }
         sliding = false
+        backdrop.isHidden = true
         slide += 1
         PanelDrag.slides -= 1
     }
@@ -489,8 +503,10 @@ final class PanelShellView: NSView {
         guard let plan else { return }
         func place(_ id: ComponentID?, at x: CGFloat, _ shows: Bool) {
             guard let handle = handles[id] else { return }
-            handle.isHidden = !shows
-            handle.frame = CGRect(x: x - handle.grab / 2, y: 0, width: handle.grab, height: bounds.height)
+            if handle.isHidden == shows { handle.isHidden = !shows }
+            guard shows else { return }
+            let frame = CGRect(x: x - handle.grab / 2, y: 0, width: handle.grab, height: bounds.height)
+            if handle.frame != frame { handle.frame = frame }
         }
         if let sidebar = frames.sidebar { place(nil, at: sidebar.end, state.sidebarOpen) }
         for (id, span) in zip(plan.sides, frames.sides) { place(id, at: span.x, state.open.contains(id) && !(id == .sidePane && covering)) }

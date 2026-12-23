@@ -49,7 +49,7 @@ final class LayerDotsView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     /// Clicks and hovers go to what's under the dots (a row, a button).
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
