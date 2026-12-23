@@ -48,7 +48,7 @@ from the Layout file.
 // node:
 {"component": "transcript", "params": {…}}                       // a registered component
 {"kind": "split" | "stack", "axis": "horizontal" | "vertical", "children": [<node>…]}
-{"kind": "sidebar", "sidebar": <node>, "detail": <node>, "rail": <node>}  // SidebarContainer (ADR 0192); rail shows while the sidebar is hidden (ADR 0101)
+{"kind": "sidebar", "sidebar": <node>, "detail": <node>, "rail": <node>}  // the panel shell (ADR 0202); rail (ADR 0101) decodes and isn't drawn
 {"kind": "toggle", "id": "mainSurface", "children": [<node>…]}   // one surface, content switches
 {"kind": "overlay", "base": <node>, "top": <node>, "bottom": <node>, "trailing": <node>}  // float over base
 {"kind": "panel", "child": <node>}                               // a square content panel (ADRs 0090, 0190)

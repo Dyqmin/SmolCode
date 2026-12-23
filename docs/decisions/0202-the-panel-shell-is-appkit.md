@@ -1,15 +1,14 @@
 ---
 number: 0202
 title: The window's panel shell is AppKit, with a SwiftUI hosting view in each pane
-status: proposed
+status: accepted
 date: 2026-12-23
 decided-by: "@Dyqmin"
-affects: [docs/architecture/layouts.md, docs/architecture/files.md]
+affects: [docs/architecture/layouts.md, docs/architecture/files.md, docs/product/visual-design.md]
 ---
 ## Decision
 
-Would supersede ADRs 0191, 0192 and 0201 and amend ADRs 0112 and 0195. Built on `feat/appkit-panel-shell`; @Dyqmin asked for it
-and still has to try it.
+Supersedes ADRs 0191, 0192 and 0201; amends ADRs 0112 and 0195.
 
 - **One AppKit view, `PanelShell`, holds the panes**: sidebar, Session, side pane, Debug, each in its own `NSHostingView`. It owns
   their frames, the resize handles, the slides, Maximize, and the shade behind bars and content.

@@ -1,7 +1,7 @@
 ---
 number: 0200
 title: The composer floats over a maximized Files or Changes tab, as a small bar that grows when clicked
-status: proposed
+status: accepted
 date: 2026-12-23
 decided-by: "@Dyqmin"
 affects: [docs/architecture/layouts.md, docs/architecture/files.md, docs/product/glossary.md, docs/product/visual-design.md]

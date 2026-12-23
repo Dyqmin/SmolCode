@@ -1,14 +1,14 @@
 ---
 number: 0201
 title: A slide lays the row out as it will be at the end, closing too, and only then moves
-status: proposed
+status: superseded by 0202
 date: 2026-12-23
-decided-by: Claude (reported by @Dyqmin)
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/layouts.md, docs/product/visual-design.md]
 ---
 ## Decision
 
-Would amend ADRs 0191, 0192 and 0195. Not yet reviewed by @Dyqmin, who reported the two faults below.
+Amends ADRs 0191, 0192 and 0195. @Dyqmin reported the two faults below.
 
 - **Closing wraps the text at the start**, as opening did. The closing panel takes no room in the row (`PanelLeaving`), keeps its
   width and slides out over the Session, which has its new width already. Nothing changes width when the slide ends.

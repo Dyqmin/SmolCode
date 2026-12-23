@@ -1,7 +1,7 @@
 ---
 number: 0191
 title: The panels beside the Session slide in and out at their final width; what's finished moves, nothing is laid out per frame
-status: accepted
+status: superseded by 0202
 date: 2026-12-22
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/layouts.md, docs/product/visual-design.md]

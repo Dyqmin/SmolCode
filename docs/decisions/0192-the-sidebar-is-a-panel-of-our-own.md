@@ -1,7 +1,7 @@
 ---
 number: 0192
 title: The sidebar is a panel of our own, not a NavigationSplitView column
-status: accepted
+status: superseded by 0202
 date: 2026-12-22
 decided-by: "@Dyqmin"
 affects: [docs/architecture/layouts.md, docs/product/visual-design.md, docs/product/principles.md]

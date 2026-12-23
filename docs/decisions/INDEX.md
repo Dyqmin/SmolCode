@@ -192,8 +192,8 @@
 - [0188](0188-one-rule-for-washes-choices-and-button-order.md) — One rule each for hover washes, the current choice and button order — accepted
 - [0189](0189-a-row-that-grows-never-moves-what-is-on-screen.md) — A transcript row that grows never moves what's on screen, and a reply's height is estimated from its text's length — proposed
 - [0190](0190-flat-panels-each-with-its-own-bar.md) — The panels are flat and fill the window, each with a bar of its own, and scroll bars show only while used — accepted
-- [0191](0191-panels-beside-the-session-slide.md) — The panels beside the Session slide in and out at their final width; what's finished moves, nothing is laid out per frame — accepted
-- [0192](0192-the-sidebar-is-a-panel-of-our-own.md) — The sidebar is a panel of our own, not a NavigationSplitView column — accepted
+- [0191](0191-panels-beside-the-session-slide.md) — The panels beside the Session slide in and out at their final width; what's finished moves, nothing is laid out per frame — superseded by 0202
+- [0192](0192-the-sidebar-is-a-panel-of-our-own.md) — The sidebar is a panel of our own, not a NavigationSplitView column — superseded by 0202
 - [0193](0193-one-container-for-the-side-panels.md) — Every panel beside the Session is a SidePanel, opened by its ID and placed by the Layout — accepted
 - [0194](0194-one-side-pane-with-tabs.md) — Files and side chats are tabs of one side pane, one showing at a time — accepted
 - [0195](0195-maximize-the-side-pane.md) — The side pane maximizes over the Session, which keeps its width underneath — accepted
@@ -201,6 +201,6 @@
 - [0197](0197-terminal-tabs-in-the-side-pane.md) — The side pane opens plain terminals, a tab each, that belong to their Session — accepted
 - [0198](0198-app-icon-mouse-at-the-controls.md) — The app icon is a small mouse steering a terracotta head by two cables — accepted
 - [0199](0199-environment-card-toggles-from-the-session-bar.md) — The environment card is off by default, toggles from the Session's bar, and sits in the center of a new Session — accepted
-- [0200](0200-composer-floats-over-the-maximized-side-pane.md) — The composer floats over a maximized Files or Changes tab, as a small bar that grows when clicked — proposed
-- [0201](0201-a-slide-lays-out-its-end-first.md) — A slide lays the row out as it will be at the end, closing too, and only then moves — proposed
-- [0202](0202-the-panel-shell-is-appkit.md) — The window's panel shell is AppKit, with a SwiftUI hosting view in each pane — proposed
+- [0200](0200-composer-floats-over-the-maximized-side-pane.md) — The composer floats over a maximized Files or Changes tab, as a small bar that grows when clicked — accepted
+- [0201](0201-a-slide-lays-out-its-end-first.md) — A slide lays the row out as it will be at the end, closing too, and only then moves — superseded by 0202
+- [0202](0202-the-panel-shell-is-appkit.md) — The window's panel shell is AppKit, with a SwiftUI hosting view in each pane — accepted
