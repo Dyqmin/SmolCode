@@ -13,8 +13,6 @@ import SwiftUI
 enum TitleBar {
     /// The height the traffic lights are centered in.
     static let height = ContentPanelMetrics.barHeight
-    /// The whole Layout's coordinate space: how a bar knows it reaches the window's trailing edge.
-    static let layoutSpace = "layout"
     /// Room for the traffic lights (close, minimize, zoom) at the leading edge.
     static let trafficLightsWidth: CGFloat = 72
     /// How far the window's controls reach: the traffic lights and three buttons, with their gaps.
@@ -42,15 +40,6 @@ extension View {
     }
 }
 
-/// What the bars are drawn on: the sidebar's shade.
-struct PanelBarSurface: View {
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        if theme.surface == .ink { theme.palette.color(\.sidebar) } else { SidebarMaterial() }
-    }
-}
-
 /// The bar across the top of a panel (sidebar, Session, Files, side chat). All have the hidden title bar's height
 /// and the sidebar's shade, with no lines in or under them, so together they read as one strip across the window;
 /// empty space in any of them moves the window.
@@ -59,8 +48,6 @@ struct PanelBar<Content: View>: View {
     var trailing: CGFloat = 0
     /// The sidebar's own bar: in the system style it's on the sidebar's material already.
     var inSidebar = false
-    /// How far its shade reaches past its edges, under panels sliding in or out.
-    var overhang = (leading: CGFloat(0), trailing: CGFloat(0))
     @ViewBuilder var content: Content
     @Environment(\.theme) private var theme
 
@@ -71,10 +58,7 @@ struct PanelBar<Content: View>: View {
             .frame(maxWidth: .infinity)
             .windowDragArea()
             .background {
-                Group {
-                    if theme.surface == .ink || !inSidebar { PanelBarSurface() }
-                }
-                .padding(.leading, -overhang.leading).padding(.trailing, -overhang.trailing)
+                if theme.surface == .ink || !inSidebar { PanelBarSurface() }
             }
             .zIndex(1)  // its popovers open over the content below
     }

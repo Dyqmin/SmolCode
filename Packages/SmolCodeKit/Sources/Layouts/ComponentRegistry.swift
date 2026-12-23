@@ -19,13 +19,16 @@ public struct ComponentDescriptor {
     public var title: String
     /// Parameter names this component reads. Unknown parameters are ignored, never an error.
     public var parameters: [String]
+    /// Set for a panel beside the Session, which `PanelShell` places and slides.
+    public var sidePanel: SidePanelSpec?
     public var make: @MainActor (ComponentContext) -> AnyView
 
-    public init(id: ComponentID, title: String, parameters: [String] = [],
+    public init(id: ComponentID, title: String, parameters: [String] = [], sidePanel: SidePanelSpec? = nil,
                 make: @escaping @MainActor (ComponentContext) -> AnyView) {
         self.id = id
         self.title = title
         self.parameters = parameters
+        self.sidePanel = sidePanel
         self.make = make
     }
 }
@@ -44,8 +47,8 @@ public final class ComponentRegistry {
     }
 
     public func register<V: View>(_ id: ComponentID, title: String, parameters: [String] = [],
-                                  @ViewBuilder make: @escaping @MainActor (ComponentContext) -> V) {
-        register(ComponentDescriptor(id: id, title: title, parameters: parameters) { AnyView(make($0)) })
+                                  sidePanel: SidePanelSpec? = nil, @ViewBuilder make: @escaping @MainActor (ComponentContext) -> V) {
+        register(ComponentDescriptor(id: id, title: title, parameters: parameters, sidePanel: sidePanel) { AnyView(make($0)) })
     }
 
     /// The view for a component, or a visible placeholder naming the missing component.

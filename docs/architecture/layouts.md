@@ -77,19 +77,19 @@ from the Layout file.
   [panel(stack(vertical: [topBar, overlay(base: aside(environmentCard, base: overlay(top: [sessionHeader], base:
   toggle[transcript, terminal, planView], bottom: composer), aside: environmentCard))])), sidePane, debugPanel]))`
   (ADRs 0090, 0103, 0112, 0122, 0145, 0190, 0194). The panels meet with no gap (`spacing.panelGap` is 0; it stays a name a
-  Layout file may use). A panel beside the Session draws a hairline at its leading edge and resizes from it with
-  `panelResizeEdge`: a `spacing.panelGrab`-wide (8 pt) handle centered on the hairline.
-- A horizontal `stack` is laid out by `PanelRow` (ADR 0112), not an `HStack`: every child gets its minimum width,
-  then children with a bounded maximum (panels beside the Session: the side pane, Debug) get the extra up to it
-  (first what makes each usable, the trailing one first, then an even share; ADR 0193), then
-  unbounded ones (the Session's `panel`, which keeps at least `ContentPanelMetrics.minWidth`, 360 pt) the rest; a
-  child that draws nothing gets no gap. The row never overflows the window. Each panel gives its width range as a
-  layout value (`panelWidth`: the Session's `panel` 360…∞, side panels and the sidebar 0…their width), so the row
-  doesn't measure it at no width and at unlimited width: those measurements laid the panels' whole content out at
-  sizes they never take, kept by SwiftUI (~5 MB with the Session's and the Files panel), and ran again on every
-  layout pass. A child without one is measured. The row takes the height it's given and measures heights only when
-  there's none. `onGeometryChange` hides a layout value from the row: `panelWidth` goes after it. The `rail` slot of `sidebar` (ADR 0101) still decodes; the default
-  Layout no longer uses it, since the bars hold the traffic lights.
+  Layout file may use). A panel beside the Session draws a hairline at its leading edge; the shell's handle (`PanelHandle`,
+  `spacing.panelGrab`, 8 pt wide) is centered on it.
+- **The panel shell** (ADR 0202): a `sidebar`, or a horizontal `stack` with side panels, isn't laid out by SwiftUI but by
+  `PanelShellView`, an AppKit view (Layouts) that owns where the panes are, their handles, slides, Maximize and what's hidden.
+  `ShellPlan` finds the panes in the node: the sidebar, the side panels (components registered with a `SidePanelSpec`), and
+  everything else as the Session's. Each is an `NSHostingView` of its own, so SwiftUI's environment, preferences and named
+  coordinate spaces end at it: `PaneRoot` (set by `AppRootView`) wraps each pane's view in what they share. Something every pane
+  needs from the environment goes there. A `rail` (ADR 0101) still decodes and isn't drawn.
+- **Widths** come from `PanelFrames`, a pure function of the window's width and what's open: the Session keeps at least
+  `ContentPanelMetrics.minWidth` (360 pt); the panels share the rest up to what they ask for, first what makes each usable, the
+  trailing one first, then evenly (ADRs 0112, 0193). A closed panel is just past its edge.
+- An `NSViewRepresentable` around a lot of content needs `sizeThatFits`: without it SwiftUI asks AppKit for the view's own size,
+  which solves the constraints of everything in it. In the shell that was half of a slide's work.
 - `aside` (ADR 0103): the `aside` child floats at the top-trailing corner, `spacing.m` in; while it shows (not in
   `ToggleState.asidesHidden`) and the base keeps at least 560 pt beside it, a readable column stays centered in the
   whole base and moves left only as far as it must to clear the card (the card's room is its width plus
@@ -110,12 +110,12 @@ from the Layout file.
   leading edge only keeps their room. As a set per bar, toggling swapped the button under the pointer, and SwiftUI drops
   the second and later clicks of a quick series on a button that didn't get the first.
 - The side pane's toggle (`SidePaneToggle`, ADR 0194) is drawn the same way at the top trailing corner, so it never moves; the
-  side panels' bars keep its room, and the Session's bar while no panel is open beside it (read from where the bar ends in
-  the Layout, `TitleBar.layoutSpace`; its own buttons slide that much less).
-- **Side panels** (ADR 0193): the side pane and Debug are content in a `SidePanel` (AppUI), which has the slide, the
-  background, the resize edge, the width remembered as `<id>Width`, and "Not enough room" below its `minWidth` (280 pt; the
-  content stays, hidden, at that width). `ToggleState.panel(id).open` opens one; those named in `remembering:` are kept as
-  `<id>Open`. To add a panel: a `ComponentID`, a component whose view is a `SidePanel` around the content, a place in
+  side panels' bars keep its room, and the Session's bar while no panel is open beside it. A bar knows it's at the window's
+  edge from `PaneContext` (`\.pane`: `atLeadingEdge`, `atTrailingEdge`), which the shell sets.
+- **Side panels** (ADR 0193): the side pane and Debug are content in a `SidePanel` (AppUI), which has the background, the
+  hairline and "Not enough room" below its `minWidth` (280 pt; the content stays, hidden, at that width). Their `SidePanelSpec`
+  has the default width and range; the shell remembers the width as `<id>Width`. A closed one's view is gone. `ToggleState.panel(id).open` opens one; those named in `remembering:` are kept as
+  `<id>Open`. To add a panel: a `ComponentID`, a component registered with a `SidePanelSpec` whose view is a `SidePanel`, a place in
   `default-layout.json`'s horizontal stack, and a menu item. Content must not keep its own width as state (a resize would
   redraw it on every frame): a `Layout` reads it, as the Files tab's `TreeSplit` does.
 - **The side pane's tabs** (ADR 0194): `SidePaneTab.all` (AppUI) lists what a tab can be (a `ComponentID`, title, symbol,
@@ -123,8 +123,8 @@ from the Layout file.
   the one showing; `show`, `toggle`, `close` and `closePane` are the only way to change them or to open the pane.
   `isShown(id)` is an object per tab, like `PanelState`. Kept as `sidePaneOpen`, `sidePaneTabs`, `sidePaneTab` and
   `sidePaneWidth` (the first and last start from the old `filesPanelOpen` and `filesPanelWidth`). A tab's view exists while
-  it's in `built`: from when it first shows until it or the pane closes. `TabStack` puts the hidden ones below the pane's
-  edge, clipped, at the size they last had, so they cost a resize nothing and their AppKit views get no clicks or
+  it's in `built`: from when it first shows until it or the pane closes. `TabStack` puts the hidden ones below the window's
+  edge, at the size they last had, so they cost a resize nothing and their AppKit views get no clicks or
   drops. Work that only matters while a tab shows checks `isShown` (Changes' git runs and rereading, ADR 0196).
   `SidePaneTab.barTabs` says how a tab looks in the bar: `sideChat` is one tab to `SidePaneState` (one view, showing the
   active side chat) but draws one per open side chat, from `AppModel.sideChatTabs` (`SideChatTabs`, by Session).
@@ -132,43 +132,32 @@ from the Layout file.
   them, `ShellTerminalPanel` shows the active one, and `SidePaneState.keep` puts the tab back in the bar, without showing it,
   for a Session whose shells still run.
   To add a tab: an entry in `SidePaneTab.all` and a menu item.
-- **Maximizing the side pane** (ADR 0195): `SidePaneState.cover` (`PanelCover`). `wanted` is what was asked for; `SlidingPanel`
-  follows it: `covering` lays the pane out from the Session panel's leading edge to its own trailing edge (`PanelCoveringKey` in
-  `PanelRow`, whose widths stay as they were), a `PanelShift` moves it, and `settled` places the Session's panel below the
-  window's edge once nothing of it shows. While covering, the pane draws what panels sliding at either side uncover, and its
-  tabs keep clear of the window's controls when the sidebar is hidden. A panel that closes while maximized slides out over its whole
-  width; `reset` follows when it's gone.
-- **The rounded corner beside the sidebar** is `SidebarContainer`'s (`DetailCorner`), drawn over whatever panel is at the
-  detail's leading edge, under its bar (`ContentPanelMetrics.barHeight`). A panel never draws its own.
+- **Maximizing the side pane** (ADR 0195): `SidePaneState.cover` (`PanelCover`). `wanted` is what was asked for. The shell lays the
+  pane out over the Session's place too and slides it there; `settled` says it's there, and the Session is hidden. Shrinking, it
+  stays wide until it's back at its place. Closed while maximized, it slides out whole and opens at its own width the next time.
+- **The rounded corner beside the sidebar** is the shell's (`DetailCorner`), drawn over whatever pane is at the detail's leading
+  edge, under its bar. A panel never draws its own. `ShellBackdrop`, behind the panes, is what shows where they haven't covered
+  their place yet.
 - **The floating composer** (ADR 0200): `FloatingComposer` lies over the pane's content while `AppModel.composerFloats` (the pane
   maximized, on a tab with `SidePaneTab.floatsComposer`). It's a bar, or a second `ComposerView` while `ComposerDraft.floatingOpen`.
   Both composers show `AppModel.composerDraft`; only one follows typing (`acts`: the floating one while it's open), and only the
   Session's takes `composerInsert` and `composerPrefill`. `composerFocusRequest` opens the floating one, or ends the cover where
   there is none (`SidePane`). `ClickRegion` watches for clicks outside it: a view that belongs to it, such as the Picker, has a
   `ClickRegion.Marker` behind it. The code view gets `floatingComposerRoom` as a bottom safe area once the cover has settled.
-- **Slides** (ADRs 0191, 0192, 0201): the sidebar and the side panels are `SlidingPanel`s, the sidebar from the leading edge
-  (`ToggleState.sidebarSlides`). From its first frame a slide has the row laid out as at its
-  end: `PanelRow` gives an opening panel its final width, and a closing one (`PanelLeaving`) no room, placing it past the edge. `PanelSlides` (in `ToggleState`) says how far out it still is, by the panel's index in its
-  stack (`panelPlace`); `PanelSlides.laidOut` is the part that belongs to closing panels, so an
-  effect's `travel` is always from "panels in" to "panels out", whichever of the two is laid out. `PanelShift` moves the
-  panel, the Session's trailing controls and the environment card, `ColumnShift` the Session's column (by its leading edge),
-  `FollowsSidebar` what's in the maximized side pane; a new tab with content at its leading edge needs it.
-  An effect on something that animates its own size (the card showing or hiding) goes on a frame around it that doesn't, or it
-  jumps to the new size's place at once. Nothing is laid out per frame. The Session's panel and bar draw past their edge while a panel opens (`overhang`), under
-  the panel. Only `SlidesWithPanels` and `ColumnSlides` read the moving value (`PanelSlides.shift`), and apply the effects: a
-  view that reads it itself is updated when a slide starts to move. `distance`, `laidOut` and `overhang` are observed apart
-  from it, so any view may read them. `PanelRow` returns no
-  alignment guides, or SwiftUI lays out every panel to look for one.
-  Before the spring starts, `SlidingPanel` has the window lay out and draw the slide's end, or that work runs on the spring's time and
-  the first frame jumps. The sidebar stays built while closed (`keeps`), past the window's edge and without the keyboard focus: its controls refuse it
-  (`refusesFirstResponder`) until it opens, or Tab would go into them (`disabled` doesn't stop a `List`). A
-  Session's panel under a maximized one keeps its width until the slide is over. Never put `allowsHitTesting(false)` on a sliding
-  panel: it updated every row of the sidebar's list on every frame.
+- **Slides** (ADR 0202): the shell notes where things are on screen, lays everything out as it will be at the end, and Core
+  Animation moves the panes' layers from one to the other on the app's spring, cut off where it first arrives. Nothing changes
+  width at the end, nothing is laid out per frame, and the main thread isn't needed while it moves. Turning around starts from
+  where the layers are.
+  A pane moves with its leading edge; the Session's with its readable column's (`SlideReference`, set by `aside`). What goes
+  another way is in a `SlideAnchor`, a small hosting view the shell moves between where it was and where it's laid out: the
+  Session's title and buttons, the environment card, the side pane's tabs and buttons, the Files and Changes list, the floating
+  composer. **A new tab needs one only for what's centered or at its trailing edge.** Panes and content aren't clipped, or an
+  anchor would be cut off on its way.
+  A pane nobody sees is `isHidden` (the closed sidebar, which stays built, and a covered Session), so it isn't drawn, clicked or
+  reached with Tab; it's laid out after a slide or a live resize, not during. Hidden and only parked past the edge cost the same
+  to show again (measured).
   Measure with a Workspace full of Sessions in the sidebar; an empty one hides most of the cost.
-- Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the bars' toggle and ⌘B flip
-  it; ADR 0090). The Session's panel
-  gets to the window's edge when the sidebar starts to slide out, so its bar reads where it is (`geo.frame(in: .global)`), not the toggle, to
-  know whether it holds the room for the window's controls.
+- Whether the sidebar shows lives in `ToggleState.sidebarVisible` (the window's toggle and ⌘B flip it; ADR 0090).
 
 ## Theme tokens
 
@@ -224,8 +213,6 @@ spring.caAnimation(keyPath:reduceMotion:)  -> CASpringAnimation?   // AppKit / C
 
 ## Future seams (build none of it now)
 
-- **An AppKit panel shell** ([ADR 0202](../decisions/0202-the-panel-shell-is-appkit.md), proposed, on `feat/appkit-panel-shell`): would replace the
-  slides, `PanelRow` and Maximize described above.
 - **Mods:** JavaScriptCore behavior mods with a capability manifest (`network`, `exec`, `readFiles`), where
   only declared APIs are bridged. Seam: commands (`CommandSource.mod`) and components are registries, so mods
   register into them like built-ins.

@@ -1260,7 +1260,7 @@ enum ScrollTrace {
     }
 }
 
-/// A debug log of frame timing (`-frameLogPath FILE`): one line per second with the frames the transcript's display
+/// A debug log of frame timing (`-frameLogPath FILE`): one line per second with the frames the display
 /// link got, how many vsyncs were missed (the main thread was busy past a frame's deadline: what shows as a stutter
 /// while scrolling) and the longest gap. Each panel slide or resize drag adds a line with every frame's gap in ms.
 /// Measured inside the app, so it needs no system-wide tracing.
@@ -1280,7 +1280,8 @@ final class FrameLog: NSObject {
         self.handle = handle
         self.view = view
         super.init()
-        let link = view.displayLink(target: self, selector: #selector(tick))
+        // The screen's, not the view's: that one stops while the transcript is hidden under a maximized pane.
+        guard let link = NSScreen.main?.displayLink(target: self, selector: #selector(tick)) else { return nil }
         link.add(to: .main, forMode: .common)
         self.link = link
     }

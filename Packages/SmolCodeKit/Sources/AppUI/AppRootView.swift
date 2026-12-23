@@ -37,7 +37,6 @@ public struct AppRootView: View {
                     // The title bar is hidden: the Layout starts at the window's top edge, under the traffic
                     // lights; the bars make room for them (ADR 0190).
                     .ignoresSafeArea(.container, edges: .top)
-                    .coordinateSpace(.named(TitleBar.layoutSpace))
                     .overlay(alignment: .topLeading) { WindowControls().ignoresSafeArea() }
                     .overlay(alignment: .topTrailing) { SidePaneToggle().ignoresSafeArea() }
                     .sheet(item: $model.nativeReport) { report in
@@ -64,6 +63,7 @@ public struct AppRootView: View {
                             .codeThemed()
                             .themedPresentation(codeTheme ?? theme)
                     }
+                    .environment(\.paneRoot, paneRoot(model))
                     .focusedSceneValue(\.appModel, model)
                     .environment(model)
                     .environment(model.toggles)
@@ -111,6 +111,18 @@ public struct AppRootView: View {
 }
 
 extension AppRootView {
+    /// What each pane's views get, as this view's own would: SwiftUI's environment ends at a pane (ADR 0202).
+    private func paneRoot(_ model: AppModel) -> PaneRoot {
+        let theme = theme, codeTheme = codeTheme
+        return PaneRoot(unavailable: model.selectedSessionID == nil ? [.sidePane] : []) { content in
+            let themed = content.font(.ui(.body)).tint(theme.palette.accentColor)
+            return AnyView(Group { if theme.surface == .ink { themed.themedText(theme) } else { themed } }
+                .environment(\.theme, theme)
+                .environment(\.codeTheme, codeTheme)
+                .environment(model).environment(model.toggles).environment(model.motion))
+        }
+    }
+
     /// Dark or light: the Appearance, or the system's when it follows the system.
     private var tone: InkTone { appearance.tone(system: systemAppearance.tone) }
 
@@ -160,11 +172,11 @@ public enum DefaultComponents {
         r.register(.topBar, title: "Session bar") { _ in TopBar() }
         r.register(.environmentCard, title: "Environment") { _ in EnvironmentCard() }
         r.register(.composer, title: "Composer") { _ in ComposerView() }
-        r.register(.debugPanel, title: "Debug") { _ in DebugPanel() }
+        r.register(.debugPanel, title: "Debug", sidePanel: SidePanelSpec(defaultWidth: 340, range: 280...640)) { _ in DebugPanel() }
         r.register(.contextMeter, title: "Context meter") { _ in ContextMeterView() }
         r.register(.diffView, title: "Changes (retired)") { _ in EmptyView() }  // ADR 0145
         r.register(.planView, title: "Plan") { _ in PlanView() }
-        r.register(.sidePane, title: "Side pane") { _ in SidePane() }
+        r.register(.sidePane, title: "Side pane", sidePanel: SidePanelSpec(defaultWidth: 640, range: 300...1400)) { _ in SidePane() }
         r.register(.filesPanel, title: "Files (now a side pane tab)") { _ in EmptyView() }  // ADR 0194
         r.register(.sideChat, title: "Side chat (now a side pane tab)") { _ in EmptyView() }  // ADR 0194
         return r

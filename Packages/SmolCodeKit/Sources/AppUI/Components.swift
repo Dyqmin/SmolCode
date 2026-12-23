@@ -196,35 +196,6 @@ struct UsageBar: View {
     }
 }
 
-extension View {
-    /// The hairline at this panel's leading edge, below the bars, and its resize handle (side chat, Files panel): `spacing.panelGrab`
-    /// wide, centered on the hairline, so it reaches into the panels on both sides. Dragging left widens the panel
-    /// within `range`.
-    func panelResizeEdge(width: Binding<Double>, range: ClosedRange<Double>, enabled: Bool = true) -> some View {
-        modifier(PanelResizeEdge(width: width, range: range, enabled: enabled))
-    }
-}
-
-private struct PanelResizeEdge: ViewModifier {
-    @Binding var width: Double
-    let range: ClosedRange<Double>
-    let enabled: Bool
-    @Environment(\.theme) private var theme
-
-    func body(content: Content) -> some View {
-        content.overlay(alignment: .leading) {
-            Hairline(axis: .vertical).padding(.top, TitleBar.height).allowsHitTesting(false)
-                .modifier(FollowsSidebar(part: enabled ? 0 : 1))  // off while maximized
-        }
-        .overlay(alignment: .leading) {
-            if enabled {
-                PanelResizeHandle(width: $width, range: range, grab: theme.spacing.panelGrab)
-                    .offset(x: -theme.spacing.panelGrab / 2)
-            }
-        }
-    }
-}
-
 /// A panel's scroll view: its scroll bar shows for a moment when the pointer enters, then while scrolling.
 class PanelScrollView: NSScrollView {
     override init(frame: NSRect) {

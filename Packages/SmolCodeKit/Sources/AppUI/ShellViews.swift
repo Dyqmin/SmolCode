@@ -451,7 +451,7 @@ struct DebugPanel: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        SidePanel(.debugPanel, title: "Debug", defaultWidth: 340, range: 280...640) {
+        SidePanel(title: "Debug") {
             VStack(spacing: 0) {
                 PanelBar(leading: theme.spacing.ml, trailing: theme.spacing.s) {
                     Text("Debug").font(.ui(size: theme.type.ui, weight: .semibold))

@@ -20,21 +20,21 @@ import SwiftUI
                     unavailable: { $0.selectedSessionFolder == nil ? "This Session has no folder." : nil },
                     floatsComposer: true) { model in
             AnyView(Group {
-                if let folder = model.selectedSessionFolder { TabPanel { FilesPanel(folder: folder) }.codeThemed() }
+                if let folder = model.selectedSessionFolder { ContentPanel { FilesPanel(folder: folder) }.codeThemed() }
             })
         },
         SidePaneTab(id: .changes, title: "Changes", symbol: "plusminus", shortcut: "⇧⌘D",
                     unavailable: { $0.selectedSessionFolder == nil ? "This Session has no folder." : nil },
                     floatsComposer: true) { model in
             AnyView(Group {
-                if let folder = model.selectedSessionFolder { TabPanel { ChangesPanel(folder: folder) }.codeThemed() }
+                if let folder = model.selectedSessionFolder { ContentPanel { ChangesPanel(folder: folder) }.codeThemed() }
             })
         },
         SidePaneTab(id: .sideChat, title: "Side chat", symbol: SideChatSymbol.name, shortcut: "⌘;",
-                    unavailable: { _ in nil }) { _ in AnyView(SideChatPanel().modifier(FollowsSidebar())) },
+                    unavailable: { _ in nil }) { _ in AnyView(SideChatPanel()) },
         SidePaneTab(id: .shellTerminal, title: "Terminal", symbol: "terminal", shortcut: "⇧⌘T",
                     unavailable: { $0.canOpenShellTerminal ? nil : "This Session has no folder." }) { _ in
-            AnyView(TabPanel { ShellTerminalPanel().modifier(FollowsSidebar()) }.codeThemed())
+            AnyView(ContentPanel { ShellTerminalPanel() }.codeThemed())
         },
     ]
 
@@ -81,11 +81,11 @@ struct SidePane: View {
 
     var body: some View {
         if model.selectedSessionID != nil {
-            SidePanel(.sidePane, title: "Side pane", defaultWidth: 640, range: 300...1400, cover: model.toggles.sidePane.cover) {
+            SidePanel(title: "Side pane") {
                 VStack(spacing: 0) {
                     SidePaneBar(pane: model.toggles.sidePane)
                     SidePaneContent(pane: model.toggles.sidePane)
-                        .overlay(alignment: .bottom) { FloatingComposer().modifier(FollowsSidebar(part: 0.5)) }  // centered
+                        .overlay(alignment: .bottom) { SlideAnchor(.fitting) { FloatingComposer() } }  // centered
                 }
             }
             .modifier(CloseShellTerminalDialog())
@@ -110,69 +110,56 @@ struct SidePane: View {
     }
 }
 
-/// Moves what's in the maximized pane with its leading edge while the sidebar slides (ADR 0201). `part`: how much of the way
-/// it goes: half for what's centered. What's at the trailing edge stays, and goes without this.
-struct FollowsSidebar: ViewModifier {
-    var part: CGFloat = 1
-    @Environment(ToggleState.self) private var toggles
-
-    func body(content: Content) -> some View {
-        let sidebar = toggles.sidebarSlides
-        content.modifier(SlidesWithPanels(sidebar, travel: toggles.sidePane.cover.covering ? -sidebar.distance * part : 0))
-    }
-}
-
 /// The pane's tabs and + for more. More tabs than fit scroll.
 private struct SidePaneBar: View {
     let pane: SidePaneState
     @Environment(AppModel.self) private var model
-    @Environment(ToggleState.self) private var toggles
+    @Environment(\.pane) private var place
     @Environment(\.theme) private var theme
     @State private var adding = false
 
     var body: some View {
-        let cover = pane.cover, covering = cover.covering
-        let sidebar = toggles.sidebarSlides
+        let cover = pane.cover
         // Maximized with the sidebar hidden, the tabs come after the window's controls, as the Session's title does.
-        let controls = TitleBar.controlsWidth(theme) + theme.spacing.xs
-        let atWindowEdge = covering && !toggles.sidebarVisible && sidebar.overhang == 0
-        PanelBar(leading: theme.spacing.s, trailing: theme.spacing.s,
-                 overhang: covering ? (sidebar.overhang, toggles.slides.overhang) : (0, 0)) {
-            HStack(spacing: theme.spacing.xs) {
-                ViewThatFits(in: .horizontal) {
-                    tabs
-                    ScrollViewReader { reader in
-                        ScrollView(.horizontal, showsIndicators: false) { tabs }
-                            .onChange(of: selected, initial: true) { _, id in if let id { reader.scrollTo(id) } }
+        let controls = place?.atLeadingEdge == true ? TitleBar.controlsWidth(theme) + theme.spacing.xs : 0
+        PanelBar(leading: theme.spacing.s, trailing: theme.spacing.s) {
+            SlideAnchor(leading: true) {
+                HStack(spacing: theme.spacing.xs) {
+                    ViewThatFits(in: .horizontal) {
+                        tabs
+                        ScrollViewReader { reader in
+                            ScrollView(.horizontal, showsIndicators: false) { tabs }
+                                .onChange(of: selected, initial: true) { _, id in if let id { reader.scrollTo(id) } }
+                        }
                     }
+                    .layoutPriority(1)
+                    Button { adding.toggle() } label: { Label("Open a tab", systemImage: "plus") }
+                        .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                        .help("Open a tab")
+                        .popover(isPresented: $adding, arrowEdge: .bottom) { SidePaneMenu(pane: pane) { adding = false } }
                 }
-                .layoutPriority(1)
-                Button { adding.toggle() } label: { Label("Open a tab", systemImage: "plus") }
-                    .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-                    .help("Open a tab")
-                    .popover(isPresented: $adding, arrowEdge: .bottom) { SidePaneMenu(pane: pane) { adding = false } }
             }
-            .padding(.leading, atWindowEdge ? controls : 0)
-            .modifier(SlidesWithPanels(cover.slide, laidOutIn: true, travel: atWindowEdge ? -controls : 0))
-            .modifier(SlidesWithPanels(sidebar, travel: covering ? controls - sidebar.distance : 0))
+            .padding(.leading, controls)
             Spacer(minLength: 0)
-            HStack(spacing: theme.spacing.xs) {
-                if covering, chatNeedsYou {
-                    Button { cover.end() } label: { StatusPill(state: .needsYou) }
-                        .buttonStyle(.plain)
-                        .help("Claude is waiting for you in the chat: show it")
-                        .accessibilityLabel("Needs you: show the chat")
-                }
-                Button { cover.toggle() } label: {
-                    Label(cover.wanted ? "Show the Chat" : "Maximize Side Pane",
-                          systemImage: cover.wanted ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                }
-                .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-                .help(cover.wanted ? "Show the chat (⇧⌘M)" : "Maximize over the chat (⇧⌘M)")
-                SidePaneToggle.Room()
+            SlideAnchor { trailing(cover) }
+        }
+    }
+
+    private func trailing(_ cover: PanelCover) -> some View {
+        HStack(spacing: theme.spacing.xs) {
+            if cover.wanted, chatNeedsYou {
+                Button { cover.end() } label: { StatusPill(state: .needsYou) }
+                    .buttonStyle(.plain)
+                    .help("Claude is waiting for you in the chat: show it")
+                    .accessibilityLabel("Needs you: show the chat")
             }
-            // Stays where it is while the pane moves.
-            .modifier(SlidesWithPanels(cover.slide, laidOutIn: true, travel: -cover.slide.distance))
+            Button { cover.toggle() } label: {
+                Label(cover.wanted ? "Show the Chat" : "Maximize Side Pane",
+                      systemImage: cover.wanted ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+            }
+            .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+            .help(cover.wanted ? "Show the chat (⇧⌘M)" : "Maximize over the chat (⇧⌘M)")
+            SidePaneToggle.Room()
         }
     }
 
@@ -330,23 +317,7 @@ private struct SidePaneContent: View {
         }
         .environment(\.floatingComposerRoom, room)
         .frame(maxHeight: .infinity)
-        .clipShape(Overhang(leading: model.toggles.sidePane.uncovers(model.toggles.sidebarSlides), trailing: 0))
     }
-}
-
-/// A tab's surface. Maximized, it draws what a sidebar sliding in still uncovers, as the pane's own does.
-private struct TabPanel<Content: View>: View {
-    @ViewBuilder let content: Content
-    @Environment(ToggleState.self) private var toggles
-
-    var body: some View {
-        ContentPanel(leading: toggles.sidePane.uncovers(toggles.sidebarSlides)) { content }
-    }
-}
-
-extension SidePaneState {
-    /// How far past the pane's leading edge its content shows while the sidebar slides in: only when it's maximized.
-    func uncovers(_ sidebar: PanelSlides) -> CGFloat { cover.covering ? sidebar.overhang : 0 }
 }
 
 /// The pane's tabs on top of each other. A hidden one keeps the size it was last shown at, so a resize doesn't lay it out,
@@ -378,7 +349,7 @@ private struct TabStack: Layout {
         }
     }
 
-    // None, as `PanelRow`: asked for one, a `Layout` lays its children out to find it.
+    // None: asked for one, a `Layout` lays its children out to find it.
     func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
                            cache: inout [ComponentID: CGSize]) -> CGFloat? { nil }
     func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,

@@ -38,7 +38,6 @@ struct FilesSplit<Buttons: View, PathRow: View>: View {
     @ViewBuilder let buttons: Buttons
     @ViewBuilder let pathRow: (String) -> PathRow
     @Environment(\.theme) private var theme
-    @Environment(ToggleState.self) private var toggles
 
     var body: some View {
         VStack(spacing: 0) {
@@ -55,13 +54,12 @@ struct FilesSplit<Buttons: View, PathRow: View>: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .fixedSize(horizontal: files.tabs.isEmpty, vertical: false)
-                .modifier(FollowsSidebar())
                 Spacer(minLength: 0)
-                buttons
+                SlideAnchor { HStack(spacing: theme.spacing.xs) { buttons } }
             }
             .padding(.horizontal, theme.spacing.s)
             .panelBarControls(theme)
-            Hairline().padding(.leading, -toggles.sidePane.uncovers(toggles.sidebarSlides))
+            Hairline()
             TreeSplit(treeWidth: listWidth) {
                 VStack(spacing: 0) {
                     if let path = files.selected?.path {
@@ -73,11 +71,10 @@ struct FilesSplit<Buttons: View, PathRow: View>: View {
                     FileViewerPane(files: files, listShown: listShown).frame(maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity)
-                .modifier(FollowsSidebar())
                 if listShown {
-                    Hairline(axis: .vertical)
+                    SlideAnchor(.fills) { Hairline(axis: .vertical) }.frame(width: 1)
                         .overlay { PanelResizeHandle(width: $listWidth, range: 180...480) }
-                    FileTreePane(files: files)
+                    SlideAnchor(.fills) { FileTreePane(files: files) }
                         // While the pane's content moves, the viewer goes under the list.
                         .background(theme.surface == .ink ? theme.palette.color(\.content) : Color(nsColor: .textBackgroundColor))
                 }
@@ -150,7 +147,7 @@ private struct TreeSplit: Layout {
         subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: max(0, end - bounds.minX), height: bounds.height))
     }
 
-    // None, as `PanelRow`: asked for one, a `Layout` lays its children out to find it.
+    // None: asked for one, a `Layout` lays its children out to find it.
     func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
                            cache: inout ()) -> CGFloat? { nil }
     func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,

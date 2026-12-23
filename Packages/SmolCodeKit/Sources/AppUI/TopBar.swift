@@ -56,34 +56,24 @@ struct SidebarBar: View {
 /// Component `topBar`: the Session's bar.
 struct TopBar: View {
     @Environment(AppModel.self) private var model
-    @Environment(ToggleState.self) private var toggles
+    @Environment(\.pane) private var pane
     @Environment(\.theme) private var theme
 
     var body: some View {
-        // Whether the bar reaches the traffic lights is read from where the panel is, not from the sidebar's toggle: it
-        // gets there when the sidebar starts to slide out. The title moves to its place beside them.
-        let sidebar = toggles.sidebarSlides, slides = toggles.slides
-        let titleAtEdge = TitleBar.controlsWidth(theme) + theme.spacing.xs + theme.spacing.s
-        GeometryReader { geo in
-            // The side pane's toggle sits over the bar's end while no panel is open beside it. Both ends of a slide count.
-            let after = geo.bounds(of: .named(TitleBar.layoutSpace)).map { $0.maxX - geo.size.width } ?? 0
-            let toggle = SidePaneToggle.room(theme)
-            let atWindowEdge = geo.frame(in: .global).minX < TitleBar.trafficLightsWidth
-            PanelBar(trailing: theme.spacing.s, overhang: (sidebar.overhang, slides.overhang)) {
-                if atWindowEdge { WindowControlsRoom() }
-                titleBlock.padding(.leading, atWindowEdge ? theme.spacing.s : theme.spacing.ml)
-                    .modifier(SlidesWithPanels(sidebar, travel: titleAtEdge - sidebar.distance - theme.spacing.ml))
-                Spacer(minLength: theme.spacing.m)
-                trailing.padding(.trailing, after < 1 ? toggle : 0)
-                    // The title has its room at the end already: it comes out from under the controls as they move.
-                    .background {
-                        if slides.laidOut() + sidebar.laidOut() > 0 {
-                            PanelBarSurface().padding(.leading, -theme.spacing.m)
-                                .padding(.trailing, -slides.distance - sidebar.distance)
-                        }
-                    }
-                    .modifier(SlidesWithPanels(slides, travel: slides.distance - (after + slides.laidOut() >= 1 && after - slides.overhang < 1 ? toggle : 0)))
+        // The title and the buttons keep to their ends of the bar while the pane moves with its column.
+        let atWindowEdge = pane?.atLeadingEdge == true
+        PanelBar(trailing: theme.spacing.s) {
+            if atWindowEdge { WindowControlsRoom() }
+            SlideAnchor { titleBlock.frame(height: TitleBar.height).windowDragArea() }
+                .padding(.leading, atWindowEdge ? theme.spacing.s : theme.spacing.ml)
+            Spacer(minLength: theme.spacing.m)
+            // The side pane's toggle sits over the bar's end while no panel is open beside it.
+            SlideAnchor {
+                trailing.fixedSize().frame(height: TitleBar.height)
+                    // While a panel closes, the title has its room at the end already: it comes out from under the buttons.
+                    .background { PanelBarSurface().padding(.leading, -theme.spacing.m).padding(.trailing, -4000).allowsHitTesting(false) }  // raw: past any window's end
             }
+            .padding(.trailing, pane?.atTrailingEdge == true ? SidePaneToggle.room(theme) : 0)
         }
         .frame(height: TitleBar.height)
         .zIndex(1)  // its popovers open over the content below

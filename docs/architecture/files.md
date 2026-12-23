@@ -81,7 +81,7 @@ folder (`tree` stays nil).
   `filesTreeShown`, `changesListWidth`, `changesListShown`). The pane has the width (300–1400 pt, default 640), the resize edge and "Not enough room" below 280 pt.
 - The path row: Files has `PathBar` and the ⋯ menu; Changes has `DiffRow`, with the diff's controls (a `ViewThatFits`: with
   the buttons, or with them in the ⋯ menu).
-- The Layout's horizontal stack is `PanelRow` (Layouts): every child gets its minimum, then bounded children
+- The panes' widths come from `PanelFrames` (Layouts, ADR 0202): every child gets its minimum, then bounded children
   (the side panels) get the extra up to their maximum, then the Session's panel (minimum 360 pt) the rest, so the
   row never overflows the window.
 - `PathBar` (`FilesPathBar.swift`): the shown file's path as segments; each opens a popover with `FolderList`, a
