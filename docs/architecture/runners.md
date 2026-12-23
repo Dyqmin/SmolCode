@@ -105,6 +105,13 @@ and the state: `ProgramStatusTracker`, `TerminalAttentionCenter`.
 - The TUI shows its **folder trust dialog** in folders never trusted interactively (headless skips it). The
   user answers it in the embedded terminal. The app doesn't answer it for them.
 
+### Plain terminals (ADR 0197)
+
+`ShellTerminal` is the side pane's shell, not a Runner. It shares the pieces above: `TerminalConnection`, `TerminalBridge`,
+`TerminalContainerView` with its key routing, a view it owns. What differs: it starts once its view has a size (the first prompt is
+written at the right width), takes the theme's font and colors, keeps 5,000 lines, and gets the keyboard only through `focus()`.
+`runsProgram` compares the PTY's foreground process group with the shell's.
+
 ### State for terminal Sessions
 
 We don't parse the TUI's screen. `RunnerState` and the Attention state come from the **Program Status Protocol

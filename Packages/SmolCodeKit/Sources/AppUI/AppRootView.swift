@@ -241,6 +241,11 @@ public struct AppCommands: Commands {
             Button(model?.changesPanelOpen == true ? "Hide Changes" : "Show Changes") { model?.toggleChangesPanel() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(model?.selectedSessionFolder == nil)
+            Button(model?.shellTerminalShown == true ? "Hide Terminal" : "Show Terminal") { model?.toggleShellTerminal() }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
+                .disabled(model?.canOpenShellTerminal != true)
+            Button("New Terminal") { model?.newShellTerminal() }
+                .disabled(model?.selectedSessionFolder == nil)
             Button("Find in Files…") { model?.findInFiles() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(model?.selectedSessionFolder == nil)

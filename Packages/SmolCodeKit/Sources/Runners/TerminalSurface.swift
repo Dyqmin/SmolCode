@@ -31,6 +31,10 @@ public struct TerminalSurface: NSViewRepresentable {
 public final class TerminalContainerView: NSView {
     private(set) weak var hosted: TerminalView?
     private var keyMonitor: Any?
+    /// Whether the terminal gets the keyboard when it's hosted; asked once it's in a window.
+    var takesFocus: () -> Bool = { true }
+    /// Called (after the current layout) when the hosted terminal has a size.
+    var onSized: (() -> Void)?
 
     func host(_ view: TerminalView?) {
         guard view !== hosted || view?.superview !== self else { return }
@@ -42,6 +46,17 @@ public final class TerminalContainerView: NSView {
         view.autoresizingMask = [.width, .height]
         addSubview(view)
         focusIfPossible()
+        reportSize()
+    }
+
+    public override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        reportSize()
+    }
+
+    private func reportSize() {
+        guard onSized != nil, hosted != nil, bounds.width > 0, bounds.height > 0 else { return }
+        DispatchQueue.main.async { [weak self] in self?.onSized?() }
     }
 
     public override func viewDidMoveToWindow() {
@@ -56,7 +71,7 @@ public final class TerminalContainerView: NSView {
     }
 
     private func focusIfPossible() {
-        guard let hosted, hosted.superview === self, let window else { return }
+        guard let hosted, hosted.superview === self, let window, takesFocus() else { return }
         DispatchQueue.main.async { [weak window, weak hosted] in
             guard let window, let hosted, hosted.window === window else { return }
             window.makeFirstResponder(hosted)

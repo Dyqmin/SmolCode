@@ -90,8 +90,8 @@ Session's own panel is the primary one: always there, as wide as what's left. Co
 
 ## Side pane
 
-The side panel that holds Files, Changes and side chats as tabs, one showing at a time. Its tabs are **pane tabs**: Files,
-Changes, and one per side chat. An open file or diff has a tab in the row below them. **Maximized** (⇧⌘M), it covers
+The side panel that holds Files, Changes, terminals and side chats as tabs, one showing at a time. Its tabs are **pane tabs**: Files,
+Changes, and one per terminal and side chat. An open file or diff has a tab in the row below them. **Maximized** (⇧⌘M), it covers
 the Session's panel. Code: `SidePane`, `SidePaneTab`, `SidePaneState`, `PanelCover`. ADRs 0194, 0195.
 
 ## Files panel
@@ -268,6 +268,12 @@ without the model; its output goes with the next message. Code: `ShellCommand`, 
 A way of running `claude` for a Session: **embedded terminal** (interactive `claude` in a PTY) or
 **headless** (`-p` with stream-json). It's chosen per Session and can be switched between turns. A Runner
 implements a Strategy.
+
+## Terminal tab
+
+A plain shell in the side pane, in the Session's folder. It belongs to its Session and runs until its tab is closed. Session ▸ Show
+Terminal (⇧⌘T). Not the embedded terminal Strategy, which runs the Session itself ("Open in Terminal", ⌘J). Code:
+`ShellTerminal`, `ShellTerminals`, `ShellTerminalPanel`. ADR 0197.
 
 ## Unsorted
 

@@ -40,6 +40,9 @@ public struct ComponentID: Sendable, Hashable, Codable, RawRepresentable, Expres
     public static let filesPanel: ComponentID = "filesPanel"
     /// The side pane's Changes tab: the Session's and git's changed files and their diffs (ADR 0196). Not a component.
     public static let changes: ComponentID = "changes"
+    /// The side pane's Terminal tabs: plain shells in the Session's folder (ADR 0197). Not a component; `terminal` is the
+    /// embedded terminal Strategy's.
+    public static let shellTerminal: ComponentID = "shellTerminal"
     public static let debugPanel: ComponentID = "debugPanel"
     public static let sessionHeader: ComponentID = "sessionHeader"
 }

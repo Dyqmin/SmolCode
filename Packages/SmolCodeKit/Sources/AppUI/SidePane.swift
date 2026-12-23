@@ -28,6 +28,10 @@ import SwiftUI
         },
         SidePaneTab(id: .sideChat, title: "Side chat", symbol: SideChatSymbol.name, shortcut: "⌘;",
                     unavailable: { _ in nil }) { _ in AnyView(SideChatPanel()) },
+        SidePaneTab(id: .shellTerminal, title: "Terminal", symbol: "terminal", shortcut: "⇧⌘T",
+                    unavailable: { $0.canOpenShellTerminal ? nil : "This Session has no folder." }) { _ in
+            AnyView(ContentPanel { ShellTerminalPanel() }.codeThemed())
+        },
     ]
 
     /// A tab as the bar draws it.
@@ -39,9 +43,15 @@ import SwiftUI
         let close: () -> Void
     }
 
-    /// Its tabs in the bar: one, but for side chats one each, named by their question.
+    /// Its tabs in the bar: one, but for side chats (named by their question) and terminals one each.
     func barTabs(_ model: AppModel) -> [BarTab] {
         let pane = model.toggles.sidePane, shown = pane.selected == id
+        if id == .shellTerminal, let terminals = model.selectedShellTerminals, !terminals.list.isEmpty {
+            return terminals.list.map { terminal in
+                BarTab(id: terminal.id, title: terminals.title(of: terminal.id), selected: shown && terminals.active == terminal.id,
+                       select: { model.showShellTerminal(terminal.id) }, close: { model.askToCloseShellTerminal(terminal) })
+            }
+        }
         guard id == .sideChat, let parent = model.selectedSessionID else {
             return [BarTab(id: id, title: title, selected: shown, select: { pane.show(id) }, close: { pane.close(id) })]
         }
@@ -73,6 +83,7 @@ struct SidePane: View {
                     SidePaneContent(pane: model.toggles.sidePane)
                 }
             }
+            .modifier(CloseShellTerminalDialog())
             // Choosing a Session, or putting something in the composer (a quote, code), is about the chat.
             .onChange(of: model.selectedSessionID) { model.toggles.sidePane.cover.end() }
             .onChange(of: model.composerFocusRequest) { model.toggles.sidePane.cover.end() }
@@ -82,6 +93,8 @@ struct SidePane: View {
                     if model.toggles.sidePane.isOpen { model.composerFocusRequest += 1 }
                 } else if model.sideChatPanelOpen {
                     model.sideChatFocusRequest += 1
+                } else if model.shellTerminalShown {
+                    model.selectedShellTerminals?.shown?.focus()
                 } else {
                     NSApp.keyWindow?.makeFirstResponder(nil)
                 }
@@ -184,7 +197,7 @@ private struct AtMost: Layout {
     }
 }
 
-/// The + menu: Files, Changes, a new side chat, then the Session's side chats that have no tab.
+/// The + menu: Files, Changes, a new terminal, a new side chat, then the Session's side chats that have no tab.
 private struct SidePaneMenu: View {
     let pane: SidePaneState
     let close: () -> Void
@@ -196,7 +209,7 @@ private struct SidePaneMenu: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-            ForEach(SidePaneTab.all.filter { $0.id != .sideChat }) { tab in
+            ForEach(SidePaneTab.all.filter { $0.id != .sideChat && $0.id != .shellTerminal }) { tab in
                 MenuRow { close(); pane.show(tab.id) } label: {
                     icon(tab.symbol)
                     Text(tab.title)
@@ -205,6 +218,11 @@ private struct SidePaneMenu: View {
                 }
                 .disabled(tab.unavailable(model) != nil)
             }
+            MenuRow { close(); model.newShellTerminal() } label: {
+                icon("terminal")
+                Text("New terminal")
+            }
+            .disabled(model.selectedSessionFolder == nil)
             MenuRow { close(); model.newSideChat() } label: {
                 icon(SideChatSymbol.name)
                 Text("New side chat")

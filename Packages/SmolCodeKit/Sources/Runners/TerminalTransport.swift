@@ -54,6 +54,12 @@ public protocol TerminalConnection: Sendable {
     func waitForExit() async -> ExitStatus?
     /// Closes the PTY master (SIGHUP), waits briefly, then stops the group (SIGTERM, grace, SIGKILL).
     func terminate() async
+    /// Whether a program other than the spawned process itself is in the terminal's foreground.
+    var runsProgram: Bool { get }
+}
+
+extension TerminalConnection {
+    public var runsProgram: Bool { false }
 }
 
 /// The terminal environment: the app may have been started from another terminal (inheriting its
@@ -136,6 +142,8 @@ final class ProcessTerminalConnection: TerminalConnection {
         guard pgid > 1, pgid != getpgrp(), process.exitStatus == nil else { return }
         killpg(pgid, SIGINT)
     }
+
+    var runsProgram: Bool { master.foregroundProcessGroup.map { $0 != process.pgid } ?? false }
 
     func waitForExit() async -> ExitStatus? { await process.waitForExit() }
 

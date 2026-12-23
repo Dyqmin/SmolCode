@@ -105,6 +105,18 @@ import Testing
         #expect(pane.tabs == [.sideChat])
     }
 
+    /// A running shell gets its tab back without being shown (ADR 0197).
+    @Test func aKeptTabIsInTheBarWithoutShowing() {
+        pane.show(.filesPanel)
+        pane.keep(.shellTerminal)
+        #expect(pane.isShown(.filesPanel) && pane.tabs == [.filesPanel, .shellTerminal] && pane.built == [.filesPanel])
+        pane.close(.filesPanel); pane.close(.shellTerminal)
+        pane.keep(.shellTerminal)
+        #expect(!pane.isOpen && pane.tabs == [.shellTerminal])
+        pane.show(.filesPanel)
+        #expect(pane.tabs == [.shellTerminal, .filesPanel])  // no longer the closed last tab, which would go now
+    }
+
     @Test func theToggleOpensThePaneAsItWas() {
         pane.togglePane()
         #expect(pane.isShown(.filesPanel))  // no tabs yet: Files

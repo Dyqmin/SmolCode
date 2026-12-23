@@ -110,6 +110,13 @@ public final class AppModel {
 
     func toggleChangesPanel() { toggles.sidePane.toggle(.changes) }
 
+    /// The side pane's plain shells, by Session (ADR 0197).
+    var shellTerminals: [SessionID: ShellTerminals] = [:]
+    /// Its × was clicked while a program runs in it: asks first.
+    var terminalToClose: ShellTerminal?
+    /// The pane's last tab was closed and was this terminal: it stays in the bar while the pane slides out.
+    @ObservationIgnored var closingShellTerminal: (session: SessionID, terminal: SessionID)?
+
     /// Side chats (ADR 0074): whether the side pane shows their tab, the selected Session's side chats from the index, where
     /// each branched in its transcript, the open one per Session, and the ones made here that the index hasn't
     /// listed yet.
@@ -476,7 +483,9 @@ public final class AppModel {
 
     public func select(_ id: SessionID?) {
         guard id != selectedSessionID else { return }
+        let left = selectedSessionID
         selectedSessionID = id
+        shellTerminalSelectionChanged(from: left)
         // A fork from a message needs headless (`--resume-session-at` is `-p` only), so it opens in the composer.
         toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.at == nil) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
                        in: "mainSurface")
@@ -1394,7 +1403,9 @@ extension AppModel {
     public func prepareToQuit() async {
         guard let services = _servicesIfCreated else { return }
         await stopMCPHelpers()
+        async let terminals: Void = closeAllShellTerminals()
         await services.pool.shutdownAll()
+        await terminals
     }
 }
 

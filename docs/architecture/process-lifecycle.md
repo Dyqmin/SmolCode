@@ -139,6 +139,15 @@ and gets a fresh random Marker value:
   waits at most 5 minutes), and on quit (`prepareToQuit`).
 - `MCPConfigCommand` (ADR 0130): `claude mcp add-json / remove / logout`, exits by itself (30 s watchdog).
 
+## Terminal tabs
+
+Plain shells in the side pane (`ShellTerminal`, module Runners; ADR 0197), started only by a click or a shortcut. Same path as
+the terminal Strategy (`forkpty`, SIGHUP first on close) with an ID of their own (`terminal-<uuid>`): Marker, Ledger, reaped after a
+crash. Outside the pool: no idle timeout, not counted in the limit. The shell is `$SHELL -l` with the app's own environment, not the
+resolved `PATH`: it reads its startup files itself. An interactive shell gives each job a process group of its own, which
+SIGHUP reaches through the shell; one that escapes it is found by its Marker. Each ends when its tab closes, when the shell exits,
+when a new Session is left before its first prompt, or on quit (`prepareToQuit`).
+
 ## Concurrency limit
 
 Code: `RunnerPolicy.admit` applied by `RunnerPool.start` (`RunnerPoolError.atCapacity` when all are busy).

@@ -163,7 +163,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   amber with an amber wash under a minute; "–" when cold), which opens **Usage** (context ring and tokens, cache pie
   and time left, Remote Control); trailing, Terminal. While the sidebar is hidden, the sidebar's controls sit
   before the title. The **side pane's** (ADR 0194): its tabs (symbol and name, a side chat's being its question, up to 160 pt; 26 pt tall, the chosen one washed, × on hover),
-  and **+** (a popover: Files, Changes, New side chat, then the side chats without a tab). **Maximize** (⇧⌘M, arrows pointing out; pointing in to go
+  and **+** (a popover: Files, Changes, New terminal, New side chat, then the side chats without a tab). **Maximize** (⇧⌘M, arrows pointing out; pointing in to go
   back) sits before the toggle, with a Needs you pill before it when the covered chat waits for an answer (ADR 0195). The pane's **toggle** has a fixed place at the window's top
   trailing corner, over whichever bar ends there. Its icon and the sidebar toggle's are a pair (`PaneIcon`): a window with the panel
   marked off at its edge, filled while the panel is open. Files has a
@@ -259,6 +259,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   ([ADR 0111](../decisions/0111-giallo-textmate-highlighting.md)), by role: in ink, the theme's `palette.syntax` colors (ADR 0123; a role it lacks takes its parent's, then the
   system color; the Files panel and Find in Files take the code theme's); otherwise system colors: keywords pink, strings red, numbers and constants orange, types teal,
   functions blue, properties purple, comments secondary. The JetBrains Islands preset sets them.
+- **Terminal tab (ADR 0197):** a shell on the panel's own surface, no card around it: `chromeMono` at `type.ui`, the theme's text color for text
+  and caret, `spacing.m` before it and `spacing.s` above and below. Without a shell: a short line and New Terminal.
 - **Files panel (ADR 0112, 0113, 0194):** the side pane's Files tab. Its first row holds 26 pt tabs
   (the file-type icon, then the name in the UI font at `type.ui`, the tree's size; the chosen one washed; on hover × over the name's end, the name fading under it, × gets a
   circle when hovered), Find in Files and the tree's toggle as ghost chrome. Then a hairline and the viewer leading, under the file's path as monospaced segments (a

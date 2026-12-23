@@ -63,6 +63,15 @@ public final class SidePaneState {
         changed()
     }
 
+    /// Puts a tab in the bar without showing it: something that goes on running needs its tab (a Session's terminals).
+    public func keep(_ id: ComponentID) {
+        guard emptied || !tabs.contains(id) else { return }
+        emptied = false
+        if !tabs.contains(id) { tabs.append(id) }
+        if selected == nil { selected = id }
+        changed()
+    }
+
     /// Shows this tab, or closes the pane when it's showing already (its shortcut).
     public func toggle(_ id: ComponentID) {
         if isShown(id) { closePane() } else { show(id) }

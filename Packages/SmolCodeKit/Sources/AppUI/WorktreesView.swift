@@ -43,6 +43,9 @@ extension AppModel {
     /// git's refusal.
     func removeWorktree(_ row: WorktreeRow, force: Bool) async throws -> String? {
         if row.running { throw GitRepo.Failure(message: "Its Session is running. Stop it first.") }
+        if shellTerminalOpen(in: row.worktree.path) {
+            throw GitRepo.Failure(message: "A terminal is open in it. Close its tab in the side pane first.")
+        }
         let kept = try await row.worktree.remove(force: force)
         guard kept, let branch = row.worktree.branch else { return nil }
         return "Kept the branch \(branch): it has commits no other branch has. Delete it with git branch -D \(branch)."
