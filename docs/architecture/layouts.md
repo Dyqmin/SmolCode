@@ -160,7 +160,8 @@ from the Layout file.
   from it, so any view may read them. `PanelRow` returns no
   alignment guides, or SwiftUI lays out every panel to look for one.
   Before the spring starts, `SlidingPanel` has the window lay out and draw the slide's end, or that work runs on the spring's time and
-  the first frame jumps. The sidebar stays built while closed (`keeps`), past the window's edge and without the keyboard focus. A
+  the first frame jumps. The sidebar stays built while closed (`keeps`), past the window's edge and without the keyboard focus: its controls refuse it
+  (`refusesFirstResponder`) until it opens, or Tab would go into them (`disabled` doesn't stop a `List`). A
   Session's panel under a maximized one keeps its width until the slide is over. Never put `allowsHitTesting(false)` on a sliding
   panel: it updated every row of the sidebar's list on every frame.
   Measure with a Workspace full of Sessions in the sidebar; an empty one hides most of the cost.

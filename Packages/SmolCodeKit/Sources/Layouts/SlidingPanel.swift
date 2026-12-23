@@ -52,6 +52,13 @@ public struct SlidingPanel<Content: View>: View {
     private final class Given {
         /// Its whole width, also what it covers while maximized.
         var full: CGFloat?
+        /// Its controls while it's kept closed, which take no keyboard focus until it opens.
+        var unfocusable: [NSControl] = []
+
+        func takeFocusAgain() {
+            for control in unfocusable { control.refusesFirstResponder = false }
+            unfocusable = []
+        }
     }
 
     public init(edge: HorizontalEdge = .trailing, open: Bool, width: ClosedRange<CGFloat>, usable: CGFloat = 0,
@@ -116,6 +123,7 @@ public struct SlidingPanel<Content: View>: View {
     private func move() {
         slide += 1
         let this = slide, open = open, slides = slides
+        if open { given.takeFocusAgain() }
         shown = true
         if !built { built = true }
         guard let spring = theme.spring.animation(reduceMotion: motion.reduceMotion) else {
@@ -173,12 +181,25 @@ public struct SlidingPanel<Content: View>: View {
         }
     }
 
-    /// A kept panel is out of sight with its views still in the window: the arrow keys would go on moving through its list.
-    private static func dropFocusPastEdge() {
+    /// A kept panel is out of sight with its views still in the window: the arrow keys would go on moving through its list, and
+    /// Tab would go back into it. `disabled` doesn't keep a `List` from taking the focus.
+    private static func dropFocusPastEdge(_ given: Given) {
+        given.takeFocusAgain()
         for window in NSApp.windows {
-            guard let view = window.firstResponder as? NSView, let content = window.contentView, view.window === window else { continue }
-            let frame = view.convert(view.bounds, to: content)
-            if frame.maxX <= content.bounds.minX || frame.minX >= content.bounds.maxX { window.makeFirstResponder(nil) }
+            guard let content = window.contentView else { continue }
+            func past(_ view: NSView) -> Bool {
+                let frame = view.convert(view.bounds, to: content)
+                return frame.maxX <= content.bounds.minX || frame.minX >= content.bounds.maxX
+            }
+            func walk(_ view: NSView) {
+                if let control = view as? NSControl, !control.refusesFirstResponder, control.acceptsFirstResponder, past(control) {
+                    control.refusesFirstResponder = true
+                    given.unfocusable.append(control)
+                }
+                view.subviews.forEach(walk)
+            }
+            walk(content)
+            if let view = window.firstResponder as? NSView, view.window === window, past(view) { window.makeFirstResponder(nil) }
         }
     }
 
@@ -200,7 +221,10 @@ public struct SlidingPanel<Content: View>: View {
         slides.end(place)
         // Closing was turned around: the Session is covered again.
         if open, let cover, cover.covering, !coverSliding { cover.settled = true }
-        if keeps, !open { DispatchQueue.main.async { Self.dropFocusPastEdge() } }
+        if keeps, !open {
+            let this = slide
+            DispatchQueue.main.async { if this == slide { Self.dropFocusPastEdge(given) } }
+        }
         guard sliding else { return }
         sliding = false
         PanelDrag.slides -= 1
