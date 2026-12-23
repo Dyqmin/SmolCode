@@ -36,7 +36,7 @@ struct LayoutDecodingTests {
     @Test func bundledDefaultLayoutDecodes() {
         let file = LayoutFile.bundledDefault
         #expect(file.schemaVersion == 1)
-        #expect(file.root.componentIDs == [.sidebarBar, .sessionList, .topBar, .sessionHeader, .transcript, .terminal, .planView, .composer, .environmentCard, .filesPanel, .sideChat, .debugPanel])
+        #expect(file.root.componentIDs == [.sidebarBar, .sessionList, .topBar, .sessionHeader, .transcript, .terminal, .planView, .composer, .environmentCard, .sidePane, .debugPanel])
     }
 
     @Test func asideDecodesWithItsIdAndRoundTrips() throws {

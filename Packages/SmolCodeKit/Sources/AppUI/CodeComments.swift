@@ -97,7 +97,7 @@ extension AppModel {
 
     /// Opens the Files panel on `path` and scrolls to `line` (a comment's chip).
     func showFile(_ path: String, line: Int) {
-        filesPanelOpen = true
+        showFilesPanel()
         files.show(path, line: line)
     }
 

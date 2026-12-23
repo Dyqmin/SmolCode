@@ -12,7 +12,8 @@ import QuartzCore
 /// the row at its top (row and points above the top) before the resize and after it (`top_before`, `top_after`). `-resizeBenchEnds N` instead times the ends of N short resizes (eight steps
 /// each, ending at a new width): `call_ms` the end itself, `mean_end_ms` with its commit; and their starts and first
 /// steps, the first resize's (`_cold`) apart from the others' (`_warm`). One line of results goes to
-/// FILE; `-resizeBenchQuit YES` quits the app after.
+/// FILE; `-resizeBenchBothTabs YES` first shows both of the side pane's tabs, leaving Files in front (with
+/// `-resizeBenchWidth`, whose wait lets them settle); `-resizeBenchQuit YES` quits the app after.
 /// `scripts/dev/perf resize` runs it.
 @MainActor
 final class ResizeBench: NSObject {
@@ -46,6 +47,11 @@ final class ResizeBench: NSObject {
             write("error=no-window"); return
         }
         self.window = window
+        // Both of the side pane's tabs built, Files showing.
+        if UserDefaults.standard.bool(forKey: "resizeBenchBothTabs"), let pane = AppModel.current?.toggles.sidePane {
+            pane.show(.sideChat)
+            pane.show(.filesPanel)
+        }
         let width = UserDefaults.standard.double(forKey: "resizeBenchWidth")
         var wait = 0.0
         if width > 0, abs(window.frame.width - width) > 0.5 {

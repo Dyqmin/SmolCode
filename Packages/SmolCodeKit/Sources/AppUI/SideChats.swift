@@ -51,17 +51,17 @@ extension AppModel {
         return canFork(id) && pendingForks[id] == nil && drafts[id] == nil
     }
 
-    /// ⌘; and the Session menu: shows or hides the panel.
+    /// ⌘; and the Session menu: shows the side pane's Side chat tab, or closes the pane.
     func toggleSideChatPanel() {
-        sideChatPanelOpen.toggle()
+        toggles.sidePane.toggle(.sideChat)
         if sideChatPanelOpen { loadSideTranscript() }
     }
 
-    /// The panel's +: a new side chat (the field asks the first question).
+    /// The tab's New side chat: a new side chat (the field asks the first question).
     func newSideChat() {
         guard let parent = selectedSessionID else { return }
         activeSideChat[parent] = nil
-        sideChatPanelOpen = true
+        toggles.sidePane.show(.sideChat)
         loadSideTranscript()
     }
 
@@ -69,12 +69,8 @@ extension AppModel {
     func showSideChat(_ id: SessionID) {
         guard let parent = selectedSessionID else { return }
         activeSideChat[parent] = id
-        sideChatPanelOpen = true
+        toggles.sidePane.show(.sideChat)
         loadSideTranscript()
-    }
-
-    func closeSideChatPanel() {
-        sideChatPanelOpen = false
     }
 
     /// `/btw <question>`: asks in a new side chat; without a question it opens the panel on a new one.
@@ -111,7 +107,7 @@ extension AppModel {
         let anchor = transcript?.sessionID == parent ? transcript?.rows.last?.firstOffset : nil
         startingSideChats[id] = StartingSideChat(parent: parent, question: text, anchorRow: anchor)
         activeSideChat[parent] = id
-        sideChatPanelOpen = true
+        toggles.sidePane.show(.sideChat)
         loadSideTranscript()
         // A quote from Ask in Side Chat goes after the reminder, as the desktop app's `<!-- attach -->` (ADR 0110).
         await sendToSideChat(id, SideChatMarker.reminder + takingSideChatQuote(into: text))
@@ -188,7 +184,8 @@ extension AppModel {
 
     /// The open side chat's transcript, showing only its own conversation (not the lines it copied).
     func loadSideTranscript() {
-        guard sideChatPanelOpen, let id = openSideChat else {
+        // Also while another tab shows, once this one is built: it's there when it shows again.
+        guard toggles.sidePane.isOpen, toggles.sidePane.built.contains(.sideChat), let id = openSideChat else {
             sideTranscript?.stopWatching()
             sideTranscript = nil
             sideRecordObservation = nil

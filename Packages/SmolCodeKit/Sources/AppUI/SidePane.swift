@@ -1,0 +1,214 @@
+import AppCore
+import Layouts
+import SwiftUI
+
+/// What the side pane can show as a tab (ADR 0194). To add one: a `ComponentID`, an entry in `all`, and a menu item.
+@MainActor struct SidePaneTab: Identifiable {
+    let id: ComponentID
+    let title: String
+    let symbol: String
+    /// For the + menu; the menu bar's item has the real one.
+    let shortcut: String
+    /// Why there's nothing to show now, if so.
+    let unavailable: (AppModel) -> String?
+    let content: (AppModel) -> AnyView
+
+    static let all: [SidePaneTab] = [
+        SidePaneTab(id: .filesPanel, title: "Files", symbol: "folder", shortcut: "⌘⇧E",
+                    unavailable: { $0.selectedSessionFolder == nil ? "This Session has no folder." : nil }) { model in
+            AnyView(Group {
+                if let folder = model.selectedSessionFolder { ContentPanel { FilesPanel(folder: folder) }.codeThemed() }
+            })
+        },
+        SidePaneTab(id: .sideChat, title: "Side chat", symbol: SideChatSymbol.name, shortcut: "⌘;",
+                    unavailable: { _ in nil }) { _ in AnyView(SideChatPanel()) },
+    ]
+
+    static func with(_ id: ComponentID) -> SidePaneTab? { all.first { $0.id == id } }
+}
+
+/// The pane beside the Session (component `sidePane`, ADR 0194): one side panel whose bar holds tabs. One shows at a time;
+/// the others that were shown stay as they were (scroll positions, a half-written question) until they or the pane close.
+struct SidePane: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.selectedSessionID != nil {
+            SidePanel(.sidePane, title: "Side pane", defaultWidth: 640, range: 300...1400) {
+                VStack(spacing: 0) {
+                    SidePaneBar(pane: model.toggles.sidePane)
+                    SidePaneContent(pane: model.toggles.sidePane)
+                }
+            }
+        }
+    }
+}
+
+/// The pane's tabs, + for more, and close.
+private struct SidePaneBar: View {
+    let pane: SidePaneState
+    @Environment(\.theme) private var theme
+    @State private var adding = false
+
+    var body: some View {
+        PanelBar(leading: theme.spacing.s, trailing: theme.spacing.s) {
+            ForEach(pane.tabs.compactMap(SidePaneTab.with)) { tab in
+                ClosableTab(name: tab.title, selected: tab.id == pane.selected,
+                            select: { pane.show(tab.id) }, close: { pane.close(tab.id) }) {
+                    Image(systemName: tab.symbol).font(.ui(size: theme.type.uiSmall))
+                    Text(tab.title).font(.ui(size: theme.type.ui)).lineLimit(1)
+                }
+                .foregroundStyle(tab.id == pane.selected ? .textPrimary : .textSecondary)
+                .help("\(tab.title) (\(tab.shortcut))")
+            }
+            Button { adding.toggle() } label: { Label("Open a tab", systemImage: "plus") }
+                .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                .help("Open a tab")
+                .popover(isPresented: $adding, arrowEdge: .bottom) { SidePaneMenu(pane: pane) { adding = false } }
+            Spacer(minLength: 0)
+            Button { pane.closePane() } label: { Label("Close the side pane", systemImage: "sidebar.right") }
+                .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                .help("Close the side pane")
+        }
+    }
+}
+
+/// The + menu: every tab with its shortcut. One that's in the bar already is shown.
+private struct SidePaneMenu: View {
+    let pane: SidePaneState
+    let close: () -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+            ForEach(SidePaneTab.all) { tab in
+                MenuRow { close(); pane.show(tab.id) } label: {
+                    Image(systemName: tab.symbol).foregroundStyle(.textSecondary).frame(width: theme.controls.icon)
+                    Text(tab.title)
+                    Spacer(minLength: theme.spacing.s)
+                    KeyCap(tab.shortcut)
+                }
+                .disabled(tab.unavailable(model) != nil)
+            }
+        }
+        .padding(theme.spacing.s)
+        .frame(width: 220)
+        .themedPresentation(theme)
+    }
+}
+
+private struct SidePaneContent: View {
+    let pane: SidePaneState
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        TabStack {
+            ForEach(pane.tabs.filter(pane.built.contains).compactMap(SidePaneTab.with)) { tab in
+                let shown = tab.id == pane.selected
+                Group {
+                    if let why = tab.unavailable(model) {
+                        ContentUnavailableView(tab.title, systemImage: tab.symbol, description: Text(why))
+                    } else {
+                        tab.content(model)
+                    }
+                }
+                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                .opacity(shown ? 1 : 0)
+                .disabled(!shown)
+                .accessibilityHidden(true, isEnabled: !shown)
+                .layoutValue(key: TabStack.Tab.self, value: .init(id: tab.id, shown: shown))
+            }
+        }
+        .frame(maxHeight: .infinity)
+        .clipped()
+    }
+}
+
+/// The pane's tabs on top of each other. A hidden one keeps the size it was last shown at, so a resize doesn't lay it out,
+/// and sits below the pane's edge, where its AppKit views get no clicks, drops or cursors.
+private struct TabStack: Layout {
+    struct Tab: LayoutValueKey {
+        var id: ComponentID
+        var shown: Bool
+        static let defaultValue: Tab? = nil
+    }
+
+    func makeCache(subviews: Subviews) -> [ComponentID: CGSize] { [:] }
+    /// Kept when tabs come and go (by default it would be made again).
+    func updateCache(_ cache: inout [ComponentID: CGSize], subviews: Subviews) {
+        let there = Set(subviews.compactMap { $0[Tab.self]?.id })
+        cache = cache.filter { there.contains($0.key) }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [ComponentID: CGSize]) -> CGSize {
+        proposal.replacingUnspecifiedDimensions(by: CGSize(width: 300, height: 300))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout [ComponentID: CGSize]) {
+        for subview in subviews {
+            guard let tab = subview[Tab.self] else { continue }
+            if tab.shown { cache[tab.id] = bounds.size }
+            subview.place(at: CGPoint(x: bounds.minX, y: tab.shown ? bounds.minY : bounds.maxY),
+                          proposal: ProposedViewSize(cache[tab.id] ?? bounds.size))
+        }
+    }
+
+    // None, as `PanelRow`: asked for one, a `Layout` lays its children out to find it.
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout [ComponentID: CGSize]) -> CGFloat? { nil }
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                           cache: inout [ComponentID: CGSize]) -> CGFloat? { nil }
+}
+
+/// A tab in a row of tabs (the side pane's, the open files'): the selected one washed. Hovering shows × over the name's
+/// end, the name fading out under it; the tab keeps its width, with no room set aside for ×.
+struct ClosableTab<Content: View>: View {
+    let name: String
+    let selected: Bool
+    let select: () -> Void
+    let close: () -> Void
+    @ViewBuilder let content: Content
+    @Environment(\.theme) private var theme
+    @State private var hovering = false
+    @State private var hoveringClose = false
+
+    var body: some View {
+        HStack(spacing: theme.spacing.xs) { content }
+            .padding(.horizontal, theme.spacing.m)
+            .frame(height: theme.controls.send)
+            .mask {
+                HStack(spacing: 0) {
+                    Rectangle()
+                    if hovering {
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: theme.spacing.m)
+                        Color.clear.frame(width: theme.controls.icon - theme.spacing.xxs)
+                    }
+                }
+            }
+            .background(Capsule(style: .continuous).fill(Color.primary.opacity(selected ? Wash.on : hovering ? Wash.hover : 0)))
+            .overlay(alignment: .trailing) {
+                if hovering {
+                    Button(action: close) {
+                        Image(systemName: "xmark").font(.ui(size: theme.type.uiCaption, weight: .semibold))
+                            .frame(width: theme.controls.icon - theme.spacing.xs, height: theme.controls.icon - theme.spacing.xs)
+                            .background(Circle().fill(Color.primary.opacity(hoveringClose ? 0.12 : 0)))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain).foregroundStyle(hoveringClose ? .textPrimary : .textSecondary)
+                    .onHover { hoveringClose = $0 }
+                    .padding(.trailing, theme.spacing.xs)
+                    .help("Close \(name)")
+                }
+            }
+            .contentShape(Capsule(style: .continuous))
+            .onTapGesture(perform: select)
+            .onHover { hovering = $0 }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(name)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction(.default, select)
+            .accessibilityAction(named: "Close", close)
+    }
+}

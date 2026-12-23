@@ -80,22 +80,27 @@ The main surface that shows a plan Claude proposed (`ExitPlanMode`), in place of
 
 A fork of a Session made to ask something on the side, like the desktop app's Side chat. It knows the
 conversation so far and can use tools, and nothing in it changes the Session. It isn't listed in the sidebar (ADR 0100):
-it opens in the Side chat panel
+it opens in the side pane's Side chat tab
 beside its Session (⌘;, `/btw`), and a quiet marker in the transcript shows where it branched. Code:
 `SideChatMarker`, `SideChatPanel`. ADR 0074.
 
 ## Side panel
 
-A panel beside the Session that opens and closes, slides, and keeps its own width: Files, the side chat, Debug. The
+A panel beside the Session that opens and closes, slides, and keeps its own width: the side pane, Debug. The
 Session's own panel is the primary one: always there, as wide as what's left. Code: `SidePanel`, `PanelState`. ADR 0193.
+
+## Side pane
+
+The side panel that holds Files and the side chat as tabs, one showing at a time. Its tabs are **pane tabs**; an open file
+or a side chat has a tab in the row below them. Code: `SidePane`, `SidePaneTab`, `SidePaneState`. ADR 0194.
 
 ## Files panel
 
-The panel beside a Session that shows its folder's files, like the desktop app's: a header with a tab per open
+The side pane's tab that shows a Session's folder, like the desktop app's: a header with a tab per open
 file and the shown file's path as segments (each lists its folder), then a read-only code viewer and a list that can
 be hidden: the folder's tree, or the Session's or git's Changes (Files · Session · Git, ADR 0145). Session ▸ Show Files (⌘⇧E) or the Session bar's folder button. It never
 edits: Open in Default App hands a file over; Code comments and Attach as Context send code to Claude. Component
-`filesPanel`. ADRs 0112, 0113.
+`filesPanel`, now a pane tab's ID. ADRs 0112, 0113, 0194.
 
 ## Find in Files
 

@@ -2,7 +2,7 @@ import AppCore
 import Layouts
 import SwiftUI
 
-/// The container of every panel beside the Session (Files, side chat, Debug; ADR 0193): it slides, resizes from its
+/// The container of every panel beside the Session (the side pane, Debug; ADRs 0193, 0194): it slides, resizes from its
 /// leading edge, remembers its width, gives way in a narrow window and is gone while closed. The content knows nothing
 /// about the window, so it could be shown anywhere else.
 ///
@@ -44,7 +44,8 @@ struct SidePanel<Content: View>: View {
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .opacity(tooNarrow ? 0 : 1)
                     .disabled(tooNarrow)
-                    .accessibilityHidden(tooNarrow)
+                    // Not `accessibilityHidden(false)` otherwise: that shows what the content hides itself (a hidden tab).
+                    .accessibilityHidden(true, isEnabled: tooNarrow)
                     .overlay {
                         if tooNarrow {
                             // In a sliver only the symbol: the text would break inside its words.

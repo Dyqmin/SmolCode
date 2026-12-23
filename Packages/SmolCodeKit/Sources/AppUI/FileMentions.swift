@@ -298,7 +298,7 @@ extension AppModel {
             if isFolder.boolValue {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: full)])
             } else if let relative {
-                filesPanelOpen = true
+                showFilesPanel()
                 if let line { files.show(relative, line: line) } else { files.show(relative) }
             } else {
                 NSWorkspace.shared.open(URL(fileURLWithPath: full))

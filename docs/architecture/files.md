@@ -8,8 +8,8 @@ Modules: `Files` (data, no UI), `Git` (`GitChanges`) and `AppUI` (`FilesModel`, 
 
 The selected Session's folder (`AppModel.selectedSessionFolder`), as a tree, or the Session's or git's changed files
 (see Changes), and the files you open from it in a read-only viewer, a tab each: a file as it is from the tree, its
-diff from a change list (a diff tab, unchanged lines folded). Component `filesPanel`, beside the Session's panel; Session ▸ Show Files
-(⌘⇧E) and the Session bar's folder button toggle it (`AppModel.filesPanelOpen`, the open state of `ToggleState.panel(.filesPanel)`, remembered).
+diff from a change list (a diff tab, unchanged lines folded). It's the side pane's Files tab ([ADR 0194](../decisions/0194-one-side-pane-with-tabs.md)); Session ▸ Show Files
+(⌘⇧E) and the Session bar's folder button toggle it (`AppModel.filesPanelOpen`: the pane is open on this tab).
 
 ## Data (`Files` module)
 
@@ -42,8 +42,8 @@ diff from a change list (a diff tab, unchanged lines folded). Component `filesPa
 
 ## State (`FilesModel`, AppUI)
 
-- `attach(folder)` when the panel shows (or the Session changes): starts the watcher, lists, reopens the folder's
-  tabs; `detach()` when it hides: stops watching and drops the listing and open files, keeping only which files
+- `attach(folder)` when the tab is first shown (or the Session changes): starts the watcher, lists, reopens the folder's
+  tabs; `detach()` when it or the side pane closes (not while another tab shows): stops watching and drops the listing and open files, keeping only which files
   were open and which folders expanded, per folder, for this run.
 - A change in the folder lists it again and reloads an open file whose modification date changed. When only git's
   marks changed (a file was edited), the listing keeps its paths and the tree stays (`marksGeneration`): the rows
@@ -67,11 +67,10 @@ diff from a change list (a diff tab, unchanged lines folded). Component `filesPa
 
 ## Views
 
-- `FilesPanel`: a `SidePanel` (ADR 0193) with `FilesHeader` across the top (tabs, the tree's toggle, close; the path bar
-  and ⋯ actions), then the viewer (leading) and the tree (trailing; hidden when `filesTreeShown` is off), a resize
-  handle at the panel's leading edge (480–1400 pt, default 640) and one between viewer and tree (180–480 pt, at
-  most half the panel, laid out by `TreeSplit`).
-  It takes its remembered width when there's room and narrows first; below 280 pt it shows "Not enough room".
+- `FilesPanel`: a tab of `SidePane` (ADR 0194) with `FilesHeader` across the top (the open files' tabs, Find in Files, the
+  tree's toggle; the list's switch and ⋯ actions), then the viewer (leading) and the tree (trailing; hidden when
+  `filesTreeShown` is off), with a resize handle between them (180–480 pt, at most half the pane, laid out by
+  `TreeSplit`). The pane has the width (300–1400 pt, default 640), the resize edge and "Not enough room" below 280 pt.
 - The Layout's horizontal stack is `PanelRow` (Layouts): every child gets its minimum, then bounded children
   (the side panels) get the extra up to their maximum, then the Session's panel (minimum 360 pt) the rest, so the
   row never overflows the window.

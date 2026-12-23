@@ -97,22 +97,17 @@ public final class AppModel {
     var effortVersion = 0
     /// Comments on a proposed plan, per Session, until it's answered (ADR 0072).
     var planReviews: [SessionID: PlanReview] = [:]
-    /// The Files panel beside the Session (ADR 0112), and its data while open.
-    var filesPanelOpen: Bool {
-        get { toggles.panel(.filesPanel).open }
-        set { toggles.panel(.filesPanel).open = newValue }
-    }
+    /// Whether the side pane shows its Files tab (ADRs 0112, 0194), and the files' data while the tab exists.
+    var filesPanelOpen: Bool { toggles.sidePane.isShown(.filesPanel) }
     let files = FilesModel()
 
-    func toggleFilesPanel() { filesPanelOpen.toggle() }
+    func toggleFilesPanel() { toggles.sidePane.toggle(.filesPanel) }
+    func showFilesPanel() { toggles.sidePane.show(.filesPanel) }
 
-    /// Side chats (ADR 0074): whether the panel shows, the selected Session's side chats from the index, where
+    /// Side chats (ADR 0074): whether the side pane shows their tab, the selected Session's side chats from the index, where
     /// each branched in its transcript, the open one per Session, and the ones made here that the index hasn't
     /// listed yet.
-    var sideChatPanelOpen: Bool {
-        get { toggles.panel(.sideChat).open }
-        set { toggles.panel(.sideChat).open = newValue }
-    }
+    var sideChatPanelOpen: Bool { toggles.sidePane.isShown(.sideChat) }
     var sideChatsOfFamily: [SideChatSummary] = []
     var sideChatBranchOffsets: [String: ByteOffset] = [:]
     var activeSideChat: [SessionID: SessionID] = [:]
@@ -320,7 +315,12 @@ public final class AppModel {
     public init(paths: AppPaths = .standard, inMemoryIndex: Bool = false, defaults: UserDefaults = .standard) throws {
         self.paths = paths
         self.defaults = defaults
-        toggles = ToggleState(defaults: defaults, remembering: [.filesPanel])
+        // Files was a panel of its own until ADR 0194: the side pane starts as it was left.
+        for (old, new) in [("filesPanelOpen", "sidePaneOpen"), ("filesPanelWidth", "sidePaneWidth")]
+        where defaults.object(forKey: new) == nil {
+            if let value = defaults.object(forKey: old) { defaults.set(value, forKey: new) }
+        }
+        toggles = ToggleState(defaults: defaults, remembering: [.sidePane])
         store = inMemoryIndex ? try SessionIndexStore() : try SessionIndexStore(path: paths.indexDatabase.path)
         let accounts = (try? store.accounts()) ?? []
         indexedRoots = Self.projectsRoots(accounts, paths: paths)
@@ -1521,7 +1521,7 @@ extension AppModel {
     }
 }
 
-// MARK: Changes (the Files panel's Session list, ADR 0145)
+// MARK: Changes (the Files tab's Session list, ADR 0145)
 
 extension AppModel {
     /// Whether the Files panel shows the Session's changes.
@@ -1530,7 +1530,7 @@ extension AppModel {
     /// Opens the Files panel on the Session's changed files, and `path` (absolute, as the transcript names it) with
     /// its first change in view if given. Read-only.
     func showChanges(focus path: String? = nil) {
-        filesPanelOpen = true
+        showFilesPanel()
         files.mode = .session
         if let path { files.openChange(ReviewText.relative(path, to: selectedSessionFolder)) }
         Task { await loadChanges() }

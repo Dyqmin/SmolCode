@@ -63,8 +63,8 @@ Five kinds, and nothing else:
 ## Layout
 
 - The window opens at 1180 × 760 (minimum 720 × 440). The system title bar is hidden. The sidebar and the panels
-  (Session, Files, side chat) are **square and flat** and fill the window: no gap, corner or shadow, only a 1 pt
-  hairline below the bars at the Files and side chat edges, grabbed over `spacing.panelGrab` (8 pt). The sidebar and
+  (Session, side pane, Debug) are **square and flat** and fill the window: no gap, corner or shadow, only a 1 pt
+  hairline below the bars at the side panels' edges, grabbed over `spacing.panelGrab` (8 pt). The sidebar and
   the Session meet with no line, and the Session's top leading corner is rounded
   (radius `medium`, ink only). Color does the
   rest: the sidebar on its own shade, the panels on `palette.content` under their bars (ADR 0190). Small things stay round: the
@@ -162,8 +162,10 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   cache timer** (no status pill: the sidebar's dot says it) (a 13 pt ring with a pie that empties, "4m" monospaced;
   amber with an amber wash under a minute; "–" when cold), which opens **Usage** (context ring and tokens, cache pie
   and time left, Remote Control); trailing, Terminal and Files. While the sidebar is hidden, the sidebar's controls sit
-  before the title. **Files**: the open files' tabs, Find in Files, the tree's toggle, close. **Side chat**: its title
-  with the `/btw` pill, + and close; what it asks about and its tabs sit under the bar. Buttons are `ChromeButtonStyle`,
+  before the title. The **side pane's** (ADR 0194): its tabs (symbol and name, 26 pt, the chosen one washed, × on hover),
+  **+** (a popover of the kinds of tab with their key caps) and, trailing, the button that closes it. Under it each tab has a
+  second row of the same height, over a hairline. **Files**: the open files' tabs, Find in Files, the tree's toggle (a list
+  symbol). **Side chat**: a tab per side chat, New side chat (a pencil); what it asks about is said in a new one. Buttons are `ChromeButtonStyle`,
   which the bar makes true icon-only circles of `controls.icon + xxs` (24 pt, clear of the window's edge) through
   `chromeCircle`: a faint wash or none, the accent fill while their surface shows. The window title is still set for
   the Window menu.
@@ -254,9 +256,9 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   ([ADR 0111](../decisions/0111-giallo-textmate-highlighting.md)), by role: in ink, the theme's `palette.syntax` colors (ADR 0123; a role it lacks takes its parent's, then the
   system color; the Files panel and Find in Files take the code theme's); otherwise system colors: keywords pink, strings red, numbers and constants orange, types teal,
   functions blue, properties purple, comments secondary. The JetBrains Islands preset sets them.
-- **Files panel (ADR 0112, 0113):** its own content panel beside the Session's. Its bar holds 26 pt tabs
+- **Files panel (ADR 0112, 0113, 0194):** the side pane's Files tab. Its first row holds 26 pt tabs
   (the file-type icon, then the name in the UI font at `type.ui`, the tree's size; the chosen one washed; on hover × over the name's end, the name fading under it, × gets a
-  circle when hovered), Find in Files, the tree's toggle and the close button as ghost chrome. Under the bar, a
+  circle when hovered), Find in Files and the tree's toggle as ghost chrome. Under it, a
   segmented control (Files · Session · Git; choosing one shows a hidden tree) with the shown file's controls and a ⋯
   menu trailing (ADR 0190). Then a hairline and the viewer leading, under the file's path as monospaced segments (a
   wash on hover; each opens a small tree of its folder), the tree trailing (it can hide). Code 12 pt monospaced with tertiary line numbers. The list: 24 pt rows (a JetBrains New UI tree row, not the system's sidebar size), names at `type.ui` (a long one cut in the middle, the whole name as tooltip) on the panel's surface selected and hovered like Session rows, full-colour JetBrains file-type icons (ADR 0139), a
@@ -331,7 +333,7 @@ package, `SmolCode/AppIcon.icon`; Xcode builds the glass icon and the `.icns` fr
 - The one spring overshoots slightly, like Droppy's (ζ = 0.8, ADR 0044); it never bounces back and forth.
 - **Room first, then content:** a container (expanding step, Picker) changes size on the
   spring; its content fades in on the same spring from 98% scale, never cross-fading two boxes.
-- **Panels beside the Session** (sidebar, Files, side chat, Debug) slide in from their edge of the window at their full width and out again on
+- **Panels beside the Session** (sidebar, side pane, Debug) slide in from their edge of the window at their full width and out again on
   the spring, without its overshoot; the Session's text wraps once and glides to its new place (ADRs 0191, 0192).
 - Hover and press: a pressed button scales to 97% on the spring and comes back. Something with no fill of its own gets a
   `primary` wash: `Wash.hover` 7%, `Wash.on` 10% (selected, or its popover open), `Wash.pressed` 14%; what has a resting

@@ -19,8 +19,8 @@ Native building blocks, each registered under a stable `ComponentID`:
 | `contextMeter` | Context-window usage (M2) |
 | `diffView` | Retired (ADR 0145): the changes sheet; draws nothing, so an older Layout file naming it shows no placeholder |
 | `planView` | A proposed plan, with comments on selected text and the plan decisions (ADR 0072) |
-| `filesPanel` | The Files panel: the Session folder's tree, the Session's changes or git's, and a read-only code viewer that shows a file's diff, beside the Session's panel; no width while closed (ADRs 0112, 0145) |
-| `sideChat` | The Side chat panel: side chats of the selected Session, as tabs, with a field to ask; no width while closed (ADR 0074) |
+| `sidePane` | The side pane beside the Session's panel, with a tab each for Files (ADRs 0112, 0145) and the side chat (ADR 0074); no width while closed (ADR 0194) |
+| `filesPanel`, `sideChat` | Retired as components (ADR 0194): they name the side pane's tabs, and draw nothing in a Layout |
 | `debugPanel` | The Debug panel (⌥⌘I): diagnostics, beside the Session's panel; no width while closed (ADR 0193) |
 | `sessionHeader` | Sets the window title; floats banners (left-behind Sessions, launch problems) over the transcript |
 
@@ -75,12 +75,12 @@ from the Layout file.
   the changes sheet went, ADR 0145; without a `trailing` child the width stays 0, so a resize doesn't change the base's
   environment on every frame). The default Layout is `sidebar(stack(vertical: [sidebarBar, sessionList]), stack(horizontal:
   [panel(stack(vertical: [topBar, overlay(base: aside(environmentCard, base: overlay(top: [sessionHeader], base:
-  toggle[transcript, terminal, planView], bottom: composer), aside: environmentCard))])), filesPanel, sideChat, debugPanel]))`
-  (ADRs 0090, 0103, 0112, 0122, 0145, 0190). The panels meet with no gap (`spacing.panelGap` is 0; it stays a name a
+  toggle[transcript, terminal, planView], bottom: composer), aside: environmentCard))])), sidePane, debugPanel]))`
+  (ADRs 0090, 0103, 0112, 0122, 0145, 0190, 0194). The panels meet with no gap (`spacing.panelGap` is 0; it stays a name a
   Layout file may use). A panel beside the Session draws a hairline at its leading edge and resizes from it with
   `panelResizeEdge`: a `spacing.panelGrab`-wide (8 pt) handle centered on the hairline.
 - A horizontal `stack` is laid out by `PanelRow` (ADR 0112), not an `HStack`: every child gets its minimum width,
-  then children with a bounded maximum (panels beside the Session: Files, side chat, Debug) get the extra up to it
+  then children with a bounded maximum (panels beside the Session: the side pane, Debug) get the extra up to it
   (first what makes each usable, the trailing one first, then an even share; ADR 0193), then
   unbounded ones (the Session's `panel`, which keeps at least `ContentPanelMetrics.minWidth`, 360 pt) the rest; a
   child that draws nothing gets no gap. The row never overflows the window. Each panel gives its width range as a
@@ -109,12 +109,21 @@ from the Layout file.
 - The window's controls (`WindowControls`) are one set drawn above the Layout by `AppRootView`; the bar at the window's
   leading edge only keeps their room. As a set per bar, toggling swapped the button under the pointer, and SwiftUI drops
   the second and later clicks of a quick series on a button that didn't get the first.
-- **Side panels** (ADR 0193): Files, the side chat and Debug are content in a `SidePanel` (AppUI), which has the slide, the
+- **Side panels** (ADR 0193): the side pane and Debug are content in a `SidePanel` (AppUI), which has the slide, the
   background, the resize edge, the width remembered as `<id>Width`, and "Not enough room" below its `minWidth` (280 pt; the
   content stays, hidden, at that width). `ToggleState.panel(id).open` opens one; those named in `remembering:` are kept as
   `<id>Open`. To add a panel: a `ComponentID`, a component whose view is a `SidePanel` around the content, a place in
   `default-layout.json`'s horizontal stack, and a menu item. Content must not keep its own width as state (a resize would
-  redraw it on every frame): a `Layout` reads it, as the Files panel's `TreeSplit` does.
+  redraw it on every frame): a `Layout` reads it, as the Files tab's `TreeSplit` does.
+- **The side pane's tabs** (ADR 0194): `SidePaneTab.all` (AppUI) lists what a tab can be (a `ComponentID`, title, symbol,
+  shortcut, why it's unavailable, view). `ToggleState.sidePane` (`SidePaneState`, Layouts) holds the tabs in the bar and
+  the one showing; `show`, `toggle`, `close` and `closePane` are the only way to change them or to open the pane.
+  `isShown(id)` is an object per tab, like `PanelState`. Kept as `sidePaneOpen`, `sidePaneTabs`, `sidePaneTab` and
+  `sidePaneWidth` (the first and last start from the old `filesPanelOpen` and `filesPanelWidth`). A tab's view exists while
+  it's in `built`: from when it first shows until it or the pane closes. `TabStack` puts the hidden ones below the pane's
+  edge, clipped, at the size they last had, so they cost a resize nothing and their AppKit views get no clicks or
+  drops. Work that only matters while a tab shows checks `isShown` (the Files tab's rereading of changes).
+  To add a tab: an entry in `SidePaneTab.all` and a menu item.
 - **Slides** (ADRs 0191, 0192): the sidebar and the side panels are `SlidingPanel`s, the sidebar from the leading edge
   (`ToggleState.sidebarSlides`). While one slides, `PanelRow` lays the row out with the
   panel at its final width, and `PanelSlides` (in `ToggleState`) says how far out it still is, by the panel's index in its

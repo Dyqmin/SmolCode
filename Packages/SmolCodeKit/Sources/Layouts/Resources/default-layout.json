@@ -71,10 +71,7 @@
           }
         },
         {
-          "component": "filesPanel"
-        },
-        {
-          "component": "sideChat"
+          "component": "sidePane"
         },
         {
           "component": "debugPanel"

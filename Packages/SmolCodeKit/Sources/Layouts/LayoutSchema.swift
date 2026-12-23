@@ -30,9 +30,13 @@ public struct ComponentID: Sendable, Hashable, Codable, RawRepresentable, Expres
     public static let diffView: ComponentID = "diffView"
     /// A proposed plan, with comments on selected text (ADR 0072).
     public static let planView: ComponentID = "planView"
-    /// Side chats beside the Session: forks to ask something on the side (ADR 0074).
+    /// The pane beside the Session, with tabs (ADR 0194).
+    public static let sidePane: ComponentID = "sidePane"
+    /// The side pane's Side chat tab: forks to ask something on the side (ADR 0074). As a component it's retired
+    /// and draws nothing.
     public static let sideChat: ComponentID = "sideChat"
-    /// The Files panel beside the Session: file tree and read-only code viewer (ADR 0112).
+    /// The side pane's Files tab: file tree and read-only code viewer (ADR 0112). As a component it's retired and
+    /// draws nothing.
     public static let filesPanel: ComponentID = "filesPanel"
     public static let debugPanel: ComponentID = "debugPanel"
     public static let sessionHeader: ComponentID = "sessionHeader"

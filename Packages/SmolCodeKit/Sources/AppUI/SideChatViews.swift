@@ -57,54 +57,39 @@ struct SideChatMarkerView: View {
     }
 }
 
-/// The side chat panel (component `sideChat`, ADR 0074): beside the Session, with a tab per side chat, the
-/// open side chat's conversation and a field to ask. Hidden (no width) while closed.
+/// The side pane's Side chat tab (ADRs 0074, 0194): a tab per side chat, the open side chat's conversation and a field
+/// to ask.
 struct SideChatPanel: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if model.selectedSessionID != nil {
-            SidePanel(.sideChat, title: "Side chat", defaultWidth: 420, range: 300...720) {
-                VStack(spacing: 0) {
-                    SideChatHeader()
-                    SideChatContent().frame(maxHeight: .infinity)
-                    SideChatField()
-                }
-            }
+        VStack(spacing: 0) {
+            SideChatHeader()
+            Hairline()
+            SideChatContent().frame(maxHeight: .infinity)
+            SideChatField()
         }
+        // The transcript is read while the tab exists, however it was opened or closed.
+        .onAppear { model.loadSideTranscript() }
+        .onDisappear { model.loadSideTranscript() }
     }
 }
 
-/// Tabs (one per side chat), + for a new one, and close.
+/// The side pane's second row: a tab per side chat, and a new one.
 private struct SideChatHeader: View {
     @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.spacing.s) {
-            // Its bar, level with the other panels', then what it asks about (ADR 0096) and the tabs.
-            PanelBar(leading: theme.spacing.ml, trailing: theme.spacing.s) {
-                Text("Side chat").font(.ui(size: theme.type.ui, weight: .semibold))
-                Text("/btw").font(.ui(size: theme.type.uiCaption, weight: .medium)).foregroundStyle(.textSecondary)
-                    .padding(.horizontal, theme.spacing.s).padding(.vertical, 1)
-                    .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.05)))
-                Spacer(minLength: theme.spacing.s)
-                Button { model.newSideChat() } label: { Label("New side chat", systemImage: "plus") }
-                    .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-                    .disabled(!model.canStartSideChat).help("New side chat")
-                Button { model.closeSideChatPanel() } label: { Label("Close side chat panel", systemImage: "xmark") }
-                    .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-                    .help("Close the side chat panel (⌘;)")
-            }
-            VStack(alignment: .leading, spacing: theme.spacing.s) {
-                Text("Asks about “\(model.selectedSessionName ?? "this Session")” · the Session keeps going")
-                    .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textSecondary).lineLimit(1)
-                if model.selectedSideChats.count > 1 || (model.openSideChat == nil && !model.selectedSideChats.isEmpty) {
-                    tabs
-                }
-            }
-            .padding(.horizontal, theme.spacing.ml).padding(.bottom, theme.spacing.s)
+        HStack(spacing: theme.spacing.xs) {
+            tabs
+            Spacer(minLength: 0)
+            Button { model.newSideChat() } label: { Label("New side chat", systemImage: "square.and.pencil") }
+                .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                .disabled(!model.canStartSideChat).help("New side chat")
         }
+        .padding(.horizontal, theme.spacing.s)
+        .panelBarControls(theme)
     }
 
     private var tabs: some View {
@@ -121,6 +106,7 @@ private struct SideChatHeader: View {
                     }
                 }
             }
+            .scrollBounceBehavior(.basedOnSize)
     }
 
     private func tab(_ item: SideChatItem) -> some View {
@@ -166,6 +152,9 @@ private struct SideChatContent: View {
                      + "and nothing in it changes the Session. It's marked in the transcript where you asked.")
                     .font(.ui(.callout)).foregroundStyle(.textSecondary).multilineTextAlignment(.center)
                     .frame(maxWidth: 300)
+                Text("Asks about “\(model.selectedSessionName ?? "this Session")” · the Session keeps going")
+                    .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textSecondary).multilineTextAlignment(.center)
+                    .lineLimit(2).frame(maxWidth: 300)
             }
             .padding(theme.spacing.xl)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -205,6 +194,7 @@ private struct SideChatField: View {
                          enabled: model.openSideChat != nil || model.canStartSideChat,
                          busy: model.runtime(for: model.openSideChat)?.isTurnActive == true,
                          onStop: { Task { await model.interruptSideChat() } },
+                         focusOnAppear: !model.toggles.sidePane.restored,
                          focusKey: FocusKey(chat: model.openSideChat, open: model.sideChatPanelOpen,
                                             request: model.sideChatFocusRequest)) { q in
                 Task { await model.askSideChat(q) }

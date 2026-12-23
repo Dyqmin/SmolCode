@@ -30,6 +30,7 @@ struct MessageField: View {
     let onSubmit: (String) -> Void
 
     @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
     @State private var text = ""
     @FocusState private var focused: Bool
 
@@ -65,6 +66,7 @@ struct MessageField: View {
     }
 
     private func focusSoon() async {
+        guard isEnabled else { return }  // in the side pane's hidden tab
         try? await Task.sleep(for: .milliseconds(120))
         focused = true
     }

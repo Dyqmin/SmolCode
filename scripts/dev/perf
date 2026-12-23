@@ -335,7 +335,7 @@ PY
     session=$BENCH_SESSION; [ "$SLIDE_SESSION" = long ] && session=$LONG_SESSION
     [[ "$SLIDE_SESSION" == *-*-*-*-* ]] && session=$SLIDE_SESSION
     if [ ! -d $sup ]; then mkdir -p $sup; launch $n $sup $proj $session; sleep 8; kill $(pid_of $n); sleep 2; fi
-    launch $n $sup $proj $session -filesPanelOpen NO -frameLogPath $out -panelBench $count -panelBenchQuit YES ${=SLIDE_ARGS}
+    launch $n $sup $proj $session -filesPanelOpen NO -sidePaneOpen NO -frameLogPath $out -panelBench $count -panelBenchQuit YES ${=SLIDE_ARGS}
     sleep 1.5; p=$(pid_of $n); echo $p > $PERF/pid
     [ -n "$PROFILE" ] && { sleep 4; $0 profile slide-$n ${PROFILE_SECS:-$((count * 5))} >/dev/null & }
     for _ in $(seq 1 $((30 + count * 12))); do kill -0 $p 2>/dev/null || break; sleep 0.5; done

@@ -162,8 +162,9 @@ public enum DefaultComponents {
         r.register(.contextMeter, title: "Context meter") { _ in ContextMeterView() }
         r.register(.diffView, title: "Changes (retired)") { _ in EmptyView() }  // ADR 0145
         r.register(.planView, title: "Plan") { _ in PlanView() }
-        r.register(.filesPanel, title: "Files") { _ in FilesPanel() }
-        r.register(.sideChat, title: "Side chat") { _ in SideChatPanel() }
+        r.register(.sidePane, title: "Side pane") { _ in SidePane() }
+        r.register(.filesPanel, title: "Files (now a side pane tab)") { _ in EmptyView() }  // ADR 0194
+        r.register(.sideChat, title: "Side chat (now a side pane tab)") { _ in EmptyView() }  // ADR 0194
         return r
     }
 }

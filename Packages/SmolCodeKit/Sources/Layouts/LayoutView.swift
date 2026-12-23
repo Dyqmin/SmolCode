@@ -34,6 +34,8 @@ public final class ToggleState {
     public let slides = PanelSlides()
     /// The sidebar sliding in or out.
     public let sidebarSlides = PanelSlides()
+    /// The side pane's tabs (ADR 0194).
+    public let sidePane: SidePaneState
     @ObservationIgnored private var panels: [ComponentID: PanelState] = [:]
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let remembered: Set<ComponentID>
@@ -42,20 +44,23 @@ public final class ToggleState {
     public init(defaults: UserDefaults? = nil, remembering: Set<ComponentID> = []) {
         self.defaults = defaults
         remembered = remembering
+        let pane = Self.makePanel(.sidePane, defaults: defaults, remembered: remembering)
+        sidePane = SidePaneState(pane: pane, defaults: remembering.contains(.sidePane) ? defaults : nil)
+        panels = [.sidePane: pane]
     }
 
     /// The panel with this ID (its component's), closed until something opens it.
     public func panel(_ id: ComponentID) -> PanelState {
         if let panel = panels[id] { return panel }
-        let panel: PanelState
-        if let defaults, remembered.contains(id) {
-            let key = "\(id.rawValue)Open"
-            panel = PanelState(open: defaults.bool(forKey: key)) { defaults.set($0, forKey: key) }
-        } else {
-            panel = PanelState()
-        }
+        let panel = Self.makePanel(id, defaults: defaults, remembered: remembered)
         panels[id] = panel
         return panel
+    }
+
+    private static func makePanel(_ id: ComponentID, defaults: UserDefaults?, remembered: Set<ComponentID>) -> PanelState {
+        guard let defaults, remembered.contains(id) else { return PanelState() }
+        let key = "\(id.rawValue)Open"
+        return PanelState(open: defaults.bool(forKey: key)) { defaults.set($0, forKey: key) }
     }
 
     public func selected(_ id: String) -> Int { selection[id] ?? 0 }
