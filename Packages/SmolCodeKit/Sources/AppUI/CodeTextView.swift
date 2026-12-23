@@ -1182,6 +1182,18 @@ final class LineNumberRuler: NSRulerView {
 /// The code view's text view: it lets its coordinator draw the diff's washes, removed lines and fold bars under the
 /// text, take clicks on the bars, and copy the file's text across a fold.
 final class CodeNSTextView: NSTextView {
+    /// AppKit keeps the first visible line at the top edge when a new width wraps the text again. At the top of the file that
+    /// scrolled the space above line 1 away, so there it stays at the top.
+    override func setFrameSize(_ newSize: NSSize) {
+        guard let clip = superview as? NSClipView else { return super.setFrameSize(newSize) }
+        let top = -clip.contentInsets.top
+        let atTop = clip.bounds.minY <= top
+        super.setFrameSize(newSize)
+        guard atTop, clip.bounds.minY > top else { return }
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: top))
+        clip.enclosingScrollView?.reflectScrolledClipView(clip)
+    }
+
     var drawExtras: ((NSRect) -> Void)?
     /// Handles a click at a point (a fold's bar): true when it did.
     var clickExtras: ((NSPoint) -> Bool)?

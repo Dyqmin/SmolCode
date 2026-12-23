@@ -81,3 +81,41 @@ struct CodeTextViewColorTests {
         #expect(try await saturatedPixels(Self.spans()) > 100)
     }
 }
+
+/// Resizing the viewer.
+@MainActor
+struct CodeTextViewResizeTests {
+    /// AppKit keeps the first visible line at the top through a resize, which at the top of a file scrolled the room above
+    /// line 1 away.
+    @Test func theTopStaysAtTheTop() async throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let view = { (width: CGFloat) in
+            CodeTextView(id: "a.ts", version: 1, text: CodeTextViewColorTests.text, spans: nil).frame(width: width, height: 300)
+        }
+        let host = NSHostingView(rootView: view(500))
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.close() }
+        func scroll(in view: NSView) -> NSScrollView? {
+            view as? NSScrollView ?? view.subviews.lazy.compactMap { scroll(in: $0) }.first
+        }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        let clip = try #require(scroll(in: host)?.contentView)
+        #expect(clip.bounds.minY == 0)
+        for width in [800.0, 400, 900] {
+            host.rootView = view(width)
+            window.layoutIfNeeded()
+            window.displayIfNeeded()
+            try await Task.sleep(for: .milliseconds(150))
+            #expect(clip.bounds.minY == 0, "at \(width)")
+        }
+        // Scrolled down, the line at the top stays.
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: 1000))
+        host.rootView = view(500)
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(clip.bounds.minY > 500)
+    }
+}
