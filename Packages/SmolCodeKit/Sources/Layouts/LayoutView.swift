@@ -232,9 +232,8 @@ struct AsideContainer: View {
         }
         base
             .environment(\.asideReserve, visible && roomy ? reserve : 0)
-            .modifier(ColumnShift(shift: slides.shift(), distance: slides.distance, laidOut: slides.laidOut(), leading: columnLeading))
-            .modifier(ColumnShift(shift: sidebar.shift(), distance: sidebar.distance, laidOut: sidebar.laidOut(), edge: .leading,
-                                  leading: columnLeading))
+            .modifier(ColumnSlides(slides: slides, leading: columnLeading))
+            .modifier(ColumnSlides(slides: sidebar, edge: .leading, leading: columnLeading))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .topTrailing) {
                 aside
@@ -248,7 +247,7 @@ struct AsideContainer: View {
                     // The effect goes on a frame that never changes size: on the card itself it jumped to the new size's
                     // place at once, and the card collapsed (and grew) from the wrong corner.
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .modifier(PanelShift(slides, travel: slides.distance))
+                    .modifier(SlidesWithPanels(slides, travel: slides.distance))
             }
             .onGeometryChange(for: Bool.self) { $0.size.width - reserve >= Self.minBase } action: { roomy = $0 }
     }

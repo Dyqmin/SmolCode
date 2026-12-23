@@ -27,6 +27,17 @@ import Testing
         #expect(slides.distance == 480 && slides.shift() == 0)
     }
 
+    /// The Layout reads how the row is laid out; only the effects follow the moving value.
+    @Test func movingUpdatesOnlyWhatFollowsIt() {
+        let slides = PanelSlides()
+        slides.begin(0, width: 400, open: true)
+        nonisolated(unsafe) var layout = false, effect = false
+        withObservationTracking { _ = (slides.distance, slides.overhang, slides.laidOut()) } onChange: { layout = true }
+        withObservationTracking { _ = slides.shift() } onChange: { effect = true }
+        slides.move(0, to: 1)
+        #expect(!layout && effect)
+    }
+
     @Test func effectsStopAtTheEdges() {
         func x(_ shift: CGFloat) -> CGFloat { PanelShift(shift: shift, distance: 400, travel: 400).effectValue(size: .zero).m31 }
         #expect(x(-12) == 0 && x(150) == 150 && x(412) == 400)

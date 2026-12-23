@@ -155,7 +155,9 @@ from the Layout file.
   `FollowsSidebar` what's in the maximized side pane; a new tab with content at its leading edge needs it.
   An effect on something that animates its own size (the card showing or hiding) goes on a frame around it that doesn't, or it
   jumps to the new size's place at once. Nothing is laid out per frame. The Session's panel and bar draw past their edge while a panel opens (`overhang`), under
-  the panel. Only the effects read the moving value: a view that reads it redraws on every slide. `PanelRow` returns no
+  the panel. Only `SlidesWithPanels` and `ColumnSlides` read the moving value (`PanelSlides.shift`), and apply the effects: a
+  view that reads it itself is updated when a slide starts to move. `distance`, `laidOut` and `overhang` are observed apart
+  from it, so any view may read them. `PanelRow` returns no
   alignment guides, or SwiftUI lays out every panel to look for one.
   Before the spring starts, `SlidingPanel` has the window lay out and draw the slide's end, or that work runs on the spring's time and
   the first frame jumps. The sidebar stays built while closed (`keeps`), past the window's edge and without the keyboard focus. A

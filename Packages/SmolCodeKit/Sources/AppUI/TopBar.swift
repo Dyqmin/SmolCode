@@ -72,7 +72,7 @@ struct TopBar: View {
             PanelBar(trailing: theme.spacing.s, overhang: (sidebar.overhang, slides.overhang)) {
                 if atWindowEdge { WindowControlsRoom() }
                 titleBlock.padding(.leading, atWindowEdge ? theme.spacing.s : theme.spacing.ml)
-                    .modifier(PanelShift(sidebar, travel: titleAtEdge - sidebar.distance - theme.spacing.ml))
+                    .modifier(SlidesWithPanels(sidebar, travel: titleAtEdge - sidebar.distance - theme.spacing.ml))
                 Spacer(minLength: theme.spacing.m)
                 trailing.padding(.trailing, after < 1 ? toggle : 0)
                     // The title has its room at the end already: it comes out from under the controls as they move.
@@ -82,7 +82,7 @@ struct TopBar: View {
                                 .padding(.trailing, -slides.distance - sidebar.distance)
                         }
                     }
-                    .modifier(PanelShift(slides, travel: slides.distance - (after + slides.laidOut() >= 1 && after - slides.overhang < 1 ? toggle : 0)))
+                    .modifier(SlidesWithPanels(slides, travel: slides.distance - (after + slides.laidOut() >= 1 && after - slides.overhang < 1 ? toggle : 0)))
             }
         }
         .frame(height: TitleBar.height)

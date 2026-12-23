@@ -39,7 +39,9 @@ Then @Dyqmin still felt a lag after the click. Release, Files maximized over the
 | show, before | 65 ms | 1.2 | 25 |
 | show, after | 37 ms | 1.6 | 26 |
 
-What's left of the stall is spread over wrapping the code and SwiftUI's own updates; no single part stands out.
+Then the moving value was split from what a slide lays out (`PanelSlides`), so its start no longer updates every view that reads
+the layout: about 7% fewer instructions per slide (1,672 M to 1,555 M). A profile after that: of about 40 ms of work before a
+slide moves, SwiftUI's updates are half, wrapping the code 18%, the commit 17%, the transcript 8%.
 
 ## What it costs
 
@@ -52,3 +54,6 @@ What's left of the stall is spread over wrapping the code and SwiftUI's own upda
 
 - **Fading the change of width at the end:** the lines would still break elsewhere, after everything had stopped.
 - **Changing the width on every frame:** measured in ADR 0191, too slow.
+- **Wrapping the code after the slide:** saves about 7 ms before it moves, and brings back the jump at the end.
+- **Wrapping a covered Session only when it's uncovered:** moves that work from after a slide, where nothing waits for it, to before
+  the restore's.

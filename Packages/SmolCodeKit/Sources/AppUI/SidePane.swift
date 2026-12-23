@@ -118,7 +118,7 @@ struct FollowsSidebar: ViewModifier {
 
     func body(content: Content) -> some View {
         let sidebar = toggles.sidebarSlides
-        content.modifier(PanelShift(sidebar, travel: toggles.sidePane.cover.covering ? -sidebar.distance * part : 0))
+        content.modifier(SlidesWithPanels(sidebar, travel: toggles.sidePane.cover.covering ? -sidebar.distance * part : 0))
     }
 }
 
@@ -153,8 +153,8 @@ private struct SidePaneBar: View {
                     .popover(isPresented: $adding, arrowEdge: .bottom) { SidePaneMenu(pane: pane) { adding = false } }
             }
             .padding(.leading, atWindowEdge ? controls : 0)
-            .modifier(PanelShift(shift: cover.slide.shift(), distance: cover.slide.distance, travel: atWindowEdge ? -controls : 0))
-            .modifier(PanelShift(sidebar, travel: covering ? controls - sidebar.distance : 0))
+            .modifier(SlidesWithPanels(cover.slide, laidOutIn: true, travel: atWindowEdge ? -controls : 0))
+            .modifier(SlidesWithPanels(sidebar, travel: covering ? controls - sidebar.distance : 0))
             Spacer(minLength: 0)
             HStack(spacing: theme.spacing.xs) {
                 if covering, chatNeedsYou {
@@ -172,7 +172,7 @@ private struct SidePaneBar: View {
                 SidePaneToggle.Room()
             }
             // Stays where it is while the pane moves.
-            .modifier(PanelShift(shift: cover.slide.shift(), distance: cover.slide.distance, travel: -cover.slide.distance))
+            .modifier(SlidesWithPanels(cover.slide, laidOutIn: true, travel: -cover.slide.distance))
         }
     }
 

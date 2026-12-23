@@ -96,10 +96,8 @@ public struct SlidingPanel<Content: View>: View {
                     slides.measured(place, width: $0 - extra)
                 }
                 // Maximized, it's laid out over the Session both ways.
-                .modifier(PanelShift(shift: slides.shift(from: place), distance: slides.distance,
-                                     laidOut: covering ? 0 : slides.laidOut(from: place), travel: travel))
-                .modifier(PanelShift(shift: cover?.slide.shift() ?? 0, distance: cover?.slide.distance ?? 0,
-                                     travel: cover?.slide.distance ?? 0))
+                .modifier(SlidesWithPanels(slides, from: place, laidOutIn: covering, travel: travel))
+                .modifier(SlidesWithPanels(cover?.slide, laidOutIn: true, travel: cover?.slide.distance ?? 0))
                 // Not `allowsHitTesting(open)`: with it off, every row of a list in the panel was updated on every frame.
                 .accessibilityHidden(true, isEnabled: !open && !sliding)
                 .onChange(of: open, initial: true) { if open != shown || sliding { move() } }
@@ -278,7 +276,7 @@ private struct DetailCorner: View {
             Outside(radius: radius).fill(theme.palette.color(\.sidebar), style: FillStyle(eoFill: true))
                 .frame(width: radius * 2, height: radius * 2)
                 .offset(y: ContentPanelMetrics.barHeight)
-                .modifier(PanelShift(sidebar, travel: -sidebar.distance))
+                .modifier(SlidesWithPanels(sidebar, travel: -sidebar.distance))
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }

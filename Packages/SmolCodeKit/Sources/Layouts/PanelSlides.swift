@@ -4,17 +4,19 @@ import SwiftUI
 /// be at the end: with an opening panel in, with a closing one out. From there the finished pieces only move, from where they
 /// were to where they are laid out, so nothing changes width at the end. A panel moves its own width; the Session's trailing
 /// controls move with it, and its readable column as far as its leading edge does.
-/// Read only by the small effects below, so a slide doesn't redraw the Layout.
+/// What a slide lays out (`distance`, `laidOut`, `overhang`) any view may read. The moving value (`shift`) is observed apart from
+/// it and read only by the modifiers below (`SlidesWithPanels`, `ColumnSlides`), so a slide's start doesn't redraw the Layout.
 @MainActor @Observable
 public final class PanelSlides {
     private struct Slide {
         var width: CGFloat
-        var progress: CGFloat
         /// The row is laid out without it: it's closing.
         var laidOut: Bool
     }
     /// By the panel's place in the row, leading first.
     private var moving: [Int: Slide] = [:]
+    /// How far in each of them is, 0 to 1. On its own: views that read only `moving` aren't updated when it changes.
+    private var progress: [Int: CGFloat] = [:]
 
     public init() {}
 
@@ -32,19 +34,23 @@ public final class PanelSlides {
     /// How far out the panel at `place` still is, with those after it; from 0, what the Session's panel has left to
     /// give. Changed in `withAnimation`, it's the effects' animatable value.
     public func shift(from place: Int = 0) -> CGFloat {
-        moving.reduce(0) { $0 + ($1.key >= place ? $1.value.width * (1 - $1.value.progress) : 0) }
+        moving.reduce(0) { $0 + ($1.key >= place ? $1.value.width * (1 - (progress[$1.key] ?? 1)) : 0) }
     }
 
     /// Starts a slide where the panel is: all the way out or in, or wherever a slide it turns around has it.
     public func begin(_ place: Int, width: CGFloat, open: Bool) {
         if moving[place] == nil {
-            moving[place] = Slide(width: width, progress: open ? 0 : 1, laidOut: !open)
+            progress[place] = open ? 0 : 1
+            moving[place] = Slide(width: width, laidOut: !open)
         } else if moving[place]?.laidOut != !open {
             moving[place]?.laidOut = !open
         }
     }
 
-    public func move(_ place: Int, to progress: CGFloat) { moving[place]?.progress = progress }
+    public func move(_ place: Int, to progress: CGFloat) {
+        guard moving[place] != nil else { return }
+        self.progress[place] = progress
+    }
 
     /// The panel's real width, when the row gave it less than it asked for.
     public func measured(_ place: Int, width: CGFloat) {
@@ -52,7 +58,44 @@ public final class PanelSlides {
         moving[place]?.width = width
     }
 
-    public func end(_ place: Int) { moving[place] = nil }
+    public func end(_ place: Int) {
+        guard moving[place] != nil else { return }
+        moving[place] = nil
+        progress[place] = nil
+    }
+}
+
+/// Moves its content with sliding panels (`PanelShift`). It reads the moving value itself, so the view that uses it isn't
+/// updated when a slide starts to move.
+public struct SlidesWithPanels: ViewModifier {
+    let slides: PanelSlides?
+    var place = 0
+    /// Laid out as with the panels in, also while they close (a maximized panel).
+    var laidOutIn = false
+    let travel: CGFloat
+
+    public init(_ slides: PanelSlides?, from place: Int = 0, laidOutIn: Bool = false, travel: CGFloat) {
+        self.slides = slides
+        self.place = place
+        self.laidOutIn = laidOutIn
+        self.travel = travel
+    }
+
+    public func body(content: Content) -> some View {
+        content.modifier(PanelShift(shift: slides?.shift(from: place) ?? 0, distance: slides?.distance ?? 0,
+                                    laidOut: laidOutIn ? 0 : slides?.laidOut(from: place) ?? 0, travel: travel))
+    }
+}
+
+/// `ColumnShift`, reading the moving value itself, as `SlidesWithPanels` does.
+struct ColumnSlides: ViewModifier {
+    let slides: PanelSlides
+    var edge: HorizontalEdge = .trailing
+    let leading: @Sendable (CGFloat) -> CGFloat
+
+    func body(content: Content) -> some View {
+        content.modifier(ColumnShift(shift: slides.shift(), distance: slides.distance, laidOut: slides.laidOut(), edge: edge, leading: leading))
+    }
 }
 
 /// Moves a finished view sideways as far as a slide still has to go, never past either end (the spring overshoots).
