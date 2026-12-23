@@ -429,7 +429,7 @@ struct EnvironmentCard: View {
             }
             if let totals {
                 Button {
-                    if model.showsChanges { model.toggleFilesPanel() } else { model.showChanges() }
+                    if model.showsChanges { model.toggleChangesPanel() } else { model.showChanges() }
                 } label: {
                     CardIcon(symbol: "doc.badge.plus")
                     Text("Changes").foregroundStyle(.primary)

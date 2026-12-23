@@ -666,7 +666,7 @@ Checked 2026-11-27 against 2.1.332 (probe with `--no-session-persistence`, plus 
   rather than through `Edit` / `MultiEdit` / `Write`. Example: one Session made 1 `Write` and edited
   about 10 more files with Bash; across the 52 recent transcripts with edits (almost all in auto mode), shell edits
   outnumber edit-tool calls in most. No call was denied; the edit tools were available.
-- Consequence: `FileChanges` (the Files panel's Session list, the Changes count, the Files changed card) sees
+- Consequence: `FileChanges` (the Changes tab's Session list, the Changes count, the Files changed card) sees
   only edit-tool calls, so in auto mode it can miss most of a Session's changes.
 
 ### Slash commands in the JSONL ✅ (the user's transcripts, CLI up to 2.1.341, 2026-12-10)

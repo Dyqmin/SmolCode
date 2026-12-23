@@ -50,6 +50,7 @@ final class ResizeBench: NSObject {
         // Both of the side pane's tabs built, Files showing.
         if UserDefaults.standard.bool(forKey: "resizeBenchBothTabs"), let pane = AppModel.current?.toggles.sidePane {
             pane.show(.sideChat)
+            if UserDefaults.standard.bool(forKey: "resizeBenchChanges") { pane.show(.changes) }  // and Changes
             pane.show(.filesPanel)
         }
         let width = UserDefaults.standard.double(forKey: "resizeBenchWidth")

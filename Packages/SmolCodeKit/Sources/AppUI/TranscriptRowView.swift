@@ -467,7 +467,7 @@ struct SentCommentCard: View {
             .fill(Color.primary.opacity(hovering ? 0.08 : 0.05)))
         .contentShape(Rectangle())
         .onHover { hovering = $0 && model != nil }
-        .onTapGesture { model?.showFile(comment.path, line: comment.line) }
+        .onTapGesture { model?.showCode(comment.path, line: comment.line) }
         .help(comment.path + ", " + CommentLines.label(comment.line, comment.lastLine).lowercased())
     }
 }
@@ -527,7 +527,7 @@ struct ExcerptCard: View {
             .strokeBorder(Color.primary.opacity(0.15)))
         .contentShape(Rectangle())
         .onTapGesture {
-            if let relativePath, let location { model?.showFile(relativePath, line: location.line) }
+            if let relativePath, let location { model?.showCode(relativePath, line: location.line) }
         }
         .help(location.map { $0.path + ", " + CommentLines.label($0.line, $0.lastLine).lowercased() } ?? "")
     }

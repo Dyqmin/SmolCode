@@ -2,57 +2,125 @@ import Files
 import Layouts
 import SwiftUI
 
-/// The side pane's Files tab (ADRs 0112, 0113, 0194): the open files' tabs and what the list shows across the top, then
-/// the shown file's path over a read-only code viewer and, trailing, the Session folder's tree, which can be hidden.
+/// The side pane's Files tab (ADRs 0112, 0113, 0194): the open files across the top, then the shown file's path over a
+/// read-only code viewer and, trailing, the Session folder's tree, which can be hidden.
 struct FilesPanel: View {
     let folder: URL
     @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
     @AppStorage("filesTreeWidth") private var treeWidth: Double = 260
     @AppStorage("filesTreeShown") private var treeShown = true
 
     var body: some View {
+        let files = model.files
+        FilesSplit(files: files, listWidth: $treeWidth, listShown: treeShown) {
+            Button { model.findInFiles() } label: { Label("Find in Files", systemImage: "text.magnifyingglass") }
+                .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                .help("Search the files' text (⌘⇧F)")
+            ListToggle(shown: $treeShown, name: "File Tree")
+        } pathRow: { path in
+            HStack(spacing: 0) {
+                PathBar(files: files, path: path)
+                Spacer(minLength: 0)
+                FileActionsMenu(files: files, path: path)
+            }
+        }
+        .task(id: folder) { files.attach(folder) }
+        .onDisappear { files.detach() }
+    }
+}
+
+/// What the Files and Changes tabs share: the open files and the tab's buttons in a row, then the shown file under its
+/// path, and the list trailing.
+struct FilesSplit<Buttons: View, PathRow: View>: View {
+    let files: FilesModel
+    @Binding var listWidth: Double
+    let listShown: Bool
+    @ViewBuilder let buttons: Buttons
+    @ViewBuilder let pathRow: (String) -> PathRow
+    @Environment(\.theme) private var theme
+
+    var body: some View {
         VStack(spacing: 0) {
-            FilesHeader(files: model.files, treeShown: $treeShown, find: model.findInFiles)
-            Hairline()
-            TreeSplit(treeWidth: treeWidth) {
-                VStack(spacing: 0) {
-                    if let path = model.files.selected?.path {
-                        HStack(spacing: 0) {
-                            PathBar(files: model.files, path: path)
-                            Spacer(minLength: 0)
+            HStack(spacing: theme.spacing.xs) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: theme.spacing.xxs) {
+                        ForEach(files.tabs) { tab in
+                            FileViewerTab(path: tab.path, mode: tab.mode,
+                                          twice: files.tabs.contains { $0.path == tab.path && $0.id != tab.id },
+                                          selected: tab.id == files.selected,
+                                          select: { files.select(tab.id) }, close: { files.close(tab.id) })
                         }
-                        .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
                     }
-                    FileViewerPane(files: model.files, treeShown: treeShown).frame(maxHeight: .infinity)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .fixedSize(horizontal: files.tabs.isEmpty, vertical: false)
+                Spacer(minLength: 0)
+                buttons
+            }
+            .padding(.horizontal, theme.spacing.s)
+            .panelBarControls(theme)
+            Hairline()
+            TreeSplit(treeWidth: listWidth) {
+                VStack(spacing: 0) {
+                    if let path = files.selected?.path {
+                        pathRow(path)
+                            .environment(\.chromeCircle, theme.controls.send)
+                            .padding(.horizontal, theme.spacing.m)
+                            .frame(height: theme.controls.send + theme.spacing.s)
+                    }
+                    FileViewerPane(files: files, listShown: listShown).frame(maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity)
-                if treeShown {
+                if listShown {
                     Hairline(axis: .vertical)
-                        .overlay { PanelResizeHandle(width: $treeWidth, range: 180...480) }
-                    FileTreePane(files: model.files)
+                        .overlay { PanelResizeHandle(width: $listWidth, range: 180...480) }
+                    FileTreePane(files: files)
                 }
             }
-            // Fills the panel even with no file open and the tree hidden, so the header stays on top.
+            // Fills the panel even with no file open and the list hidden, so the header stays on top.
             .frame(maxHeight: .infinity)
         }
-        .task(id: folder) { model.files.attach(folder) }
-        .onChange(of: model.changesVersion, initial: true) { model.files.setSessionChanges(model.changes) }
-        // The Session list (or a diff tab of it) follows the transcript while it shows: read again a moment after
-        // it stops growing.
-        .task(id: showsSessionChanges ? model.transcript?.generation : nil) {
-            guard showsSessionChanges else { return }
-            if model.changes != nil { try? await Task.sleep(for: .milliseconds(500)) }
-            guard !Task.isCancelled else { return }
-            await model.loadChanges()
-        }
-        .onDisappear { model.files.detach() }
     }
+}
 
-    /// Not while another of the pane's tabs shows.
-    private var showsSessionChanges: Bool {
-        model.filesPanelOpen && (model.files.mode == .session || model.files.selected?.mode == .session)
+/// Shows or hides the list beside the viewer.
+struct ListToggle: View {
+    @Binding var shown: Bool
+    let name: String
+
+    var body: some View {
+        let title = (shown ? "Hide " : "Show ") + name
+        Button { shown.toggle() } label: { Label(title, systemImage: "list.bullet.indent") }
+            .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+            .help((shown ? "Hide the " : "Show the ") + name.lowercased())
     }
+}
+
+/// The shown file's ⋯ menu; `extra` goes first.
+struct FileActionsMenu<Extra: View>: View {
+    let files: FilesModel
+    let path: String
+    @ViewBuilder let extra: Extra
+
+    var body: some View {
+        Menu {
+            extra
+            Button("Open in Default App") { files.openInDefaultApp(path) }
+            Button("Reveal in Finder") { files.revealInFinder(path) }
+            Divider()
+            Button("Copy Path") { files.copyPath(path, relative: false) }
+            Button("Copy Relative Path") { files.copyPath(path, relative: true) }
+        } label: {
+            Label("File actions", systemImage: "ellipsis")
+        }
+        .menuStyle(.button).menuIndicator(.hidden).labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+        .fixedSize()
+        .help("Open, reveal or copy the path")
+    }
+}
+
+extension FileActionsMenu where Extra == EmptyView {
+    init(files: FilesModel, path: String) { self.init(files: files, path: path) { EmptyView() } }
 }
 
 /// The viewer and, trailing, a line and the tree at its remembered width, at most half the panel. A `Layout`, so the
@@ -84,90 +152,11 @@ private struct TreeSplit: Layout {
                            cache: inout ()) -> CGFloat? { nil }
 }
 
-/// The top of the tab: the open files' tabs, Find in Files and the tree's toggle; then what the list shows (files, the
-/// Session's changes, git's) and the shown file's actions.
-struct FilesHeader: View {
-    @Bindable var files: FilesModel
-    @Binding var treeShown: Bool
-    /// Opens Find in Files (ADR 0118).
-    let find: () -> Void
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: theme.spacing.xs) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: theme.spacing.xxs) {
-                        ForEach(files.tabs) { tab in
-                            FileViewerTab(path: tab.path, mode: tab.mode, selected: tab.id == files.selected,
-                                          select: { files.select(tab.id) }, close: { files.close(tab.id) })
-                        }
-                    }
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .fixedSize(horizontal: files.tabs.isEmpty, vertical: false)
-                Spacer(minLength: 0)
-                Button(action: find) { Label("Find in Files", systemImage: "text.magnifyingglass") }
-                    .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-                    .help("Search the files' text (⌘⇧F)")
-                Button { treeShown.toggle() } label: {
-                    Label(treeShown ? "Hide File Tree" : "Show File Tree", systemImage: "list.bullet.indent")
-                }
-                .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-                .help(treeShown ? "Hide the file tree" : "Show the file tree")
-            }
-            .padding(.horizontal, theme.spacing.s)
-            .panelBarControls(theme)
-            HStack(spacing: theme.spacing.s) {
-                Picker("Show", selection: mode) {
-                    Text("Files").tag(FilesModel.Mode.files)
-                    Text("Session").tag(FilesModel.Mode.session)
-                    Text("Git").tag(FilesModel.Mode.git)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .help("Show the folder's files, the files this Session changed, or what changed since the last commit")
-                Spacer(minLength: 0)
-                if let path = files.selected?.path {
-                    if let file = files.selectedFile, file.isDiff {
-                        DiffNavigation(files: files, diff: files.diff(for: file))
-                    }
-                    actions(path)
-                }
-            }
-            .padding(.horizontal, theme.spacing.m)
-            .frame(height: theme.controls.send + theme.spacing.m)
-        }
-    }
-
-    /// Choosing a list shows it, also when the tree was hidden.
-    private var mode: Binding<FilesModel.Mode> {
-        Binding(get: { files.mode }, set: { files.mode = $0; treeShown = true })
-    }
-
-    private func actions(_ path: String) -> some View {
-        Menu {
-            Button("Open in Default App") { files.openInDefaultApp(path) }
-            Button("Reveal in Finder") { files.revealInFinder(path) }
-            Divider()
-            Button("Copy Path") { files.copyPath(path, relative: false) }
-            Button("Copy Relative Path") { files.copyPath(path, relative: true) }
-        } label: {
-            Label("File actions", systemImage: "ellipsis")
-        }
-        .menuStyle(.button).menuIndicator(.hidden).labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-        .environment(\.chromeCircle, theme.controls.send)
-        .fixedSize()
-        .help("Open, reveal or copy the path")
-    }
-}
-
 /// The shown file's contents (or why they aren't shown), with the Session's code comments under their lines and
 /// + in the gutter to add one (ADR 0114).
 struct FileViewerPane: View {
     let files: FilesModel
-    let treeShown: Bool
+    let listShown: Bool
     @Environment(AppModel.self) private var model
     /// The lines a new comment is being written on, in which file.
     @State private var draft: (path: String, lines: ClosedRange<Int>)?
@@ -178,8 +167,8 @@ struct FileViewerPane: View {
         if let file = files.selectedFile {
             content(file).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ContentUnavailableView("No file open", systemImage: "doc.text",
-                                   description: Text(treeShown ? "Choose a file in the list." : "Show the file list to choose a file."))
+            ContentUnavailableView("No file open", systemImage: files.kind == .changes ? "plusminus" : "doc.text",
+                                   description: Text(listShown ? "Choose a file in the list." : "Show the list to choose a file."))
         }
     }
 
@@ -271,12 +260,13 @@ struct FileViewerPane: View {
     }
 }
 
-/// An open file's tab: its file-type icon and name (the tree's icon, font and size), the selected one washed. Hovering shows × over the name's end,
-/// the name fading out under it; the tab keeps its width, with no room set aside for ×. A diff tab (ADR 0145) has its
-/// name in the accent color and ± after it.
+/// An open file's tab: its file-type icon and name (the tree's icon, font and size), the selected one washed. A file open
+/// from both lists of Changes says which one each tab is from.
 private struct FileViewerTab: View {
     let path: String
     let mode: FilesModel.Mode
+    /// The file has another tab.
+    let twice: Bool
     let selected: Bool
     let select: () -> Void
     let close: () -> Void
@@ -285,12 +275,12 @@ private struct FileViewerTab: View {
 
     private var name: String { (path as NSString).lastPathComponent }
 
-    /// What a diff tab compares the file with.
-    private var against: String? {
+    /// The list it's from, and what its diff compares the file with.
+    private var diff: (list: String, against: String)? {
         switch mode {
         case .files: nil
-        case .session: "the Session's changes"
-        case .git: "changes since the last commit"
+        case .session: ("Session", "the Session's changes")
+        case .git: ("Git", "changes since the last commit")
         }
     }
 
@@ -298,27 +288,39 @@ private struct FileViewerTab: View {
         ClosableTab(name: name, selected: selected, select: select, close: close) {
             Image(nsImage: FileIcons.image(for: name, dark: colorScheme == .dark))
             Text(name).font(.ui(size: theme.type.ui))  // the tree's size and font
-                .foregroundStyle(against != nil ? AnyShapeStyle(theme.palette.accentColor.opacity(selected ? 1 : 0.8))
-                                 : selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.textSecondary))
+                .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.textSecondary))
                 .lineLimit(1)
-            if against != nil {
-                Image(systemName: "plusminus").font(.ui(size: theme.type.uiCaption, weight: .semibold))
-                    .foregroundStyle(theme.palette.accentColor.opacity(selected ? 1 : 0.8))
+            if twice, let diff {
+                Text(diff.list).font(.ui(size: theme.type.uiSmall)).foregroundStyle(.textTertiary)
             }
         }
-        .help(against.map { "\(path) — \($0)" } ?? path)
-        .accessibilityLabel(against.map { "\(name), \($0)" } ?? name)
+        .help(diff.map { "\(path) — \($0.against)" } ?? path)
+        .accessibilityLabel(diff.map { "\(name), \($0.against)" } ?? name)
     }
 }
 
-/// The list beside the viewer (ADR 0145): the folder's tree, the Session's changed files or git's (or why it's empty).
+/// The list beside the viewer: the folder's tree; in Changes (ADR 0196) the Session's changed files or git's, under the
+/// switch between them (or why it's empty).
 struct FileTreePane: View {
-    let files: FilesModel
+    @Bindable var files: FilesModel
     @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(spacing: 0) {
+            if files.kind == .changes {
+                Picker("Show", selection: $files.mode) {
+                    Text("Session").tag(FilesModel.Mode.session)
+                    Text("Git").tag(FilesModel.Mode.git)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("Show the files this Session changed, or what changed since the last commit")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, theme.spacing.m)
+                .frame(height: theme.controls.send + theme.spacing.m)
+            }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             if files.mode == .files, files.listing?.truncated == true {
                 Text("Showing the first \(FileListing.walkLimit.formatted()) files")
@@ -328,12 +330,13 @@ struct FileTreePane: View {
         }
     }
 
-    /// One outline for the three lists (it keeps each list's scroll position), unless the list is loading or empty.
+    /// One outline for both lists of changes (it keeps each list's scroll position), unless the list is loading or empty.
     @ViewBuilder private var content: some View {
         if let placeholder {
             if let (title, detail) = placeholder { note(title, detail) } else { ProgressView() }
         } else {
-            FileOutline(files: files, onAttach: model.selectedSessionID == nil ? nil : { model.attachFile($0) })
+            FileOutline(files: files, onAttach: model.selectedSessionID == nil ? nil : { model.attachFile($0) },
+                        onOpenFile: { model.showFile($0) })
         }
     }
 
@@ -363,54 +366,6 @@ struct FileTreePane: View {
         }
         .multilineTextAlignment(.center)
         .padding(theme.spacing.l)
-    }
-}
-
-/// A diff tab's controls in the header (ADR 0145): its counts (or that nothing changed), a note when some of
-/// the Session's edits aren't in the file any more, the previous and next change, the whole file or just the changes,
-/// and the file as it is in a tab of its own.
-private struct DiffNavigation: View {
-    let files: FilesModel
-    /// Nil until it's worked out.
-    let diff: LineChanges?
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        HStack(spacing: theme.spacing.xxs) {
-            if let diff {
-                Group {
-                    if diff.isEmpty {
-                        Text("No changes").foregroundStyle(.textSecondary)
-                    } else {
-                        DiffCounts(added: diff.addedCount, removed: diff.removedCount)
-                    }
-                }
-                .font(.uiMono(size: theme.type.uiCaption))
-                .padding(.trailing, theme.spacing.xs)
-                if diff.unplaced > 0 {
-                    Image(systemName: "info.circle").foregroundStyle(.textSecondary)
-                        .help("\(diff.unplaced) of this Session's edits to this file aren't in it any more: it changed since.")
-                        .padding(.trailing, theme.spacing.xs)
-                }
-                if !diff.isEmpty {
-                    button("Previous Change", "chevron.up") { files.showChange(-1) }
-                    button("Next Change", "chevron.down") { files.showChange(1) }
-                }
-            }
-            button(files.wholeFile ? "Fold Unchanged Lines" : "Show Whole File",
-                   files.wholeFile ? "arrow.down.and.line.horizontal.and.arrow.up" : "arrow.up.and.line.horizontal.and.arrow.down",
-                   help: files.wholeFile ? "Show only the changes and the lines around them" : "Show the unchanged lines too") {
-                files.wholeFile.toggle()
-            }
-            button("Open File", "doc.text", help: "Open the file as it is, in a tab of its own") { files.openFile() }
-        }
-    }
-
-    private func button(_ title: String, _ symbol: String, help: String? = nil, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Label(title, systemImage: symbol) }
-            .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-            .environment(\.chromeCircle, theme.controls.send)
-            .help(help ?? title)
     }
 }
 

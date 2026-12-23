@@ -228,7 +228,7 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   `titlesVersion`, so the open transcript rebuilds the decoded replies that link a PR, `rowsLinkingPullRequests`).
 - **Files changed card** (ADR 0150): `TranscriptModel.turnChanges(for:)` gives the reply group's last row the files
   its Edit, MultiEdit and Write steps changed (steps that didn't fail), in order, with lines added and removed
-  (`FileChanges.edits`, the Files panel's diff), decoded from those steps' call lines only and cached per
+  (`FileChanges.edits`, the Changes tab's diff), decoded from those steps' call lines only and cached per
   row: a group's files depend on its rows and the rows up to the next prompt, so an update forgets only the rows
   from the first one that changed (and `turnLive` the last group's); a streaming turn doesn't read the groups
   before it again on each update (~9 ms per update with ten such groups on screen). The transcript's last group gets none while its turn is live. Drawn on that row, above the reply's
@@ -406,9 +406,9 @@ Code: `CacheWarmth` (ReadModel), `CacheRingDot` (AppUI, around the dot in sideba
   (`CacheClock.Schedule`), with no animation, and disappears when cold. The tooltip says it's an estimate and gives the hit ratio of the last call
   (cache read / tokens in context).
 
-## Changes (the Files panel's Session list, ADR 0145)
+## Changes (the Changes tab's Session list, ADRs 0145, 0196)
 
-Code: `FileChanges`, `FileChange`, `FileEdit`, `LineDiff` (ReadModel); shown by the Files panel
+Code: `FileChanges`, `FileChange`, `FileEdit`, `LineDiff` (ReadModel); shown by the Changes tab
 ([files](files.md), "Changes"), which places the edits in the files (`LineChanges`, AppUI).
 
 - Built from the transcript alone: a metadata pass finds main-thread assistant lines with `Edit`,
@@ -417,7 +417,7 @@ Code: `FileChanges`, `FileChange`, `FileEdit`, `LineDiff` (ReadModel); shown by 
   `new_string` (`CollectionDifference`). A `Write` counts its whole content as added (the earlier content isn't in
   the JSONL; `file-history-*` could add it later). A failed call is kept, marked failed, and not counted.
 - Read (`AppModel.loadChanges`) when a Session opens and after each turn (the environment card's count), and
-  while the Files panel shows the Session list, half a second after the transcript stops growing.
+  while the Changes tab shows the Session list, half a second after the transcript stops growing.
 - The changes sheet (ADR 0095, its `DiffTable` and ADR 0071's line numbers) was replaced by the Files panel's
   Session list (ADR 0145).
 

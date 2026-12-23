@@ -920,7 +920,7 @@ private struct QuoteAttachments: View {
                 ForEach(excerpts) { excerpt in
                     QuoteChip(text: excerpt.text,
                               place: (excerpt.path as NSString).lastPathComponent + ":" + CommentLines.short(excerpt.line, excerpt.lastLine),
-                              show: { model.showFile(excerpt.path, line: excerpt.line) }) { model.removeExcerpt(excerpt.id) }
+                              show: { model.showCode(excerpt.path, line: excerpt.line) }) { model.removeExcerpt(excerpt.id) }
                 }
             }
             .transition(.opacity)
@@ -938,7 +938,7 @@ private struct CommentAttachments: View {
         if !comments.isEmpty {
             VStack(spacing: theme.spacing.xs) {
                 ForEach(comments) { comment in
-                    CommentChip(comment: comment, show: { model.showFile(comment.path, line: comment.line) },
+                    CommentChip(comment: comment, show: { model.showCode(comment.path, line: comment.line) },
                                 remove: { model.removeComment(comment.id) })
                 }
             }

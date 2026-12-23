@@ -53,12 +53,11 @@ meter, Files panel, …) that a Layout can place. Code: `ComponentRegistry`, `Co
 
 ## Changes
 
-The files a Session changed (the **Session list**) or that differ from git's `HEAD` (the **Git list**), listed in the
-Files panel instead of its tree, each with its added and removed lines; opened, a file shows its diff in the code
-viewer, in a **diff tab** (its name in the accent color, ±) apart from the file's own tab, with its unchanged lines
-folded into bars that show them when clicked (or the whole file). Read-only. Code: `FilesModel.Mode`,
-`FilesModel.TabID`, `LineChanges`, `LineFolds`, `FileChanges`, `GitChanges`. ADR 0145 (it replaced the changes sheet
-of ADR 0095).
+The side pane's tab with the files a Session changed (the **Session list**) or that differ from git's `HEAD` (the **Git
+list**), each with its added and removed lines; **Session · Git** switches between them. Opened, a file shows its diff in
+the code viewer, in a **diff tab** of its own, with its unchanged lines folded into bars that show them when clicked (or the
+whole file). Session ▸ Show Changes (⇧⌘D). Read-only. Code: `ChangesPanel`, `AppModel.changedFiles`, `FilesModel.Mode`,
+`FilesModel.TabID`, `LineChanges`, `LineFolds`, `FileChanges`, `GitChanges`. ADRs 0145, 0196.
 
 ## Task list
 
@@ -91,15 +90,15 @@ Session's own panel is the primary one: always there, as wide as what's left. Co
 
 ## Side pane
 
-The side panel that holds Files and side chats as tabs, one showing at a time. Its tabs are **pane tabs**: Files, and one
-per side chat. An open file has a tab in the row below them. **Maximized** (⇧⌘M), it covers
+The side panel that holds Files, Changes and side chats as tabs, one showing at a time. Its tabs are **pane tabs**: Files,
+Changes, and one per side chat. An open file or diff has a tab in the row below them. **Maximized** (⇧⌘M), it covers
 the Session's panel. Code: `SidePane`, `SidePaneTab`, `SidePaneState`, `PanelCover`. ADRs 0194, 0195.
 
 ## Files panel
 
 The side pane's tab that shows a Session's folder, like the desktop app's: a header with a tab per open
-file and the shown file's path as segments (each lists its folder), then a read-only code viewer and a list that can
-be hidden: the folder's tree, or the Session's or git's Changes (Files · Session · Git, ADR 0145). Session ▸ Show Files (⌘⇧E). It never
+file and the shown file's path as segments (each lists its folder), then a read-only code viewer and the folder's
+tree, which can be hidden. Session ▸ Show Files (⌘⇧E). It never
 edits: Open in Default App hands a file over; Code comments and Attach as Context send code to Claude. Component
 `filesPanel`, now a pane tab's ID. ADRs 0112, 0113, 0194.
 

@@ -12,8 +12,8 @@ struct PathBar: View {
     private var parts: [String] { path.split(separator: "/").map(String.init) }
 
     var body: some View {
-        if path.hasPrefix("/") {
-            // A file outside the folder (the Session edited it, ADR 0145): the tree has no folders to list.
+        if files.kind == .changes || path.hasPrefix("/") {
+            // No folders to list: Changes has no tree, and a file outside the folder isn't in it (ADR 0145).
             Text((path as NSString).abbreviatingWithTildeInPath)
                 .font(.uiMono(size: theme.type.uiCaption)).foregroundStyle(.textSecondary)
                 .lineLimit(1).truncationMode(.head)

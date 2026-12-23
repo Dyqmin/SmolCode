@@ -99,7 +99,7 @@ struct FilesModelTests {
         }
         try write("a.ts", (1...40).map { $0 == 30 ? "changed\n" : "line \($0)\n" }.joined())
         try write("new.ts", "1\n2\n3")
-        let files = FilesModel()
+        let files = FilesModel(kind: .changes)
         files.attach(folder)
         files.mode = .git
         try await eventually { if case .loaded = files.git { true } else { false } }
@@ -139,17 +139,16 @@ struct FilesModelTests {
 
         files.openChange("new.ts")
         try await eventually { files.selectedFile.flatMap(files.diff(for:))?.addedCount == 4 }
-        // The diff tab stays one when the list shows the tree; the file opened from the tree is a tab of its own.
-        files.mode = .files
+        // A diff keeps what it compares with when the list switches; the same file from the other list is a tab of its own.
+        files.mode = .session
         #expect(files.selectedFile.flatMap(files.diff(for:))?.addedCount == 4)
-        files.open("new.ts")
-        #expect(files.selected == .init(path: "new.ts") && files.selectedFile.flatMap(files.diff(for:)) == nil)
-        #expect(files.tabs.map(\.id) == [.init(path: "a.ts", mode: .git), .init(path: "new.ts", mode: .git), .init(path: "new.ts")])
-        // Open File from a diff tab: the file's tab, with the lines that were in view.
+        files.openChange("new.ts")
+        #expect(files.tabs.map(\.id) == [.init(path: "a.ts", mode: .git), .init(path: "new.ts", mode: .git), .init(path: "new.ts", mode: .session)])
+        // Open File goes to the lines that were in view.
         files.select(.init(path: "a.ts", mode: .git))
         files.visibleLines = ("a.ts", 20...40)
-        files.openFile()
-        #expect(files.selected == .init(path: "a.ts") && files.reveal?.tab.path == "a.ts" && files.reveal?.line == 30)
+        #expect(files.middleLine == 30)
+        #expect(files.tree == nil)  // Changes doesn't list the folder
         files.detach()
     }
 
@@ -169,7 +168,7 @@ struct FilesModelTests {
         try write("src/a.ts", "1\nTWO\n3\n4\n")
         try FileManager.default.removeItem(at: folder.appending(path: "gone.md"))
         for i in 0..<30 { try write("cache/c\(i).json", "{}\n{}\n") }
-        let files = FilesModel()
+        let files = FilesModel(kind: .changes)
         files.attach(folder)
         files.mode = .git
         try await eventually { if case .loaded = files.git { true } else { false } }
@@ -272,6 +271,29 @@ struct FilesModelTests {
         try await Task.sleep(for: .milliseconds(1100))  // a newer modification date than the first write
         try write("notes.txt", "two")
         try await eventually { files.selectedFile?.content == .text("two") }
+        files.detach()
+    }
+
+    /// Hidden, Changes runs no git; it catches up when it shows. Files has its own data: closing one keeps the other's.
+    @Test func hiddenChangesCatchUp() async throws {
+        try write("a.ts", "a\n")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        p.arguments = ["-C", folder.path, "init", "-q"]
+        try p.run()
+        p.waitUntilExit()
+        let files = FilesModel(), changes = FilesModel(kind: .changes)
+        files.attach(folder)
+        files.open("a.ts")
+        changes.showing = false
+        changes.attach(folder)
+        changes.mode = .git
+        #expect(changes.git == .idle)
+        changes.showing = true
+        try await eventually { changes.git == .loaded(tracked: [], untracked: ["a.ts"]) }
+        changes.detach()
+        #expect(files.folder == folder && files.selected == .init(path: "a.ts"))
         files.detach()
     }
 }

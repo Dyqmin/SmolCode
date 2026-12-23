@@ -95,10 +95,15 @@ extension AppModel {
         composerComments[id] = list.isEmpty ? nil : list
     }
 
-    /// Opens the Files panel on `path` and scrolls to `line` (a comment's chip).
-    func showFile(_ path: String, line: Int) {
+    /// Opens `path` in the Files tab and scrolls to `line`, if given.
+    func showFile(_ path: String, line: Int? = nil) {
         showFilesPanel()
-        files.show(path, line: line)
+        if let line { files.show(path, line: line) } else { files.show(path) }
+    }
+
+    /// Shows a line that a comment or attached code is about: in its diff when Changes is showing that file, else in Files.
+    func showCode(_ path: String, line: Int) {
+        if changesPanelOpen, changedFiles.selected?.path == path { changedFiles.show(path, line: line) } else { showFile(path, line: line) }
     }
 
     /// The message with the waiting comments in front; they leave the composer.

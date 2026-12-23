@@ -238,6 +238,9 @@ public struct AppCommands: Commands {
             Button(model?.filesPanelOpen == true ? "Hide Files" : "Show Files") { model?.toggleFilesPanel() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(model?.selectedSessionFolder == nil)
+            Button(model?.changesPanelOpen == true ? "Hide Changes" : "Show Changes") { model?.toggleChangesPanel() }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+                .disabled(model?.selectedSessionFolder == nil)
             Button("Find in Files…") { model?.findInFiles() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(model?.selectedSessionFolder == nil)

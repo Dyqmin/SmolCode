@@ -125,7 +125,7 @@ from the Layout file.
   `sidePaneWidth` (the first and last start from the old `filesPanelOpen` and `filesPanelWidth`). A tab's view exists while
   it's in `built`: from when it first shows until it or the pane closes. `TabStack` puts the hidden ones below the pane's
   edge, clipped, at the size they last had, so they cost a resize nothing and their AppKit views get no clicks or
-  drops. Work that only matters while a tab shows checks `isShown` (the Files tab's rereading of changes).
+  drops. Work that only matters while a tab shows checks `isShown` (Changes' git runs and rereading, ADR 0196).
   `SidePaneTab.barTabs` says how a tab looks in the bar: `sideChat` is one tab to `SidePaneState` (one view, showing the
   active side chat) but draws one per open side chat, from `AppModel.sideChatTabs` (`SideChatTabs`, by Session).
   To add a tab: an entry in `SidePaneTab.all` and a menu item.

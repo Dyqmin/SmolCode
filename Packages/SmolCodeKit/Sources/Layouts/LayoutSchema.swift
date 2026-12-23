@@ -38,6 +38,8 @@ public struct ComponentID: Sendable, Hashable, Codable, RawRepresentable, Expres
     /// The side pane's Files tab: file tree and read-only code viewer (ADR 0112). As a component it's retired and
     /// draws nothing.
     public static let filesPanel: ComponentID = "filesPanel"
+    /// The side pane's Changes tab: the Session's and git's changed files and their diffs (ADR 0196). Not a component.
+    public static let changes: ComponentID = "changes"
     public static let debugPanel: ComponentID = "debugPanel"
     public static let sessionHeader: ComponentID = "sessionHeader"
 }

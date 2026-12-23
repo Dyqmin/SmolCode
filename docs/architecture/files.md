@@ -1,15 +1,18 @@
-# Files panel
+# Files and Changes
 
-Modules: `Files` (data, no UI), `Git` (`GitChanges`) and `AppUI` (`FilesModel`, `FilesPanel`, `FilesPathBar`,
+Modules: `Files` (data, no UI), `Git` (`GitChanges`) and `AppUI` (`FilesModel`, `FilesPanel`, `ChangesPanel`, `FilesPathBar`,
 `FileOutline`, `CodeTextView`, `LineChanges`, `LineFolds`, `FileComments`, `CodeComments`, `FindInFiles`). ADRs: [0112](../decisions/0112-files-panel.md), [0113](../decisions/0113-files-panel-header-path-segments-and-hideable-tree.md),
-[0114](../decisions/0114-code-comments-from-the-files-panel.md) (code comments), [0145](../decisions/0145-files-panel-lists-session-and-git-changes.md) (the Session and Git lists, diff tabs, folded unchanged lines). Highlighting: [ADR 0111](../decisions/0111-giallo-textmate-highlighting.md).
+[0114](../decisions/0114-code-comments-from-the-files-panel.md) (code comments), [0145](../decisions/0145-files-panel-lists-session-and-git-changes.md) (the Session and Git lists, diff tabs, folded unchanged lines), [0196](../decisions/0196-changes-is-its-own-pane-tab.md) (Changes as its own tab). Highlighting: [ADR 0111](../decisions/0111-giallo-textmate-highlighting.md).
 
 ## What it shows
 
-The selected Session's folder (`AppModel.selectedSessionFolder`), as a tree, or the Session's or git's changed files
-(see Changes), and the files you open from it in a read-only viewer, a tab each: a file as it is from the tree, its
-diff from a change list (a diff tab, unchanged lines folded). It's the side pane's Files tab ([ADR 0194](../decisions/0194-one-side-pane-with-tabs.md)); Session ▸ Show Files
-(⌘⇧E) toggles it (`AppModel.filesPanelOpen`: the pane is open on this tab).
+Two tabs of the side pane ([ADR 0194](../decisions/0194-one-side-pane-with-tabs.md)), each a row of open files over a
+read-only viewer and a list that can hide:
+
+- **Files:** the selected Session's folder (`AppModel.selectedSessionFolder`) as a tree, and the files you open from it, as
+  they are. Session ▸ Show Files (⌘⇧E) toggles it (`AppModel.filesPanelOpen`: the pane is open on this tab).
+- **Changes** ([ADR 0196](../decisions/0196-changes-is-its-own-pane-tab.md)): the Session's or git's changed files, and
+  their diffs, unchanged lines folded (see Changes). Session ▸ Show Changes (⇧⌘D) toggles it (`changesPanelOpen`).
 
 ## Data (`Files` module)
 
@@ -42,8 +45,12 @@ diff from a change list (a diff tab, unchanged lines folded). It's the side pane
 
 ## State (`FilesModel`, AppUI)
 
+One object per pane tab (ADR 0196): `AppModel.files` (`kind` `.files`) and `AppModel.changedFiles` (`.changes`). Each has its
+own open files, watcher, `attach` and `detach`, so closing one tab leaves the other alone. The Changes one never lists the
+folder (`tree` stays nil).
+
 - `attach(folder)` when the tab is first shown (or the Session changes): starts the watcher, lists, reopens the folder's
-  tabs; `detach()` when it or the side pane closes (not while another tab shows): stops watching and drops the listing and open files, keeping only which files
+  tabs; `detach()` when the pane tab or the side pane closes (not while another tab shows): stops watching and drops the listing and open files, keeping only which files
   were open and which folders expanded, per folder, for this run.
 - A change in the folder lists it again and reloads an open file whose modification date changed. When only git's
   marks changed (a file was edited), the listing keeps its paths and the tree stays (`marksGeneration`): the rows
@@ -51,11 +58,11 @@ diff from a change list (a diff tab, unchanged lines folded). It's the side pane
 - One listing at a time (ADR 0169): changes while one runs ask for one more after it. Changes only inside
   `node_modules`, `.build` or `DerivedData` (anywhere in the folder) don't list it again or refresh git's list;
   `.git` still does.
-- Tabs (`TabID`: a path and the list it was opened from, `.files` for the file as it is; a file can have a file
-  tab and diff tabs): at most 8 (the oldest unselected closes). A tab's file loads when the tab is first selected (tabs
+- Tabs (`TabID`: a path and the list it was opened from, `.files` for the file as it is; in Changes a file can have a
+  diff tab from each list): at most 8 in each model (the oldest unselected closes). A tab's file loads when the tab is first selected (tabs
   restored with the folder cost nothing until looked at), off the main thread; it shows plain, then highlights
   off the main thread (`Highlighter.packedSpans`, up to 1,000,000 UTF-16 units; lines over 10,000 stay plain,
-  ADR 0140), one file at a time (opening several at once would run their highlights together and raise the peak).
+  ADR 0140), one file at a time across both models (opening several at once would run their highlights together and raise the peak).
 - Only the shown tab holds its text. A tab that's left drops its text and keeps its colours as `PackedSpans`
   (4 bytes a span: gap, length and role packed in a `UInt32`, a long form for what doesn't fit; `HighlightSpan`
   is 32). Selected again, it reads the file again (~1 ms for 900 KB) and keeps the spans when the modification
@@ -67,18 +74,21 @@ diff from a change list (a diff tab, unchanged lines folded). It's the side pane
 
 ## Views
 
-- `FilesPanel`: a tab of `SidePane` (ADR 0194) with `FilesHeader` across the top (the open files' tabs, Find in Files, the
-  tree's toggle; the list's switch and ⋯ actions), then the viewer (leading) and the tree (trailing; hidden when
-  `filesTreeShown` is off), with a resize handle between them (180–480 pt, at most half the pane, laid out by
-  `TreeSplit`). The pane has the width (300–1400 pt, default 640), the resize edge and "Not enough room" below 280 pt.
+- `FilesSplit` (`FilesPanel.swift`) is what `FilesPanel` and `ChangesPanel` share: the open files' tabs with the tab's own
+  buttons after them (Files: Find in Files and the tree's toggle; Changes: the list's toggle), then the viewer
+  (leading) under the shown file's path row, and the list (trailing) with a resize handle between them (180–480 pt,
+  at most half the pane, laid out by `TreeSplit`). Each keeps its list's width and whether it shows (`filesTreeWidth`,
+  `filesTreeShown`, `changesListWidth`, `changesListShown`). The pane has the width (300–1400 pt, default 640), the resize edge and "Not enough room" below 280 pt.
+- The path row: Files has `PathBar` and the ⋯ menu; Changes has `DiffRow`, with the diff's controls (a `ViewThatFits`: with
+  the buttons, or with them in the ⋯ menu).
 - The Layout's horizontal stack is `PanelRow` (Layouts): every child gets its minimum, then bounded children
   (the side panels) get the extra up to their maximum, then the Session's panel (minimum 360 pt) the rest, so the
   row never overflows the window.
 - `PathBar` (`FilesPathBar.swift`): the shown file's path as segments; each opens a popover with `FolderList`, a
   small lazy tree of the segment's folder (the file's own segment: the folder it's in) built from `FileTree`, the
-  folders down to the shown file open and the file marked. Choosing a file opens it.
-- `FileOutline`: `NSOutlineView` (source-list style on the panel's surface), under the list's switch (Files ·
-  Session · Git, a segmented control where the filter field was; see Changes); a click opens a file or toggles a
+  folders down to the shown file open and the file marked. Choosing a file opens it. In Changes the path is plain text.
+- `FileOutline`: `NSOutlineView` (source-list style on the panel's surface), in Changes under the list's switch
+  (Session · Git, a segmented control); a click opens a file or toggles a
   folder; moving the selection opens a file; the selection is only what was chosen in the tree (selecting a tab
   doesn't move it), restored without scrolling when the rows are rebuilt; the context menu has Attach as Context (files, with a Session; ADR 0141: `AppModel.attachFile` puts `@path` in the
   composer, whose `ComposerTextView` draws mentions of existing files as `FileMentionAttachment` tokens via
@@ -103,8 +113,9 @@ diff from a change list (a diff tab, unchanged lines folded). It's the side pane
   text; widths follow the text container. `FileViewerPane` builds the cards from `AppModel.pendingComments` for the
   shown file, plus the comment being written or edited.
   `CodeCommentText` writes the desktop app's text (through `PromptComments`, ReadModel, which reads it back); `AppModel.takingComments` puts it before the message when
-  sending. A chip's click calls `showFile(path, line:)`: the panel opens, the file opens (after attaching, if
-  the panel was closed) and `FilesModel.reveal` scrolls the line to the middle.
+  sending. A chip's click calls `showCode(path, line:)`: in Changes when it's showing that file's diff,
+  else `showFile`: the Files tab opens, the file opens (after attaching, if
+  the tab was closed) and `FilesModel.reveal` scrolls the line to the middle.
 - A row (`Node`) holds its entry and, once opened, its children: 48 bytes; a filter match is a `MatchNode`.
   Finding the chosen row again after a rebuild walks down its folders from the top, through rows already made (a
   table of rows by path cost 3 MB with 55,000 rows open; walking every row took 14 ms, when it followed the open
@@ -121,16 +132,19 @@ diff from a change list (a diff tab, unchanged lines folded). It's the side pane
   `FileOutlineView` tracks the row under the pointer, not each row: it updates the hover on mouse moves, scrolls
   and layout, so rows scrolled under a still pointer don't stay hovered.
 
-## Changes (ADR 0145)
+## Changes (ADRs 0145, 0196)
 
-The list's switch (`FilesModel.mode`: `files`, `session`, `git`; Files by default, per run) picks what the list
-shows. A file opened from the Session or Git list opens in a **diff tab** (`TabID.mode` `.session` or `.git`), which
-keeps showing that diff whatever the list shows; the same file from the tree opens in a tab of its own, as it is.
+The list's switch (`FilesModel.mode` of `AppModel.changedFiles`: `session`, `git`; Session by default, per run) picks what the
+list shows. A file opened from it opens in a **diff tab** (`TabID.mode`), which keeps showing that diff whatever the list
+shows. `showChanges(focus:)` (the environment card's row, "Show diff") opens the tab on the Session list.
 
+- **While hidden** (`FilesModel.showing`, which `ChangesPanel` sets from `changesPanelOpen`): the folder's changes and calls to
+  `loadGit` only mark it `stale`; when it shows again, `catchUp` lists git's changes, reads the open files that changed and
+  works out the diff.
 - **Session list:** `AppModel.changes` (`FileChanges.read`, [read-model](read-model.md), "Changes"), given to the
   model with `setSessionChanges` and kept as `sessionRows` (`ChangeRow`: path relative to the folder via
   `ReviewText.relative`, absolute outside it; a kind; `FileChange`'s counts), sorted by UTF-8 bytes. While it
-  shows, `FilesPanel` reads the changes again 0.5 s after the transcript's `generation` stops moving.
+  shows, `ChangesPanel` reads the changes again 0.5 s after the transcript's `generation` stops moving.
 - **Git list:** `GitRepo.changes(in:)` (Git): against `HEAD`, or the empty tree (`git hash-object -t tree
   /dev/null`) before the first commit, `git diff --numstat` and `--name-status` with `-z --relative --no-renames
   --no-ext-diff --no-textconv`, and `git ls-files -z --others --exclude-standard`, three runs side by side. Kept
@@ -143,16 +157,16 @@ keeps showing that diff whatever the list shows; the same file from the tree ope
   batched per turn of the run loop, which reads the files off the main thread (`FileContent.lineCount`) only if
   their date isn't the one counted (`countDates`); `countsGeneration` makes the rows on screen show them. `detach`
   forgets the counts and dates.
-- **Rows** (`FileOutline`, one outline for the three lists; each keeps its scroll position): `ChangeNode` holds a
+- **Rows** (`FileOutline`, one outline for both lists; each keeps its scroll position): `ChangeNode` holds a
   `ChangeRow`; `FileCell` shows the icon, the name and its folder dimmed a step smaller (the path as tooltip;
   the folder is what's cut) and the counts, a deleted name struck through. The cell's name isn't its `textField`: the table set that one's text again in its own font and color,
   dropping the attributes; type-select names come from `outlineView(_:typeSelectStringFor:item:)`. A click or a
-  moved selection calls `openChange` (the diff tab for the list shown); the row's menu has Open File (the file's
-  tab).
-- **Diff tabs:** the tab's name in the accent color with ± after it, the tooltip saying what it compares with. The
-  header's path row has the diff's `+N −M` (or No changes: a file that didn't change, or not any more, shows whole),
+  moved selection calls `openChange` (the diff tab for the list shown); the row's menu has Open File (in
+  Files).
+- **Diff tabs:** the tooltip says what it compares with, and a file open from both lists has Session or Git after its
+  name. The path row has the diff's `+N −M` (or No changes: a file that didn't change, or not any more, shows whole),
   Previous / Next Change, Show Whole File / Fold Unchanged Lines (`FilesModel.wholeFile`, every diff tab, per run)
-  and Open File (`openFile()`: the file's tab, the middle of the lines in view revealed). A git diff tab asks for
+  and Open File (`AppModel.openChangedFile`: the file in the Files tab, the middle of the lines in view revealed). A git diff tab asks for
   git's list if it isn't loaded (and lists again on the folder's changes while shown); the Session's changes are
   read again while a Session diff tab shows, as while its list does.
 - **The shown diff tab's diff** (`LineChanges`: added lines as an `IndexSet`, removed lines by the line they sat
@@ -165,7 +179,7 @@ keeps showing that diff whatever the list shows; the same file from the tree ope
   UTF-8 in place, a third of `NSString`'s search; every place for Replace All; with CRLF line breaks too in a CRLF
   file), widens it to its whole lines and diffs the old and new lines (`LineDiff`); a `Write` makes every line new
   (200 edits in a 1.6 MB file: 0.28 s, Debug, off the main thread). `openChange` scrolls to the first change once
-  the diff is known. `showChange(±1)`, the header's Previous / Next Change, goes from the change last shown if
+  the diff is known. `showChange(±1)`, the path row's Previous / Next Change, goes from the change last shown if
   it's still in the lines the view reports (`CodeTextView.onVisibleLines` → `visibleLines`), else from the middle
   of the view, wrapping.
 - **Drawing** (`CodeTextView.diff`): the coordinator keeps the removed lines as `RemovedLines` blocks by the line

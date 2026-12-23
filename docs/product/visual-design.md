@@ -163,17 +163,17 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   amber with an amber wash under a minute; "–" when cold), which opens **Usage** (context ring and tokens, cache pie
   and time left, Remote Control); trailing, Terminal. While the sidebar is hidden, the sidebar's controls sit
   before the title. The **side pane's** (ADR 0194): its tabs (symbol and name, a side chat's being its question, up to 160 pt; 26 pt tall, the chosen one washed, × on hover),
-  and **+** (a popover: Files, New side chat, then the side chats without a tab). **Maximize** (⇧⌘M, arrows pointing out; pointing in to go
+  and **+** (a popover: Files, Changes, New side chat, then the side chats without a tab). **Maximize** (⇧⌘M, arrows pointing out; pointing in to go
   back) sits before the toggle, with a Needs you pill before it when the covered chat waits for an answer (ADR 0195). The pane's **toggle** has a fixed place at the window's top
   trailing corner, over whichever bar ends there. Files has a
   second row of the same height: the open files' tabs, Find in Files, the tree's toggle (a list
-  symbol). A side chat has none; a new one says what it asks about. Buttons are `ChromeButtonStyle`,
+  symbol); Changes has the open diffs' tabs and its list's toggle (ADR 0196). A side chat has none; a new one says what it asks about. Buttons are `ChromeButtonStyle`,
   which the bar makes true icon-only circles of `controls.icon + xxs` (24 pt, clear of the window's edge) through
   `chromeCircle`: a faint wash or none, the accent fill while their surface shows. The window title is still set for
   the Window menu.
 - **Environment card** (ADR 0103): 280 pt at the panel's top-trailing corner, on the field surface (radius
   `l`): this Mac's name with a "Local" pill, a hairline, the branch in monospace (a "worktree" pill when it is
-  one), a Changes row with `+N −M` in the diff colors that opens the Files panel's Session list (ADR 0145), and a Connectors chip ("6
+  one), a Changes row with `+N −M` in the diff colors that opens the Changes tab's Session list (ADR 0196), and a Connectors chip ("6
   connectors ⌄", like the folder and branch chips) whose popover holds the folder's switches, Refresh and Manage…;
   the only place they're switched (ADRs 0134–0136). Every row's icon sits in one fixed-width column at the same inset
   (`CardIcon`, `CardRowButtonStyle`, ADR 0136). Before the first
@@ -235,7 +235,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   outline (radius `bubble`, no fill), one line per file changed in the turn: `chevron.left.forwardslash.chevron.right`
   in secondary, the file name, and the lines added and removed in the diff colors (a zero side left out), secondary
   reply text, padding `ml` × `m`; hover adds the hover wash, a pointing hand, the full path as help. A click opens the
-  file's changes in the Files panel.
+  file's changes in the Changes tab.
 - **Next step** (ADR 0143): the transcript's last row when the last turn left a question: no fill, a 1 pt
   hairline outline (`primary` at 10%, radius `bubble`), padding `ml` × `m` with `xxl` on the trailing side for a
   `.washCircle` close button (`xmark`) in the top corner. No caption, except "Waiting for your answer" (with
@@ -260,18 +260,18 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   functions blue, properties purple, comments secondary. The JetBrains Islands preset sets them.
 - **Files panel (ADR 0112, 0113, 0194):** the side pane's Files tab. Its first row holds 26 pt tabs
   (the file-type icon, then the name in the UI font at `type.ui`, the tree's size; the chosen one washed; on hover × over the name's end, the name fading under it, × gets a
-  circle when hovered), Find in Files and the tree's toggle as ghost chrome. Under it, a
-  segmented control (Files · Session · Git; choosing one shows a hidden tree) with the shown file's controls and a ⋯
-  menu trailing (ADR 0190). Then a hairline and the viewer leading, under the file's path as monospaced segments (a
-  wash on hover; each opens a small tree of its folder), the tree trailing (it can hide). Code 12 pt monospaced with tertiary line numbers. The list: 24 pt rows (a JetBrains New UI tree row, not the system's sidebar size), names at `type.ui` (a long one cut in the middle, the whole name as tooltip) on the panel's surface selected and hovered like Session rows, full-colour JetBrains file-type icons (ADR 0139), a
-  6 pt dot for git changes (orange modified, green new) on files and the folders holding them. The Session and Git
+  circle when hovered), Find in Files and the tree's toggle as ghost chrome. Then a hairline and the viewer leading, under the file's path as monospaced segments (a
+  wash on hover; each opens a small tree of its folder) with a ⋯ menu trailing, the tree trailing (it can hide). Code 12 pt monospaced with tertiary line numbers. The list: 24 pt rows (a JetBrains New UI tree row, not the system's sidebar size), names at `type.ui` (a long one cut in the middle, the whole name as tooltip) on the panel's surface selected and hovered like Session rows, full-colour JetBrains file-type icons (ADR 0139), a
+  6 pt dot for git changes (orange modified, green new) on files and the folders holding them. **Changes** (ADR 0196, `plusminus`)
+  is laid out the same, with a segmented control (Session · Git) over its list. Its
   lists (ADR 0145): rows of icon and name, its folder under the name in tertiary a step smaller (the row as tall as its two lines, ADR 0154; the path as tooltip), with `+X −Y` trailing in the theme's
   `added` / `removed` colors, a step smaller and monospaced; a deleted name struck through in secondary; untracked
   files under an "Unversioned Files" row with a folder icon and their count. A diff in the code view: added lines
   and their gutter washed in `added` at 14%, removed lines between the lines on `removed` at 14%, syntax-colored;
-  the row under the bar adds `+N −M` and chevron ghost buttons for the previous and next change, then Show Whole
-  File / Fold Unchanged Lines (arrows out of / into a line) and Open File (`doc.text`). A diff tab's name is in the
-  accent color with a caption-size ± after it. Folded unchanged lines: a bar a line and `spacing.s` high, the code's
+  the path's row, its path plain text, adds `+N −M` and chevron ghost buttons for the previous and next change, then Show Whole
+  File / Fold Unchanged Lines (arrows out of / into a line) and Open File (`doc.text`); where
+  they don't fit they're in the ⋯ menu. A diff tab looks like a file's; a file open from both lists has Session or Git after
+  its name in tertiary, a step smaller. Folded unchanged lines: a bar a line and `spacing.s` high, the code's
   text color at 5% (10% hovered, pointing hand), "N unchanged lines" in secondary at `type.uiCaption`; in the gutter
   a semibold 10 pt `arrow.up.and.down`, or `arrow.down` / `arrow.up`, secondary (primary hovered). Code comments
   (ADR 0114): + in an accent circle before the hovered line's number; cards under the line with a radius-10

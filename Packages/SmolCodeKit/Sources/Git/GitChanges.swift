@@ -1,6 +1,6 @@
 import Foundation
 
-/// A file that differs from `HEAD` under a folder, for the Files panel's Git list (ADR 0145).
+/// A file that differs from `HEAD` under a folder, for the Changes tab's Git list (ADR 0145).
 public struct GitChange: Sendable, Equatable {
     public enum Kind: Sendable, Equatable { case modified, added, deleted }
     /// Relative to the folder.

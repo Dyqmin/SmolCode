@@ -20,6 +20,12 @@ import SwiftUI
                 if let folder = model.selectedSessionFolder { ContentPanel { FilesPanel(folder: folder) }.codeThemed() }
             })
         },
+        SidePaneTab(id: .changes, title: "Changes", symbol: "plusminus", shortcut: "⇧⌘D",
+                    unavailable: { $0.selectedSessionFolder == nil ? "This Session has no folder." : nil }) { model in
+            AnyView(Group {
+                if let folder = model.selectedSessionFolder { ContentPanel { ChangesPanel(folder: folder) }.codeThemed() }
+            })
+        },
         SidePaneTab(id: .sideChat, title: "Side chat", symbol: SideChatSymbol.name, shortcut: "⌘;",
                     unavailable: { _ in nil }) { _ in AnyView(SideChatPanel()) },
     ]
@@ -178,7 +184,7 @@ private struct AtMost: Layout {
     }
 }
 
-/// The + menu: Files, a new side chat, then the Session's side chats that have no tab.
+/// The + menu: Files, Changes, a new side chat, then the Session's side chats that have no tab.
 private struct SidePaneMenu: View {
     let pane: SidePaneState
     let close: () -> Void

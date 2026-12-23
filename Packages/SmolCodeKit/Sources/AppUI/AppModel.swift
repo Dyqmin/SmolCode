@@ -104,6 +104,12 @@ public final class AppModel {
     func toggleFilesPanel() { toggles.sidePane.toggle(.filesPanel) }
     func showFilesPanel() { toggles.sidePane.show(.filesPanel) }
 
+    /// The same for its Changes tab (ADR 0196).
+    var changesPanelOpen: Bool { toggles.sidePane.isShown(.changes) }
+    let changedFiles = FilesModel(kind: .changes)
+
+    func toggleChangesPanel() { toggles.sidePane.toggle(.changes) }
+
     /// Side chats (ADR 0074): whether the side pane shows their tab, the selected Session's side chats from the index, where
     /// each branched in its transcript, the open one per Session, and the ones made here that the index hasn't
     /// listed yet.
@@ -222,8 +228,8 @@ public final class AppModel {
     }
     /// A `/usage` check is running (the status strip's limit rows show "…").
     var refreshingPlanLimits = false
-    /// The selected Session's changed files: read when it's selected, after each turn, and while the Files panel
-    /// lists them (ADR 0145).
+    /// The selected Session's changed files: read when it's selected, after each turn, and while the Changes tab
+    /// shows them (ADR 0145).
     var changes: [FileChange]? {
         didSet { changesVersion += 1 }
     }
@@ -1525,19 +1531,25 @@ extension AppModel {
     }
 }
 
-// MARK: Changes (the Files tab's Session list, ADR 0145)
+// MARK: Changes (the side pane's Changes tab, ADRs 0145, 0196)
 
 extension AppModel {
-    /// Whether the Files panel shows the Session's changes.
-    var showsChanges: Bool { filesPanelOpen && files.mode == .session }
+    /// Whether the side pane shows the Session's changes.
+    var showsChanges: Bool { changesPanelOpen && changedFiles.mode == .session }
 
-    /// Opens the Files panel on the Session's changed files, and `path` (absolute, as the transcript names it) with
+    /// Opens the Changes tab on the Session's changed files, and `path` (absolute, as the transcript names it) with
     /// its first change in view if given. Read-only.
     func showChanges(focus path: String? = nil) {
-        showFilesPanel()
-        files.mode = .session
-        if let path { files.openChange(ReviewText.relative(path, to: selectedSessionFolder)) }
+        toggles.sidePane.show(.changes)
+        changedFiles.mode = .session
+        if let path { changedFiles.openChange(ReviewText.relative(path, to: selectedSessionFolder)) }
         Task { await loadChanges() }
+    }
+
+    /// Opens the file of the diff shown in Changes as it is, in Files, with the lines in view in the middle.
+    func openChangedFile() {
+        guard let path = changedFiles.selected?.path else { return }
+        showFile(path, line: changedFiles.middleLine)
     }
 
     /// Reads the changes off the main actor.

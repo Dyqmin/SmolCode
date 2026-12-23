@@ -4,7 +4,7 @@ import Git
 import Layouts
 import SwiftUI
 
-/// The Files panel's list (ADR 0112, 0145): an `NSOutlineView` over `FileTree`, so only visible rows exist and a
+/// The list of the Files and Changes tabs (ADR 0112, 0145, 0196): an `NSOutlineView` over `FileTree`, so only visible rows exist and a
 /// folder's children are looked up when it opens; or, for the Session's or git's changes, a flat list of changed files
 /// with their counts (git's untracked files folded under one row, made when it opens). Clicking a file opens it;
 /// clicking a folder opens or closes it. The selection is only what was chosen in it: selecting a tab doesn't move it
@@ -13,6 +13,8 @@ struct FileOutline: NSViewRepresentable {
     let files: FilesModel
     /// Attach as Context on a file (ADR 0141); nil without a Session to attach to.
     var onAttach: ((String) -> Void)? = nil
+    /// Open File on a changed file: the file as it is, in the Files tab.
+    var onOpenFile: ((String) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(files: files) }
 
@@ -39,7 +41,7 @@ struct FileOutline: NSViewRepresentable {
         outline.target = context.coordinator
         outline.action = #selector(Coordinator.clicked)
         outline.menu = context.coordinator.menu
-        outline.setAccessibilityLabel("Files")
+        outline.setAccessibilityLabel(files.kind == .changes ? "Changed files" : "Files")
         context.coordinator.outline = outline
 
         let scroll = PanelScrollView()
@@ -56,6 +58,7 @@ struct FileOutline: NSViewRepresentable {
         let appearance = context.environment.theme.nsAppearance
         if scroll.appearance?.name != appearance?.name { scroll.appearance = appearance }
         context.coordinator.onAttach = onAttach
+        context.coordinator.onOpenFile = onOpenFile
         context.coordinator.setStyle(FileRowView.Style(theme: context.environment.theme))
         context.coordinator.update()
     }
@@ -92,6 +95,7 @@ struct FileOutline: NSViewRepresentable {
     final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
         let files: FilesModel
         var onAttach: ((String) -> Void)?
+        var onOpenFile: ((String) -> Void)?
         weak var outline: NSOutlineView?
         private var roots: [Node] = []
         /// What the rows were built from.
@@ -358,7 +362,11 @@ struct FileOutline: NSViewRepresentable {
                     menu.addItem(.separator())
                 }
                 // A change's row opens its diff; this opens the file as it is (ADR 0145).
-                if !node.entry.isFolder { item(node is ChangeNode ? "Open File" : "Open") { [files] in files.open(path) } }
+                if node is ChangeNode {
+                    if let onOpenFile { item("Open File") { onOpenFile(path) } }
+                } else if !node.entry.isFolder {
+                    item("Open") { [files] in files.open(path) }
+                }
                 item("Open in Default App") { [files] in files.openInDefaultApp(path) }
                 item("Reveal in Finder") { [files] in files.revealInFinder(path) }
                 menu.addItem(.separator())
