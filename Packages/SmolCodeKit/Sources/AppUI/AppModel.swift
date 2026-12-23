@@ -338,6 +338,7 @@ public final class AppModel {
             if let value = defaults.object(forKey: old) { defaults.set(value, forKey: new) }
         }
         toggles = ToggleState(defaults: defaults, remembering: [.sidePane])
+        toggles.asidesHidden = [environmentCardAside]  // off until asked for (ADR 0199)
         store = inMemoryIndex ? try SessionIndexStore() : try SessionIndexStore(path: paths.indexDatabase.path)
         let accounts = (try? store.accounts()) ?? []
         indexedRoots = Self.projectsRoots(accounts, paths: paths)

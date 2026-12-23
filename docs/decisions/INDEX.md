@@ -159,7 +159,7 @@
 - [0155](0155-step-rows-plain-text-and-a-running-shine.md) — Step rows are plain tinted text and a chevron, like the desktop app; a running step's title shines slowly instead of working dots — accepted
 - [0156](0156-new-sessions-start-with-the-last-model-effort-and-mode.md) — New Sessions start with the model, effort and mode picked last in any Session; each Session keeps its mode across restarts, and one with no effort or mode of its own uses the last picks — accepted
 - [0157](0157-panel-drag-resizes-the-transcript-like-a-live-resize.md) — Dragging a panel's resize edge re-measures the transcript like a window's live resize, visible rows only — accepted
-- [0158](0158-environment-card-hides-from-its-corner-button.md) — The environment card hides from a button in its corner and collapses into it — accepted
+- [0158](0158-environment-card-hides-from-its-corner-button.md) — The environment card hides from a button in its corner and collapses into it — superseded by 0199
 - [0159](0159-a-live-resize-lays-out-a-frame-not-the-transcript.md) — A window resize lays out what changed in one pass; the transcript's offscreen heights settle afterwards, a few rows a frame — accepted
 - [0160](0160-live-resize-wraps-replies-with-core-text.md) — While a resize goes on, reply text is wrapped and drawn with Core Text, typeset once per paragraph and laid out exactly like TextKit — superseded by 0162
 - [0161](0161-a-resize-keeps-offscreen-row-heights-as-the-table-has-them.md) — While a resize goes on, the transcript's table knows every row's height and keeps it, but for the rows on screen — accepted
@@ -200,3 +200,4 @@
 - [0196](0196-changes-is-its-own-pane-tab.md) — Changes is a side pane tab of its own, with the Session's and git's changes; Files keeps the tree — accepted
 - [0197](0197-terminal-tabs-in-the-side-pane.md) — The side pane opens plain terminals, a tab each, that belong to their Session — accepted
 - [0198](0198-app-icon-mouse-at-the-controls.md) — The app icon is a small mouse steering a terracotta head by two cables — accepted
+- [0199](0199-environment-card-toggles-from-the-session-bar.md) — The environment card is off by default, toggles from the Session's bar, and sits in the center of a new Session — accepted

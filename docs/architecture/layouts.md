@@ -11,8 +11,8 @@ Native building blocks, each registered under a stable `ComponentID`:
 |---|---|
 | `sessionList` | The sidebar: Workspace › Section › Session |
 | `sidebarBar` | The sidebar's bar (ADR 0190): room for the traffic lights and the window's controls (Show Sidebar, New Session, Find Session) |
-| `topBar` | The Session's bar (ADRs 0103, 0190): "folder / title", the prompt cache timer (opens Usage), Terminal; the sidebar bar's controls too while its panel is at the window's edge |
-| `environmentCard` | Where the Session runs (ADR 0103): environment, branch (folder and branch pickers before the first prompt), Changes. Placed in an `aside`; its corner button hides it, leaving that button as a small circle (ADR 0158) |
+| `topBar` | The Session's bar (ADRs 0103, 0190): "folder / title", the prompt cache timer (opens Usage), the environment card's button (ADR 0199), Terminal; the sidebar bar's controls too while its panel is at the window's edge |
+| `environmentCard` | Where the Session runs (ADR 0103): environment, branch, Changes, Connectors. Placed in an `aside`; off until the Session bar's button or ⌘I shows it. Draws nothing for a new Session, whose screen (in `transcript`) has the card in its center (ADR 0199) |
 | `transcript` | The grouped transcript (`NSTableView`) |
 | `terminal` | The Runner-owned SwiftTerm view, or the "start terminal" placeholder |
 | `composer` | The text field with Chip and Picker |
@@ -101,8 +101,8 @@ from the Layout file.
   slides live during a resize like any other width change. Nothing published changes while a window resizes, except
   when the card hides or shows (ADR 0159): the shift as state changed the environment, and laid the window out twice,
   on every frame. Scroll views keep their full width. Without that room the card fades out. A child
-  that draws nothing takes no room. A card the user hid is still drawn and takes no room: its component shows a
-  collapsed form, the button that shows it again (ADR 0158).
+  that draws nothing takes no room. A card the user hid takes no room: its component reads
+  `ToggleState.asideVisible` and draws nothing. `AppModel` starts with the environment card hidden (ADR 0199).
 - Each panel's own bar (`PanelBar`, ADR 0190) is the hidden title bar's strip, so the `sidebar` container's columns
   run to the window's top edge (they ignore the top safe area). What sits under a bar must not ignore it again: the
   transcript would run up under the bar.
@@ -111,7 +111,7 @@ from the Layout file.
   the second and later clicks of a quick series on a button that didn't get the first.
 - The side pane's toggle (`SidePaneToggle`, ADR 0194) is drawn the same way at the top trailing corner, so it never moves; the
   side panels' bars keep its room, and the Session's bar while no panel is open beside it (read from where the bar ends in
-  the Layout, `TitleBar.layoutSpace`; its Terminal button slides that much less).
+  the Layout, `TitleBar.layoutSpace`; its own buttons slide that much less).
 - **Side panels** (ADR 0193): the side pane and Debug are content in a `SidePanel` (AppUI), which has the slide, the
   background, the resize edge, the width remembered as `<id>Width`, and "Not enough room" below its `minWidth` (280 pt; the
   content stays, hidden, at that width). `ToggleState.panel(id).open` opens one; those named in `remembering:` are kept as
@@ -143,7 +143,7 @@ from the Layout file.
   panel at its final width, and `PanelSlides` (in `ToggleState`) says how far out it still is, by the panel's index in its
   stack (`panelPlace`); `PanelShift` moves the
   panel, the Session's trailing controls and the environment card, `ColumnShift` the Session's column (half as far).
-  An effect on something that animates its own size (the card collapsing) goes on a frame around it that doesn't, or it
+  An effect on something that animates its own size (the card showing or hiding) goes on a frame around it that doesn't, or it
   jumps to the new size's place at once. Nothing is laid out per frame. The Session's panel and bar draw past their trailing edge meanwhile (`overhang`), under
   the panel. Only the effects read the moving value: a view that reads it redraws on every slide. `PanelRow` returns no
   alignment guides, or SwiftUI lays out every panel to look for one.

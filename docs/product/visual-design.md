@@ -172,13 +172,14 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   which the bar makes true icon-only circles of `controls.icon + xxs` (24 pt, clear of the window's edge) through
   `chromeCircle`: a faint wash or none, the accent fill while their surface shows. The window title is still set for
   the Window menu.
-- **Environment card** (ADR 0103): 280 pt at the panel's top-trailing corner, on the field surface (radius
+- **Environment card** (ADRs 0103, 0199): off by default, shown by its button in the Session's bar, left of Terminal (accent
+  while on). 280 pt at the panel's top-trailing corner, on the field surface (radius
   `l`): this Mac's name with a "Local" pill, a hairline, the branch in monospace (a "worktree" pill when it is
   one), a Changes row with `+N −M` in the diff colors that opens the Changes tab's Session list (ADR 0196), and a Connectors chip ("6
   connectors ⌄", like the folder and branch chips) whose popover holds the folder's switches, Refresh and Manage…;
   the only place they're switched (ADRs 0134–0136). Every row's icon sits in one fixed-width column at the same inset
-  (`CardIcon`, `CardRowButtonStyle`, ADR 0136). Before the first
-  prompt the folder and branch pickers sit in it. The transcript and composer column stays centered in the panel
+  (`CardIcon`, `CardRowButtonStyle`, ADR 0136). A new Session
+  shows it whatever the button says, in the center under "What are we working on?", with the folder and branch pickers. The transcript and composer column stays centered in the panel
   and moves left only as far as it must to clear the card, while the transcript's scroll view keeps the
   panel's full width, its scroller at the panel's edge and its full height. The card sits `spacing.m` from the panel's top and trailing
   edges, and further in by the scroller's width only when scroll bars always show; narrow windows hide the card.

@@ -30,7 +30,7 @@ session_exclusion(sessionId, workspaceId)          -- removed from a Workspace i
 - Deleting a Workspace (its editor) asks first: its Sections go, its Sessions leave it, nothing on disk changes.
 - New Sessions (ADR 0047): the sidebar bar's New Session (⌘N) preselects the folder picked last in the open Workspace
   (`preselectedFolder(in:)`, ADR 0185; before any pick, one of its own folders); a Section's + preselects the
-  Section's `defaultFolder` (else its repo). The folder picker on the new Session screen (ADR 0185) changes it until the first prompt
+  Section's `defaultFolder` (else its repo). The folder picker in the new Session screen's environment card (ADRs 0185, 0199) changes it until the first prompt
   (No folder, recent folders, Open Folder…). At the first prompt (`AppModel.commitDraft`) No folder gets a
   scratch folder under the app's support folder; the Session is filed by a manual move: into the Section
   it was started from (which remembers the folder), else the folder's Section (the folder is added as a

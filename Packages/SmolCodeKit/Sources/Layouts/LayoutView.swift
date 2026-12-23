@@ -23,7 +23,7 @@ public final class ToggleState {
     public var selection: [String: Int] = [:]
     /// Whether a `sidebar` container shows its sidebar (the top bar's toggle flips it).
     public var sidebarVisible = true
-    /// `aside` nodes the user hid, by id (the card's own corner button flips the environment card's).
+    /// `aside` nodes the user hid, by id (the Session bar's button flips the environment card's).
     public var asidesHidden: Set<String> = []
 
     public func asideVisible(_ id: String) -> Bool { !asidesHidden.contains(id) }
@@ -197,8 +197,7 @@ struct OverlayContainer: View {
 /// to clear the card: the card's room is `asideReserve` (and `floatingInsets.trailing` through an `overlay`), and each
 /// column works out its shift at its own width (`AsideRoom.columnShift`); scroll views keep their full width and their
 /// scroller at the edge. In a narrower window the card hides. A card that draws nothing (width 0) takes no room. A
-/// hidden card is still drawn and takes no room: the component shows its collapsed form, the button that shows it
-/// again (ADR 0158), reading `ToggleState.asideVisible` itself.
+/// hidden card takes no room; its component reads `ToggleState.asideVisible` itself and draws nothing (ADR 0199).
 ///
 /// Nothing here changes while a resize goes on, except when the card hides or shows again: the shift isn't state,
 /// so a resize doesn't change the environment on every frame (which also laid the window out twice per frame).
@@ -209,7 +208,7 @@ struct AsideContainer: View {
     @Environment(\.theme) private var theme
     @Environment(ToggleState.self) private var toggles
     @Environment(MotionSettings.self) private var motion
-    /// The card's width while it shows; its collapsed form's width doesn't count.
+    /// The card's width while it shows; kept while the user has it hidden.
     @State private var asideWidth: CGFloat = 0
     /// Whether the base keeps `minBase` beside the card.
     @State private var roomy = true

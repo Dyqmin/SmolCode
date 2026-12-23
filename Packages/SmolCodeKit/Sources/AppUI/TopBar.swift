@@ -8,7 +8,7 @@ import SwiftUI
 
 // The sidebar's and the Session's bars, and the environment card (ADR 0103). Each panel has its own bar: the traffic
 // lights, Show Sidebar, New Session and Find Session over the sidebar; the Session's "folder / title", the prompt
-// cache timer and the panel buttons over the Session. The card hides and shows from its own corner button (ADR 0158).
+// cache timer and the panel buttons over the Session. The card shows and hides from the Session's bar (ADR 0199).
 
 /// The `aside` id of the environment card (default-layout.json).
 let environmentCardAside = "environmentCard"
@@ -142,7 +142,10 @@ struct TopBar: View {
 
     @ViewBuilder private var trailing: some View {
         HStack(spacing: theme.spacing.s) {
-            if let id = model.selectedSessionID { TerminalButton(id: id) }
+            if let id = model.selectedSessionID {
+                EnvironmentButton()
+                TerminalButton(id: id)
+            }
         }
     }
 }
@@ -355,65 +358,81 @@ extension AppModel {
     }
 }
 
-/// Component `environmentCard`: the environment, the branch (a picker before the first prompt, with the
-/// folder), and the Session's changes. Draws nothing in the terminal or without a Session. Its corner button hides
-/// it (ADR 0158): the card then morphs into that button alone, a small circle in the same corner that shows it again.
+extension AppModel {
+    /// Whether the selected Session's environment card can be shown or hidden. A new Session always has it, in the
+    /// center of its screen; the Claude terminal never does.
+    var canToggleEnvironment: Bool {
+        selectedSessionID.map { drafts[$0] == nil && !showsTerminal } ?? false
+    }
+}
+
+/// Shows or hides the environment card (⌘I, ADR 0199).
+private struct EnvironmentButton: View {
+    @Environment(AppModel.self) private var model
+    @Environment(ToggleState.self) private var toggles
+
+    var body: some View {
+        let on = model.canToggleEnvironment && toggles.asideVisible(environmentCardAside)
+        Button { toggles.toggleAside(environmentCardAside) } label: {
+            Label(on ? "Hide Environment" : "Show Environment", systemImage: "laptopcomputer")
+        }
+        .labelStyle(.iconOnly).buttonStyle(.chrome(on: on))
+        .help(on ? "Hide the environment card (⌘I)" : "Environment, branch, changes and connectors (⌘I)")
+        .disabled(!model.canToggleEnvironment)
+    }
+}
+
+/// Component `environmentCard`: the card at the content's corner while the bar's button is on (ADR 0199). Draws nothing
+/// in the terminal, without a Session, or for a new one, whose screen has the card in its center.
 struct EnvironmentCard: View {
     @Environment(AppModel.self) private var model
     @Environment(ToggleState.self) private var toggles
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The corner button, the top bar's circle size. It sits `collapsedInset` from the corner in both forms.
-    private var button: CGFloat { theme.controls.icon + theme.spacing.xxs }
-    /// The collapsed card: the button with a thin ring of surface around it.
-    private var collapsedInset: CGFloat { theme.spacing.xs }
+    var body: some View {
+        let shown = toggles.asideVisible(environmentCardAside)
+        ZStack(alignment: .topTrailing) {
+            Color.clear.frame(width: 0, height: 0)  // no card measures as no width, so the `aside` keeps no room for it
+            if shown, model.canToggleEnvironment, let id = model.selectedSessionID {
+                EnvironmentCardContent(id: id)
+                    .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .topTrailing)))
+            }
+        }
+        .animation(theme.spring.animation(reduceMotion: reduceMotion), value: shown)
+    }
+}
+
+/// The card itself: the environment, the branch (before the first prompt, the folder and branch pickers), the Session's
+/// changes and its connectors.
+struct EnvironmentCardContent: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    let id: SessionID
 
     var body: some View {
-        if let id = model.selectedSessionID, !model.showsTerminal {
-            let expanded = toggles.asideVisible(environmentCardAside)
-            ZStack(alignment: .topTrailing) {
-                if expanded {
-                    card(id).transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .topTrailing)))
-                }
-                cornerButton(expanded).padding(collapsedInset)  // one place in both forms: only the surface morphs
-            }
-            .font(.ui(size: theme.type.ui))
-            .fieldSurface(theme, radius: expanded ? theme.radius.l : button / 2 + collapsedInset)  // raw: half the collapsed circle, a true circle
-            .animation(theme.spring.animation(reduceMotion: reduceMotion), value: expanded)
-        }
-    }
-
-    private func cornerButton(_ expanded: Bool) -> some View {
-        Button { toggles.toggleAside(environmentCardAside) } label: {
-            Label(expanded ? "Hide Environment" : "Show Environment", systemImage: "sidebar.right")
-        }
-        .labelStyle(.iconOnly).buttonStyle(ChromeButtonStyle(ghost: true))
-        .environment(\.chromeCircle, button)
-        .help(expanded ? "Hide the environment card (⌘I)" : "Environment & branch (⌘I)")
-    }
-
-    private func card(_ id: SessionID) -> some View {
         let env = model.environment(for: id)
-        return VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-            // The first row is the corner button's height at its inset, so its line sits on the button's center.
-            row(height: button) {
+        let draft = model.drafts[id]
+        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+            row {
                 CardIcon(symbol: "laptopcomputer")
                 Text(env.name).fontWeight(.medium).lineLimit(1)
                 Text(env.kind.rawValue)
                     .font(.ui(size: theme.type.uiCaption - 0.5)).foregroundStyle(.textSecondary)  // raw: the design's 10.5 pt pill
                     .padding(.horizontal, theme.spacing.xs + theme.spacing.xxs).padding(.vertical, 1)
                     .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.08)))
-                Spacer(minLength: button)  // room for the corner button
+                Spacer(minLength: 0)
             }
-            .padding(.vertical, collapsedInset - theme.spacing.s)
             .padding(.bottom, theme.spacing.xs)
             let branch = model.selectedSession?.gitBranch.flatMap { $0.isEmpty || $0 == "HEAD" ? nil : $0 }
-            let totals = model.changeTotals.flatMap { $0.files > 0 ? $0 : nil }
-            if branch != nil || totals != nil || model.mcpFolder(id) != nil {
+            let totals = draft == nil ? model.changeTotals.flatMap { $0.files > 0 ? $0 : nil } : nil
+            if draft != nil || branch != nil || totals != nil || model.mcpFolder(id) != nil {
                 Hairline().padding(.horizontal, theme.spacing.xs)
             }
-            if let branch {
+            if let draft {
+                FolderChip(id: id)
+                if draft.repo != nil { BranchChip(id: id) }
+            } else if let branch {
                 row {
                     CardIcon(symbol: "arrow.triangle.branch")
                     Text(branch).font(.uiMono(size: theme.type.uiSmall)).foregroundStyle(.textSecondary)
@@ -450,17 +469,19 @@ struct EnvironmentCard: View {
         }
         .padding(theme.spacing.s)
         .frame(width: 280)
+        .font(.ui(size: theme.type.ui))
+        .fieldSurface(theme, radius: theme.radius.l)
     }
 
-    private func row<Content: View>(height: CGFloat? = nil, @ViewBuilder _ content: () -> Content) -> some View {
+    private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: CardRowButtonStyle.gap(theme)) { content() }
-            .frame(height: height ?? theme.controls.bar + theme.spacing.xxs)
+            .frame(height: theme.controls.bar + theme.spacing.xxs)
             .padding(.horizontal, CardRowButtonStyle.inset(theme))
     }
 }
 
 /// A row icon of the Environment card, in one column: the same width whatever the symbol, so the Mac, branch,
-/// Changes and Connectors icons line up. The new Session screen's folder and branch chips use it too.
+/// Changes and Connectors icons line up.
 struct CardIcon: View {
     @Environment(\.theme) private var theme
     let symbol: String
@@ -469,7 +490,7 @@ struct CardIcon: View {
     }
 }
 
-/// A clickable row or chip of the Environment card or the new Session screen: the same inset, gap and height as the
+/// A clickable row or chip of the Environment card: the same inset, gap and height as the
 /// card's plain rows, a wash on hover. `fill` spans the card (Changes); otherwise it hugs its label (the folder,
 /// branch and Connectors chips).
 struct CardRowButtonStyle: ButtonStyle {

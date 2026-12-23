@@ -1,7 +1,7 @@
 ---
 number: 0158
 title: The environment card hides from a button in its corner and collapses into it
-status: accepted
+status: superseded by 0199
 date: 2026-12-14
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/layouts.md, docs/product/glossary.md, docs/product/visual-design.md]

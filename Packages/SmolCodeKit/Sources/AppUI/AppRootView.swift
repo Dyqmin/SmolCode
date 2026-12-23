@@ -269,11 +269,11 @@ public struct AppCommands: Commands {
                 .disabled(model == nil)
         }
         CommandGroup(after: .sidebar) {
-            Button(model?.toggles.asideVisible(environmentCardAside) == false ? "Show Environment" : "Hide Environment") {
+            Button(model?.toggles.asideVisible(environmentCardAside) == true ? "Hide Environment" : "Show Environment") {
                 model?.toggles.toggleAside(environmentCardAside)
             }
             .keyboardShortcut("i", modifiers: .command)
-            .disabled(model?.selectedSessionID == nil)
+            .disabled(model?.canToggleEnvironment != true)
         }
         CommandGroup(after: .toolbar) {
             Button(model?.showDebug == true ? "Hide Debug" : "Show Debug") { model?.showDebug.toggle() }

@@ -388,7 +388,7 @@ Code: `CacheTimerButton`, `UsagePopover`, `EnvironmentCard` (AppUI, `TopBar.swif
   Account), the newest of: a headless `rate_limit_event` from any of the Account's Sessions, the text of a
   `/usage` the user ran, or the card's refresh button, shown only while the reading is stale (`UsageCheck`: a one-off `claude -p /usage`, no API call). A
   window whose reset has passed shows "—". The pace mark is `1 − (resetsAt − now) / length` (5 h, 7 days).
-- The environment card's branch is `session.gitBranch` (the first prompt's); "worktree" when the cwd is one of
+- The environment card's branch is `session.gitBranch` (the first prompt's; before it, the draft's branch picker); "worktree" when the cwd is one of
   the app's worktrees.
 - Mode and effort under the field, while no process runs: `session.permissionMode` (the latest main-thread
   `user` or `permission-mode` line's `permissionMode`) and `session.effort` (the latest main `assistant` line's

@@ -649,7 +649,7 @@ struct FolderChip: View {
         Button { open = true } label: {
             CardIcon(symbol: folder == nil ? "folder.badge.questionmark" : "folder")
             HStack(spacing: theme.spacing.xs) {
-                Text(folder?.lastPathComponent ?? "No folder")
+                Text(folder?.lastPathComponent ?? "No folder").lineLimit(1).truncationMode(.middle)
                 Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
             }
         }

@@ -1312,30 +1312,26 @@ final class FrameLog: NSObject {
     }
 }
 
-/// A new Session before its first prompt (ADR 0103): a quiet question over the empty transcript, with the folder and
-/// branch it will work in, picked here and nowhere else (ADR 0185).
+/// A new Session before its first prompt (ADR 0103): a quiet question over the empty transcript, over the
+/// environment card, where its folder and branch are picked (ADRs 0185, 0199).
 private struct NewSessionHero: View {
     let id: SessionID
-    @Environment(AppModel.self) private var model
     @Environment(\.floatingInsets) private var insets
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(spacing: theme.spacing.s) {
-            Spacer(minLength: 0).frame(maxHeight: 220)  // raw: the design's hero offset, less in a short window
+        VStack(spacing: theme.spacing.l) {
+            Spacer(minLength: 0)
             Text("What are we working on?")
                 .font(.ui(size: theme.type.title + 5, weight: .semibold)).tracking(-0.3)  // raw: the design's 22 pt
                 .foregroundStyle(.primary)
                 .allowsHitTesting(false)
-            HStack(spacing: theme.spacing.xs) {
-                FolderChip(id: id)
-                if model.drafts[id]?.repo != nil { BranchChip(id: id) }
-            }
+            EnvironmentCardContent(id: id)
             Spacer(minLength: 0)
         }
         .multilineTextAlignment(.center)
         .padding(.top, insets.top).padding(.bottom, insets.bottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .readableColumn(theme)  // centered over the composer, beside the environment card
+        .readableColumn(theme)  // centered over the composer
     }
 }
