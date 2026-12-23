@@ -156,8 +156,11 @@ final class FilesModel {
     @ObservationIgnored private var watcher: FolderWatcher?
     /// The last highlight started, in Files or Changes: the next one waits for it, so only one runs at a time.
     private static var lastHighlight: Task<Void, Never>?
-    /// Open tabs, the selected one and expanded folders per folder, restored when its panel opens again.
-    @ObservationIgnored private var saved: [URL: (tabs: [TabID], selected: TabID?, expanded: Set<String>)] = [:]
+    /// How far down each list is scrolled (`FileOutline` keeps it).
+    @ObservationIgnored var scrolled: [Mode: CGFloat] = [:]
+    /// Open tabs, the selected one, expanded folders and the lists' scroll positions per folder, restored when its panel
+    /// opens again.
+    @ObservationIgnored private var saved: [URL: (tabs: [TabID], selected: TabID?, expanded: Set<String>, scrolled: [Mode: CGFloat])] = [:]
 
     // MARK: Lifecycle
 
@@ -168,6 +171,7 @@ final class FilesModel {
         self.folder = folder
         let state = saved[folder]
         expanded = state?.expanded ?? []
+        scrolled = state?.scrolled ?? [:]
         let watcher = FolderWatcher(folder: folder) { [weak self] changes in
             Task { @MainActor in self?.folderChanged(changes) }
         }
@@ -208,7 +212,7 @@ final class FilesModel {
         watcher = nil
         for task in highlights.values { task.cancel() }
         highlights = [:]
-        if let folder { saved[folder] = (tabs.map(\.id), selected, expanded) }
+        if let folder { saved[folder] = (tabs.map(\.id), selected, expanded, scrolled) }
         folder = nil
         stale = false
         folders = [:]
@@ -225,6 +229,7 @@ final class FilesModel {
         tabs = []
         selected = nil
         expanded = []
+        scrolled = [:]
         sessionRows = []
         git = .idle
         gitRun = nil

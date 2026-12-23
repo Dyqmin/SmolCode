@@ -153,6 +153,42 @@ struct FilesModelTests {
         #expect(outline.item(atRow: 2) as? FileOutline.Node === b && files.expanded == ["b"])
     }
 
+    /// Closing the panel and opening it again leaves the tree where it was scrolled, under a folder left open.
+    @Test func reopeningKeepsTheTreesScrollPosition() async throws {
+        for i in 0..<60 { try write("a/file\(i).ts", "") ; try write("top\(i).ts", "") }
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = FilesModel()
+        func outlineView(in view: NSView) -> NSOutlineView? {
+            view as? NSOutlineView ?? view.subviews.lazy.compactMap(outlineView(in:)).first
+        }
+        func open() throws -> (NSWindow, NSOutlineView) {
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: FileOutline(files: files).frame(width: 260, height: 400))
+            window.layoutIfNeeded()
+            files.attach(folder)  // after the view is there, as the panel's `.task` does
+            return (window, try #require(outlineView(in: window.contentView!)))
+        }
+        func offset(_ outline: NSOutlineView) -> CGFloat { outline.enclosingScrollView!.contentView.bounds.origin.y }
+
+        var (window, outline) = try open()
+        try await eventually { outline.numberOfRows == 61 }
+        outline.expandItem(outline.item(atRow: 0))
+        window.layoutIfNeeded()
+        #expect(outline.numberOfRows == 121 && offset(outline) == 0)
+        let clip = outline.enclosingScrollView!.contentView
+        clip.scroll(to: NSPoint(x: 0, y: 1_900))  // past what the closed folder alone would allow
+        files.detach()
+        window.contentView = nil
+        window.close()
+
+        (window, outline) = try open()
+        try await eventually { outline.numberOfRows == 121 && offset(outline) == 1_900 }
+        files.detach()
+        window.contentView = nil
+        window.close()
+    }
+
     /// The Git list (ADR 0145): git's changes with counts, untracked files counted when asked, and a file opened from
     /// it shows its diff, scrolled to the first change; the tree shows files plain.
     @Test func gitListOpensAFileAtItsFirstChange() async throws {

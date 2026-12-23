@@ -43,6 +43,8 @@ struct FileOutline: NSViewRepresentable {
         outline.menu = context.coordinator.menu
         outline.setAccessibilityLabel(files.kind == .changes ? "Changed files" : "Files")
         context.coordinator.outline = outline
+        outline.onScroll = { [weak coordinator = context.coordinator] in coordinator?.keepScroll() }
+        outline.onLayout = { [weak coordinator = context.coordinator] in coordinator?.restoreScroll() }
 
         let scroll = PanelScrollView()
         scroll.drawsBackground = false
@@ -112,8 +114,8 @@ struct FileOutline: NSViewRepresentable {
             var git = FilesModel.GitState.idle
         }
         private var shown: Shown?
-        /// Where each list was scrolled to.
-        private var scrolled: [FilesModel.Mode: NSPoint] = [:]
+        /// Where to scroll the list shown, once its rows are there and laid out.
+        private var toScroll: CGFloat?
         private var shownFolders = 0
         private var shownMarks = 0
         private var shownCounts = 0
@@ -157,10 +159,8 @@ struct FileOutline: NSViewRepresentable {
                 if foldersChanged, new.mode == .files { updateFolders() }
                 return
             }
-            // Each list keeps where it was scrolled to.
-            let clip = outline.enclosingScrollView?.contentView
-            if let old = shown, let clip { scrolled[old.mode] = clip.bounds.origin }
-            let modeChanged = shown?.mode != new.mode
+            // Each list keeps where it was scrolled to, also while the panel is closed.
+            if shown?.mode != new.mode || shown?.folder != new.folder { toScroll = files.scrolled[new.mode] ?? 0 }
             shown = new
             switch new.mode {
             case .files:
@@ -182,10 +182,27 @@ struct FileOutline: NSViewRepresentable {
             if let untracked = roots.last as? UntrackedNode, files.untrackedExpanded { outline.expandItem(untracked) }
             restoreChosen()
             restoring = false
-            if modeChanged, let clip {
-                clip.scroll(to: scrolled[new.mode] ?? .zero)
-                outline.enclosingScrollView?.reflectScrolledClipView(clip)
-            }
+            restoreScroll()
+        }
+
+        /// Scrolls a list just shown to where it was left. It waits for the rows (read off the main thread) and for the
+        /// views to have their size.
+        func restoreScroll() {
+            guard let y = toScroll, let outline, let scroll = outline.enclosingScrollView, outline.numberOfRows > 0 else { return }
+            let clip = scroll.contentView
+            let height = outline.rect(ofRow: outline.numberOfRows - 1).maxY
+            guard clip.bounds.height > 0, outline.frame.height >= height else { return }
+            toScroll = nil
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: max(0, min(y, outline.frame.height - clip.bounds.height))))
+            scroll.reflectScrolledClipView(clip)
+        }
+
+        /// The list was scrolled: remembers where, unless it's still to be scrolled there or on its way out.
+        func keepScroll() {
+            guard toScroll == nil, let outline, outline.numberOfRows > 0, let shown, shown.folder != nil,
+                  shown.folder == files.folder, shown.mode == files.mode,
+                  let clip = outline.enclosingScrollView?.contentView, clip.bounds.height > 0 else { return }
+            files.scrolled[shown.mode] = clip.bounds.origin.y
         }
 
         /// Updates the rows of the folders whose contents changed. The rows of what's still there stay the same objects,
@@ -207,6 +224,7 @@ struct FileOutline: NSViewRepresentable {
             expandSaved(roots)  // a folder that came back, or the first read
             restoreChosen()
             restoring = false
+            restoreScroll()
         }
 
         /// Configures the rows on screen that `which` picks again.
@@ -615,6 +633,8 @@ final class FileCell: NSTableCellView {
 /// scroll or change under a still pointer (a row's own tracking area only hears the pointer move).
 final class FileOutlineView: NSOutlineView {
     private var hoverArea: NSTrackingArea?
+    var onScroll: (() -> Void)?
+    var onLayout: (() -> Void)?
 
     /// Updates the hover when the clip view scrolls.
     func watchScrolling() {
@@ -624,7 +644,10 @@ final class FileOutlineView: NSOutlineView {
                                                object: clip)
     }
 
-    @objc private func clipScrolled() { updateHover() }
+    @objc private func clipScrolled() {
+        updateHover()
+        onScroll?()
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -648,6 +671,7 @@ final class FileOutlineView: NSOutlineView {
     override func layout() {
         super.layout()
         updateHover()  // rows opened, closed or rebuilt
+        onLayout?()
     }
 
     override func didAdd(_ rowView: NSTableRowView, forRow row: Int) {

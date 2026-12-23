@@ -48,7 +48,7 @@ folder.
 
 - `attach(folder)` when the tab is first shown (or the Session changes): starts the watcher, reads the open folders, reopens the folder's
   tabs; `detach()` when the pane tab or the side pane closes (not while another tab shows): stops watching and drops the tree's folders and open files, keeping only which files
-  were open and which folders expanded, per folder, for this run.
+  were open, which folders expanded and where the lists were scrolled, per folder, for this run.
 - **The tree** (`children(of:)`): `folders` holds the contents of each folder read. Opening the tab reads the Session's folder
   and the open ones off the main thread; a folder opened later is read at once, on the main thread, so its rows are there
   when it opens. A folder closed again stays read, until `detach`.
@@ -160,7 +160,7 @@ shows. `showChanges(focus:)` (the environment card's row, "Show diff") opens the
   batched per turn of the run loop, which reads the files off the main thread (`FileContent.lineCount`) only if
   their date isn't the one counted (`countDates`); `countsGeneration` makes the rows on screen show them. `detach`
   forgets the counts and dates.
-- **Rows** (`FileOutline`, one outline for both lists; each keeps its scroll position): `ChangeNode` holds a
+- **Rows** (`FileOutline`, one outline for both lists; each keeps its scroll position, `FilesModel.scrolled`): `ChangeNode` holds a
   `ChangeRow`; `FileCell` shows the icon, the name and its folder dimmed a step smaller (the path as tooltip;
   the folder is what's cut) and the counts, a deleted name struck through. The cell's name isn't its `textField`: the table set that one's text again in its own font and color,
   dropping the attributes; type-select names come from `outlineView(_:typeSelectStringFor:item:)`. A click or a
