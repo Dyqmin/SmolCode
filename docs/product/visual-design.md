@@ -163,7 +163,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   amber with an amber wash under a minute; "–" when cold), which opens **Usage** (context ring and tokens, cache pie
   and time left, Remote Control); trailing, Terminal. While the sidebar is hidden, the sidebar's controls sit
   before the title. The **side pane's** (ADR 0194): its tabs (symbol and name, a side chat's being its question, up to 160 pt; 26 pt tall, the chosen one washed, × on hover),
-  and **+** (a popover: Files, New side chat, then the side chats without a tab). The pane's **toggle** has a fixed place at the window's top
+  and **+** (a popover: Files, New side chat, then the side chats without a tab). **Maximize** (⇧⌘M, arrows pointing out; pointing in to go
+  back) sits before the toggle, with a Needs you pill before it when the covered chat waits for an answer (ADR 0195). The pane's **toggle** has a fixed place at the window's top
   trailing corner, over whichever bar ends there. Files has a
   second row of the same height: the open files' tabs, Find in Files, the tree's toggle (a list
   symbol). A side chat has none; a new one says what it asks about. Buttons are `ChromeButtonStyle`,

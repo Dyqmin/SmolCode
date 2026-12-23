@@ -196,3 +196,4 @@
 - [0192](0192-the-sidebar-is-a-panel-of-our-own.md) — The sidebar is a panel of our own, not a NavigationSplitView column — accepted
 - [0193](0193-one-container-for-the-side-panels.md) — Every panel beside the Session is a SidePanel, opened by its ID and placed by the Layout — accepted
 - [0194](0194-one-side-pane-with-tabs.md) — Files and side chats are tabs of one side pane, one showing at a time — accepted
+- [0195](0195-maximize-the-side-pane.md) — The side pane maximizes over the Session, which keeps its width underneath — accepted

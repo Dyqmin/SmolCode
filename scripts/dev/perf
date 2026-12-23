@@ -338,7 +338,7 @@ PY
     launch $n $sup $proj $session -filesPanelOpen NO -sidePaneOpen NO -frameLogPath $out -panelBench $count -panelBenchQuit YES ${=SLIDE_ARGS}
     sleep 1.5; p=$(pid_of $n); echo $p > $PERF/pid
     [ -n "$PROFILE" ] && { sleep 4; $0 profile slide-$n ${PROFILE_SECS:-$((count * 5))} >/dev/null & }
-    for _ in $(seq 1 $((30 + count * 12))); do kill -0 $p 2>/dev/null || break; sleep 0.5; done
+    for _ in $(seq 1 $((36 + count * 17))); do kill -0 $p 2>/dev/null || break; sleep 0.5; done
     quit_all
     python3 - $out $count <<'PY'
 import sys
@@ -347,6 +347,7 @@ n = int(sys.argv[2])
 for i, r in enumerate(rows):
     panel = min(i // (2 * n), 2)  # the sidebar starts open
     name = ["files", "side chat", "sidebar"][panel] + (" open" if (i % 2 == 0) != (panel == 2) else " close")
+    if i >= 6 * n: name = "files open" if i == 6 * n else "maximize" if (i - 6 * n) % 2 else "restore"
     print(f"{name:15} frames={len(r)} over8={sum(x > 8.4 for x in r)} over16={sum(x > 16.8 for x in r)} "
           f"mean_ms={sum(r) / len(r):.1f} longest_ms={max(r):.0f}  " + " ".join(f"{x:.0f}" for x in r))
 PY

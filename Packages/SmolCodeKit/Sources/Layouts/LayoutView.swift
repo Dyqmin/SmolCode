@@ -102,8 +102,13 @@ public struct LayoutView: View {
             .padding(theme.spacing.edges(padding))
         case .panel(let content):
             // Panels beside it (Files, side chat) give way before it gets narrower than this.
+            let cover = toggles.sidePane.cover
             ContentPanel(leading: toggles.sidebarSlides.distance, trailing: toggles.slides.distance) { child(content) }.frame(minWidth: ContentPanelMetrics.minWidth)
+                .allowsHitTesting(!cover.covering)
+                .accessibilityHidden(true, isEnabled: cover.covering)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cover.beside = $0 }
                 .panelWidth(ContentPanelMetrics.minWidth...CGFloat.infinity)
+                .layoutValue(key: PanelCoveringKey.self, value: cover.settled ? .covered : nil)
         case .sidebar(let sidebar, let detail, let rail):
             SidebarContainer(sidebar: child(sidebar), detail: child(detail), rail: rail.map(child))
         case .toggle(let id, let children):

@@ -92,7 +92,8 @@ Session's own panel is the primary one: always there, as wide as what's left. Co
 ## Side pane
 
 The side panel that holds Files and side chats as tabs, one showing at a time. Its tabs are **pane tabs**: Files, and one
-per side chat. An open file has a tab in the row below them. Code: `SidePane`, `SidePaneTab`, `SidePaneState`. ADR 0194.
+per side chat. An open file has a tab in the row below them. **Maximized** (⇧⌘M), it covers
+the Session's panel. Code: `SidePane`, `SidePaneTab`, `SidePaneState`, `PanelCover`. ADRs 0194, 0195.
 
 ## Files panel
 

@@ -129,6 +129,12 @@ from the Layout file.
   `SidePaneTab.barTabs` says how a tab looks in the bar: `sideChat` is one tab to `SidePaneState` (one view, showing the
   active side chat) but draws one per open side chat, from `AppModel.sideChatTabs` (`SideChatTabs`, by Session).
   To add a tab: an entry in `SidePaneTab.all` and a menu item.
+- **Maximizing the side pane** (ADR 0195): `SidePaneState.cover` (`PanelCover`). `wanted` is what was asked for; `SlidingPanel`
+  follows it: `covering` lays the pane out from the Session panel's leading edge to its own trailing edge (`PanelCoveringKey` in
+  `PanelRow`, whose widths stay as they were), a `PanelShift` moves it, and `settled` places the Session's panel below the
+  window's edge once nothing of it shows. While covering, the pane draws what panels sliding at either side uncover, and its
+  tabs keep clear of the window's controls when the sidebar is hidden. A panel that closes while maximized slides out over its whole
+  width; `reset` follows when it's gone.
 - **Slides** (ADRs 0191, 0192): the sidebar and the side panels are `SlidingPanel`s, the sidebar from the leading edge
   (`ToggleState.sidebarSlides`). While one slides, `PanelRow` lays the row out with the
   panel at its final width, and `PanelSlides` (in `ToggleState`) says how far out it still is, by the panel's index in its

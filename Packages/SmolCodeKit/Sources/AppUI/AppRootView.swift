@@ -244,6 +244,11 @@ public struct AppCommands: Commands {
             Button(model?.sideChatPanelOpen == true ? "Hide Side Chat" : "Show Side Chat") { model?.toggleSideChatPanel() }
                 .keyboardShortcut(";", modifiers: .command)
                 .disabled(model?.selectedSessionID == nil)
+            Button(model?.toggles.sidePane.cover.wanted == true ? "Show the Chat" : "Maximize Side Pane") {
+                model?.toggles.sidePane.cover.toggle()
+            }
+            .keyboardShortcut("m", modifiers: [.command, .shift])
+            .disabled(model?.selectedSessionID == nil || model?.toggles.sidePane.isOpen != true)
             Button("New Side Chat") { model?.newSideChat() }
                 .disabled(!(model?.canStartSideChat ?? false))
             Divider()

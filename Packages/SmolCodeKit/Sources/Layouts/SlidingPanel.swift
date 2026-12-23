@@ -26,6 +26,8 @@ public struct SlidingPanel<Content: View>: View {
     let width: ClosedRange<CGFloat>
     /// The width it needs to be of use (`PanelRow`).
     let usable: CGFloat
+    /// Set for a panel that can be maximized.
+    let cover: PanelCover?
     @ViewBuilder let content: Content
     /// Its place among the panels at that edge, leading first: where the Layout has it.
     @Environment(\.panelPlace) private var place
@@ -37,36 +39,57 @@ public struct SlidingPanel<Content: View>: View {
     /// Counts slides, so the end of one that was turned around does nothing.
     @State private var slide = 0
     @State private var sliding = false
+    /// The same for growing over the Session and back.
+    @State private var coverSlide = 0
+    @State private var coverSliding = false
     /// The width the row gives it, which may be less than it asks for. Not observed: only the next slide reads it.
     @State private var given = Given()
 
     private final class Given { var width: CGFloat? }
 
     public init(edge: HorizontalEdge = .trailing, open: Bool, width: ClosedRange<CGFloat>, usable: CGFloat = 0,
-                @ViewBuilder content: () -> Content) {
+                cover: PanelCover? = nil, @ViewBuilder content: () -> Content) {
         self.edge = edge
         self.open = open
         self.width = width
         self.usable = usable
+        self.cover = cover
         self.content = content()
         _shown = State(initialValue: open)
     }
 
     private var slides: PanelSlides { edge == .trailing ? toggles.slides : toggles.sidebarSlides }
 
+    /// How much wider than its place it is while maximized. Read when needed: nothing follows it.
+    private var extra: CGFloat { cover?.covering == true ? cover?.beside ?? 0 : 0 }
+
+    /// How far it moves over a slide. Maximized, it goes all its width out by itself, and stays while others slide.
+    private var travel: CGFloat {
+        guard edge == .trailing else { return -slides.distance }
+        guard cover?.covering == true else { return slides.distance }
+        return sliding ? slides.distance + extra : 0
+    }
+
     public var body: some View {
         if open || shown {
             content
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
-                    given.width = $0
-                    slides.measured(place, width: $0)
+                    given.width = $0 - extra
+                    slides.measured(place, width: $0 - extra)
                 }
-                .modifier(PanelShift(shift: slides.shift(from: place), distance: slides.distance,
-                                     travel: edge == .trailing ? slides.distance : -slides.distance))
+                .modifier(PanelShift(shift: slides.shift(from: place), distance: slides.distance, travel: travel))
+                .modifier(PanelShift(shift: cover?.slide.shift() ?? 0, distance: cover?.slide.distance ?? 0,
+                                     travel: cover?.slide.distance ?? 0))
                 .allowsHitTesting(open)
                 .onChange(of: open, initial: true) { if open != shown || sliding { move() } }
-                .onDisappear { finish() }
+                .onChange(of: cover?.wanted == true) { moveCover() }
+                .onDisappear {
+                    finish()
+                    finishCover()
+                    cover?.reset()
+                }
                 .panelWidth(width, usable: usable)
+                .layoutValue(key: PanelCoveringKey.self, value: cover?.covering == true ? .covers : nil)
         }
     }
 
@@ -81,6 +104,8 @@ public struct SlidingPanel<Content: View>: View {
         }
         // Closing, it travels the width it has: in a narrow window that's not the one it asks for.
         slides.begin(place, width: open ? width.upperBound : given.width ?? width.upperBound, open: open)
+        // The Session is there as a maximized panel slides off it.
+        if cover?.settled == true { cover?.settled = false }
         if !sliding { sliding = true; PanelDrag.slides += 1 }
         // After the pass that adds the panel, whose cost would eat the first frames.
         DispatchQueue.main.async {
@@ -99,8 +124,44 @@ public struct SlidingPanel<Content: View>: View {
         }
     }
 
+    /// Grows over the Session, or shrinks back: laid out wide throughout, only moved.
+    private func moveCover() {
+        guard let cover, open else { return }
+        coverSlide += 1
+        let this = coverSlide, wanted = cover.wanted
+        cover.settled = false
+        let end = {
+            cover.covering = wanted
+            cover.settled = wanted
+            finishCover()
+        }
+        guard let spring = theme.spring.animation(reduceMotion: motion.reduceMotion) else { return end() }
+        cover.covering = true
+        cover.slide.begin(0, width: cover.beside, open: wanted)
+        if !coverSliding { coverSliding = true; PanelDrag.slides += 1 }
+        DispatchQueue.main.async {
+            guard this == coverSlide else { return }
+            withAnimation(spring) { cover.slide.move(0, to: wanted ? 1 : 0) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + theme.spring.arrival) {
+                guard this == coverSlide else { return }
+                var still = Transaction(animation: nil)
+                still.disablesAnimations = true
+                withTransaction(still, end)
+            }
+        }
+    }
+
+    private func finishCover() {
+        cover?.slide.end(0)
+        guard coverSliding else { return }
+        coverSliding = false
+        PanelDrag.slides -= 1
+    }
+
     private func finish() {
         slides.end(place)
+        // Closing was turned around: the Session is covered again.
+        if open, let cover, cover.covering, !coverSliding { cover.settled = true }
         guard sliding else { return }
         sliding = false
         PanelDrag.slides -= 1

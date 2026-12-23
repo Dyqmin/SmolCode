@@ -200,14 +200,15 @@ extension View {
     /// The hairline at this panel's leading edge, below the bars, and its resize handle (side chat, Files panel): `spacing.panelGrab`
     /// wide, centered on the hairline, so it reaches into the panels on both sides. Dragging left widens the panel
     /// within `range`.
-    func panelResizeEdge(width: Binding<Double>, range: ClosedRange<Double>) -> some View {
-        modifier(PanelResizeEdge(width: width, range: range))
+    func panelResizeEdge(width: Binding<Double>, range: ClosedRange<Double>, enabled: Bool = true) -> some View {
+        modifier(PanelResizeEdge(width: width, range: range, enabled: enabled))
     }
 }
 
 private struct PanelResizeEdge: ViewModifier {
     @Binding var width: Double
     let range: ClosedRange<Double>
+    let enabled: Bool
     @Environment(\.theme) private var theme
 
     func body(content: Content) -> some View {
@@ -215,8 +216,10 @@ private struct PanelResizeEdge: ViewModifier {
             Hairline(axis: .vertical).padding(.top, TitleBar.height).allowsHitTesting(false)
         }
         .overlay(alignment: .leading) {
-            PanelResizeHandle(width: $width, range: range, grab: theme.spacing.panelGrab)
-                .offset(x: -theme.spacing.panelGrab / 2)
+            if enabled {
+                PanelResizeHandle(width: $width, range: range, grab: theme.spacing.panelGrab)
+                    .offset(x: -theme.spacing.panelGrab / 2)
+            }
         }
     }
 }

@@ -61,10 +61,23 @@ struct SidePane: View {
 
     var body: some View {
         if model.selectedSessionID != nil {
-            SidePanel(.sidePane, title: "Side pane", defaultWidth: 640, range: 300...1400) {
+            SidePanel(.sidePane, title: "Side pane", defaultWidth: 640, range: 300...1400, cover: model.toggles.sidePane.cover) {
                 VStack(spacing: 0) {
                     SidePaneBar(pane: model.toggles.sidePane)
                     SidePaneContent(pane: model.toggles.sidePane)
+                }
+            }
+            // Choosing a Session, or putting something in the composer (a quote, code), is about the chat.
+            .onChange(of: model.selectedSessionID) { model.toggles.sidePane.cover.end() }
+            .onChange(of: model.composerFocusRequest) { model.toggles.sidePane.cover.end() }
+            // The keyboard leaves the composer, which nobody sees now, and comes back with it.
+            .onChange(of: model.toggles.sidePane.cover.wanted) { _, wanted in
+                if !wanted {
+                    if model.toggles.sidePane.isOpen { model.composerFocusRequest += 1 }
+                } else if model.sideChatPanelOpen {
+                    model.sideChatFocusRequest += 1
+                } else {
+                    NSApp.keyWindow?.makeFirstResponder(nil)
                 }
             }
         }
@@ -75,26 +88,60 @@ struct SidePane: View {
 private struct SidePaneBar: View {
     let pane: SidePaneState
     @Environment(AppModel.self) private var model
+    @Environment(ToggleState.self) private var toggles
     @Environment(\.theme) private var theme
     @State private var adding = false
 
     var body: some View {
-        PanelBar(leading: theme.spacing.s, trailing: theme.spacing.s) {
-            ViewThatFits(in: .horizontal) {
-                tabs
-                ScrollViewReader { reader in
-                    ScrollView(.horizontal, showsIndicators: false) { tabs }
-                        .onChange(of: selected, initial: true) { _, id in if let id { reader.scrollTo(id) } }
+        let cover = pane.cover, covering = cover.covering
+        let sidebar = toggles.sidebarSlides
+        // Maximized with the sidebar hidden, the tabs come after the window's controls, as the Session's title does.
+        let controls = TitleBar.controlsWidth(theme) + theme.spacing.xs
+        let atWindowEdge = covering && !toggles.sidebarVisible && sidebar.distance == 0
+        PanelBar(leading: theme.spacing.s, trailing: theme.spacing.s,
+                 overhang: covering ? (sidebar.distance, toggles.slides.distance) : (0, 0)) {
+            HStack(spacing: theme.spacing.xs) {
+                ViewThatFits(in: .horizontal) {
+                    tabs
+                    ScrollViewReader { reader in
+                        ScrollView(.horizontal, showsIndicators: false) { tabs }
+                            .onChange(of: selected, initial: true) { _, id in if let id { reader.scrollTo(id) } }
+                    }
                 }
+                .layoutPriority(1)
+                Button { adding.toggle() } label: { Label("Open a tab", systemImage: "plus") }
+                    .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                    .help("Open a tab")
+                    .popover(isPresented: $adding, arrowEdge: .bottom) { SidePaneMenu(pane: pane) { adding = false } }
             }
-            .layoutPriority(1)
-            Button { adding.toggle() } label: { Label("Open a tab", systemImage: "plus") }
-                .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-                .help("Open a tab")
-                .popover(isPresented: $adding, arrowEdge: .bottom) { SidePaneMenu(pane: pane) { adding = false } }
+            .padding(.leading, atWindowEdge ? controls : 0)
+            .modifier(PanelShift(shift: cover.slide.shift(), distance: cover.slide.distance, travel: atWindowEdge ? -controls : 0))
+            .modifier(PanelShift(shift: sidebar.shift(), distance: sidebar.distance, travel: covering ? controls - sidebar.distance : 0))
             Spacer(minLength: 0)
-            SidePaneToggle.Room()
+            HStack(spacing: theme.spacing.xs) {
+                if covering, chatNeedsYou {
+                    Button { cover.end() } label: { StatusPill(state: .needsYou) }
+                        .buttonStyle(.plain)
+                        .help("Claude is waiting for you in the chat: show it")
+                        .accessibilityLabel("Needs you: show the chat")
+                }
+                Button { cover.toggle() } label: {
+                    Label(cover.wanted ? "Show the Chat" : "Maximize Side Pane",
+                          systemImage: cover.wanted ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                }
+                .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+                .help(cover.wanted ? "Show the chat (⇧⌘M)" : "Maximize over the chat (⇧⌘M)")
+                SidePaneToggle.Room()
+            }
+            // Stays where it is while the pane moves.
+            .modifier(PanelShift(shift: cover.slide.shift(), distance: cover.slide.distance, travel: -cover.slide.distance))
         }
+    }
+
+    /// The chat under the maximized pane waits for an answer. A side chat's own requests show in its tab.
+    private var chatNeedsYou: Bool {
+        guard let id = model.selectedSessionID else { return false }
+        return model.runtime(for: id)?.pendingRequests.isEmpty == false
     }
 
     private var selected: AnyHashable? {

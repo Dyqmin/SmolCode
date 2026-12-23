@@ -19,6 +19,8 @@ struct SidePanel<Content: View>: View {
     let range: ClosedRange<Double>
     /// Below this the panel says there's no room instead of squeezing its content.
     let minWidth: CGFloat
+    /// Set for a panel that can be maximized (the side pane).
+    let cover: PanelCover?
     @ViewBuilder let content: Content
     /// Remembered as "<id>Width".
     @AppStorage private var width: Double
@@ -26,18 +28,21 @@ struct SidePanel<Content: View>: View {
     @Environment(ToggleState.self) private var toggles
 
     init(_ id: ComponentID, title: String, defaultWidth: Double, range: ClosedRange<Double>, minWidth: CGFloat = 280,
-         @ViewBuilder content: () -> Content) {
+         cover: PanelCover? = nil, @ViewBuilder content: () -> Content) {
         self.id = id
         self.title = title
         self.range = range
         self.minWidth = minWidth
+        self.cover = cover
         self.content = content()
         _width = AppStorage(wrappedValue: defaultWidth, "\(id.rawValue)Width")
     }
 
     var body: some View {
-        SlidingPanel(open: toggles.panel(id).open, width: 0...max(0, width), usable: minWidth) {
-            ContentPanel {
+        let covering = cover?.covering == true
+        SlidingPanel(open: toggles.panel(id).open, width: 0...max(0, width), usable: minWidth, cover: cover) {
+            // Maximized, it's what the panels sliding on both sides uncover.
+            ContentPanel(leading: covering ? toggles.sidebarSlides.distance : 0, trailing: covering ? toggles.slides.distance : 0) {
                 content
                     // Too narrow: kept (its scroll positions, its tasks) at one width, so a resize doesn't lay it out.
                     .frame(width: tooNarrow ? minWidth : nil)
@@ -59,9 +64,9 @@ struct SidePanel<Content: View>: View {
                         }
                     }
             }
-            .frame(minWidth: 0, maxWidth: width)
+            .frame(minWidth: 0, maxWidth: covering ? .infinity : width)
             .onGeometryChange(for: Bool.self) { [minWidth] in $0.size.width < minWidth } action: { tooNarrow = $0 }
-            .panelResizeEdge(width: $width, range: range)
+            .panelResizeEdge(width: $width, range: range, enabled: !covering)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(title)
         }

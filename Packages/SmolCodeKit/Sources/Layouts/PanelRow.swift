@@ -28,9 +28,15 @@ struct PanelRow: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let widths = self.widths(for: bounds.width, subviews)
         var x = bounds.minX
-        for (subview, width) in zip(subviews, widths) {
-            subview.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading,
-                          proposal: ProposedViewSize(width: width, height: bounds.height))
+        let session = subviews.indices.first { (subviews[$0][PanelWidth.self]?.upperBound ?? 0) == .infinity }
+        var sessionX = bounds.minX
+        for (i, (subview, width)) in zip(subviews, widths).enumerated() {
+            if i == session { sessionX = x }
+            // Maximized (`PanelCover`): over the Session's panel too, whose own width doesn't change.
+            let covering = subview[PanelCoveringKey.self]
+            let start = covering == .covers && session != nil ? sessionX : x
+            subview.place(at: CGPoint(x: start, y: covering == .covered ? bounds.maxY : bounds.minY), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: x + width - start, height: bounds.height))
             if width > 0 { x += width + spacing }
         }
     }

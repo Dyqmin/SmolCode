@@ -42,6 +42,8 @@ public final class SidePaneState {
     }
 
     public var isOpen: Bool { pane.open }
+    /// The pane maximized over the Session. Not remembered.
+    public let cover = PanelCover()
 
     /// Whether the pane is open on this tab.
     public func isShown(_ id: ComponentID) -> Bool { state(of: id).open }
