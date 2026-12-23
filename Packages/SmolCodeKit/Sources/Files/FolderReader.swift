@@ -1,18 +1,18 @@
 import Foundation
 
-/// A folder or file in the Files tab's tree. Only the path is stored: an open tree holds one per row.
-public struct FileEntry: Sendable, Hashable, Identifiable {
-    /// Relative to the Session's folder; a folder's has no trailing slash.
-    public var path: String
+/// A folder or file in the Files tab's tree, by name: an open tree holds one per row, so the path of the folder they're in is
+/// kept once, by whoever holds them.
+public struct FileEntry: Sendable, Hashable {
+    public var name: String
     public var isFolder: Bool
-    public var id: String { path }
-    /// The last path component.
-    public var name: String { String(path[(path.lastIndex(of: "/").map(path.index(after:)) ?? path.startIndex)...]) }
 
-    public init(path: String, isFolder: Bool) {
-        self.path = path
+    public init(name: String, isFolder: Bool) {
+        self.name = name
         self.isFolder = isFolder
     }
+
+    /// Its path relative to the Session's folder, given the path of the folder it's in ("" is the Session's).
+    public func path(in folder: String) -> String { folder.isEmpty ? name : folder + "/" + name }
 }
 
 /// Reads one folder at a time from disk, so the tree costs what's open in it, not what the repository holds (ADR 0203).
@@ -30,8 +30,7 @@ public enum FolderReader {
         // `readdir`, not `FileManager`: a `URL` with its resource values per file cost far more memory than the rows.
         guard let dir = opendir(path) else { return nil }
         defer { closedir(dir) }
-        let prefix = folder.isEmpty ? "" : folder + "/"
-        var items: [(name: String, isFolder: Bool)] = []
+        var items: [FileEntry] = []
         while let item = readdir(dir) {
             let name = withUnsafePointer(to: &item.pointee.d_name) {
                 $0.withMemoryRebound(to: CChar.self, capacity: Int(item.pointee.d_namlen) + 1) { String(cString: $0) }
@@ -42,7 +41,7 @@ public enum FolderReader {
                 var info = stat()
                 isFolder = lstat(path + "/" + name, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
             }
-            items.append((name, isFolder))
+            items.append(FileEntry(name: name, isFolder: isFolder))
         }
         // Comparing bridges each name to an `NSString`: let them go with the folder.
         autoreleasepool {
@@ -50,6 +49,6 @@ public enum FolderReader {
                 a.isFolder != b.isFolder ? a.isFolder : a.name.localizedStandardCompare(b.name) == .orderedAscending
             }
         }
-        return items.map { FileEntry(path: prefix + $0.name, isFolder: $0.isFolder) }
+        return items
     }
 }

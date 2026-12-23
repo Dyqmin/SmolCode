@@ -53,7 +53,7 @@ struct FilesModelTests {
         #expect(files.tabs.map(\.path) == ["src/main.swift"] && files.selected == .init(path: "src/main.swift"))
         #expect(files.expanded == ["src"])
         // The open folders are read with it.
-        try await eventually { files.loadedChildren(of: "src")?.map(\.path) == ["src/main.swift"] }
+        try await eventually { files.loadedChildren(of: "src")?.map(\.name) == ["main.swift"] }
         files.detach()
     }
 
@@ -113,7 +113,7 @@ struct FilesModelTests {
         defer { files.detach() }
         try await eventually { files.isIgnored(".env") }
         #expect(files.children(of: "").map(\.name) == ["dist", ".env", ".gitignore", "a.ts"])
-        #expect(files.children(of: "dist").map(\.path) == ["dist/app.js"])
+        #expect(files.children(of: "dist").map(\.name) == ["app.js"])
         #expect(files.isIgnored("dist") && files.isIgnored("dist/app.js") && !files.isIgnored("a.ts"))
 
         try write(".gitignore", "*.js\n")
@@ -139,7 +139,7 @@ struct FilesModelTests {
         outline.delegate = coordinator
         coordinator.outline = outline
         coordinator.update()
-        func rows() -> [String] { (0..<outline.numberOfRows).compactMap { (outline.item(atRow: $0) as? FileOutline.Node)?.entry.path } }
+        func rows() -> [String] { (0..<outline.numberOfRows).compactMap { (outline.item(atRow: $0) as? FileOutline.Node)?.path } }
         #expect(rows() == ["a", "b"])
         outline.expandItem(outline.item(atRow: 1))
         #expect(rows() == ["a", "b", "b/two.ts"] && files.expanded == ["b"])

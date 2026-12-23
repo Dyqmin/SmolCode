@@ -66,9 +66,15 @@ struct FileOutline: NSViewRepresentable {
     /// A row: a folder or file of the tree. Kept small: with every folder open a large repo has one per path.
     class Node: NSObject {
         let entry: FileEntry
+        /// The path of the folder it's in: one string for all of the folder's rows.
+        let folder: String
         var children: [Node]?
+        var path: String { entry.path(in: folder) }
 
-        init(entry: FileEntry) { self.entry = entry }
+        init(entry: FileEntry, folder: String) {
+            self.entry = entry
+            self.folder = folder
+        }
     }
 
     /// A changed file in the Session or Git list.
@@ -77,7 +83,7 @@ struct FileOutline: NSViewRepresentable {
 
         init(_ row: FilesModel.ChangeRow) {
             self.row = row
-            super.init(entry: FileEntry(path: row.path, isFolder: false))
+            super.init(entry: FileEntry(name: row.path, isFolder: false), folder: "")
         }
     }
 
@@ -87,7 +93,7 @@ struct FileOutline: NSViewRepresentable {
 
         init(_ paths: [String]) {
             self.paths = paths
-            super.init(entry: FileEntry(path: "", isFolder: true))
+            super.init(entry: FileEntry(name: "", isFolder: true), folder: "")
         }
     }
 
@@ -158,7 +164,7 @@ struct FileOutline: NSViewRepresentable {
             shown = new
             switch new.mode {
             case .files:
-                roots = (files.loadedChildren(of: "") ?? []).map { Node(entry: $0) }
+                roots = (files.loadedChildren(of: "") ?? []).map { Node(entry: $0, folder: "") }
             case .session:
                 roots = new.session.map(ChangeNode.init)
             case .git:
@@ -191,11 +197,11 @@ struct FileOutline: NSViewRepresentable {
                 var nodes = nodes
                 if let entries = files.loadedChildren(of: folder), entries != nodes.map(\.entry) {
                     let old = Dictionary(nodes.map { ($0.entry, $0) }, uniquingKeysWith: { a, _ in a })
-                    nodes = entries.map { old[$0] ?? Node(entry: $0) }
+                    nodes = entries.map { old[$0] ?? Node(entry: $0, folder: folder) }
                     if let parent { parent.children = nodes } else { roots = nodes }
                     outline.reloadItem(parent, reloadChildren: true)
                 }
-                for node in nodes { if let children = node.children { update(children, node.entry.path, node) } }
+                for node in nodes { if let children = node.children { update(children, node.path, node) } }
             }
             update(roots, "", nil)
             expandSaved(roots)  // a folder that came back, or the first read
@@ -225,7 +231,7 @@ struct FileOutline: NSViewRepresentable {
         }
 
         private func expandSaved(_ nodes: [Node]) {
-            for node in nodes where node.entry.isFolder && files.expanded.contains(node.entry.path) {
+            for node in nodes where node.entry.isFolder && files.expanded.contains(node.path) {
                 outline?.expandItem(node)
                 expandSaved(node.children ?? [])
             }
@@ -245,11 +251,11 @@ struct FileOutline: NSViewRepresentable {
         func outlineViewSelectionDidChange(_ notification: Notification) {
             guard !restoring, let outline, outline.selectedRow >= 0,
                   let node = outline.item(atRow: outline.selectedRow) as? Node, !(node is UntrackedNode) else { return }
-            chosen = node.entry.path
+            chosen = node.path
             if node is ChangeNode {
-                if files.selected != .init(path: node.entry.path, mode: files.mode) { files.openChange(node.entry.path) }
-            } else if !node.entry.isFolder, files.selected != .init(path: node.entry.path) {
-                files.open(node.entry.path)
+                if files.selected != .init(path: node.path, mode: files.mode) { files.openChange(node.path) }
+            } else if !node.entry.isFolder, files.selected != .init(path: node.path) {
+                files.open(node.path)
             }
         }
 
@@ -265,15 +271,15 @@ struct FileOutline: NSViewRepresentable {
         /// table entry per row).
         private func node(_ path: String) -> Node? {
             if files.mode != .files {
-                return roots.first { $0.entry.path == path && $0 is ChangeNode }
-                    ?? (roots.last as? UntrackedNode)?.children?.first { $0.entry.path == path }
+                return roots.first { $0.path == path && $0 is ChangeNode }
+                    ?? (roots.last as? UntrackedNode)?.children?.first { $0.path == path }
             }
             var level = roots
             var start = path.startIndex
             while true {
                 let end = path[start...].firstIndex(of: "/") ?? path.endIndex
-                let prefix = path[..<end]
-                guard let node = level.first(where: { $0.entry.path[...] == prefix }) else { return nil }
+                let name = path[start..<end]
+                guard let node = level.first(where: { $0.entry.name[...] == name }) else { return nil }
                 if end == path.endIndex { return node }
                 guard let children = node.children else { return nil }
                 level = children
@@ -289,7 +295,8 @@ struct FileOutline: NSViewRepresentable {
                 if let untracked = node as? UntrackedNode {
                     node.children = untracked.paths.map { ChangeNode(.init(path: $0, kind: .untracked)) }
                 } else {
-                    node.children = files.children(of: node.entry.path).map { Node(entry: $0) }
+                    let path = node.path
+                    node.children = files.children(of: path).map { Node(entry: $0, folder: path) }
                 }
             }
             return node.children ?? []
@@ -331,14 +338,16 @@ struct FileOutline: NSViewRepresentable {
             } else if let untracked = node as? UntrackedNode {
                 cell.configure(untracked: untracked.paths.count)
             } else {
-                cell.configure(node, mark: node.entry.isFolder ? files.folderMark(node.entry.path) : files.mark(node.entry.path),
-                               ignored: files.isIgnored(node.entry.path))
+                let path = node.path
+                cell.configure(node, mark: node.entry.isFolder ? files.folderMark(path) : files.mark(path),
+                               ignored: files.isIgnored(path))
             }
         }
 
         /// Typing a name selects its row (the cells have no `textField` for the table to read it from).
         func outlineView(_ outlineView: NSOutlineView, typeSelectStringFor tableColumn: NSTableColumn?, item: Any) -> String? {
             guard let node = item as? Node else { return nil }
+            if node is ChangeNode { return (node.path as NSString).lastPathComponent }
             return node is UntrackedNode ? "Unversioned Files" : node.entry.name
         }
 
@@ -353,12 +362,12 @@ struct FileOutline: NSViewRepresentable {
 
         func outlineViewItemDidExpand(_ notification: Notification) {
             guard !restoring, let node = notification.userInfo?["NSObject"] as? Node else { return }
-            if node is UntrackedNode { files.untrackedExpanded = true } else { files.expanded.insert(node.entry.path) }
+            if node is UntrackedNode { files.untrackedExpanded = true } else { files.expanded.insert(node.path) }
         }
 
         func outlineViewItemDidCollapse(_ notification: Notification) {
             guard !restoring, let node = notification.userInfo?["NSObject"] as? Node else { return }
-            if node is UntrackedNode { files.untrackedExpanded = false } else { files.expanded.remove(node.entry.path) }
+            if node is UntrackedNode { files.untrackedExpanded = false } else { files.expanded.remove(node.path) }
         }
 
         @objc func clicked() {
@@ -366,9 +375,9 @@ struct FileOutline: NSViewRepresentable {
             if node.entry.isFolder {
                 if outline.isItemExpanded(node) { outline.collapseItem(node) } else { outline.expandItem(node) }
             } else if node is ChangeNode {
-                files.openChange(node.entry.path)
+                files.openChange(node.path)
             } else {
-                files.open(node.entry.path)
+                files.open(node.path)
             }
         }
 
@@ -378,7 +387,7 @@ struct FileOutline: NSViewRepresentable {
             menu.removeAllItems()
             guard let outline, outline.clickedRow >= 0, let node = outline.item(atRow: outline.clickedRow) as? Node,
                   !(node is UntrackedNode) else { return }
-            let path = node.entry.path
+            let path = node.path
             let deleted = (node as? ChangeNode)?.row.kind == .deleted
             func item(_ title: String, _ action: @escaping () -> Void) {
                 menu.addItem(ClosureMenuItem(title: title, action: action))

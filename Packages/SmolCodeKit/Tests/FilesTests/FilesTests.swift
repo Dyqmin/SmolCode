@@ -18,8 +18,8 @@ struct FolderReaderTests {
         try fm.createSymbolicLink(at: root.appending(path: "loop"), withDestinationURL: root)
         let entries = try #require(FolderReader.read("", in: root))
         #expect(entries.map(\.name) == ["empty", "node_modules", "src", ".env", "file2.txt", "file10.txt", "loop"])
-        #expect(entries.filter(\.isFolder).map(\.path) == ["empty", "node_modules", "src"])
-        #expect(FolderReader.read("src", in: root)?.map(\.path) == ["src/lib", "src/app.ts"])
+        #expect(entries.filter(\.isFolder).map(\.name) == ["empty", "node_modules", "src"])
+        #expect(FolderReader.read("src", in: root)?.map { $0.path(in: "src") } == ["src/lib", "src/app.ts"])
         #expect(FolderReader.read("empty", in: root) == [])
         #expect(FolderReader.read("missing", in: root) == nil)
     }

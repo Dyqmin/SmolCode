@@ -322,7 +322,7 @@ final class FilesPanelTests: XCTestCase {
 
         func node(_ path: String) -> FileOutline.Node {
             (0..<outline.numberOfRows).lazy.compactMap { self.outline.item(atRow: $0) as? FileOutline.Node }
-                .first { $0.entry.path == path }!
+                .first { $0.path == path }!
         }
 
         func draw() {

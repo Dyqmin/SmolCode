@@ -123,7 +123,7 @@ final class FilesModel {
     @ObservationIgnored private var marksRun: UUID?
     @ObservationIgnored private var marksAgain = false
     @ObservationIgnored private var gitPrefix: String?
-    /// What git ignores directly in each folder read, the folders to ask it about, and the run asking.
+    /// The names git ignores directly in each folder read, the folders to ask it about, and the run asking.
     @ObservationIgnored private var ignored: [String: Set<String>] = [:]
     @ObservationIgnored private var toCheck: Set<String> = []
     @ObservationIgnored private var checkRun: UUID?
@@ -299,12 +299,11 @@ final class FilesModel {
     /// Whether git ignores `path`, or a folder above it.
     func isIgnored(_ path: String) -> Bool {
         _ = marksGeneration  // a view that shows it follows its changes
-        var parent = ""
-        for step in Self.parents(of: path) + [path] {
-            if ignored[parent]?.contains(step) == true { return true }
-            parent = step
+        guard !ignored.isEmpty else { return false }
+        return (Self.parents(of: path) + [path]).contains { step in
+            let (folder, name) = Self.split(step)
+            return ignored[folder]?.contains(name) == true
         }
-        return false
     }
 
     /// Asks git for the marks: one run at a time, and one more after it when asked meanwhile, so a burst of events
@@ -348,7 +347,7 @@ final class FilesModel {
     private func checkIgnored(_ paths: Set<String>) {
         toCheck.formUnion(paths)
         guard checkRun == nil, !toCheck.isEmpty, let root = folder else { return }
-        let batch = toCheck.filter { !isIgnored($0) }.compactMap { path in folders[path].map { (path, $0.map(\.path)) } }
+        let batch = toCheck.filter { !isIgnored($0) }.compactMap { path in folders[path].map { (path: path, entries: $0) } }
         toCheck = []
         guard !batch.isEmpty else { return }
         let run = UUID()
@@ -361,7 +360,7 @@ final class FilesModel {
             for (path, _) in batch where self.folders[path] != nil {
                 let old = self.ignored[path] ?? [], new = result[path] ?? []
                 guard old != new else { continue }
-                self.ignored[path] = new
+                self.ignored[path] = new.isEmpty ? nil : new
                 changed = true
                 if !old.isSubset(of: new) { freed = true }
             }
@@ -372,21 +371,31 @@ final class FilesModel {
         }
     }
 
-    /// The ignored entries of each folder: one git run for all of them, or one each when git refuses the lot (a
-    /// submodule's files can only be asked about from inside it).
-    private nonisolated static func ignored(_ folders: [(path: String, entries: [String])], in root: URL) async -> [String: Set<String>] {
+    /// The names ignored in each folder (none: no entry): one git run for all of them, or one each when git refuses the
+    /// lot (a submodule's files can only be asked about from inside it).
+    private nonisolated static func ignored(_ folders: [(path: String, entries: [FileEntry])], in root: URL) async -> [String: Set<String>] {
         guard GitRepo.find(containing: root) != nil else { return [:] }
-        if let all = try? await GitRepo.ignored(folders.flatMap(\.entries), in: root) {
-            return Dictionary(uniqueKeysWithValues: folders.map { ($0.path, all.intersection($0.entries)) })
-        }
         var result: [String: Set<String>] = [:]
+        // Lazily: each path is made as git's input is written, not all of them first.
+        let paths = folders.lazy.flatMap { folder in folder.entries.lazy.map { $0.path(in: folder.path) } }
+        if let all = try? await GitRepo.ignored(paths, in: root) {
+            for path in all {
+                let (folder, name) = split(path)
+                result[folder, default: []].insert(name)
+            }
+            return result
+        }
         for folder in folders {
-            let prefix = folder.path.isEmpty ? "" : folder.path + "/"
-            let names = folder.entries.map { String($0.dropFirst(prefix.count)) }
-            let found = try? await GitRepo.ignored(names, in: root.appending(path: folder.path))
-            result[folder.path] = Set((found ?? []).map { prefix + $0 })
+            let found = try? await GitRepo.ignored(folder.entries.lazy.map(\.name), in: root.appending(path: folder.path))
+            if let found, !found.isEmpty { result[folder.path] = found }
         }
         return result
+    }
+
+    /// A path's folder ("" is the Session's) and name.
+    private nonisolated static func split(_ path: String) -> (folder: String, name: String) {
+        guard let slash = path.lastIndex(of: "/") else { return ("", path) }
+        return (String(path[..<slash]), String(path[path.index(after: slash)...]))
     }
 
     /// Folder marks, worked out once per `git status`.

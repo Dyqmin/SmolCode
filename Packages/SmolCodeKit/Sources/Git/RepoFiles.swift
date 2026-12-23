@@ -37,19 +37,17 @@ extension GitRepo {
 
     /// Which of `paths` (relative to `folder`) git ignores; a tracked file never is. Throws when one of them is in a
     /// submodule, which git won't answer for from outside it.
-    public static func ignored(_ paths: [String], in folder: URL) async throws -> Set<String> {
+    public static func ignored(_ paths: some Sequence<String>, in folder: URL) async throws -> Set<String> {
         // By the rules alone first: with the index git compares each path with every tracked file (5,000 paths in a
         // 50,000-file repository: 1.6 s, against 0.02 s). Then only what the rules match, to leave out tracked files.
         let matched = try await checkIgnore(paths, in: folder, options: ["--no-index"])
-        return Set(try await checkIgnore(matched, in: folder))
+        return matched.isEmpty ? [] : Set(try await checkIgnore(matched, in: folder))
     }
 
-    private static func checkIgnore(_ paths: [String], in folder: URL, options: [String] = []) async throws -> [String] {
-        guard !paths.isEmpty else { return [] }
+    private static func checkIgnore(_ paths: some Sequence<String>, in folder: URL, options: [String] = []) async throws -> [String] {
         // "./": a name starting with ":" would be read as pathspec magic. Written straight into one buffer: a string per
         // path would stay in the footprint as freed pages.
         var input = Data()
-        input.reserveCapacity(paths.reduce(0) { $0 + $1.utf8.count + 3 })
         for path in paths {
             input.append(contentsOf: "./".utf8)
             input.append(contentsOf: path.utf8)

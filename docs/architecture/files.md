@@ -18,8 +18,8 @@ read-only viewer and a list that can hide:
 
 - `FolderReader.read(folder, in: root)` ([ADR 0203](../decisions/0203-the-file-tree-reads-open-folders.md)): one folder's
   contents from disk (`readdir`: a `URL` per file took more memory than the rows), folders first, then files, in Finder's order; without `.git` and `.DS_Store`; nil when it can't be read.
-  A symbolic link is a file, so the tree can't loop. A `FileEntry` holds only its path and whether it's a folder (the name is
-  worked out when asked).
+  A symbolic link is a file, so the tree can't loop. A `FileEntry` holds only its name and whether it's a folder; its
+  path is made from its folder's (`path(in:)`).
 - Git's side (`RepoFiles.swift`, Git): `GitRepo.marks(in:prefix:)` (`git status --porcelain=v1 -z`, paths made relative to
   the folder with `prefix(of:)`, `rev-parse --show-prefix`) and `GitRepo.ignored(_:in:)` (`git check-ignore -z --stdin`, with
   `--no-index` first and then only on what matched, since with the index it compares each path with every tracked file: a
@@ -119,7 +119,7 @@ folder.
   Session's. A chip's click calls `showCode(path, line:)`: in Changes when it's showing that file's diff,
   else `showFile`: the Files tab opens, the file opens (after attaching, if
   the tab was closed) and `FilesModel.reveal` scrolls the line to the middle.
-- A row (`Node`) holds its entry and, once opened, its children: 48 bytes; a filter match is a `MatchNode`.
+- A row (`Node`) holds its entry, its folder's path (one string for all the folder's rows) and, once opened, its children: 64 bytes; a filter match is a `MatchNode`.
   Finding the chosen row again after a rebuild walks down its folders from the top, through rows already made (a
   table of rows by path cost 3 MB with 55,000 rows open; walking every row took 14 ms, when it followed the open
   file on every update).
@@ -245,12 +245,12 @@ committed files in 5,520 folders, a few changed, and 8 TypeScript files of ~900 
 | | Footprint | Live heap |
 |---|---|---|
 | Opened, no folder open (2026-12-23, ADR 0203) | +0.8 MB | +0.1 MB |
-| Every folder expanded and scrolled through (55,539 rows; 2026-12-23) | +33 MB | +22 MB |
+| Every folder expanded and scrolled through (55,539 rows; 2026-12-23) | +29 MB | +19 MB |
 | 8 tabs of the largest files, highlighted (780,000 spans) | +27–29 MB | +12–13 MB |
 | Closed | heap back to the window's, +1–6 MB (TypeScript's grammar, kept) | |
 
-Until ADR 0203 the whole repository was listed on opening: +7.3 MB, and +18–19 MB with every folder expanded (each path is now
-its own string, and a folder read is kept beside its rows). Reading the first folder takes 0.1–0.2 ms.
+Until ADR 0203 the whole repository was listed on opening: +7.3 MB, and +18–19 MB with every folder expanded (a folder read
+is kept beside its rows, and a name over 15 bytes is a string of its own). Reading the first folder takes 0.1–0.2 ms.
 
 Before that, the panel was 149 MB (+112 MB of row views kept, see Views) and before that, 2026-12-04, listed +15 MB, expanded
 +25 MB, tabs +28–36 MB (heap +18 MB). Listing from git's bytes in place saved ~8 MB; rows of 48 bytes (path and
@@ -259,8 +259,8 @@ shown tab and ~10 MB of footprint over 8 tab switches. What's left of the tree i
 of heap at 55,000 rows); peak 220 → ~90 MB. Of the rest, a highlight in isolation leaves +13 MB of footprint for
 +3 MB of heap (freed pages the allocator keeps).
 
-Speed, median of 5 (ms): expanding a folder 4.4 with 46 rows shown, 8.0 with 55,429 (2026-12-23, reading it from disk); the longest main-thread
-stretch while an expansion animates 14–16; a tree update 0.0 either way. Row count doesn't slow
+Speed, median of 5 (ms): expanding a folder 4–5 with 46 rows shown, 8 with 55,429 (2026-12-23, reading it from disk); the longest main-thread
+stretch while an expansion animates 14–20; a tree update 0.0 either way. Row count doesn't slow
 expanding or its animation.
 
 The tabs were +49 MB / +45 MB with 32-byte spans and every tab's text kept; packed spans and only the shown

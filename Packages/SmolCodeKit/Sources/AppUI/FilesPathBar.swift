@@ -110,16 +110,18 @@ struct FolderList: View {
 
     private struct Row: Identifiable {
         let entry: FileEntry
+        let path: String
         let depth: Int
-        var id: String { entry.path }
+        var id: String { path }
     }
 
     private var rows: [Row] {
         var out: [Row] = []
         func add(_ path: String, _ depth: Int) {
             for entry in files.children(of: path) {
-                out.append(Row(entry: entry, depth: depth))
-                if entry.isFolder, expanded.contains(entry.path) { add(entry.path, depth + 1) }
+                let path = entry.path(in: path)
+                out.append(Row(entry: entry, path: path, depth: depth))
+                if entry.isFolder, expanded.contains(path) { add(path, depth + 1) }
             }
         }
         add(folder, 0)
@@ -134,13 +136,13 @@ struct FolderList: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows) { row in
-                        FolderListRow(entry: row.entry, depth: row.depth, current: row.entry.path == current,
-                                      open: expanded.contains(row.entry.path),
-                                      ignored: files.isIgnored(row.entry.path), height: rowHeight) {
+                        FolderListRow(entry: row.entry, depth: row.depth, current: row.path == current,
+                                      open: expanded.contains(row.path),
+                                      ignored: files.isIgnored(row.path), height: rowHeight) {
                             if row.entry.isFolder {
-                                if expanded.contains(row.entry.path) { expanded.remove(row.entry.path) } else { expanded.insert(row.entry.path) }
+                                if expanded.contains(row.path) { expanded.remove(row.path) } else { expanded.insert(row.path) }
                             } else {
-                                files.open(row.entry.path)
+                                files.open(row.path)
                                 done()
                             }
                         }
@@ -195,7 +197,6 @@ struct FolderListRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .id(entry.path)
         .accessibilityLabel(entry.name + (ignored ? ", ignored by git" : ""))
         .accessibilityAddTraits(current ? .isSelected : [])
         .accessibilityValue(entry.isFolder ? (open ? "expanded" : "collapsed") : "")
