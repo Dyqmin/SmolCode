@@ -11,7 +11,7 @@ Native building blocks, each registered under a stable `ComponentID`:
 |---|---|
 | `sessionList` | The sidebar: Workspace › Section › Session |
 | `sidebarBar` | The sidebar's bar (ADR 0190): room for the traffic lights and the window's controls (Show Sidebar, New Session, Find Session) |
-| `topBar` | The Session's bar (ADRs 0103, 0190): "folder / title", the prompt cache timer (opens Usage), Terminal / Files; the sidebar bar's controls too while its panel is at the window's edge |
+| `topBar` | The Session's bar (ADRs 0103, 0190): "folder / title", the prompt cache timer (opens Usage), Terminal; the sidebar bar's controls too while its panel is at the window's edge |
 | `environmentCard` | Where the Session runs (ADR 0103): environment, branch (folder and branch pickers before the first prompt), Changes. Placed in an `aside`; its corner button hides it, leaving that button as a small circle (ADR 0158) |
 | `transcript` | The grouped transcript (`NSTableView`) |
 | `terminal` | The Runner-owned SwiftTerm view, or the "start terminal" placeholder |
@@ -109,6 +109,9 @@ from the Layout file.
 - The window's controls (`WindowControls`) are one set drawn above the Layout by `AppRootView`; the bar at the window's
   leading edge only keeps their room. As a set per bar, toggling swapped the button under the pointer, and SwiftUI drops
   the second and later clicks of a quick series on a button that didn't get the first.
+- The side pane's toggle (`SidePaneToggle`, ADR 0194) is drawn the same way at the top trailing corner, so it never moves; the
+  side panels' bars keep its room, and the Session's bar while no panel is open beside it (read from where the bar ends in
+  the Layout, `TitleBar.layoutSpace`; its Terminal button slides that much less).
 - **Side panels** (ADR 0193): the side pane and Debug are content in a `SidePanel` (AppUI), which has the slide, the
   background, the resize edge, the width remembered as `<id>Width`, and "Not enough room" below its `minWidth` (280 pt; the
   content stays, hidden, at that width). `ToggleState.panel(id).open` opens one; those named in `remembering:` are kept as

@@ -161,9 +161,10 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   "folder / title" (13 pt; the folder medium `secondary`, a `quaternary` slash, the title semibold) and the **prompt
   cache timer** (no status pill: the sidebar's dot says it) (a 13 pt ring with a pie that empties, "4m" monospaced;
   amber with an amber wash under a minute; "–" when cold), which opens **Usage** (context ring and tokens, cache pie
-  and time left, Remote Control); trailing, Terminal and Files. While the sidebar is hidden, the sidebar's controls sit
+  and time left, Remote Control); trailing, Terminal. While the sidebar is hidden, the sidebar's controls sit
   before the title. The **side pane's** (ADR 0194): its tabs (symbol and name, 26 pt, the chosen one washed, × on hover),
-  **+** (a popover of the kinds of tab with their key caps) and, trailing, the button that closes it. Under it each tab has a
+  and **+** (a popover of the kinds of tab with their key caps). The pane's **toggle** has a fixed place at the window's top
+  trailing corner, over whichever bar ends there. Under the pane's bar each tab has a
   second row of the same height, over a hairline. **Files**: the open files' tabs, Find in Files, the tree's toggle (a list
   symbol). **Side chat**: a tab per side chat, New side chat (a pencil); what it asks about is said in a new one. Buttons are `ChromeButtonStyle`,
   which the bar makes true icon-only circles of `controls.icon + xxs` (24 pt, clear of the window's edge) through

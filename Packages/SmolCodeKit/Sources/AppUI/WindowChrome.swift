@@ -13,6 +13,8 @@ import SwiftUI
 enum TitleBar {
     /// The height the traffic lights are centered in.
     static let height: CGFloat = 32
+    /// The whole Layout's coordinate space: how a bar knows it reaches the window's trailing edge.
+    static let layoutSpace = "layout"
     /// Room for the traffic lights (close, minimize, zoom) at the leading edge.
     static let trafficLightsWidth: CGFloat = 72
     /// How far the window's controls reach: the traffic lights and three buttons, with their gaps.

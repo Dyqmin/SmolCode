@@ -105,6 +105,19 @@ import Testing
         #expect(pane.tabs == [.sideChat])
     }
 
+    @Test func theToggleOpensThePaneAsItWas() {
+        pane.togglePane()
+        #expect(pane.isShown(.filesPanel))  // no tabs yet: Files
+        pane.show(.sideChat)
+        pane.togglePane()
+        #expect(!pane.isOpen)
+        pane.togglePane()
+        #expect(pane.isShown(.sideChat) && pane.tabs == [.filesPanel, .sideChat])
+        pane.close(.filesPanel); pane.close(.sideChat)
+        pane.togglePane()
+        #expect(pane.tabs == [.filesPanel])
+    }
+
     @Test func tabsAreRememberedAndTheirStateIsMarkedRestored() throws {
         try withDefaults { defaults in
             let first = ToggleState(defaults: defaults, remembering: [.sidePane]).sidePane

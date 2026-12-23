@@ -98,7 +98,7 @@ or a side chat has a tab in the row below them. Code: `SidePane`, `SidePaneTab`,
 
 The side pane's tab that shows a Session's folder, like the desktop app's: a header with a tab per open
 file and the shown file's path as segments (each lists its folder), then a read-only code viewer and a list that can
-be hidden: the folder's tree, or the Session's or git's Changes (Files · Session · Git, ADR 0145). Session ▸ Show Files (⌘⇧E) or the Session bar's folder button. It never
+be hidden: the folder's tree, or the Session's or git's Changes (Files · Session · Git, ADR 0145). Session ▸ Show Files (⌘⇧E). It never
 edits: Open in Default App hands a file over; Code comments and Attach as Context send code to Claude. Component
 `filesPanel`, now a pane tab's ID. ADRs 0112, 0113, 0194.
 

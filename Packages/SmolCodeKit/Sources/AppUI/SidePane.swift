@@ -44,7 +44,7 @@ struct SidePane: View {
     }
 }
 
-/// The pane's tabs, + for more, and close.
+/// The pane's tabs and + for more.
 private struct SidePaneBar: View {
     let pane: SidePaneState
     @Environment(\.theme) private var theme
@@ -66,10 +66,37 @@ private struct SidePaneBar: View {
                 .help("Open a tab")
                 .popover(isPresented: $adding, arrowEdge: .bottom) { SidePaneMenu(pane: pane) { adding = false } }
             Spacer(minLength: 0)
-            Button { pane.closePane() } label: { Label("Close the side pane", systemImage: "sidebar.right") }
-                .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
-                .help("Close the side pane")
+            SidePaneToggle.Room()
         }
+    }
+}
+
+/// Shows or hides the side pane: always at the window's top trailing corner, drawn above the Layout by `AppRootView`, as
+/// `WindowControls` are at the leading one. The bar under it keeps its room.
+struct SidePaneToggle: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if model.selectedSessionID != nil {
+            let open = model.toggles.sidePane.isOpen
+            Button { model.toggles.sidePane.togglePane() } label: {
+                Label(open ? "Hide Side Pane" : "Show Side Pane", systemImage: "sidebar.right")
+            }
+            .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
+            .help(open ? "Hide the side pane" : "Show the side pane")
+            .panelBarControls(theme)
+            .padding(.trailing, theme.spacing.s)
+        }
+    }
+
+    /// The button and the gap before it, inside a bar's trailing `spacing.s`.
+    static func room(_ theme: Theme) -> CGFloat { theme.controls.icon + theme.spacing.xxs + theme.spacing.xs }
+
+    /// Its place at the end of a bar.
+    struct Room: View {
+        @Environment(\.theme) private var theme
+        var body: some View { Color.clear.frame(width: SidePaneToggle.room(theme) - theme.spacing.xs, height: 1) }
     }
 }
 

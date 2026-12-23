@@ -66,6 +66,11 @@ public final class SidePaneState {
         if isShown(id) { closePane() } else { show(id) }
     }
 
+    /// The window's toggle: closes the pane, or opens it as it was; on `first` when it has no tabs.
+    public func togglePane(first: ComponentID = .filesPanel) {
+        if pane.open { closePane() } else { show(emptied ? first : selected ?? first) }
+    }
+
     /// Takes a tab out of the bar; the one after it shows (or the one before). Without tabs the pane closes.
     public func close(_ id: ComponentID) {
         guard let i = tabs.firstIndex(of: id) else { return }

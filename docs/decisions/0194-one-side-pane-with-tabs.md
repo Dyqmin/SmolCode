@@ -12,9 +12,10 @@ Amends ADRs 0074, 0112 and 0193. The first of three steps; Maximize and a Change
 
 - **One pane** (component `sidePane`, a `SidePanel`) replaces the Files and Side chat panels. One tab shows at a time,
   and all share one width (300–1400 pt, starting at what Files had), so switching never wraps the Session's text again.
-- **Its bar holds the pane's tabs**, a **+** menu that lists every kind of tab with its shortcut, and a button that closes the
-  pane. A tab closes with ×; closing the last one closes the pane. Open files and side chats are tabs in a second row,
+- **Its bar holds the pane's tabs**, a **+** menu that lists every kind of tab with its shortcut. A tab closes with ×; closing the last one closes the pane. Open files and side chats are tabs in a second row,
   not pane tabs.
+- **One toggle for the pane**, at the window's top trailing corner whether it's open or closed. It opens the pane as it was, on
+  Files when it has no tabs. The Session bar's folder button goes.
 - **⌘⇧E and ⌘;** open the pane on their tab, switch to it, or close the pane when it's showing already. What opens a file,
   the changes or a side chat switches to its tab.
 - **A tab is built when first shown and stays** until it or the pane closes, so scroll positions and a half-written question

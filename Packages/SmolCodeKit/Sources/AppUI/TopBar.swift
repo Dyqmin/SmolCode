@@ -77,6 +77,10 @@ struct TopBar: View {
         let sidebar = toggles.sidebarSlides, slides = toggles.slides
         let titleAtEdge = TitleBar.controlsWidth(theme) + theme.spacing.xs + theme.spacing.s
         GeometryReader { geo in
+            // The side pane's toggle sits over the bar's end while no panel is open beside it. Both ends of a slide count:
+            // laid out with the panel in, the bar's controls start (or end) where they are with it out.
+            let after = geo.bounds(of: .named(TitleBar.layoutSpace)).map { $0.maxX - geo.size.width } ?? 0
+            let toggle = SidePaneToggle.room(theme)
             let atWindowEdge = geo.frame(in: .global).minX < TitleBar.trafficLightsWidth
             PanelBar(trailing: theme.spacing.s, overhang: (sidebar.distance, slides.distance)) {
                 if atWindowEdge { WindowControlsRoom() }
@@ -84,7 +88,9 @@ struct TopBar: View {
                     .modifier(PanelShift(shift: sidebar.shift(), distance: sidebar.distance,
                                          travel: titleAtEdge - sidebar.distance - theme.spacing.ml))
                 Spacer(minLength: theme.spacing.m)
-                trailing.modifier(PanelShift(shift: slides.shift(), distance: slides.distance, travel: slides.distance))
+                trailing.padding(.trailing, after < 1 ? toggle : 0)
+                    .modifier(PanelShift(shift: slides.shift(), distance: slides.distance,
+                                         travel: slides.distance - (after >= 1 && after - slides.distance < 1 ? toggle : 0)))
             }
         }
         .frame(height: TitleBar.height)
@@ -136,15 +142,7 @@ struct TopBar: View {
 
     @ViewBuilder private var trailing: some View {
         HStack(spacing: theme.spacing.s) {
-            if let id = model.selectedSessionID {
-                TerminalButton(id: id)
-                Button { model.toggleFilesPanel() } label: {
-                    Label(model.filesPanelOpen ? "Hide Files" : "Show Files", systemImage: "folder")
-                }
-                .labelStyle(.iconOnly).buttonStyle(ChromeButtonStyle(on: model.filesPanelOpen, ghost: !model.filesPanelOpen))
-                .disabled(model.selectedSessionFolder == nil)
-                .help("Files in the Session's folder (⌘⇧E)")
-            }
+            if let id = model.selectedSessionID { TerminalButton(id: id) }
         }
     }
 }

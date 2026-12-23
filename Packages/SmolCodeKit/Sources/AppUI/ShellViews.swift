@@ -459,6 +459,7 @@ struct DebugPanel: View {
                     Button { model.showDebug = false } label: { Label("Close Debug", systemImage: "xmark") }
                         .labelStyle(.iconOnly).buttonStyle(.chromeGhost)
                         .help("Close the Debug panel (⌥⌘I)")
+                    SidePaneToggle.Room()
                 }
                 DebugPanelView().frame(maxHeight: .infinity)
             }
