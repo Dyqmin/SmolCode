@@ -10,6 +10,10 @@
 #   scripts/dev/perf fixtures             synthetic Sessions: make-fixtures --showcase + --markdown 120 (the bench
 #                                         Session, 120 replies), and a seeded live Session for `stream`
 #   scripts/dev/perf bench NAME           launch x3, idle 20 s, scroll sweep (300 steps x 16 ms), 120 window resizes
+#                                         (resize_cpu_ms isn't a live resize: when the text wraps anew, each step
+#                                         re-measures every row read so far, which dragging the edge puts off to its
+#                                         end. For dragging use `resize`. Compare builds with the environment card alike:
+#                                         it narrows the text sooner, and shows at launch in 0.12.0 and older)
 #   scripts/dev/perf stream NAME [SCEN]   one fake turn (scripts/fake-claude scenario, default thinking; long: its
 #                                         reply four times as long, ~9,600 characters), from Enter to the turn's end:
 #                                         CPU time, instructions and energy (perf-tools/rusage). Compare instructions
