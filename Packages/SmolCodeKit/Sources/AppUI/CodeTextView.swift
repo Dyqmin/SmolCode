@@ -100,6 +100,7 @@ struct CodeTextView: NSViewRepresentable {
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.scrolled),
                                                name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         ruler.drawExtras = { [weak coordinator = context.coordinator] lines in coordinator?.drawGutterDiff(lines) }
+        ruler.topRoom = { [weak coordinator = context.coordinator] in coordinator?.topRoom ?? 0 }
         ruler.textRect = { [weak coordinator = context.coordinator] line in coordinator?.lineRect(line) }
         ruler.foldAt = { [weak coordinator = context.coordinator] point, gutter in coordinator?.foldHit(at: point, gutter: gutter) }
         ruler.onFoldHover = { [weak coordinator = context.coordinator] hit in coordinator?.hoverFold(hit) }
@@ -294,6 +295,7 @@ struct CodeTextView: NSViewRepresentable {
         /// starts, or the scroll position.
         private enum Anchor {
             case line(Int, CGFloat)
+            /// How far the view is scrolled from the text's start: the gutter's width (an inset) may change with the text.
             case origin(NSPoint)
         }
 
@@ -319,7 +321,7 @@ struct CodeTextView: NSViewRepresentable {
             self.anchor = nil
             switch anchor {
             case .origin(let origin):
-                clip.scroll(to: origin)
+                clip.scroll(to: NSPoint(x: origin.x - clip.contentInsets.left, y: origin.y))
             case .line(let file, let offset):
                 let line = folded?.shownLine(atOrAfter: file) ?? file
                 guard let range = ruler.paragraphRange(min(line, max(0, ruler.lineCount - 1)), length: (textView.string as NSString).length)
@@ -389,29 +391,43 @@ struct CodeTextView: NSViewRepresentable {
 
         // MARK: Room under lines
 
-        /// Room under a line (0-based) for its cards and the removed lines after it, made by the layout manager's
+        /// Room under a line (0-based) for its cards and a fold's bar (`roomUnder` adds the removed lines), made by the layout manager's
         /// delegate (no paragraph style in the text: the room works on a last line without a line break too).
         private var room: [Int: CGFloat] = [:]
-        /// `room` by where each line ends (UTF-16 offset after its line break), as the delegate sees fragments.
-        private var roomByEnd: [Int: CGFloat] = [:]
-        /// Room above the first line, for lines removed before it.
-        private var topRoom: CGFloat = 0
+        /// The lines with room under them by where each ends (UTF-16 offset after its line break), as the delegate sees
+        /// fragments.
+        private var lineByEnd: [Int: Int] = [:]
+        /// The fold's bar above the first line.
+        private var topBar: CGFloat = 0
+        /// Lines whose removed lines changed since their room was made.
+        private var removedChanged: Set<Int> = []
+
+        /// The room under a line: its cards and fold's bar, and the removed lines drawn there. Those are measured when the
+        /// line is laid out, so a width change, which lays the text out again, measures only what's near the view.
+        private func roomUnder(_ line: Int) -> CGFloat {
+            (room[line] ?? 0) + (removedBelow[line]?.height(width: removedWidth) ?? 0)
+        }
+
+        /// The room above the first line: the fold's bar and the lines removed before it.
+        var topRoom: CGFloat { topBar + (removedAbove?.height(width: removedWidth) ?? 0) }
 
         /// Grows a line's first fragment by the room above it and its last one by the room under it (the used rect
         /// too, so the text view's height takes it in, even after the last line).
         func layoutManager(_ layoutManager: NSLayoutManager, shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
                            lineFragmentUsedRect: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
                            in textContainer: NSTextContainer, forGlyphRange glyphRange: NSRange) -> Bool {
-            guard topRoom > 0 || !roomByEnd.isEmpty else { return false }
+            guard topBar > 0 || removedAbove != nil || !lineByEnd.isEmpty else { return false }
             let characters = layoutManager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
             var changed = false
-            if characters.location == 0, topRoom > 0 {
+            let topRoom = characters.location == 0 ? topRoom : 0
+            if topRoom > 0 {
                 lineFragmentRect.pointee.size.height += topRoom
                 lineFragmentUsedRect.pointee.size.height += topRoom
                 baselineOffset.pointee += topRoom
                 changed = true
             }
-            if let extra = roomByEnd[NSMaxRange(characters)] {
+            if let line = lineByEnd[NSMaxRange(characters)] {
+                let extra = roomUnder(line)
                 lineFragmentRect.pointee.size.height += extra
                 lineFragmentUsedRect.pointee.size.height += extra
                 changed = true
@@ -419,19 +435,21 @@ struct CodeTextView: NSViewRepresentable {
             return changed
         }
 
-        /// Sets the room under each line and above the first, laying out again only the lines whose room changed.
+        /// Sets the cards' and folds' room under each line and above the first, laying out again only the lines whose room
+        /// changed (also by their removed lines).
         private func setRoom(_ new: [Int: CGFloat], top: CGFloat) {
-            guard new != room || top != topRoom, let textView, let layout = textView.layoutManager, let ruler else { return }
+            guard new != room || top != topBar || !removedChanged.isEmpty, let textView, let layout = textView.layoutManager,
+                  let ruler else { return }
             let length = (textView.string as NSString).length
-            var changed = Set(new.keys).union(room.keys).filter { new[$0] != room[$0] }
-            if top != topRoom { changed.insert(0) }
+            var changed = Set(new.keys).union(room.keys).filter { new[$0] != room[$0] }.union(removedChanged)
+            if top != topBar { changed.insert(0) }
             room = new
-            topRoom = top
-            ruler.topRoom = top
-            roomByEnd = [:]
-            for (line, height) in new {
+            topBar = top
+            removedChanged = []
+            lineByEnd = [:]
+            for line in Set(new.keys).union(removedBelow.keys) {
                 guard let range = ruler.paragraphRange(line, length: length), range.length > 0 else { continue }
-                roomByEnd[NSMaxRange(range), default: 0] += height
+                lineByEnd[NSMaxRange(range)] = line
             }
             for line in changed {
                 guard let range = ruler.paragraphRange(line, length: length), range.length > 0 else { continue }
@@ -452,7 +470,7 @@ struct CodeTextView: NSViewRepresentable {
             let first = layout.lineFragmentUsedRect(forGlyphAt: glyphs.location, effectiveRange: nil)
             let last = glyphs.length == 1 ? first : layout.lineFragmentUsedRect(forGlyphAt: NSMaxRange(glyphs) - 1, effectiveRange: nil)
             let top = first.minY + (line == 0 ? topRoom : 0)
-            let bottom = last.maxY - (room[line] ?? 0)
+            let bottom = last.maxY - roomUnder(line)
             let origin = textView.textContainerOrigin
             return NSRect(x: 0, y: top + origin.y, width: textView.bounds.width, height: max(0, bottom - top))
         }
@@ -558,10 +576,8 @@ struct CodeTextView: NSViewRepresentable {
                 wanted[line, default: gap] += host.height + gap
             }
             cardRoom = wanted
-            let blockWidth = removedWidth
-            for (line, block) in removedBelow { wanted[line, default: 0] += block.height(width: blockWidth) }
             for line in foldBelow.keys { wanted[line, default: 0] += barHeight }
-            setRoom(wanted, top: (removedAbove?.height(width: blockWidth) ?? 0) + (foldAbove == nil ? 0 : barHeight))
+            setRoom(wanted, top: foldAbove == nil ? 0 : barHeight)
             let origin = textView.textContainerOrigin
             let padding = textView.textContainer?.lineFragmentPadding ?? 0
             var next: [Int: CGFloat] = [:]
@@ -606,6 +622,8 @@ struct CodeTextView: NSViewRepresentable {
             diff = new
             diffShown = generation
             removedColor = color
+            removedChanged.formUnion(removedBelow.keys)
+            if removedAbove != nil { removedChanged.insert(0) }
             removedBelow = [:]
             removedAbove = nil
             let lines = ruler.lineCount
@@ -618,6 +636,8 @@ struct CodeTextView: NSViewRepresentable {
                     removedBelow[line] = RemovedLines((removedBelow[line]?.lines ?? []) + gone, color: color)
                 }
             }
+            removedChanged.formUnion(removedBelow.keys)
+            if removedAbove != nil { removedChanged.insert(0) }
             textView.needsDisplay = true
             ruler.needsDisplay = true
             // Their syntax colours, each block on its own, off the main thread; they show plain until then.
@@ -768,7 +788,9 @@ struct CodeTextView: NSViewRepresentable {
             let sameFile = shown?.id == id
             let newText = shown?.id != id || shown?.version != version
             if newText || folds != shownFolds {
-                let origin = textView.enclosingScrollView?.contentView.bounds.origin
+                let origin = (textView.enclosingScrollView?.contentView).map {
+                    NSPoint(x: $0.bounds.origin.x + $0.contentInsets.left, y: $0.bounds.origin.y)
+                }
                 // Other lines folded: the line at the top stays (laying out the text up to it, short while folded). A
                 // new version alone keeps the scroll position: laying out a long file up to the line would cost
                 // seconds on every reload.
@@ -809,9 +831,11 @@ struct CodeTextView: NSViewRepresentable {
                 hoverFold(nil)
                 // The new text is laid out afresh: its room comes again with the cards and the diff.
                 room = [:]
-                roomByEnd = [:]
-                topRoom = 0
-                ruler?.topRoom = 0
+                lineByEnd = [:]
+                topBar = 0
+                removedBelow = [:]
+                removedAbove = nil
+                removedChanged = []
                 if !sameFile { revealed = nil }
                 layoutCards()
                 if !sameFile { textView.scrollToBeginningOfDocument(nil) }
@@ -917,7 +941,7 @@ final class LineNumberRuler: NSRulerView {
     var lineCount: Int { lineStarts.count - (lineStarts.count > 1 && lineStarts.last == textLength ? 1 : 0) }
     private var textLength = 0
     /// Room above the first line (removed lines drawn there): its number goes under it.
-    var topRoom: CGFloat = 0
+    var topRoom: () -> CGFloat = { 0 }
     /// Draws behind the numbers of these lines (the diff's washes).
     var drawExtras: ((ClosedRange<Int>) -> Void)?
     /// Where a line's text is in the text view, without the room around it.
@@ -1126,7 +1150,7 @@ final class LineNumberRuler: NSRulerView {
             let glyph = layout.glyphIndexForCharacter(at: min(start, max(0, (textView.string as NSString).length - 1)))
             var fragment = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil, withoutAdditionalLayout: true)
             if start == (textView.string as NSString).length { fragment = layout.extraLineFragmentRect }
-            let y = convert(NSPoint(x: 0, y: fragment.minY + inset + (line == 0 ? topRoom : 0)), from: textView).y
+            let y = convert(NSPoint(x: 0, y: fragment.minY + inset + (line == 0 ? topRoom() : 0)), from: textView).y
             let label = String((folded?.fileLine(line) ?? line) + 1) as NSString
             let size = label.size(withAttributes: attributes)
             label.draw(at: NSPoint(x: ruleThickness - CodeTextView.gutterMargin - size.width, y: y), withAttributes: attributes)
@@ -1227,6 +1251,9 @@ final class CodeLayoutManager: NSLayoutManager {
     private var stack: (storage: NSTextStorage, layout: NSLayoutManager, container: NSTextContainer)?
     private var measured: (width: CGFloat, height: CGFloat)?
 
+    /// How many blocks were measured with a text layout (for tests).
+    private(set) static var measurements = 0
+
     static let lineHeight = NSLayoutManager().defaultLineHeight(for: CodeTextView.font)
     /// The tab stops' default interval (TextKit's: 28 pt).
     private static let tabWidth: CGFloat = 28  // raw: NSParagraphStyle.default's tab interval
@@ -1281,6 +1308,7 @@ final class CodeLayoutManager: NSLayoutManager {
         if widest <= width - padding || width < 100 {  // raw: not sized yet; measured again once it is
             height = CGFloat(lines.count) * Self.lineHeight
         } else {
+            Self.measurements += 1
             let stack = layout(width: width)
             stack.layout.ensureLayout(for: stack.container)
             height = ceil(stack.layout.usedRect(for: stack.container).height)

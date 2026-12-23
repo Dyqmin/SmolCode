@@ -185,13 +185,15 @@ shows. `showChanges(focus:)` (the environment card's row, "Show diff") opens the
 - **Drawing** (`CodeTextView.diff`): the coordinator keeps the removed lines as `RemovedLines` blocks by the line
   they go under, or above the first line, made again when the code's color changes (theme). A block's height is
   arithmetic when its widest line fits (monospaced; a tab as a whole stop, non-ASCII as two characters); its own
-  TextKit stack at the code's container width is made only to measure one that may wrap and to draw it on screen
+  TextKit stack at the code's container width is made only to measure one that may wrap, when its line is laid out (`roomUnder`), and to draw it on screen
   (2,083 blocks in a 25,000-line file: first show 0.26 s, Debug). Each block is highlighted off the main thread on
   its own. Their room and the comment cards' is made by the layout manager's delegate
   (`layoutManager(_:shouldSetLineFragmentRect:…)`): a line's last fragment grows by its room, the first line's
   first fragment by the room above it (its baseline moves down), used rects included so the text view's height
   takes it (paragraph spacing was ignored after a last line without a line break and before the first line). A
-  change of room invalidates only those lines' layout. `CodeNSTextView.drawBackground` washes the added lines and
+  change of room invalidates only those lines' layout. A width change lays the text out again from the view outwards, so
+  only the removed lines near it are measured at once (measuring all of them froze a diff of 1,000 wrapping blocks for
+  0.74 s when the side pane maximized; now its longest frame is 50 ms). `CodeNSTextView.drawBackground` washes the added lines and
   draws the removed blocks for the lines being drawn, from their laid-out fragments (no positions kept, nothing laid
   out for lines off screen); `LineNumberRuler` washes the gutter the same way and puts line 1's number under the
   room above it; its hover hit-test uses each line's text rect, not the room. A selection's fill skips the removed
