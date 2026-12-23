@@ -41,8 +41,10 @@ struct PanelRow: Layout {
                               proposal: ProposedViewSize(width: leaving.width, height: bounds.height))
                 continue
             }
-            subview.place(at: CGPoint(x: start, y: covering == .covered ? bounds.maxY : bounds.minY), anchor: .topLeading,
-                          proposal: ProposedViewSize(width: x + width - start, height: bounds.height))
+            var kept: CGFloat?
+            if case .covered(let width) = covering { kept = width }
+            subview.place(at: CGPoint(x: start, y: covering?.hides == true ? bounds.maxY : bounds.minY), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: kept ?? x + width - start, height: bounds.height))
             if width > 0 { x += width + spacing }
         }
     }
@@ -102,7 +104,7 @@ public struct PanelWidth: LayoutValueKey {
     public static let defaultValue: ClosedRange<CGFloat>? = nil
 }
 
-/// Set on a panel while it slides out: the width it keeps, and the edge it leaves by.
+/// Set on a panel while it slides out, and on one kept while closed: the width it keeps, and the edge it leaves by.
 struct PanelLeaving: LayoutValueKey, Equatable {
     var width: CGFloat
     var edge: HorizontalEdge

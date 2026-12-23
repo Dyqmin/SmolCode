@@ -157,6 +157,11 @@ from the Layout file.
   jumps to the new size's place at once. Nothing is laid out per frame. The Session's panel and bar draw past their edge while a panel opens (`overhang`), under
   the panel. Only the effects read the moving value: a view that reads it redraws on every slide. `PanelRow` returns no
   alignment guides, or SwiftUI lays out every panel to look for one.
+  Before the spring starts, `SlidingPanel` has the window lay out and draw the slide's end, or that work runs on the spring's time and
+  the first frame jumps. The sidebar stays built while closed (`keeps`), past the window's edge and without the keyboard focus. A
+  Session's panel under a maximized one keeps its width until the slide is over. Never put `allowsHitTesting(false)` on a sliding
+  panel: it updated every row of the sidebar's list on every frame.
+  Measure with a Workspace full of Sessions in the sidebar; an empty one hides most of the cost.
 - Whether a `sidebar` container shows its sidebar lives in `ToggleState.sidebarVisible` (the bars' toggle and ⌘B flip
   it; ADR 0090). The Session's panel
   gets to the window's edge when the sidebar starts to slide out, so its bar reads where it is (`geo.frame(in: .global)`), not the toggle, to

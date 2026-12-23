@@ -30,11 +30,13 @@ public final class PanelCover {
 }
 
 /// How a `PanelRow` places a child that's part of a cover.
-enum PanelCovering {
+enum PanelCovering: Equatable {
     /// Over the Session's panel and its own place.
     case covers
-    /// Out of sight, at its own size.
-    case covered
+    /// Out of sight, at its own size; or at `width`, while panels slide: nobody sees it, so its text wraps after the slide.
+    case covered(width: CGFloat?)
+
+    var hides: Bool { if case .covered = self { true } else { false } }
 }
 
 struct PanelCoveringKey: LayoutValueKey {

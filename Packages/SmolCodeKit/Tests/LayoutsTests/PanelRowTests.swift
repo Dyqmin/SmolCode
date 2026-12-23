@@ -91,4 +91,23 @@ struct PanelRowTests {
         #expect(asked.map(\.placed) == [280, 1000, 500])
         #expect(asked.map(\.x) == [-280, 0, 1000])
     }
+
+    /// Under a maximized panel (ADR 0201) the Session keeps its width while others slide, and takes the row's after.
+    @MainActor @Test(arguments: [(420, 420), (nil, 1000)] as [(CGFloat?, CGFloat)])
+    func aCoveredPanelKeepsItsWidthDuringASlide(kept: CGFloat?, expected: CGFloat) async throws {
+        let asked = Asked()
+        let row = PanelRow(spacing: 0) {
+            Probe(asked: asked) { Color.clear }.panelWidth(360...CGFloat.infinity)
+                .layoutValue(key: PanelCoveringKey.self, value: .covered(width: kept))
+        }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 300), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: row.frame(width: 1000, height: 300))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(asked.placed == expected)
+    }
 }
