@@ -228,7 +228,7 @@ The object that runs one Session using one Strategy: it starts, sends, interrupt
 
 A space for Sessions inside a Workspace, not a folder. A Section made for a repo receives the new and
 imported Sessions in that folder (never others by folder alone); users can create custom Sections, drag
-Sessions between them and delete any Section. Its + starts a Session there, with the folder it used last
+Sessions between them, drag a Section to another place, and delete any Section. Its + starts a Session there, with the folder it used last
 preselected. ADR 0047, 0049.
 
 ## Session

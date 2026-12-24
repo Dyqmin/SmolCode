@@ -179,6 +179,21 @@ extension SessionIndexStore {
         }
     }
 
+    /// Moves a Section to another one's place in the same Workspace: after it when moving down, before it when moving up.
+    public func moveSection(_ id: Int64, toPlaceOf target: Int64) throws {
+        try db.write { db in
+            guard let section = try SectionRecord.fetchOne(db, key: id) else { return }
+            var ids = try Int64.fetchAll(db, sql: "SELECT id FROM section WHERE workspaceId = ? ORDER BY sortOrder, id",
+                                         arguments: [section.workspaceId])
+            guard let from = ids.firstIndex(of: id), let to = ids.firstIndex(of: target), from != to else { return }
+            ids.remove(at: from)
+            ids.insert(id, at: to)
+            for (i, id) in ids.enumerated() {
+                try db.execute(sql: "UPDATE section SET sortOrder = ? WHERE id = ?", arguments: [i, id])
+            }
+        }
+    }
+
     /// Deletes a Section; its Sessions leave the Workspace (their transcripts stay, and Session search can
     /// import them again). A repo Section takes its folder out of the Workspace too (ADR 0049).
     public func deleteSection(_ id: Int64) throws {

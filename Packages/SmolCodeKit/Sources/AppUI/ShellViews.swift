@@ -26,7 +26,7 @@ struct SessionListView: View {
                 // An ordinary row, not a `Section` header: the List gives a header's cell its own gap and margins and
                 // clips what reaches past them, so its highlight couldn't match the rows'.
                 SectionHeader(section: section.record, followsRows: model.followsOpenSection(section.id))
-                    .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
+                    .modifier(SectionDropTarget(section: section.id, row: "header-\(section.id)"))
                 if !model.sectionsCollapsed.contains(section.id) {
                     // Rows are identified by `sessionID`, the selection's type: List ignores a `.tag` whose
                     // type differs from the ForEach identity, and clicks then select nothing (macOS 27.2).
@@ -36,9 +36,17 @@ struct SessionListView: View {
                     if section.sessions.isEmpty {
                         Text(section.record.kind == .custom ? "Drag Sessions here" : "No Sessions yet")
                             .font(.ui(.caption)).foregroundStyle(theme.textColor(.tertiary))
-                            .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
+                            .modifier(SectionDropTarget(section: section.id, row: "empty-\(section.id)"))
                     }
                 }
+            }
+            // Under the last Section: where one dragged to the end lands.
+            if let last = model.sidebar.sections.last {
+                Color.clear.frame(height: theme.spacing.s)
+                    .overlay(alignment: .top) { SectionDropLine(shown: model.sectionDropLine == model.sidebar.sections.count) }
+                    .contentShape(Rectangle())
+                    .modifier(SectionDropTarget(section: last.id, row: "end"))
+                    .accessibilityHidden(true)
             }
             // With nothing selected the main area offers this (`TranscriptView`): one button at a time.
             if model.sidebar.workspaces.isEmpty, model.selectedSessionID != nil {
@@ -101,9 +109,9 @@ struct FamilyRows: View {
 
     @ViewBuilder private func row(_ r: SessionRow, _ s: SessionSummary) -> some View {
         if let sectionID {
-            r.draggable(s.id).dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: sectionID) }
+            r.draggable(model.startDragging(session: s.id)).modifier(SectionDropTarget(section: sectionID, row: s.id))
         } else {
-            r.draggable(s.id)
+            r.draggable(model.startDragging(session: s.id))
         }
     }
 }
@@ -137,6 +145,73 @@ extension AppModel {
                 [family.session.sessionID] + (forksExpanded(family) ? family.members.map(\.sessionID) : [])
             }
         }
+    }
+}
+
+/// A drag of a Section's header to another place in the sidebar. Dragged Sessions and Sections are both strings (a view
+/// takes one type of drop), so a Section's has a prefix.
+struct SectionDrag: Equatable {
+    /// The Section being dragged. Stays set after a cancelled drag; the next drag sets it again.
+    var dragged: Int64?
+    /// The Section under the pointer, and which of its rows.
+    var target: Int64?
+    var row: String?
+
+    static func payload(_ section: Int64) -> String { "section:\(section)" }
+    static func section(_ payload: String) -> Int64? {
+        payload.hasPrefix("section:") ? Int64(payload.dropFirst("section:".count)) : nil
+    }
+
+    /// Where the line goes: before the Section at this position, or after the last one. Nil when nothing would move.
+    func line(in order: [Int64]) -> Int? {
+        guard let dragged, let target, let from = order.firstIndex(of: dragged), let to = order.firstIndex(of: target),
+              from != to else { return nil }
+        return from < to ? to + 1 : to
+    }
+}
+
+extension AppModel {
+    var sectionDropLine: Int? { sectionDrag.line(in: sidebar.sections.map(\.id)) }
+
+    func startDragging(session id: String) -> String {
+        if sectionDrag != SectionDrag() { sectionDrag = SectionDrag() }
+        return id
+    }
+
+    func startDragging(section id: Int64) -> String {
+        sectionDrag = SectionDrag(dragged: id)
+        return SectionDrag.payload(id)
+    }
+}
+
+/// Takes Sessions, which move into the Section, and Sections, which move to its place.
+private struct SectionDropTarget: ViewModifier {
+    let section: Int64
+    /// Which row this is: a Section's rows are left and entered in either order.
+    let row: String
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content.dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section) } isTargeted: { over in
+            guard model.sectionDrag.dragged != nil else { return }
+            if over {
+                model.sectionDrag.target = section
+                model.sectionDrag.row = row
+            } else if model.sectionDrag.row == row {
+                model.sectionDrag.target = nil
+                model.sectionDrag.row = nil
+            }
+        }
+    }
+}
+
+/// Where a dragged Section will land.
+private struct SectionDropLine: View {
+    let shown: Bool
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Capsule().fill(ThemeColor.accent.color).frame(height: 2).opacity(shown ? 1 : 0).allowsHitTesting(false)
     }
 }
 
@@ -638,6 +713,17 @@ struct SectionHeader: View {
         model.sidebar.sections.first { $0.id == section.id }?.sessions.count ?? 0
     }
 
+    /// A dragged Section would land right above this one.
+    private var landsAbove: Bool {
+        guard let line = model.sectionDropLine, line < model.sidebar.sections.count else { return false }
+        return model.sidebar.sections[line].id == section.id
+    }
+
+    private func toggle() {
+        model.noteSidebarToggle()
+        model.setSectionExpanded(section.id ?? -1, model.sectionsCollapsed.contains(section.id ?? -1))
+    }
+
     private var plusHelp: String {
         guard let folder = section.defaultFolder ?? section.repoPath else { return "New Session in “\(section.name)”" }
         return "New Session in “\(section.name)”, in \(URL(fileURLWithPath: folder).lastPathComponent)"
@@ -647,25 +733,23 @@ struct SectionHeader: View {
         let expanded = !model.sectionsCollapsed.contains(section.id ?? -1)
         HStack(spacing: 0) {
             // A click anywhere but on the + collapses the Section, like the desktop app's folder headers (ADR 0108).
-            Button {
-                model.noteSidebarToggle()
-                model.setSectionExpanded(section.id ?? -1, !expanded)
-            } label: {
-                HStack(spacing: theme.spacing.xs) {
-                    Text(section.name).font(.ui(size: theme.type.uiSmall, weight: .medium)).lineLimit(1)
-                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                        .font(.ui(size: theme.type.uiCaption - 1, weight: .semibold))  // raw: a step under the name
-                }
-                // Secondary, medium: a header has to be found at a glance among bright rows (ADR 0168).
-                .foregroundStyle(theme.textColor(hovering ? .primary : .secondary))
-                .padding(.leading, theme.spacing.s)
-                .frame(maxWidth: .infinity, minHeight: theme.controls.bar, alignment: .leading)
-                .contentShape(Rectangle())
+            // Not a Button: it would keep the drag that moves the Section.
+            HStack(spacing: theme.spacing.xs) {
+                Text(section.name).font(.ui(size: theme.type.uiSmall, weight: .medium)).lineLimit(1)
+                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    .font(.ui(size: theme.type.uiCaption - 1, weight: .semibold))  // raw: a step under the name
             }
-            .buttonStyle(.plain)
+            // Secondary, medium: a header has to be found at a glance among bright rows (ADR 0168).
+            .foregroundStyle(theme.textColor(hovering ? .primary : .secondary))
+            .padding(.leading, theme.spacing.s)
+            .frame(maxWidth: .infinity, minHeight: theme.controls.bar, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: toggle)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAction(.default, toggle)
             .help(expanded ? "Collapse “\(section.name)”" : "Expand “\(section.name)”")
             .accessibilityLabel(section.name)
-            .accessibilityAddTraits(.isHeader)
+            .accessibilityAddTraits([.isHeader, .isButton])
             .accessibilityValue(expanded ? "expanded" : "collapsed")
             // Shown on hover, like the design's quiet folder headers; VoiceOver always reaches it.
             Button { model.newSession(inSection: section) } label: {
@@ -682,6 +766,10 @@ struct SectionHeader: View {
             .fill(theme.textColor(.primary).opacity(hovering ? Wash.hover : 0)))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .draggable(model.startDragging(section: section.id ?? -1))
+        .overlay(alignment: .top) {
+            SectionDropLine(shown: landsAbove).offset(y: -theme.spacing.xxs)
+        }
         .padding(.horizontal, -theme.spacing.s)
         // The gaps around the 32 pt: 15 pt under rows, 4 pt under another header (like the desktop app), 2 pt above the
         // first row. The List adds 4 pt above and below a row, and a row's fill starts 1 pt inside it.

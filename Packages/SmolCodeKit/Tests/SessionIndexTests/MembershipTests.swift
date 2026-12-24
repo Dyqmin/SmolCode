@@ -46,6 +46,23 @@ struct MembershipTests {
         #expect(try sidebar(store, ws).sections[0].sessions.isEmpty)
     }
 
+    @Test func aMovedSectionTakesTheOthersPlace() throws {
+        let store = try SessionIndexStore()
+        let ws = try store.createWorkspace(name: "W", repos: ["/code/a", "/code/b", "/code/c", "/code/d"]).id!
+        func names() throws -> [String] { try store.sections(of: ws).map(\.name) }
+        let ids = try store.sections(of: ws).map { $0.id! }
+        #expect(try names() == ["a", "b", "c", "d"])
+        try store.moveSection(ids[0], toPlaceOf: ids[2])  // down: after it
+        #expect(try names() == ["b", "c", "a", "d"])
+        try store.moveSection(ids[3], toPlaceOf: ids[1])  // up: before it
+        #expect(try names() == ["d", "b", "c", "a"])
+        try store.moveSection(ids[1], toPlaceOf: ids[1])
+        #expect(try names() == ["d", "b", "c", "a"])
+        // A folder added later still goes last.
+        try store.addRepo("/code/e", to: ws)
+        #expect(try names() == ["d", "b", "c", "a", "e"])
+    }
+
     @Test func removingExcludesAndMovingWins() throws {
         let store = try store([("desk", "/code/a", "claude-desktop")])
         let ws = try store.createWorkspace(name: "W", repos: ["/code/a"]).id!

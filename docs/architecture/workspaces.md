@@ -21,6 +21,10 @@ session_exclusion(sessionId, workspaceId)          -- removed from a Workspace i
 - Sections default to one per repo (`kind = repo`). Users can add custom Sections (`kind = custom`, no
   repo) and drag Sessions between Sections (M2 step 29: drop on a Section's header or any row in it; the
   row context menu's "Move to" does the same from the keyboard).
+- A Section is moved by dragging its header onto another Section (header or rows): it takes that one's place, after it
+  when moving down, before it when moving up (`moveSection(_:toPlaceOf:)`, `section.sortOrder`). An accent line shows
+  where it lands (`SectionDrag`). Dragged Sessions and Sections are both strings, since a view takes one type of drop; a
+  Section's has a prefix.
 - Any Section can be collapsed from its header (name and chevron; ADR 0108), remembered in the app's defaults
   (`sectionsCollapsed`); its Sessions then leave the list and the arrow keys skip them.
 - A Session can be renamed (Rename Session… in the row's menu and the Session menu; `session_name`, ADR 0187). The name

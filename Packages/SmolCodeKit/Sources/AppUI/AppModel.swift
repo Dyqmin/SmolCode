@@ -148,6 +148,9 @@ public final class AppModel {
     /// Sidebar Sections the user collapsed (expanded is the default). In the app's defaults.
     public private(set) var sectionsCollapsed: Set<Int64> = []
 
+    /// A Section being dragged to another place in the sidebar.
+    var sectionDrag = SectionDrag()
+
     /// Where the pointer was, and when, at the last click that showed or hid sidebar rows (`sidebarRowsJustToggled`).
     @ObservationIgnored var sidebarToggle: (pointer: NSPoint, at: Date)?
 
@@ -1379,8 +1382,13 @@ public final class AppModel {
         try? store.moveSession(id, toSection: section)
     }
 
-    /// Sessions dropped on a Section (drag and drop in the sidebar): manual moves.
+    /// Sessions dropped on a Section (drag and drop in the sidebar): manual moves. A dropped Section takes its place.
     func drop(_ ids: [String], onto section: Int64) -> Bool {
+        if let moved = ids.lazy.compactMap(SectionDrag.section).first {
+            sectionDrag = SectionDrag()
+            try? store.moveSection(moved, toPlaceOf: section)
+            return true
+        }
         for id in ids { moveSession(SessionID(id), toSection: section) }
         return !ids.isEmpty
     }
