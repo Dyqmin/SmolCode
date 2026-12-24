@@ -15,4 +15,8 @@ public enum AppToolNames {
 
     /// `get_status`: the Session's pull requests and their checks (ADR 0178).
     public static var getStatus: String { tool("pr", "get_status") }
+
+    /// `start_session` and `dismiss_task`: nested Sessions (ADR 0205).
+    public static var startSession: String { tool("session", "start_session") }
+    public static var dismissTask: String { tool("session", "dismiss_task") }
 }

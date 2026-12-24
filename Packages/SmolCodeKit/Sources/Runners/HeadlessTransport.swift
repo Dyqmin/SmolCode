@@ -23,8 +23,10 @@ public struct HeadlessCommand: Sendable, Equatable {
     /// Headless runs save file checkpoints, so "Restore code" can rewind them later (`--rewind-files`).
     /// `-p` saves none without this (cli-facts, "Rewind"; ADR 0059). They also get the task tools
     /// (`TaskCreate`, `TaskUpdate`, …), which current models only have when opted in, like the desktop app does
-    /// (cli-facts, "Task lists"; ADR 0104).
-    public static let environment = ["CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING": "1", "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"]
+    /// (cli-facts, "Task lists"; ADR 0104). The last one turns off the CLI's limit on a silent call to an App tool:
+    /// `start_session` stays open until the user answers its card (cli-facts, "MCP servers hosted by the app"; ADR 0205).
+    public static let environment = ["CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING": "1", "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1",
+                                     "CLAUDE_CODE_SDK_MCP_TOOL_IDLE_TIMEOUT": "0"]
 
     public var arguments: [String] {
         var args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",

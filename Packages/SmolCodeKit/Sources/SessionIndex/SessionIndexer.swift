@@ -333,7 +333,8 @@ public actor SessionIndexer {
     /// Folds one metadata entry into a Session row. Order matters: later entries win.
     /// A prompt's message without the quotes and code comments in front (ADRs 0110, 0114).
     static func message(of text: String) -> String {
-        PromptComments.body(of: PromptQuotes.body(of: text))
+        let message = PromptComments.body(of: PromptQuotes.body(of: text))
+        return NestedBrief(message)?.task ?? message  // a nested Session's task, not its background (ADR 0205)
     }
 
     static func apply(_ m: EntryMetadata, to r: inout SessionRecord) {

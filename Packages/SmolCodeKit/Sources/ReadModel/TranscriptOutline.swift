@@ -60,6 +60,9 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     /// The desktop app's `wrap_up` (ADR 0143): what the turn leaves the user. Only the latest turn's shows, as a
     /// card at its end (`TranscriptModel`).
     case nextStep(step: ToolStep)
+    /// A `start_session` call (ADR 0205): the card that offers a nested Session, or the row of the one it started. What
+    /// it shows is the app's to know; the row only holds the call.
+    case nestedSession(step: ToolStep)
 
     /// A message the user sent: a prompt, or a message of only shell blocks (counted alike when matching a sent
     /// prompt to its row).
@@ -80,7 +83,7 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
         case .assistantMessage(_, let offsets), .shell(let offsets): offsets[0]
         case .toolRun(let steps, _): steps[0].callOffset
         case .taskList(let calls, _): calls[0].callOffset
-        case .question(let step), .nextStep(let step): step.callOffset
+        case .question(let step), .nextStep(let step), .nestedSession(let step): step.callOffset
         }
     }
 
@@ -92,7 +95,7 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
         case .assistantMessage(_, let offsets), .shell(let offsets): offsets
         case .toolRun(let steps, _): steps.flatMap { [$0.callOffset] + ($0.resultOffset.map { [$0] } ?? []) }
         case .taskList(let calls, _): calls.flatMap { [$0.callOffset] + ($0.resultOffset.map { [$0] } ?? []) }
-        case .question(let step), .nextStep(let step): [step.callOffset] + (step.resultOffset.map { [$0] } ?? [])
+        case .question(let step), .nextStep(let step), .nestedSession(let step): [step.callOffset] + (step.resultOffset.map { [$0] } ?? [])
         }
     }
 }
@@ -265,6 +268,13 @@ public struct TranscriptOutlineBuilder: Sendable {
                 if let id = head.toolUseID { pendingResults[id] = (rows.count - 1, 0) }
                 continue
             }
+            // A nested Session is a card or a row of its own (ADR 0205).
+            if NestedSessions.isStartTool(head.toolName) {
+                closeRun()
+                rows.append(.nestedSession(step: ToolStep(name: head.toolName ?? "", toolUseID: head.toolUseID, callOffset: m.offset)))
+                if let id = head.toolUseID { pendingResults[id] = (rows.count - 1, 0) }
+                continue
+            }
             // A Task list change is shown as the list (ADR 0104): it closes the run, and calls in a row share one row.
             if TaskLists.isTaskListTool(head.toolName) {
                 appendTaskListCall(TaskListCall(name: head.toolName ?? "", toolUseID: head.toolUseID, callOffset: m.offset))
@@ -307,6 +317,12 @@ public struct TranscriptOutlineBuilder: Sendable {
             step.resultOffset = offset
             step.isError = head.isError
             rows[rowIndex] = .nextStep(step: step)
+            return
+        }
+        if case .nestedSession(var step) = rows[rowIndex] {
+            step.resultOffset = offset
+            step.isError = head.isError
+            rows[rowIndex] = .nestedSession(step: step)
             return
         }
         guard case .toolRun(var steps, let hadError) = rows[rowIndex] else { return }
@@ -401,6 +417,9 @@ public struct TranscriptOutlineBuilder: Sendable {
             case .nextStep(var step):
                 if let r = step.resultOffset, r > cut { step.resultOffset = nil; step.isError = false }
                 kept.append(.nextStep(step: step))
+            case .nestedSession(var step):
+                if let result = step.resultOffset, result > cut { step.resultOffset = nil; step.isError = false }
+                kept.append(.nestedSession(step: step))
             case .taskList(let calls, _):
                 kept.append(.taskList(calls: calls.filter { $0.callOffset <= cut }.map { c in
                     var c = c
@@ -474,6 +493,11 @@ public struct CLIEvent: Sendable, Equatable {
         summary = tag("summary")
         let status = tag("status")
         failed = status == "failed" || status == "killed"
+        if NestedSessions.isNote(text) {
+            name = "Nested session"
+            label = "heard from a nested session"
+            return
+        }
         switch originKind {
         case "task-notification" where summary?.hasPrefix("Agent ") == true:
             name = "Subagent"

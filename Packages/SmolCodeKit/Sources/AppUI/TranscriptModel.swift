@@ -28,6 +28,8 @@ enum RowContent: Sendable, Equatable {
     case question(items: [QuestionItem], answered: Bool)
     /// The card a turn ends with (ADR 0143): the recap, and the question with its answers.
     case nextStep(NextStep)
+    /// A `start_session` call (ADR 0205). What it shows comes from the app (`NestedCard`); `title` is the call's own.
+    case nestedSession(title: String)
 
     struct QuestionItem: Sendable, Equatable {
         var question: String
@@ -238,6 +240,10 @@ final class TranscriptModel {
     /// The card the user closed (its row's offset); a later turn's card shows again.
     private var dismissedNextStep: ByteOffset?
 
+    /// The rows of `start_session` calls (ADR 0205).
+    struct NestedCall: Equatable { var row: ByteOffset; var toolUse: String }
+    private(set) var nestedCalls: [NestedCall] = []
+
     /// Whether an earlier turn's next step draws anything, by its row's offset. Its result is in by then.
     @ObservationIgnored private var nextStepDraws: [ByteOffset: Bool] = [:]
 
@@ -317,6 +323,11 @@ final class TranscriptModel {
         if shownNextStep != card { shownNextStep = card }
         let point = forkPoint(in: visible)
         if forkPoint != point { forkPoint = point }
+        let calls = visible.compactMap { r -> NestedCall? in
+            guard case .nestedSession(let step) = r, let id = step.toolUseID else { return nil }
+            return NestedCall(row: r.id, toolUse: id)
+        }
+        if nestedCalls != calls { nestedCalls = calls }
         if rows != visible {
             // The last row may have grown (more lines of one message, a tool result): drop its cached content.
             // Only when something changed: evicting on a no-op refresh left the table measuring that row with
@@ -715,6 +726,12 @@ final class TranscriptModel {
             }
             return .question(items: questions.map { RowContent.QuestionItem(question: $0, answer: answers[$0].flatMap { $0.isEmpty ? nil : $0 }) },
                              answered: !answers.isEmpty)
+        case .nestedSession(let step):
+            guard case .assistant(_, let blocks)? = entry(step.callOffset) else { return .missing }
+            for case .toolUse(let id, _, let input) in blocks where id == step.toolUseID {
+                return .nestedSession(title: input["title"]?.stringValue ?? "Nested Session")
+            }
+            return .nestedSession(title: "Nested Session")
         case .nextStep(let step):
             guard case .assistant(_, let blocks)? = entry(step.callOffset) else { return .missing }
             var result: ToolResult?

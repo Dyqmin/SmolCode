@@ -206,3 +206,4 @@
 - [0202](0202-the-panel-shell-is-appkit.md) — The window's panel shell is AppKit, with a SwiftUI hosting view in each pane — accepted
 - [0203](0203-the-file-tree-reads-open-folders.md) — The file tree reads the open folders from disk, and git only marks them; ignored files show dimmed — accepted
 - [0204](0204-worktrees-live-in-the-repo.md) — New worktrees go in the repo's .claude/worktrees, named after the task; the Files panel leaves that folder out — accepted
+- [0205](0205-nested-sessions.md) — Claude can start nested Sessions - at once, or through a card - and gets their reports back — proposed

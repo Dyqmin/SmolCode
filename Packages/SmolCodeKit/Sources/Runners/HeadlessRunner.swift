@@ -58,6 +58,8 @@ public final class HeadlessRunner: SessionRunner {
     private var connection: (any HeadlessConnection)?
     /// Control requests waiting for their `control_response`, by request ID.
     private var controlWaiters: [String: (subtype: String, continuation: CheckedContinuation<JSONValue, Error>)] = [:]
+    /// App tool calls not answered yet, by JSON-RPC ID: cancelled when the CLI gives up on one or the process ends.
+    private var openToolCalls: [String: Task<Void, Never>] = [:]
     private var lease: SessionLease?
     private var launch: SessionLaunch?
     private var sentPrompt = false
@@ -101,6 +103,8 @@ public final class HeadlessRunner: SessionRunner {
     }
 
     public var isProcessRunning: Bool { connection != nil }
+    /// The app stopped the process itself (or is stopping it).
+    public var wasShutDown: Bool { shuttingDown }
 
     // MARK: - SessionRunner
 
@@ -301,10 +305,18 @@ public final class HeadlessRunner: SessionRunner {
             case .other(subtype: "mcp_message", let body):
                 // Answered when the tool is done: one may ask something first (`get_status`, ADR 0178).
                 let tools = servedTools, id = request.requestID
-                Task { [weak self] in
-                    let reply = await tools.respond(server: body["server_name"]?.stringValue ?? "", message: body["message"] ?? .null)
+                let server = body["server_name"]?.stringValue ?? "", message = body["message"] ?? .null
+                // The CLI stopped waiting for a call (the turn was stopped, or a limit): its handler hears of it.
+                if message["method"]?.stringValue == "notifications/cancelled", let call = message["params"]?["requestId"] {
+                    openToolCalls.removeValue(forKey: Self.callKey(server, call))?.cancel()
+                }
+                let key = message["method"]?.stringValue == "tools/call" ? message["id"].map { Self.callKey(server, $0) } : nil
+                let task = Task { [weak self] in
+                    let reply = await tools.respond(server: server, message: message)
+                    if let key { self?.openToolCalls[key] = nil }
                     self?.answer(id, .controlSuccess(requestID: id, response: ["mcp_response": reply]))
                 }
+                if let key { openToolCalls[key] = task }
             case .other:
                 break
             }
@@ -327,6 +339,8 @@ public final class HeadlessRunner: SessionRunner {
         }
     }
 
+    private static func callKey(_ server: String, _ id: JSONValue) -> String { "\(server)|\(id)" }
+
     /// Output of a turn while idle means a turn is running (for example a queued prompt).
     private func markTurnActivity() {
         if currentState == .idle { setState(.running) }
@@ -340,6 +354,8 @@ public final class HeadlessRunner: SessionRunner {
         connection = nil
         readTask = nil
         for id in Array(controlWaiters.keys) { failControl(id, "the process exited") }
+        for call in openToolCalls.values { call.cancel() }
+        openToolCalls = [:]
         lease?.release()
         lease = nil
         pendingRequests = []

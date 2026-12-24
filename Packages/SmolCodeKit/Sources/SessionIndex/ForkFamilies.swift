@@ -6,6 +6,10 @@ public struct SessionFamily: Sendable, Equatable, Identifiable {
     public var session: SessionSummary
     /// Forks of `session` in the same list, oldest first. Empty for most Sessions.
     public var forks: [SessionSummary]
+    /// Nested Sessions it started (ADR 0205), and theirs with their forks, oldest first.
+    public var children: [SessionSummary] = []
+    /// Everything listed under it.
+    public var members: [SessionSummary] { forks + children }
     public var id: String { session.id }
 }
 
@@ -16,6 +20,34 @@ public struct SessionFamily: Sendable, Equatable, Identifiable {
 /// `sessions` and every other member is listed under it, one level deep like the desktop app (a fork of a
 /// fork goes under the original too). Members whose original isn't in this list stay on their own.
 public enum ForkFamilies {
+    /// `parents`: nested Session → the Session that started it. A child is listed under its parent's family when that
+    /// is in the list too, one level deep; else it stays on its own.
+    public static func group(_ sessions: [SessionSummary], parents: [String: String]) -> [SessionFamily] {
+        var families = group(sessions)
+        guard !parents.isEmpty else { return families }
+        var homeOf: [String: String] = [:]  // member → its family's Session
+        for f in families { for m in [f.session] + f.forks { homeOf[m.id] = f.id } }
+        func home(_ id: String) -> String? {
+            var at = id
+            var seen: Set<String> = [id]
+            while let parent = parents[at], let next = homeOf[parent] {
+                guard seen.insert(next).inserted else { return nil }  // a loop: leave it alone
+                at = next
+            }
+            return at == id ? nil : at
+        }
+        var children: [String: [SessionSummary]] = [:]
+        families.removeAll { f in
+            guard let top = home(f.id) else { return false }
+            children[top, default: []] += [f.session] + f.forks
+            return true
+        }
+        for i in families.indices {
+            families[i].children = (children[families[i].id] ?? []).sorted { isOlder($0.bornAt, $0.id, than: $1.bornAt, $1.id) }
+        }
+        return families
+    }
+
     public static func group(_ sessions: [SessionSummary]) -> [SessionFamily] {
         var members: [String: [SessionSummary]] = [:]
         for s in sessions { if let root = s.rootUuid { members[root, default: []].append(s) } }

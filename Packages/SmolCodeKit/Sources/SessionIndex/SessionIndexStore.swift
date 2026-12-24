@@ -281,6 +281,35 @@ public final class SessionIndexStore: Sendable {
                 t.column("name", .text).notNull()
             }
         }
+        m.registerMigration("v22-nested-sessions") { db in
+            // ADR 0205: the app's own record of who started whom; the JSONL doesn't have it.
+            try db.create(table: NestedSessionRecord.databaseTableName) { t in
+                t.primaryKey("id", .text)
+                t.column("parentId", .text).notNull().indexed()
+                t.column("childId", .text)
+                t.column("toolUseId", .text)
+                t.column("startToolUseId", .text)
+                t.column("kind", .text).notNull()
+                t.column("state", .text).notNull()
+                t.column("title", .text).notNull()
+                t.column("name", .text).notNull()
+                t.column("prompt", .text)
+                t.column("background", .text)
+                t.column("worktree", .boolean).notNull()
+                t.column("model", .text)
+                t.column("effort", .text)
+                t.column("mode", .text)
+                t.column("problem", .text)
+                t.column("createdAt", .datetime).notNull()
+            }
+            try db.create(table: NestedNoteRecord.databaseTableName) { t in
+                t.autoIncrementedPrimaryKey("id")
+                t.column("parentId", .text).notNull().indexed()
+                t.column("title", .text).notNull()
+                t.column("text", .text).notNull()
+                t.column("wakes", .boolean).notNull()
+            }
+        }
         return m
     }
 }

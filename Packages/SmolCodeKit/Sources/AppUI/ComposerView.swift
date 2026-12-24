@@ -193,7 +193,7 @@ struct ComposerView: View {
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                               && (shellMode || (model.attachedShell.isEmpty && model.pendingComments.isEmpty
-                                                && model.pendingImages.isEmpty && nextStepAnswer == nil)))
+                                                && model.pendingImages.isEmpty && nextStepAnswer == nil && openOffer == nil)))
                     .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
                     .padding(.leading, theme.spacing.xxs)
             }
@@ -337,6 +337,7 @@ struct ComposerView: View {
             // Layered: an open jump-bar popover closes first; only then does Esc stop the turn.
             if model.closeChromePopover() { return true }
             if floating != nil { draft.floatingOpen = false; return true }  // ⌘. stops the turn
+            if let offer = openOffer { model.answerOffer(offer, .here); return true }
             Task { await model.interrupt() }; return true
         case .backspaceOnEmpty:
             if shellMode { model.motion.animate { shellMode = false }; return true }
@@ -372,6 +373,12 @@ struct ComposerView: View {
         return model.transcript?.shownNextStep?.answers.first?.label
     }
 
+    /// The "New Session / Do it here" card Claude waits on (ADR 0205): ⌘↩ and Esc answer it from an empty field.
+    private var openOffer: String? {
+        guard let id = model.selectedSessionID, text.isEmpty, chip == nil else { return nil }
+        return model.nested.openOffer(of: id)?.id
+    }
+
     /// Sends what's typed. `orAnswer` (⌘↩ or the send button, not Return): an empty field with nothing attached
     /// sends the next step card's first answer instead, like clicking it.
     private func submit(orAnswer: Bool = false) {
@@ -382,6 +389,11 @@ struct ComposerView: View {
     /// False when there was nothing to send.
     private func send(orAnswer: Bool) -> Bool {
         let args = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if orAnswer, chip == nil, !shellMode, args.isEmpty, model.attachedShell.isEmpty, model.pendingComments.isEmpty,
+           model.pendingImages.isEmpty, let offer = openOffer {
+            model.answerOffer(offer, .newSession)
+            return true
+        }
         if orAnswer, chip == nil, !shellMode, args.isEmpty, model.attachedShell.isEmpty, model.pendingComments.isEmpty,
            model.pendingImages.isEmpty, let answer = nextStepAnswer {
             Task { await model.send(answer) }

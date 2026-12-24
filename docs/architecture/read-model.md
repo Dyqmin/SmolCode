@@ -69,6 +69,8 @@ The bootstrap assumption ("first lines for metadata") is only partly true (see
   They're picked up by the incremental read (everything past `readOffset`), with the latest value winning.
   For a first index of a large file, a bounded **tail read** (the last ~64 KB, aligned to a line start)
   gives the current title and last activity without reading the middle.
+- Who started whom is in `nested_session`, and what a parent hasn't been told in `nested_note` (`v22-nested-sessions`,
+  ADR 0205): the app's own data, not rebuilt from the JSONL.
 - A name given in the app is in `session_name` (`v21-session-names`, ADR 0187), read with the sidebar
   (`SidebarSnapshot.names`, `SessionSummary.name`): not a `session` column, which the indexer would overwrite.
 - `custom-title.json` in the session folder is an alternative title source.
@@ -305,6 +307,10 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   (`isLatest`), when it's in the last turn and that turn is running (`turnLive`, `AppModel.isTurnLive`: working, or waiting for an approval or question mid-turn; not a turn that
   ended blocked, ADR 0144). Every other Task list row is left out of the published rows, and the list goes
   once the turn ends; step groups that only a left-out list split are joined into one. A failed call changes nothing. While one streams in, the tool call isn't shown as a step.
+- Nested Sessions (ADR 0205): a `start_session` call is a row of its own (`TranscriptRow.nestedSession`); what it shows
+  comes from the app's record of the call (`NestedCard`, by `tool_use` ID), not from the JSONL. A user line starting with
+  `<nested-sessions-event>` is a CLI-event step, not a prompt (`NestedSessions.isNote`). A prompt in the brief's format
+  (`NestedBrief`) shows as "Started by Claude from <parent>" over the task; the title index keeps only the task.
 - Next steps (ADR 0143): the desktop app's `wrap_up` and our own (`NextSteps.toolNames`: `mcp__ccd_turn__wrap_up`,
   `AppToolNames.wrapUp`, ADR 0142; ours gives `answers` as plain labels) closes the step group and becomes a
   `.nextStep` row, not a step. **An earlier turn's** (before the last prompt) stays in its place as a collapsed

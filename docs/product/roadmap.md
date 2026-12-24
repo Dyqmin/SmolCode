@@ -152,12 +152,9 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
 - 24/7 server
 - **Worktrees where Claude Code puts them** (done 2026-12-24, ADR 0204). To decide: a picker in the Files
   panel to look at another worktree of the repo.
-- Multi-agent dispatch: **next up** as nested Sessions, ported from the desktop app's `start_session` (cli-facts,
-  "`ccd_session` `start_session` in detail"). No ADR yet; agreed with @Dyqmin on 2026-12-24: a child works in the same
-  folder unless a worktree is switched on or asked for, the card says which, and the app adds no dependency copying or
-  automatic worktree cleanup. First version: both cards with options (no environment), immediate starts, dismissing,
-  child rows, nesting in the sidebar, the "Started by Claude from" header and the note back to the parent. Then: a
-  child's questions and approvals in the parent, messaging children. Later: hand-off, plan steps, shared notes.
+- Multi-agent dispatch: nested Sessions, first version in ADR 0205 (2026-12-24; @Dyqmin to try it). Next: a child's
+  questions and approvals in the parent, messaging children. Later: hand-off, plan steps, shared notes, starting one as
+  a fork, "Don't ask again".
 - The mod runtime (JavaScriptCore, capability manifest), the shared WKWebView panel, the agent contract
 - Native config editors: `/mcp`, `/hooks`, `/agents`, `/permissions`, `/memory` (`/mcp` done 2026-12-08 with MCP
   status, sign-in and plugin / claude.ai servers, ADRs 0129, 0130)

@@ -142,7 +142,8 @@ extension AppModel {
     /// The App tools a headless spawn of this Session is served now.
     func appTools(for id: SessionID) -> AppToolRegistry {
         .standard(nextStep: defaults.object(forKey: Self.nextStepToolKey) as? Bool ?? true,
-                  pullRequestStatus: { [weak self] url in await self?.pullRequestReport(id, url: url) ?? "{}" })
+                  pullRequestStatus: { [weak self] url in await self?.pullRequestReport(id, url: url) ?? "{}" },
+                  nestedSessions: nestedTools(for: id))
     }
 
     /// `get_status`'s answer (ADRs 0178, 0181): the Session's PRs, asked about now; `url` names one of them.

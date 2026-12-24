@@ -99,7 +99,7 @@ public struct EntryMetadata: Sendable, Equatable {
     public var isRealPrompt: Bool {
         type == "user" && !isMeta && !isToolResult && !isCompactSummary && promptText != nil
             && (originKind == nil || originKind == "human") && promptSource != "system" && !isInterruptMarker
-            && !isCommandOutput
+            && !isCommandOutput && !isNestedSessionsNote
     }
 
     /// What a slash command run in the TUI printed (`<local-command-stdout>`): not a prompt, a quiet row under it.
@@ -116,8 +116,11 @@ public struct EntryMetadata: Sendable, Equatable {
     /// arrived in, never as the user's message.
     public var isCLIEvent: Bool {
         type == "user" && !isToolResult && !isCompactSummary && promptText != nil
-            && ((originKind != nil && originKind != "human") || promptSource == "system")
+            && ((originKind != nil && originKind != "human") || promptSource == "system" || isNestedSessionsNote)
     }
+
+    /// A turn the app started with nested Sessions' reports (ADR 0205): has no `origin`, so its text says so.
+    private var isNestedSessionsNote: Bool { promptText.map(NestedSessions.isNote) == true }
 
     public var endOffset: ByteOffset { offset + ByteOffset(length) }
 

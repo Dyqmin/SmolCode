@@ -81,6 +81,14 @@ public final class RunnerPool {
 
     public func runner(for session: SessionID) -> (any SessionRunner)? { runners[session] }
 
+    /// The app is quitting: a turn cut off now must not start anything (a nested Session's end wakes its parent, ADR 0205).
+    public private(set) var isClosing = false
+
+    /// Whether `session` could start now, stopping only idle ones.
+    public func hasRoom(for session: SessionID) -> Bool {
+        if case .atCapacity = policy.admit(session, among: snapshots()) { false } else { true }
+    }
+
     /// Starts `runner` for `launch`, first stopping LRU idle Runners if the limit is reached. Throws
     /// `RunnerPoolError.atCapacity` if every running Session is busy, unless `exceedingLimit`.
     public func start(_ runner: any SessionRunner, _ launch: SessionLaunch, cwd: URL,
@@ -126,6 +134,7 @@ public final class RunnerPool {
     /// Shuts every Runner down at once (each one's grace period runs in parallel, so quitting takes about
     /// one grace period, not one per Session).
     public func shutdownAll() async {
+        isClosing = true
         // Runners are main-actor objects; their shutdowns suspend while waiting on the supervisor, so
         // main-actor tasks interleave and the grace periods overlap.
         let tasks = runners.values.map { runner in Task { @MainActor in await runner.shutdown() } }

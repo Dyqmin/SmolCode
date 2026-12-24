@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 public struct AppSettingsView: View {
     @AppStorage("terminalByDefault") private var terminalByDefault = false
     @AppStorage(AppModel.nextStepToolKey) private var nextStepTool = true
+    @AppStorage(AppModel.nestedSessionsKey) private var nestedSessions = true
     @AppStorage(AppearanceMode.key) private var appearance: AppearanceMode = .dark
     @AppStorage(ThemeStore.selectionKey) private var presetID = ThemeStore.defaultPresetID
     @AppStorage(ThemeStore.codeSelectionKey) private var codePresetID = ThemeStore.inheritID
@@ -51,6 +52,10 @@ public struct AppSettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("End turns with a Next step card", isOn: $nextStepTool)
             Text("Claude gets a wrap_up tool and calls it at the end of a turn that did work: a short recap, and a question with answers to click when the next move is yours. It costs one more request per such turn. Applies from a Session's next start; sessions in the terminal don't get it.")
+                .font(.ui(.caption)).foregroundStyle(.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Toggle("Let Claude start nested Sessions", isOn: $nestedSessions)
+            Text("Claude gets a start_session tool: it starts another Session when you ask for one, and otherwise shows a card you can start or dismiss. When a nested Session is done, its report goes back to the one that started it. Applies from a Session's next start; sessions in the terminal don't get it.")
                 .font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Section {

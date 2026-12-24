@@ -13,7 +13,8 @@ always exists. Not "Profile" (that's the simulator's harness profile). Code: `Ac
 ## App tool
 
 A tool the app itself serves to the Sessions it runs headless (ADR 0142), as an MCP server inside the app.
-The first is `wrap_up`, which draws the Next step card; `get_status` reads the Session's pull requests (ADR 0178).
+The first is `wrap_up`, which draws the Next step card; `get_status` reads the Session's pull requests (ADR 0178);
+`start_session` starts nested Sessions (ADR 0205).
 Not a Connector: it isn't listed with them. Code: `AppTool`, `AppToolRegistry`, `AppToolNames`.
 
 ## Attention state
@@ -179,6 +180,14 @@ recognizes the Marker of earlier builds, `APPNAME_SESSION` (ADR 0080).
 How Sessions get into a Workspace, chosen per Workspace: `chosen` (started in the app, imported or moved; the
 default, ADR 0049) or `folders` ("Show Sessions from other apps": also every Session in the Workspace's folders).
 What a rule adds is computed when read, never stored. Code: `MembershipRule`. ADR 0128.
+
+## Nested Session
+
+A Session Claude started from another one, its **parent**, with a brief of its own (ADR 0205). An ordinary Session
+otherwise: it can be opened, steered and stopped, and is listed under its parent in the sidebar. It starts when the user
+asked for it, from an **offer** ("Start this in its own Session?") or from a **Suggested task** card. When its turn ends, a
+**note** takes its report to the parent. Not a Fork (it has none of the parent's conversation) nor a subagent (which lives
+inside one turn). Code: `NestedSessionRecord`, `NestedSessionsModel`, `NestedCard`, `NestedBrief`.
 
 ## Next step
 

@@ -323,6 +323,7 @@ extension AppModel {
 
     /// A click on a reply's link: true when it named a file in the folder and was opened.
     func openLinkedFile(_ url: URL) -> Bool {
+        if openSessionLink(url) { return true }
         guard let file = linkedFile(url) else { return false }
         perform(.open, onMention: file.path, line: file.line)
         return true

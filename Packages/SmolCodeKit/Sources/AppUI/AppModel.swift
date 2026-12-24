@@ -70,6 +70,8 @@ public final class AppModel {
     let commands = CommandsModel()
     /// The Sessions' pull requests and GitHub's word on them (ADR 0177).
     let pullRequests: PullRequestsModel
+    /// Sessions Claude started from others (ADR 0205).
+    let nested: NestedSessionsModel
 
     public private(set) var sidebar = SidebarSnapshot()
     /// Session search, when open, and which Sessions it starts with (ADR 0046).
@@ -170,7 +172,7 @@ public final class AppModel {
     /// New Sessions chosen in the UI that have no JSONL yet: their cwd.
     var newSessions: [SessionID: URL] = [:]
     /// New Sessions before their first prompt: folder and Section can still change (ADR 0047).
-    private(set) var drafts: [SessionID: NewSessionDraft] = [:]
+    var drafts: [SessionID: NewSessionDraft] = [:]
     /// New Sessions that start as a fork (ADR 0039): the parent and, for "Fork from Here", the message to cut
     /// after. The fork is created by the first prompt, like any new Session.
     var pendingForks: [SessionID: (from: SessionID, at: String?)] = [:]
@@ -346,6 +348,7 @@ public final class AppModel {
         indexedRoots = Self.projectsRoots(accounts, paths: paths)
         indexer = SessionIndexer(store: store, projectsRoots: indexedRoots)
         pullRequests = PullRequestsModel(store: store)
+        nested = NestedSessionsModel(store: store)
         layouts = LayoutStore(folder: paths.layouts)
         if let saved = defaults.dictionary(forKey: "workspaceRecency") as? [String: Date] { workspaceRecency = saved }
         modeWanted = ((defaults.dictionary(forKey: "sessionModes") as? [String: String]) ?? [:])
@@ -749,7 +752,7 @@ public final class AppModel {
     }
 
     /// The one chosen for the Session, else the one its replies came from (not `<synthetic>`, a local command's).
-    private func modelToInherit(from parent: SessionID) -> String? {
+    func modelToInherit(from parent: SessionID) -> String? {
         if let chosen = sessionModel(parent) { return chosen }
         guard let model = (try? store.session(parent))??.model, model.hasPrefix("claude-") else { return nil }
         return model
@@ -925,7 +928,11 @@ public final class AppModel {
         do {
             let rt = try await ensureRuntime(id)
             startingPrompts[id] = nil  // `rt.send` shows it as its pending prompt, in the same main-actor step
-            await rt.send(prompt, images: images, promptRows: promptRows)
+            // What nested Sessions did meanwhile goes along, hidden (ADR 0205).
+            let (text, notes) = addingNotes(to: prompt, for: id)
+            nested.noteTurns[id] = nil
+            await rt.send(text, images: images, shownAs: prompt, promptRows: promptRows)
+            if rt.failure == nil { nested.remove(notes) }
         } catch let error as DraftCheckoutError {
             startingPrompts[id] = nil
             processStatus = error.description
@@ -1010,6 +1017,9 @@ public final class AppModel {
         await openInTerminal()
     }
 
+    /// Tests run Sessions on an in-memory process instead of the CLI.
+    @ObservationIgnored var headlessLauncher: (any HeadlessLaunching)?
+
     func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {
         if let rt = runtimes[id], rt.runner.isProcessRunning { return rt }
         let services = await readyServices()
@@ -1034,8 +1044,9 @@ public final class AppModel {
             launch = .resume(id)
         }
         let runner = runtimes[id]?.runner ?? HeadlessRunner(
-            launcher: SupervisedHeadlessLauncher(supervisor: services.supervisor, executable: executable,
-                                                 environment: services.environment.values, accountEnvironment: account(of: id).config.environment),
+            launcher: headlessLauncher ?? SupervisedHeadlessLauncher(
+                supervisor: services.supervisor, executable: executable,
+                environment: services.environment.values, accountEnvironment: account(of: id).config.environment),
             lock: services.locks)
         runner.launchArguments = { [weak self] in self?.launchArguments(for: $0) ?? [] }
         runner.appTools = { [weak self] id in self?.appTools(for: id) ?? AppToolRegistry(servers: []) }
@@ -1044,7 +1055,13 @@ public final class AppModel {
         rt.onResult = { [weak self] result in
             self?.learnContextWindows(result.contextWindows)
             self?.pullRequests.turnEnded(id)
+            self?.nestedTurnEnded(id, result)
             Task { await self?.noteTurnEndedForMCP(id) }
+            Task { await self?.settleNested() }
+        }
+        rt.onSettled = { [weak self] exited in
+            if exited { self?.nestedProcessEnded(id) }
+            Task { await self?.settleNested() }
         }
         rt.onSyntheticText = { [weak self] text in self?.syntheticText(text) }
         rt.onNotLoggedIn = { [weak self] in self?.notLoggedIn(id) }
@@ -1184,6 +1201,7 @@ public final class AppModel {
     /// Something in a running turn waits for the user: an approval or question, here or in a side chat.
     private func waitsMidTurn(_ id: SessionID) -> Bool {
         if runtimes[id]?.pendingRequests.isEmpty == false || _terminalCenter?.state(of: id) == .needsYou { return true }
+        if nested.openOffer(of: id) != nil { return true }  // "New session / Do it here" (ADR 0205)
         // A side chat run here asks for approval through its Session (ADR 0074): it isn't in the sidebar.
         return sideChatParents.contains { $0.value == id && runtimes[$0.key]?.pendingRequests.isEmpty == false }
     }

@@ -24,6 +24,17 @@ struct ForkFamiliesTests {
         #expect(families[0].forks.isEmpty)
     }
 
+    @Test func nestedSessionsGoUnderTheirParentsFamily() {
+        let list = [s("late", root: "l", born: 50), s("child-fork", root: "c", born: 40), s("child", root: "c", born: 30),
+                    s("fork", root: "p", born: 20), s("parent", root: "p", born: 10), s("orphan", root: "o", born: 5)]
+        // `late` was started by a child: still one level deep. `orphan`'s parent isn't in this list.
+        let families = ForkFamilies.group(list, parents: ["child": "fork", "late": "child", "orphan": "elsewhere"])
+        #expect(families.map(\.id) == ["parent", "orphan"])
+        #expect(families[0].forks.map(\.id) == ["fork"])
+        #expect(families[0].children.map(\.id) == ["child", "child-fork", "late"])
+        #expect(ForkFamilies.group(list, parents: ["child": "late", "late": "child"]).count == 4)  // a loop hides nobody
+    }
+
     @Test func lonelyForksAndSessionsWithoutRootStayOnTheirOwn() {
         let list = [s("fork", root: "r", born: 30), s("legacy", root: nil, born: nil)]
         #expect(ForkFamilies.group(list).map(\.session.id) == ["fork", "legacy"])

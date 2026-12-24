@@ -27,7 +27,7 @@ struct SessionListView: View {
                     if !model.sectionsCollapsed.contains(section.id) {
                     // Rows are identified by `sessionID`, the selection's type: List ignores a `.tag` whose
                     // type differs from the ForEach identity, and clicks then select nothing (macOS 27.2).
-                    ForEach(ForkFamilies.group(model.ordered(section.sessions)), id: \.session.sessionID) { family in
+                    ForEach(model.families(section.sessions), id: \.session.sessionID) { family in
                         FamilyRows(family: family, sectionID: section.id)
                     }
                     if section.sessions.isEmpty {
@@ -78,7 +78,7 @@ struct SessionListView: View {
     }
 }
 
-/// A Session and, when it has forks, its forks indented under it (ADR 0039), shown and hidden by the chevron
+/// A Session and, indented under it, its forks (ADR 0039) and the nested Sessions it started (ADR 0205), shown and hidden by the chevron
 /// after its title. Expanded by default, like the desktop app; a collapsed family opens when one of its forks
 /// is selected.
 struct FamilyRows: View {
@@ -89,11 +89,13 @@ struct FamilyRows: View {
 
     var body: some View {
         let expanded = model.forksExpanded(family)
-        row(SessionRow(session: family.session, forkCount: family.forks.count, forksExpanded: expanded) {
+        row(SessionRow(session: family.session, forkCount: family.forks.count, childCount: family.children.count,
+                       forksExpanded: expanded) {
             model.setForksExpanded(family.session.sessionID, !expanded)
         }, family.session)
         if expanded {
             ForEach(family.forks, id: \.sessionID) { row(SessionRow(session: $0, isFork: true), $0) }
+            ForEach(family.children, id: \.sessionID) { row(SessionRow(session: $0, isNested: true), $0) }
         }
     }
 
@@ -109,14 +111,14 @@ struct FamilyRows: View {
 extension AppModel {
     /// A collapsed family opens while one of its forks is selected.
     func forksExpanded(_ family: SessionFamily) -> Bool {
-        !forksCollapsed.contains(family.session.sessionID) || family.forks.contains { $0.sessionID == selectedSessionID }
+        !forksCollapsed.contains(family.session.sessionID) || family.members.contains { $0.sessionID == selectedSessionID }
     }
 
     /// The Sessions the sidebar shows, top to bottom (for the arrow keys).
     var visibleSidebarSessionIDs: [SessionID] {
         sidebar.sections.filter { !sectionsCollapsed.contains($0.id) }.flatMap { section in
-            ForkFamilies.group(ordered(section.sessions)).flatMap { family in
-                [family.session.sessionID] + (forksExpanded(family) ? family.forks.map(\.sessionID) : [])
+            families(section.sessions).flatMap { family in
+                [family.session.sessionID] + (forksExpanded(family) ? family.members.map(\.sessionID) : [])
             }
         }
     }
@@ -131,15 +133,24 @@ struct SessionRow: View {
         return look == .unknown ? ", \(count)" : ", \(count), \(look.label.lowercased())"
     }
 
+    /// "2 forks", "1 nested Session", "1 fork and 2 nested Sessions".
+    static func membersLabel(_ forks: Int, _ children: Int) -> String {
+        [forks > 0 ? "\(forks) fork\(forks == 1 ? "" : "s")" : nil,
+         children > 0 ? "\(children) nested Session\(children == 1 ? "" : "s")" : nil].compactMap { $0 }.joined(separator: " and ")
+    }
+
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     var session: SessionSummary
     /// Forks listed under this Session, whether they show, and what the chevron does; and whether this row is
     /// itself a fork (indented under its original).
     var forkCount = 0
+    var childCount = 0
     var forksExpanded = true
     var toggleForks: () -> Void = {}
     var isFork = false
+    /// Started by the Session it's under (ADR 0205).
+    var isNested = false
     @State private var hovering = false
 
     var body: some View {
@@ -150,11 +161,11 @@ struct SessionRow: View {
                         warmth: CacheWarmth.from(
                             ttl: session.cacheTTL, lastResponse: session.lastResponseAt,
                             usage: session.lastUsageJSON.flatMap { try? JSONDecoder().decode(Usage.self, from: Data($0.utf8)) }),
-                        pullRequests: prs, selected: selected, forkCount: forkCount, forksExpanded: forksExpanded,
+                        pullRequests: prs, selected: selected, forkCount: forkCount, childCount: childCount, forksExpanded: forksExpanded,
                         toggleForks: toggleForks)
         .font(.ui(size: theme.type.ui + 0.5))  // raw: rows a half step above chrome text
         .foregroundStyle(selected ? theme.palette.color(\.onSelection) : theme.textColor(.primary))
-        .padding(.leading, isFork ? theme.spacing.ml : 0)
+        .padding(.leading, isFork || isNested ? theme.spacing.ml : 0)
         .padding(.vertical, theme.spacing.xs + theme.spacing.xxs / 2)  // raw: plus the gap around the fill
         .contentShape(Rectangle())
         .onTapGesture { model.select(session.sessionID) }
@@ -168,7 +179,7 @@ struct SessionRow: View {
             .padding(.horizontal, theme.spacing.s)
             .padding(.vertical, theme.spacing.xxs / 2))  // raw: a 2 pt gap between neighbouring fills
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(session.displayName), \(state.label)\(isFork ? ", fork" : forkCount > 0 ? ", \(forkCount) forks" : "")"
+        .accessibilityLabel("\(session.displayName), \(state.label)\(isFork ? ", fork" : isNested ? ", nested Session" : forkCount + childCount > 0 ? ", " + Self.membersLabel(forkCount, childCount) : "")"
                             + (session.lastActivityAt.map { ", \(RelativeTime.ago($0))" } ?? "") + Self.pullRequestsLabel(prs))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.select(session.sessionID) }
@@ -214,6 +225,7 @@ struct SessionRowLabel: View {
     let pullRequests: [PullRequestsModel.Item]
     var selected = false
     var forkCount = 0
+    var childCount = 0
     var forksExpanded = true
     var toggleForks: () -> Void = {}
     @Environment(\.theme) private var theme
@@ -224,7 +236,7 @@ struct SessionRowLabel: View {
             HStack(spacing: theme.spacing.xs) {
                 FadingTitle(text: title)
                 Spacer(minLength: 0)
-                if forkCount > 0 {
+                if forkCount + childCount > 0 {
                     Button(action: toggleForks) {
                         Image(systemName: forksExpanded ? "chevron.down" : "chevron.right")
                             .font(.ui(size: theme.type.uiCaption, weight: .semibold))
@@ -235,8 +247,8 @@ struct SessionRowLabel: View {
                     .buttonStyle(.plain)
                     // Its click area reaches past the line: centered over the dot below, and no taller than the title.
                     .padding(.vertical, -theme.spacing.xxs).padding(.trailing, -theme.spacing.xxs)
-                    .help("\(forksExpanded ? "Hide" : "Show") \(forkCount) fork\(forkCount == 1 ? "" : "s")")
-                    .accessibilityLabel(forksExpanded ? "Hide forks" : "Show forks")
+                    .help("\(forksExpanded ? "Hide" : "Show") \(SessionRow.membersLabel(forkCount, childCount))")
+                    .accessibilityLabel("\(forksExpanded ? "Hide" : "Show") \(SessionRow.membersLabel(forkCount, childCount))")
                 }
             }
             HStack(spacing: theme.spacing.s) {

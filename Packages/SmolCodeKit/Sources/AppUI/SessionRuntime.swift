@@ -153,6 +153,15 @@ struct InFlightMessage: Identifiable, Equatable, Sendable {
     }
 }
 
+private extension HeadlessRunner {
+    /// The Runner's own word: `SessionRuntime.state` follows it a moment later.
+    var isTurnRunning: Bool { currentState == .running || currentState == .awaitingApproval }
+}
+
+private extension RunnerState {
+    var isExited: Bool { if case .exited = self { true } else { false } }
+}
+
 /// The headless Runner of one Session as the UI sees it: state, in-flight rows, pending approvals.
 @MainActor @Observable
 final class SessionRuntime {
@@ -180,7 +189,16 @@ final class SessionRuntime {
     /// Set when a turn ended and the user hasn't looked yet (Attention: done, not reviewed).
     var unreviewed = false
 
+    /// What the running turn does now, from its last tool call ("Running the tests"): a nested Session's row (ADR 0205).
+    private(set) var currentStep: String?
+    /// The latest turn's `wrap_up` recap.
+    private(set) var turnRecap: String?
+    /// The user stopped the latest turn.
+    private(set) var stoppedByUser = false
+
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
+    /// Called when a turn is over and the Runner's state says so; true when the process ended with it.
+    @ObservationIgnored var onSettled: ((_ exited: Bool) -> Void)?
     /// Called with each init event (the command registry learns the real built-in list from it).
     @ObservationIgnored var onInit: ((SystemInit) -> Void)?
     /// Called with each turn result (the app learns context windows per model from it).
@@ -221,7 +239,13 @@ final class SessionRuntime {
     // MARK: Intents
 
     func send(_ prompt: String, images: [PromptImage] = [], promptRows: Int) async {
-        pendingPrompt = prompt
+        await send(prompt, images: images, shownAs: prompt, promptRows: promptRows)
+    }
+
+    /// `shown`: what the user sees as sent until its line lands; nil shows nothing (a note from the app, ADR 0205).
+    func send(_ prompt: String, images: [PromptImage] = [], shownAs shown: String?, promptRows: Int) async {
+        pendingPrompt = shown
+        if !runner.isTurnRunning { (currentStep, turnRecap, stoppedByUser) = (nil, nil, false) }
         pendingImages = images.compactMap(ShownImage.pending)
         promptRowsAtSend = promptRows
         failure = nil
@@ -232,6 +256,7 @@ final class SessionRuntime {
     }
 
     func interrupt() async {
+        if runner.isTurnRunning { stoppedByUser = true }
         do { try await runner.interrupt() } catch { failure = "Couldn't interrupt: \(error)" }
     }
 
@@ -293,12 +318,26 @@ final class SessionRuntime {
     private func apply(state s: RunnerState) {
         let wasActive = isTurnActive
         state = s
-        if wasActive, !isTurnActive { unreviewed = true }
+        if wasActive, !isTurnActive { unreviewed = true; currentStep = nil }
         if case .exited = s {
             if let f = runner.failure { failure = Self.describe(f) }
             pendingRequests = []
             bridge = nil
             permissionMode = nil
+        }
+        if wasActive, !isTurnActive { onSettled?(s.isExited) }
+    }
+
+    /// Reads a tool call for the current step and the recap.
+    private func note(_ calls: [JSONValue]) {
+        for c in calls where c["type"]?.stringValue == "tool_use" {
+            guard let name = c["name"]?.stringValue else { continue }
+            if NextSteps.isNextStepTool(name) { turnRecap = c["input"].flatMap { NextSteps.head(input: $0).recap }; continue }
+            if let what = c["input"]?["description"]?.stringValue, !what.isEmpty {
+                currentStep = ActivityPhrase.forms(what)?.running ?? what
+            } else {
+                currentStep = ToolRunSummary.text(for: [ToolStep(name: name, callOffset: 0)])
+            }
         }
     }
 
@@ -342,6 +381,7 @@ final class SessionRuntime {
                 if !text.isEmpty { onSyntheticText?(text) }
             }
             guard m.parentToolUseID == nil, let id = m.messageID else { return }
+            note(m.contentBlocks)
             guard var msg = inFlight.first(where: { $0.id == id }) else { return }
             // Tool names: the stream's block start doesn't carry them; the assistant event does.
             for block in m.contentBlocks where block["type"]?.stringValue == "tool_use" {

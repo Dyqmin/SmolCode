@@ -278,8 +278,10 @@ servers hosted by the app"); no process or port of their own.
 - `AppToolRegistry` (Runners) holds `AppToolServer`s (`<app>_<group>`, names from `AppToolNames` in AppCore),
   each with `AppTool`s: name, description, input schema, `alwaysLoad`, approval (`automatic` or `ask`), and an
   async handler that returns the result text (it may ask something first, ADR 0178).
-  `AppToolRegistry.standard(nextStep:pullRequestStatus:)` is today's set: `wrap_up` in `<app>_turn`, the Next step
-  card (ADRs 0142, 0143), and `get_status` in `<app>_pr` (ADR 0178). The registry is built per Session
+  `AppToolRegistry.standard(nextStep:pullRequestStatus:nestedSessions:)` is today's set: `wrap_up` in `<app>_turn`, the Next step
+  card (ADRs 0142, 0143), `get_status` in `<app>_pr` (ADR 0178), and `start_session` / `dismiss_task` in `<app>_session` (ADR 0205). A handler
+  gets the call's arguments and its `tool_use` ID (`AppToolCall`). A server may carry `instructions` (rules for using its
+  tools together) and `waitsForTheUser` (a week as its `timeout`). The registry is built per Session
   (`AppModel.appTools(for:)`), since `get_status` answers for it.
 - Spawn flags (`AppModel.mcpArguments(for:appTools:)`): `--mcp-config` with the servers as `type: sdk` (plus
   `--strict-mcp-config` when the folder's Connectors are all off), and `--allowedTools` rules for the
@@ -287,7 +289,8 @@ servers hosted by the app"); no process or port of their own.
 - `HeadlessRunner.appTools` is asked on every start like `launchArguments`. The Runner answers each
   `mcp_message` control request with `control_response` → `mcp_response` from `AppToolRegistry.respond`
   (always an answer: a JSON-RPC error when it can't), once the tool is done, so answers can come in another
-  order than the requests; it allows a `can_use_tool` for an `automatic` App tool itself, without a card.
+  order than the requests; a call the CLI gives up on (`notifications/cancelled`) or the process leaves behind has its
+  handler's task cancelled; it allows a `can_use_tool` for an `automatic` App tool itself, without a card.
 - `mcp_status` rows with `source: sdk` are not Connectors (`MCPServerStatus.list` drops them).
 - The Settings switch "End turns with a Next step card" (`nextStepTool`, on by default) leaves `wrap_up` out;
   it applies from a Session's next start.
@@ -302,6 +305,22 @@ servers hosted by the app"); no process or port of their own.
   read-model.md "Pull requests"), then returns `PullRequestReport.text`: the desktop app's JSON shape without the
   CI monitor (`bound`, `pr`, `checks`, `reviewDecision`, mergeability, `unresolvedReviewThreads`, `mergeQueue`,
   `otherBoundPrs`; the bound PR is the one `url` names, else the newest open one). Not yet: `bind_pr`, `set_monitor`, another Session's PRs.
+
+- **Nested Sessions** (ADR 0205, the desktop app's `ccd_session` `start_session`; its rules in cli-facts, "`ccd_session`
+  `start_session` in detail"): `NestedSessionTools` (Runners) has the texts, `NestedSessionsModel` and the `AppModel`
+  extension beside it (AppUI, `NestedSessions.swift`) the behavior.
+  - Records (`NestedSessionRecord`: kind, state, options, parent, child, the calls' `tool_use` IDs) and notes the parent's
+    Claude hasn't had yet (`NestedNoteRecord`) live in the index database.
+  - `startNested` checks for a free slot first, then makes the worktree, sets the folder, Section, Account, name and
+    controls, starts the process and sends the brief. No slot: `waiting`, tried again after any turn ends (`settleNested`).
+    Any other failure: the card is open again with the reason.
+  - An `offer`'s handler waits on `NestedSessionsModel.answer(to:)`: the card, ⌘↩ / Esc in an empty composer, or
+    cancellation answers it.
+  - `nestedTurnEnded` writes the note; `deliverNotes` continues an idle parent (`canContinue` has the conditions);
+    `addingNotes` puts the rest in front of the user's next message as a system reminder. A `/command` goes alone.
+  - Not given to side chats or to nested Sessions. The Settings switch is `nestedSessions`.
+  - Tests: `NestedSessionsTests` (whole flows on in-memory processes, `AppModel.headlessLauncher`),
+    `realCLIUsesTheNestedSessionTools` (real turns, on request).
 
 ### Porting a desktop app tool
 

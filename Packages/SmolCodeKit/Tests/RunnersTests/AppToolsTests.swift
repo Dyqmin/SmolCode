@@ -88,6 +88,42 @@ private let server = AppToolNames.server("turn")
     await runner.shutdown()
 }
 
+/// The nested Session tools (ADR 0205): long enough a timeout to wait for the user, the call's `tool_use` passed on, and a
+/// call the CLI gives up on cancelled.
+@MainActor
+@Test func aCallTheCLIGivesUpOnIsCancelled() async throws {
+    let started = Mutex<String?>(nil), cancelled = Mutex(false)
+    let tools = AppToolRegistry.standard(nextStep: false, nestedSessions: NestedSessionTools(
+        start: { call in
+            started.withLock { $0 = call.toolUseID }
+            try? await Task.sleep(for: .seconds(60))
+            cancelled.withLock { $0 = Task.isCancelled }
+            return ("late", true)
+        }, dismiss: { _ in ("", false) }))
+    let name = AppToolNames.server("session")
+    #expect(try json(tools.mcpConfig)["mcpServers"]?[name]?["timeout"] == 604_800_000)
+    #expect(Set(tools.automaticRules) == [AppToolNames.startSession, AppToolNames.dismissTask])
+    let session = try #require(tools.servers.first)
+    #expect(session.tools.allSatisfy { $0.description.count < 2048 } && (session.instructions?.count ?? 0) < 2048)
+
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let launcher = InMemoryLauncher()
+    let runner = HeadlessRunner(launcher: launcher, lock: try makeLock(dir))
+    runner.appTools = { _ in tools }
+    try await runner.start(.new(SessionID("2425ce01-42e8-5690-a780-adbc8f6f0493")), cwd: dir)
+    func emit(_ id: String, _ message: String) {
+        launcher.connection.emit(#"{"type":"control_request","request_id":"\#(id)","request":{"subtype":"mcp_message","server_name":"\#(name)","message":\#(message)}}"#)
+    }
+    emit("r1", #"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"start_session","arguments":{},"_meta":{"claudecode/toolUseId":"toolu_1"}}}"#)
+    for _ in 0..<200 where started.withLock({ $0 }) == nil { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(started.withLock { $0 } == "toolu_1")
+    emit("r2", #"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7}}"#)
+    for _ in 0..<200 where !cancelled.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(cancelled.withLock { $0 })
+    await runner.shutdown()
+}
+
 /// The real CLI, only on request (`SMOLCODE_REAL_CLI=/path/to/claude`; one small model turn, no transcript:
 /// `--no-session-persistence`). Through the Runner's own code: the CLI loads our `wrap_up`, calls it without
 /// asking, and gets our answer.
@@ -103,7 +139,7 @@ func realCLICallsOurWrapUp() async throws {
     let calls = Mutex<[JSONValue]>([])
     var wrapUp = AppTool.wrapUp
     let base = wrapUp.handler
-    wrapUp.handler = { args in calls.withLock { $0.append(args) }; return await base(args) }
+    wrapUp.handler = { call in calls.withLock { $0.append(call.arguments) }; return await base(call) }
     let tools = AppToolRegistry(servers: [AppToolServer(group: "turn", tools: [wrapUp])])
     let runner = HeadlessRunner(launcher: SupervisedHeadlessLauncher(supervisor: supervisor, executable: exe),
                                 lock: try makeLock(dir))

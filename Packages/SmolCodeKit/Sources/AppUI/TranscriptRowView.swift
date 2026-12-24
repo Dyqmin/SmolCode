@@ -48,6 +48,10 @@ struct TranscriptRowView: View {
     var turnChanges: [TranscriptModel.TurnChange] = []
     /// A next step row that isn't the card at the transcript's end: an earlier turn's (ADR 0148).
     var isPastNextStep = false
+    /// What a `start_session` call's row shows, the app it acts on, and who started this Session (ADR 0205).
+    var nested: NestedCard? = nil
+    var app: AppModel? = nil
+    var startedFrom: ForkMarker? = nil
     @State private var hovering = false
     @Environment(\.theme) private var theme
 
@@ -66,7 +70,7 @@ struct TranscriptRowView: View {
     private var rowBody: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             switch content {
-            case .prompt(let full, _, let images):
+            case .prompt(let full, let timestamp, let images):
                 // `!` commands sent with the prompt show as shell cards above it (ADR 0068).
                 let (runs, text) = ShellBlocks.split(full)
                 VStack(alignment: .trailing, spacing: theme.spacing.xs) {
@@ -81,7 +85,10 @@ struct TranscriptRowView: View {
                     if let editing, let actions {
                         PromptEditor(text: editing, hasImages: !images.isEmpty, cancel: actions.cancelEdit, send: actions.sendEdit)
                     } else if !text.isEmpty || !images.isEmpty {
-                        if !text.isEmpty { PromptBubble(text: text) }
+                        if let brief = NestedBrief(text) {
+                            NestedBriefView(brief: brief, timestamp: timestamp, parent: startedFrom, openParent: openForkParent,
+                                            expanded: expanded, toggle: toggle)
+                        } else if !text.isEmpty { PromptBubble(text: text) }
                         if let actions { PromptActionBar(actions: actions, visible: hovering && !actions.placeholder) }
                     }
                 }
@@ -190,6 +197,9 @@ struct TranscriptRowView: View {
 
             case .nextStep(let step):
                 NextStepCard(step: step, answer: answer, dismiss: dismiss)
+
+            case .nestedSession(let title):
+                NestedSessionRow(card: nested, title: title, model: app)
 
             case .missing:
                 Text("This line couldn't be read.").font(.ui(.caption)).foregroundStyle(.textSecondary)

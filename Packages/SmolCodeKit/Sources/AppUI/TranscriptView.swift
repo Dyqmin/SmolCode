@@ -86,6 +86,7 @@ extension TranscriptContent {
             decidePlan: { decision, request in Task { await model.decide(decision, on: request) } },
             openSideChat: { model.showSideChat($0) },
             openForkParent: { model.openForkParent($0) },
+            app: model,
             quote: { model.quote($0) },
             askInSideChat: { model.askInSideChat($0) },
             openLink: { model.openLinkedFile($0) },
@@ -103,7 +104,18 @@ extension TranscriptContent {
             byRow[row.id, default: []].append(item)
         }
         let fork = t.forkPoint.flatMap { row in t.forkParent.map { ForkMarker(row: row, parent: $0, title: t.forkParentTitle) } }
-        return RowMarkers(sideChats: byRow, open: model.sideChatPanelOpen ? model.openSideChat : nil, fork: fork)
+        var nested: [ByteOffset: NestedCard] = [:]
+        for call in t.nestedCalls {
+            guard let r = model.nested.record(toolUse: call.toolUse) else { continue }
+            nested[call.row] = NestedCard(r, toolUse: call.toolUse, offerOpen: model.nested.openOffers.contains(r.id),
+                                          parentWorks: r.state == .open && model.isTurnLive(t.sessionID))
+        }
+        // The brief is a nested Session's first row.
+        let started = model.nested.parents[t.sessionID.rawValue].flatMap { parent in
+            t.rows.first.map { ForkMarker(row: $0.id, parent: SessionID(parent), title: model.title(of: SessionID(parent))) }
+        }
+        return RowMarkers(sideChats: byRow, open: model.sideChatPanelOpen ? model.openSideChat : nil, fork: fork,
+                          nested: nested, startedFrom: started)
     }
 
     func tail(_ runtime: SessionRuntime?) -> [TailRow] {
@@ -135,14 +147,20 @@ struct RowMarkers: Equatable {
     var sideChats: [ByteOffset: [SideChatItem]] = [:]
     var open: SessionID?
     var fork: ForkMarker?
+    /// The rows of `start_session` calls, and this nested Session's parent on its first row (ADR 0205).
+    var nested: [ByteOffset: NestedCard] = [:]
+    var startedFrom: ForkMarker?
 
     /// The rows that show a marker.
-    var rows: Set<ByteOffset> { Set(sideChats.keys).union(fork.map { [$0.row] } ?? []) }
+    var rows: Set<ByteOffset> {
+        Set(sideChats.keys).union(nested.keys).union([fork?.row, startedFrom?.row].compactMap { $0 })
+    }
 
     func forkMarker(under row: ByteOffset) -> ForkMarker? { fork?.row == row ? fork : nil }
 
     func signature(of row: ByteOffset) -> String {
         let side = sideChats[row].map { $0.map { $0.id.rawValue + ($0.id == open ? "*" : "") + $0.question }.joined(separator: ",") } ?? ""
+        if let card = nested[row] { return side + "|nested:" + card.signature }
         guard let fork = forkMarker(under: row) else { return side }
         return side + "|fork:" + fork.parent.rawValue + fork.title
     }
@@ -418,7 +436,9 @@ struct TranscriptTable: NSViewRepresentable {
                               runningStep: transcript.runningStep(of: r),
                               working: transcript.turnLive && transcript.rows.last?.id == r.id && !tailHasMessage,
                               turnChanges: transcript.turnChanges(for: r),
-                              isPastNextStep: transcript.rows.last?.id != r.id)
+                              isPastNextStep: transcript.rows.last?.id != r.id,
+                              nested: markers.nested[r.id], app: intents.app,
+                              startedFrom: markers.startedFrom?.row == r.id ? markers.startedFrom : nil)
                 .readableColumn(theme, trailing: 0)
                 .environment(\.replyTextRow, replyRowKey(r))
                 .environment(\.replyQuoteActions, ReplyQuoteActions(quote: intents.quote, askInSideChat: intents.askInSideChat,
@@ -1155,6 +1175,8 @@ struct TranscriptIntents {
     var openSideChat: (SessionID) -> Void = { _ in }
     /// A fork's "Forked from" line opens the parent (ADR 0176).
     var openForkParent: (SessionID) -> Void = { _ in }
+    /// Nested Sessions' rows read and change the app's own state (ADR 0205).
+    weak var app: AppModel?
     /// A reply's right-click menu (ADR 0110); nil leaves the item out.
     var quote: ((String) -> Void)? = nil
     var askInSideChat: ((String) -> Void)? = nil

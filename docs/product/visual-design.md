@@ -242,6 +242,12 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   in secondary, the file name, and the lines added and removed in the diff colors (a zero side left out), secondary
   reply text, padding `ml` × `m`; hover adds the hover wash, a pointing hand, the full path as help. A click opens the
   file's changes in the Changes tab.
+- **Nested Sessions** (ADR 0205): the offer and Suggested task cards have the Next step's hairline card: a caption, the
+  title, for a suggestion two lines of its brief, where it will work ("In this folder" / "New worktree"), then Options at the
+  start and the two buttons at the end, the one that starts it `.washProminent`. A started one is a filled row (4% wash,
+  `radius.bubble`): title over what it does now, one line each, then model, Attention dot, chevron; "Needs input" in the
+  needs-you color. A card that's over is one dim line. A child's first row is a caption with its parent's link over a
+  hairline card: Task, and Context folded.
 - **Next step** (ADR 0143): the transcript's last row when the last turn left a question: no fill, a 1 pt
   hairline outline (`primary` at 10%, radius `bubble`), padding `ml` × `m` with `xxl` on the trailing side for a
   `.washCircle` close button (`xmark`) in the top corner. No caption, except "Waiting for your answer" (with

@@ -150,6 +150,9 @@ when a new Session is left before its first prompt, or on quit (`prepareToQuit`)
 
 ## Concurrency limit
 
+A nested Session (ADR 0205) that finds every slot busy waits and starts when a turn ends (`AppModel.settleNested`). Its
+report may start its idle parent's process again; never while the app quits (`RunnerPool.isClosing`).
+
 Code: `RunnerPolicy.admit` applied by `RunnerPool.start` (`RunnerPoolError.atCapacity` when all are busy).
 
 At most N running Sessions (default 4, configurable). Starting one more stops the **least recently used

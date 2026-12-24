@@ -66,7 +66,8 @@ struct InFlightRowView: View {
             case "thinking" where block.text.isEmpty:
                 continue
             case "thinking", "tool_use":
-                if block.kind == "tool_use", TaskLists.isTaskListTool(block.tool) || block.tool == Questions.toolName { continue }
+                if block.kind == "tool_use", (TaskLists.isTaskListTool(block.tool) || block.tool == Questions.toolName
+                    || NestedSessions.isStartTool(block.tool)) { continue }
                 if case .run(let run) = parts.last { parts[parts.count - 1] = .run(run + [block]) } else { parts.append(.run([block])) }
             default:
                 continue

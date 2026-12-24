@@ -1,0 +1,55 @@
+---
+number: 0205
+title: Claude can start nested Sessions - at once, or through a card - and gets their reports back
+status: proposed
+date: 2026-12-24
+decided-by: Claude
+affects: [docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/workspaces.md, docs/architecture/process-lifecycle.md, docs/architecture/cli-facts.md, docs/product/glossary.md, docs/product/roadmap.md, docs/product/visual-design.md]
+---
+## Decision
+
+Two App tools, `start_session` and `dismiss_task` (group `session`), ported from the desktop app's `ccd_session`.
+
+- **Three ways to start.** `user_asked` starts at once. `offer` shows "Start this in its own Session?" and keeps the call
+  open until New Session or Do it here; Claude then writes the brief in a second call. `own_initiative` shows a Suggested
+  task card and returns at once; the card lives a week. At most three suggestions a turn.
+- **Where it works:** the parent's folder; a new worktree (ADR 0204) when Claude asks for one or the user switches it on. The
+  card says which, and warns when the parent is still working in the same folder.
+- **Options** on both cards: worktree, model, effort, permissions; each starts as the parent's. Claude may only pick at or
+  below the parent's; the user may pick anything.
+- **The app keeps the link** (`nested_session`, in the index database): the JSONL has none. A child gets its task's title as its
+  name (ADR 0187), its parent's Section and Account, and is listed under the parent in the sidebar, one level deep.
+- **In the transcript** a call is one row whose look follows the app's record: card, child row (what it does now, model,
+  Attention dot; a click opens it), or one dim line. A child's first row says "Started by Claude from <parent>" over its task.
+- **Reports:** when a child's turn ends, a note with its recap, last message, folder and branch goes to the parent. The turn the
+  app gave the child wakes an idle parent once no other child works. Notes from a turn the user drove or stopped, and what
+  the user did with a card, go hidden with the user's next message. They're kept across restarts (`nested_note`).
+- **No wake** while the parent waits for the user's answer, after a turn that was stopped or failed, while it runs in a
+  terminal, or after five note turns in a row without the user.
+- **Four busy processes:** the child shows "Waiting to start" and starts by itself. Nothing starts by itself at launch: a child
+  still waiting when the app quit is a card again.
+- **An open offer needs the user** (Attention), and ⌘↩ / Esc answer it from an empty message field.
+- **No time limit on an open call:** `CLAUDE_CODE_SDK_MCP_TOOL_IDLE_TIMEOUT=0` for headless Sessions, and a week as the server's
+  `timeout`. When the CLI gives up on a call anyway, or the turn is stopped, the card closes.
+- Settings has a switch, on by default.
+
+## Different from the desktop app
+
+- **Claude is told when a card is dismissed.** There it isn't, and it goes on calling the card "still waiting".
+- **Same folder by default, also from a worktree.** There a worktree Session's children get their own.
+- **A failed start stays as a card with the reason.** There a worktree that can't be made silently becomes the shared folder.
+- **A report waits for the parent's running turn** instead of arriving in the middle of it.
+
+## Left out
+
+- `context: "fork"`: the brief carries what a child needs; a fork would also mix with fork families. Later, if missed.
+- `cwd`, `source_branch`, `branch_name`, `preset`, `host`, `environment`, `repository`, `target`: no such places here.
+- `wake_when_done`: a parent is woken anyway; it only covers a brief that was never sent.
+- Children starting children: they don't get the tools.
+- Messaging a child, answering its questions from the parent, hand-off, plan steps, "Don't ask again" (roadmap).
+
+## Alternatives considered
+
+- **Recognising children from the JSONL:** a brief's text doesn't name the parent.
+- **The offer above the composer**, like an approval (ADR 0092): the desktop app has it in the transcript, where the row that
+  replaces it stays.

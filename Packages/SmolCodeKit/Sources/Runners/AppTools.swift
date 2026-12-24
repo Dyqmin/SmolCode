@@ -20,12 +20,12 @@ public struct AppTool: Sendable {
     /// unprompted has to be in its tool list.
     public var alwaysLoad: Bool
     public var approval: Approval
-    /// The call's arguments → the text returned as the tool result, and whether it's an error. Async: a tool may
+    /// The call → the text returned as the tool result, and whether it's an error. Async: a tool may
     /// ask something first (`get_status` refreshes its PR, ADR 0178).
-    public var handler: @Sendable (JSONValue) async -> (text: String, isError: Bool)
+    public var handler: @Sendable (AppToolCall) async -> (text: String, isError: Bool)
 
     public init(name: String, description: String, inputSchema: JSONValue, alwaysLoad: Bool = false,
-                approval: Approval, handler: @escaping @Sendable (JSONValue) async -> (text: String, isError: Bool)) {
+                approval: Approval, handler: @escaping @Sendable (AppToolCall) async -> (text: String, isError: Bool)) {
         self.name = name
         self.description = description
         self.inputSchema = inputSchema
@@ -35,15 +35,34 @@ public struct AppTool: Sendable {
     }
 }
 
+/// One call of an App tool.
+public struct AppToolCall: Sendable {
+    public var arguments: JSONValue
+    /// The `tool_use` block's ID, which the JSONL has too: ties what the app knows about a call to its row.
+    public var toolUseID: String?
+
+    public init(arguments: JSONValue, toolUseID: String? = nil) {
+        self.arguments = arguments
+        self.toolUseID = toolUseID
+    }
+}
+
 /// One group of App tools, served as one MCP server (`<app>_<group>`), so a group can be switched off whole.
 public struct AppToolServer: Sendable {
     public var group: String
     public var tools: [AppTool]
+    /// Rules for using the tools together (the MCP `instructions` field).
+    public var instructions: String?
+    /// A call may stay open until the user answers: the CLI gets a week as this server's timeout (cli-facts, "MCP
+    /// servers hosted by the app").
+    public var waitsForTheUser: Bool
     public var name: String { AppToolNames.server(group) }
 
-    public init(group: String, tools: [AppTool]) {
+    public init(group: String, tools: [AppTool], instructions: String? = nil, waitsForTheUser: Bool = false) {
         self.group = group
         self.tools = tools
+        self.instructions = instructions
+        self.waitsForTheUser = waitsForTheUser
     }
 }
 
@@ -57,8 +76,10 @@ public struct AppToolRegistry: Sendable {
 
     /// The inline `--mcp-config` value declaring every server as `type: sdk`.
     public var mcpConfig: String {
-        let servers = Dictionary(uniqueKeysWithValues: servers.map {
-            ($0.name, JSONValue.object(["type": "sdk", "name": .string($0.name)]))
+        let servers = Dictionary(uniqueKeysWithValues: servers.map { s in
+            var entry: [String: JSONValue] = ["type": "sdk", "name": .string(s.name)]
+            if s.waitsForTheUser { entry["timeout"] = .number(7 * 24 * 3600 * 1000) }
+            return (s.name, JSONValue.object(entry))
         })
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -92,8 +113,10 @@ public struct AppToolRegistry: Sendable {
         switch message["method"]?.stringValue {
         case "initialize":
             let version = message["params"]?["protocolVersion"]?.stringValue ?? "2025-06-18"
-            return result(["protocolVersion": .string(version), "capabilities": ["tools": [:]],
-                           "serverInfo": ["name": .string(s.name), "version": "1"]])
+            var answer: [String: JSONValue] = ["protocolVersion": .string(version), "capabilities": ["tools": [:]],
+                                               "serverInfo": ["name": .string(s.name), "version": "1"]]
+            if let instructions = s.instructions { answer["instructions"] = .string(instructions) }
+            return result(.object(answer))
         case "tools/list":
             return result(["tools": .array(s.tools.map { t in
                 var entry: [String: JSONValue] = ["name": .string(t.name), "description": .string(t.description),
@@ -104,7 +127,9 @@ public struct AppToolRegistry: Sendable {
         case "tools/call":
             let name = message["params"]?["name"]?.stringValue ?? ""
             guard let tool = tool(server, name) else { return error(-32602, "No tool \(name)") }
-            let (text, isError) = await tool.handler(message["params"]?["arguments"] ?? .object([:]))
+            let (text, isError) = await tool.handler(AppToolCall(
+                arguments: message["params"]?["arguments"] ?? .object([:]),
+                toolUseID: message["params"]?["_meta"]?["claudecode/toolUseId"]?.stringValue))
             return result(["content": [["type": "text", "text": .string(text)]], "isError": .bool(isError)])
         case "ping":
             return result([:])
@@ -119,10 +144,13 @@ public struct AppToolRegistry: Sendable {
 extension AppToolRegistry {
     /// The App tools this app serves. `nextStep`: `wrap_up`, the Next step card (ADR 0142). `pullRequestStatus`:
     /// `get_status`'s answer for the Session, or for the one of its PRs a URL names (ADRs 0178, 0181); nil leaves the PR tools out.
-    public static func standard(nextStep: Bool, pullRequestStatus: (@Sendable (_ url: String?) async -> String)? = nil) -> AppToolRegistry {
+    /// `nestedSessions`: what `start_session` and `dismiss_task` do (ADR 0205); nil leaves them out.
+    public static func standard(nextStep: Bool, pullRequestStatus: (@Sendable (_ url: String?) async -> String)? = nil,
+                                nestedSessions: NestedSessionTools? = nil) -> AppToolRegistry {
         var servers: [AppToolServer] = []
         if nextStep { servers.append(AppToolServer(group: "turn", tools: [.wrapUp])) }
         if let answer = pullRequestStatus { servers.append(AppToolServer(group: "pr", tools: [.getStatus(answer)])) }
+        if let nestedSessions { servers.append(nestedSessions.server) }
         return AppToolRegistry(servers: servers)
     }
 }
@@ -172,7 +200,7 @@ extension AppTool {
         ],
         alwaysLoad: true,
         approval: .automatic,
-        handler: { args in (wrapUpResult(args), false) })
+        handler: { call in (wrapUpResult(call.arguments), false) })
 
     /// The desktop app's `ccd_pr` `get_status` (ADRs 0178, 0181), its rules carried over in our words (cli-facts, "Desktop app
     /// tool surface"): the Session's bound PR and the others, branches, checks, review and mergeability; served from
@@ -198,7 +226,7 @@ extension AppTool {
                                        "description": "Which of the session's pull requests to read. Default: its latest open one."]],
             ],
             approval: .automatic,
-            handler: { args in (await answer(args["url"]?.stringValue), false) })
+            handler: { call in (await answer(call.arguments["url"]?.stringValue), false) })
     }
 
     /// The answer tells the model what the user sees (a card, or the recap only as the status) and to write its
