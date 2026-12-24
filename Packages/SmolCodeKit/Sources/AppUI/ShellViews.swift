@@ -91,6 +91,7 @@ struct FamilyRows: View {
         let expanded = model.forksExpanded(family)
         row(SessionRow(session: family.session, forkCount: family.forks.count, childCount: family.children.count,
                        forksExpanded: expanded) {
+            model.noteSidebarToggle()
             model.setForksExpanded(family.session.sessionID, !expanded)
         }, family.session)
         if expanded {
@@ -112,6 +113,16 @@ extension AppModel {
     /// A collapsed family opens while one of its forks is selected.
     func forksExpanded(_ family: SessionFamily) -> Bool {
         !forksCollapsed.contains(family.session.sessionID) || family.members.contains { $0.sessionID == selectedSessionID }
+    }
+
+    /// Call before a click shows or hides sidebar rows.
+    func noteSidebarToggle() { sidebarToggle = (NSEvent.mouseLocation, Date()) }
+
+    /// Rows were just shown or hidden and the pointer hasn't moved since. After a second it no longer matters: rows
+    /// that scroll under a still pointer are hovered.
+    var sidebarRowsJustToggled: Bool {
+        guard let sidebarToggle else { return false }
+        return sidebarToggle.pointer == NSEvent.mouseLocation && Date().timeIntervalSince(sidebarToggle.at) < 1
     }
 
     /// The Sessions the sidebar shows, top to bottom (for the arrow keys).
@@ -169,7 +180,12 @@ struct SessionRow: View {
         .padding(.vertical, theme.spacing.xs + theme.spacing.xxs / 2)  // raw: plus the gap around the fill
         .contentShape(Rectangle())
         .onTapGesture { model.select(session.sessionID) }
-        .onHover { hovering = $0 }
+        // Rows that appear slide past the pointer that opened them, which counts as a hover and never ends: only a
+        // pointer that moved since counts. Continuous, so its next move is seen even if it's still "inside".
+        .onContinuousHover { phase in
+            let over = if case .active = phase { !model.sidebarRowsJustToggled } else { false }
+            if hovering != over { hovering = over }
+        }
         .help(Self.tooltip(state: state, session: session))
         // The selected row is filled with `palette.selection` (ADRs 0090, 0097); the List's own highlight ignores
         // `.tint`. Hover is a faint wash, and lifts the selected fill a little, like the desktop app (ADR 0108).
@@ -624,7 +640,10 @@ struct SectionHeader: View {
         let expanded = !model.sectionsCollapsed.contains(section.id ?? -1)
         HStack(spacing: 0) {
             // A click anywhere but on the + collapses the Section, like the desktop app's folder headers (ADR 0108).
-            Button { model.setSectionExpanded(section.id ?? -1, !expanded) } label: {
+            Button {
+                model.noteSidebarToggle()
+                model.setSectionExpanded(section.id ?? -1, !expanded)
+            } label: {
                 HStack(spacing: theme.spacing.xs) {
                     Text(section.name).font(.ui(size: theme.type.uiSmall, weight: .medium)).lineLimit(1)
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
@@ -650,12 +669,14 @@ struct SectionHeader: View {
             .accessibilityLabel("New Session in \(section.name)")
             .padding(.trailing, theme.spacing.xs)
         }
-        // The rows' hover wash, as wide as theirs: it reaches past the text into the List's margin.
+        // The rows' hover wash, exactly as wide as theirs.
         .background(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
             .fill(theme.textColor(.primary).opacity(hovering ? Wash.hover : 0)))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .padding(.horizontal, -theme.spacing.s)
+        // The List lays a header out 6 pt right of its rows' fill: to its right edge, almost at the sidebar's.
+        .padding(.leading, -(theme.spacing.s - theme.spacing.xxs))
+        .padding(.trailing, theme.spacing.s - theme.spacing.xxs)
         .contextMenu {
             Button("New Section…") { name = ""; creating = true }
             Button("Rename “\(section.name)”…") { name = section.name; renaming = true }

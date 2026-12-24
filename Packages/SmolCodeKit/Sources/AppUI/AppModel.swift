@@ -148,6 +148,9 @@ public final class AppModel {
     /// Sidebar Sections the user collapsed (expanded is the default). In the app's defaults.
     public private(set) var sectionsCollapsed: Set<Int64> = []
 
+    /// Where the pointer was, and when, at the last click that showed or hid sidebar rows (`sidebarRowsJustToggled`).
+    @ObservationIgnored var sidebarToggle: (pointer: NSPoint, at: Date)?
+
     public func setSectionExpanded(_ section: Int64, _ expanded: Bool) {
         if expanded { sectionsCollapsed.remove(section) } else { sectionsCollapsed.insert(section) }
         defaults.set(Array(sectionsCollapsed), forKey: "sectionsCollapsed")
