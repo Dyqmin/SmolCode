@@ -84,6 +84,7 @@ private struct NestedOfferCard: View {
             NestedPlaceLine(record: record)
             HStack(spacing: theme.spacing.s) {
                 NestedOptionsButton(record: record, model: model)
+                NestedDontAskButton(id: record.id, model: model)
                 Spacer(minLength: theme.spacing.s)
                 Button { model?.answerOffer(record.id, .here) } label: {
                     HStack(spacing: theme.spacing.s) { Text("Do it here"); KeyCap("Esc") }
@@ -226,6 +227,44 @@ private struct NestedOptionsButton: View {
             .popover(isPresented: $open, arrowEdge: .bottom) {
                 if let model { NestedOptionsForm(id: record.id, model: model).themedPresentation(theme) }
             }
+    }
+}
+
+/// "Don't ask again": answers this offer and every later one the same way (ADR 0210).
+private struct NestedDontAskButton: View {
+    let id: String
+    let model: AppModel?
+    @State private var open = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button { open.toggle() } label: {
+            HStack(spacing: theme.spacing.xs + theme.spacing.xxs) {
+                Text("Don’t ask again").lineLimit(1)
+                Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
+            }
+        }
+        .buttonStyle(.wash).fixedSize().disabled(model == nil)
+        .help("Answers this card and every later one the same way")
+        .accessibilityLabel("Don’t ask again")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: theme.spacing.xxs) {
+                ForEach([NestedOfferPolicy.newSession, .here]) { policy in
+                    MenuRow(selected: false) {
+                        open = false
+                        model?.alwaysAnswerOffers(id, policy)
+                    } label: {
+                        Text(policy.title)
+                        Spacer(minLength: theme.spacing.s)
+                    }
+                }
+                Text("You can change this in Settings").font(.ui(.caption)).foregroundStyle(.textTertiary)
+                    .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
+            }
+            .padding(theme.spacing.s)
+            .frame(width: 260)
+            .themedPresentation(theme)
+        }
     }
 }
 

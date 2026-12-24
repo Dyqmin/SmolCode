@@ -128,6 +128,21 @@ final class NestedSessionsModel {
     }
 }
 
+/// What an offer does (ADR 0210): the card's "Don't ask again" and Settings change it.
+enum NestedOfferPolicy: String, CaseIterable, Identifiable {
+    case ask, newSession, here
+
+    static let key = "nestedOfferPolicy"
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .ask: "Ask each time"
+        case .newSession: "Always start a new Session"
+        case .here: "Always do it here"
+        }
+    }
+}
+
 /// What a card's Options change.
 struct NestedOptions: Equatable {
     var worktree: Bool
@@ -156,6 +171,10 @@ struct NestedStatus: Equatable {
 extension AppModel {
     /// The Settings switch for `start_session` (on unless turned off).
     static let nestedSessionsKey = "nestedSessions"
+
+    var nestedOfferPolicy: NestedOfferPolicy {
+        defaults.string(forKey: NestedOfferPolicy.key).flatMap(NestedOfferPolicy.init) ?? .ask
+    }
 
     /// The nested Session tools for a Session: none in a side chat, nor in a nested Session (one level).
     func nestedTools(for id: SessionID) -> NestedSessionTools? {
@@ -240,6 +259,22 @@ extension AppModel {
                 start it, call start_session with proposal_id "\(record.id)" alone.
                 """, false)
         case .offer:
+            // Read per call, so a change in Settings counts from the next offer on.
+            switch nestedOfferPolicy {
+            case .ask: break
+            case .newSession:
+                nested.update(record.id) { $0.state = .accepted }
+                return ("""
+                    No card was shown: the user chose to always start a new session for these. It hasn't started: call \
+                    start_session again now with proposal_id "\(record.id)", prompt and background.
+                    """, false)
+            case .here:
+                nested.update(record.id) { $0.state = .here }
+                return ("""
+                    No card was shown: the user chose to always do these here. Do the task in this session now. They can \
+                    change this in the app's Settings; say so only if they expected a session of its own.
+                    """, false)
+            }
             switch await nested.answer(to: record.id) {
             case .newSession:
                 nested.update(record.id) { $0.state = .accepted }
@@ -400,6 +435,16 @@ extension AppModel {
     // MARK: The cards' buttons
 
     func answerOffer(_ id: String, _ answer: NestedSessionsModel.OfferAnswer) { nested.resolve(id, answer) }
+
+    /// "Don't ask again" on an offer: answers this one, and every later one the same way (ADR 0210).
+    func alwaysAnswerOffers(_ id: String, _ policy: NestedOfferPolicy) {
+        defaults.set(policy.rawValue, forKey: NestedOfferPolicy.key)
+        switch policy {
+        case .ask: break
+        case .newSession: answerOffer(id, .newSession)
+        case .here: answerOffer(id, .here)
+        }
+    }
 
     /// Start session on a suggestion. Claude hears of it with the user's next message.
     func startSuggestion(_ id: String) async {

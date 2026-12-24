@@ -250,7 +250,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   file's changes in the Changes tab.
 - **Nested Sessions** (ADR 0205): the offer and Suggested task cards have the Next step's hairline card: a caption, the
   title, for a suggestion two lines of its brief, where it will work ("In this folder" / "New worktree"), then Options at the
-  start and the two buttons at the end, the one that starts it `.washProminent`. A started one is a filled row (4% wash,
+  start and the two buttons at the end, the one that starts it `.washProminent`. The offer has a "Don't ask again" menu beside
+  Options (ADR 0210). A started one is a filled row (4% wash,
   `radius.bubble`): title over what it does now, one line each, then model, Attention dot, chevron; "Needs input" in the
   needs-you color. A card that's over is one dim line. A child's first row is a caption with its parent's link over a
   hairline card: Task, and Context folded. A message from the parent looks the same: a caption over a hairline card.

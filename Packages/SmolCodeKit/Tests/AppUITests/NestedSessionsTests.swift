@@ -155,6 +155,34 @@ struct NestedSessionsTests {
         await model.services.pool.shutdownAll()
     }
 
+    @Test func dontAskAgainAnswersThisOfferAndLaterOnes() async throws {
+        let (model, launcher, parent, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        func offer(_ id: String) -> Task<(text: String, isError: Bool), Never> {
+            Task { await model.startSessionCall(parent, call(["initiation": "offer", "title": "License"], id)) }
+        }
+        let first = offer("o1")
+        try await eventually("the card") { model.nested.openOffer(of: parent) != nil }
+        model.alwaysAnswerOffers(try #require(model.nested.openOffer(of: parent)).id, .newSession)
+        #expect(await first.value.text.contains("chose New session"))
+
+        // No card: straight to the brief, which starts it.
+        #expect(await offer("o2").value.text.hasPrefix("No card was shown"))
+        let r = try #require(model.nested.record(toolUse: "o2"))
+        #expect(r.state == .accepted && model.nested.openOffers.isEmpty && launcher.sessions == [parent])
+        #expect(await !model.startSessionCall(parent, call(["proposal_id": .string(r.id), "prompt": "Add it.", "background": .string(background)], "o3")).isError)
+        #expect(launcher.sessions.count == 2)
+
+        model.defaults.set(NestedOfferPolicy.here.rawValue, forKey: NestedOfferPolicy.key)
+        #expect(await offer("o4").value.text.contains("Do the task in this session now"))
+        #expect(model.nested.record(toolUse: "o4")?.state == .here)
+
+        // Claude's own ideas still show their card.
+        _ = await model.startSessionCall(parent, call(brief("own_initiative", "Parser docs"), "s1"))
+        #expect(model.nested.record(toolUse: "s1")?.state == .open)
+        await model.services.pool.shutdownAll()
+    }
+
     @Test func aBusyPoolMakesAChildWait() async throws {
         let (model, launcher, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }

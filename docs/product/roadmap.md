@@ -154,7 +154,7 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
   panel to look at another worktree of the repo.
 - Multi-agent dispatch: nested Sessions, first version done (ADR 0205, 2026-12-24). A child's
   questions and approvals in the parent, and messaging children: done (ADR 0206, 2026-12-24). Later: hand-off, plan steps, shared notes, starting one as
-  a fork, "Don't ask again".
+  a fork. "Don't ask again" on the offer: done (ADR 0210, 2026-12-24).
 - **Codex trial** (idea, 2026-12-24): can a second harness fit? A small throwaway test through Codex's app-server (JSON
   over stdio, ADR 0076): run one Session, show its transcript, answer one approval. Nothing is checked yet. What it should
   tell us:

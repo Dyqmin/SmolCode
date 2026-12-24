@@ -316,6 +316,8 @@ servers hosted by the app"); no process or port of their own.
     Any other failure: the card is open again with the reason.
   - An `offer`'s handler waits on `NestedSessionsModel.answer(to:)`: the card, ⌘↩ / Esc in an empty composer, or
     cancellation answers it.
+  - "Don't ask again" (ADR 0210): `NestedOfferPolicy` (`nestedOfferPolicy` in the app's defaults, also in Settings) is read at
+    each offer. Anything but `ask` answers the call at once, with no card, and the result says why.
   - `nestedTurnEnded` writes the note; `deliverNotes` continues an idle parent (`canContinue` has the conditions);
     `addingNotes` puts the rest in front of the user's next message as a system reminder. A `/command` goes alone.
   - `messageSessionCall` stores the follow-up as a note addressed to the child; `deliverMessages` sends an idle child all of

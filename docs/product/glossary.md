@@ -186,7 +186,7 @@ What a rule adds is computed when read, never stored. Code: `MembershipRule`. AD
 
 A Session Claude started from another one, its **parent**, with a brief of its own (ADR 0205). An ordinary Session
 otherwise: it can be opened, steered and stopped, and is listed under its parent in the sidebar. It starts when the user
-asked for it, from an **offer** ("Start this in its own Session?") or from a **Suggested task** card. When its turn ends, a
+asked for it, from an **offer** ("Start this in its own Session?", unless the user chose "Don't ask again", ADR 0210) or from a **Suggested task** card. When its turn ends, a
 **note** takes its report to the parent. The parent's Claude can send it a **message**, and its approvals and questions
 can be answered in the parent too (ADR 0206). Not a Fork (it has none of the parent's conversation) nor a subagent (which lives
 inside one turn). Code: `NestedSessionRecord`, `NestedSessionsModel`, `NestedCard`, `NestedBrief`.
