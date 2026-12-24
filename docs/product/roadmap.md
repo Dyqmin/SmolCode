@@ -152,7 +152,7 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
 - 24/7 server
 - **Worktrees where Claude Code puts them** (done 2026-12-24, ADR 0204). To decide: a picker in the Files
   panel to look at another worktree of the repo.
-- Multi-agent dispatch: nested Sessions, first version in ADR 0205 (2026-12-24; @Dyqmin to try it). Next: a child's
+- Multi-agent dispatch: nested Sessions, first version done (ADR 0205, 2026-12-24). Next: a child's
   questions and approvals in the parent, messaging children. Later: hand-off, plan steps, shared notes, starting one as
   a fork, "Don't ask again".
 - The mod runtime (JavaScriptCore, capability manifest), the shared WKWebView panel, the agent contract

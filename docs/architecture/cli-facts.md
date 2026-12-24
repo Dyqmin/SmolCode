@@ -621,7 +621,7 @@ control requests only, one Haiku turn). Typings: Agent SDK `sdk.d.ts` 0.3.220 (`
   - `MCP_TOOL_TIMEOUT` (ms): total time; 10000 ended it at 10 s.
   - `"timeout"` (ms) on the server in `--mcp-config`: total time for that server, and it wins over `MCP_TOOL_TIMEOUT`, but
     not over the silence limit.
-  - By default a call was still open after 20 minutes. The app sets the silence limit to 0 and a week as `timeout`.
+  - By default a call was still open after 30 minutes. The app sets the silence limit to 0 and a week as `timeout`.
 
 ### No Grep or Glob tool; `grep` and `find` in Bash are the CLI's own ✅
 

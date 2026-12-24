@@ -1,9 +1,9 @@
 ---
 number: 0205
 title: Claude can start nested Sessions - at once, or through a card - and gets their reports back
-status: proposed
+status: accepted
 date: 2026-12-24
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/workspaces.md, docs/architecture/process-lifecycle.md, docs/architecture/cli-facts.md, docs/product/glossary.md, docs/product/roadmap.md, docs/product/visual-design.md]
 ---
 ## Decision
