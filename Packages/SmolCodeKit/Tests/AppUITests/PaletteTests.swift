@@ -21,6 +21,17 @@ struct PaletteTests {
         #expect(link.map { s[$0.1].underlineStyle } == .single)
     }
 
+    /// "144." is an empty list item in Markdown: an answer that is only a number must not vanish.
+    @Test func aNumberWithADotIsNotLost() {
+        func items(_ text: String) -> [String] {
+            MarkdownBlocks.parse(text).map { if case .listItem(let d, let m, let t) = $0 { "\(d) \(m) \(String(t.characters))" } else { "?" } }
+        }
+        #expect(items("1. Lisbon.\n2. 144.") == ["0 1. Lisbon.", "0 2. 144."])
+        #expect(items("144.") == ["0 144. "])
+        #expect(items("- one\n-\n- 3. 4.") == ["0 • one", "0 • ", "0 • 3. 4."])
+        #expect(items("1. one\n   - inner") == ["0 1. one", "1 • inner"])
+    }
+
     @Test func paletteDecodesLenientlyAndReadsHex() throws {
         let theme = try JSONDecoder().decode(Theme.self, from: Data(##"{"palette": {"accent": "#FF0000"}}"##.utf8))
         #expect(theme.palette.accent == "#FF0000")

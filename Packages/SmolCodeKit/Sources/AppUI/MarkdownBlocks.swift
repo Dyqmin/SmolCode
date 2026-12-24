@@ -74,6 +74,11 @@ enum MarkdownBlocks {
     private static func items(_ items: some Sequence<ListItem>, ordered start: Int?, depth: Int, into blocks: inout [MarkdownBlock]) {
         for (i, item) in items.enumerated() {
             let marker = start.map { "\($0 + i)." } ?? (item.checkbox == .checked ? "☑" : item.checkbox == .unchecked ? "☐" : "•")
+            // "2. 144." is a list inside an item, with nothing in it: the number is what was written, so it's the text.
+            if item.childCount == 0 || bareNumber(in: item) != nil {
+                blocks.append(.listItem(depth: depth, marker: marker, AttributedString(bareNumber(in: item) ?? "")))
+                continue
+            }
             var first = true
             for child in item.children {
                 if let p = child as? Paragraph, first {
@@ -84,6 +89,14 @@ enum MarkdownBlocks {
                 }
             }
         }
+    }
+
+    /// The number of an item holding only an empty numbered item ("144.").
+    private static func bareNumber(in item: ListItem) -> String? {
+        guard item.childCount == 1, let list = item.child(at: 0) as? OrderedList, list.childCount == 1,
+              let inner = list.child(at: 0) as? ListItem else { return nil }
+        if inner.childCount == 0 { return "\(list.startIndex)." }
+        return bareNumber(in: inner).map { "\(list.startIndex). \($0)" }
     }
 
     /// Walks inline children into one AttributedString.
