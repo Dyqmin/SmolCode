@@ -793,7 +793,7 @@ calls to tools our Runners can't offer; the transcript must render them as gener
 | Server | Tools | Calls seen |
 |---|---|---|
 | `ccd_turn` | `update_plan` (checklist under the message), `wrap_up` (end-of-turn recap + question with buttons) | ~2,140 / ~570 |
-| `ccd_session` | `start_session` (`initiation`: `user_asked` / `offer` / `own_initiative`), `list_start_targets`, `dismiss_task`, `hand_off_to_session` (fork the in-progress task so Claude can answer a new message), `spawn_task` (flag out-of-scope work for a background task), `mark_chapter`, `move_to_cloud`, `read_widget_context` | a few |
+| `ccd_session` | `start_session` (`initiation`: `user_asked` / `offer` / `own_initiative`; in detail below), `list_start_targets`, `dismiss_task`, `hand_off_to_session` (fork the in-progress task so Claude can answer a new message), `spawn_task` (flag out-of-scope work for a background task), `mark_chapter`, `move_to_cloud`, `read_widget_context` | a few |
 | `ccd_session_mgmt` | `list_sessions`, `get_session`, `send_message`, `search_session_transcripts`, `export_transcript`, `list_events`, `get_usage`, `set_session_title`/`_model`/`_effort`/`_fast_mode`/`_permission_mode`/`_output_style`, `set_remote_control`, `stop_session`, `clear_session`, `detach_session`, `archive_session`, `unarchive_session`, `delete_session`, `read_cloud_session` | none |
 | `ccd_pr` | `get_status` (bound PR + CI monitor), `bind_pr` (fork / GHE / GitLab / Gerrit by URL), `unbind_pr`, `set_monitor` (`auto_fix` wakes the Session with a `<ci-monitor-event>`), `set_auto_merge` | ~50 |
 | `ccd_view` | `show_pane` (`diff` and other side panes), `close_pane`, `get_layout`, `set_transcript_view` | 2 |
@@ -842,6 +842,51 @@ calls to tools our Runners can't offer; the transcript must render them as gener
   gap in our wording (ADR 0142).
 - The desktop app's web cache only holds its step label ("Wrapping up") and the session list's use of `recap`;
   the box's drawing code is in the app bundle.
+
+**`ccd_session` `start_session` in detail** (nested Sessions; definitions read with `scripts/desktop-tool`, behavior from
+hand-run tests in a scratch repo, desktop app on CLI 2.1.355, 2026-12-24; not ported yet):
+
+- **Three ways to start**, by `initiation`. `user_asked`: starts at once. `offer` (a task the user just named; `title`
+  only): card "Start this in its own session?" with New session (⌘↩) / Do it here (Esc), and **the tool call stays open
+  until the click**. `own_initiative` (Claude's idea): card "Suggested task" with title, start of the brief, Start
+  session / Do it here / ×; the call returns at once with a `task_id`, and the card expires after 7 days.
+- **Inputs used**: `title`, `name` (short handle), `prompt` (the task), `background` (≥ 80 characters, required when
+  `context` is `fresh`; `fork` takes the whole conversation), `use_worktree`, `wake_when_done`, `proposal_id`. Also
+  model, effort, permission mode (never above the parent's), cwd, branch names, and cloud / SSH / preset targets.
+- **After a click**: New session → the result tells Claude to call again with `proposal_id`, `prompt` and `background`
+  (the brief is written only then). Do it here → "do the task in this session now". Start session on a suggestion → no
+  turn; a hidden note goes with the user's next message. **× → Claude is never told**: in both tests nothing arrived
+  with later messages, and Claude went on calling a dismissed card "still waiting". `dismiss_task` is Claude's
+  own way to withdraw a card.
+- **Card options**: environment, folder, worktree, model, effort, permissions, preset to the parent's. The worktree is a
+  switch on "Suggested task" and fixed to "In this folder" on the offer card. The offer card also has "Don't ask
+  again": Always start a new session / Always do it here / Settings.
+- **The child's first prompt** is one user text: `Background (from the session that started this one):`, `Task:`, and
+  the path of a notes folder shared by the group (in the desktop app's support folder). No `origin`, so the JSONL has no
+  parent link: the app keeps it. The child shows "Started by Claude from <parent>" over a card with Task and Context.
+- **Worktree**: in `<repo>/.claude/worktrees/<name>` on branch `claude/<name>`. In a repo with no commits it couldn't be
+  made (likely cause; it worked once there were commits): the child ran in the shared folder, and the parent was told
+  only with the user's next message. Without `use_worktree`, a plain-folder parent's child shares the folder.
+- **Reporting back**: when a child's turn ends the parent gets a `<system-reminder>` with the child's `wrap_up` recap and
+  final message, its branch, and a "Linked sessions now" list (name, id, idle / working). Parent idle and no other
+  child working: it arrives as a new user turn (no `origin`) ending in a `<side-sessions-event>`. Parent busy: it
+  arrives mid-turn as a `queued_command` attachment, and the turn goes on. Child **stopped** by the user: no wake; the
+  note ("was stopped before its turn finished") goes with the user's next message.
+- **Messaging a child**: Claude uses the CLI's `SendMessage` with the child's `local_…` id; the desktop app forwards it. A
+  busy child has it queued; it then runs as a turn holding `<cross-session-message from=… from-name=…>` (`origin.kind:
+  "peer"`, `isMeta`), with text saying a peer can't approve anything for the user.
+- **A child's questions** (`AskUserQuestion`) also show in the parent as "Request from <child> · Needs input" and can be
+  answered there; the answer goes to the child, the parent's Claude isn't told. Approvals: not tested.
+- **UI**: a child row in the parent (title, current step, model, state dot or "Needs input"), links to a child as
+  `[title](#local_<id>)`, notes as "Message from nested session <child>", children indented under the parent in the
+  sidebar, a dismissed card as one dim row.
+- **Rules in its system prompt** ("Starting other sessions"): a Session is for a task of its own that outlives the turn;
+  parts of the task at hand stay here or go to subagents; at most three suggestions a turn; after an accepted plan,
+  independent steps may be offered (at most four); two writers never share files; check a child's result before calling
+  it done; merge a child's branch only when the user says so, never push it; a turn started by a child's note may not
+  start Sessions the user didn't ask for.
+- **Not tested**: `hand_off_to_session`, `fork`, plan steps, a child failing by itself, approvals from the parent, and
+  **whether the CLI times out an SDK tool call left open for long** (what an offer card needs).
 
 **`ccd_pr` in detail** (definitions from `deferred_tools_record` / `api-request-shape`, CLI 2.1.330; read
 2026-12-18 with `scripts/desktop-tool`; used by ADRs 0177, 0178):
