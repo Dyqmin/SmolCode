@@ -23,8 +23,11 @@ struct SessionListView: View {
         // system accent and ignores `.tint`. Clicks select; the arrow keys move through the visible rows.
         List {
             ForEach(model.sidebar.sections) { section in
-                Section {
-                    if !model.sectionsCollapsed.contains(section.id) {
+                // An ordinary row, not a `Section` header: the List gives a header's cell its own gap and margins and
+                // clips what reaches past them, so its highlight couldn't match the rows'.
+                SectionHeader(section: section.record, followsRows: model.followsOpenSection(section.id))
+                    .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
+                if !model.sectionsCollapsed.contains(section.id) {
                     // Rows are identified by `sessionID`, the selection's type: List ignores a `.tag` whose
                     // type differs from the ForEach identity, and clicks then select nothing (macOS 27.2).
                     ForEach(model.families(section.sessions), id: \.session.sessionID) { family in
@@ -35,10 +38,6 @@ struct SessionListView: View {
                             .font(.ui(.caption)).foregroundStyle(theme.textColor(.tertiary))
                             .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
                     }
-                    }
-                } header: {
-                    SectionHeader(section: section.record, followsCollapsed: model.followsCollapsedSection(section.id))
-                        .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
                 }
             }
             // With nothing selected the main area offers this (`TranscriptView`): one button at a time.
@@ -115,10 +114,10 @@ extension AppModel {
         !forksCollapsed.contains(family.session.sessionID) || family.members.contains { $0.sessionID == selectedSessionID }
     }
 
-    /// Whether the Section above this one is collapsed.
-    func followsCollapsedSection(_ id: Int64) -> Bool {
+    /// Whether the Section above this one shows its rows.
+    func followsOpenSection(_ id: Int64) -> Bool {
         guard let i = sidebar.sections.firstIndex(where: { $0.id == id }), i > 0 else { return false }
-        return sectionsCollapsed.contains(sidebar.sections[i - 1].id)
+        return !sectionsCollapsed.contains(sidebar.sections[i - 1].id)
     }
 
     /// Call before a click shows or hides sidebar rows.
@@ -627,8 +626,8 @@ struct SectionHeader: View {
     @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
     let section: SectionRecord
-    /// Right under another header, with no rows between them.
-    var followsCollapsed = false
+    /// Under an open Section's rows, not right under another header.
+    var followsRows = false
     @State private var renaming = false
     @State private var creating = false
     @State private var deleting = false
@@ -666,6 +665,7 @@ struct SectionHeader: View {
             .buttonStyle(.plain)
             .help(expanded ? "Collapse “\(section.name)”" : "Expand “\(section.name)”")
             .accessibilityLabel(section.name)
+            .accessibilityAddTraits(.isHeader)
             .accessibilityValue(expanded ? "expanded" : "collapsed")
             // Shown on hover, like the design's quiet folder headers; VoiceOver always reaches it.
             Button { model.newSession(inSection: section) } label: {
@@ -682,12 +682,11 @@ struct SectionHeader: View {
             .fill(theme.textColor(.primary).opacity(hovering ? Wash.hover : 0)))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        // The List lays a header out 6 pt right of its rows' fill: to its right edge, almost at the sidebar's.
-        .padding(.leading, -(theme.spacing.s - theme.spacing.xxs))
-        .padding(.trailing, theme.spacing.s - theme.spacing.xxs)
-        // The List puts 13 pt above every header. That separates it from the rows of an open Section; collapsed ones sit
-        // together, 4 pt apart like the desktop app's.
-        .padding(.top, followsCollapsed ? theme.spacing.xs - 13 : 0)  // raw: the List's own gap
+        .padding(.horizontal, -theme.spacing.s)
+        // The gaps around the 32 pt: 15 pt under rows, 4 pt under another header (like the desktop app), 2 pt above the
+        // first row. The List adds 4 pt above and below a row, and a row's fill starts 1 pt inside it.
+        .padding(.top, followsRows ? theme.spacing.s + theme.spacing.xxs : -1)
+        .padding(.bottom, -3)  // raw: 1 pt left of the List's 4
         .contextMenu {
             Button("New Section…") { name = ""; creating = true }
             Button("Rename “\(section.name)”…") { name = section.name; renaming = true }
