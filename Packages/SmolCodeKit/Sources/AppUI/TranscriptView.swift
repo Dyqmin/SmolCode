@@ -127,7 +127,7 @@ extension TranscriptContent {
         guard let runtime else { return (starting.map { [$0] } ?? []) + shell }
         let openRun = { if case .toolRun? = model.transcript?.rows.last { true } else { false } }()
         // Approvals sit above the composer, not in the transcript (ADR 0092): answering doesn't move the text.
-        return runtime.liveRows(openRun: openRun, prompt: runtime.pendingPrompt.map { .prompt($0, images: runtime.pendingImages) } ?? starting) + shell
+        return runtime.liveRows(openRun: openRun, starting: starting) + shell
     }
 
     /// `!` commands waiting for the next prompt (ADR 0068).
@@ -429,9 +429,9 @@ struct TranscriptTable: NSViewRepresentable {
                               forkedFrom: markers.forkMarker(under: r.id),
                               openForkParent: { [intents] in intents.openForkParent($0) },
                               runningStep: transcript.runningStep(of: r),
-                              working: transcript.turnLive && transcript.rows.last?.id == r.id && !tailHasMessage,
+                              working: transcript.turnLive && !transcript.promptSent && transcript.rows.last?.id == r.id && !tailHasMessage,
                               turnChanges: transcript.turnChanges(for: r),
-                              isPastNextStep: transcript.rows.last?.id != r.id,
+                              isPastNextStep: transcript.promptSent || transcript.rows.last?.id != r.id,
                               nested: markers.nested[r.id], app: intents.app,
                               startedFrom: markers.startedFrom?.row == r.id ? markers.startedFrom : nil)
                 .readableColumn(theme, trailing: 0)
@@ -893,7 +893,7 @@ struct TranscriptTable: NSViewRepresentable {
 
         private func tailContent(_ row: TailRow) -> AnyView {
             switch row {
-            case .prompt(let text, let images):
+            case .prompt(let text, let images, _):
                 // With the room of the prompt's hover bar (hidden), like the row that replaces it: no jump.
                 AnyView(TranscriptRowView(row: .prompt(uuid: nil, offset: 0), content: .prompt(text: text, timestamp: nil, images: images),
                                           expanded: false, openSteps: [], toggle: {}, toggleStep: { _ in },

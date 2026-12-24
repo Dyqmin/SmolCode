@@ -784,7 +784,8 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
   `user` one: `attachment.type: "queued_command"`, `commandMode: "prompt"`, `prompt` (a string or content blocks, images
   included), sometimes `origin.kind: "human"`. The line's own `uuid` and `parentUuid` are on the main chain. The same
   attachment carries task notifications (`commandMode: "task-notification"`) and other agents' messages (`isMeta: true`,
-  `origin.kind: "peer"`). A message the turn didn't get becomes an ordinary `user` line of the next one.
+  `origin.kind: "peer"`). Several absorbed ones are a line each. Messages the turn didn't get become the next one's ordinary
+  `user` line, all in one, joined by newlines (a fake local API, 2.1.358).
 - **Forks** ✅ (probed with CLI 2.1.332 and seen in real data, 2026-11-27): a fork is a new `<id>.jsonl` that
   starts with a **copy of the parent's lines, with the same `uuid`s and timestamps**, then continues with its
   own. No line says "forked from". Two flavours: `claude --resume <id> --fork-session` rewrites the copied

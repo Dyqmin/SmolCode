@@ -112,7 +112,7 @@ private struct SideChatContent: View {
     private func tail(_ runtime: SessionRuntime?) -> [TailRow] {
         guard let runtime else { return [] }
         let openRun = { if case .toolRun? = model.sideTranscript?.rows.last { true } else { false } }()
-        return runtime.liveRows(openRun: openRun, prompt: runtime.pendingPrompt.map { .prompt(SideChatMarker.display($0)) })
+        return runtime.liveRows(openRun: openRun, display: SideChatMarker.display)
             + runtime.pendingRequests.map(TailRow.request)
     }
 }

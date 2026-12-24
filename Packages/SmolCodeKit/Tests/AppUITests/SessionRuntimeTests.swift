@@ -56,7 +56,7 @@ struct SessionRuntimeTests {
     @Test func aMessageSentMidTurnWaitsBelowTheReply() async throws {
         let (rt, conn) = try await runtime()
         func rows(_ rt: SessionRuntime) -> [String] {
-            rt.liveRows(openRun: false, prompt: rt.pendingPrompt.map { .prompt($0) }).map { if case .prompt(let t, _) = $0 { t } else { "reply" } }
+            rt.liveRows(openRun: false).map { if case .prompt(let t, _, _) = $0 { t } else { "reply" } }
         }
         await rt.send("first", promptRows: 0)
         let lines = try String(contentsOf: Fixtures.streams.appending(path: "headless-turn.jsonl"), encoding: .utf8)
@@ -75,6 +75,29 @@ struct SessionRuntimeTests {
         #expect(rows(rt) == ["second"])  // the reply's row took its place above
         rt.reconcile(with: [.prompt(uuid: nil, offset: 0), .assistantMessage(messageID: reply, offsets: [1]), .prompt(uuid: "q", offset: 2)])
         #expect(rows(rt).isEmpty)
+    }
+
+    /// Several can wait at once: each goes when its own row is there. Those the turn didn't get become one prompt.
+    @Test func messagesWaitingTogetherAllShow() async throws {
+        let (rt, conn) = try await runtime()
+        await rt.send("first", promptRows: 0)
+        let lines = try String(contentsOf: Fixtures.streams.appending(path: "headless-turn.jsonl"), encoding: .utf8)
+            .split(separator: "\n").map(String.init)
+        for l in lines where !l.contains("\"type\":\"result\"") { conn.emit(l) }
+        await settle()
+        let start = TranscriptRow.prompt(uuid: nil, offset: 0)
+        rt.reconcile(with: [start])
+        for text in ["a", "b", "c"] { await rt.send(text, promptRows: 1) }
+        #expect(rt.pendingPrompts.map(\.text) == ["a", "b", "c"])
+        #expect(Set(rt.liveRows(openRun: false).map(\.id)).count == rt.liveRows(openRun: false).count)
+        rt.reconcile(with: [start, .prompt(uuid: "a", offset: 1)])
+        #expect(rt.pendingPrompts.map(\.text) == ["b", "c"])
+
+        conn.emit(#"{"type":"result","subtype":"success","is_error":false,"result":"Done."}"#)
+        await settle()
+        #expect(rt.pendingPrompts.map(\.text) == ["b\nc"])
+        rt.reconcile(with: [start, .prompt(uuid: "a", offset: 1), .prompt(uuid: "bc", offset: 2)])
+        #expect(rt.pendingPrompts.isEmpty)
     }
 
     /// The CLI writes a reply's thinking line before its text line: the text keeps streaming in between, and the

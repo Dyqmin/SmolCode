@@ -173,13 +173,22 @@ final class SessionRuntime {
     /// Messages fully in the JSONL: late stream events for them must not bring an in-flight row back.
     @ObservationIgnored private var persistedIDs: Set<String> = []
     /// A prompt sent but not yet in the JSONL.
-    private(set) var pendingPrompt: String? {
-        didSet { if pendingPrompt == nil { pendingImages = [] } }
+    struct PendingPrompt: Equatable {
+        /// Counts up, so a row keeps its identity when an earlier one lands.
+        var id: Int
+        var text: String
+        /// ADR 0170.
+        var images: [ShownImage]
+        /// Sent while a turn ran: Claude gets it between two steps, so what it writes until then comes first.
+        var midTurn: Bool
+        /// It has landed once the transcript has this many prompt rows.
+        var landsAt: Int
     }
-    /// It was sent while a turn ran: Claude gets it between two steps, so what it writes until then comes first.
-    private(set) var pendingMidTurn = false
-    /// Its images (ADR 0170).
-    private(set) var pendingImages: [ShownImage] = []
+    /// Oldest first: several can wait while a turn runs.
+    private(set) var pendingPrompts: [PendingPrompt] = []
+    @ObservationIgnored private var pendingID = 0
+    /// The oldest one's text.
+    var pendingPrompt: String? { pendingPrompts.first?.text }
     private(set) var pendingRequests: [ToolPermissionRequest] = []
     private(set) var initInfo: SystemInit?
     /// The permission mode the CLI reports (`system/init`, `system/status`): `plan`, `default`, `auto`, … (ADR 0072).
@@ -214,7 +223,6 @@ final class SessionRuntime {
     @ObservationIgnored var onRateLimit: ((JSONValue) -> Void)?
     /// Called with each permission mode the CLI reports (ADR 0072).
     @ObservationIgnored var onPermissionMode: ((String) -> Void)?
-    @ObservationIgnored private var promptRowsAtSend = 0
 
     var capabilities: StrategyCapabilities { runner.capabilities }
     var isTurnActive: Bool { state == .running || state == .awaitingApproval }
@@ -246,15 +254,18 @@ final class SessionRuntime {
 
     /// `shown`: what the user sees as sent until its line lands; nil shows nothing (a note from the app, ADR 0205).
     func send(_ prompt: String, images: [PromptImage] = [], shownAs shown: String?, promptRows: Int) async {
-        pendingMidTurn = runner.isTurnRunning
-        pendingPrompt = shown
+        pendingID += 1
+        let id = pendingID
+        if !runner.isTurnRunning { pendingPrompts = [] }
+        if let shown {
+            pendingPrompts.append(PendingPrompt(id: id, text: shown, images: images.compactMap(ShownImage.pending), midTurn: runner.isTurnRunning,
+                                                landsAt: max(promptRows, pendingPrompts.last?.landsAt ?? 0) + 1))
+        }
         if !runner.isTurnRunning { (currentStep, turnRecap, stoppedByUser) = (nil, nil, false) }
-        pendingImages = images.compactMap(ShownImage.pending)
-        promptRowsAtSend = promptRows
         failure = nil
         do { try await runner.send(prompt, images: images) } catch {
             failure = "Couldn't send: \(error)"
-            pendingPrompt = nil
+            pendingPrompts.removeAll { $0.id == id }
         }
     }
 
@@ -272,17 +283,20 @@ final class SessionRuntime {
         }
     }
 
-    /// The waiting prompt and the replies streaming in, in the order their lines will have: nothing moves when they land.
+    /// The waiting prompts and the replies streaming in, in the order their lines will have: nothing moves when they land.
     /// `openRun`: the transcript ends in a tool run, which thinking and tool calls join (`InFlightMessage.joinsOpenRun`).
-    /// `prompt`: the prompt's row; one still starting its process, for example.
-    func liveRows(openRun: Bool, prompt: TailRow?) -> [TailRow] {
+    /// `starting`: the row of a prompt whose process is only starting. `display`: a prompt's text as shown.
+    func liveRows(openRun: Bool, starting: TailRow? = nil, display: (String) -> String = { $0 }) -> [TailRow] {
         let replies = inFlight.compactMap { m -> TailRow? in
             var m = m
             m.joinsOpenRun = openRun
             return m.isEmpty ? nil : .message(m)
         }
-        guard let prompt else { return replies }
-        return pendingPrompt != nil && pendingMidTurn ? replies + [prompt] : [prompt] + replies
+        guard !pendingPrompts.isEmpty else { return (starting.map { [$0] } ?? []) + replies }
+        func rows(midTurn: Bool) -> [TailRow] {
+            pendingPrompts.filter { $0.midTurn == midTurn }.map { .prompt(display($0.text), images: $0.images, waiting: $0.id) }
+        }
+        return rows(midTurn: false) + replies + rows(midTurn: true)
     }
 
     // MARK: Reconciling with the JSONL
@@ -302,7 +316,6 @@ final class SessionRuntime {
             default: break
             }
         }
-        let before = inFlight
         for i in inFlight.indices {
             let id = inFlight[i].id
             if let n = lines[id] {
@@ -312,7 +325,7 @@ final class SessionRuntime {
             }
         }
         dropDone()
-        if inFlight != before || pendingPrompt != nil, promptCount > promptRowsAtSend { pendingPrompt = nil }
+        if pendingPrompts.contains(where: { promptCount >= $0.landsAt }) { pendingPrompts.removeAll { promptCount >= $0.landsAt } }
     }
 
     /// Drops messages that are fully in the file. Also run on stream events: a block's line can land before the
@@ -430,9 +443,19 @@ final class SessionRuntime {
             }
             dropDone()
             dropUnwritten(Set(inFlight.map(\.id)))
+            joinPending()
         default:
             break
         }
+    }
+
+    /// The messages a turn didn't get start the next one together: the CLI writes them as one prompt, a line each
+    /// (cli-facts, "Messages sent during a turn"). Shown as one from the turn's end, so the prompt's row changes nothing.
+    private func joinPending() {
+        guard pendingPrompts.count > 1, var joined = pendingPrompts.first else { return }
+        joined.text = pendingPrompts.map(\.text).joined(separator: "\n")
+        joined.images = pendingPrompts.flatMap(\.images)
+        pendingPrompts = [joined]
     }
 
     /// A reply the turn ended in the middle of (the user stopped it) is never written to the JSONL, so its row
@@ -460,7 +483,7 @@ final class SessionRuntime {
         publishTask?.cancel()
         publishTask = nil
         inFlight = []
-        pendingPrompt = nil
+        pendingPrompts = []
     }
 
     // MARK: Pacing (ADR 0163)

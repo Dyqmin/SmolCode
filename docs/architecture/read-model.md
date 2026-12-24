@@ -159,6 +159,9 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   which are skipped unread, and the decoder reads the user's as `user` lines (`EntryMetadata.isQueuedPrompt`): prompts
   where Claude got them, never the start of a branch.
   While one waits, it's drawn below the replies still streaming (`SessionRuntime.liveRows`), whose lines land first.
+  Several can wait at once (`pendingPrompts`); those the turn didn't get are shown as the one prompt the CLI makes of them.
+- **Sending a prompt ends the turn before it at once** (`TranscriptModel.notePromptSent`), not when its line is read: the next
+  step collapses and the last reply keeps its files, whatever `turnLive` says in between.
 - **Forks** (ADR 0176): a fork before its first prompt reads its parent's file (`ForkPreview`), cut after the line
   the fork keeps last (`TranscriptOutlineBuilder.offset(ofLine:)`, from the main-chain uuid map branch detection
   keeps). `forkPoint` is the row the "Forked from" line goes under (`RowMarkers`, with the side chat markers):

@@ -7,7 +7,8 @@ import SwiftUI
 /// Rows after the persisted transcript while a headless turn runs: the prompt just sent, replies still
 /// streaming, and requests that need the user. All are ephemeral (read-model.md, ADR 0005).
 enum TailRow: Equatable, Identifiable {
-    case prompt(String, images: [ShownImage] = [])
+    /// `waiting`: which of the messages waiting for Claude it is.
+    case prompt(String, images: [ShownImage] = [], waiting: Int = 0)
     case message(InFlightMessage)
     case request(ToolPermissionRequest)
     /// A `!` command not yet sent with a prompt (ADR 0068).
@@ -15,7 +16,7 @@ enum TailRow: Equatable, Identifiable {
 
     var id: String {
         switch self {
-        case .prompt: "tail-prompt"
+        case .prompt(_, _, let waiting): "tail-prompt" + (waiting == 0 ? "" : "-\(waiting)")
         case .shell(let s): "tail-shell-\(s.id)"
         case .message(let m): "tail-msg-\(m.id)"
         case .request(let r): "tail-req-\(r.requestID)"

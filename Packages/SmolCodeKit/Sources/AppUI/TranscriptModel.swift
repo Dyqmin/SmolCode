@@ -223,12 +223,28 @@ final class TranscriptModel {
     var turnLive = false {
         didSet {
             guard turnLive != oldValue else { return }
+            if !turnLive { promptSentAfter = nil }  // the prompt had no row of its own (a `/command`)
             publish()
             if let last = rows.last { evict(last.id) }
             // Whether the last reply group lists its files depends on it.
             forgetTurnChanges(from: rows.lastIndex(where: Self.isBoundary) ?? 0, of: rows)
             generation += 1  // the running step's line changes without a row changing
         }
+    }
+
+    /// How many prompts there were when the user sent one that isn't in the file yet. From then on the turn before it is over:
+    /// its next step is a collapsed row and its last reply lists its files. Waiting for the prompt's line, both changed in
+    /// between: the card left after the prompt had appeared, and the files went and came back once `turnLive` was set.
+    private var promptSentAfter: Int?
+    var promptSent: Bool { promptSentAfter != nil }
+
+    /// The user sent a prompt that starts a turn; false: it couldn't be sent.
+    func notePromptSent(_ sent: Bool = true) {
+        guard sent != promptSent else { return }
+        promptSentAfter = sent ? builder.rows.count(where: \.isPromptLike) : nil
+        publish()
+        forgetTurnChanges(from: rows.lastIndex(where: Self.isBoundary) ?? 0, of: rows)
+        generation += 1
     }
 
     /// The builder's rows minus a pending rewind's hidden range (and a side chat's copied lines), and minus Task
@@ -272,7 +288,8 @@ final class TranscriptModel {
         if let through = preview?.through, let cut = builder.offset(ofLine: through) {
             all.removeAll { $0.firstOffset > cut }
         }
-        let lastPrompt = all.lastIndex { $0.isPromptLike } ?? -1
+        if let sent = promptSentAfter, all.count(where: \.isPromptLike) > sent { promptSentAfter = nil }
+        let lastPrompt = promptSent ? all.count : all.lastIndex { $0.isPromptLike } ?? -1
         var visible: [TranscriptRow] = []
         var acrossTaskList = false
         var nextStep: TranscriptRow?
@@ -375,7 +392,7 @@ final class TranscriptModel {
     /// The step still running in `row` (ADR 0105): the last tool call without a result, in the transcript's last
     /// step group, while a turn runs. Nil otherwise (a call left without a result by a crash isn't running).
     func runningStep(of row: TranscriptRow) -> Int? {
-        guard turnLive, case .toolRun(let steps, _) = row,
+        guard turnLive, !promptSent, case .toolRun(let steps, _) = row,
               rows.last(where: { if case .toolRun = $0 { true } else { false } })?.id == row.id else { return nil }
         return steps.lastIndex { if case .tool = $0.kind { $0.resultOffset == nil } else { false } }
     }
@@ -469,7 +486,7 @@ final class TranscriptModel {
         if let cached = turnChangesCache[row.id] { return cached }
         var changes: [TurnChange] = []
         if let index = index(of: row), groupEnd(of: index) == index,
-           !(turnLive && rows[(index + 1)...].allSatisfy({ if case .nextStep = $0 { true } else { false } })) {
+           !(turnLive && !promptSent && rows[(index + 1)...].allSatisfy({ if case .nextStep = $0 { true } else { false } })) {
             var steps: [ToolStep] = []
             for r in rows[groupStart(of: index)...index] {
                 guard case .toolRun(let s, _) = r else { continue }

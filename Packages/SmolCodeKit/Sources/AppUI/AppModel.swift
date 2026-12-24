@@ -930,7 +930,9 @@ public final class AppModel {
     func send(_ prompt: String, images: [PromptImage] = []) async {
         guard let id = selectedSessionID else { return }
         let promptRows = transcript?.rows.filter(\.isPromptLike).count ?? 0
+        let shown = transcript, startsTurn = runtimes[id]?.isTurnActive != true
         if runtimes[id]?.runner.isProcessRunning != true {
+            shown?.notePromptSent()
             startingPrompts[id] = StartingPrompt(text: prompt, images: images.compactMap(ShownImage.pending))
         }
         do {
@@ -939,15 +941,18 @@ public final class AppModel {
             // What nested Sessions did meanwhile goes along, hidden (ADR 0205).
             let (text, notes) = addingNotes(to: prompt, for: id)
             nested.noteTurns[id] = nil
+            if startsTurn { shown?.notePromptSent() }
             await rt.send(text, images: images, shownAs: prompt, promptRows: promptRows)
-            if rt.failure == nil { nested.remove(notes) }
+            if rt.failure == nil { nested.remove(notes) } else if startsTurn { shown?.notePromptSent(false) }
         } catch let error as DraftCheckoutError {
             startingPrompts[id] = nil
+            shown?.notePromptSent(false)
             processStatus = error.description
             composerPrefill = prompt  // nothing was sent; the prompt goes back to the composer
             attachImages(images)
         } catch {
             startingPrompts[id] = nil
+            shown?.notePromptSent(false)
             processStatus = "Couldn't start claude: \(error)"
         }
     }
