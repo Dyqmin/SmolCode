@@ -208,3 +208,4 @@
 - [0204](0204-worktrees-live-in-the-repo.md) — New worktrees go in the repo's .claude/worktrees, named after the task; the Files panel leaves that folder out — accepted
 - [0205](0205-nested-sessions.md) — Claude can start nested Sessions - at once, or through a card - and gets their reports back — accepted
 - [0206](0206-nested-requests-and-messages.md) — A nested Session's requests can be answered in its parent, and the parent's Claude can message it — accepted
+- [0207](0207-plan-usage-one-line-per-limit.md) — Plan usage is one line per limit, with the details in a hover card — accepted

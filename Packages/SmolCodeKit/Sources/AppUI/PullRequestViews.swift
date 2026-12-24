@@ -65,10 +65,7 @@ struct PullRequestBadge: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.colorScheme) private var colorScheme
-    @State private var overBadge = false
-    @State private var overCard = false
-    @State private var shown = false
-    @State private var pending: Task<Void, Never>?
+    @State private var hover = HoverCardState()
 
     var body: some View {
         let look = PullRequestLook.summary(items)
@@ -79,11 +76,12 @@ struct PullRequestBadge: View {
         .font(.ui(size: theme.type.uiCaption, weight: .semibold))
         .foregroundStyle(look.color(theme, onSelection: onSelection))
         .contentShape(Rectangle())
-        .onHover { overBadge = $0; follow() }
-        .hoverCard(isPresented: shown, rows: items.count) {
+        .onHover { hover.overAnchor($0) }
+        .hoverCard(isPresented: hover.shown, alignment: .firstRow(of: items.count)) {
             // The card is a window of its own: it gets the theme and appearance here.
-            PullRequestList(items: items, problem: problem, onOpen: close)
-                .onHover { overCard = $0; follow() }
+            // After a click opens a PR in the browser it goes, and doesn't come back with the app.
+            PullRequestList(items: items, problem: problem, onOpen: hover.close)
+                .onHover { hover.overCard($0) }
                 .environment(\.theme, theme).environment(\.colorScheme, colorScheme).themedText(theme)
         }
     }
@@ -92,26 +90,6 @@ struct PullRequestBadge: View {
     private var problem: GitHubProblem? {
         guard items.contains(where: { $0.status == nil }) else { return nil }
         return items.lazy.compactMap { model.pullRequests.problems[$0.host] }.first
-    }
-
-    /// Opens a moment after the pointer arrives, and stays while it's over the badge or the card.
-    private func follow() {
-        pending?.cancel()
-        let want = overBadge || overCard
-        guard want != shown else { return }
-        pending = Task {
-            try? await Task.sleep(for: .milliseconds(want ? 350 : 200))
-            guard !Task.isCancelled else { return }
-            shown = overBadge || overCard
-        }
-    }
-
-    /// After a click opens a PR in the browser: the card goes, and doesn't come back with the app.
-    private func close() {
-        pending?.cancel()
-        overBadge = false
-        overCard = false
-        shown = false
     }
 }
 

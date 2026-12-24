@@ -393,7 +393,7 @@ Code: `CacheTimerButton`, `UsagePopover`, `EnvironmentCard` (AppUI, `TopBar.swif
 - Plan usage (the sidebar's bottom): 5-hour and weekly limits, one reading per Account (ADR 0052, 0109;
   `AppModel.planLimitsByAccount`, saved as `planLimitsByAccount`; the card shows the current Workspace's
   Account), the newest of: a headless `rate_limit_event` from any of the Account's Sessions, the text of a
-  `/usage` the user ran, or the card's refresh button, shown only while the reading is stale (`UsageCheck`: a one-off `claude -p /usage`, no API call). A
+  `/usage` the user ran, or the refresh button in the card's hover card (`PlanUsageDetails`, ADR 0207), shown only while the reading is stale (`UsageCheck`: a one-off `claude -p /usage`, no API call). A
   window whose reset has passed shows "—". The pace mark is `1 − (resetsAt − now) / length` (5 h, 7 days).
 - The environment card's branch is `session.gitBranch` (the first prompt's; before it, the draft's branch picker); "worktree" when the cwd is one of
   the app's worktrees.

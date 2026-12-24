@@ -208,10 +208,13 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   symbol. The selected row is filled with `palette.selection` (radius 14, 2 pt between neighbouring rows; ADR 0097), and its dot, cache ring and
   PR mark take shades that show on that fill (3:1, `Theme.colorOnSelection`, ADR 0184); hover is a faint wash, and
   lifts the selected fill a little (ADR 0108). The repo isn't repeated: the Section
-  says it. At the bottom the **Plan usage** card (ADR 0103): radius `large` on the content shade, "Plan usage",
-  then the 5-hour and weekly limits, each a name and share, a full-width `UsageBar` with a pace mark for the
-  share of the window that has passed, and "Resets 21:40" / "2h 14m left" in `tertiary` (ADR 0108). A refresh `IconButton` in its header shows only while the
-  reading is stale (none yet, older than 15 minutes, or a window has reset).
+  says it. At the bottom the **Plan usage** card (ADR 0103): radius `large` on the content shade, no title, one
+  12 pt line per limit (ADR 0207): "5h" / "Week" in secondary, a `UsageBar` with a pace mark for the share of the window that has
+  passed, the share used (its `UsageLevel` color from 60%; `tertiary` while the reading is stale), and "4h 23m" to the
+  reset in `tertiary`. Hover opens a hover card (ADR 0179; 352 pt wide, 16 pt padding, bottom edges level): "Plan usage" and
+  "Updated 3m ago", then per limit its full name and "1% used", the bar, and "Resets 21:40 · 4h 23m left" with "12% of time
+  passed". A refresh `IconButton` in its header shows only while the reading is stale (none yet, older than 15 minutes, or
+  a window has reset).
 - **Your prompt:** a wash bubble (radius `bubble + xs`, the bottom-trailing corner `small`; ADR 0092) on the trailing side, at most 85% of the column. No "You"
   label (VoiceOver still says it). Quotes in front of it (ADR 0110) sit in the bubble above the message: a
   2 pt bar and the quote in secondary text. A side chat's quote is an "Excerpt" card (hairline border, radius
