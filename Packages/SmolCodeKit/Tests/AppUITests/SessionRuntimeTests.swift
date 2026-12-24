@@ -77,6 +77,28 @@ struct SessionRuntimeTests {
         #expect(rows(rt).isEmpty)
     }
 
+    /// The file can be ahead of the stream: a reply whose line was read first isn't shown a second time.
+    @Test func aReplyReadFromTheFileFirstShowsOnce() async throws {
+        let (rt, conn) = try await runtime()
+        await rt.send("hi", promptRows: 0)
+        let lines = try String(contentsOf: Fixtures.streams.appending(path: "headless-turn.jsonl"), encoding: .utf8)
+            .split(separator: "\n").map(String.init)
+        let ids = Set(lines.compactMap { l -> String? in
+            guard l.contains("message_start"), let r = l.range(of: #""id":"msg[^"]*""#, options: .regularExpression) else { return nil }
+            return String(l[r].dropFirst(6).dropLast())
+        })
+        try #require(!ids.isEmpty)
+        rt.reconcile(with: [.prompt(uuid: nil, offset: 0)] + ids.map { .assistantMessage(messageID: $0, offsets: [1]) },
+                     lines: Dictionary(uniqueKeysWithValues: ids.map { ($0, 99) }))
+        for l in lines where !l.contains("\"type\":\"result\"") {
+            conn.emit(l)
+            await Task.yield()
+            #expect(rt.liveRows(openRun: false).isEmpty)
+        }
+        await settle()
+        #expect(rt.liveRows(openRun: false).isEmpty && rt.inFlight.isEmpty)
+    }
+
     /// Several can wait at once: each goes when its own row is there. Those the turn didn't get become one prompt.
     @Test func messagesWaitingTogetherAllShow() async throws {
         let (rt, conn) = try await runtime()

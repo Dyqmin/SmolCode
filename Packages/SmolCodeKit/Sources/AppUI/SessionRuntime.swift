@@ -172,6 +172,9 @@ final class SessionRuntime {
     private(set) var inFlight: [InFlightMessage] = []
     /// Messages fully in the JSONL: late stream events for them must not bring an in-flight row back.
     @ObservationIgnored private var persistedIDs: Set<String> = []
+    /// Lines in the file of the last few messages, streamed here yet or not: a line can be read before its stream events
+    /// are handled (a busy main thread), and the reply then showed twice until its turn was over.
+    @ObservationIgnored private var writtenLines: [String: Int] = [:]
     /// A prompt sent but not yet in the JSONL.
     struct PendingPrompt: Equatable {
         /// Counts up, so a row keeps its identity when an earlier one lands.
@@ -307,6 +310,7 @@ final class SessionRuntime {
     /// but no count (an older caller) counts as fully written.
     func reconcile(with rows: [TranscriptRow], lines: [String: Int] = [:]) {
         publishHeldBack()
+        if !lines.isEmpty { writtenLines = lines }
         var promptCount = 0
         var rowMessages = Set<String>()
         for row in rows {
@@ -380,7 +384,7 @@ final class SessionRuntime {
             if let mode = status.permissionMode { permissionMode = mode; onPermissionMode?(mode) }
         case .streamEvent(let ev):
             guard ev.parentToolUseID == nil, let id = ev.apiMessageID else { return }  // subagent streams stay hidden
-            var msg = current.first { $0.id == id } ?? InFlightMessage(id: id)
+            var msg = current.first { $0.id == id } ?? InFlightMessage(id: id, persistedBlocks: writtenLines[id] ?? 0)
             if let display = ev.thinkingDisplay { msg.thinkingDisplay = display }
             switch ev.kind {
             case .contentBlockStart(let i, let type): msg.blocks[i] = .init(kind: type ?? "?")

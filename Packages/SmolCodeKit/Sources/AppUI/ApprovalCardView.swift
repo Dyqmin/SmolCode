@@ -67,8 +67,10 @@ struct InFlightRowView: View {
             case "thinking" where block.text.isEmpty:
                 continue
             case "thinking", "tool_use":
-                if block.kind == "tool_use", (TaskLists.isTaskListTool(block.tool) || block.tool == Questions.toolName
-                    || NestedSessions.isStartTool(block.tool)) { continue }
+                if block.kind == "tool_use", TaskLists.isTaskListTool(block.tool) || block.tool == Questions.toolName { continue }
+                // A nested Session's row comes with the call's line: "Working" stays until then, so nothing goes in between.
+                var block = block
+                if NestedSessions.isStartTool(block.tool) { block.tool = nil }
                 if case .run(let run) = parts.last { parts[parts.count - 1] = .run(run + [block]) } else { parts.append(.run([block])) }
             default:
                 continue

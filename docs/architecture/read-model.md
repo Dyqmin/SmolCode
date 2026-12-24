@@ -160,6 +160,7 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   where Claude got them, never the start of a branch.
   While one waits, it's drawn below the replies still streaming (`SessionRuntime.liveRows`), whose lines land first.
   Several can wait at once (`pendingPrompts`); those the turn didn't get are shown as the one prompt the CLI makes of them.
+  A reply's line can also be read before its stream events are handled: `writtenLines` keeps it from showing twice.
 - **Sending a prompt ends the turn before it at once** (`TranscriptModel.notePromptSent`), not when its line is read: the next
   step collapses and the last reply keeps its files, whatever `turnLive` says in between.
 - **Forks** (ADR 0176): a fork before its first prompt reads its parent's file (`ForkPreview`), cut after the line
