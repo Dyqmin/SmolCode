@@ -34,6 +34,7 @@ struct MembershipTests {
         let snap = try sidebar(store, ws)
         #expect(Set(snap.sections[0].sessions.map(\.id)) == ["desk", "term"])
         #expect(snap.sessionCounts[ws] == 2)
+        #expect(snap.folderCounts[ws] == 1)
         #expect(snap.unsortedCount == 3)
         #expect(try store.assignment(of: SessionID("desk"))?.manual == false)
         let searchable = try store.db.read { try SessionIndexStore.searchableSessions($0) }

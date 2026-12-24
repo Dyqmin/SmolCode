@@ -224,8 +224,8 @@ struct SidebarToggleButton: View {
     }
 }
 
-/// The current Workspace as a card at the top of the sidebar: its tile, name and size. A click opens the
-/// Workspace menu (⇧⌘O): the Workspaces with ⌃1…⌃9, then adding a folder, a Workspace or a Session.
+/// The current Workspace in one line at the top of the sidebar (ADR 0208): its tile and name, a chevron, and at the
+/// end a dot when a Session elsewhere needs you. A click opens the Workspace menu (⇧⌘O).
 struct WorkspaceCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -235,25 +235,32 @@ struct WorkspaceCard: View {
         @Bindable var model = model
         let ws = model.currentWorkspace
         Button { model.showWorkspaceSwitcher.toggle() } label: {
-            HStack(spacing: theme.spacing.m) {
-                WorkspaceTile(name: ws?.name ?? "+", index: model.workspaceIndex(ws?.id), size: theme.controls.bar + theme.spacing.xs)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(ws?.name ?? "No Workspace").font(.ui(size: theme.type.ui + 1, weight: .semibold))
-                        .foregroundStyle(.primary).lineLimit(1)
-                    Text(model.workspaceSummary).font(.ui(size: theme.type.uiSmall)).foregroundStyle(.textSecondary).lineLimit(1)
+            HStack(spacing: theme.spacing.s) {
+                WorkspaceTile(name: ws?.name ?? "+", index: model.workspaceIndex(ws?.id), size: theme.spacing.l)
+                HStack(spacing: theme.spacing.xs) {
+                    Text(ws?.name ?? "No Workspace").font(.ui(size: theme.type.ui, weight: .semibold))
+                        .foregroundStyle(.primary).lineLimit(1).layoutPriority(1)
+                    // The login a Session will use is always in sight (ADR 0109).
+                    if ws != nil, !model.workspaceAccount.isDefault {
+                        Text(model.workspaceAccount.name).font(.ui(size: theme.type.uiSmall))
+                            .foregroundStyle(.textTertiary).lineLimit(1)
+                    }
+                    Image(systemName: "chevron.down")
+                        .font(.ui(size: theme.type.uiCaption - 1, weight: .semibold))  // raw: like a Section's chevron
+                        .foregroundStyle(.textSecondary)
                 }
                 Spacer(minLength: theme.spacing.xs)
                 if model.needsYouElsewhere > 0 {
-                    AttentionDot(state: .needsYou, size: 7)  // raw: a small dot beside the chevron
+                    AttentionDot(state: .needsYou, size: 7)  // raw: a small dot at the row's end
                         .help("\(model.needsYouElsewhere) need you in other Workspaces")
                 }
-                Image(systemName: "chevron.up.chevron.down").font(.ui(size: theme.type.uiCaption, weight: .semibold))
-                    .foregroundStyle(.textTertiary)
             }
-            .padding(theme.spacing.s + theme.spacing.xxs)
-            .background(RoundedRectangle(cornerRadius: theme.radius.l, style: .continuous)
-                .fill(Color.primary.opacity(model.showWorkspaceSwitcher ? Wash.on : hovering ? Wash.hover : 0.035)))
-            .contentShape(RoundedRectangle(cornerRadius: theme.radius.l, style: .continuous))
+            // With the sidebar's own margin this puts the tile in line with the Section names and Session titles.
+            .padding(.horizontal, theme.spacing.s)
+            .frame(height: theme.controls.bar)
+            .background(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
+                .fill(Color.primary.opacity(model.showWorkspaceSwitcher ? Wash.on : hovering ? Wash.hover : 0)))
+            .contentShape(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -267,7 +274,7 @@ struct WorkspaceCard: View {
 }
 
 extension Radius {
-    /// The Workspace card: between a row and a popover.
+    /// Between a row and a popover.
     var l: CGFloat { (bubble + large) / 2 + 2 }
 }
 
@@ -292,8 +299,8 @@ struct WorkspaceTile: View {
     }
 }
 
-/// The Workspace menu: each Workspace with its ⌃ number and a dot when a Session in it needs you, then the
-/// actions. A popover, so it reads like the rest of the chrome.
+/// The Workspace menu (ADR 0208): each Workspace with its size, and a check mark on the current one or a dot when a
+/// Session in it needs you, then the actions. A popover, so it reads like the rest of the chrome.
 struct WorkspaceMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -308,41 +315,75 @@ struct WorkspaceMenu: View {
                     if let id = ws.id { model.switchWorkspace(id) }
                 } label: {
                     WorkspaceTile(name: ws.name, index: i, size: theme.controls.icon + theme.spacing.xs + 2)
-                    Text(ws.name).lineLimit(1)
+                    Text(ws.name).lineLimit(1).layoutPriority(1)
                     Spacer(minLength: theme.spacing.s)
-                    if ws.id != model.currentWorkspaceID, let id = ws.id, attention.contains(id) {
-                        AttentionDot(state: .needsYou, size: 7).help("A Session here needs you")  // raw: menu dot
+                    Text(model.summary(of: ws)).font(.ui(size: theme.type.uiSmall)).monospacedDigit()
+                        .foregroundStyle(.textTertiary).lineLimit(1)
+                    // One place for both marks, so the sizes line up.
+                    Group {
+                        if ws.id == model.currentWorkspaceID {
+                            ChosenMark()
+                        } else if let id = ws.id, attention.contains(id) {
+                            AttentionDot(state: .needsYou, size: 7).help("A Session here needs you")  // raw: menu dot
+                        }
                     }
-                    if i < 9 { KeyCap("⌃\(i + 1)") }
+                    .frame(width: theme.spacing.ml)
                 }
+                .help(i < 9 ? "Switch with ⌃\(i + 1)" : "")
                 .contextMenu {
                     Button("Edit “\(ws.name)”…") { close(); if let id = ws.id { model.workspaceEditor = .edit(id) } }
                 }
             }
             if !model.sidebar.workspaces.isEmpty { Hairline().padding(.vertical, theme.spacing.xs).padding(.horizontal, theme.spacing.xs) }
-            if let ws = model.currentWorkspace {
-                MenuRow { close(); model.addFolderToCurrentWorkspace() } label: {
-                    Text("Add Folder to \(ws.name)…").foregroundStyle(.textSecondary)
-                }
-                MenuRow { close(); if let id = ws.id { model.workspaceEditor = .edit(id) } } label: {
-                    Text("Edit \(ws.name)…").foregroundStyle(.textSecondary)
-                }
-            }
             MenuRow { close(); model.workspaceEditor = .create } label: {
                 Text("New Workspace…").foregroundStyle(.textSecondary)
             }
-            if model.currentWorkspaceID != nil {
-                MenuRow { close(); model.sessionSearch = .unsorted } label: {
-                    Text("Import Session…").foregroundStyle(.textSecondary)
-                    Spacer(minLength: theme.spacing.s)
-                    if model.sidebar.unsortedCount > 0 {
-                        Text("\(model.sidebar.unsortedCount)").font(.ui(.caption)).monospacedDigit().foregroundStyle(.textTertiary)
-                    }
+            if !model.sidebar.workspaces.isEmpty {
+                MenuRow { close(); model.showWorkspaceManager = true } label: {
+                    Text("Manage Workspaces…").foregroundStyle(.textSecondary)
                 }
             }
         }
         .padding(theme.spacing.s)
-        .frame(width: 300)
+        .frame(width: 360)
+    }
+}
+
+/// Every Workspace, each opening its editor (name, Account, folders, delete), without switching to it (ADR 0208).
+struct WorkspaceManager: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @State private var editor: WorkspaceEditor.Mode?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.m) {
+            Text("Workspaces").font(.ui(.headline))
+            ScrollView {
+                VStack(spacing: theme.spacing.xxs) {
+                    ForEach(Array(model.sidebar.workspaces.enumerated()), id: \.element.id) { i, ws in
+                        MenuRow { if let id = ws.id { editor = .edit(id) } } label: {
+                            WorkspaceTile(name: ws.name, index: i, size: theme.controls.icon + theme.spacing.xs + 2)
+                            Text(ws.name).lineLimit(1).layoutPriority(1)
+                            Spacer(minLength: theme.spacing.s)
+                            Text(model.summary(of: ws)).font(.ui(size: theme.type.uiSmall)).monospacedDigit()
+                                .foregroundStyle(.textTertiary).lineLimit(1)
+                            Image(systemName: "chevron.right").font(.ui(size: theme.type.uiCaption, weight: .semibold))
+                                .foregroundStyle(.textTertiary)
+                        }
+                        .help("Edit “\(ws.name)”")
+                    }
+                }
+            }
+            HStack {
+                Button("New Workspace…") { editor = .create }
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding()
+        .frame(width: 440, height: 360)
+        .sheet(item: $editor) { mode in WorkspaceEditor(mode: mode).environment(model).themedPresentation(theme) }
     }
 }
 
@@ -371,14 +412,12 @@ struct MenuRow<Label: View>: View {
 }
 
 extension AppModel {
-    /// "3 folders · 12 Sessions" for the Workspace card, then its Account unless it's the Default Account
-    /// (ADR 0109), so the login a Session will use is always in sight.
-    var workspaceSummary: String {
-        guard let id = currentWorkspaceID else { return "Group repos into a Workspace" }
-        let folders = sidebar.sections.count { $0.record.kind == .repo }  // a Section per repo (ADR 0047)
-        let sessions = sidebar.sessionCounts[id] ?? 0
-        let account = workspaceAccount
-        let suffix = account.isDefault ? "" : " · \(account.name)"
+    /// "3 folders · 12 Sessions" for the Workspace menu, then its Account unless it's the Default Account (ADR 0109).
+    func summary(of ws: WorkspaceRecord) -> String {
+        let folders = ws.id.flatMap { sidebar.folderCounts[$0] } ?? 0
+        let sessions = ws.id.flatMap { sidebar.sessionCounts[$0] } ?? 0
+        let account = sidebar.accounts.first { $0.id == ws.accountId }
+        let suffix = account.map { $0.isDefault ? "" : " · \($0.name)" } ?? ""
         if folders == 0 && sessions == 0 { return "No folders yet" + suffix }
         return "\(folders) folder\(folders == 1 ? "" : "s") · \(sessions) Session\(sessions == 1 ? "" : "s")" + suffix
     }
@@ -397,21 +436,5 @@ extension AppModel {
     func switchToWorkspace(at index: Int) {
         guard sidebar.workspaces.indices.contains(index), let id = sidebar.workspaces[index].id else { return }
         switchWorkspace(id)
-    }
-
-    /// Adds folders to the current Workspace (a Section each, ADR 0047). Not modal, like the Workspace editor.
-    func addFolderToCurrentWorkspace() {
-        guard let ws = currentWorkspaceID else { return }
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
-        panel.begin { [weak self] response in
-            guard response == .OK else { return }
-            MainActor.assumeIsolated {
-                for url in panel.urls { try? self?.store.addRepo(PathNormalizer.normalize(url.path), to: ws) }
-            }
-        }
     }
 }

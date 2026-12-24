@@ -50,6 +50,7 @@ public struct AppRootView: View {
                     }
                     // Here, not on the sidebar: it opens with the sidebar hidden too.
                     .sheet(item: $model.workspaceEditor) { mode in WorkspaceEditor(mode: mode).environment(model).themedPresentation(theme) }
+                    .sheet(isPresented: $model.showWorkspaceManager) { WorkspaceManager().environment(model).themedPresentation(theme) }
                     .modifier(SessionRenameAlert(model: model))
                     .sheet(isPresented: $model.showModelPicker) { ModelPickerSheet().environment(model).themedPresentation(theme) }
                     .sheet(isPresented: $model.showWorktrees) { WorktreesSheet().environment(model).themedPresentation(theme) }

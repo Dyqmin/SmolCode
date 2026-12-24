@@ -270,9 +270,9 @@ Code: `UsagePopover`. ADR 0103.
 
 ## Workspace card
 
-The current Workspace at the top of the sidebar (tile, name, size). It opens the Workspace menu, which
-switches Workspaces (⌃1…⌃9) and adds folders, Workspaces and Sessions. Code: `WorkspaceCard`,
-`WorkspaceMenu`. ADR 0090.
+The current Workspace at the top of the sidebar, in one line (tile, name). It opens the Workspace menu, which
+shows each Workspace's size, switches Workspaces (⌃1…⌃9), and creates and manages them. Code: `WorkspaceCard`,
+`WorkspaceMenu`, `WorkspaceManager`. ADRs 0090, 0208.
 
 ## Shell command
 

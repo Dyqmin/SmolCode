@@ -71,7 +71,8 @@ Code: `AccountRecord`, `SessionIndexStore.addAccount` / `removeAccount` / `setWo
   forks take the Account they were started under (`sessionAccounts`; forks and side chats, their parent's).
   The Workspace's Account only picks the Account of new Sessions. When a Session's Account isn't its
   Workspace's, the Session card says so (a person icon and the Account's name).
-- The Workspace card's summary ends with the Account's name unless it's the Default Account.
+- The Workspace card shows the Account's name after the Workspace's unless it's the Default Account; so does each row's
+  summary in the Workspace menu.
 - **Editing:** the Workspace editor's Account row: the picker, New Account… (name and a folder from the system
   open panel, which can create it; the app writes nothing into it), and for the selected Account its folder,
   login state, Check, Log In… and Remove…. Removing deletes only our row; its Workspaces go back to the Default
@@ -131,7 +132,7 @@ The above is the `chosen` rule, every Workspace's default. A Workspace stores it
 - Sessions needing attention in *other* Workspaces show as a dot on the Workspace card and beside their
   Workspace in the Workspace menu (ADR 0090).
 - Sidebar: one `Section` per Section of the current Workspace. Unsorted isn't listed (ADR 0046): the
-  Workspace menu's **Import Session… N** opens Session search on Unsorted. Rows come from `SessionSummary`
+  File menu's **Import Session…** (⇧⌘I) opens Session search on Unsorted. Rows come from `SessionSummary`
   (prompt text cut to 160 characters in SQL).
 - Nested Sessions (ADR 0205) join their parent's Section and are listed under it with its forks, one level deep, oldest
   first (`ForkFamilies.group(_:parents:)`, `AppModel.families`). One whose parent isn't in the Section stands alone.
@@ -147,9 +148,9 @@ The above is the `chosen` rule, every Workspace's default. A Workspace stores it
   removed; a click opens it in the browser and closes the card. When GitHub couldn't be asked, the list says why (no `gh`, signed out,
   rate limit). The data is `PullRequestsModel.bySession` (read-model.md, "Pull requests").
 - The Workspace switcher is the **Workspace menu** (`WorkspaceMenu`), a popover from the Workspace card at the
-  top of the sidebar (⇧⌘O): the Workspaces in their order with ⌃1…⌃9, then Add Folder to <Workspace>… (a
-  Section per folder), Edit…, New Workspace… and Import Session…. "New Workspace…" and "Edit …" open a sheet
-  with the name, repo folders and suggestions (the most used cwds among Unsorted Sessions).
+  top of the sidebar (⇧⌘O): the Workspaces in their order (⌃1…⌃9) with their sizes, then New Workspace… and
+  Manage Workspaces… (ADR 0208). The Workspace editor is a sheet with the name, repo folders (a Section per folder) and
+  suggestions (the most used cwds among Unsorted Sessions).
 - With no Workspace yet, the main area offers New Workspace…; while a Session shows there, the sidebar does instead.
 - Switching Workspaces offers to stop idle processes in the Workspace being left (M2).
 
@@ -158,13 +159,15 @@ The above is the `chosen` rule, every Workspace's default. A Workspace stores it
 "Workspace", deliberately: not "Project" (collides with `~/.claude/projects`), not "Context" (the context
 window), not "Space" (macOS Spaces). See the [glossary](../product/glossary.md).
 
-## Workspace card (ADR 0090; replaced the jump bar of M2 step 27)
+## Workspace card (ADRs 0090, 0208; replaced the jump bar of M2 step 27)
 
-Code: `WorkspaceCard`, `WorkspaceMenu`, `WorkspaceTile` (AppUI, `WindowChrome.swift`).
+Code: `WorkspaceCard`, `WorkspaceMenu`, `WorkspaceTile`, `WorkspaceManager` (AppUI, `WindowChrome.swift`).
 
-- The card shows the Workspace's tile (a color by position, its initial), name and "N folders · M Sessions".
+- The card shows the Workspace's tile (a color by position, its initial) and name. The menu's "N folders · M Sessions"
+  come with the sidebar snapshot (`folderCounts`, `sessionCounts`), for every Workspace.
 - ⌃1…⌃9 (Go menu) switch to the Workspace at that position. ⌘K finds any Session in any Workspace.
-- The Workspace editor sheet is model state (`workspaceEditor`), opened from the menu or the empty sidebar.
+- The Workspace editor sheet is model state (`workspaceEditor`), opened from the menu or the empty sidebar;
+  Manage Workspaces (`showWorkspaceManager`) lists every Workspace and opens the editor over itself.
 
 ## Leaving a Workspace (M2 step 30)
 
@@ -180,7 +183,7 @@ timeout still applies either way.
 Code: `SessionSearchView`, `SessionSearchModel`, `SessionSearchRanking` (AppUI);
 `SessionIndexStore.searchableSessions` (every Session but Automated runs, with its assignment).
 
-- Opens with ⌘K or the header's magnifier (This Workspace), and ⇧⌘I or the Workspace menu's Import Session…
+- Opens with ⌘K or the header's magnifier (This Workspace), and ⇧⌘I or the File menu's Import Session…
   (Unsorted). Scopes: This Workspace, All Workspaces, Unsorted, cycled with ⇥ or the scope button beside the
   field (ADR 0094). Rows show the Attention dot and the matched prompt with the query's words marked.
 - Ranking: fuzzy, word by word, over name, folder, branch and Section label (names count most); then

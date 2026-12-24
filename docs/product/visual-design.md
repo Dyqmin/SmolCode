@@ -199,9 +199,11 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   Behind the composer the transcript fades out: the panel's color, clear to solid over `spacing.xl` above the
   field, then solid down to the panel's edge, across the column and its margins (counted in the composer's
   height, so a transcript at its end stops above it).
-- **Sidebar** (ADR 0090): the **Workspace card** (tile with the initial, name, "N folders · M Sessions"), which opens the
-  Workspace menu (Workspaces with ⌃1…⌃9 and a dot where a Session needs you; Add Folder, Edit, New Workspace,
-  Import Session); then the Sections as quiet captions (name and a chevron that collapses the Section; ADR 0108) with a + on hover, and
+- **Sidebar** (ADR 0090): the **Workspace card**, one 32 pt line (ADR 0208): a 20 pt tile with the initial, in line with the
+  names and titles below, the name (13 pt semibold), the Account in tertiary unless it's the default, a chevron like a
+  Section's, and at the end a dot when a Session elsewhere needs you; no fill, a wash (radius `bubble`) on hover and while open.
+  It opens the Workspace menu (360 pt; per Workspace the tile, name, "N folders · M Sessions" in tertiary, and a check mark or
+  the dot; New Workspace, Manage Workspaces); then the Sections as quiet captions (name and a chevron that collapses the Section; ADR 0108) with a + on hover, and
   two lines per Session (ADR 0180): the title, with the forks chevron at the row's end; under it how long ago it was last active
   ("5m ago", caption size, secondary ink, monospaced digits) and, at the end, its pull requests and the cache ring
   (Attention dot), centered under the chevron (ADR 0190). A row is as tall with the dot as without. A title too long fades out at its end (`FadingTitle`). Forks sit indented under their original, no branch

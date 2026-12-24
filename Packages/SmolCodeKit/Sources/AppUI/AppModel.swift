@@ -303,6 +303,8 @@ public final class AppModel {
 
     /// The Workspace editor sheet (create or edit), opened from the switcher or the sidebar.
     var workspaceEditor: WorkspaceEditor.Mode?
+    /// The Manage Workspaces sheet (ADR 0208).
+    var showWorkspaceManager = false
     /// The Session whose Rename dialog is open, and the name in its field.
     var renamingSession: SessionID?
     var renameText = ""
