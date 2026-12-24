@@ -153,7 +153,7 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
 - **Worktrees where Claude Code puts them** (done 2026-12-24, ADR 0204). To decide: a picker in the Files
   panel to look at another worktree of the repo.
 - Multi-agent dispatch: nested Sessions, first version done (ADR 0205, 2026-12-24). A child's
-  questions and approvals in the parent, and messaging children: ADR 0206, @Dyqmin to try them. Later: hand-off, plan steps, shared notes, starting one as
+  questions and approvals in the parent, and messaging children: done (ADR 0206, 2026-12-24). Later: hand-off, plan steps, shared notes, starting one as
   a fork, "Don't ask again".
 - The mod runtime (JavaScriptCore, capability manifest), the shared WKWebView panel, the agent contract
 - Native config editors: `/mcp`, `/hooks`, `/agents`, `/permissions`, `/memory` (`/mcp` done 2026-12-08 with MCP
