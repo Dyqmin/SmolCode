@@ -148,8 +148,8 @@ public final class AppModel {
     /// Sidebar Sections the user collapsed (expanded is the default). In the app's defaults.
     public private(set) var sectionsCollapsed: Set<Int64> = []
 
-    /// A Section being dragged to another place in the sidebar.
-    var sectionDrag = SectionDrag()
+    /// Dragging a Section to another place in the sidebar (ADR 0209).
+    @ObservationIgnored lazy var sectionReorder = SectionReorder(motion: motion)
 
     /// Where the pointer was, and when, at the last click that showed or hid sidebar rows (`sidebarRowsJustToggled`).
     @ObservationIgnored var sidebarToggle: (pointer: NSPoint, at: Date)?
@@ -1382,13 +1382,23 @@ public final class AppModel {
         try? store.moveSession(id, toSection: section)
     }
 
-    /// Sessions dropped on a Section (drag and drop in the sidebar): manual moves. A dropped Section takes its place.
+    /// Moves a Section to another one's place. The sidebar shows it at once; the store's own update says the same.
+    func moveSection(_ id: Int64, toPlaceOf target: Int64) {
+        guard let from = sidebar.sections.firstIndex(where: { $0.id == id }),
+              let to = sidebar.sections.firstIndex(where: { $0.id == target }), from != to else { return }
+        sidebar.sections.insert(sidebar.sections.remove(at: from), at: to)
+        try? store.moveSection(id, toPlaceOf: target)
+    }
+
+    /// One place up or down (VoiceOver's way to move a Section).
+    func stepSection(_ id: Int64, by step: Int) {
+        guard let from = sidebar.sections.firstIndex(where: { $0.id == id }),
+              sidebar.sections.indices.contains(from + step) else { return }
+        moveSection(id, toPlaceOf: sidebar.sections[from + step].id)
+    }
+
+    /// Sessions dropped on a Section (drag and drop in the sidebar): manual moves.
     func drop(_ ids: [String], onto section: Int64) -> Bool {
-        if let moved = ids.lazy.compactMap(SectionDrag.section).first {
-            sectionDrag = SectionDrag()
-            try? store.moveSection(moved, toPlaceOf: section)
-            return true
-        }
         for id in ids { moveSession(SessionID(id), toSection: section) }
         return !ids.isEmpty
     }

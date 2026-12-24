@@ -210,3 +210,4 @@
 - [0206](0206-nested-requests-and-messages.md) — A nested Session's requests can be answered in its parent, and the parent's Claude can message it — accepted
 - [0207](0207-plan-usage-one-line-per-limit.md) — Plan usage is one line per limit, with the details in a hover card — accepted
 - [0208](0208-one-line-workspace-card.md) — The Workspace card is one line without a box; the menu compares the Workspaces — accepted
+- [0209](0209-sections-are-dragged-in-the-list.md) — A Section is dragged within the list, not with the system's drag and drop — accepted
