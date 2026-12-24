@@ -99,10 +99,10 @@ private let server = AppToolNames.server("turn")
             try? await Task.sleep(for: .seconds(60))
             cancelled.withLock { $0 = Task.isCancelled }
             return ("late", true)
-        }, dismiss: { _ in ("", false) }))
+        }, dismiss: { _ in ("", false) }, message: { _ in ("", false) }))
     let name = AppToolNames.server("session")
     #expect(try json(tools.mcpConfig)["mcpServers"]?[name]?["timeout"] == 604_800_000)
-    #expect(Set(tools.automaticRules) == [AppToolNames.startSession, AppToolNames.dismissTask])
+    #expect(Set(tools.automaticRules) == [AppToolNames.startSession, AppToolNames.dismissTask, AppToolNames.messageSession])
     let session = try #require(tools.servers.first)
     #expect(session.tools.allSatisfy { $0.description.count < 2048 } && (session.instructions?.count ?? 0) < 2048)
 

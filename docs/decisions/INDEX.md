@@ -207,3 +207,4 @@
 - [0203](0203-the-file-tree-reads-open-folders.md) — The file tree reads the open folders from disk, and git only marks them; ignored files show dimmed — accepted
 - [0204](0204-worktrees-live-in-the-repo.md) — New worktrees go in the repo's .claude/worktrees, named after the task; the Files panel leaves that folder out — accepted
 - [0205](0205-nested-sessions.md) — Claude can start nested Sessions - at once, or through a card - and gets their reports back — accepted
+- [0206](0206-nested-requests-and-messages.md) — A nested Session's requests can be answered in its parent, and the parent's Claude can message it — proposed

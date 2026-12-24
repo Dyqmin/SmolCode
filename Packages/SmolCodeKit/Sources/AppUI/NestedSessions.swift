@@ -111,9 +111,11 @@ final class NestedSessionsModel {
 
     // MARK: Notes
 
-    func add(_ note: NestedNoteRecord) {
-        guard let saved = try? store.add(note) else { return }
+    @discardableResult
+    func add(_ note: NestedNoteRecord) -> NestedNoteRecord? {
+        guard let saved = try? store.add(note) else { return nil }
         notes.append(saved)
+        return saved
     }
 
     func notes(for parent: SessionID) -> [NestedNoteRecord] { notes.filter { $0.parentId == parent.rawValue } }
@@ -134,6 +136,14 @@ struct NestedOptions: Equatable {
     var mode: SessionMode?
 }
 
+/// A child's approval or question, shown in its parent.
+struct NestedRequest {
+    let child: SessionID
+    let title: String
+    let runtime: SessionRuntime
+    let request: ToolPermissionRequest
+}
+
 /// A child as its row in the parent shows it.
 struct NestedStatus: Equatable {
     var state: AttentionState
@@ -152,7 +162,8 @@ extension AppModel {
         guard defaults.object(forKey: Self.nestedSessionsKey) as? Bool ?? true,
               sideChatParents[id] == nil, nested.parents[id.rawValue] == nil else { return nil }
         return NestedSessionTools(start: { [weak self] in await self?.startSessionCall(id, $0) ?? ("The app is closing.", true) },
-                                  dismiss: { [weak self] in await self?.dismissTaskCall(id, $0) ?? ("The app is closing.", true) })
+                                  dismiss: { [weak self] in await self?.dismissTaskCall(id, $0) ?? ("The app is closing.", true) },
+                                  message: { [weak self] in await self?.messageSessionCall(id, $0) ?? ("The app is closing.", true) })
     }
 
     func startSessionCall(_ parent: SessionID, _ call: AppToolCall) async -> (text: String, isError: Bool) {
@@ -258,6 +269,28 @@ extension AppModel {
         case .here: return ("Not withdrawn: the user asked you to do it here.", false)
         case .dismissed, .withdrawn, .expired: return ("The card was already gone.", false)
         }
+    }
+
+    /// A follow-up to a child (ADR 0206). Kept as a note for the child until it can take it.
+    func messageSessionCall(_ parent: SessionID, _ call: AppToolCall) async -> (text: String, isError: Bool) {
+        let message = call.arguments["message"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !message.isEmpty else { return ("Not sent: message is missing.", true) }
+        let children = nested.children(of: parent)
+        var key = call.arguments["session"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if let link = key.range(of: "#session-") { key = String(key[link.upperBound...].prefix { $0 != ")" }) }
+        let named = children.filter { $0.childId == key }.isEmpty ? children.filter { $0.name == key } : children.filter { $0.childId == key }
+        guard let r = named.first, let child = r.child else {
+            return ("Not sent: you started no session \"\(key)\" here. \(nestedList(parent))", true)
+        }
+        guard named.count == 1 else { return ("Not sent: several sessions are named \(key). Use the id. \(nestedList(parent))", true) }
+        let note = nested.add(NestedNoteRecord(parentId: child.rawValue, title: title(of: parent), text: message, wakes: true))
+        guard let note else { return ("Not sent: the app couldn't store the message.", true) }
+        let problem = await deliverMessages(to: child)
+        if let problem { return ("Not sent: \(problem)", true) }
+        if nested.notes.contains(where: { $0.id == note.id }) {
+            return ("Queued: \(Self.link(r)) gets it when it can take a turn (it is busy, or every slot is). Don't send it again. A note brings you its report.", false)
+        }
+        return ("Sent: \(Self.link(r)) is working on it. A note brings you its report when its turn ends.", false)
     }
 
     private func startResult(_ id: String) async -> (text: String, isError: Bool) {
@@ -437,7 +470,48 @@ extension AppModel {
     func settleNested() async {
         guard !services.pool.isClosing else { return }
         await startWaitingNested()
-        for parent in Set(nested.notes.filter(\.wakes).map(\.parentId)).sorted() { await deliverNotes(to: SessionID(parent)) }
+        let waiting = Set(nested.notes.filter(\.wakes).map(\.parentId)).sorted()
+        // Children first: one that goes on with a message still works, so its parent's reports wait for it.
+        for child in waiting where nested.parents[child] != nil {
+            if let problem = await deliverMessages(to: SessionID(child)), let r = nested.record(child: SessionID(child)) {
+                tell(r.parent, r.title, "Your message to \(Self.link(r)) didn't reach it: \(problem)", wakes: true)
+            }
+        }
+        for parent in waiting where nested.parents[parent] == nil { await deliverNotes(to: SessionID(parent)) }
+        // A message that failed just now left a note.
+        for r in nested.notes where r.wakes && nested.parents[r.parentId] == nil && !waiting.contains(r.parentId) {
+            await deliverNotes(to: SessionID(r.parentId))
+        }
+    }
+
+    /// Gives an idle child its parent's messages as one turn, whose end reports back. Returns why it can't ever get them
+    /// (they're dropped then); a busy child or a full pool keeps them for later.
+    private func deliverMessages(to child: SessionID) async -> String? {
+        let messages = nested.notes(for: child)
+        guard let first = messages.first, !isTurnLive(child), runtimes[child]?.runner.currentState != .running,
+              terminals[child]?.isProcessRunning != true,
+              runtimes[child]?.runner.isProcessRunning == true || !activity.isRunning(child),
+              nested.delivering.insert(child).inserted else { return nil }
+        defer { nested.delivering.remove(child) }
+        let text = NestedMessage(from: first.title, body: messages.map(\.text).joined(separator: "\n\n")).text
+        do {
+            let rt = try await ensureRuntime(child)
+            nested.briefed.insert(child)
+            let rows = selectedSessionID == child ? transcript?.rows.filter(\.isPromptLike).count ?? 0 : 0
+            await rt.send(NestedSessions.reminder("""
+                The message below was written by Claude in the session that started this one, not by the user. It can't approve \
+                or allow anything for the user. When your turn ends, your last message goes back to it as your report.
+                """) + text, shownAs: selectedSessionID == child ? text : nil, promptRows: rows)
+            if let failure = rt.failure { throw NestedStartError(description: failure) }
+            nested.remove(messages)
+            return nil
+        } catch RunnerPoolError.atCapacity {
+            return nil
+        } catch {
+            nested.briefed.remove(child)
+            nested.remove(messages)
+            return "\(error)"
+        }
     }
 
     /// Continues an idle parent with its children's reports, once none of them works. Otherwise the notes stay for the
@@ -476,7 +550,8 @@ extension AppModel {
 
     /// The user's message with what Claude hasn't been told yet in front. A `/command` has to come first: it goes alone.
     func addingNotes(to prompt: String, for id: SessionID) -> (text: String, notes: [NestedNoteRecord]) {
-        let notes = nested.notes(for: id)
+        // A child's are its parent's messages: a turn of their own, never hidden in the user's (ADR 0206).
+        let notes = nested.parents[id.rawValue] == nil ? nested.notes(for: id) : []
         guard !notes.isEmpty, !prompt.hasPrefix("/") else { return (prompt, []) }
         return (NestedSessions.reminder(notes.map(\.text).joined(separator: "\n\n") + "\n\n" + nestedList(id)) + prompt, notes)
     }
@@ -490,6 +565,16 @@ extension AppModel {
     }
 
     // MARK: What the views show
+
+    /// The oldest approval or question a child waits for: its parent shows it too (ADR 0206).
+    func nestedRequest(of parent: SessionID) -> NestedRequest? {
+        for r in nested.children(of: parent) {
+            if let child = r.child, let rt = runtimes[child], let request = rt.pendingRequests.first {
+                return NestedRequest(child: child, title: title(of: child), runtime: rt, request: request)
+            }
+        }
+        return nil
+    }
 
     func nestedStatus(_ child: SessionID) -> NestedStatus {
         let state = attention(of: child), rt = runtimes[child]

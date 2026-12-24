@@ -621,7 +621,8 @@ control requests only, one Haiku turn). Typings: Agent SDK `sdk.d.ts` 0.3.220 (`
   - `MCP_TOOL_TIMEOUT` (ms): total time; 10000 ended it at 10 s.
   - `"timeout"` (ms) on the server in `--mcp-config`: total time for that server, and it wins over `MCP_TOOL_TIMEOUT`, but
     not over the silence limit.
-  - By default a call was still open after 30 minutes. The app sets the silence limit to 0 and a week as `timeout`.
+  - Left open for 40 minutes and then answered, a call worked by default, with a week as `timeout`, and with that plus the
+    silence limit at 0, which is what the app sets. Longer than 40 minutes wasn't tried.
 
 ### No Grep or Glob tool; `grep` and `find` in Bash are the CLI's own ✅
 
@@ -898,7 +899,8 @@ hand-run tests in a scratch repo, desktop app on CLI 2.1.355, 2026-12-24; not po
   how the desktop app keeps an offer's call open (the CLI's limits: "MCP servers hosted by the app").
 - **Our version on real turns** (2.1.357, 2026-12-24, ADR 0205, `realCLIUsesTheNestedSessionTools`): the default model picked
   the right `initiation` in every case, twice. Haiku started a "make a session for X" at once instead of offering, until the
-  description said that it's an offer; its suggestion for a problem it noticed came in one run of three.
+  description said that it's an offer; its suggestion for a problem it noticed came in one run of four. Told to send a started Session a follow-up,
+  both used `message_session` (ADR 0206), not the CLI's `SendMessage`.
 
 **`ccd_pr` in detail** (definitions from `deferred_tools_record` / `api-request-shape`, CLI 2.1.330; read
 2026-12-18 with `scripts/desktop-tool`; used by ADRs 0177, 0178):

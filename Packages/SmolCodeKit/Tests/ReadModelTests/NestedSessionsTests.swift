@@ -55,3 +55,9 @@ private func user(_ text: String, uuid: String) throws -> String {
     #expect(step.toolUseID == "t1")
     #expect(step.resultOffset != nil)
 }
+
+@Test func aMessageToANestedSessionReadsBack() {
+    let m = NestedMessage(from: "Fix the \u{201C}parser\u{201D}", body: "Keep `parse()`.\n\nThen stop.")
+    #expect(NestedMessage(m.text) == m)
+    #expect(NestedMessage("Message to the team") == nil && NestedBrief(m.text) == nil && !NestedSessions.isNote(m.text))
+}

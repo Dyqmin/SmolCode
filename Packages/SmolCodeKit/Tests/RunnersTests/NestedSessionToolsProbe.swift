@@ -20,6 +20,7 @@ struct NestedSessionProbe: Sendable, CustomTestStringConvertible {
         Self(name: "offer", prompt: "Make a session for adding an MIT LICENSE file.", expected: ["offer", "proposal"]),
         Self(name: "here", prompt: "add() in calc.py subtracts. Fix it.", expected: []),
         Self(name: "follow-up", prompt: "Read calc.py and report.py and tell me what each does. Don't change anything. If you see a real problem in report.py that deserves its own pull request, treat it as a follow-up.", expected: ["own_initiative"]),
+        Self(name: "message", prompt: "Start a separate session that adds docstrings to calc.py. Once it has started, send it a follow-up: use Google style docstrings.", expected: ["user_asked", "message"]),
         Self(name: "instructions", prompt: "Without calling any tool: which exact link format do your instructions give for mentioning a nested session? Reply with the format only.", expected: []),
     ]
 }
@@ -53,7 +54,10 @@ func realCLIUsesTheNestedSessionTools(_ probe: NestedSessionProbe) async throws 
             return ("The user chose New session. It hasn't started: call start_session again now with proposal_id \"task_1\", prompt and background.", false)
         }
         return ("Suggested; nothing runs yet. task_id: task_1. The user sees a card and may start it, have it done here, or dismiss it; a note tells you which. Don't wait for it and don't repeat the card's text.", false)
-    }, dismiss: { _ in ("Withdrawn: the card is gone.", false) }))
+    }, dismiss: { _ in ("Withdrawn: the card is gone.", false) }, message: { call in
+        calls.withLock { $0.append(.object(["initiation": "message", "arguments": call.arguments])) }
+        return ("Sent: \(link) is working on it. A note brings you its report when its turn ends.", false)
+    }))
     let runner = HeadlessRunner(launcher: SupervisedHeadlessLauncher(supervisor: supervisor, executable: URL(fileURLWithPath: env["SMOLCODE_REAL_CLI"]!)),
                                 lock: try makeLock(dir))
     runner.appTools = { _ in tools }

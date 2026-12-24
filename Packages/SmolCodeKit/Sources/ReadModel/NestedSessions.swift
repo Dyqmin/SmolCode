@@ -56,3 +56,29 @@ public struct NestedBrief: Equatable, Sendable {
         guard !task.isEmpty else { return nil }
     }
 }
+
+/// A follow-up a nested Session gets from the one that started it (ADR 0206). Written by Claude, so its row says so.
+public struct NestedMessage: Equatable, Sendable {
+    public var from: String
+    public var body: String
+
+    public init(from: String, body: String) {
+        self.from = from
+        self.body = body
+    }
+
+    static let opening = "Message (from the session that started this one, \u{201C}"
+    static let divider = "\u{201D}):\n"
+
+    public var text: String {
+        "\(Self.opening)\(from.replacingOccurrences(of: "\n", with: " "))\(Self.divider)\(body)"
+    }
+
+    /// Nil when the text isn't such a message.
+    public init?(_ text: String) {
+        guard text.hasPrefix(Self.opening), let split = text.range(of: Self.divider) else { return nil }
+        from = String(text[text.index(text.startIndex, offsetBy: Self.opening.count)..<split.lowerBound])
+        body = text[split.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !from.contains("\n"), !body.isEmpty else { return nil }
+    }
+}

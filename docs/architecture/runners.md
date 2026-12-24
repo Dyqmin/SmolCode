@@ -279,7 +279,7 @@ servers hosted by the app"); no process or port of their own.
   each with `AppTool`s: name, description, input schema, `alwaysLoad`, approval (`automatic` or `ask`), and an
   async handler that returns the result text (it may ask something first, ADR 0178).
   `AppToolRegistry.standard(nextStep:pullRequestStatus:nestedSessions:)` is today's set: `wrap_up` in `<app>_turn`, the Next step
-  card (ADRs 0142, 0143), `get_status` in `<app>_pr` (ADR 0178), and `start_session` / `dismiss_task` in `<app>_session` (ADR 0205). A handler
+  card (ADRs 0142, 0143), `get_status` in `<app>_pr` (ADR 0178), and `start_session` / `dismiss_task` / `message_session` in `<app>_session` (ADRs 0205, 0206). A handler
   gets the call's arguments and its `tool_use` ID (`AppToolCall`). A server may carry `instructions` (rules for using its
   tools together) and `waitsForTheUser` (a week as its `timeout`). The registry is built per Session
   (`AppModel.appTools(for:)`), since `get_status` answers for it.
@@ -318,6 +318,10 @@ servers hosted by the app"); no process or port of their own.
     cancellation answers it.
   - `nestedTurnEnded` writes the note; `deliverNotes` continues an idle parent (`canContinue` has the conditions);
     `addingNotes` puts the rest in front of the user's next message as a system reminder. A `/command` goes alone.
+  - `messageSessionCall` stores the follow-up as a note addressed to the child; `deliverMessages` sends an idle child all of
+    them as one turn (ADR 0206). `settleNested` serves children before parents, so a parent isn't continued while a child is.
+  - `nestedRequest(of:)` is the child's request the parent's composer shows (`PendingApprovalCard`, `from`); the answer goes to
+    the child's own `SessionRuntime`.
   - Not given to side chats or to nested Sessions. The Settings switch is `nestedSessions`.
   - Tests: `NestedSessionsTests` (whole flows on in-memory processes, `AppModel.headlessLauncher`),
     `realCLIUsesTheNestedSessionTools` (real turns, on request).

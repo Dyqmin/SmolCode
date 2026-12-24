@@ -19,4 +19,6 @@ public enum AppToolNames {
     /// `start_session` and `dismiss_task`: nested Sessions (ADR 0205).
     public static var startSession: String { tool("session", "start_session") }
     public static var dismissTask: String { tool("session", "dismiss_task") }
+    /// `message_session`: a follow-up to a nested Session (ADR 0206).
+    public static var messageSession: String { tool("session", "message_session") }
 }

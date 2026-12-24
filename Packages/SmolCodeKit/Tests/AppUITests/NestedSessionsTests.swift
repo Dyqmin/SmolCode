@@ -229,4 +229,62 @@ struct NestedSessionsTests {
         #expect(nested.parents == ["c-child": "p"])
         #expect(nested.record(toolUse: "t-card")?.title == "card")
     }
+
+    /// A parent whose turn is over, and its child at work.
+    private func makeFamily() async throws -> (AppModel, ManyLauncher, SessionID, SessionID, URL) {
+        let (model, launcher, parent, support) = try await makeModel()
+        _ = await model.startSessionCall(parent, call(brief("user_asked", "Parser docs", ["name": "docs"])))
+        let child = try #require(model.nested.record(toolUse: "t1")?.child)
+        endTurn(launcher, parent)
+        try await eventually("the parent idles") { !model.isTurnLive(parent) }
+        return (model, launcher, parent, child, support)
+    }
+
+    @Test func aChildsRequestCanBeAnsweredInItsParent() async throws {
+        let (model, launcher, parent, child, support) = try await makeFamily()
+        defer { try? FileManager.default.removeItem(at: support) }
+        #expect(model.nestedRequest(of: parent) == nil)
+        launcher.connection(child)?.emit(#"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"make docs"},"tool_use_id":"b1"}}"#)
+        try await eventually("the request") { model.nestedRequest(of: parent) != nil }
+        let asked = try #require(model.nestedRequest(of: parent))
+        #expect(asked.child == child && asked.title == "Parser docs")
+        #expect(model.attention(of: child) == .needsYou && model.attention(of: parent) != .needsYou)  // counted once
+        #expect(model.nestedRequest(of: child) == nil)
+        await asked.runtime.respond(asked.request, .allow(asked.request))
+        #expect(model.nestedRequest(of: parent) == nil)
+        #expect(launcher.connection(child)?.written.last?.contains("\"behavior\":\"allow\"") == true)
+        #expect(launcher.prompts(parent).count == 1)
+        await model.services.pool.shutdownAll()
+    }
+
+    @Test func aMessageWaitsForABusyChildAndItsReportComesOnce() async throws {
+        let (model, launcher, parent, child, support) = try await makeFamily()
+        defer { try? FileManager.default.removeItem(at: support) }
+        func message(_ to: String, _ text: String) async -> (text: String, isError: Bool) {
+            await model.messageSessionCall(parent, call(["session": .string(to), "message": .string(text)], "m"))
+        }
+        #expect(await message("nobody", "Hi").isError)
+        #expect(await message("docs", " ").isError)
+        let queued = await message("docs", "Use Google style.")
+        #expect(!queued.isError && queued.text.hasPrefix("Queued"))
+        #expect(launcher.prompts(child).count == 1)
+
+        endTurn(launcher, child, "First report")
+        try await eventually("the message") { launcher.prompts(child).count == 2 }
+        let got = launcher.prompts(child)[1]
+        #expect(got.hasPrefix("<system-reminder>") && got.contains("not by the user"))
+        #expect(got.hasSuffix(NestedMessage(from: model.title(of: parent), body: "Use Google style.").text))
+        #expect(launcher.prompts(parent).count == 1)  // the child still works: the first report waits
+
+        endTurn(launcher, child, "Second report")
+        try await eventually("the reports") { launcher.prompts(parent).count == 2 }
+        #expect(launcher.prompts(parent)[1].contains("First report") && launcher.prompts(parent)[1].contains("Second report"))
+
+        // Idle: it goes at once, by link too.
+        endTurn(launcher, parent)
+        try await eventually("the parent idles") { !model.isTurnLive(parent) }
+        #expect(await message("[Parser docs](#session-\(child.rawValue))", "One more thing.").text.hasPrefix("Sent"))
+        #expect(launcher.prompts(child).count == 3 && model.nested.notes.isEmpty)
+        await model.services.pool.shutdownAll()
+    }
 }

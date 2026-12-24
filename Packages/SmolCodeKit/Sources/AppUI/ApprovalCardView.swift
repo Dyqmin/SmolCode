@@ -217,6 +217,9 @@ struct ApprovalCardView: View {
     let respond: (PermissionDecision) -> Void
     /// For a proposed plan: open it in the Plan view, its comment count, and the plan decisions (ADR 0072).
     var plan: PlanCardActions? = nil
+    /// The nested Session that asks, when this isn't its own transcript (ADR 0206). Return then doesn't answer: the card
+    /// can appear while the user is busy with this Session.
+    var from: (title: String, open: () -> Void)? = nil
     /// AskUserQuestion: the question shown, chosen option labels, "Other" chosen, and its text, by question.
     @State private var page = 0
     @State private var selected: [String: [String]] = [:]
@@ -226,6 +229,14 @@ struct ApprovalCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
+            if let from {
+                HStack(spacing: theme.spacing.xs) {
+                    Text("Request from").fixedSize()
+                    Button(action: from.open) { Text(from.title).underline().lineLimit(1).truncationMode(.tail) }
+                        .buttonStyle(.plain).help("Open “\(from.title)”")
+                }
+                .font(.ui(.caption)).foregroundStyle(.textSecondary)
+            }
             Label(title, systemImage: request.isQuestion ? "questionmark.bubble" : request.isPlanApproval ? "list.bullet.clipboard" : "hand.raised")
                 .font(.ui(.headline))
                 .labelStyle(TintedIconLabelStyle(tint: ThemeColor.needsYou.color))
@@ -399,6 +410,8 @@ struct ApprovalCardView: View {
 
     // MARK: Buttons
 
+    private var returnKey: KeyboardShortcut? { from == nil ? .defaultAction : nil }
+
     @ViewBuilder private var buttons: some View {
         HStack(spacing: theme.spacing.s) {
             if request.isQuestion {
@@ -407,8 +420,11 @@ struct ApprovalCardView: View {
                 Button("Skip", action: skip).buttonStyle(.wash)
                     .help(questionList.count > 1 ? "Skip this question" : "Don't answer")
                 Button(last ? "Answer" : "Next", action: next)
-                    .buttonStyle(.washProminent).keyboardShortcut(.defaultAction)
+                    .buttonStyle(.washProminent).keyboardShortcut(returnKey)
                     .disabled(last && collectedAnswers.isEmpty)
+            } else if request.isPlanApproval, let from {
+                Spacer()  // a plan is read and decided where it was written
+                Button("Open Session", action: from.open).buttonStyle(.washProminent)
             } else if request.isPlanApproval, let plan {
                 PlanDecisionBar(commentCount: plan.commentCount(), decide: plan.decide)
             } else if request.isPlanApproval {
@@ -428,7 +444,7 @@ struct ApprovalCardView: View {
                     Button("Allow for This Session") { respond(.allow(request, rememberingFor: "session")) }
                         .buttonStyle(.wash).help(suggestionHelp("session"))
                 }
-                Button("Allow Once") { respond(.allow(request)) }.buttonStyle(.washProminent).keyboardShortcut(.defaultAction)
+                Button("Allow Once") { respond(.allow(request)) }.buttonStyle(.washProminent).keyboardShortcut(returnKey)
             }
         }
     }

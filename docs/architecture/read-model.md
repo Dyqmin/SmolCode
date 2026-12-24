@@ -310,7 +310,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
 - Nested Sessions (ADR 0205): a `start_session` call is a row of its own (`TranscriptRow.nestedSession`); what it shows
   comes from the app's record of the call (`NestedCard`, by `tool_use` ID), not from the JSONL. A user line starting with
   `<nested-sessions-event>` is a CLI-event step, not a prompt (`NestedSessions.isNote`). A prompt in the brief's format
-  (`NestedBrief`) shows as "Started by Claude from <parent>" over the task; the title index keeps only the task.
+  (`NestedBrief`) shows as "Started by Claude from <parent>" over the task; the title index keeps only the task. One in
+  `NestedMessage`'s format shows as "Message from Claude in <parent>" (ADR 0206).
 - Next steps (ADR 0143): the desktop app's `wrap_up` and our own (`NextSteps.toolNames`: `mcp__ccd_turn__wrap_up`,
   `AppToolNames.wrapUp`, ADR 0142; ours gives `answers` as plain labels) closes the step group and becomes a
   `.nextStep` row, not a step. **An earlier turn's** (before the last prompt) stays in its place as a collapsed

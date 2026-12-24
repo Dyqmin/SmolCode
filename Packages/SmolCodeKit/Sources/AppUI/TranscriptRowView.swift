@@ -88,6 +88,8 @@ struct TranscriptRowView: View {
                         if let brief = NestedBrief(text) {
                             NestedBriefView(brief: brief, timestamp: timestamp, parent: startedFrom, openParent: openForkParent,
                                             expanded: expanded, toggle: toggle)
+                        } else if let message = NestedMessage(text) {
+                            NestedMessageView(message: message, timestamp: timestamp)
                         } else if !text.isEmpty { PromptBubble(text: text) }
                         if let actions { PromptActionBar(actions: actions, visible: hovering && !actions.placeholder) }
                     }

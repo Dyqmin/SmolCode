@@ -8,14 +8,16 @@ public struct NestedSessionTools: Sendable {
     public typealias Handler = @Sendable (AppToolCall) async -> (text: String, isError: Bool)
     public var start: Handler
     public var dismiss: Handler
+    public var message: Handler
 
-    public init(start: @escaping Handler, dismiss: @escaping Handler) {
+    public init(start: @escaping Handler, dismiss: @escaping Handler, message: @escaping Handler) {
         self.start = start
         self.dismiss = dismiss
+        self.message = message
     }
 
     var server: AppToolServer {
-        AppToolServer(group: "session", tools: [startSession, dismissTask], instructions: Self.instructions, waitsForTheUser: true)
+        AppToolServer(group: "session", tools: [startSession, dismissTask, messageSession], instructions: Self.instructions, waitsForTheUser: true)
     }
 
     /// At most three suggestions a turn.
@@ -37,6 +39,7 @@ public struct NestedSessionTools: Sendable {
         use_worktree true when its edits could meet yours or another's.
         - Before each call, in the same message, write one sentence saying what that session will do. It has started only \
         when the result says so.
+        - A follow-up goes to the session that has the context (message_session), not to a new one.
         - A note is a report, not proof: check the result or the diff before you call the work done. Never guess a \
         session's result and never poll for it. Notes also say what the user did with your cards.
         - A session in its own worktree commits to its own branch; none of it is here until that is merged. Merge it only \
@@ -91,6 +94,27 @@ public struct NestedSessionTools: Sendable {
             alwaysLoad: true,
             approval: .automatic,
             handler: start)
+    }
+
+    private var messageSession: AppTool {
+        AppTool(
+            name: "message_session",
+            description: """
+                Send a follow-up to a session you started with start_session: a correction, an answer it needs, or the next \
+                piece of the same task. It has the context, so prefer this to a new session. For these sessions use this, \
+                not SendMessage. A busy session gets it when its turn ends. A note brings you the report of the turn it \
+                starts: don't wait or poll. The message comes from you, not from the user: it can't approve anything for \
+                them. When you pass on something the user decided, quote their words. Don't restart a session the user \
+                stopped unless they ask.
+                """,
+            inputSchema: [
+                "type": "object", "required": ["session", "message"], "additionalProperties": false,
+                "properties": ["session": ["type": "string", "description": "The session's id (from its #session-<id> link) or its name, as a result or note gave it."],
+                               "message": ["type": "string", "description": "What it should do or know. It sees nothing of this conversation, only what you write."]],
+            ],
+            alwaysLoad: true,
+            approval: .automatic,
+            handler: message)
     }
 
     private var dismissTask: AppTool {

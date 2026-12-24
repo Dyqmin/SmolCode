@@ -303,6 +303,26 @@ struct NestedBriefView: View {
     }
 }
 
+/// A follow-up from the Session that started this one: Claude's words, so not the user's bubble (ADR 0206).
+struct NestedMessageView: View {
+    let message: NestedMessage
+    let timestamp: Date?
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.s) {
+            HStack(spacing: theme.spacing.xs) {
+                Text("Message from Claude in “\(message.from)”").lineLimit(1).truncationMode(.tail)
+                if let timestamp { Text("· \(RelativeTime.ago(timestamp))").foregroundStyle(.textTertiary).fixedSize() }
+            }
+            .font(.reply(size: theme.type.secondary)).foregroundStyle(.textSecondary)
+            MarkdownView(blocks: StreamingMarkdown.blocks(message.body)).frame(maxWidth: .infinity, alignment: .leading)
+                .nestedCard(theme)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 private extension View {
     /// The hairline card of a next step (ADR 0143).
     func nestedCard(_ theme: Theme) -> some View {
