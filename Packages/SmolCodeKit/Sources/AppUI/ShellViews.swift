@@ -622,8 +622,8 @@ struct SectionHeader: View {
 
     var body: some View {
         let expanded = !model.sectionsCollapsed.contains(section.id ?? -1)
-        HStack(spacing: theme.spacing.xs) {
-            // The name and its chevron collapse the Section, like the desktop app's folder headers (ADR 0108).
+        HStack(spacing: 0) {
+            // A click anywhere but on the + collapses the Section, like the desktop app's folder headers (ADR 0108).
             Button { model.setSectionExpanded(section.id ?? -1, !expanded) } label: {
                 HStack(spacing: theme.spacing.xs) {
                     Text(section.name).font(.ui(size: theme.type.uiSmall, weight: .medium)).lineLimit(1)
@@ -631,14 +631,15 @@ struct SectionHeader: View {
                         .font(.ui(size: theme.type.uiCaption - 1, weight: .semibold))  // raw: a step under the name
                 }
                 // Secondary, medium: a header has to be found at a glance among bright rows (ADR 0168).
-                .foregroundStyle(theme.textColor(.secondary))
+                .foregroundStyle(theme.textColor(hovering ? .primary : .secondary))
+                .padding(.leading, theme.spacing.s)
+                .frame(maxWidth: .infinity, minHeight: theme.controls.bar, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help(expanded ? "Collapse “\(section.name)”" : "Expand “\(section.name)”")
             .accessibilityLabel(section.name)
             .accessibilityValue(expanded ? "expanded" : "collapsed")
-            Spacer(minLength: 4)
             // Shown on hover, like the design's quiet folder headers; VoiceOver always reaches it.
             Button { model.newSession(inSection: section) } label: {
                 Image(systemName: "plus").font(.ui(size: theme.type.uiCaption, weight: .semibold))
@@ -647,11 +648,14 @@ struct SectionHeader: View {
             .opacity(hovering ? 1 : 0)
             .help(plusHelp)
             .accessibilityLabel("New Session in \(section.name)")
+            .padding(.trailing, theme.spacing.xs)
         }
-        // Room under the header, so the + button's hover wash doesn't touch the first row.
-        .padding(.bottom, theme.spacing.xs)
+        // The rows' hover wash, as wide as theirs: it reaches past the text into the List's margin.
+        .background(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
+            .fill(theme.textColor(.primary).opacity(hovering ? Wash.hover : 0)))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .padding(.horizontal, -theme.spacing.s)
         .contextMenu {
             Button("New Section…") { name = ""; creating = true }
             Button("Rename “\(section.name)”…") { name = section.name; renaming = true }

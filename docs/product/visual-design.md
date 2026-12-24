@@ -203,7 +203,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   names and titles below, the name (13 pt semibold), the Account in tertiary unless it's the default, a chevron like a
   Section's, and at the end a dot when a Session elsewhere needs you; no fill, a wash (radius `bubble`) on hover and while open.
   It opens the Workspace menu (360 pt; per Workspace the tile, name, "N folders · M Sessions" in tertiary, and a check mark or
-  the dot; New Workspace, Manage Workspaces); then the Sections as quiet captions (name and a chevron that collapses the Section; ADR 0108) with a + on hover, and
+  the dot; New Workspace, Manage Workspaces); then the Sections as quiet captions (name and a chevron; ADR 0108): the whole 32 pt row collapses the Section, and on hover gets the rows' wash, primary ink and a +; and
   two lines per Session (ADR 0180): the title, with the forks chevron at the row's end; under it how long ago it was last active
   ("5m ago", caption size, secondary ink, monospaced digits) and, at the end, its pull requests and the cache ring
   (Attention dot), centered under the chevron (ADR 0190). A row is as tall with the dot as without. A title too long fades out at its end (`FadingTitle`). Forks sit indented under their original, no branch
