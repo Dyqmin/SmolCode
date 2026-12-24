@@ -51,6 +51,19 @@ struct QueuedPromptTests {
         #expect(PromptImages.read(reader, at: m.offset).map(\.data) == [Data([1, 2, 3])])
     }
 
+    /// A fork made in the middle of a turn (ADR 0211): the CLI closes the cut turn with a reply of its own.
+    @Test func theCLIsFillerReplyHasNoRow() throws {
+        func reply(_ uuid: String, _ model: String) -> String {
+            #"{"type":"assistant","uuid":"\#(uuid)","parentUuid":"r2","message":{"id":"\#(uuid)","model":"\#(model)","role":"assistant","content":[{"type":"text","text":"No response requested."}]}}"#
+        }
+        let url = try write(start + [reply("f1", "<synthetic>"), reply("f2", "claude-sonnet-5-6")])
+        defer { try? FileManager.default.removeItem(at: url) }
+        var b = TranscriptOutlineBuilder()
+        try TranscriptFileReader(fileURL: url).extendOutline(&b)
+        #expect(b.rows.count == 3)  // the prompt, the tools, and the reply a model wrote
+        guard case .assistantMessage("f2", _)? = b.rows.last else { Issue.record("\(b.rows)"); return }
+    }
+
     @Test func whatTheUserDidNotWriteStaysOut() throws {
         let url = try write(start + [
             attachment("q1", parent: "r2", #""<task-notification>done</task-notification>""#, mode: "task-notification"),

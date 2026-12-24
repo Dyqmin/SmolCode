@@ -797,7 +797,9 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
   parent's process runs a tool call, and leaves the parent alone. The fork closes the open call with "[Tool call
   interrupted: the session ended before this call's result was recorded…" and an assistant line "No response requested.";
   cut at the call's own line with `--resume-session-at`, the call's result is "[Tool result missing due to internal
-  error]" in the request and nothing is added to the file. Started in another cwd (a worktree of the repo, or an unrelated
+  error]" in the request and nothing is added to the file. "No response requested." has `model: "<synthetic>"`; the
+  transcript leaves it out (`EntryMetadata.isFiller`). From the app's own hand-off the copy ended before the call, as its
+  line wasn't in the parent's file yet. Started in another cwd (a worktree of the repo, or an unrelated
   folder) it finds the parent by its ID, writes its file under the new folder, and the copied lines get the new `cwd`.
 - **`entrypoint` is inherited by child runs** ⚠️ (seen in real data, CLI 2.1.x, 2026-11-27): 1,102 `claude -p`
   runs started by a Claude session from inside its scratchpad (cwd `/private/tmp/claude-501/<folder>/<parent

@@ -96,6 +96,8 @@ public struct EntryMetadata: Sendable, Equatable {
     /// The user sent it while a turn ran, and Claude got it in the middle of that turn (cli-facts, "Messages sent during a
     /// turn"). A prompt in every way, except that it never starts a new branch.
     public var isQueuedPrompt = false
+    /// The CLI's "No response requested.", written when a Session goes on after a turn that was cut: no row.
+    public var isFiller = false
 
     /// A prompt the user typed: a `user` entry that's not meta, not a tool result, not a compact summary,
     /// and not a message the CLI injected (a background task finishing, a subagent's hand-back, a plugin).

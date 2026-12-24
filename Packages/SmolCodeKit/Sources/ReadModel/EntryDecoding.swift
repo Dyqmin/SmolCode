@@ -152,6 +152,9 @@ struct RawMessage {
     var text: String?            // string content
     var blocks: [RawBlock]?      // block content
     var heads: [BlockHead]?      // block kinds only (metadata level)
+    /// The CLI's own "No response requested." reply (cli-facts, "Forks"): the model wrote nothing.
+    var isFiller = false
+    private static let filler = "No response requested."
 
     init(_ c: KeyedDecodingContainer<AnyKey>, full: Bool, promptText: Bool, contentKey: String = "content") {
         id = c.lenient(AnyKey("id"))
@@ -166,6 +169,7 @@ struct RawMessage {
             }
             let raw: [RawBlockHead]? = c.lenient(AnyKey(contentKey))
             heads = raw?.map(\.head)
+            isFiller = model == "<synthetic>" && raw?.map(\.text) == [Self.filler]
             if promptText, let raw, !raw.contains(where: { $0.head.type == "tool_result" }) {
                 let texts = raw.compactMap(\.text)
                 if !texts.isEmpty { text = texts.joined(separator: "\n") }
@@ -174,6 +178,7 @@ struct RawMessage {
         }
         if let s: String = c.lenient(AnyKey(contentKey)) { text = s }
         else { blocks = c.lenient(AnyKey(contentKey)) }
+        isFiller = model == "<synthetic>" && blocks?.map(\.text) == [Self.filler]
     }
 }
 
@@ -375,7 +380,7 @@ struct EntryDecoder {
             promptSource: raw.promptSource, lastPrompt: raw.lastPrompt, relocatedCwd: raw.relocatedCwd,
             blocks: heads, originKind: raw.originKind, opensSideChat: opensSideChat,
             permissionMode: raw.permissionMode, effort: raw.effort, pullRequest: raw.pullRequest,
-            isQueuedPrompt: raw.isQueuedPrompt)
+            isQueuedPrompt: raw.isQueuedPrompt, isFiller: raw.message?.isFiller ?? false)
     }
 }
 

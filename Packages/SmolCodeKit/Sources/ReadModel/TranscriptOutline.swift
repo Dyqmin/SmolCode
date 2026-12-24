@@ -201,7 +201,7 @@ public struct TranscriptOutlineBuilder: Sendable {
                                     callOffset: m.offset, resultOffset: m.offset, isError: event.failed))
                 if event.failed, splitErrors { splitError(at: openRun!) }
             }
-        case "assistant":
+        case "assistant" where !m.isFiller:
             appendAssistant(m)
         case "pr-link":
             if let pr = m.pullRequest, !pullRequests.contains(pr) { pullRequests.append(pr) }
