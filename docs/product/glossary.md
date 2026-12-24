@@ -188,7 +188,9 @@ A Session Claude started from another one, its **parent**, with a brief of its o
 otherwise: it can be opened, steered and stopped, and is listed under its parent in the sidebar. It starts when the user
 asked for it, from an **offer** ("Start this in its own Session?", unless the user chose "Don't ask again", ADR 0210) or from a **Suggested task** card. When its turn ends, a
 **note** takes its report to the parent. The parent's Claude can send it a **message**, and its approvals and questions
-can be answered in the parent too (ADR 0206). Not a Fork (it has none of the parent's conversation) nor a subagent (which lives
+can be answered in the parent too (ADR 0206). Usually it knows only its
+brief; it can also start as a Fork, with the parent's conversation, and does in a **hand-off**: Claude moves the task it's in
+the middle of to a nested Session, to answer the user's message about something else (ADR 0211). Not a subagent (which lives
 inside one turn). Code: `NestedSessionRecord`, `NestedSessionsModel`, `NestedCard`, `NestedBrief`.
 
 ## Next step

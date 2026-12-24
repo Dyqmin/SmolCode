@@ -359,6 +359,19 @@ final class TranscriptModel {
         return rows[own - 1].id
     }
 
+    @ObservationIgnored private var foundBrief: ByteOffset?
+
+    /// The row of a nested fork's brief (ADR 0211): the last one, as the copied conversation may hold another.
+    func briefRow() -> ByteOffset? {
+        if let foundBrief { return foundBrief }
+        let reader = TranscriptFileReader(fileURL: fileURL)
+        foundBrief = rows.last { r in
+            guard r.isPromptLike, case .prompt(let text, _, _) = Self.decode(r, reader: reader) else { return false }
+            return NestedBrief(text) != nil
+        }?.id
+        return foundBrief
+    }
+
     /// The step still running in `row` (ADR 0105): the last tool call without a result, in the transcript's last
     /// step group, while a turn runs. Nil otherwise (a call left without a result by a crash isn't running).
     func runningStep(of row: TranscriptRow) -> Int? {

@@ -9,15 +9,17 @@ public struct NestedSessionTools: Sendable {
     public var start: Handler
     public var dismiss: Handler
     public var message: Handler
+    public var handOff: Handler
 
-    public init(start: @escaping Handler, dismiss: @escaping Handler, message: @escaping Handler) {
+    public init(start: @escaping Handler, dismiss: @escaping Handler, message: @escaping Handler, handOff: @escaping Handler) {
         self.start = start
         self.dismiss = dismiss
         self.message = message
+        self.handOff = handOff
     }
 
     var server: AppToolServer {
-        AppToolServer(group: "session", tools: [startSession, dismissTask, messageSession], instructions: Self.instructions, waitsForTheUser: true)
+        AppToolServer(group: "session", tools: [startSession, handOffToSession, dismissTask, messageSession], instructions: Self.instructions, waitsForTheUser: true)
     }
 
     /// At most three suggestions a turn.
@@ -35,6 +37,9 @@ public struct NestedSessionTools: Sendable {
         - When your reply calls real work a follow-up or a separate pull request, suggest it (own_initiative) instead of \
         only saying so: one card per piece, three a turn at most, none twice. The fix for what you just diagnosed stays \
         here: ask to do it here.
+        - The user writes about something else while your task isn't done: if that is quick (a question, a short text, one \
+        edit), do it here and go on with your task. Only when it is real work and much of your task is left: \
+        hand_off_to_session, then do it. A correction: just adjust.
         - Two sessions never write the same files. A session in this folder can edit what you edit: give it \
         use_worktree true when its edits could meet yours or another's.
         - Before each call, in the same message, write one sentence saying what that session will do. It has started only \
@@ -65,7 +70,7 @@ public struct NestedSessionTools: Sendable {
                 up. Call it before you write that reply, also when the turn only answered a question. The user sees a card and nothing runs until they start it, by clicking or by telling you (then call this with \
                 only its proposal_id). Never for what the user told you to do.
                 "user_asked" and "own_initiative" need prompt (the task, the files or area, what done looks like) and \
-                background: the new session sees nothing of this conversation.
+                background: the new session sees nothing of this conversation, unless context is "fork".
                 The session works in this same folder unless use_worktree is true.
                 """,
             inputSchema: [
@@ -80,7 +85,9 @@ public struct NestedSessionTools: Sendable {
                     "prompt": ["type": "string",
                                "description": "The task in your own words, the files or area, what done looks like. Never \"based on the findings\". Leave it out of an offer."],
                     "background": ["type": "string",
-                                   "description": "At least 80 characters for someone who hasn't seen this conversation: the goal, decisions and constraints so far, how this piece fits. Leave it out of an offer."],
+                                   "description": "At least 80 characters for someone who hasn't seen this conversation: the goal, decisions and constraints so far, how this piece fits. Leave it out of an offer and of a fork."],
+                    "context": ["type": "string", "enum": ["fresh", "fork"],
+                                "description": "\"fresh\" (default): the new session knows only prompt and background. \"fork\": it has this whole conversation, plus prompt; for a task that leans on this conversation while it is short. A fork keeps your model and effort. Leave it out of an offer; send it with the brief."],
                     "use_worktree": ["type": "boolean",
                                      "description": "true: its own git worktree on a new branch from this folder's branch (uncommitted changes stay here). Default false: this same folder. Use true when the user asks for one or its edits could meet yours."],
                     "model": ["type": "string",
@@ -94,6 +101,30 @@ public struct NestedSessionTools: Sendable {
             alwaysLoad: true,
             approval: .automatic,
             handler: start)
+    }
+
+    private var handOffToSession: AppTool {
+        AppTool(
+            name: "hand_off_to_session",
+            description: """
+                Move the task you are in the middle of into a session of its own, so you can turn to the user's new message now. \
+                Use it when that message is about something else, is real work of its own (more than a few steps), and much of \
+                your task is still left. Not when you can answer it in one reply or a few tool calls: do that here, then go on \
+                with your task. Not for a correction or a question about the task, and not when the user said to keep the work \
+                here. The new session starts at once, with this whole conversation \
+                and your remaining plan, in this same folder, so uncommitted edits are there. Subagents and background commands \
+                don't move: if the task needs them, wait for them or stop them first. Make it the only call in its message, \
+                after one sentence saying what moves. Once the result says it moved, leave that task and its files alone here \
+                and answer the new message, without a recap.
+                """,
+            inputSchema: [
+                "type": "object", "required": ["title", "remaining_plan"], "additionalProperties": false,
+                "properties": ["title": ["type": "string", "description": "Names the task being moved, under 60 characters."],
+                               "remaining_plan": ["type": "string", "description": "What is left to do: steps, files, what done looks like."]],
+            ],
+            alwaysLoad: true,
+            approval: .automatic,
+            handler: handOff)
     }
 
     private var messageSession: AppTool {

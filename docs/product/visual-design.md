@@ -254,7 +254,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   Options (ADR 0210). A started one is a filled row (4% wash,
   `radius.bubble`): title over what it does now, one line each, then model, Attention dot, chevron; "Needs input" in the
   needs-you color. A card that's over is one dim line. A child's first row is a caption with its parent's link over a
-  hairline card: Task, and Context folded. A message from the parent looks the same: a caption over a hairline card.
+  hairline card: Task, and Context folded; in a nested fork it's below the copied conversation, "Forked by Claude from", with no
+  Context (ADR 0211). A message from the parent looks the same: a caption over a hairline card.
   A child's request above the parent's composer is the ordinary approval card with a caption on top, "Request from" and the
   child's title as a link (ADR 0206).
 - **Next step** (ADR 0143): the transcript's last row when the last turn left a question: no fill, a 1 pt

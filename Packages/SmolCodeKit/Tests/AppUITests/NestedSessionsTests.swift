@@ -11,12 +11,15 @@ import Testing
 /// One in-memory `claude` per launch, found by Session.
 private final class ManyLauncher: HeadlessLaunching {
     private let all = Mutex<[(SessionID, InMemoryConnection)]>([])
+    private let launches = Mutex<[SessionLaunch]>([])
     func launch(_ command: HeadlessCommand) async throws -> any HeadlessConnection {
         let c = InMemoryConnection()
         all.withLock { $0.append((command.launch.sessionID, c)) }
+        launches.withLock { $0.append(command.launch) }
         return c
     }
     var sessions: [SessionID] { all.withLock { $0.map(\.0) } }
+    func launch(_ id: SessionID) -> SessionLaunch? { launches.withLock { $0.last { $0.sessionID == id } } }
     func connection(_ id: SessionID) -> InMemoryConnection? { all.withLock { $0.last { $0.0 == id }?.1 } }
     /// The user messages a Session's process was sent.
     func prompts(_ id: SessionID) -> [String] {
@@ -180,6 +183,63 @@ struct NestedSessionsTests {
         // Claude's own ideas still show their card.
         _ = await model.startSessionCall(parent, call(brief("own_initiative", "Parser docs"), "s1"))
         #expect(model.nested.record(toolUse: "s1")?.state == .open)
+        await model.services.pool.shutdownAll()
+    }
+
+    private let handOff: [String: JSONValue] = ["title": "Parser fix", "remaining_plan": "Fix `parse()`, then run the tests."]
+
+    @Test func aTaskInProgressMovesToAFork() async throws {
+        let (model, launcher, parent, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        #expect(await model.handOffCall(parent, call(["title": "Parser fix"])).isError)
+        let answer = await model.handOffCall(parent, call(handOff))
+        #expect(!answer.isError && answer.text.hasPrefix("Moved: [Parser fix](#session-"), "\(answer.text)")
+        let r = try #require(model.nested.record(toolUse: "t1"))
+        let child = try #require(r.child)
+        #expect(launcher.launch(child) == .fork(child, from: parent, at: nil))
+        #expect(model.cwd(of: child) == model.cwd(of: parent) && model.selectedSessionID == parent)
+        let sent = try #require(launcher.prompts(child).first)
+        #expect(sent.contains("is a fork of another one") && sent.hasSuffix("Fix `parse()`, then run the tests."))
+        #expect(NestedBrief(try #require(model.runtime(for: child)?.pendingPrompt))?.background == "")
+        #expect(NestedCard(r, toolUse: "t1", offerOpen: false, parentWorks: true).look == .child)
+        // It reports back like any nested Session.
+        endTurn(launcher, parent)
+        endTurn(launcher, child, "Parser fixed")
+        try await eventually("the parent hears of it") { launcher.prompts(parent).count == 2 }
+        #expect(launcher.prompts(parent)[1].contains("Parser fixed"))
+        await model.services.pool.shutdownAll()
+    }
+
+    @Test func aMovedTaskThatWaitsIsCutAtItsCall() async throws {
+        let (model, launcher, parent, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let file = try #require(model.transcriptURL(of: parent))
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try [#"{"type":"assistant","uuid":"u1","message":{"role":"assistant","content":[{"type":"tool_use","id":"t9","name":"hand_off","input":{}}]}}"#,
+             #"{"type":"user","uuid":"u2","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t9","content":"Moved"}]}}"#,
+             #"{"type":"assistant","uuid":"u3","message":{"role":"assistant","content":[{"type":"text","text":"The answer"}]}}"#]
+            .joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+        model.services.pool.policy.maxRunning = 1
+        let answer = await model.handOffCall(parent, call(handOff, "t9"))
+        #expect(!answer.isError && answer.text.contains("not running yet"))
+        #expect(launcher.sessions == [parent])
+        endTurn(launcher, parent)
+        try await eventually("it starts") { model.nested.record(toolUse: "t9")?.state == .started }
+        let child = try #require(model.nested.record(toolUse: "t9")?.child)
+        #expect(launcher.launch(child) == .fork(child, from: parent, at: "u1"))
+        await model.services.pool.shutdownAll()
+    }
+
+    @Test func aForkNeedsNoBackgroundAndKeepsTheModel() async throws {
+        let (model, launcher, parent, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let answer = await model.startSessionCall(parent, call(["initiation": "user_asked", "title": "Docs", "prompt": "Write them.",
+                                                               "context": "fork", "model": "haiku", "effort": "low"]))
+        #expect(!answer.isError, "\(answer.text)")
+        let r = try #require(model.nested.record(toolUse: "t1"))
+        #expect(r.fork && r.model == nil && r.effort == nil)
+        #expect(launcher.launch(try #require(r.child)) == .fork(try #require(r.child), from: parent, at: nil))
+        #expect(try model.store.nestedSessions().first?.fork == true)
         await model.services.pool.shutdownAll()
     }
 

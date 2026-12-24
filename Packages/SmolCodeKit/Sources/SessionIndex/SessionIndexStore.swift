@@ -310,6 +310,9 @@ public final class SessionIndexStore: Sendable {
                 t.column("wakes", .boolean).notNull()
             }
         }
+        m.registerMigration("v23-nested-forks") { db in  // ADR 0211
+            try db.alter(table: "nested_session") { $0.add(column: "fork", .boolean).notNull().defaults(to: false) }
+        }
         return m
     }
 }

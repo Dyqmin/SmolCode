@@ -103,16 +103,20 @@ extension TranscriptContent {
             guard let anchor = item.anchor, let row = t.rows.last(where: { $0.firstOffset <= anchor }) else { continue }
             byRow[row.id, default: []].append(item)
         }
-        let fork = t.forkPoint.flatMap { row in t.forkParent.map { ForkMarker(row: row, parent: $0, title: t.forkParentTitle) } }
+        let parent = model.nested.parents[t.sessionID.rawValue].map(SessionID.init)
+        // A nested Session's brief says where it came from.
+        let fork = parent != nil ? nil : t.forkPoint.flatMap { row in t.forkParent.map { ForkMarker(row: row, parent: $0, title: t.forkParentTitle) } }
         var nested: [ByteOffset: NestedCard] = [:]
         for call in t.nestedCalls {
-            guard let r = model.nested.record(toolUse: call.toolUse) else { continue }
+            // The calls a nested fork copied are its parent's: no live cards here, and no row of itself (ADR 0211).
+            guard parent == nil, let r = model.nested.record(toolUse: call.toolUse) else { continue }
             nested[call.row] = NestedCard(r, toolUse: call.toolUse, offerOpen: model.nested.openOffers.contains(r.id),
                                           parentWorks: r.state == .open && model.isTurnLive(t.sessionID))
         }
-        // The brief is a nested Session's first row.
-        let started = model.nested.parents[t.sessionID.rawValue].flatMap { parent in
-            t.rows.first.map { ForkMarker(row: $0.id, parent: SessionID(parent), title: model.title(of: SessionID(parent))) }
+        // The brief is a nested Session's first row, or a nested fork's first own one.
+        let started = parent.flatMap { parent in
+            (model.nested.record(child: t.sessionID)?.fork == true ? t.briefRow() : t.rows.first?.id)
+                .map { ForkMarker(row: $0, parent: parent, title: model.title(of: parent)) }
         }
         return RowMarkers(sideChats: byRow, open: model.sideChatPanelOpen ? model.openSideChat : nil, fork: fork,
                           nested: nested, startedFrom: started)

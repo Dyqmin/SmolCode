@@ -212,3 +212,4 @@
 - [0208](0208-one-line-workspace-card.md) — The Workspace card is one line without a box; the menu compares the Workspaces — accepted
 - [0209](0209-sections-are-dragged-in-the-list.md) — A Section is dragged within the list, not with the system's drag and drop — accepted
 - [0210](0210-dont-ask-again-on-the-offer-card.md) — The offer of a nested Session has a "Don't ask again" menu — accepted
+- [0211](0211-claude-can-hand-off-the-task-it-is-in.md) — Claude can hand off the task it is in the middle of, and start a nested Session as a fork — proposed

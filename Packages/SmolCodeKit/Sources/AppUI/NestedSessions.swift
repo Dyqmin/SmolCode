@@ -182,7 +182,8 @@ extension AppModel {
               sideChatParents[id] == nil, nested.parents[id.rawValue] == nil else { return nil }
         return NestedSessionTools(start: { [weak self] in await self?.startSessionCall(id, $0) ?? ("The app is closing.", true) },
                                   dismiss: { [weak self] in await self?.dismissTaskCall(id, $0) ?? ("The app is closing.", true) },
-                                  message: { [weak self] in await self?.messageSessionCall(id, $0) ?? ("The app is closing.", true) })
+                                  message: { [weak self] in await self?.messageSessionCall(id, $0) ?? ("The app is closing.", true) },
+                                  handOff: { [weak self] in await self?.handOffCall(id, $0) ?? ("The app is closing.", true) })
     }
 
     func startSessionCall(_ parent: SessionID, _ call: AppToolCall) async -> (text: String, isError: Bool) {
@@ -191,10 +192,11 @@ extension AppModel {
             let t = args[key]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return t.isEmpty ? nil : t
         }
-        let prompt = text("prompt"), background = text("background")
+        let fork = args["context"]?.stringValue == "fork"
+        let prompt = text("prompt"), background = fork ? nil : text("background")
         func briefProblem(_ prompt: String?, _ background: String?) -> String? {
             if prompt == nil { return "Not started: prompt is missing. Write the task, the files or area, and what done looks like." }
-            if (background?.count ?? 0) < NestedSessionTools.shortestBackground {
+            if !fork, (background?.count ?? 0) < NestedSessionTools.shortestBackground {
                 return "Not started: background needs at least \(NestedSessionTools.shortestBackground) characters. The new session sees nothing of this conversation."
             }
             return nil
@@ -207,7 +209,7 @@ extension AppModel {
             switch r.state {
             case .accepted:
                 if let problem = briefProblem(prompt, background) { return (problem, true) }
-                nested.update(r.id) { $0.prompt = prompt; $0.background = background; $0.startToolUseId = call.toolUseID }
+                nested.update(r.id) { $0.prompt = prompt; $0.background = background; $0.fork = fork; $0.startToolUseId = call.toolUseID }
             case .open where r.prompt != nil:
                 nested.update(r.id) { $0.startToolUseId = call.toolUseID }
             case .started: return ("It is already running: \(Self.link(r)).", false)
@@ -236,20 +238,22 @@ extension AppModel {
             id: "task_" + UUID().uuidString.prefix(8).lowercased(), parentId: parent.rawValue, toolUseId: call.toolUseID,
             kind: kind, title: title, name: Self.handle(text("name") ?? title), prompt: kind == .offer ? nil : prompt,
             background: kind == .offer ? nil : background, worktree: args["use_worktree"]?.boolValue ?? false, createdAt: Date())
+        record.fork = fork && kind != .offer
         if let asked = text("permission_mode").flatMap(SessionMode.init(cli:)) {
             if let own = currentMode(parent), asked.freedom > own.freedom {
                 return ("Not started: \(asked.cli) is looser than this session's \(own.cli). Leave permission_mode out to inherit it.", true)
             }
             record.mode = asked.rawValue
         }
-        if let model = text("model"), Self.modelRank(model) <= Self.modelRank(nestedModel(of: parent)) { record.model = model }
-        if let effort = text("effort").flatMap(EffortLevel.init), let own = currentEffort(parent), effort.rank <= own.rank {
+        // Another model would have to read the whole conversation anew.
+        if !record.fork, let model = text("model"), Self.modelRank(model) <= Self.modelRank(nestedModel(of: parent)) { record.model = model }
+        if !record.fork, let effort = text("effort").flatMap(EffortLevel.init), let own = currentEffort(parent), effort.rank <= own.rank {
             record.effort = effort.rawValue
         }
         nested.save(record)
 
         switch kind {
-        case .asked:
+        case .asked, .handOff:  // a hand-off has a call of its own
             return await startResult(record.id)
         case .suggestion:
             nested.suggestions[parent, default: 0] += 1
@@ -292,6 +296,44 @@ extension AppModel {
         }
     }
 
+    /// The task Claude is in the middle of goes on in a fork of this conversation, so it can answer the user here (ADR 0211).
+    func handOffCall(_ parent: SessionID, _ call: AppToolCall) async -> (text: String, isError: Bool) {
+        func text(_ key: String) -> String? {
+            let t = call.arguments[key]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return t.isEmpty ? nil : t
+        }
+        guard let title = text("title").map({ String($0.prefix(60)) }) else { return ("Not moved: title is missing.", true) }
+        guard let plan = text("remaining_plan") else {
+            return ("Not moved: remaining_plan is missing. Write what is left to do, the files, and what done looks like.", true)
+        }
+        var record = NestedSessionRecord(
+            id: "task_" + UUID().uuidString.prefix(8).lowercased(), parentId: parent.rawValue, toolUseId: call.toolUseID,
+            kind: .handOff, title: title, name: Self.handle(title), prompt: plan, createdAt: Date())
+        record.fork = true
+        nested.save(record)
+        await startNested(record.id, duringItsCall: true)
+        guard let r = nested.records[record.id] else { return ("Not moved.", true) }
+        switch r.state {
+        case .started:
+            return ("""
+                Moved: \(Self.link(r)), name \(r.name), goes on with the task, \(nestedPlace(r)). Stop that task here and leave \
+                its files alone. Answer the user's new message now, without a recap. A note brings you its report when its turn ends.
+                """, false)
+        case .waiting:
+            return ("""
+                Moved, but not running yet: \(services.pool.policy.maxRunning) sessions are busy. "\(r.title)" goes on by itself \
+                when one of them is done. Stop that task here and leave its files alone. Answer the user's new message now.
+                """, false)
+        default:
+            // No card: Claude goes on with the task here, so nobody should start it a second time.
+            nested.update(r.id) { $0.state = .expired }
+            return ("""
+                Not moved: \(r.problem ?? "unknown problem"). The task is still yours: answer the user's new message, then go \
+                on with it here.
+                """, true)
+        }
+    }
+
     func dismissTaskCall(_ parent: SessionID, _ call: AppToolCall) async -> (text: String, isError: Bool) {
         let id = call.arguments["task_id"]?.stringValue ?? ""
         guard let r = nested.records[id], r.parentId == parent.rawValue else { return ("Not withdrawn: there is no task \(id) in this session.", true) }
@@ -329,7 +371,7 @@ extension AppModel {
     }
 
     private func startResult(_ id: String) async -> (text: String, isError: Bool) {
-        await startNested(id)
+        await startNested(id, duringItsCall: true)
         guard let r = nested.records[id] else { return ("Not started.", true) }
         switch r.state {
         case .started:
@@ -353,7 +395,8 @@ extension AppModel {
     // MARK: Starting
 
     /// Starts a card's Session, or leaves it waiting when every slot is busy. A failure goes on the card.
-    func startNested(_ id: String) async {
+    /// `duringItsCall`: Claude's call for it is still open, so the parent's conversation ends there.
+    func startNested(_ id: String, duringItsCall: Bool = false) async {
         guard let r = nested.records[id], r.state == .open || r.state == .accepted || r.state == .waiting,
               let prompt = r.prompt, nested.starting.insert(id).inserted else { return }
         defer { nested.starting.remove(id) }
@@ -365,6 +408,7 @@ extension AppModel {
         }
         do {
             try await prepareNested(r, as: child)
+            if r.fork { pendingForks[child] = (r.parent, duringItsCall ? nil : await handOffPoint(r)) }
             let brief = NestedBrief(background: r.background ?? "", task: prompt).text
             startingPrompts[child] = StartingPrompt(text: brief, images: [])
             defer { startingPrompts[child] = nil }
@@ -380,6 +424,13 @@ extension AppModel {
             nested.briefed.remove(child)
             nested.update(id) { $0.state = .open; $0.childId = nil; $0.problem = "\(error)" }
         }
+    }
+
+    /// Where a moved task that had to wait is cut from its parent: at the call that moved it. What the parent talked about
+    /// since isn't the task's. Nil (a suggestion, or the line isn't found): the whole conversation.
+    private func handOffPoint(_ r: NestedSessionRecord) async -> String? {
+        guard r.kind != .suggestion, let call = r.startToolUseId ?? r.toolUseId, let file = transcriptURL(of: r.parent) else { return nil }
+        return await Task.detached { NestedSessions.uuid(ofCall: call, in: file) }.value
     }
 
     /// The child's folder, Section, name and controls, all before its first prompt. A retry keeps what was made.
@@ -412,12 +463,26 @@ extension AppModel {
     }
 
     private func childRules(_ r: NestedSessionRecord, _ child: SessionID) -> String {
+        if r.fork { return forkRules(r) }
         let place = r.worktree
             ? "You work in your own git worktree: commit your work to its branch, and never push unless the task says so."
             : "You share this folder with that session, which may be editing too: touch only this task's files, and don't commit, stash, reset or switch branches unless the task says so."
         return """
             Claude started this session from another one, "\(title(of: r.parent))", for the task below. When your turn ends, \
             your last message goes back to it as your report: say what you did, what you checked and what is left. \(place)
+            """
+    }
+
+    private func forkRules(_ r: NestedSessionRecord) -> String {
+        let place = r.worktree
+            ? "You work in a new git worktree, not in the folder the conversation so far is about: use paths in this one. Uncommitted changes stayed there. Commit your work to its branch, and never push unless the task says so."
+            : "You share the folder with that session, uncommitted changes included: touch only this task's files, commit only those and only if the task says so, and don't stash, reset or switch branches."
+        return """
+            This session is a fork of another one, "\(title(of: r.parent))". Claude \(r.kind == .handOff ? "moved the task it was in the middle of here" : "started it for the task below") \
+            and stays there with the user. You have the conversation up to that point, so don't redo what is done. An \
+            interrupted call at its end is only where it was cut. Do the task below, nothing else: any other message the user \
+            wrote is answered there. You can't start or hand off sessions from here. When your turn ends, your last message goes \
+            back to that session as your report: say what you did, what you checked and what is left. \(place)
             """
     }
 

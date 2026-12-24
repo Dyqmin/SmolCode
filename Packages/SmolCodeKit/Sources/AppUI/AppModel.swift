@@ -539,7 +539,7 @@ public final class AppModel {
     }
 
     /// A Session's transcript file: the index's path, else where a new Session's will be.
-    private func transcriptURL(of id: SessionID) -> URL? {
+    func transcriptURL(of id: SessionID) -> URL? {
         if let path = (try? store.session(id))??.path { return URL(fileURLWithPath: path) }
         return newSessions[id].map { transcriptURL(cwd: $0, id: id) }
     }

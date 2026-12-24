@@ -56,7 +56,7 @@ public struct AppSettingsView: View {
                 .font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("Let Claude start nested Sessions", isOn: $nestedSessions)
-            Text("Claude gets a start_session tool: it starts another Session when you ask for one, and otherwise shows a card you can start or dismiss. When a nested Session is done, its report goes back to the one that started it. Applies from a Session's next start; sessions in the terminal don't get it.")
+            Text("Claude gets a start_session tool: it starts another Session when you ask for one, and otherwise shows a card you can start or dismiss. If you write about something else while it works, it can move that work to its own Session and answer you. When a nested Session is done, its report goes back to the one that started it. Applies from a Session's next start; sessions in the terminal don't get it.")
                 .font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Picker("When you name a task for its own Session", selection: $nestedOffers) {

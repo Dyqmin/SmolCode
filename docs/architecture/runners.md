@@ -318,6 +318,10 @@ servers hosted by the app"); no process or port of their own.
     cancellation answers it.
   - "Don't ask again" (ADR 0210): `NestedOfferPolicy` (`nestedOfferPolicy` in the app's defaults, also in Settings) is read at
     each offer. Anything but `ask` answers the call at once, with no card, and the result says why.
+  - Forks (ADR 0211): `hand_off_to_session` (`handOffCall`) and `start_session` with `context: "fork"` set the record's
+    `fork`. `startNested` then puts the child in `pendingForks`, so it launches as `.fork` like the user's own; its brief is
+    the task alone (`NestedBrief` with an empty background). A moved task that had to wait for a slot is cut at the call that
+    moved it (`handOffPoint`). One that can't start leaves no card: Claude is told to go on with it here.
   - `nestedTurnEnded` writes the note; `deliverNotes` continues an idle parent (`canContinue` has the conditions);
     `addingNotes` puts the rest in front of the user's next message as a system reminder. A `/command` goes alone.
   - `messageSessionCall` stores the follow-up as a note addressed to the child; `deliverMessages` sends an idle child all of

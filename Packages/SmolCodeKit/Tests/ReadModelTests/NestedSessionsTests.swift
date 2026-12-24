@@ -23,6 +23,9 @@ private func user(_ text: String, uuid: String) throws -> String {
     let brief = NestedBrief(background: "The parser is new.\n\nKeep its API.", task: "Fix `parse()`.\n\nTask: done when tests pass.")
     #expect(NestedBrief(brief.text) == brief)
     #expect(NestedBrief("Task:\nFix it") == nil)
+    let fork = NestedBrief(background: "", task: "Fix it.\n\nTask: all of it.")  // ADR 0211
+    #expect(fork.text.hasPrefix("Task (from the session that started this one):\n"))  // the desktop app's, so its forks read too
+    #expect(NestedBrief(fork.text) == fork && !fork.text.contains("Background"))
     #expect(NestedBrief("Background (from the session that started this one):\nonly that") == nil)
 }
 

@@ -792,6 +792,13 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
   the copied lines (a contiguous prefix; the fork's own lines start with its `custom-title`). Both share the
   parent's first message `uuid`, which is how the index groups a family (ADR 0039). A fork from a message
   (`--resume-session-at`) copies only up to that message.
+- **Forking a Session in the middle of its turn, or into another folder** ✅ (2.1.358, 2026-12-24, an isolated
+  `CLAUDE_CONFIG_DIR` against a fake local API that recorded the requests): `--resume <id> --fork-session` works while the
+  parent's process runs a tool call, and leaves the parent alone. The fork closes the open call with "[Tool call
+  interrupted: the session ended before this call's result was recorded…" and an assistant line "No response requested.";
+  cut at the call's own line with `--resume-session-at`, the call's result is "[Tool result missing due to internal
+  error]" in the request and nothing is added to the file. Started in another cwd (a worktree of the repo, or an unrelated
+  folder) it finds the parent by its ID, writes its file under the new folder, and the copied lines get the new `cwd`.
 - **`entrypoint` is inherited by child runs** ⚠️ (seen in real data, CLI 2.1.x, 2026-11-27): 1,102 `claude -p`
   runs started by a Claude session from inside its scratchpad (cwd `/private/tmp/claude-501/<folder>/<parent
   session id>/scratchpad/…`) are all labelled `claude-desktop`, like the parent. So `entrypoint` can't tell
@@ -901,12 +908,27 @@ hand-run tests in a scratch repo, desktop app on CLI 2.1.355, 2026-12-24; not po
   independent steps may be offered (at most four); two writers never share files; check a child's result before calling
   it done; merge a child's branch only when the user says so, never push it; a turn started by a child's note may not
   start Sessions the user didn't ask for.
-- **Not tested**: `hand_off_to_session`, `fork`, plan steps, a child failing by itself, approvals from the parent, and
+- **`hand_off_to_session`** (definition from CLI 2.1.337, no calls seen): `title` and `remaining_plan`; "a fork of this
+  conversation plus your remaining plan". For a new user message about something else mid-task, not for small corrections
+  or when the user said to keep the work here. In a worktree the fork gets a new one from the branch tip (commit first).
+  One sentence before the call; after it, stop the task and answer, no recap. `start_session` with `context: "fork"` takes
+  no worktree, model or effort. Seen once (2026-12-24, CLI 2.1.355, Sonnet 5.6, a plain folder):
+  - It wasn't used by itself: with a new message mid-task Sonnet answered a quick one at once, and put a big one first in its
+    plan and then went back. It handed off when the user asked for it.
+  - It starts at once, with no card, in the same folder. The copy ends before the hand-off call, then "No response requested."
+  - The child's first message: a reminder (share the folder, commit only your own files and only if told to, the report is
+    relayed, a shared notes folder), then `Task (from the session that started this one):`, "Continue the task you were in the
+    middle of…" and `Remaining plan:` with Claude's text.
+  - The result: "Handed off … it continues from this conversation and the remaining plan… Stop working on that task in this
+    session. Don't repeat the introduction; answer their latest message now."
+- **Not tested**: `start_session` with `fork`, a hand-off from a worktree, plan steps, a child failing by itself, approvals from the parent, and
   how the desktop app keeps an offer's call open (the CLI's limits: "MCP servers hosted by the app").
 - **Our version on real turns** (2.1.357, 2026-12-24, ADR 0205, `realCLIUsesTheNestedSessionTools`): the default model picked
   the right `initiation` in every case, twice. Haiku started a "make a session for X" at once instead of offering, until the
   description said that it's an offer; its suggestion for a problem it noticed came in one run of four. Told to send a started Session a follow-up,
-  both used `message_session` (ADR 0206), not the CLI's `SendMessage`.
+  both used `message_session` (ADR 0206), not the CLI's `SendMessage`. Sonnet, written to while it worked (2.1.358, one run each,
+  ADR 0211): a second big task made it call `hand_off_to_session` with a full plan and then do the new one; a quick question
+  and a correction to the task didn't.
 
 **`ccd_pr` in detail** (definitions from `deferred_tools_record` / `api-request-shape`, CLI 2.1.330; read
 2026-12-18 with `scripts/desktop-tool`; used by ADRs 0177, 0178):

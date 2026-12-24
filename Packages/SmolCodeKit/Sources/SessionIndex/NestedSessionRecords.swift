@@ -14,6 +14,8 @@ public struct NestedSessionRecord: Codable, Sendable, Equatable, Identifiable, F
         case offer
         /// Claude's own idea: a card that waits as long as the user likes.
         case suggestion
+        /// The task Claude was in the middle of, moved out so it can answer the user (ADR 0211): started at once.
+        case handOff
     }
 
     public enum State: String, Codable, Sendable {
@@ -48,6 +50,8 @@ public struct NestedSessionRecord: Codable, Sendable, Equatable, Identifiable, F
     public var prompt: String?
     public var background: String?
     public var worktree: Bool
+    /// It starts with a copy of the parent's conversation, not with `background` (ADR 0211).
+    public var fork = false
     /// Chosen for the child; nil: the parent's.
     public var model: String?
     public var effort: String?

@@ -32,7 +32,7 @@ struct NestedCard: Equatable {
         case .here: .line("Done here")
         case .dismissed: .line("Dismissed")
         case .withdrawn: .line("Withdrawn")
-        case .expired: .line("Not answered")
+        case .expired: .line(r.kind == .handOff ? "Couldn’t move" : "Not answered")
         }
         sharesBusyFolder = look == .suggestion && !r.worktree && parentWorks
     }
@@ -317,7 +317,8 @@ struct NestedBriefView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             HStack(spacing: theme.spacing.xs) {
-                Text(parent == nil ? "Started by Claude" : "Started by Claude from").fixedSize()
+                // Without background it's a fork: the conversation above came along (ADR 0211).
+                Text((brief.background.isEmpty ? "Forked by Claude" : "Started by Claude") + (parent == nil ? "" : " from")).fixedSize()
                 if let parent {
                     Button { openParent(parent.parent) } label: { Text(parent.title).underline().lineLimit(1).truncationMode(.tail) }
                         .buttonStyle(.plain).help("Open “\(parent.title)”")

@@ -316,6 +316,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   `<nested-sessions-event>` is a CLI-event step, not a prompt (`NestedSessions.isNote`). A prompt in the brief's format
   (`NestedBrief`) shows as "Started by Claude from <parent>" over the task; the title index keeps only the task. One in
   `NestedMessage`'s format shows as "Message from Claude in <parent>" (ADR 0206).
+  In a nested fork (ADR 0211) the copied `start_session` calls are plain titles, "Forked from" isn't shown, and the brief is
+  looked for in the rows (`briefRow`): its caption, "Forked by Claude from", marks where the copy ends.
 - Next steps (ADR 0143): the desktop app's `wrap_up` and our own (`NextSteps.toolNames`: `mcp__ccd_turn__wrap_up`,
   `AppToolNames.wrapUp`, ADR 0142; ours gives `answers` as plain labels) closes the step group and becomes a
   `.nextStep` row, not a step. **An earlier turn's** (before the last prompt) stays in its place as a collapsed
