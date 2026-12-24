@@ -1,9 +1,9 @@
 ---
 number: 0204
 title: New worktrees go in the repo's .claude/worktrees, named after the task; the Files panel leaves that folder out
-status: proposed
+status: accepted
 date: 2026-12-24
-decided-by: Claude (place decided by @Dyqmin)
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/workspaces.md, docs/architecture/files.md, docs/architecture/overview.md, docs/architecture/cli-facts.md, docs/product/glossary.md, docs/product/roadmap.md, docs/product/review-notes.md]
 ---
 ## Decision

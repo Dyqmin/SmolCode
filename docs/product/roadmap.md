@@ -150,7 +150,7 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
 - Per-repo done-checks
 - Automations
 - 24/7 server
-- **Worktrees where Claude Code puts them** (built 2026-12-24, ADR 0204, for @Dyqmin to try). To decide: a picker in the Files
+- **Worktrees where Claude Code puts them** (done 2026-12-24, ADR 0204). To decide: a picker in the Files
   panel to look at another worktree of the repo.
 - Multi-agent dispatch: **next up** as nested Sessions, ported from the desktop app's `start_session` (cli-facts,
   "`ccd_session` `start_session` in detail"). No ADR yet; agreed with @Dyqmin on 2026-12-24: a child works in the same
