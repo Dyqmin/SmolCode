@@ -240,6 +240,12 @@ struct SessionIndexTests {
         let blocked = try #require(try await indexer.consume(id))
         #expect(blocked.nextStepRecap == "Fixed the parser.")
         #expect(blocked.nextStepBlocked)
+        // Unsorted, it asks for nothing: no Workspace would show it.
+        let unsorted = try await store.db.read { try SessionIndexStore.sidebar($0, workspaceId: nil) }
+        #expect(!unsorted.blocked.contains(id.rawValue))
+        let ws = try store.createWorkspace(name: "W", repos: [m.cwds["repoB"]!])
+        let section = try #require(try await store.db.read { try SessionIndexStore.sidebar($0, workspaceId: ws.id) }.sections.first?.id)
+        try store.moveSession(id, toSection: section)
         let snapshot = try await store.db.read { try SessionIndexStore.sidebar($0, workspaceId: nil) }
         #expect(snapshot.blocked.contains(id.rawValue))
 

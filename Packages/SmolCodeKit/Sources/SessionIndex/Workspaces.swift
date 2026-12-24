@@ -366,7 +366,8 @@ public struct SidebarSnapshot: Sendable, Equatable {
     public var unsortedCount = 0
     /// Session counts per Workspace (for the switcher).
     public var sessionCounts: [Int64: Int] = [:]
-    /// Sessions whose last turn stopped until the user answers (ADR 0144), in every Workspace.
+    /// Sessions whose last turn stopped until the user answers (ADR 0144), in every Workspace. Not Unsorted ones:
+    /// nothing in the sidebar or the Workspace menu would lead to them.
     public var blocked: Set<String> = []
     /// Names given in the app, by Session ID (ADR 0187).
     public var names: [String: String] = [:]
@@ -391,8 +392,9 @@ extension SessionIndexStore {
             """) {
             snap.sessionCounts[row["workspaceId"]] = row["n"]
         }
-        snap.blocked = Set(try String.fetchAll(db, sql: """
+        snap.blocked = Set(try String.fetchAll(db, sql: Membership.with + """
             SELECT id FROM session WHERE nextStepBlocked = 1 AND isRun = 0 AND isSideChat = 0
+            AND id IN (SELECT sessionId FROM membership)
             """))
         for row in try Row.fetchAll(db, sql: "SELECT sessionId, name FROM session_name") { snap.names[row["sessionId"]] = row["name"] }
         guard let ws else { return snap }

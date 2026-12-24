@@ -103,7 +103,8 @@ Sessions with a stored prompt starting with a quote marker, so their titles and 
 ADR 0115), and `v17-attached-excerpts` for `<!-- attach: … -->` (ADR 0117). `v19-next-step` adds `session.nextStepRecap` and
 `session.nextStepBlocked` (ADR 0144): the last main-thread `wrap_up`'s recap and `blocked`, read from its block head
 in the metadata pass and cleared by the next real prompt, without a re-read. The sidebar snapshot lists the
-blocked Sessions of every Workspace (`SidebarSnapshot.blocked`): they need you until the user sends anything.
+blocked Sessions of every Workspace (`SidebarSnapshot.blocked`): they need you until the user sends anything. Unsorted ones are left out, since
+no Workspace leads to them.
 `v20-pull-requests` (ADR 0177) adds `session.branches`, `session.prOffset`, `session_pr` and `pull_request` (see
 "Pull requests" below); rows read before it catch up from `prOffset`, without a re-read of anything else.
 
