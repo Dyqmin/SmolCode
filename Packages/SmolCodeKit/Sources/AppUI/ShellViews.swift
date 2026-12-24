@@ -37,7 +37,7 @@ struct SessionListView: View {
                     }
                     }
                 } header: {
-                    SectionHeader(section: section.record)
+                    SectionHeader(section: section.record, followsCollapsed: model.followsCollapsedSection(section.id))
                         .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
                 }
             }
@@ -113,6 +113,12 @@ extension AppModel {
     /// A collapsed family opens while one of its forks is selected.
     func forksExpanded(_ family: SessionFamily) -> Bool {
         !forksCollapsed.contains(family.session.sessionID) || family.members.contains { $0.sessionID == selectedSessionID }
+    }
+
+    /// Whether the Section above this one is collapsed.
+    func followsCollapsedSection(_ id: Int64) -> Bool {
+        guard let i = sidebar.sections.firstIndex(where: { $0.id == id }), i > 0 else { return false }
+        return sectionsCollapsed.contains(sidebar.sections[i - 1].id)
     }
 
     /// Call before a click shows or hides sidebar rows.
@@ -621,6 +627,8 @@ struct SectionHeader: View {
     @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
     let section: SectionRecord
+    /// Right under another header, with no rows between them.
+    var followsCollapsed = false
     @State private var renaming = false
     @State private var creating = false
     @State private var deleting = false
@@ -677,6 +685,9 @@ struct SectionHeader: View {
         // The List lays a header out 6 pt right of its rows' fill: to its right edge, almost at the sidebar's.
         .padding(.leading, -(theme.spacing.s - theme.spacing.xxs))
         .padding(.trailing, theme.spacing.s - theme.spacing.xxs)
+        // The List puts 13 pt above every header. That separates it from the rows of an open Section; collapsed ones sit
+        // together, 4 pt apart like the desktop app's.
+        .padding(.top, followsCollapsed ? theme.spacing.xs - 13 : 0)  // raw: the List's own gap
         .contextMenu {
             Button("New Section…") { name = ""; creating = true }
             Button("Rename “\(section.name)”…") { name = section.name; renaming = true }
