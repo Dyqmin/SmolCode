@@ -1,3 +1,4 @@
+import AppCore
 import Foundation
 
 /// One step inside a tool run: a tool call, a stretch of thinking, or an event the CLI injected.
@@ -546,6 +547,9 @@ public enum ToolRunSummary {
                 case "Task", "Agent": add("agent")
                 case "Skill": add("skill")
                 case Visuals.readMe: add("visualGuide")
+                case AppToolNames.messageSession: add("message")
+                case AppToolNames.dismissTask: add("dismiss")
+                case AppToolNames.getStatus: add("pullRequest")
                 default: add(s.name)
                 }
             }
@@ -563,6 +567,9 @@ public enum ToolRunSummary {
             case "agent": "started " + n(c, "a subagent", "subagents")
             case "skill": "ran " + n(c, "a skill", "skills")
             case "visualGuide": "read visual guidelines"
+            case "message": "sent " + n(c, "a message to a nested Session", "messages to nested Sessions")
+            case "dismiss": "withdrew " + n(c, "a suggestion", "suggestions")
+            case "pullRequest": "checked the pull request"
             case let k where k.hasPrefix("event:"): String(k.dropFirst(6)) + (c > 1 ? " (\(c)×)" : "")
             default: "used \(toolDisplayName(key))" + (c > 1 ? " \(c)×" : "")
             }

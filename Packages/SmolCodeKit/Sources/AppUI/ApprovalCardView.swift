@@ -245,7 +245,7 @@ struct ApprovalCardView: View {
                 Text("A tool of the MCP server \(mcp.serverLabel)").font(.ui(.callout)).foregroundStyle(.textSecondary)
             }
             if request.isQuestion { questions } else if request.isPlanApproval { planSummary } else { toolDetails }
-            if let reason, !reason.isEmpty, !request.isQuestion, !request.isPlanApproval {
+            if let reason, !reason.isEmpty, reason != shownDescription, !request.isQuestion, !request.isPlanApproval {
                 VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                     Text("Reason").font(.ui(.caption)).foregroundStyle(.textSecondary)
                     Text(reason).lineLimit(4).font(.ui(.callout)).fixedSize(horizontal: false, vertical: true)
@@ -269,11 +269,16 @@ struct ApprovalCardView: View {
 
     // MARK: Tool approval
 
+    /// Under a command: what it does, in the agent's words. As the reason too, it would say the same twice.
+    private var shownDescription: String? {
+        request.input["command"]?.stringValue == nil ? nil : request.description ?? request.input["description"]?.stringValue
+    }
+
     @ViewBuilder private var toolDetails: some View {
         let input = request.input
         if let command = input["command"]?.stringValue {
             code(command)
-            if let d = request.description ?? input["description"]?.stringValue { Text(d).font(.ui(.callout)).foregroundStyle(.textSecondary) }
+            if let d = shownDescription { Text(d).font(.ui(.callout)).foregroundStyle(.textSecondary) }
         } else if let path = input["file_path"]?.stringValue ?? input["notebook_path"]?.stringValue {
             Label(path, systemImage: "doc").font(.uiMono(.callout)).lineLimit(2).truncationMode(.middle).help(path)
             if let old = input["old_string"]?.stringValue, let new = input["new_string"]?.stringValue {

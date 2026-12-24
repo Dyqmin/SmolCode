@@ -1,3 +1,4 @@
+import AppCore
 import Foundation
 import TestFixtures
 import Testing
@@ -94,6 +95,7 @@ struct TranscriptOutlineTests {
         // The desktop app's own turn tools are left out; MCP tools read as "tool (server)".
         #expect(ToolRunSummary.text(for: [step("mcp__ccd_turn__update_plan"), step("Skill"), step("Bash")]) == "Ran a skill, ran a command")
         #expect(ToolRunSummary.text(for: [step("mcp__github__create_issue")]) == "Used create_issue (github)")
+        #expect(ToolRunSummary.text(for: [step(AppToolNames.messageSession)]) == "Sent a message to a nested Session")
         #expect(ToolRunSummary.text(for: [step("mcp__ccd_turn__wrap_up")]) == "Updated the plan")
     }
 

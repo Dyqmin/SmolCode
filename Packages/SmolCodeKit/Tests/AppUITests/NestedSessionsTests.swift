@@ -88,7 +88,7 @@ struct NestedSessionsTests {
         try await eventually("the parent goes on") { launcher.prompts(parent).count == 2 }
         let note = launcher.prompts(parent)[1]
         #expect(NestedSessions.isNote(note) && note.contains("Wrote docs.md"))
-        #expect(model.nested.notes.isEmpty)
+        try await eventually("the note is delivered") { model.nested.notes.isEmpty }
         #expect(model.runtime(for: parent)?.pendingPrompt == nil)  // not shown as the user's
         await model.services.pool.shutdownAll()
     }
