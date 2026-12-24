@@ -125,18 +125,9 @@ extension TranscriptContent {
     func tail(_ runtime: SessionRuntime?) -> [TailRow] {
         let starting = model.selectedSessionID.flatMap { model.startingPrompts[$0] }.map { TailRow.prompt($0.text, images: $0.images) }
         guard let runtime else { return (starting.map { [$0] } ?? []) + shell }
-        var rows: [TailRow] = []
-        if let p = runtime.pendingPrompt { rows.append(.prompt(p, images: runtime.pendingImages)) } else if let starting { rows.append(starting) }
-        // After a tool run, thinking and tool calls join it (InFlightMessage.joinsOpenRun).
         let openRun = { if case .toolRun? = model.transcript?.rows.last { true } else { false } }()
-        rows += runtime.inFlight.compactMap { m -> TailRow? in
-            var m = m
-            m.joinsOpenRun = openRun
-            return m.isEmpty ? nil : .message(m)
-        }
-        rows += shell
         // Approvals sit above the composer, not in the transcript (ADR 0092): answering doesn't move the text.
-        return rows
+        return runtime.liveRows(openRun: openRun, prompt: runtime.pendingPrompt.map { .prompt($0, images: runtime.pendingImages) } ?? starting) + shell
     }
 
     /// `!` commands waiting for the next prompt (ADR 0068).

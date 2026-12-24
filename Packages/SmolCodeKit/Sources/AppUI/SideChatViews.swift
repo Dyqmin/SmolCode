@@ -111,17 +111,9 @@ private struct SideChatContent: View {
     /// The prompt being sent (without its side chat reminder), replies streaming in, approvals.
     private func tail(_ runtime: SessionRuntime?) -> [TailRow] {
         guard let runtime else { return [] }
-        var rows: [TailRow] = []
-        if let p = runtime.pendingPrompt { rows.append(.prompt(SideChatMarker.display(p))) }
-        // After a tool run, thinking and tool calls join it (InFlightMessage.joinsOpenRun).
         let openRun = { if case .toolRun? = model.sideTranscript?.rows.last { true } else { false } }()
-        rows += runtime.inFlight.compactMap { m -> TailRow? in
-            var m = m
-            m.joinsOpenRun = openRun
-            return m.isEmpty ? nil : .message(m)
-        }
-        rows += runtime.pendingRequests.map(TailRow.request)
-        return rows
+        return runtime.liveRows(openRun: openRun, prompt: runtime.pendingPrompt.map { .prompt(SideChatMarker.display($0)) })
+            + runtime.pendingRequests.map(TailRow.request)
     }
 }
 

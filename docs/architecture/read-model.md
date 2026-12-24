@@ -158,6 +158,7 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
 - **Messages sent during a turn** are `attachment` lines (cli-facts). `LineSniffer` tells them from the other attachments,
   which are skipped unread, and the decoder reads the user's as `user` lines (`EntryMetadata.isQueuedPrompt`): prompts
   where Claude got them, never the start of a branch.
+  While one waits, it's drawn below the replies still streaming (`SessionRuntime.liveRows`), whose lines land first.
 - **Forks** (ADR 0176): a fork before its first prompt reads its parent's file (`ForkPreview`), cut after the line
   the fork keeps last (`TranscriptOutlineBuilder.offset(ofLine:)`, from the main-chain uuid map branch detection
   keeps). `forkPoint` is the row the "Forked from" line goes under (`RowMarkers`, with the side chat markers):

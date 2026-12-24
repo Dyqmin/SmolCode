@@ -52,6 +52,31 @@ struct SessionRuntimeTests {
         #expect(rt.inFlight.isEmpty)
     }
 
+    /// A message sent mid-turn waits below what Claude is still writing: that lands in the file first, so nothing jumps.
+    @Test func aMessageSentMidTurnWaitsBelowTheReply() async throws {
+        let (rt, conn) = try await runtime()
+        func rows(_ rt: SessionRuntime) -> [String] {
+            rt.liveRows(openRun: false, prompt: rt.pendingPrompt.map { .prompt($0) }).map { if case .prompt(let t, _) = $0 { t } else { "reply" } }
+        }
+        await rt.send("first", promptRows: 0)
+        let lines = try String(contentsOf: Fixtures.streams.appending(path: "headless-turn.jsonl"), encoding: .utf8)
+            .split(separator: "\n").map(String.init)
+        let firstAssistant = try #require(lines.firstIndex { $0.contains("\"type\":\"assistant\"") })
+        for l in lines[..<firstAssistant] { conn.emit(l) }
+        await settle()
+        #expect(rows(rt) == ["first", "reply"])  // it started the turn
+        rt.reconcile(with: [.prompt(uuid: nil, offset: 0)])
+        #expect(rows(rt) == ["reply"])
+
+        await rt.send("second", promptRows: 1)
+        #expect(rows(rt) == ["reply", "second"])
+        let reply = try #require(rt.inFlight.first).id
+        rt.reconcile(with: [.prompt(uuid: nil, offset: 0), .assistantMessage(messageID: reply, offsets: [1])])
+        #expect(rows(rt) == ["second"])  // the reply's row took its place above
+        rt.reconcile(with: [.prompt(uuid: nil, offset: 0), .assistantMessage(messageID: reply, offsets: [1]), .prompt(uuid: "q", offset: 2)])
+        #expect(rows(rt).isEmpty)
+    }
+
     /// The CLI writes a reply's thinking line before its text line: the text keeps streaming in between, and the
     /// thinking stops showing here once its line is in the file.
     @Test func blocksHideAsTheirLinesLandAndTheMessageGoesWhenAllAre() async throws {

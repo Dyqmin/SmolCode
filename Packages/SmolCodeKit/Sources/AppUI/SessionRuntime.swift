@@ -176,6 +176,8 @@ final class SessionRuntime {
     private(set) var pendingPrompt: String? {
         didSet { if pendingPrompt == nil { pendingImages = [] } }
     }
+    /// It was sent while a turn ran: Claude gets it between two steps, so what it writes until then comes first.
+    private(set) var pendingMidTurn = false
     /// Its images (ADR 0170).
     private(set) var pendingImages: [ShownImage] = []
     private(set) var pendingRequests: [ToolPermissionRequest] = []
@@ -244,6 +246,7 @@ final class SessionRuntime {
 
     /// `shown`: what the user sees as sent until its line lands; nil shows nothing (a note from the app, ADR 0205).
     func send(_ prompt: String, images: [PromptImage] = [], shownAs shown: String?, promptRows: Int) async {
+        pendingMidTurn = runner.isTurnRunning
         pendingPrompt = shown
         if !runner.isTurnRunning { (currentStep, turnRecap, stoppedByUser) = (nil, nil, false) }
         pendingImages = images.compactMap(ShownImage.pending)
@@ -267,6 +270,19 @@ final class SessionRuntime {
         } catch {
             failure = "Couldn't answer: \(error)"
         }
+    }
+
+    /// The waiting prompt and the replies streaming in, in the order their lines will have: nothing moves when they land.
+    /// `openRun`: the transcript ends in a tool run, which thinking and tool calls join (`InFlightMessage.joinsOpenRun`).
+    /// `prompt`: the prompt's row; one still starting its process, for example.
+    func liveRows(openRun: Bool, prompt: TailRow?) -> [TailRow] {
+        let replies = inFlight.compactMap { m -> TailRow? in
+            var m = m
+            m.joinsOpenRun = openRun
+            return m.isEmpty ? nil : .message(m)
+        }
+        guard let prompt else { return replies }
+        return pendingPrompt != nil && pendingMidTurn ? replies + [prompt] : [prompt] + replies
     }
 
     // MARK: Reconciling with the JSONL
