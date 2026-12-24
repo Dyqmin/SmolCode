@@ -1,9 +1,9 @@
 ---
 number: 0211
 title: Claude can hand off the task it is in the middle of, and start a nested Session as a fork
-status: proposed
+status: accepted
 date: 2026-12-24
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/cli-facts.md, docs/product/glossary.md, docs/product/roadmap.md, docs/product/visual-design.md]
 ---
 ## Decision
