@@ -522,14 +522,13 @@ extension AppModel {
         let notes = nested.notes(for: parent)
         let titles = notes.filter(\.wakes).map(\.title)
         guard !titles.isEmpty else { return }
-        let summary = titles.count == 1 ? "Message from nested session \(titles[0])" : "Messages from \(titles.count) nested sessions"
         let body = notes.map(\.text).joined(separator: "\n\n") + "\n\n" + nestedList(parent) + "\n\n" + """
             This message is from the app, not from the user. Check what was done before you call it done, then go on with \
             what the user asked for that this unblocks, or report in a line or two. Start nothing they didn't ask for.
             """
         do {
             let rt = try await ensureRuntime(parent)
-            await rt.send(NestedSessions.note(summary: summary, body: body), shownAs: nil, promptRows: 0)
+            await rt.send(NestedSessions.note(summary: NestedSessions.summary(titles), body: body), shownAs: nil, promptRows: 0)
             guard rt.failure == nil else { return }
             nested.noteTurns[parent, default: 0] += 1
             nested.remove(notes)

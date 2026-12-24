@@ -32,7 +32,7 @@ private func user(_ text: String, uuid: String) throws -> String {
     #expect(rows.count == 2)
     #expect(rows.filter(\.isPromptLike).count == 1)
     guard case .toolRun(let steps, _) = rows[1] else { Issue.record("\(rows[1])"); return }
-    #expect(steps[0].name == "Nested session")
+    #expect(steps[0].name == "Nested Session")
     #expect(CLIEvent(note, originKind: nil).summary == "Message from nested session Docs")
     #expect(note.components(separatedBy: "</nested-sessions-event>").count == 2)  // a child's words can't close it
 }
@@ -60,4 +60,12 @@ private func user(_ text: String, uuid: String) throws -> String {
     let m = NestedMessage(from: "Fix the \u{201C}parser\u{201D}", body: "Keep `parse()`.\n\nThen stop.")
     #expect(NestedMessage(m.text) == m)
     #expect(NestedMessage("Message to the team") == nil && NestedBrief(m.text) == nil && !NestedSessions.isNote(m.text))
+}
+
+@Test func aNotesRowCountsSessionsAndLeavesTheTagsOut() {
+    #expect(NestedSessions.summary(["Docs"]) == "Message from nested Session Docs")
+    #expect(NestedSessions.summary(["Docs", "Docs"]) == "2 messages from nested Session Docs")
+    #expect(NestedSessions.summary(["Docs", "Tests", "Docs"]) == "Messages from 2 nested Sessions")
+    #expect(NestedSessions.body(NestedSessions.note(summary: "S", body: "Done.\n\nAll of it.")) == "Done.\n\nAll of it.")
+    #expect(NestedSessions.body("<task-notification>x") == "<task-notification>x")
 }

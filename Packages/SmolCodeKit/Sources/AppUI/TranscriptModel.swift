@@ -660,7 +660,7 @@ final class TranscriptModel {
                     if case .userPrompt(let m, let text)? = entry(step.callOffset) {
                         let event = CLIEvent(text, originKind: m.originKind)
                         detail = event.summary ?? label
-                        body = String(text.prefix(20_000))
+                        body = String(NestedSessions.body(text).prefix(20_000))
                     }
                     return .init(isToolCall: false, name: step.name, detail: detail, result: body, isError: step.isError)
                 case .tool:

@@ -18,6 +18,22 @@ public enum NestedSessions {
         "\(noteOpen)\n<summary>\(neutral(summary))</summary>\n\(neutral(body))\n\(noteClose)"
     }
 
+    /// The summary of a note with reports under these titles, one per report: a Session can report twice in one note.
+    public static func summary(_ titles: [String]) -> String {
+        let sessions = Set(titles).count
+        if sessions > 1 { return "Messages from \(sessions) nested Sessions" }
+        return (titles.count > 1 ? "\(titles.count) messages" : "Message") + " from nested Session \(titles.first ?? "")"
+    }
+
+    /// What a note says, without the tags around it, for its opened row. Other text is returned as it is.
+    public static func body(_ text: String) -> String {
+        guard isNote(text) else { return text }
+        var body = Substring(text)
+        if let end = body.range(of: "</summary>") { body = body[end.upperBound...] } else { body = body.dropFirst(noteOpen.count) }
+        if let close = body.range(of: noteClose, options: .backwards) { body = body[..<close.lowerBound] }
+        return body.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// A note put in front of the user's own message: a system reminder, so it never shows as their text.
     public static func reminder(_ body: String) -> String {
         "\(SystemReminders.open)\n\(neutral(body))\n\(SystemReminders.close)\n\n"

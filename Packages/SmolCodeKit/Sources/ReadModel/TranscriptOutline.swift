@@ -495,8 +495,8 @@ public struct CLIEvent: Sendable, Equatable {
         let status = tag("status")
         failed = status == "failed" || status == "killed"
         if NestedSessions.isNote(text) {
-            name = "Nested session"
-            label = "heard from a nested session"
+            name = "Nested Session"
+            label = "heard from a nested Session"
             return
         }
         switch originKind {
