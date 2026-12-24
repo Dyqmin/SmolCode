@@ -155,6 +155,16 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
 - Native config editors: `/mcp`, `/hooks`, `/agents`, `/permissions`, `/memory` (`/mcp` done 2026-12-08 with MCP
   status, sign-in and plugin / claude.ai servers, ADRs 0129, 0130)
 - CLI shortcut mirroring (Shift+Tab, ↑ recall) as remappable bindings
+- **Repo dashboard** (idea, 2026-12-24): a page opened by clicking a repo's Section in the sidebar, one place to see
+  and manage what belongs to that folder. No reminders or badges for it. First contents:
+  - *Worktrees*: today's list (ADR 0061) for one repo, with size, last use, and which are safe to remove (no
+    uncommitted changes, work merged). Open: whether to also list the ones Claude Code makes in the repo's
+    `.claude/worktrees/`.
+  - *Instructions*, like the desktop app's: "Everyone on this project" (`CLAUDE.md`) and "Only me"
+    (`.claude/rules/personal/instructions.md`), plus the personal ones for every repo.
+  - *Memory*, like the desktop app's: the notes Claude saved for the folder, to read, edit and delete.
+  - To decide first: memory and the personal instructions live in the Account's config folder, which the app never
+    writes to (principle 2, ADR 0109). Showing them is fine; editing them needs a new decision.
 
 ## Worth investigating (2026-12-15)
 
