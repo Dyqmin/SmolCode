@@ -440,7 +440,8 @@ committed display pass), and check it with `scripts/scroll-trace-check FILE`: it
 the document shrinking while the end is followed, and the end no longer followed.
 `scripts/dev/scratch-app` wraps it: `build` (an isolated scratch copy with its own bundle ID), `sim` (seed a fake
 Session and open it), `run "PROMPT" SECONDS TAG` (send it, record window frames and the trace, check it),
-`quit`. Keystrokes go only to the scratch app while it's frontmost (`scripts/dev/key.sh`); screenshots are of
+`quit` (also deletes the build, over 2 GB, and the seeded data; recordings and the trace stay).
+Always end with `quit`. Keystrokes go only to the scratch app while it's frontmost (`scripts/dev/key.sh`); screenshots are of
 its window only. On 2026-11-30 `thinking`, `plain`, `short`, `tools` and `interrupt` (Esc sent during the run)
 showed 0 jumps; `approval` shows one when Allow removes the card (review-notes). Trace lines also name the row
 at the top of the reading area (`top`, `topY`), so a resize that loses the reading position shows as a number.
