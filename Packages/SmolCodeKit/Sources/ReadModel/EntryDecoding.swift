@@ -67,6 +67,8 @@ struct RawEnvelope: Decodable {
     var systemContent: String?
     var compactMetadata: RawCompact?
     var attachmentKind: String?
+    /// A message the user sent while a turn ran, read as the `user` line it would have been.
+    var isQueuedPrompt = false
     /// `toolUseResult.answers` of a user line (AskUserQuestion), full decode only.
     var answers: [String: String]?
 
@@ -113,8 +115,15 @@ struct RawEnvelope: Decodable {
             systemContent = c.lenient(AnyKey("content"))
             compactMetadata = c.lenient(AnyKey("compactMetadata"))
         case "attachment":
-            if full, let a = try? c.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey("attachment")) {
-                attachmentKind = a.lenient(AnyKey("type"))
+            guard let a = try? c.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey("attachment")) else { break }
+            attachmentKind = a.lenient(AnyKey("type"))
+            // The CLI also queues task notifications (`commandMode`) and other agents' messages (`isMeta`) this way.
+            let mode: String? = a.lenient(AnyKey("commandMode")), meta: Bool? = a.lenient(AnyKey("isMeta"))
+            if attachmentKind == "queued_command", mode == "prompt", meta != true {
+                type = "user"
+                isQueuedPrompt = true
+                message = RawMessage(a, full: full, promptText: true, contentKey: "prompt")
+                if let o = try? a.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey("origin")) { originKind = o.lenient(AnyKey("kind")) }
             }
         case "user", "assistant":
             if let m = try? c.nestedContainer(keyedBy: AnyKey.self, forKey: AnyKey("message")) {
@@ -144,18 +153,18 @@ struct RawMessage {
     var blocks: [RawBlock]?      // block content
     var heads: [BlockHead]?      // block kinds only (metadata level)
 
-    init(_ c: KeyedDecodingContainer<AnyKey>, full: Bool, promptText: Bool) {
+    init(_ c: KeyedDecodingContainer<AnyKey>, full: Bool, promptText: Bool, contentKey: String = "content") {
         id = c.lenient(AnyKey("id"))
         model = c.lenient(AnyKey("model"))
         if let u: RawUsage = c.lenient(AnyKey("usage")) { usage = u.usage }
         guard full else {
             // Metadata level: a user prompt's text (string or text blocks), but never tool-result payloads,
             // which can be whole files.
-            if promptText, let s: String = c.lenient(AnyKey("content")) {
+            if promptText, let s: String = c.lenient(AnyKey(contentKey)) {
                 text = s
                 return
             }
-            let raw: [RawBlockHead]? = c.lenient(AnyKey("content"))
+            let raw: [RawBlockHead]? = c.lenient(AnyKey(contentKey))
             heads = raw?.map(\.head)
             if promptText, let raw, !raw.contains(where: { $0.head.type == "tool_result" }) {
                 let texts = raw.compactMap(\.text)
@@ -163,8 +172,8 @@ struct RawMessage {
             }
             return
         }
-        if let s: String = c.lenient(AnyKey("content")) { text = s }
-        else { blocks = c.lenient(AnyKey("content")) }
+        if let s: String = c.lenient(AnyKey(contentKey)) { text = s }
+        else { blocks = c.lenient(AnyKey(contentKey)) }
     }
 }
 
@@ -365,7 +374,8 @@ struct EntryDecoder {
             usage: raw.message?.usage, title: title, promptText: promptText, isToolResult: isToolResult,
             promptSource: raw.promptSource, lastPrompt: raw.lastPrompt, relocatedCwd: raw.relocatedCwd,
             blocks: heads, originKind: raw.originKind, opensSideChat: opensSideChat,
-            permissionMode: raw.permissionMode, effort: raw.effort, pullRequest: raw.pullRequest)
+            permissionMode: raw.permissionMode, effort: raw.effort, pullRequest: raw.pullRequest,
+            isQueuedPrompt: raw.isQueuedPrompt)
     }
 }
 

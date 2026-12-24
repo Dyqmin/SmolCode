@@ -34,9 +34,16 @@ public enum PromptImages {
         var message: Message?
         struct Message: Decodable {
             var content: [Block]?
+            init(content: [Block]?) { self.content = content }
             init(from decoder: any Decoder) throws {
                 let c = try decoder.container(keyedBy: AnyKey.self)
                 content = c.lenient(AnyKey("content"))
+            }
+        }
+        struct Queued: Decodable {
+            var message: Message
+            init(from decoder: any Decoder) throws {
+                message = Message(content: try decoder.container(keyedBy: AnyKey.self).lenient(AnyKey("prompt")))
             }
         }
         struct Block: Decodable {
@@ -75,6 +82,8 @@ public enum PromptImages {
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: AnyKey.self)
             message = c.lenient(AnyKey("message"))
+            // A message sent during a turn (cli-facts, "Messages sent during a turn").
+            if message == nil, let queued: Queued = c.lenient(AnyKey("attachment")) { message = queued.message }
         }
     }
 }

@@ -158,7 +158,7 @@ public struct TranscriptOutlineBuilder: Sendable {
         if let uuid = m.uuid {
             // A user line (not a tool result) that doesn't follow the previous line branches off its parent:
             // the CLI's rewind and edit leave the old branch in the file (cli-facts, "Rewind").
-            if m.type == "user", !m.isToolResult, let parent = m.parentUuid, parent != tip,
+            if m.type == "user", !m.isToolResult, !m.isQueuedPrompt, let parent = m.parentUuid, parent != tip,
                let cut = lineOffsets[parent.hashValue] {
                 cutAfter(cut)
             }

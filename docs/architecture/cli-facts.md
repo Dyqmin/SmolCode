@@ -779,6 +779,12 @@ app), `sdk-ts`. A `-p` run on a subscription reported `apiKeySource: "none"` and
   `mcp__ccd_turn__update_plan` and `mcp__ccd_turn__wrap_up` (an MCP server of the desktop app). Its UI hides
   them from step summaries; `update_plan` is its checklist (see "Task lists"). They are two of ~95 desktop-only
   tools; see "Desktop app tool surface".
+- **Messages sent during a turn** ✅ (2.1.358 and real data, 2026-12-24): the CLI writes `queue-operation` `enqueue`, and once the
+  model gets the message, between two steps, `remove` (`reason: "absorbed_mid_turn"`) and an `attachment` line instead of a
+  `user` one: `attachment.type: "queued_command"`, `commandMode: "prompt"`, `prompt` (a string or content blocks, images
+  included), sometimes `origin.kind: "human"`. The line's own `uuid` and `parentUuid` are on the main chain. The same
+  attachment carries task notifications (`commandMode: "task-notification"`) and other agents' messages (`isMeta: true`,
+  `origin.kind: "peer"`). A message the turn didn't get becomes an ordinary `user` line of the next one.
 - **Forks** ✅ (probed with CLI 2.1.332 and seen in real data, 2026-11-27): a fork is a new `<id>.jsonl` that
   starts with a **copy of the parent's lines, with the same `uuid`s and timestamps**, then continues with its
   own. No line says "forked from". Two flavours: `claude --resume <id> --fork-session` rewrites the copied

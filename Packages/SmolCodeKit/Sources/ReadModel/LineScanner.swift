@@ -126,7 +126,17 @@ public struct LineScanner: Sendable {
 
 /// Finds a line's top-level `"type"` value by scanning its first bytes, without building a JSON tree.
 public enum LineSniffer {
+    /// An `attachment` line holding a queued message: `attachment` lines are skipped unread, but this one can be the user's
+    /// (cli-facts, "Messages sent during a turn").
+    static let queuedMessage = "attachment/queued_command"
+    private static let queuedMark = Data(#""attachment":{"type":"queued_command""#.utf8)
+
     public static func topLevelType(_ data: Data, limit: Int = LineScanner.sniffLength) -> String? {
+        let type = sniff(data, limit: limit)
+        return type == "attachment" && data.prefix(limit).range(of: queuedMark) != nil ? queuedMessage : type
+    }
+
+    private static func sniff(_ data: Data, limit: Int) -> String? {
         data.withUnsafeBytes { raw -> String? in
             let bytes = raw.bindMemory(to: UInt8.self)
             let n = min(bytes.count, limit)
