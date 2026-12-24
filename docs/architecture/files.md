@@ -17,7 +17,7 @@ read-only viewer and a list that can hide:
 ## Data (`Files` module)
 
 - `FolderReader.read(folder, in: root)` ([ADR 0203](../decisions/0203-the-file-tree-reads-open-folders.md)): one folder's
-  contents from disk (`readdir`: a `URL` per file took more memory than the rows), folders first, then files, in Finder's order; without `.git` and `.DS_Store`; nil when it can't be read.
+  contents from disk (`readdir`: a `URL` per file took more memory than the rows), folders first, then files, in Finder's order; without `.git`, `.DS_Store` and `.claude/worktrees` (ADR 0204: `RepoWorktrees`, also left out of the marks and the untracked list); nil when it can't be read.
   A symbolic link is a file, so the tree can't loop. A `FileEntry` holds only its name and whether it's a folder; its
   path is made from its folder's (`path(in:)`).
 - Git's side (`RepoFiles.swift`, Git): `GitRepo.marks(in:prefix:)` (`git status --porcelain=v1 -z`, paths made relative to
@@ -30,9 +30,9 @@ read-only viewer and a list that can hide:
 - `FileContent.read`: text up to 1 MB; a NUL in the first 8 KB means binary; invalid UTF-8 decodes with
   replacement characters. `FileContent.lineCount`: the same limits, counting line breaks (and a last line without
   one), for an untracked file's `+N`.
-- `FolderWatcher`: FSEvents on the folder, folder-level events coalesced over 1 s, given as paths relative to it.
+- `FolderWatcher`: FSEvents on the folder, folder-level events coalesced over 1 s, given as paths relative to it. `.claude/worktrees` is excluded from the stream itself.
 - `ContentSearch` (Find in Files, ADR 0118): `rg --json` in the folder (`--hidden`, the walk's skipped folders as
-  `!name/` globs, `--max-filesize` 1 MB, `--max-count` 200, `--no-config`, `--fixed-strings` unless Regex, `-i`
+  `!name/` globs and `!**/.claude/worktrees/`, `--max-filesize` 1 MB, `--max-count` 200, `--no-config`, `--fixed-strings` unless Regex, `-i`
   unless Match Case, `-w` for Words, the query after `--regexp`). Output is read as it comes, split on `\n`
   (not `AsyncLineSequence`, which also splits on U+2028, which JSON leaves raw), each `match` event decoded;
   byte offsets become UTF-16 offsets of the line; lines over 600 units keep a part around the first match

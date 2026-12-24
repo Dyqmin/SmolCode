@@ -1,4 +1,5 @@
 import Foundation
+import Git
 
 /// What Find in Files looks for (ADR 0118).
 public struct ContentQuery: Sendable, Equatable, Hashable {
@@ -75,6 +76,7 @@ public enum ContentSearch {
         var args = ["--json", "--no-config", "--hidden", "--max-filesize", "\(FileContent.limit)",
                     "--max-count", "\(perFileLimit)"]
         for folder in FolderReader.skippedFolders.sorted() { args += ["--glob", "!\(folder)/"] }
+        args += ["--glob", "!**/\(RepoWorktrees.folder)/"]
         args.append(query.caseSensitive ? "--case-sensitive" : "--ignore-case")
         if query.wholeWord { args.append("--word-regexp") }
         if !query.regex { args.append("--fixed-strings") }

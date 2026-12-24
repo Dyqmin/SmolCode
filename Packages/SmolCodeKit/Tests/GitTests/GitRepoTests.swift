@@ -99,3 +99,32 @@ private func sh(_ dir: URL, _ args: [String]) throws {
     try await orphan.remove(force: false)
     #expect(AppWorktree.list(in: folder).isEmpty)
 }
+
+@Test func worktreeNamesComeFromTheTask() {
+    func name(_ task: String) -> String { RepoWorktrees.name(for: task, fallback: "feat/login", suffix: "3f2a1b") }
+    #expect(name("Can you please fix the login redirect?") == "fix-login-redirect-3f2a1b")
+    #expect(name("Napraw błąd w @src/app/Główny.swift") == "napraw-blad-w-glowny-3f2a1b")
+    #expect(name("see https://example.com/a/b, don't break it") == "see-dont-break-3f2a1b")
+    #expect(name("  ") == "login-3f2a1b")
+    #expect(name(String(repeating: "x", count: 200)) == String(repeating: "x", count: 32) + "-3f2a1b")
+}
+
+@Test func worktreePathsAreRecognizedAtAnyDepth() {
+    #expect(RepoWorktrees.contains(".claude/worktrees") && RepoWorktrees.contains("sub/.claude/worktrees/a/b"))
+    #expect(!RepoWorktrees.contains(".claude/worktrees-old") && !RepoWorktrees.contains("x.claude/worktrees/a"))
+    #expect(RepoWorktrees.worktree(holding: "/r/.claude/worktrees/a/src") == "/r/.claude/worktrees/a")
+    #expect(RepoWorktrees.worktree(holding: "/r/.claude/worktrees") == nil)
+}
+
+@Test func worktreesAreExcludedOnceAlsoFromInsideOne() async throws {
+    let dir = try makeRepo()
+    let repo = try #require(GitRepo.find(containing: dir))
+    let file = dir.appending(path: ".git/info/exclude")
+    try "*.log".write(to: file, atomically: true, encoding: .utf8)
+    let first = try await repo.addWorktree(named: "one", newBranch: "app/one", from: "main")
+    // Made from a Session that is in a worktree itself: beside it, not inside it.
+    let second = try await #require(GitRepo.find(containing: first)).addWorktree(named: "two", newBranch: "app/two", from: "main")
+    #expect(second.deletingLastPathComponent().resolvingSymlinksInPath() == first.deletingLastPathComponent().resolvingSymlinksInPath())
+    #expect(try String(contentsOf: file, encoding: .utf8) == "*.log\n.claude/worktrees/\n")
+    #expect(try await repo.changes(in: dir).untracked.isEmpty)
+}

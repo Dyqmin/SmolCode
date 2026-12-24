@@ -272,6 +272,8 @@ public struct AppCommands: Commands {
             Button("New Side Chat") { model?.newSideChat() }
                 .disabled(!(model?.canStartSideChat ?? false))
             Divider()
+            FolderActions(folder: model?.selectedSessionFolder)
+            Divider()
             Button("Worktrees…") { model?.showWorktrees = true }.disabled(model == nil)
             Button("Re-sort by Recent Activity") { model?.resort() }
         }

@@ -1,10 +1,11 @@
 import CoreServices
 import Foundation
+import Git
 
 /// FSEvents on a folder while the Files panel is open (ADR 0112): folder-level events, coalesced over `latency`
 /// seconds, delivered as the changed folders' paths relative to it ("" is the folder itself). Anything below a changed folder may
-/// have changed too: one moved into place, or events FSEvents dropped (it then names the folder to scan again). It
-/// only observes.
+/// have changed too: one moved into place, or events FSEvents dropped (it then names the folder to scan again).
+/// Changes in `.claude/worktrees` are left out: other Sessions' checkouts (ADR 0204). It only observes.
 public final class FolderWatcher: @unchecked Sendable {
     public typealias Handler = @Sendable ([String]) -> Void
 
@@ -39,13 +40,16 @@ public final class FolderWatcher: @unchecked Sendable {
             guard let info else { return }
             let watcher = Unmanaged<FolderWatcher>.fromOpaque(info).takeUnretainedValue()
             let array = Unmanaged<CFArray>.fromOpaque(paths).takeUnretainedValue() as? [String] ?? []
-            let changes = Set(array.prefix(count).map { FolderWatcher.relative($0, roots: watcher.roots) })
+            let changes = Set(array.prefix(count).map { FolderWatcher.relative($0, roots: watcher.roots) }
+                .filter { !RepoWorktrees.contains($0) })
             if !changes.isEmpty { watcher.handler(Array(changes)) }
         }
         guard let s = FSEventStreamCreate(nil, callback, &context, [folder.path] as CFArray,
                                           FSEventStreamEventId(kFSEventStreamEventIdSinceNow), latency,
                                           FSEventStreamCreateFlags(flags))
         else { return }
+        // Kept out at the source, so a build in another worktree doesn't wake the app.
+        FSEventStreamSetExclusionPaths(s, roots.map { $0 + "/" + RepoWorktrees.folder } as CFArray)
         FSEventStreamSetDispatchQueue(s, queue)
         FSEventStreamStart(s)
         stream = s

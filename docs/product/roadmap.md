@@ -150,13 +150,8 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
 - Per-repo done-checks
 - Automations
 - 24/7 server
-- **Worktrees where Claude Code puts them** (agreed with @Dyqmin 2026-12-24, before nested Sessions): new worktrees go in
-  the repo's `.claude/worktrees/<readable name>` instead of the app's support folder (replaces that part of ADR 0060; the
-  desktop app and `claude --worktree` use the same place), hidden from git by a line in `.git/info/exclude` like the
-  desktop app does. Show in Finder, Open in editor and Copy path on the Session and in the Worktrees list. Worktrees
-  already in the support folder stay there and stay listed. In the Files panel a Session shows its own checkout only:
-  `.claude/worktrees` is left out of the tree, Find in Files and the folder watcher, whatever git's rules say. To
-  decide: a picker in the panel to look at another worktree of the repo.
+- **Worktrees where Claude Code puts them** (built 2026-12-24, ADR 0204, for @Dyqmin to try). To decide: a picker in the Files
+  panel to look at another worktree of the repo.
 - Multi-agent dispatch: **next up** as nested Sessions, ported from the desktop app's `start_session` (cli-facts,
   "`ccd_session` `start_session` in detail"). No ADR yet; agreed with @Dyqmin on 2026-12-24: a child works in the same
   folder unless a worktree is switched on or asked for, the card says which, and the app adds no dependency copying or

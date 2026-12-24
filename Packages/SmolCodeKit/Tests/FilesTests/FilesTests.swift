@@ -24,6 +24,43 @@ struct FolderReaderTests {
         #expect(FolderReader.read("missing", in: root) == nil)
     }
 
+    /// Other checkouts of the repository stay out, but a Session in one sees its own files (ADR 0204).
+    @Test func worktreesAreLeftOut() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "FolderReader-\(UUID().uuidString)")
+        let fm = FileManager.default
+        let tree = root.appending(path: ".claude/worktrees/a")
+        try fm.createDirectory(at: tree.appending(path: "worktrees"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: root.appending(path: "worktrees"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: root.appending(path: ".claude/skills"), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        #expect(FolderReader.read(".claude", in: root)?.map(\.name) == ["skills"])
+        #expect(FolderReader.read("", in: root)?.map(\.name) == [".claude", "worktrees"])
+        #expect(FolderReader.read("", in: tree)?.map(\.name) == ["worktrees"])
+
+        // The watcher: a change in the worktree is only its own Session's.
+        try await Task.sleep(for: .milliseconds(300))
+        let outer = Seen(), inner = Seen()
+        let a = FolderWatcher(folder: root, latency: 0.1) { outer.add($0) }
+        let b = FolderWatcher(folder: tree, latency: 0.1) { inner.add($0) }
+        a.start(); b.start()
+        defer { a.stop(); b.stop() }
+        try await Task.sleep(for: .milliseconds(300))
+        try Data().write(to: tree.appending(path: "worktrees/x"))
+        for _ in 0..<100 where !inner.paths.contains("worktrees") { try await Task.sleep(for: .milliseconds(50)) }
+        try Data().write(to: root.appending(path: "worktrees/y"))
+        for _ in 0..<100 where !outer.paths.contains("worktrees") { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(inner.paths.contains("worktrees"))
+        #expect(outer.paths.contains("worktrees"))
+        #expect(!outer.paths.contains { $0.contains(".claude/worktrees/") })
+    }
+
+    private final class Seen: @unchecked Sendable {
+        private let lock = NSLock()
+        private var all: Set<String> = []
+        var paths: Set<String> { lock.withLock { all } }
+        func add(_ paths: [String]) { lock.withLock { all.formUnion(paths) } }
+    }
+
     @Test func eventPathsBecomeRelative() {
         let roots = ["/private/tmp/x", "/tmp/x"]
         #expect(FolderWatcher.relative("/private/tmp/x/a/b/", roots: roots) == "a/b")

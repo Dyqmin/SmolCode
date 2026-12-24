@@ -19,10 +19,22 @@ struct WorktreeRow: Identifiable, Equatable {
 }
 
 extension AppModel {
-    /// The worktrees in the app's `Worktrees` folder with their Sessions and git state. Runs `git status` and
+    /// Worktrees the app made in repos' `.claude/worktrees`, which it shares with Claude Code and its desktop app: only
+    /// ours are listed, so removing never offers someone else's.
+    private var madeWorktrees: [String] {
+        get { defaults.object(forKey: "madeWorktrees") as? [String] ?? [] }
+        set { defaults.set(newValue, forKey: "madeWorktrees") }
+    }
+
+    func rememberWorktree(_ path: URL) {
+        // Those removed since, here or by hand, go.
+        madeWorktrees = madeWorktrees.filter { FileManager.default.fileExists(atPath: $0) && $0 != path.path } + [path.path]
+    }
+
+    /// The worktrees the app made, in the repos and in its old `Worktrees` folder, with their Sessions and git state. Runs `git status` and
     /// `git rev-list` once per worktree, only when the list is opened.
     func worktreeRows() async -> [WorktreeRow] {
-        let worktrees = AppWorktree.list(in: paths.worktrees)
+        let worktrees = AppWorktree.list(in: paths.worktrees, made: madeWorktrees.map { URL(fileURLWithPath: $0) })
         guard !worktrees.isEmpty else { return [] }
         let records = (try? store.sessions()) ?? []
         var rows: [WorktreeRow] = []
@@ -66,7 +78,7 @@ struct WorktreesSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Worktrees").font(.ui(.title3).weight(.semibold)).padding([.horizontal, .top], theme.spacing.l)
-            Text("Made for new Sessions in \((model.paths.worktrees.path as NSString).abbreviatingWithTildeInPath). Removing one deletes its folder; its branch goes too unless it has commits of its own.")
+            Text("Made for new Sessions, in each repo's \(RepoWorktrees.folder). Removing one deletes its folder; its branch goes too unless it has commits of its own.")
                 .font(.ui(.callout)).foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, theme.spacing.l).padding(.top, theme.spacing.xs).padding(.bottom, theme.spacing.m)
             Hairline()
@@ -113,11 +125,20 @@ struct WorktreesSheet: View {
             VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                 Text(heading(row)).lineLimit(1)
                 Text(details(row)).font(.ui(.caption)).foregroundStyle(.textSecondary).lineLimit(2)
+                Text((row.worktree.path.path as NSString).abbreviatingWithTildeInPath)
+                    .font(.ui(.caption)).foregroundStyle(.textSecondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer()
             if let id = row.session {
                 Button("Open") { model.select(id); dismiss() }.controlSize(.small)
             }
+            Menu {
+                FolderActions(folder: row.worktree.path)
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .menuStyle(.button).menuIndicator(.hidden).controlSize(.small).fixedSize()
+            .help("Show in Finder, open in an editor or copy the path").accessibilityLabel("Folder actions")
             if busy == row.id {
                 ProgressView().controlSize(.small)
             } else {

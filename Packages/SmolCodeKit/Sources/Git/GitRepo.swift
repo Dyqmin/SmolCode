@@ -89,15 +89,17 @@ public struct GitRepo: Sendable, Equatable {
                                           label: "git \(args.first ?? "")", input: input, accepting: accepting)
     }
 
+    /// The git folder the repository's worktrees share (`config`, `info/exclude`): `gitDir`, or a worktree's `commondir`.
+    var commonDir: URL {
+        guard let common = try? String(contentsOf: gitDir.appending(path: "commondir"), encoding: .utf8) else { return gitDir }
+        let path = common.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (path.hasPrefix("/") ? URL(fileURLWithPath: path) : gitDir.appending(path: path)).standardizedFileURL
+    }
+
     /// The URL of a remote (`origin` by default), read from the repository's `config` (a worktree's is the main
     /// repository's, through `commondir`). No process. Nil when there's no such remote.
     public func remoteURL(_ name: String = "origin") -> String? {
-        var dir = gitDir
-        if let common = try? String(contentsOf: gitDir.appending(path: "commondir"), encoding: .utf8) {
-            let path = common.trimmingCharacters(in: .whitespacesAndNewlines)
-            dir = (path.hasPrefix("/") ? URL(fileURLWithPath: path) : gitDir.appending(path: path)).standardizedFileURL
-        }
-        guard let config = try? String(contentsOf: dir.appending(path: "config"), encoding: .utf8) else { return nil }
+        guard let config = try? String(contentsOf: commonDir.appending(path: "config"), encoding: .utf8) else { return nil }
         return Self.remoteURL(name, inConfig: config)
     }
 

@@ -59,7 +59,7 @@ extension GitRepo {
         async let untracked = Self.runData(in: folder, ["ls-files", "-z", "--others", "--exclude-standard"])
         var tracked = Self.parseChanges(numstat: try await numstat, status: try await status)
         tracked.sort { $0.path.utf8.lexicographicallyPrecedes($1.path.utf8) }
-        var others = Self.paths(try await untracked)
+        var others = Self.paths(try await untracked).filter { !RepoWorktrees.contains($0) }
         others.sort { $0.utf8.lexicographicallyPrecedes($1.utf8) }
         return GitChanges(tracked: tracked, untracked: others)
     }

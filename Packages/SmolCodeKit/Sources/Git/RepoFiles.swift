@@ -77,7 +77,7 @@ extension GitRepo {
             case ("!", "!"): nil
             default: .modified
             }
-            guard let mark, path.hasPrefix(prefix) else { continue }
+            guard let mark, path.hasPrefix(prefix), !RepoWorktrees.contains(String(path.dropFirst(prefix.count))) else { continue }
             marks[String(path.dropFirst(prefix.count))] = mark
         }
         return marks

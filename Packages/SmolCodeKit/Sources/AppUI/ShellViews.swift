@@ -176,6 +176,8 @@ struct SessionRow: View {
             Button("Rename Session…", systemImage: "pencil") { model.startRenaming(session.sessionID) }
             Button("Fork Session", systemImage: "arrow.triangle.branch") { model.forkSession(session.sessionID) }
             Divider()
+            FolderActions(folder: model.cwd(of: session.sessionID))
+            Divider()
             Menu("Move to") {
                 ForEach(model.sidebar.sections) { section in
                     Button(section.record.name) { model.moveSession(session.sessionID, toSection: section.id) }

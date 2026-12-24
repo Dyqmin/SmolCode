@@ -42,12 +42,16 @@ session_exclusion(sessionId, workspaceId)          -- removed from a Workspace i
   its own shows and starts with the last picks. The branch applies at the first prompt
   (`AppModel.checkOutDraft`, before `commitDraft`): `git switch` in the folder (refused with tracked changes or
   while another of our Sessions runs in the repo; the prompt returns to the composer), or with **New
-  worktree** a `git worktree add` on a new branch `appname/<id prefix>` under `<support>/Worktrees/`. The
-  worktree is the cwd; the Session files under the repo's Section.
-- Worktrees (ADR 0061): Session ▸ Worktrees… lists the `Worktrees/` folder (`AppWorktree.list`, nothing
-  stored), each with its Session (by cwd), changed files and branch-only commits (git runs when the sheet
+  worktree** a `git worktree add` in the repo's `.claude/worktrees/<name>` on a new branch `appname/<name>` (ADR 0204:
+  `RepoWorktrees.name`, from the first prompt's words and the Session's ID; `GitRepo.excludeWorktrees` first adds the folder
+  to `info/exclude`). The worktree is the cwd; the Session files under the repo's Section.
+- Worktrees (ADR 0061): Session ▸ Worktrees… lists the worktrees the app made (`AppWorktree.list`: the
+  paths in the defaults' `madeWorktrees`, and the support folder's `Worktrees/`, used before ADR 0204), each with its Session (by cwd), changed files and branch-only commits (git runs when the sheet
   opens). Remove runs `git worktree remove` (with `--force` after asking when files changed), then
-  `git branch -d`, keeping a branch with commits of its own. The Session card shows "<repo> (worktree)".
+  `git branch -d`, keeping a branch with commits of its own. The Session card shows "<repo> (worktree)", for
+  worktrees other apps made in `.claude/worktrees` too.
+- `FolderActions` (AppUI, ADR 0204): Show in Finder, Open in Editor (the installed ones of `CodeEditor.all`) and Copy Path, for
+  a Session's folder (row menu, Session menu) and in the Worktrees list.
 - "Remove from “Workspace”" (row menu) deletes the assignment: the Session is Unsorted until imported.
 
 ## Accounts (ADR 0109)

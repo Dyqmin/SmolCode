@@ -25,7 +25,7 @@ public struct AppPaths: Sendable {
     public var scratch: URL { support.appending(path: "Scratch") }
     /// Downloaded speech models (ADR 0062).
     public var models: URL { support.appending(path: "Models") }
-    /// Worktrees made for new Sessions (ADR 0060), never inside the user's repo.
+    /// Where new Sessions' worktrees were made before ADR 0204; still listed, nothing new goes there.
     public var worktrees: URL { support.appending(path: "Worktrees") }
     /// The CLI's own config file (`~/.claude.json`), read for MCP server definitions. Never written.
     public var claudeJSON: URL {
@@ -964,6 +964,7 @@ public final class AppModel {
     /// Sends text that may start with `/name`: a known fallback command goes to the terminal; an unknown
     /// `/word` (no further slash, so not a path) goes to the terminal too (commands.md); anything else is a prompt.
     func sendTyped(_ text: String) async {
+        if let id = selectedSessionID, drafts[id]?.worktree == true { drafts[id]?.task = text }
         if text.hasPrefix("/") {
             let token = String(text.dropFirst().prefix { !$0.isWhitespace })
             let args = String(text.dropFirst(token.count + 1)).trimmingCharacters(in: .whitespaces)
@@ -1806,6 +1807,8 @@ struct NewSessionDraft: Equatable {
     var branch: String?
     /// Work in a new worktree made from the branch instead of switching the folder.
     var worktree = false
+    /// What was typed as the first prompt, to name the worktree after.
+    var task = ""
     /// The worktree made at the first prompt; the Session's cwd.
     var worktreePath: URL?
 }
@@ -1859,22 +1862,22 @@ extension AppModel {
         drafts[id]?.worktree = worktree
     }
 
-    /// Applies a draft's branch choice before its first launch: a worktree on a new branch made from the
-    /// chosen one (the folder untouched), or `git switch` in the folder, refused with uncommitted changes or
+    /// Applies a draft's branch choice before its first launch: a worktree in the repo's `.claude/worktrees` (ADR 0204) on
+    /// a new branch made from the chosen one (the folder untouched), or `git switch` in the folder, refused with uncommitted changes or
     /// while another Session of ours runs there. Throws before anything is launched or filed.
     func checkOutDraft(_ id: SessionID) async throws {
         guard let draft = drafts[id], draft.worktreePath == nil, let folder = draft.folder, let repo = draft.repo else { return }
         let current = repo.currentBranch
         if draft.worktree {
             guard let base = draft.branch ?? current else { throw DraftCheckoutError.detached }
-            let short = id.rawValue.prefix(8).lowercased()
-            let path = paths.worktrees.appending(path: "\(repo.root.lastPathComponent)-\(short)")
+            let name = RepoWorktrees.name(for: draft.task, fallback: base, suffix: String(id.rawValue.prefix(6)).lowercased())
             do {
-                try await repo.addWorktree(at: path, newBranch: "\(AppIdentity.name.lowercased())/\(short)", from: base)
+                let path = try await repo.addWorktree(named: name, newBranch: "\(AppIdentity.name.lowercased())/\(name)", from: base)
+                rememberWorktree(path)
+                drafts[id]?.worktreePath = path
             } catch {
                 throw DraftCheckoutError.git("Couldn't make a worktree from \(base)", error)
             }
-            drafts[id]?.worktreePath = path
             return
         }
         guard let branch = draft.branch, branch != current else { return }
@@ -1890,14 +1893,16 @@ extension AppModel {
         }
     }
 
-    /// Whether one of our Sessions has a process in `root` or below (headless or terminal).
+    /// Whether one of our Sessions has a process in the checkout at `root` (headless or terminal). One in a worktree
+    /// inside it doesn't count: it has its own branch.
     private func sessionRunning(in root: URL, except id: SessionID) -> Bool {
         let prefix = root.standardizedFileURL.path
         let running = runtimes.filter { $0.value.runner.isProcessRunning }.map(\.key)
             + terminals.filter { $0.value.isProcessRunning }.map(\.key)
         return running.contains { other in
             guard other != id, let path = cwd(of: other)?.standardizedFileURL.path else { return false }
-            return path == prefix || path.hasPrefix(prefix + "/")
+            guard path == prefix || path.hasPrefix(prefix + "/") else { return false }
+            return !RepoWorktrees.contains(String(path.dropFirst(prefix.count + 1)))
         }
     }
 }

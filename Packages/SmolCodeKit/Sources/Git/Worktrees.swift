@@ -1,7 +1,59 @@
 import Foundation
 
-/// A worktree the app made for a new Session (ADR 0060), found by scanning the app's `Worktrees` folder.
-/// Nothing is recorded elsewhere: the folder is the list, and git is the source of each worktree's state.
+/// Where Claude Code, its desktop app and this app put a repository's worktrees: `.claude/worktrees` in it (ADR 0204).
+public enum RepoWorktrees {
+    public static let folder = ".claude/worktrees"
+
+    /// Whether `path` (relative to a Session's folder) is a `.claude/worktrees` folder or inside one, at any depth.
+    public static func contains(_ path: String) -> Bool {
+        guard path.contains(folder) else { return false }
+        return ("/" + path + "/").contains("/" + folder + "/")
+    }
+
+    /// The worktree `path` (absolute) is in: the folder right under the last `.claude/worktrees`. Nil outside one.
+    public static func worktree(holding path: String) -> String? {
+        guard let range = path.range(of: "/" + folder + "/", options: .backwards) else { return nil }
+        let name = path[range.upperBound...].prefix { $0 != "/" }
+        return name.isEmpty ? nil : String(path[..<range.upperBound]) + name
+    }
+
+    /// Words that say nothing about the task.
+    private static let filler: Set<String> = [
+        "a", "an", "and", "can", "could", "for", "hey", "hi", "i", "in", "is", "it", "let", "lets", "like", "me", "my", "of",
+        "on", "please", "s", "so", "that", "the", "this", "to", "us", "want", "we", "with", "would", "you",
+    ]
+
+    /// A folder and branch name from what the Session was asked: its first few telling words in plain ASCII, then
+    /// `suffix`, so a name is never used twice. `fallback` (the branch it starts from) names it when no words are left.
+    public static func name(for task: String, fallback: String, suffix: String) -> String {
+        for text in [task, fallback] {
+            let words = words(text)
+            if !words.isEmpty { return (words + [suffix]).joined(separator: "-") }
+        }
+        return "worktree-" + suffix
+    }
+
+    private static func words(_ text: String) -> [String] {
+        var words: [String] = []
+        var length = 0
+        for token in text.prefix(500).split(whereSeparator: \.isWhitespace) where !token.contains("://") {
+            // A path (`@src/login.ts`) is known by its last part.
+            let part = token.split(separator: "/").last.map(String.init) ?? ""
+            let ascii = part.applyingTransform(StringTransform("Any-Latin; Latin-ASCII; Lower"), reverse: false) ?? part.lowercased()
+            let pieces = ascii.replacingOccurrences(of: "'", with: "")
+                .split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.map(String.init)
+            for piece in pieces where !filler.contains(piece) {
+                guard words.count < 4, length + piece.count <= 32 else { return words.isEmpty ? [String(piece.prefix(32))] : words }
+                words.append(piece)
+                length += piece.count + 1
+            }
+        }
+        return words
+    }
+}
+
+/// A worktree the app made for a new Session (ADRs 0060, 0204). The app keeps only the path; the rest is read from its
+/// folder and git.
 public struct AppWorktree: Sendable, Equatable, Identifiable {
     public var id: String { path.path }
     /// The worktree's folder (the Session's cwd).
@@ -11,13 +63,14 @@ public struct AppWorktree: Sendable, Equatable, Identifiable {
     /// The worktree's branch; nil when detached or broken.
     public let branch: String?
 
-    /// Every folder under `folder`, oldest first. A folder that isn't a worktree any more is listed with no
-    /// repo, so it can still be cleaned up.
-    public static func list(in folder: URL) -> [AppWorktree] {
+    /// Every folder under `folder` (the app's support folder, where worktrees were made before ADR 0204) and those of
+    /// `made` that still exist, oldest first. A folder that isn't a worktree any more is listed with no repo, so it can
+    /// still be cleaned up.
+    public static func list(in folder: URL, made: [URL] = []) -> [AppWorktree] {
         let fm = FileManager.default
-        guard let names = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey],
-                                                      options: [.skipsHiddenFiles]) else { return [] }
-        return names
+        let names = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey],
+                                                 options: [.skipsHiddenFiles])) ?? []
+        return (names + made)
             .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
             .sorted { created($0) < created($1) }
             .map(at)
@@ -65,11 +118,37 @@ public struct AppWorktree: Sendable, Equatable, Identifiable {
 
 extension GitRepo {
     /// The main working tree: for a worktree, the repo its `gitdir` lives in (`<main>/.git/worktrees/<name>`).
-    var mainRoot: URL {
+    public var mainRoot: URL {
         let parts = gitDir.pathComponents
         if parts.count >= 3, parts[parts.count - 2] == "worktrees", parts[parts.count - 3] == ".git" {
             return gitDir.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         }
         return root
+    }
+
+    /// Adds a worktree in the main working tree's `.claude/worktrees`, on a new branch made from `base`, and keeps that
+    /// folder out of git's sight first, so it never shows as untracked files.
+    public func addWorktree(named name: String, newBranch: String, from base: String) async throws -> URL {
+        try excludeWorktrees()
+        let path = mainRoot.appending(path: RepoWorktrees.folder).appending(path: name)
+        try await addWorktree(at: path, newBranch: newBranch, from: base)
+        return path
+    }
+
+    /// Adds `.claude/worktrees/` to the repository's own `info/exclude` (never a tracked file) unless a line there covers it.
+    func excludeWorktrees() throws {
+        let file = commonDir.appending(path: "info/exclude")
+        var data = (try? Data(contentsOf: file)) ?? Data()
+        let covered = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).contains { line in
+            var line = line.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("**/") { line.removeFirst(3) } else if line.hasPrefix("/") { line.removeFirst() }
+            if line.hasSuffix("/") { line.removeLast() }
+            return line == RepoWorktrees.folder || line == ".claude"
+        }
+        guard !covered else { return }
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let last = data.last, last != UInt8(ascii: "\n") { data.append(UInt8(ascii: "\n")) }
+        data.append(contentsOf: "\(RepoWorktrees.folder)/\n".utf8)
+        try data.write(to: file)
     }
 }

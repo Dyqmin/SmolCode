@@ -1,4 +1,5 @@
 import Foundation
+import Git
 
 /// A folder or file in the Files tab's tree, by name: an open tree holds one per row, so the path of the folder they're in is
 /// kept once, by whoever holds them.
@@ -24,18 +25,21 @@ public enum FolderReader {
     public static let skippedFolders: Set<String> = [".git", ".hg", ".svn", "node_modules", ".build", "DerivedData"]
 
     /// What's directly in `folder` (relative to `root`; "" is `root`): folders first, then files, each in Finder's
-    /// order. A symbolic link is a file, so the tree can't loop. Nil when it can't be read (gone, not allowed).
+    /// order. `.claude/worktrees` is left out: other checkouts of the same repository, each its own Session's (ADR 0204).
+    /// A symbolic link is a file, so the tree can't loop. Nil when it can't be read (gone, not allowed).
     public static func read(_ folder: String, in root: URL) -> [FileEntry]? {
         let path = folder.isEmpty ? root.path : root.path + "/" + folder
         // `readdir`, not `FileManager`: a `URL` with its resource values per file cost far more memory than the rows.
         guard let dir = opendir(path) else { return nil }
         defer { closedir(dir) }
         var items: [FileEntry] = []
+        let inClaudeFolder = path.hasSuffix("/.claude")
         while let item = readdir(dir) {
             let name = withUnsafePointer(to: &item.pointee.d_name) {
                 $0.withMemoryRebound(to: CChar.self, capacity: Int(item.pointee.d_namlen) + 1) { String(cString: $0) }
             }
-            guard name != ".", name != "..", !hiddenNames.contains(name) else { continue }
+            guard name != ".", name != "..", !hiddenNames.contains(name),
+                  !(inClaudeFolder && name == "worktrees") else { continue }
             var isFolder = item.pointee.d_type == DT_DIR
             if item.pointee.d_type == DT_UNKNOWN {  // some network volumes don't say
                 var info = stat()

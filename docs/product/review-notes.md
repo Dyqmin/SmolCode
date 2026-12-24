@@ -337,7 +337,7 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 
 1. **Branch and model chips** under a new Session's composer, beside the folder chip. Tested with throwaway
    repos (worktree, refused switch, model stored); not clicked through in the app yet.
-2. **Worktrees live in the app's support folder** (`Worktrees/<repo>-<id>`), on a new branch
+2. **Worktrees live in the app's support folder** (until ADR 0204, 2026-12-24: now the repo's `.claude/worktrees/`) (`Worktrees/<repo>-<id>`), on a new branch
    `appname/<id prefix>`, not inside the repo like `claude --worktree`. Please confirm the place and the
    branch name.
 3. **Switching in place is refused** with tracked changes or while another of our Sessions runs in the repo.

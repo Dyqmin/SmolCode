@@ -1,5 +1,6 @@
 import AppCore
 import Foundation
+import Git
 @testable import SessionIndex
 import TestFixtures
 import Testing
@@ -49,7 +50,12 @@ struct NewSessionBranchTests {
         try await model.checkOutDraft(id)
         model.commitDraft(id)
         let cwd = try #require(model.newSessions[id])
-        #expect(cwd.path.hasPrefix(model.paths.worktrees.path))
+        // In the repo, named after the branch (nothing was typed), and git doesn't see it (ADR 0204).
+        #expect(cwd.deletingLastPathComponent().path == repo.appending(path: ".claude/worktrees").path)
+        #expect(cwd.lastPathComponent == "feature-" + id.rawValue.prefix(6).lowercased())
+        #expect(try await GitRepo.marks(in: repo, prefix: "").isEmpty)
+        let exclude = try String(contentsOf: repo.appending(path: ".git/info/exclude"), encoding: .utf8)
+        #expect(exclude.hasSuffix("\n.claude/worktrees/\n"))
         #expect(model.transcript?.fileURL.path.contains(cwd.lastPathComponent) == true)
         let head = try String(contentsOf: repo.appending(path: ".git/HEAD"), encoding: .utf8)
         #expect(head.contains("refs/heads/main"))  // the folder stayed on its branch
@@ -110,5 +116,24 @@ struct NewSessionBranchTests {
 
         #expect(try await model.removeWorktree(row, force: false) == nil)  // nothing lost: branch deleted too
         #expect(await model.worktreeRows().isEmpty)
+    }
+
+    /// Worktrees made in the app's support folder before ADR 0204 stay listed beside the new ones; ones other apps made
+    /// in `.claude/worktrees` aren't.
+    @Test func listsOldWorktreesButNotOtherApps() async throws {
+        let (model, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let repo = try makeRepo(in: support)
+        let old = model.paths.worktrees.appending(path: "client-app-1234abcd")
+        try git(repo, ["worktree", "add", "-q", "-b", "app/old", old.path, "main"])
+        try git(repo, ["worktree", "add", "-q", "-b", "claude/other", repo.path + "/.claude/worktrees/other", "main"])
+        model.startNewSession(folder: repo)
+        let id = try #require(model.selectedSessionID)
+        model.setDraftBranch("main", worktree: true, for: id)
+        try await model.checkOutDraft(id)
+        let made = try #require(model.drafts[id]?.worktreePath)
+        #expect(await model.worktreeRows().map(\.worktree.path.lastPathComponent) == [old.lastPathComponent, made.lastPathComponent])
+        #expect(model.worktree(at: repo.path + "/.claude/worktrees/other/src")?.branch == "claude/other")
+        #expect(model.worktree(at: repo.path) == nil)
     }
 }

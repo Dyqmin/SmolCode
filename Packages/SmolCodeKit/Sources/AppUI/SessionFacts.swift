@@ -51,8 +51,10 @@ extension AppModel {
 }
 
 extension AppModel {
-    /// The app's worktree at `folder` (one of `Worktrees/`), read from files only.
+    /// The worktree `folder` is in: one in a repo's `.claude/worktrees` (whoever made it) or in the app's old
+    /// `Worktrees/`. Read from files only.
     func worktree(at folder: String) -> AppWorktree? {
+        if let path = RepoWorktrees.worktree(holding: folder) { return AppWorktree.at(URL(fileURLWithPath: path)) }
         let root = PathNormalizer.normalize(paths.worktrees.path) + "/"
         guard PathNormalizer.normalize(folder).hasPrefix(root) else { return nil }
         return AppWorktree.at(URL(fileURLWithPath: folder))
