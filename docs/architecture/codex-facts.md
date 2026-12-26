@@ -50,7 +50,7 @@ version it was checked against.
   - `model_context_window` is 95% of the model's `context_window` in `models_cache.json` (`effective_context_window_percent`): 475,000 of
     500,000, 258,400 of 272,000. It changes with the first reply of another model.
   - **A compaction writes `compacted`, then a count, then its item.** That count's parts are 0 and only `total_tokens` is filled, with Codex's estimate of what's
-    left: 14.9k, where the next call had 12.5k.
+    left: 14.9k, where the next call had 12.5k. In a small thread it can be more than before: 18.7k, then 21.4k, then 18.0k with the next call.
   - Codex compacted by itself between 244k and 246k of 258.4k (a local mock model), which fits 90% of the 272k.
   - A fork, a revert and a resume write no count, and a review writes none in the Session's file.
   - Nothing in the generated types breaks it down, as Claude Code's `/context` does.
