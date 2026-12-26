@@ -5,8 +5,8 @@ app. Bundle ID `com.dominikdonoch.SmolCode` (ADR 0080).
 
 ## Docs
 - `docs/product/` — what we build and why. Glossary terms are binding; use them exactly in docs and code.
-- `docs/architecture/` — how the system works now. Read the relevant doc before changing a subsystem.
-- `docs/decisions/` — one ADR per decision. Read `INDEX.md` first.
+- `docs/architecture/` — how the system works now. Read the relevant sections before changing a subsystem.
+- `docs/decisions/` — one ADR per decision. Search `INDEX.md` for the topic first.
 
 When a choice is made or reversed: add an ADR (supersede, never rewrite, old ones), update every doc listed
 under `affects` in the same change, and update `INDEX.md`. Run `scripts/check-docs` before finishing.
@@ -15,6 +15,15 @@ with `@`) or `Claude, accepted by @Dyqmin`.
 
 Facts about the CLI (flags, JSONL format, file locations) are in `docs/architecture/cli-facts.md`, each with
 the CLI version it was checked against. Check a fact there before relying on it, and record new ones there.
+
+## Reading code and docs
+Everything read stays in the context and is paid for again on every later call.
+- Files over about 400 lines: list the declarations (or headings) first, then read the whole function, type or section you
+  need, usually 100–200 lines. Read more whenever an edit depends on it: a correct edit matters more than a short read.
+- Keep one command's output under about 12,000 characters. Don't chain several large reads into one command.
+- A broad question across many files goes to an Explore subagent that returns paths, line numbers and signatures. Read the
+  code you will edit yourself.
+- A large feature: end the research with an ADR or a plan (decisions, `file:line` pointers, rejected options) and build in a new session.
 
 ## Core principles
 1. Viewing spawns zero processes. A `claude` process exists only while a Session is actively run.
