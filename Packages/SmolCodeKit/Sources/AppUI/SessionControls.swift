@@ -131,6 +131,7 @@ struct ComposerControls: View {
         HStack(spacing: theme.spacing.xxs) {
             ModeMenuButton(id: id)
             ModelMenuButton(id: id)
+            RunningCommandsButton(id: id)
             Spacer(minLength: theme.spacing.s)
             ContextBar()
         }

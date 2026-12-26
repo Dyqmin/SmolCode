@@ -225,3 +225,4 @@
 - [0222](0222-one-driver-per-harness.md) — What differs between harnesses is behind one driver per harness, and shared code never asks which one it has — accepted
 - [0223](0223-a-registry-of-harnesses-and-events-from-drivers.md) — One registry knows the harnesses, and a driver asks the app through a read-only context and tells it things as events — accepted
 - [0224](0224-mcp-servers-can-ask-the-user.md) — An MCP server can ask the user, with a form or a link, and "Always Allow" is offered whichever harness keeps the rule — accepted
+- [0225](0225-commands-that-outlive-their-turn.md) — Commands that outlive their turn are listed under the composer, keep their Session's process alive, and the agent hears how they ended — accepted

@@ -67,7 +67,21 @@ public final class CodexRunner: ChatRunner {
     /// The turn's last message so far: its result, as Claude Code's `result` has it.
     private var lastMessage: String?
     /// The commands running now, by item, subagents' too: Codex leaves them running when a turn is interrupted.
-    private var commands: [String: (thread: String, process: String)] = [:]
+    private var commands: [String: Command] = [:]
+    private struct Command {
+        var thread: String, process: String
+        /// The Session's turn it was started in, its subagents' commands too.
+        var turn: String?
+        var shown: RunningCommand
+        var output = ""
+        /// Its turn is over and it runs on.
+        var outlived = false
+        var stop: Stop?
+        enum Stop { case turn, user }
+        static let outputLimit = 16_000
+    }
+    /// What was last told of those that outlived their turn.
+    private var shownCommands: [RunningCommand] = []
     /// Subagents' turns, by thread: they run on when their parent's turn is interrupted.
     private var otherTurns: [String: String] = [:]
     /// What each item streamed so far.
@@ -130,7 +144,7 @@ public final class CodexRunner: ChatRunner {
         sessionID = session
         (failureText, wasShutDown) = (nil, false)
         forgetTurn()
-        (commands, otherTurns, finishedTurns) = ([:], [:], [])
+        (commands, shownCommands, otherTurns, finishedTurns) = ([:], [], [:], [])
         servedTools = appTools()
         generation += 1
         let generation = generation
@@ -204,6 +218,9 @@ public final class CodexRunner: ChatRunner {
         withdrawApprovals()
         for call in toolCalls.values { call.cancel() }
         toolCalls = [:]
+        for command in shownCommands { eventContinuation.yield(.commandEnded(id: command.id, .processEnded)) }
+        commands = [:]
+        showCommands()
         forgetTurn()
         lease?.release()
         lease = nil
@@ -309,7 +326,8 @@ public final class CodexRunner: ChatRunner {
             self.eventContinuation.yield(.failed("Codex didn't stop, so its process was ended. The next message starts it again."))
             await self.shutdown()
         }
-        let running = commands.values, toStop = reviewerTurn ?? turn
+        // Not those an earlier turn left running: a server isn't this turn's.
+        let running = commands.filter { $0.value.turn == turn }.keys, toStop = reviewerTurn ?? turn
         // Not waited for: an interrupt for a turn that is already over gets no answer.
         Task { [weak self] in _ = try? await self?.request("turn/interrupt", ["threadId": .string(threadID), "turnId": .string(toStop)]) }
         for command in running { terminate(command) }
@@ -318,16 +336,65 @@ public final class CodexRunner: ChatRunner {
         }
     }
 
-    private func terminate(_ command: (thread: String, process: String)) {
-        Task { [weak self] in
-            _ = try? await self?.request("thread/backgroundTerminals/terminate",
-                                         ["threadId": .string(command.thread), "processId": .string(command.process)])
+    private func terminate(_ id: String) {
+        Task { [weak self] in try? await self?.stop(id, by: .turn) }
+    }
+
+    private func stop(_ id: String, by who: Command.Stop) async throws {
+        guard let command = commands[id] else { return }
+        commands[id]?.stop = who
+        showCommands()
+        do {
+            let answer = try await request("thread/backgroundTerminals/terminate", ["threadId": .string(command.thread), "processId": .string(command.process)])
+            // Codex doesn't have it any more, so its end won't come either.
+            if answer["terminated"]?.boolValue == false { commandEnded(id, exitCode: nil) }
+        } catch {
+            commands[id]?.stop = nil  // it runs on
+            showCommands()
+            throw error
         }
+    }
+
+    // MARK: Commands that outlive their turn
+
+    public var hasRunningCommands: Bool { commands.values.contains(where: \.outlived) }
+    public func stopCommand(_ id: String) async throws { try await stop(id, by: .user) }
+    public func commandOutput(_ id: String) -> String { commands[id]?.output ?? "" }
+
+    private func turnLeftCommands(of thread: String) {
+        for (id, command) in commands where command.thread == thread { commands[id]?.outlived = true }
+        showCommands()
+    }
+
+    /// One that goes with its stopped turn isn't told: it's over in a moment.
+    private func showCommands() {
+        let shown = commands.values.filter { $0.outlived && $0.stop != .turn }.map { c in
+            var command = c.shown
+            command.isStopping = c.stop == .user
+            return command
+        }.sorted { ($0.startedAt, $0.id) < ($1.startedAt, $1.id) }
+        guard shown != shownCommands else { return }
+        shownCommands = shown
+        eventContinuation.yield(.runningCommands(shown))
+    }
+
+    private func commandEnded(_ id: String, exitCode: Int?) {
+        guard let command = commands.removeValue(forKey: id) else { return }
+        if shownCommands.contains(where: { $0.id == id }) {
+            eventContinuation.yield(.commandEnded(id: id, command.stop == .user ? .stoppedByUser : .exited(exitCode)))
+        }
+        showCommands()
+    }
+
+    private func commandWrote(_ params: JSONValue) {
+        guard let id = params["itemId"]?.stringValue, let delta = params["delta"]?.stringValue, commands[id] != nil else { return }
+        commands[id]!.output += delta
+        if commands[id]!.output.utf8.count > 2 * Command.outputLimit { commands[id]!.output = String(commands[id]!.output.suffix(Command.outputLimit)) }
     }
 
     /// Commands a stopped turn left running: started after the stop went out, or slow to end.
     private func terminateCommands(of thread: String) {
-        for command in commands.values where command.thread == thread { terminate(command) }
+        for (id, command) in commands where command.thread == thread && !command.outlived { terminate(id) }
     }
 
     private func turnCompleted(_ turn: JSONValue) {
@@ -350,8 +417,8 @@ public final class CodexRunner: ChatRunner {
         (operation, reviewerTurn) = (nil, nil)
         for waiter in operationWaiters { waiter.resume() }
         operationWaiters = []
-        // Subagents run on after their parent's turn, and so do their commands.
-        commands = commands.filter { $0.value.thread != threadID }
+        // Subagents run on after their parent's turn; their commands are left when their own turn ends.
+        if let threadID { turnLeftCommands(of: threadID) }
         (streamed, patches) = ([:], [:])
     }
 
@@ -642,8 +709,10 @@ public final class CodexRunner: ChatRunner {
             case "turn/completed":
                 otherTurns[thread] = nil
                 if params["turn"]?["status"]?.stringValue == "interrupted" { terminateCommands(of: thread) }
+                turnLeftCommands(of: thread)
             case "item/started": commandStarted(params["item"] ?? .null, thread: thread)
-            case "item/completed": if let id = params["item"]?["id"]?.stringValue { commands[id] = nil }
+            case "item/completed": if let item = params["item"], let id = item["id"]?.stringValue { commandEnded(id, exitCode: item["exitCode"]?.doubleValue.map { Int($0) }) }
+            case "item/commandExecution/outputDelta": commandWrote(params)
             default: break
             }
             return
@@ -672,6 +741,7 @@ public final class CodexRunner: ChatRunner {
             guard let id = params["itemId"]?.stringValue, let delta = params["delta"]?.stringValue else { return }
             streamed[id, default: ""] += delta
             eventContinuation.yield(.reply(id: id, .thinking(0, delta, narrates: false)))
+        case "item/commandExecution/outputDelta": commandWrote(params)
         case "skills/changed": skillsChanged()
         case "serverRequest/resolved":
             if let id = params["requestId"] { withdraw(Self.key(id)) }
@@ -686,7 +756,8 @@ public final class CodexRunner: ChatRunner {
     private func commandStarted(_ item: JSONValue, thread: String) {
         guard CodexItem.type(item) == "CommandExecution", let id = item["id"]?.stringValue,
               let process = item["processId"]?.stringValue else { return }
-        commands[id] = (thread, process)
+        commands[id] = Command(thread: thread, process: process, turn: turnID,
+                               shown: RunningCommand(id: id, command: CodexItem.script(item["command"] ?? .null), startedAt: Date(), bySubagent: thread != threadID))
     }
 
     private func itemStarted(_ item: JSONValue) {
@@ -706,7 +777,7 @@ public final class CodexRunner: ChatRunner {
 
     private func itemCompleted(_ item: JSONValue) {
         guard let id = item["id"]?.stringValue, let type = CodexItem.type(item) else { return }
-        commands[id] = nil
+        commandEnded(id, exitCode: item["exitCode"]?.doubleValue.map { Int($0) })
         patches[id] = nil
         // Still open here: Codex gave up on it (the turn was stopped).
         toolCalls.removeValue(forKey: id)?.cancel()

@@ -1,4 +1,5 @@
 import AppCore
+import Foundation
 
 /// A Runner behind the native composer: it reports what happens in a turn as `RunnerEvent`s and asks for approvals.
 /// One per harness; the UI's `SessionRuntime` knows only this.
@@ -15,6 +16,10 @@ public protocol ChatRunner: SessionRunner {
     func observe(_ handle: @escaping @MainActor (RunnerEvent) -> Void) -> Task<Void, Never>
     /// Starts one between turns; it runs as a turn of its own.
     func perform(_ operation: AgentOperation, instructions: String, target: ReviewTarget?) async throws
+    /// Stops one of the commands that run on after their turn (`RunnerEvent.runningCommands`).
+    func stopCommand(_ id: String) async throws
+    /// The end of what such a command wrote so far. Asked for while it's looked at, as it can write a lot.
+    func commandOutput(_ id: String) -> String
     /// Answers a pending request.
     func respond(to requestID: String, with decision: PermissionDecision) async throws
 }
@@ -34,10 +39,37 @@ public enum RunnerEvent: Sendable, Equatable {
     case turnEnded(TurnResult)
     /// Something went wrong that the user should read; the process goes on.
     case failed(String)
+    /// The commands that run on after the turn that started them, oldest first: all of them, each time that changes.
+    case runningCommands([RunningCommand])
+    /// One of those is over. Comes before the list without it.
+    case commandEnded(id: String, CommandEnd)
     /// The harness wrote to the transcript file.
     case transcriptWritten
     /// What only Claude Code has: `system/init`, permission modes, Remote Control, plan limits, local commands.
     case claude(HeadlessEvent)
+}
+
+/// A shell command of the agent's that outlived its turn: a server, a watcher, a long build.
+public struct RunningCommand: Sendable, Equatable, Identifiable {
+    /// Its step's ID in the transcript, where it shows once it's over.
+    public var id: String
+    public var command: String
+    public var startedAt: Date
+    public var bySubagent: Bool
+    /// The user asked for it to stop; it's gone when the harness says so.
+    public var isStopping = false
+
+    public init(id: String, command: String, startedAt: Date, bySubagent: Bool = false, isStopping: Bool = false) {
+        (self.id, self.command, self.startedAt, self.bySubagent, self.isStopping) = (id, command, startedAt, bySubagent, isStopping)
+    }
+}
+
+public enum CommandEnd: Sendable, Equatable {
+    /// By itself; nil: the exit code isn't known.
+    case exited(Int?)
+    case stoppedByUser
+    /// With the harness's process.
+    case processEnded
 }
 
 public enum ReplyChange: Sendable, Equatable {
@@ -109,6 +141,10 @@ struct ClaudeEventAdapter {
 }
 
 extension HeadlessRunner: ChatRunner {
+    /// Claude Code's own background tasks aren't followed.
+    public func stopCommand(_ id: String) async throws {}
+    public func commandOutput(_ id: String) -> String { "" }
+
     public func observe(_ handle: @escaping @MainActor (RunnerEvent) -> Void) -> Task<Void, Never> {
         let events = events
         return Task {

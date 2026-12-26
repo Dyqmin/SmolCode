@@ -450,6 +450,40 @@ struct CodexSessionTests {
         await model.services.pool.shutdownAll()
     }
 
+    /// The agent hears with the next message what became of the commands it left running; the user doesn't see it (ADR 0225).
+    @Test func commandsLeftRunningAreListedAndTheirEndIsToldOnce() async throws {
+        let (model, codex, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        func item(_ event: String, _ item: String, _ more: String = "") {
+            codex.connection(id)?.emit(#"{"method":"item/\#(event)","params":{"threadId":"thread-\#(id.rawValue)","item":{"type":"commandExecution","id":"\#(item)","processId":"\#(item)","command":"/bin/zsh -lc 'npm run \#(item)'"\#(more)}}}"#)
+        }
+        await model.sendTyped("Start them")
+        for name in ["one", "two", "three"] { item("started", name) }
+        codex.endTurn(id)
+        try await wait { model.runtimes[id]?.runningCommands.count == 3 }
+        #expect(model.runtimes[id]?.runner.hasRunningCommands == true && model.attention(of: id) != .working)
+        item("completed", "one", #","exitCode":1"#)
+        try await wait { model.runtimes[id]?.runningCommands.map(\.id) == ["two", "three"] }
+
+        await model.sendTyped("Go on")
+        let told = try #require(codex.prompts(id).last)
+        #expect(told.hasPrefix("<system-reminder>") && told.hasSuffix("Go on") && told.contains("- `npm run one` ended by itself, exit code 1.") && !told.contains("two"))
+        #expect(model.runtimes[id]?.pendingPrompt == "Go on")
+        codex.endTurn(id)
+        try await wait { model.runtimes[id]?.isTurnActive == false }
+        await model.sendTyped("Again")
+        #expect(codex.prompts(id).last == "Again")
+        codex.endTurn(id)
+        try await wait { model.runtimes[id]?.isTurnActive == false }
+
+        // Quitting ends the rest, noted for the next launch.
+        await model.prepareToQuit()
+        #expect(model.runtimes[id]?.runningCommands.isEmpty == true)
+        let (text, count) = model.addingCommandNotes(to: "Back", for: id)
+        #expect(count == 2 && text.contains("- `npm run two` ended together with the process it belonged to.") && text.hasSuffix("Back"))
+        #expect(model.addingCommandNotes(to: "/compact", for: id).count == 0)
+    }
+
     @Test func aSkillIsSentInCodexsSpelling() async throws {
         let (model, codex, id, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }

@@ -316,10 +316,11 @@ struct ShellRunView: View {
         .accessibilityLabel("Shell command \(run.command)")
     }
 
-    /// "0.4s", "12s", "3m 05s".
+    /// "0.4s", "12s", "3m 05s", "2h 05m".
     static func elapsed(_ t: TimeInterval) -> String {
         if t < 10 { return String(format: "%.1fs", max(t, 0)) }
         if t < 60 { return "\(Int(t))s" }
+        if t >= 3600 { return String(format: "%dh %02dm", Int(t) / 3600, Int(t) / 60 % 60) }
         return String(format: "%dm %02ds", Int(t) / 60, Int(t) % 60)
     }
 

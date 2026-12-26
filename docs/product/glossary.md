@@ -246,6 +246,10 @@ preselected. ADR 0047, 0049.
 One Claude Code conversation, identified by its session ID, with one JSONL transcript. A Session can be
 running (it has a process) or not. Viewing one doesn't require a process.
 
+## Running command
+A shell command the agent started that runs on after its turn: a server, a watcher, a long build. Listed under the composer's field, "2 running", with its own
+Stop (ADR 0225). Not a [Shell command](#shell-command), which is the user's own.
+
 ## Session search
 
 The dialog that finds a Session by name, folder, branch, Section or prompt text, in this Workspace, in

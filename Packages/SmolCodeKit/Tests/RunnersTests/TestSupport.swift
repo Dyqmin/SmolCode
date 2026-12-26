@@ -131,6 +131,7 @@ final class FakeRunner: SessionRunner {
     var lastActivity: ContinuousClock.Instant
     var sessionID: SessionID?
     var shutdownCount = 0
+    var hasRunningCommands = false
     /// How long `shutdown()` takes (a stand-in for the grace period).
     var shutdownDelay: Duration = .zero
     private let clock: TestClock

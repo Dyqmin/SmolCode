@@ -1241,10 +1241,12 @@ struct RewindConfirmation: ViewModifier {
                 Button("Rewind Conversation") { Task { await model.confirmRewind(r, restoreCode: false) } }
                 Button("Cancel", role: .cancel) {}
             } message: { r in
-                Text(r.canRestoreCode
+                let commands = model.runtimes[r.session]?.runningCommands.count ?? 0
+                Text((r.canRestoreCode
                      ? "The conversation after it is set aside and the message goes back into the text box. “Code” also undoes the file changes Claude made since."
                      : "The conversation after it is set aside and the message goes back into the text box. Files stay as they are: "
                         + (model.has(.restoresFiles, r.session) ? "this Session saved no checkpoint for that message." : "\(model.agentName(r.session)) doesn’t undo file changes."))
+                     + (commands == 0 ? "" : commands == 1 ? " The command it left running is stopped." : " The \(commands) commands it left running are stopped."))
             }
             .overlay(alignment: .bottom) {
                 if let id = model.selectedSessionID, model.pendingRewinds[id] != nil {

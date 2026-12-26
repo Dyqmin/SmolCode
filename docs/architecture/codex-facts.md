@@ -87,7 +87,11 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
 - **Subagents are the same, one level down.** Interrupting the parent leaves the subagent's turn running; `turn/interrupt` with its
   thread ends that turn, not its command; `terminate` needs the subagent's thread ID too. Deleting the parent deletes its threads.
 - **A command can outlive a turn that ended normally.** Its `item/completed`, with that turn's ID, and its line in the file come when
-  it ends, after `turn/completed`. Until then the file doesn't have the command at all.
+  it ends, after `turn/completed`. Until then the file doesn't have the command at all. `item/commandExecution/outputDelta` goes on too
+  (0.180.0).
+  - `terminate` answers `{"terminated": true}`, then the item comes as `failed`, with exit code -1 or 137 (a shell loop, both seen); for one that's over already it's `false`.
+  - **The model isn't told** that one ended or was stopped, and no turn starts: asked, it still had them as just started.
+  - `thread/backgroundTerminals/list` has `itemId`, `processId`, `command` and `cwd` of the thread's own, not of its subagents'; the PID, CPU and memory were null.
 - **`turn/steer`** answered at once while a command ran: Codex took the message without waiting for the command. The file has a second
   `UserMessage` in the same turn; `clientUserMessageId` comes back as `client_id`. After the turn: "no active turn to steer".
 - Send `approvalsReviewer: "user"` always: the types say eligible sessions default to `auto_review`, where no approval would

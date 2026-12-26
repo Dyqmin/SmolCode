@@ -125,7 +125,7 @@ A Session whose Runner has been idle (no turn in progress, no terminal input) fo
 configurable) is shut down. Resuming is cheap (`--resume`) and doesn't affect the server-side prompt cache.
 The Cache ring shows warmth independently of process state. A Session with Remote Control on is **pinned**
 (`RunnerPool.pinned`): never timed out or evicted while idle, since closing it would end Remote Control
-(ADR 0064).
+(ADR 0064). So is one whose agent left commands running (`SessionRunner.hasRunningCommands`, ADR 0225): they'd end with it.
 
 ## Short-lived helper processes
 
@@ -156,7 +156,7 @@ report may start its idle parent's process again; never while the app quits (`Ru
 Code: `RunnerPolicy.admit` applied by `RunnerPool.start` (`RunnerPoolError.atCapacity` when all are busy).
 
 At most N running Sessions (default 4, configurable). Starting one more stops the **least recently used
-idle** Session. If all N are busy, the user is asked; nothing busy is ever killed silently.
+idle** Session. If all N are busy, the start fails and says so; nothing busy is ever killed silently.
 
 ## Monitoring
 

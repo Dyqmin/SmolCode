@@ -21,7 +21,7 @@ public struct RunnerPolicy: Sendable, Equatable {
         public var session: SessionID
         public var state: RunnerState
         public var lastActivity: ContinuousClock.Instant
-        /// Kept alive while idle (Remote Control is on, ADR 0064): never timed out or evicted.
+        /// Kept alive while idle (Remote Control is on, ADR 0064, or commands run on, ADR 0225): never timed out or evicted.
         public var pinned: Bool
 
         public init(session: SessionID, state: RunnerState, lastActivity: ContinuousClock.Instant, pinned: Bool = false) {
@@ -60,9 +60,15 @@ public struct RunnerPolicy: Sendable, Equatable {
     }
 }
 
-public enum RunnerPoolError: Error, Sendable, Equatable {
-    /// All `maxRunning` Sessions are busy. The UI asks the user (stop one, or start anyway).
+public enum RunnerPoolError: Error, Sendable, Equatable, CustomStringConvertible {
+    /// All `maxRunning` Sessions are busy.
     case atCapacity(busy: [SessionID])
+
+    public var description: String {
+        switch self {
+        case .atCapacity(let busy): "\(busy.count) Sessions are busy, the most that run at once. Stop one’s turn, or the commands it left running."
+        }
+    }
 }
 
 /// Holds the app's Runners and applies `RunnerPolicy`: evicts the LRU idle Runner when starting one more,
@@ -143,6 +149,6 @@ public final class RunnerPool {
 
     private func snapshots() -> [RunnerPolicy.Snapshot] {
         runners.map { RunnerPolicy.Snapshot(session: $0.key, state: $0.value.currentState,
-                                            lastActivity: $0.value.lastActivity, pinned: pinned.contains($0.key)) }
+                                            lastActivity: $0.value.lastActivity, pinned: pinned.contains($0.key) || $0.value.hasRunningCommands) }
     }
 }

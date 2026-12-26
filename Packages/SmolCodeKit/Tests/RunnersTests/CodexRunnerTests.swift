@@ -372,6 +372,88 @@ struct CodexRunnerTests {
         #expect(runner.isProcessRunning)
     }
 
+    private func command(_ event: String, _ id: String, thread: String = "T", _ more: String = "") {
+        connection.emit(#"{"method":"item/\#(event)","params":{"threadId":"\#(thread)","item":{"type":"commandExecution","id":"\#(id)","processId":"p-\#(id)","command":"/bin/zsh -lc 'npm run \#(id)'"\#(more)}}}"#)
+    }
+    /// What was last said to run on, by ID.
+    private var runningOn: [RunningCommand] {
+        seen.events.reversed().lazy.compactMap { if case .runningCommands(let list) = $0 { list } else { nil } }.first ?? []
+    }
+
+    /// A command that outlives its turn is shown, and only its own Stop ends it (ADR 0225).
+    @Test func aCommandLeftRunningIsShownAndStoppedByItself() async throws {
+        try await start(); try await startTurn()
+        note("turn/started", #""turn":{"id":"U"}"#)
+        command("started", "server")
+        command("started", "quick")
+        command("completed", "quick", #","exitCode":0"#)
+        note("item/commandExecution/outputDelta", #""itemId":"server","delta":"ready\n""#)
+        try await wait { runner.commandOutput("server") == "ready\n" }
+        #expect(!runner.hasRunningCommands && runningOn.isEmpty)
+        note("turn/completed", #""turn":{"id":"U","status":"completed"}"#)
+        try await wait { runningOn.map(\.command) == ["npm run server"] }
+        #expect(runner.hasRunningCommands && runner.currentState == .idle)
+
+        // A later turn's stop takes its own command only.
+        let sending = Task { try await runner.send("more") }
+        try await answer("turn/start", 1, #""result":{"turn":{"id":"V"}}"#)
+        try await sending.value
+        command("started", "build")
+        note("item/commandExecution/outputDelta", #""itemId":"build","delta":"x""#)
+        try await wait { runner.commandOutput("build") == "x" }
+        try await runner.interrupt()
+        func stopped() -> [String] { sent("thread/backgroundTerminals/terminate").compactMap { $0["params"]?["processId"]?.stringValue } }
+        try await wait { stopped() == ["p-build"] }
+        note("turn/completed", #""turn":{"id":"V","status":"interrupted"}"#)
+        command("completed", "build", #","exitCode":-1"#)
+        try await wait { runner.currentState == .idle }
+        #expect(!stopped().contains("p-server") && runningOn.map(\.id) == ["server"])
+
+        let stopping = Task { try await runner.stopCommand("server") }
+        try await wait { runningOn.first?.isStopping == true && stopped().last == "p-server" }
+        let n = sent("thread/backgroundTerminals/terminate").count - 1
+        try await answer("thread/backgroundTerminals/terminate", n, #""result":{"terminated":true}"#)
+        try await stopping.value
+        #expect(runningOn.count == 1)  // until Codex says it's over
+        command("completed", "server", #","exitCode":-1"#)
+        try await wait { runningOn.isEmpty && !runner.hasRunningCommands }
+        let ends = seen.events.filter { if case .commandEnded = $0 { true } else { false } }
+        #expect(ends == [.commandEnded(id: "server", .stoppedByUser)])
+    }
+
+    @Test func aSubagentsCommandIsStoppedInItsThreadAndEndsWithTheProcess() async throws {
+        try await start(); try await startTurn()
+        connection.emit(#"{"method":"turn/started","params":{"threadId":"CHILD","turn":{"id":"CU"}}}"#)
+        command("started", "a", thread: "CHILD")
+        command("started", "b", thread: "CHILD")
+        command("started", "c", thread: "CHILD")
+        connection.emit(#"{"method":"turn/completed","params":{"threadId":"CHILD","turn":{"id":"CU","status":"completed"}}}"#)
+        note("turn/completed", #""turn":{"id":"U","status":"completed"}"#)
+        try await wait { runningOn.count == 3 && runningOn.allSatisfy(\.bySubagent) }
+        command("completed", "a", thread: "CHILD", #","exitCode":3"#)
+        try await wait { seen.events.contains(.commandEnded(id: "a", .exited(3))) }
+        // One Codex doesn't have any more goes, as its end won't come.
+        let stopping = Task { try await runner.stopCommand("b") }
+        try await answer("thread/backgroundTerminals/terminate", 0, #""result":{"terminated":false}"#)
+        try await stopping.value
+        #expect(sent("thread/backgroundTerminals/terminate")[0]["params"]?["threadId"] == "CHILD")
+        try await wait { runningOn.map(\.id) == ["c"] }
+        await runner.shutdown()
+        try await wait { runningOn.isEmpty && seen.events.contains(.commandEnded(id: "c", .processEnded)) }
+    }
+
+    @Test func aStopThatFailsLeavesTheCommandRunning() async throws {
+        try await start(); try await startTurn()
+        command("started", "a")
+        note("turn/completed", #""turn":{"id":"U","status":"completed"}"#)
+        try await wait { runningOn.count == 1 }
+        let stopping = Task { try await runner.stopCommand("a") }
+        try await answer("thread/backgroundTerminals/terminate", 0, #""error":{"code":1,"message":"no"}"#)
+        await #expect(throws: CodexError.self) { try await stopping.value }
+        try await wait { runningOn.first?.isStopping == false }
+        #expect(runner.hasRunningCommands)
+    }
+
     @Test func aStopBeforeTheTurnHasAnIDWaitsForIt() async throws {
         try await start()
         let sending = Task { try await runner.send("hi") }

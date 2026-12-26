@@ -216,3 +216,17 @@ import Testing
     // Four 300 ms shutdowns one after another would take 1.2 s; in parallel about 0.3 s.
     #expect(elapsed < .milliseconds(900))
 }
+
+/// Its commands would end with the process (ADR 0225).
+@Test @MainActor func aRunnerWithRunningCommandsIsKeptAlive() async throws {
+    let clock = TestClock()
+    let pool = RunnerPool(policy: RunnerPolicy(idleTimeout: .seconds(300), maxRunning: 1), now: { clock.now })
+    let a = FakeRunner(clock: clock), b = FakeRunner(clock: clock), cwd = URL(fileURLWithPath: "/tmp")
+    try await pool.start(a, .resume(SessionID("a")), cwd: cwd)
+    a.hasRunningCommands = true
+    clock.advance(.seconds(3600))
+    #expect(await pool.sweep().isEmpty)
+    await #expect(throws: RunnerPoolError.atCapacity(busy: [SessionID("a")])) { try await pool.start(b, .resume(SessionID("b")), cwd: cwd) }
+    a.hasRunningCommands = false
+    #expect(await pool.sweep() == [SessionID("a")])
+}

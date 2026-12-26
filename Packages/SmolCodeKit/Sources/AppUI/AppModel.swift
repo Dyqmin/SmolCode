@@ -866,6 +866,7 @@ public final class AppModel {
         // The idle process goes first: the file rewind is a second `claude` on the same Session, and the
         // supervisor allows one process per Session (it refused with `alreadyRunning`).
         if let rt = runtimes[r.session], rt.runner.isProcessRunning {
+            noteCommandsEnding(in: r.session)
             await rt.runner.shutdown()
             services.pool.remove(r.session)
         }
@@ -983,11 +984,12 @@ public final class AppModel {
                 return
             }
             // What nested Sessions did meanwhile goes along, hidden (ADR 0205).
-            let (text, notes) = addingNotes(to: prompt, for: id)
+            let (withNotes, notes) = addingNotes(to: prompt, for: id)
+            let (text, commandNotes) = prompt.hasPrefix("/") ? (withNotes, 0) : addingCommandNotes(to: withNotes, for: id)
             nested.noteTurns[id] = nil
             if startsTurn { shown?.notePromptSent() }
             await rt.send(text, images: images, shownAs: prompt, promptRows: shown?.rows.count(where: \.isPromptLike) ?? 0)
-            if rt.failure == nil { nested.remove(notes) } else if startsTurn { shown?.notePromptSent(false) }
+            if rt.failure == nil { nested.remove(notes); commandNotesDelivered(commandNotes, to: id) } else if startsTurn { shown?.notePromptSent(false) }
         } catch {
             startingPrompts[id] = nil
             shown?.notePromptSent(false)
@@ -1138,6 +1140,7 @@ public final class AppModel {
             if exited { self?.nestedProcessEnded(id) }
             Task { await self?.settleNested() }
         }
+        rt.onCommandEnded = { [weak self] in self?.commandEnded($0, $1, in: id) }
         driver.connect(rt, of: id)
         runtimes[id] = rt
         try await services.pool.start(start.runner, start.launch, cwd: cwd)
@@ -1521,6 +1524,7 @@ extension AppModel {
     public func prepareToQuit() async {
         guard let services = _servicesIfCreated else { return }
         await stopMCPHelpers()
+        for id in runtimes.keys { noteCommandsEnding(in: id) }
         async let terminals: Void = closeAllShellTerminals()
         await services.pool.shutdownAll()
         await terminals
@@ -1750,7 +1754,7 @@ extension AppModel {
     func idleRunners(in workspace: Int64) -> [SessionID] {
         guard let services = _servicesIfCreated else { return [] }
         return services.pool.runners.compactMap { id, runner in
-            guard runner.currentState == .idle, (try? store.assignment(of: id))?.workspaceId == workspace else { return nil }
+            guard runner.currentState == .idle, !runner.hasRunningCommands, (try? store.assignment(of: id))?.workspaceId == workspace else { return nil }
             return id
         }.sorted { $0.rawValue < $1.rawValue }
     }
@@ -1766,8 +1770,9 @@ extension AppModel {
     func stopLeftBehind() async {
         guard let offer = leftBehind, let services = _servicesIfCreated else { return }
         motion.animate { leftBehind = nil }
-        for id in offer.sessions where services.pool.runner(for: id)?.currentState == .idle {
-            await services.pool.runner(for: id)?.shutdown()
+        for id in offer.sessions {
+            guard let runner = services.pool.runner(for: id), runner.currentState == .idle, !runner.hasRunningCommands else { continue }
+            await runner.shutdown()
             services.pool.remove(id)
         }
     }

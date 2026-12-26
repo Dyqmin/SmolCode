@@ -15,6 +15,8 @@ public protocol SessionRunner: AnyObject {
     var currentState: RunnerState { get }
     /// Last start, send, reply or CLI output. Drives the idle timeout and the LRU choice (`RunnerPolicy`).
     var lastActivity: ContinuousClock.Instant { get }
+    /// Commands the agent started run on after their turn. They end with the process, so it counts as busy.
+    var hasRunningCommands: Bool { get }
     /// The Session this Runner runs, once started.
     var sessionID: SessionID? { get }
 
@@ -31,6 +33,8 @@ public protocol SessionRunner: AnyObject {
 }
 
 public extension SessionRunner {
+    var hasRunningCommands: Bool { false }
+
     /// Without `.imageInput` (the terminal: the TUI takes images only from its own paste) a prompt with images
     /// isn't sent.
     func send(_ prompt: String, images: [PromptImage]) async throws {

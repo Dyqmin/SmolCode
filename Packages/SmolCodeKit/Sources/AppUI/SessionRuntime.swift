@@ -218,6 +218,11 @@ final class SessionRuntime {
     /// The user stopped the latest turn.
     private(set) var stoppedByUser = false
 
+    /// The agent's commands that run on after their turn (ADR 0225).
+    private(set) var runningCommands: [RunningCommand] = []
+    /// Called when one of those is over.
+    @ObservationIgnored var onCommandEnded: ((RunningCommand, CommandEnd) -> Void)?
+
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     /// Called when a turn is over and the Runner's state says so; true when the process ended with it.
     @ObservationIgnored var onSettled: ((_ exited: Bool) -> Void)?
@@ -254,6 +259,12 @@ final class SessionRuntime {
     func stopObserving() {
         tasks.forEach { $0.cancel() }
         publishTask?.cancel()
+    }
+
+    /// Their process is about to be stopped: the caller tells what became of them, and their ends that still come say nothing.
+    func takeRunningCommands() -> [RunningCommand] {
+        defer { runningCommands = [] }
+        return runningCommands
     }
 
     // MARK: Intents
@@ -457,6 +468,11 @@ final class SessionRuntime {
             joinPending()
         case .failed(let text):
             failure = text
+        case .runningCommands(let commands):
+            // Not after their process is gone: the list may still name one that `takeRunningCommands` took.
+            runningCommands = runner.isProcessRunning ? commands : []
+        case .commandEnded(let id, let end):
+            if let i = runningCommands.firstIndex(where: { $0.id == id }) { onCommandEnded?(runningCommands.remove(at: i), end) }
         case .transcriptWritten:
             onTranscriptWritten?()
         case .claude(let event):

@@ -87,7 +87,13 @@ A rewind (ADR 0221) launches as `.rewind` with the first turn to take away: `thr
 Commands ([commands](commands.md), "Codex"): `CodexRunner.perform` starts a compaction or a review as a turn. It takes no messages, so one sent meanwhile waits
 and starts the next turn. A review is stopped by its reviewer's turn (`reviewerTurn`). In the transcript it's a prompt, `/review …`; what the
 reviewer was told is left out (`CodexDecoder.threads`), and its steps belong to the review's turn (`CodexTurns`). A rewind to before one is refused.
-Known gap: a command that outlives its turn (codex-facts) can't be stopped from the app once the turn is over.
+
+**Commands that outlive their turn** (ADR 0225). `CodexRunner.commands` follows every command from its start, subagents' too, with the turn it was started in. When
+its thread's turn ends it's `outlived`: `RunnerEvent.runningCommands` has all of those, each time that changes, and `commandEnded` says how one ended.
+`stopCommand` ends one; the turn's `interrupt` takes only those of its own turn. `SessionRunner.hasRunningCommands` keeps the process (`RunnerPool`). The output isn't an
+event: the open list (`RunningCommandsButton`) asks for it once a second (`commandOutput`). What became of them goes with the user's next message
+(`CommandNotes`, kept in the app's defaults), except to a nested Session from its parent. Before the app itself stops a process it notes them (`noteCommandsEnding`).
+Known gaps: editing a message stops them without saying so first; a crash of the app leaves no notes.
 
 ## Strategies
 
@@ -315,7 +321,7 @@ holds the Runners, injected clock). Rules in [process-lifecycle](process-lifecyc
   first shuts down the least recently used `idle` Runner(s); if every running Session is busy (running a
   turn or awaiting approval) it throws `RunnerPoolError.atCapacity(busy:)` so the UI can ask the user
   (`exceedingLimit: true` starts anyway). A busy Session is never stopped by the policy.
-- Pinned Runners (`RunnerPool.pinned`, Remote Control on) count as busy: never swept or evicted.
+- Pinned Runners (`RunnerPool.pinned`, Remote Control on) and those with running commands (ADR 0225) count as busy: never swept or evicted.
 
 ## App tools (ADR 0142)
 
