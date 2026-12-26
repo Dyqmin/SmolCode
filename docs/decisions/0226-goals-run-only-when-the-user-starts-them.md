@@ -1,9 +1,9 @@
 ---
 number: 0226
 title: A goal is one long turn that only the user starts, and whatever halts it leaves it paused
-status: proposed
+status: accepted
 date: 2026-12-27
-decided-by: Claude, to be accepted by @Dyqmin
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/commands.md, docs/architecture/codex-facts.md, docs/architecture/cli-facts.md, docs/product/glossary.md, docs/product/requirements.md, docs/product/roadmap.md]
 ---
 ## Context
