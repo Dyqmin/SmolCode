@@ -233,6 +233,9 @@ final class SessionRuntime {
 
     /// The agent's commands that run on after their turn (ADR 0225).
     private(set) var runningCommands: [RunningCommand] = []
+    /// Called with what the Session's goal does (ADR 0226), and with every state of the Runner's.
+    @ObservationIgnored var onGoal: ((GoalEvent) -> Void)?
+    @ObservationIgnored var onState: ((RunnerState) -> Void)?
     /// Called when one of those is over.
     @ObservationIgnored var onCommandEnded: ((RunningCommand, CommandEnd) -> Void)?
 
@@ -313,6 +316,18 @@ final class SessionRuntime {
         do { try await runner.perform(operation, instructions: instructions, target: target) } catch {
             failure = "Couldn't start it: \(error)"
             pendingPrompts = []
+        }
+    }
+
+    /// Starts a goal's work; `shown`: the command, unless the transcript has it. Throws when it didn't start.
+    func pursue(_ objective: String, resuming: Bool, shownAs shown: String?, promptRows: Int) async throws {
+        pendingID += 1
+        question = nil
+        pendingPrompts = shown.map { [PendingPrompt(id: pendingID, text: $0, images: [], midTurn: false, landsAt: promptRows + 1)] } ?? []
+        (currentStep, turnRecap, stoppedByUser, failure) = (nil, nil, false, nil)
+        do { try await runner.pursue(objective, resuming: resuming) } catch {
+            pendingPrompts = []
+            throw error
         }
     }
 
@@ -400,6 +415,7 @@ final class SessionRuntime {
     private func apply(state s: RunnerState) {
         let wasActive = isTurnActive
         state = s
+        onState?(s)
         if wasActive, !isTurnActive { unreviewed = true; currentStep = nil }
         if case .exited = s {
             if let f = runner.failureText { failure = f }
@@ -488,6 +504,7 @@ final class SessionRuntime {
             runningCommands = runner.isProcessRunning ? commands : []
         case .commandEnded(let id, let end):
             if let i = runningCommands.firstIndex(where: { $0.id == id }) { onCommandEnded?(runningCommands.remove(at: i), end) }
+        case .goal(let event): onGoal?(event)
         case .transcriptWritten:
             onTranscriptWritten?()
         case .claude(let event):

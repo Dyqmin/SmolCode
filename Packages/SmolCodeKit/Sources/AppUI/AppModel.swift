@@ -307,6 +307,9 @@ public final class AppModel {
         return true
     }
 
+    /// The goals (ADR 0226), and whether the selected Session's is open under the field.
+    @ObservationIgnored private(set) lazy var goals = GoalsModel(defaults: defaults)
+    var showGoal = false
     /// The Workspace editor sheet (create or edit), opened from the switcher or the sidebar.
     var workspaceEditor: WorkspaceEditor.Mode?
     /// The Manage Workspaces sheet (ADR 0208).
@@ -894,6 +897,7 @@ public final class AppModel {
         let hidden = transcript?.sessionID == r.session ? transcript!.rangeHidden(from: r.row) : r.row.firstOffset..<(r.row.firstOffset + 1)
         pendingRewinds[r.session] = PendingRewind(anchor: r.anchor, hidden: hidden, promptText: r.text)
         if transcript?.sessionID == r.session { transcript?.hide(hidden) }
+        goals.forgetOutcomes(of: r.session, from: UInt64(hidden.lowerBound))
         if prefill {
             composerPrefill = r.text
             await bringBackImages(r.images, to: r.session)
@@ -920,6 +924,7 @@ public final class AppModel {
         }
         let request = RewindRequest(session: id, row: row, promptUUID: nil, anchor: anchor, text: text, canRestoreCode: false)
         guard await confirmRewind(request, restoreCode: false, prefill: false) else { return }
+        if text.hasPrefix("/goal ") { return await setGoal(String(text.dropFirst(6)).trimmingCharacters(in: .whitespacesAndNewlines), for: id) }
         await send(text, images: images)
     }
 
@@ -1021,6 +1026,7 @@ public final class AppModel {
     }
 
     func interrupt() async {
+        if let id = selectedSessionID { stoppedByUser(id) }
         await selectedRuntime?.interrupt()
     }
 
@@ -1065,6 +1071,7 @@ public final class AppModel {
         case .nativeView(.mcp): mcpEditor = selectedSessionID.map(MCPEditorRequest.init)
         case .intent(.planMode): await planCommand(args: args)
         case .intent(.sideChat): await btw(args)
+        case .intent(.goal): await goalCommand(args)
         case .intent, .nativeView: processStatus = "Couldn't run /\(entry.name): not available yet."
         }
     }
@@ -1144,7 +1151,10 @@ public final class AppModel {
         rt.onSettled = { [weak self] exited in
             if exited { self?.nestedProcessEnded(id) }
             Task { await self?.settleNested() }
+            Task { await self?.startWaitingGoal(id) }
         }
+        rt.onGoal = { [weak self] in self?.goalChanged($0, in: id) }
+        rt.onState = { [weak self] in self?.runGoalClock(id, $0 == .running) }
         rt.onCommandEnded = { [weak self] in self?.commandEnded($0, $1, in: id) }
         driver.connect(rt, of: id)
         runtimes[id] = rt
@@ -1268,6 +1278,8 @@ public final class AppModel {
         // seconds after, which the file signals would take for work (and then for a finish).
         let ownProcess = rt?.runner.isProcessRunning == true
         if rt?.isTurnActive == true || startingPrompts[id] != nil || terminal == .working || (!ownProcess && activity.isWorking(id)) { return .working }
+        // Its goal waits for the user (ADR 0226), until they looked.
+        if case .paused(_, needsUser: true)? = goals[id]?.state, rt?.unreviewed == true { return .needsYou }
         // The last turn stopped on a question only the user can answer (`wrap_up` with `blocked`, ADR 0144).
         if sidebar.blocked.contains(id.rawValue) || asksAfterTurn(id) { return .needsYou }
         let done = rt?.unreviewed == true || terminal == .doneUnreviewed || (!ownProcess && activity.finished.contains(id))

@@ -212,12 +212,31 @@ final class ClaudeDriver: HarnessDriver {
     }
 
     func started(_ runtime: SessionRuntime, of id: SessionID) async -> HarnessStarted {
+        // Its last process may have left a goal active, a fork's parent too (ADR 0226).
+        let source = context.pendingForks[id]?.from ?? id
+        if await Self.lastGoalMet(in: context.record(of: source)?.url) == false { try? await runtime.claude?.clearStoredGoal() }
         Task { await readModelCatalogAtStart(id) }
         return HarnessStarted()
     }
 
     func turnEnded(_ id: SessionID, _ result: TurnResult) {
         context.handle(.contextWindowsLearned(result.contextWindows))
+    }
+
+    /// A goal judged impossible ends like one that's met; only the file tells them apart (cli-facts, "Goals").
+    func goalWasMet(in transcript: URL?) async -> Bool { await Self.lastGoalMet(in: transcript) ?? true }
+
+    /// What the last check of a goal in the transcript found; nil: there was none.
+    private static func lastGoalMet(in transcript: URL?) async -> Bool? {
+        guard let transcript else { return nil }
+        return await Task.detached {
+            guard let handle = try? FileHandle(forReadingFrom: transcript), let size = try? handle.seekToEnd() else { return nil }
+            defer { try? handle.close() }
+            // A goal's last check can be a long turn ago.
+            let tail: UInt64 = 16_000_000
+            try? handle.seek(toOffset: size > tail ? size - tail : 0)
+            return ((try? handle.readToEnd()) ?? nil).flatMap(GoalStatus.lastMet(in:))
+        }.value
     }
 
     func rename(_ id: SessionID, to title: String) async { try? await context.runtimes[id]?.claude?.renameSession(title) }

@@ -63,6 +63,21 @@ public final class CodexRunner: ChatRunner {
     /// The reviewer's own turn inside a review, by which it's stopped.
     private var reviewerTurn: String?
     private var operationWaiters: [CheckedContinuation<Void, Never>] = []
+    /// The goal being worked on. Codex starts its turns itself, the next right when one ends; `turnID` is nil in between.
+    private var goal: Goal?
+    private struct Goal {
+        /// Codex's word for how it stands: with anything but `active` no other turn starts.
+        var status = "active"
+        /// Turns in a row without a tool call, and whether this one had any.
+        var idleTurns = 0, usedTool = false
+        /// Why it's being halted from here.
+        var halt: GoalEnd?
+        /// Its turn goes too, also one that starts while the halt is on its way.
+        var stopsTurn = false
+        var isActive: Bool { status == "active" }
+    }
+    /// Pausing also reports the goal's usage, as still active: that's no goal to take over.
+    private var isPausing = false
     private var lastError: String?
     /// The turn's last message so far: its result, as Claude Code's `result` has it.
     private var lastMessage: String?
@@ -163,6 +178,7 @@ public final class CodexRunner: ChatRunner {
             fields["cwd"] = .string(cwd.path)
             let method: String
             if let threadID {
+                try await pauseStoredGoal(threadID)
                 method = "thread/resume"
                 fields["threadId"] = .string(threadID)
                 fields["excludeTurns"] = true
@@ -221,11 +237,136 @@ public final class CodexRunner: ChatRunner {
         for command in shownCommands { eventContinuation.yield(.commandEnded(id: command.id, .processEnded)) }
         commands = [:]
         showCommands()
+        if goal != nil {
+            goal = nil
+            eventContinuation.yield(.goal(.halted(.processEnded)))
+        }
         forgetTurn()
         lease?.release()
         lease = nil
         let code: Int32? = if case .exited(let c) = exit.status { c } else { nil }
         setState(.exited(status: code))
+    }
+
+    // MARK: Goals (ADR 0226)
+
+    public func pursue(_ objective: String, resuming: Bool) async throws {
+        guard connection != nil, let threadID else { throw RunnerError.notRunning(nil) }
+        guard turnID == nil, currentState == .idle else { throw CodexError(method: "thread/goal/set", message: "a turn is running") }
+        lastError = nil
+        goal = Goal()
+        setState(.running)
+        do {
+            // Codex starts the turns, so what they run with has to be the thread's.
+            _ = try await request("thread/settings/update", turnSettings().turnFields.merging(["threadId": .string(threadID)]) { $1 })
+            // A new one counts from zero.
+            if !resuming { _ = try? await request("thread/goal/clear", ["threadId": .string(threadID), "origin": "user"]) }
+            if goal?.halt != nil { return endGoal() }  // stopped meanwhile
+            let answer = try await request("thread/goal/set", ["threadId": .string(threadID), "origin": "user", "objective": .string(objective), "status": "active"])
+            if let status = answer["goal"]?["status"]?.stringValue, status != "active", goal?.halt == nil {
+                throw CodexError(method: "thread/goal/set", message: "Codex keeps it as \(status)")
+            }
+            expectGoalTurn()
+        } catch {
+            goal = nil
+            if turnID == nil, connection != nil {
+                forgetTurn()
+                setState(.idle)
+            }
+            throw error
+        }
+    }
+
+    public func haltGoal() async throws { try await halt(.stopped, stopsTurn: false) }
+
+    private func halt(_ end: GoalEnd, stopsTurn: Bool) async throws {
+        guard goal != nil else { return }
+        if goal?.halt == nil { goal?.halt = end }
+        if stopsTurn { goal?.stopsTurn = true }
+        try await pauseGoal()
+    }
+
+    private func pauseGoal() async throws {
+        guard let threadID else { return }
+        isPausing = true
+        defer { isPausing = false }
+        _ = try await request("thread/goal/set", ["threadId": .string(threadID), "origin": "user", "status": "paused"])
+    }
+
+    /// Resuming a thread with an active goal starts its next turn at once, also after the user stopped it: it's paused first.
+    private func pauseStoredGoal(_ thread: String) async throws {
+        let stored = try await request("thread/goal/get", ["threadId": .string(thread)])
+        guard stored["goal"]?["status"]?.stringValue == "active" else { return }
+        _ = try await request("thread/goal/set", ["threadId": .string(thread), "origin": "user", "status": "paused"])
+    }
+
+    private func goalChanged(_ update: JSONValue) {
+        guard let status = update["status"]?.stringValue else { return }
+        if goal == nil {
+            guard status == "active", !isPausing, let objective = update["objective"]?.stringValue else { return }
+            goal = Goal()
+            eventContinuation.yield(.goal(.adopted(objective)))
+            if turnID == nil { expectGoalTurn() }
+        }
+        goal?.status = status
+        // Between turns nothing else says it's over.
+        if status != "active", turnID == nil { endGoal() }
+    }
+
+    /// Codex starts the next turn in the same moment. If it doesn't, the Session would look busy for ever.
+    private func expectGoalTurn() {
+        guard goal != nil else { return }
+        let generation = generation, seen = finishedTurns.count
+        setState(.running)
+        Task { [weak self, stopGrace] in
+            try? await Task.sleep(for: stopGrace)
+            guard let self, self.generation == generation, self.goal != nil, self.turnID == nil, self.finishedTurns.count == seen else { return }
+            Task { try? await self.pauseGoal() }
+            self.goal?.halt = .failed("Codex didn't go on with it")
+            self.endGoal()
+        }
+    }
+
+    /// Whether the goal goes on after this turn. Says so, or halts it.
+    private func goalGoesOn(after status: String) -> Bool {
+        guard var goal else { return false }
+        goal.idleTurns = goal.usedTool ? 0 : goal.idleTurns + 1
+        goal.usedTool = false
+        self.goal = goal
+        guard goal.isActive else { return false }
+        if status == "completed" {
+            // One more turn may start before the pause gets there; it finishes.
+            if goal.idleTurns >= GoalEnd.idleTurnLimit, goal.halt == nil {
+                Task { [weak self] in try? await self?.halt(.noProgress, stopsTurn: false) }
+            }
+            return true
+        }
+        // Stopped or refused, the goal is still active to Codex, and the next message would set it off again.
+        if goal.halt == nil { Task { [weak self] in try? await self?.pauseGoal() } }
+        return false
+    }
+
+    /// Between turns: the goal is over, and with it the long turn it was.
+    private func endGoal() {
+        guard goal != nil else { return }
+        goalHalted(nil)
+        forgetTurn()
+        eventContinuation.yield(.turnEnded(TurnResult(subtype: "completed", isError: false, result: nil)))
+        eventContinuation.yield(.transcriptWritten)
+        setState(.idle)
+    }
+
+    /// `turn`: the status of the turn it ended with.
+    private func goalHalted(_ turn: String?, error: String? = nil) {
+        guard let goal else { return }
+        self.goal = nil
+        let end: GoalEnd = switch goal.status {
+        case "complete": .met
+        case "usageLimited": .usageLimit
+        case "blocked": turn == "failed" ? .failed(error) : .blocked
+        default: goal.halt ?? (turn == "failed" ? .failed(error) : .stopped)
+        }
+        eventContinuation.yield(.goal(.halted(end)))
     }
 
     // MARK: Turns
@@ -258,6 +399,7 @@ public final class CodexRunner: ChatRunner {
         while operation != nil { await withCheckedContinuation { operationWaiters.append($0) } }
         guard connection != nil else { throw RunnerError.notRunning(nil) }
         let input = input(prompt, images)
+        goal?.idleTurns = 0
         if let turnID {
             do {
                 _ = try await request("turn/steer", ["threadId": .string(threadID), "expectedTurnId": .string(turnID), "input": input])
@@ -270,7 +412,7 @@ public final class CodexRunner: ChatRunner {
             let answer = try await request("turn/start", turnSettings().turnFields.merging(["threadId": .string(threadID), "input": input]) { $1 })
             if let id = answer["turn"]?["id"]?.stringValue { turnBegan(id) }
         } catch {
-            if turnID == nil, connection != nil { setState(.idle) }
+            if turnID == nil, goal == nil, connection != nil { setState(.idle) }
             throw error
         }
     }
@@ -307,13 +449,21 @@ public final class CodexRunner: ChatRunner {
         guard !finishedTurns.contains(id), turnID != id else { return }
         turnID = id
         setState(.running)
-        if stopWanted { Task { try? await interrupt() } }
+        if goal != nil { eventContinuation.yield(.goal(.turn(note: nil))) }
+        if stopWanted || goal?.stopsTurn == true { Task { try? await interrupt() } }
     }
 
     /// Stops the turn, its commands and its subagents. The state stays `running` until Codex says the turn is over; if it
     /// doesn't, its process is stopped.
     public func interrupt() async throws {
         guard connection != nil, let threadID else { throw RunnerError.notRunning(nil) }
+        // Before the turn: Codex would start the next one. Not waited for, as Codex may be what hangs.
+        if goal != nil, goal?.stopsTurn != true {
+            if goal?.halt == nil { goal?.halt = .stopped }
+            goal?.stopsTurn = true
+            Task { [weak self] in try? await self?.pauseGoal() }
+            await Task.yield()
+        }
         guard let turn = turnID, operation != .review || reviewerTurn != nil else {
             stopWanted = currentState != .idle
             return
@@ -405,6 +555,12 @@ public final class CodexRunner: ChatRunner {
         if status == "interrupted", let threadID { terminateCommands(of: threadID) }
         let error = turn["error"]?["message"]?.stringValue ?? lastError, message = lastMessage
         withdrawApprovals()
+        if goalGoesOn(after: status) {
+            forgetTurn()
+            eventContinuation.yield(.transcriptWritten)
+            return expectGoalTurn()
+        }
+        goalHalted(status, error: error)
         forgetTurn()
         if status == "failed" { eventContinuation.yield(.failed("Codex: \(error ?? "the turn failed")")) }
         eventContinuation.yield(.turnEnded(TurnResult(subtype: status, isError: status == "failed", result: error ?? message)))
@@ -726,6 +882,10 @@ public final class CodexRunner: ChatRunner {
             if stopWanted, turnID != nil { Task { try? await interrupt() } }
         case "turn/completed":
             turnCompleted(params["turn"] ?? .null)
+        case "thread/goal/updated":
+            goalChanged(params["goal"] ?? .null)
+        case "thread/goal/cleared":
+            if goal?.halt == nil, turnID != nil || currentState == .idle { goal?.status = "cleared" }
         case "item/started":
             itemStarted(params["item"] ?? .null)
         case "item/completed":
@@ -767,6 +927,7 @@ public final class CodexRunner: ChatRunner {
         case "AgentMessage", "Plan": eventContinuation.yield(.reply(id: id, .blockStarted(0, kind: "text")))
         case "Reasoning": eventContinuation.yield(.reply(id: id, .blockStarted(0, kind: "thinking")))
         default:
+            goal?.usedTool = true
             if let threadID { commandStarted(item, thread: threadID) }
             if type == "FileChange" { patches[id] = item }
             // One block, as the item is one line in the file, also when a patch changes several files.

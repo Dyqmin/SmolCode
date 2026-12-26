@@ -251,6 +251,8 @@ final class CodexDriver: HarnessDriver {
     }
 
     func turnEnded(_ id: SessionID, _ result: TurnResult) {}
+    /// Its own word is all there is: the file doesn't have it.
+    func goalWasMet(in transcript: URL?) async -> Bool { true }
 
     func rename(_ id: SessionID, to title: String) async { try? await (context.runtimes[id]?.runner as? CodexRunner)?.rename(title) }
 

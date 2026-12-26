@@ -9,7 +9,7 @@ public enum BuiltInCommands {
     public static let seed: [(name: String, summary: String)] = [
         ("clear", "Clear the conversation"), ("compact", "Summarize and compact the conversation"),
         ("model", "Switch the model"), ("effort", "Set reasoning effort"), ("fast", "Toggle fast mode"),
-        ("rename", "Rename the Session"), ("resume", "Resume another Session"), ("goal", "Set a goal"),
+        ("rename", "Rename the Session"), ("resume", "Resume another Session"), ("goal", "Work towards a goal until it's met"),
         ("context", "Show context usage"), ("usage", "Show plan usage"), ("cost", "Show cost"),
         ("status", "Show status"), ("insights", "Show insights"), ("recap", "Recap the Session"),
         ("mcp", "Manage MCP servers"), ("hooks", "Manage hooks"), ("agents", "Manage agents"),
@@ -30,6 +30,7 @@ public enum BuiltInCommands {
         "plan": .intent(.planMode),
         // A side chat: a fork of the Session, shown in its own panel (ADR 0074).
         "btw": .intent(.sideChat),
+        "goal": .intent(.goal),
         "context": .nativeView(.context),
         "usage": .nativeView(.usage),
         // Status, sign-in and the server list, natively (ADRs 0129, 0130); the TUI's /mcp needs no terminal.

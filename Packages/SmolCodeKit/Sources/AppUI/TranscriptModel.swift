@@ -19,6 +19,8 @@ enum RowContent: Sendable, Equatable {
     case shell(runs: [ShellRun])
     /// The user stopped the turn here.
     case stopped
+    /// A goal went on by itself; `text`: what there is to say about it.
+    case goalTurn(text: String?)
     /// What a slash command run in the TUI printed, under its prompt.
     case commandOutput(text: String)
     /// The Task list after the row's calls (ADR 0104).
@@ -429,7 +431,7 @@ final class TranscriptModel {
     /// Whether a row starts a new turn: a prompt, or a compaction (its own boundary).
     private static func isBoundary(_ r: TranscriptRow) -> Bool {
         switch r {
-        case .prompt, .shell, .compaction, .compactSummary, .commandOutput: true
+        case .prompt, .shell, .compaction, .compactSummary, .commandOutput, .goalTurn: true
         default: false  // a stop ends a turn but doesn't start one
         }
     }
@@ -783,6 +785,11 @@ final class TranscriptModel {
                 if let card = NextSteps.card(input: input, result: result) { return .nextStep(card) }
             }
             return .missing
+        case .goalTurn(_, .turn): return .goalTurn(text: nil)
+        case .goalTurn(_, .resumed): return .goalTurn(text: "Goal resumed")
+        case .goalTurn(let o, .note(let start)):
+            guard case .userPrompt(_, let text)? = entry(o) else { return .goalTurn(text: nil) }
+            return .goalTurn(text: "Not yet: " + text.dropFirst(start))
         case .compaction(let o, _, let before):
             guard case .system(_, let s)? = entry(o) else { return .compaction(trigger: nil, preTokens: before) }
             return .compaction(trigger: s.compact?.trigger, preTokens: s.compact?.preTokens ?? before)

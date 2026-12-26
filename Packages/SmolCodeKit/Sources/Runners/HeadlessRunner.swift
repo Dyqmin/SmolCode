@@ -66,6 +66,20 @@ public final class HeadlessRunner: SessionRunner {
     private var sawOutput = false
     private var shuttingDown = false
     private var readTask: Task<Void, Never>?
+    /// The goal being worked on: one long turn, in which a small model judges each reply (cli-facts, "Goals").
+    private var goal: Goal?
+    private var isClearingStoredGoal = false
+    private var storedGoalWaiter: ResumeOnce?
+    private struct Goal {
+        var objective: String
+        var idleTurns = 0, usedTool = false
+        var halt: GoalEnd?
+        /// `/goal clear` is out: the CLI keeps a stopped goal, and the next message would set it off again. Its own turn
+        /// isn't one to the app.
+        var isClearing = false
+        /// The goal's result, held until the clearing's came.
+        var result: TurnResult?
+    }
     /// Increments per spawn so a late exit of an old process can't touch the new one.
     private var generation = 0
 
@@ -156,6 +170,7 @@ public final class HeadlessRunner: SessionRunner {
     public func send(_ prompt: String, images: [PromptImage]) async throws {
         try await write(.userMessage(prompt, images: images))
         sentPrompt = true
+        goal?.idleTurns = 0
         if currentState == .idle { setState(.running) }
     }
 
@@ -246,6 +261,111 @@ public final class HeadlessRunner: SessionRunner {
     /// The `interrupt` control message. The turn ends with a `result`; the process stays alive.
     public func interrupt() async throws {
         try await write(.interrupt(requestID: makeRequestID()))
+        try await haltGoal()
+    }
+
+    // MARK: - Goals (ADR 0226)
+
+    /// There's no resuming in the CLI: the goal is set again, and its own count starts over.
+    public func pursue(_ objective: String, resuming: Bool) async throws {
+        guard currentState == .idle, goal == nil else { throw RunnerError.sessionBusy }
+        goal = Goal(objective: objective)
+        do { try await send("/goal " + objective) } catch {
+            goal = nil
+            throw error
+        }
+        eventContinuation.yield(.goal(.turn(note: nil)))
+    }
+
+    /// Sent in the middle of a turn, the clearing waits for the reply to end, and no other follows.
+    public func haltGoal() async throws { try await halt(.stopped) }
+
+    private func halt(_ end: GoalEnd) async throws {
+        guard goal != nil else { return }
+        if goal?.halt == nil { goal?.halt = end }
+        guard goal?.isClearing == false else { return }
+        goal?.isClearing = true
+        try await write(.userMessage("/goal clear", images: []))
+    }
+
+    /// A resumed Session gets back the goal its last process left active, and the first message would set it off: call this
+    /// before that. Costs no model call. Returns once it's gone, or the process is.
+    public func clearStoredGoal() async throws {
+        guard currentState == .idle, goal == nil, !isClearingStoredGoal else { return }
+        isClearingStoredGoal = true
+        do { try await write(.userMessage("/goal clear", images: [])) } catch {
+            isClearingStoredGoal = false
+            throw error
+        }
+        guard isClearingStoredGoal else { return }
+        let generation = generation
+        await withCheckedContinuation { continuation in
+            storedGoalWaiter = ResumeOnce(continuation)
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(10))
+                if let self, self.generation == generation { self.storedGoalCleared() }
+            }
+        }
+    }
+
+    private func storedGoalCleared() {
+        isClearingStoredGoal = false
+        storedGoalWaiter?.resume()
+        storedGoalWaiter = nil
+    }
+
+    /// Whether the app hears of this event: nothing of a clearing's own turn.
+    private func passes(_ event: HeadlessEvent) -> Bool {
+        // The CLI waits for its answers: at a start, until it has reached the app's MCP servers.
+        switch event {
+        case .controlRequest, .controlResponse, .controlCancel: return true
+        default: break
+        }
+        if isClearingStoredGoal {
+            if case .result = event { storedGoalCleared() }
+            return false
+        }
+        guard var goal else { return true }
+        if goal.result != nil {  // the clearing's own turn
+            guard case .result = event else { return false }
+            finishGoal(goal)
+            return false
+        }
+        switch event {
+        case .assistant(let m) where m.contentBlocks.contains { $0["type"]?.stringValue == "tool_use" }:
+            self.goal?.usedTool = true
+        case .user(let m):
+            guard let note = GoalFeedback.reason(m.contentBlocks.compactMap { $0["text"]?.stringValue }.joined(), objective: goal.objective) else { break }
+            goal.idleTurns = goal.usedTool ? 0 : goal.idleTurns + 1
+            goal.usedTool = false
+            self.goal = goal
+            eventContinuation.yield(.goal(.turn(note: note)))
+            if goal.idleTurns >= GoalEnd.idleTurnLimit { Task { [weak self] in try? await self?.halt(.noProgress) } }
+        case .unsupported(_, let line) where line.contains("\"stop-hook-block-cap\""):
+            if goal.halt == nil { self.goal?.halt = .noProgress }  // the CLI's own limit, which leaves the goal set
+        case .result(let r):
+            goal.result = r
+            if goal.halt == nil { goal.halt = r.isError ? .failed(r.result) : .met }
+            self.goal = goal
+            if goal.halt == .met {
+                finishGoal(goal)
+            } else if !goal.isClearing {
+                Task { [weak self] in
+                    do { try await self?.halt(.stopped) } catch { if let g = self?.goal { self?.finishGoal(g) } }
+                }
+            }
+            return false
+        default: break
+        }
+        return true
+    }
+
+    private func finishGoal(_ goal: Goal) {
+        self.goal = nil
+        eventContinuation.yield(.goal(.halted(goal.halt ?? .stopped)))
+        if let result = goal.result { eventContinuation.yield(.result(result)) }
+        pendingRequests = []
+        setState(.idle)
     }
 
     /// Closes stdin (the CLI exits once stdin closes), waits `stdinCloseGrace`, then stops the process
@@ -287,6 +407,7 @@ public final class HeadlessRunner: SessionRunner {
         sawOutput = true
         touch()
         let event = HeadlessEvent(line: line)
+        guard passes(event) else { return }
         apply(event)
         eventContinuation.yield(event)
     }
@@ -340,7 +461,7 @@ public final class HeadlessRunner: SessionRunner {
         case .controlCancel(let id):
             pendingRequests.removeAll { $0.requestID == id }
             if pendingRequests.isEmpty, currentState == .awaitingApproval { setState(.running) }
-        case .rateLimit, .permissionDenied, .bridgeState, .unsupported:
+        case .rateLimit, .permissionDenied, .bridgeState, .goal, .unsupported:
             break
         }
     }
@@ -365,6 +486,11 @@ public final class HeadlessRunner: SessionRunner {
         lease?.release()
         lease = nil
         pendingRequests = []
+        storedGoalCleared()
+        if goal != nil {
+            goal = nil
+            eventContinuation.yield(.goal(.halted(.processEnded)))
+        }
         touch()
         let code: Int32? = if case .exited(let c) = exit.status { c } else { nil }
         setState(.exited(status: code))

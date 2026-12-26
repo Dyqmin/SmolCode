@@ -241,4 +241,27 @@ struct CodexTranscriptTests {
         #expect(turns.turn(ofLine: "c")?.turn.id == "R" && turns.turn(ofLine: "c")?.isSplit == false && turns.turn(begunBy: "e")?.id == "R")
         #expect(turns.turn(begunBy: "p")?.isReview == false)
     }
+
+    /// A goal's turns have no prompt: the command stands for it, once, and a line for each turn after the first (ADR 0226).
+    @Test func aGoalIsOnePromptAndALinePerTurn() throws {
+        func goal(_ status: String, at time: Int = 1) -> String {
+            Self.line("event_msg", #"{"type":"thread_goal_updated","goal":{"objective":"Say \"hi\"","status":"\#(status)","createdAt":\#(time)}}"#)
+        }
+        let turn = Self.line("event_msg", #"{"type":"task_started","turn_id":"u","turn_attribution":{"turn_trigger":"goal"}}"#)
+        let own = Self.line("event_msg", #"{"type":"task_started","turn_id":"v","turn_attribution":{}}"#)
+        let r = try reader([Self.line("session_meta", #"{"id":"t","cwd":"/r"}"#), goal("active"), turn, Self.reply, turn, Self.reply, goal("paused"),
+                            own, Self.prompt, Self.reply, goal("active"), turn, Self.reply, goal("active", at: 2), turn, Self.reply])
+        let rows = try rows(r)
+        let kinds = rows.map { row -> String in
+            switch row {
+            case .prompt: "prompt"
+            case .assistantMessage: "reply"
+            case .goalTurn(_, .turn): "turn"
+            case .goalTurn(_, .resumed): "resumed"
+            default: "\(row)"
+            }
+        }
+        #expect(kinds == ["prompt", "reply", "turn", "reply", "prompt", "reply", "resumed", "reply", "prompt", "reply"])
+        #expect(try r.readMetadata().items.first(where: \.isRealPrompt)?.promptText == #"/goal Say "hi""#)
+    }
 }

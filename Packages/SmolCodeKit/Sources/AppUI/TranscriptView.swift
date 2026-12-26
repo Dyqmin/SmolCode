@@ -120,7 +120,12 @@ extension TranscriptContent {
             (model.nested.record(child: t.sessionID)?.fork == true ? t.briefRow() : t.rows.first?.id)
                 .map { ForkMarker(row: $0, parent: parent, title: model.title(of: parent)) }
         }
-        return RowMarkers(sideChats: byRow, open: model.sideChatPanelOpen ? model.openSideChat : nil, fork: fork,
+        var outcomes: [ByteOffset: [GoalOutcome]] = [:]
+        for outcome in model.goals.outcomes(of: t.sessionID) {
+            guard let row = t.rows.last(where: { UInt64($0.firstOffset) < outcome.anchor }) else { continue }
+            outcomes[row.id, default: []].append(outcome)
+        }
+        return RowMarkers(goals: outcomes, sideChats: byRow, open: model.sideChatPanelOpen ? model.openSideChat : nil, fork: fork,
                           nested: nested, startedFrom: started)
     }
 
@@ -141,6 +146,8 @@ extension TranscriptContent {
 /// What shows under a row: side chat markers by the row they follow and the side chat open in the panel (ADR 0074),
 /// and a fork's "Forked from" line (ADR 0176).
 struct RowMarkers: Equatable {
+    /// How goals came to rest, by the last row they wrote (ADR 0226).
+    var goals: [ByteOffset: [GoalOutcome]] = [:]
     var sideChats: [ByteOffset: [SideChatItem]] = [:]
     var open: SessionID?
     var fork: ForkMarker?
@@ -150,13 +157,14 @@ struct RowMarkers: Equatable {
 
     /// The rows that show a marker.
     var rows: Set<ByteOffset> {
-        Set(sideChats.keys).union(nested.keys).union([fork?.row, startedFrom?.row].compactMap { $0 })
+        Set(sideChats.keys).union(goals.keys).union(nested.keys).union([fork?.row, startedFrom?.row].compactMap { $0 })
     }
 
     func forkMarker(under row: ByteOffset) -> ForkMarker? { fork?.row == row ? fork : nil }
 
     func signature(of row: ByteOffset) -> String {
-        let side = sideChats[row].map { $0.map { $0.id.rawValue + ($0.id == open ? "*" : "") + $0.question }.joined(separator: ",") } ?? ""
+        let side = (sideChats[row].map { $0.map { $0.id.rawValue + ($0.id == open ? "*" : "") + $0.question }.joined(separator: ",") } ?? "")
+            + (goals[row].map { "|goals:" + $0.map { "\($0.anchor)" + $0.text }.joined(separator: ",") } ?? "")
         if let card = nested[row] { return side + "|nested:" + card.signature }
         guard let fork = forkMarker(under: row) else { return side }
         return side + "|fork:" + fork.parent.rawValue + fork.title
@@ -426,6 +434,7 @@ struct TranscriptTable: NSViewRepresentable {
                               answer: onAnswer.map { send in { send($0) } },
                               dismiss: { [transcript] in transcript.dismissNextStep() },
                               rerunShell: { [intents] command in intents.rerunShellCommand(command) },
+                              goals: markers.goals[r.id] ?? [],
                               sideChats: markers.sideChats[r.id] ?? [], openSideChatID: markers.open,
                               openSideChat: { [intents] in intents.openSideChat($0) },
                               forkedFrom: markers.forkMarker(under: r.id),

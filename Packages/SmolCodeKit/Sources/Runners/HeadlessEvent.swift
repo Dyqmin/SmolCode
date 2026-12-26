@@ -31,6 +31,8 @@ public enum HeadlessEvent: Sendable, Equatable {
     case rateLimit(JSONValue)
     /// `result`: the turn finished.
     case result(TurnResult)
+    /// What a goal does, told by the Runner: the stream has it only as messages.
+    case goal(GoalEvent)
     /// Anything else: an unknown `type` or `subtype`, or a line that isn't a JSON object.
     case unsupported(type: String?, line: String)
 

@@ -141,6 +141,8 @@ protocol HarnessDriver: AnyObject {
     /// The process runs.
     func started(_ runtime: SessionRuntime, of id: SessionID) async -> HarnessStarted
     func turnEnded(_ id: SessionID, _ result: TurnResult)
+    /// The Runner says the goal is met: whether the transcript agrees (ADR 0226). Asked once its lines are written.
+    func goalWasMet(in transcript: URL?) async -> Bool
     /// Names the running Session in the harness itself.
     func rename(_ id: SessionID, to title: String) async
 

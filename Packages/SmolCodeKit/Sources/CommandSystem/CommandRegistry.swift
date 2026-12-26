@@ -10,6 +10,8 @@ public enum AppIntent: Sendable, Hashable {
     case planMode
     /// `/btw`: ask in a side chat (ADR 0074).
     case sideChat
+    /// `/goal`: work towards something, turn after turn (ADR 0226).
+    case goal
     case openView(ViewID)
 }
 

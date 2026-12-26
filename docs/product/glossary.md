@@ -160,6 +160,11 @@ is a Rewind (conversation only) that sends the changed message at once. The same
 makes a new one. Code: `SessionLaunch.rewind`, `FileRewind`, `PendingRewind`. ADR 0059.
 A Codex Session is rewound by whole turns, its files stay as they are, and the thread goes on in a new file (ADR 0221).
 
+## Goal
+
+What a Session works towards, turn after turn without being asked, set with `/goal`. It's running, paused, met, or waiting for a turn to end; only the
+user starts it. The harnesses have goals of their own, which the app sets and halts. Code: `SessionGoal`, `GoalsModel`, `ChatRunner.pursue`. ADR 0226.
+
 ## Harness
 
 The agent program that runs a Session: Claude Code or Codex. A Session keeps its harness for good. Each has two adapters: a live one (a

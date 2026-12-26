@@ -20,6 +20,12 @@ public protocol ChatRunner: SessionRunner {
     func stopCommand(_ id: String) async throws
     /// The end of what such a command wrote so far. Asked for while it's looked at, as it can write a lot.
     func commandOutput(_ id: String) -> String
+    /// Works towards `objective`, turn after turn without being asked, until it's met or halted (ADR 0226). To the app that's one
+    /// long turn: the state stays `running`, `.goal` events tell its steps, and `turnEnded` comes once, after `.halted`. Only
+    /// between turns. `resuming`: the same goal goes on after a halt.
+    func pursue(_ objective: String, resuming: Bool) async throws
+    /// The running turn finishes and no other starts. `interrupt` halts the goal too. Nothing but `pursue` starts it again.
+    func haltGoal() async throws
     /// Answers a pending request.
     func respond(to requestID: String, with decision: PermissionDecision) async throws
 }
@@ -43,6 +49,8 @@ public enum RunnerEvent: Sendable, Equatable {
     case runningCommands([RunningCommand])
     /// One of those is over. Comes before the list without it.
     case commandEnded(id: String, CommandEnd)
+    /// What a goal does (`ChatRunner.pursue`).
+    case goal(GoalEvent)
     /// The harness wrote to the transcript file.
     case transcriptWritten
     /// What only Claude Code has: `system/init`, permission modes, Remote Control, plan limits, local commands.
@@ -70,6 +78,32 @@ public enum CommandEnd: Sendable, Equatable {
     case stoppedByUser
     /// With the harness's process.
     case processEnded
+}
+
+public enum GoalEvent: Sendable, Equatable {
+    /// The agent set itself this goal, as the user asked it to in words.
+    case adopted(String)
+    /// It goes on with another turn. `note`: why the goal isn't met yet, where the harness says so.
+    case turn(note: String?)
+    /// No more turns for it; it rests until `pursue`.
+    case halted(GoalEnd)
+}
+
+public enum GoalEnd: Sendable, Equatable {
+    /// The harness says it's met.
+    case met
+    /// The agent can't go on without the user.
+    case blocked
+    /// Several turns in a row did nothing but talk.
+    case noProgress
+    case usageLimit
+    case failed(String?)
+    /// By the user, or by the app for them.
+    case stopped
+    case processEnded
+
+    /// So many turns without a tool call are no progress.
+    static let idleTurnLimit = 3
 }
 
 public enum ReplyChange: Sendable, Equatable {
@@ -116,6 +150,8 @@ struct ClaudeEventAdapter {
             return [.claude(event)]
         case .controlCancel(let id):
             return [.requestWithdrawn(id: id)]
+        case .goal(let goal):
+            return [.goal(goal)]
         case .result(let r):
             thinkingDisplay = [:]
             return [.turnEnded(r)]

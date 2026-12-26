@@ -285,6 +285,23 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
 - Tests replay the recorded fixture streams through an in-memory connection and a fake `claude` shell
   script; the real `claude` is never spawned.
 
+## Goals (ADR 0226)
+
+`ChatRunner.pursue` works towards an objective as one long turn: the state stays `running`, `.goal(.turn)` tells each of the harness's turns, and at the end come
+`.goal(.halted(end))` and one `turnEnded`. `haltGoal` lets the running turn finish; `interrupt` halts the goal too. Nothing but `pursue` starts it again.
+
+- **Codex** (`CodexRunner`, "Goals"): sets the thread's settings, then the goal. A turn that ends with the goal `active` (by `thread/goal/updated`) keeps the state
+  `running`; if no other starts within `stopGrace` the goal is paused. `interrupt` pauses first and stops a turn that still starts. Before every `thread/resume` a stored active goal
+  is paused. One the agent set because the user asked in words is taken over (`.adopted`).
+- **Claude Code** (`HeadlessRunner.passes`): halting sends `/goal clear`. The goal's `result` is held until the clearing's own came, so a message can't set it off in between, and the
+  app hears nothing of that turn. A turn that ends without a halt is a met goal; `HarnessDriver.goalWasMet` checks the file for one judged impossible.
+- **A goal the last process left active** is cleared the same way before the first message (`clearStoredGoal`), when the transcript's last check didn't find it met: `--resume` brings
+  it back.
+- Three turns in a row without a tool call end as `.noProgress`.
+
+`GoalsModel` (`AppUI/Goals.swift`) keeps each Session's `SessionGoal` and how goals ended (`GoalOutcome`, by the transcript's length then) in the app's defaults. A goal
+stored as running at launch is paused. The clock (`runGoalClock`) runs only in the state `running` and stands still during sleep; at the limit the goal is halted.
+
 ## Session lock
 
 Never let two processes run the same Session. Code: `SessionLocking`, `FileSessionLock`,

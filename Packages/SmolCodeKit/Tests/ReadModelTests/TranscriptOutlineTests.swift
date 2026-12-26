@@ -324,3 +324,38 @@ struct BranchOutlineTests {
         #expect(texts(try outline(u), u) == ["one", "ONE", "two"])
     }
 }
+
+/// Claude Code's lines about a goal: the command, a line per verdict, and nothing of how the app pauses it (ADR 0226).
+@Test func aClaudeGoalIsOnePromptAndItsVerdicts() throws {
+    func user(_ text: String, meta: Bool = false) -> String {
+        let content = String(decoding: try! JSONEncoder().encode(text), as: UTF8.self)
+        return #"{"type":"user","uuid":"\#(UUID().uuidString)","isMeta":\#(meta),"message":{"role":"user","content":\#(content)}}"#
+    }
+    func command(_ args: String) -> String { user("<command-name>/goal</command-name>\n<command-message>goal</command-message>\n<command-args>\(args)</command-args>") }
+    let reply = { (id: String) in #"{"type":"assistant","uuid":"\#(id)","message":{"id":"\#(id)","role":"assistant","content":[{"type":"text","text":"ok"}]}}"# }
+    let lines = [command("G"), user("<local-command-stdout>Goal set: G</local-command-stdout>"), reply("a"),
+                 user("Stop hook feedback:\n[G]: two tests fail", meta: true), reply("b"), user("Stop hook feedback:\n[lint.sh]: no", meta: true),
+                 command("clear"), user("<local-command-stdout>Goal cleared: G</local-command-stdout>"), user("Why?"), reply("c"), command("G"), reply("d")]
+    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).jsonl")
+    try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: url)
+    defer { try? FileManager.default.removeItem(at: url) }
+    var b = TranscriptOutlineBuilder()
+    try TranscriptFileReader(fileURL: url).extendOutline(&b)
+    let kinds = b.rows.map { row -> String in
+        switch row {
+        case .prompt: "prompt"
+        case .assistantMessage: "reply"
+        case .goalTurn(_, .note(let start)): String("Stop hook feedback:\n[G]: two tests fail".dropFirst(start))
+        case .goalTurn(_, .resumed): "resumed"
+        default: "\(row)"
+        }
+    }
+    #expect(kinds == ["prompt", "reply", "two tests fail", "reply", "prompt", "reply", "resumed", "reply"])
+}
+
+@Test func theLastGoalStatusSaysWhetherItWasMet() {
+    func line(_ met: Bool) -> String { #"{"type":"attachment","attachment":{"type":"goal_status","met":\#(met),"condition":"G"}}"# }
+    func last(_ lines: [String]) -> Bool? { GoalStatus.lastMet(in: Data(lines.joined(separator: "\n").utf8)) }
+    #expect(last([line(false), line(true), #"{"type":"user"}"#]) == true)
+    #expect(last([line(true), line(false)]) == false && last([#"{"type":"user"}"#]) == nil)
+}

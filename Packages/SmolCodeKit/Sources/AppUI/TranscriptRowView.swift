@@ -31,6 +31,8 @@ struct TranscriptRowView: View {
     var dismiss: (() -> Void)? = nil
     /// Runs a shell card's command again (ADR 0070). Nil in previews.
     var rerunShell: ((String) -> Void)? = nil
+    /// Goals that came to rest after this row (ADR 0226).
+    var goals: [GoalOutcome] = []
     /// Side chats that branched after this row (ADR 0074), the one open in the panel, and how to open one.
     var sideChats: [SideChatItem] = []
     var openSideChatID: SessionID? = nil
@@ -56,11 +58,12 @@ struct TranscriptRowView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        if sideChats.isEmpty, forkedFrom == nil {
+        if sideChats.isEmpty, goals.isEmpty, forkedFrom == nil {
             rowBody
         } else {
             VStack(spacing: 0) {
                 rowBody
+                ForEach(goals, id: \.anchor) { GoalOutcomeView(outcome: $0) }
                 if !sideChats.isEmpty { SideChatMarkerView(items: sideChats, open: openSideChatID, action: openSideChat) }
                 if let forkedFrom { ForkMarkerView(marker: forkedFrom, open: openForkParent) }
             }
@@ -136,6 +139,15 @@ struct TranscriptRowView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .wash(radius: theme.radius.medium, tint: hasError ? .red : nil, opacity: 0.04)
                 }
+
+            case .goalTurn(let text):
+                VStack(alignment: .leading, spacing: theme.spacing.s) {
+                    Hairline()
+                    if let text { Text(text).font(.ui(.caption)).foregroundStyle(.textTertiary).fixedSize(horizontal: false, vertical: true) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(text ?? "The goal goes on")
 
             case .compaction(let trigger, let preTokens):
                 HStack(spacing: theme.spacing.s) {

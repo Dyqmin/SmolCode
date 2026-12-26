@@ -1160,6 +1160,19 @@ scratch folder (approved by @Dyqmin, purged afterwards; `claude purge` also remo
   restored `notes.txt` → `--resume --resume-session-at <ONE reply>` "list the words so far" answered `ONE`,
   appended to the same file (old branch kept), and our outline showed only the new branch.
 
+## Goals (`/goal`) ✅ (CLI 2.1.358, 2026-12-27, headless, Haiku)
+
+- `/goal <condition>` sets one and starts; `/goal` tells how it stands; `/goal clear`. No pause, no budget. A small model judges each reply; if the goal isn't met, its
+  reason goes to the model and it goes on. **All of it is one turn: one `result`.**
+- On the stream only the verdicts show, as `user` messages: `Stop hook feedback:\n[<condition>]: <reason>`. Nothing says that a goal is set or met.
+- **An `interrupt` leaves the goal active,** and it goes on after the reply to the next message. `/goal clear` right after works without a model call, with a `result` of
+  its own. Sent during a turn, it (and a new `/goal`) waits for the reply to end, and no other follows.
+- After 9 verdicts in a row without progress the CLI ends the turn (`system/notification`, key `stop-hook-block-cap`; `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`), with the goal
+  still active.
+- In the JSONL: `attachment` lines of type `goal_status` (`condition`, `met`, `reason`; at the end `iterations`, `durationMs`, `tokens`), and the verdicts as `isMeta` user lines.
+- ⚠️ From the docs only: an active goal is restored by `--resume`; a goal judged impossible is cleared too; rate limits pause a goal, auth errors clear it. How an
+  impossible one is written wasn't seen: the app takes a last `goal_status` without `met: true` for it.
+
 ## Remote Control ✅
 
 Probed 2026-11-28, CLI 2.1.332, on the real account with @Dyqmin's approval (`claude -p --input-format

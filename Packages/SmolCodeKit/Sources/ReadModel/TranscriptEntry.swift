@@ -100,6 +100,8 @@ public struct EntryMetadata: Sendable, Equatable {
     public var isFiller = false
     /// What fills the context after this line, for a harness whose file says it (Codex).
     public var contextFill: ContextFill? = nil
+    /// A line about the Session's goal (Codex): it was set or goes on, or it started a turn (ADR 0226).
+    public var goal: GoalLine?
     /// Tokens in context before the compaction this line marks, when the line has it itself.
     public var tokensBeforeCompaction: Int? = nil
 

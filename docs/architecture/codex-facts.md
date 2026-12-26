@@ -141,7 +141,22 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
     end. The reviewer also has a rollout of its own (`source: {"subagent": "review"}`), which stays when the Session is deleted.
   - `thread/fork` after a review works; `thread/revert` to before one fails ("does not have a persisted start boundary").
   - **Started during a turn, both stop that turn.** A steer with the old turn's ID is then refused.
-  - `thread/goal/set` starts turns by itself, one after another, until the model says the goal is met. An ephemeral thread has no goals.
+- **Goals** (0.180.0, 2026-12-27; mock model unless said). `thread/goal/set` (`objective`, `status`, `tokenBudget`, `origin: "user"`) starts a turn at once, and each
+  turn that ends starts the next in the same moment, until the goal isn't `active`. An ephemeral thread has no goals.
+  - Setting `paused`, or `thread/goal/clear`, lets the running turn finish. `active` starts the next one at once. In 4 of 40 tries a turn had just started when the
+    pause arrived; none started after it.
+  - **`turn/interrupt` leaves the goal active.** Nothing starts then, but after the reply to the next message the goal goes on.
+  - **`thread/resume` with an active goal starts a turn at once,** also after an interrupt. `thread/goal/get` and `/set` work before resuming, so it can be paused first.
+  - A steer or a `turn/start` during a goal turn joins it. While the goal isn't active, a message is an ordinary turn.
+  - A new `objective` reaches the running turn; its usage goes on. On a `complete` goal it starts nothing. Clearing first resets the usage.
+  - `tokenBudget` reached: `budgetLimited`, the turn is told to wrap up, no other starts; `active` with the same budget stays limited. `tokensUsed` leaves out cached input.
+  - A usage limit gives `usageLimited`, another error `blocked`. The model's `update_goal` sets `complete`, `blocked` (told to only after three turns with the same
+    blocker) or, asked to, `paused`; `create_goal` is only for when the user asks.
+  - Goal turns run with the thread's settings: `thread/settings/update` sets model, effort, approvals and sandbox.
+  - `thread/fork` leaves the goal behind unless `deferGoalContinuation` is true. `thread/revert` and a compaction keep it as it is.
+  - On the wire: `thread/goal/updated` (also with the usage, before a pause, still as `active`) and `thread/goal/cleared`.
+  - In the file: `thread_goal_updated` when the user sets, pauses or resumes one in a loaded thread, `task_started` with `turn_trigger: "goal"`, no prompt (real run).
+    **Not in the file:** that it's complete, blocked or limited. That's in `~/.codex/goals_1.sqlite` only.
 - **`auto_review`** (on-request, workspace-write): no request reached the client, for a patch or an MCP call.
   `item/autoApprovalReview/started` and `…/completed` say what was reviewed (`targetItemId`), the result, risk and reason. Only
   approvals were seen. **`never` with `danger-full-access`** asked for nothing, MCP calls included.

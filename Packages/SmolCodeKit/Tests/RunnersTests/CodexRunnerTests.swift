@@ -77,6 +77,10 @@ struct CodexRunnerTests {
         let runner = CodexRunner(launcher: Launcher(connection), lock: lock, threadID: "T", closeGrace: .milliseconds(50))
         let starting = Task { try await runner.start(.rewind(SessionID("s"), at: "U2"), cwd: URL(fileURLWithPath: "/tmp")) }
         try await answer("initialize", 0, #""result":{}"#)
+        // A goal left active would start a turn at once (ADR 0226).
+        try await answer("thread/goal/get", 0, #""result":{"goal":{"objective":"G","status":"active"}}"#)
+        try await answer("thread/goal/set", 0, #""result":{}"#)
+        #expect(sent("thread/goal/set")[0]["params"]?["status"] == "paused" && sent("thread/resume").isEmpty)
         try await answer("thread/resume", 0, #""result":{"thread":{"id":"T","path":"/x/rollout-1-T.jsonl"}}"#)
         try await answer("thread/revert", 0, #""result":{"thread":{"id":"T","path":"/x/rollout-2-T_F.jsonl"}}"#)
         try await starting.value
@@ -95,6 +99,118 @@ struct CodexRunnerTests {
         #expect(runner.threadID == "T" && runner.nextLaunch == .resume(SessionID("s")))
         try await startTurn()
         #expect(sent("turn/start")[0]["params"]?["threadId"] == "T")
+    }
+
+    // MARK: Goals (ADR 0226)
+
+    private func goal(_ status: String) { note("thread/goal/updated", #""turnId":null,"goal":{"objective":"G","status":"\#(status)"}"#) }
+    private func goalTurn(_ id: String, ends status: String? = "completed", tool: Bool = true) {
+        note("turn/started", #""turn":{"id":"\#(id)"}"#)
+        if tool { note("item/started", #""item":{"type":"webSearch","id":"w\#(id)","query":"q"}"#) }
+        if let status { note("turn/completed", #""turn":{"id":"\#(id)","status":"\#(status)"}"#) }
+    }
+    private var goalEvents: [GoalEvent] { seen.events.compactMap { if case .goal(let g) = $0 { g } else { nil } } }
+    private var turnEnds: Int { seen.events.count { if case .turnEnded = $0 { true } else { false } } }
+    private func pursue() async throws {
+        try await start()
+        let pursuing = Task { try await runner.pursue("G", resuming: false) }
+        for method in ["thread/settings/update", "thread/goal/clear", "thread/goal/set"] { try await answer(method, 0, #""result":{}"#) }
+        try await pursuing.value
+        goal("active")
+    }
+
+    /// To the app a goal is one long turn, however many Codex makes of it.
+    @Test func aGoalsTurnsAreOneToTheApp() async throws {
+        try await pursue()
+        #expect(sent("thread/goal/set")[0]["params"] == ["threadId": "T", "origin": "user", "objective": "G", "status": "active"])
+        #expect(sent("thread/settings/update")[0]["params"]?["approvalsReviewer"] == "user")
+        for n in 1...4 { goalTurn("U\(n)") }
+        try await wait("turns") { goalEvents.count == 4 }
+        #expect(runner.currentState == .running && turnEnds == 0)
+        goalTurn("U5", ends: nil)
+        goal("complete")
+        note("turn/completed", #""turn":{"id":"U5","status":"completed"}"#)
+        try await wait("met") { runner.currentState == .idle }
+        try await wait("events") { goalEvents.last == .halted(.met) && turnEnds == 1 }
+    }
+
+    /// Codex leaves an interrupted goal active, and may have started the next turn already.
+    @Test func stoppingPausesTheGoalAndCatchesALateTurn() async throws {
+        try await pursue()
+        goalTurn("U1", ends: nil)
+        try await wait("turn") { goalEvents.count == 1 }
+        try await runner.interrupt()
+        try await wait("pause") { sent("thread/goal/set").count == 2 && sent("turn/interrupt").count == 1 }
+        #expect(sent("thread/goal/set")[1]["params"]?["status"] == "paused")
+        note("turn/completed", #""turn":{"id":"U1","status":"completed"}"#)  // it had just ended
+        goalTurn("U2", ends: nil)
+        try await wait("second interrupt") { sent("turn/interrupt").count == 2 }
+        #expect(sent("turn/interrupt")[1]["params"]?["turnId"] == "U2")
+        goal("active")  // the usage so far
+        goal("paused")
+        note("turn/completed", #""turn":{"id":"U2","status":"interrupted"}"#)
+        try await wait("idle") { runner.currentState == .idle }
+        try await wait("halted") { goalEvents.last == .halted(.stopped) }
+        goal("paused")
+        // An ordinary message after it is an ordinary turn.
+        try await startTurn()
+        note("turn/completed", #""turn":{"id":"U","status":"completed"}"#)
+        try await wait("reply") { runner.currentState == .idle }
+        #expect(goalEvents.count { if case .halted = $0 { true } else { false } } == 1)
+    }
+
+    @Test func aPausedGoalsTurnFinishes() async throws {
+        try await pursue()
+        goalTurn("U1", ends: nil)
+        try await wait("turn") { goalEvents.count == 1 }
+        let halting = Task { try await runner.haltGoal() }
+        try await answer("thread/goal/set", 1, #""result":{}"#)
+        try await halting.value
+        goal("paused")
+        #expect(runner.currentState == .running && sent("turn/interrupt").isEmpty)
+        note("turn/completed", #""turn":{"id":"U1","status":"completed"}"#)
+        try await wait("idle") { runner.currentState == .idle && goalEvents.last == .halted(.stopped) }
+    }
+
+    @Test func turnsThatOnlyTalkPauseTheGoal() async throws {
+        try await pursue()
+        for n in 1...3 { goalTurn("U\(n)", tool: false) }
+        try await wait("pause") { sent("thread/goal/set").count == 2 }
+        goal("paused")
+        try await wait("halted") { goalEvents.last == .halted(.noProgress) }
+        #expect(runner.currentState == .idle)
+    }
+
+    @Test(arguments: [("usageLimited", GoalEnd.usageLimit), ("blocked", .failed("boom"))])
+    func aFailedTurnHaltsTheGoal(status: String, end: GoalEnd) async throws {
+        try await pursue()
+        goalTurn("U1", ends: nil)
+        goal(status)
+        note("turn/completed", #""turn":{"id":"U1","status":"failed","error":{"message":"boom"}}"#)
+        try await wait("halted") { goalEvents.last == .halted(end) }
+        try await wait("idle") { runner.currentState == .idle }
+    }
+
+    /// Refusing an approval with "cancel" interrupts the turn, and Codex keeps the goal active.
+    @Test func aTurnInterruptedElsewherePausesTheGoalToo() async throws {
+        try await pursue()
+        goalTurn("U1", ends: "interrupted")
+        try await wait("pause") { sent("thread/goal/set").count == 2 && goalEvents.last == .halted(.stopped) }
+        goal("active")
+        goal("paused")
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(runner.currentState == .idle && goalEvents.count == 2)
+    }
+
+    /// Asked for in words, the agent sets itself a goal.
+    @Test func aGoalTheAgentSetIsTakenOver() async throws {
+        try await start()
+        try await startTurn()
+        goal("active")
+        note("turn/completed", #""turn":{"id":"U","status":"completed"}"#)
+        goalTurn("U2")
+        try await wait("adopted") { goalEvents == [.adopted("G"), .turn(note: nil)] }
+        #expect(runner.currentState == .running)
     }
 
     @Test func aTurnStreamsAndEnds() async throws {

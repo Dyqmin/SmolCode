@@ -54,6 +54,8 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     case shell(offsets: [ByteOffset])
     /// The user stopped the turn here (the CLI's `[Request interrupted by user]` line). Not a prompt.
     case stopped(offset: ByteOffset)
+    /// A goal goes on by itself with another turn (ADR 0226). Not a prompt.
+    case goalTurn(offset: ByteOffset, GoalTurn)
     /// What a slash command run in the TUI printed (`<local-command-stdout>`), under its prompt. Not a prompt.
     case commandOutput(offset: ByteOffset)
     /// Calls that changed the Task list (ADR 0104), one after another: shown as the list, not as steps. Only the
@@ -83,7 +85,7 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     public var firstOffset: ByteOffset {
         switch self {
         case .prompt(_, let o), .compaction(let o, _, _), .compactSummary(let o), .unsupported(let o, _), .visual(let o, _),
-             .stopped(let o), .commandOutput(let o): o
+             .stopped(let o), .goalTurn(let o, _), .commandOutput(let o): o
         case .assistantMessage(_, let offsets), .shell(let offsets): offsets[0]
         case .toolRun(let steps, _): steps[0].callOffset
         case .taskList(let calls, _): calls[0].callOffset
@@ -95,13 +97,22 @@ public enum TranscriptRow: Sendable, Equatable, Identifiable {
     public var offsets: [ByteOffset] {
         switch self {
         case .prompt(_, let o), .compaction(let o, _, _), .compactSummary(let o), .unsupported(let o, _), .visual(let o, _),
-             .stopped(let o), .commandOutput(let o): [o]
+             .stopped(let o), .goalTurn(let o, _), .commandOutput(let o): [o]
         case .assistantMessage(_, let offsets), .shell(let offsets): offsets
         case .toolRun(let steps, _): steps.flatMap { [$0.callOffset] + ($0.resultOffset.map { [$0] } ?? []) }
         case .taskList(let calls, _): calls.flatMap { [$0.callOffset] + ($0.resultOffset.map { [$0] } ?? []) }
         case .question(let step), .nextStep(let step), .nestedSession(let step): [step.callOffset] + (step.resultOffset.map { [$0] } ?? [])
         }
     }
+}
+
+/// How a goal went on.
+public enum GoalTurn: Sendable, Equatable, Hashable {
+    case turn
+    /// The user started it again.
+    case resumed
+    /// The harness says why it isn't met yet, from this character of the line's text.
+    case note(start: Int)
 }
 
 /// Groups metadata into rows, incrementally: call `append` with new entries as the file grows.
@@ -128,6 +139,11 @@ public struct TranscriptOutlineBuilder: Sendable {
     /// How long the text of each line of a reply is, by the line's offset: its row's height is estimated from it until
     /// it's decoded.
     public private(set) var replyLengths: [ByteOffset: Int] = [:]
+
+    /// The goal set last: which one, and its objective.
+    private var goal: (id: String?, objective: String)?
+    /// The last prompt was `/goal`: what it printed says the same again.
+    private var goalPrinted = false
 
     /// Index in `rows` of the open tool run, if the last row is one.
     private var openRun: Int?
@@ -176,6 +192,7 @@ public struct TranscriptOutlineBuilder: Sendable {
         }
         if m.type == "codex:session_meta" { forkStarts = !rows.isEmpty } else if m.type == "codex:turn_context" { forkStarts = false }
         if let fill = m.contextFill { contextTokens = fill.tokens }
+        if appendGoal(m) { return }
         switch m.type {
         case "codex:compacted":
             tokensBeforeCompaction = contextTokens
@@ -227,6 +244,48 @@ public struct TranscriptOutlineBuilder: Sendable {
         default:
             break
         }
+    }
+
+    /// Lines about a goal. True when there's nothing more to a line.
+    private mutating func appendGoal(_ m: EntryMetadata) -> Bool {
+        func turn(_ kind: GoalTurn) {
+            // One line for each start: a goal's first turn follows its prompt, and going on starts a turn too.
+            switch rows.last {
+            case .goalTurn where kind == .turn: return
+            case .prompt where kind == .turn: return
+            default: break
+            }
+            closeRun()
+            rows.append(.goalTurn(offset: m.offset, kind))
+        }
+        switch m.goal {
+        case .turn?:
+            turn(.turn)
+            return true
+        case .active(let id, let objective)?:
+            defer { goal = (id, objective) }
+            guard let goal, goal == (id, objective) else { return false }
+            turn(.resumed)
+            return true
+        case nil: break
+        }
+        guard m.type == "user", !m.isToolResult, let text = m.promptText else { return false }
+        if let goal, let reason = GoalFeedback.reason(text, objective: goal.objective) {
+            turn(.note(start: text.count - reason.count))
+            return true
+        }
+        if m.isCommandOutput { return goalPrinted }
+        guard m.isRealPrompt else { return false }
+        goalPrinted = text == "/goal" || text.hasPrefix("/goal ")
+        guard goalPrinted else { return false }
+        let objective = text.dropFirst(5).trimmingCharacters(in: .whitespacesAndNewlines)
+        // How the app pauses one: the user stopped it, and sees that.
+        if objective == "clear" { return true }
+        if !objective.isEmpty {
+            defer { goal = (nil, objective) }
+            if let goal, goal == (nil, objective) { turn(.resumed); return true }
+        }
+        return false
     }
 
     public mutating func appendUnsupported(_ u: UnsupportedLine) {

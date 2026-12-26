@@ -88,6 +88,17 @@ struct CodexDecoder {
             var m = meta("user")
             m.promptText = "[Request interrupted by user]"
             return Parsed(metadata: [m], entry: .userPrompt(m, text: m.promptText!))
+        case "thread_goal_updated" where payload["goal"]?["status"]?.stringValue == "active":
+            // Codex shows the goal's turns no prompt: the command stands for it.
+            let objective = payload["goal"]?["objective"]?.stringValue ?? ""
+            var m = meta("user")
+            m.promptText = "/goal " + objective
+            m.goal = .active(id: "\(payload["goal"]?["createdAt"]?.doubleValue ?? 0)", objective: objective)
+            return Parsed(metadata: [m], entry: .userPrompt(m, text: m.promptText!))
+        case "task_started" where payload["turn_attribution"]?["turn_trigger"]?.stringValue == "goal":
+            var m = meta("codex:" + type)
+            m.goal = .turn
+            return Parsed(metadata: [m], entry: .event(m))
         case "token_count":
             var m = meta("codex:" + type)
             // The whole last call. Its parts won't do: after a compaction only the total is filled, with Codex's estimate.

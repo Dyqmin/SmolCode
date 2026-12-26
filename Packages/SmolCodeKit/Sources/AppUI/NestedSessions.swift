@@ -654,8 +654,10 @@ extension AppModel {
     }
 
     private func canContinue(_ parent: SessionID) -> Bool {
-        nested.noteTurns[parent, default: 0] < NestedSessionsModel.noteTurnLimit
-            && !isTurnLive(parent) && runtimes[parent]?.runner.currentState != .running
+        // A goal at work takes them as it goes: it may not rest for hours (ADR 0226).
+        (goals[parent]?.state == .running && runtimes[parent]?.runner.currentState == .running
+            || nested.noteTurns[parent, default: 0] < NestedSessionsModel.noteTurnLimit
+            && !isTurnLive(parent) && runtimes[parent]?.runner.currentState != .running)
             && attention(of: parent) != .needsYou  // a question to the user isn't buried under a new turn
             && runtimes[parent]?.stoppedByUser != true && runtimes[parent]?.lastResult?.isError != true
             && terminals[parent]?.isProcessRunning != true

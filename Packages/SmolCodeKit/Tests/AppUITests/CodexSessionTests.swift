@@ -426,7 +426,7 @@ struct CodexSessionTests {
         #expect(names().contains("doctor") && !names().contains("greet"))
         model.setDraftHarness(.codex, for: id)
         try await wait { names().contains("greet") }
-        #expect(names() == ["btw", "compact", "greet", "model", "review"] && codex.sessions.isEmpty)
+        #expect(names() == ["btw", "compact", "goal", "greet", "model", "review"] && codex.sessions.isEmpty)
     }
 
     /// A branch or a commit only when git knows it; anything else is what the words say.
@@ -482,6 +482,79 @@ struct CodexSessionTests {
         let (text, count) = model.addingCommandNotes(to: "Back", for: id)
         #expect(count == 2 && text.contains("- `npm run two` ended together with the process it belonged to.") && text.hasSuffix("Back"))
         #expect(model.addingCommandNotes(to: "/compact", for: id).count == 0)
+    }
+
+    // MARK: Goals (ADR 0226)
+
+    private func goalTurn(_ codex: FakeCodex, _ id: SessionID, _ turn: String, goal: String? = nil, ends: Bool = true) {
+        func note(_ method: String, _ params: String) { codex.connection(id)?.emit(#"{"method":"\#(method)","params":{"threadId":"thread-\#(id.rawValue)",\#(params)}}"#) }
+        note("turn/started", #""turn":{"id":"\#(turn)"}"#)
+        note("item/started", #""item":{"type":"webSearch","id":"w\#(turn)","query":"q"}"#)
+        if let goal { note("thread/goal/updated", #""goal":{"objective":"G","status":"\#(goal)"}"#) }
+        if ends { note("turn/completed", #""turn":{"id":"\#(turn)","status":"completed"}"#) }
+    }
+
+    @Test func aGoalRunsOnUntilItsMet() async throws {
+        let (model, codex, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        await model.sendTyped("/goal")
+        #expect(model.processStatus?.hasPrefix("No goal is set") == true && !model.showGoal)
+        await model.sendTyped("/goal All tests pass")
+        #expect(codex.sent(id, "thread/goal/set").last?["objective"] == "All tests pass")
+        #expect(model.runtimes[id]?.pendingPrompt == "/goal All tests pass")
+        for turn in ["g1", "g2"] { goalTurn(codex, id, turn) }
+        try await wait { model.goals[id]?.turns == 2 }
+        #expect(model.goals[id]?.state == .running && model.attention(of: id) == .working)
+        // A message joins the work.
+        goalTurn(codex, id, "g3", ends: false)
+        try await wait { model.goals[id]?.turns == 3 }
+        await model.sendTyped("Mind the parser")
+        #expect(codex.sent(id, "turn/steer").count == 1 && codex.prompts(id).isEmpty)
+        codex.connection(id)?.emit(#"{"method":"turn/completed","params":{"threadId":"thread-\#(id.rawValue)","turn":{"id":"g3","status":"completed"}}}"#)
+        goalTurn(codex, id, "g4", goal: "complete")
+        try await wait { model.goals[id]?.state == .met && model.runtimes[id]?.isTurnActive == false }
+        try await wait { model.goals.outcomes(of: id).count == 1 }
+        let outcome = try #require(model.goals.outcomes(of: id).first)
+        #expect(outcome.isMet && outcome.turns == 4 && outcome.anchor > 0 && outcome.text.hasSuffix("reports the goal met"))
+        await model.services.pool.shutdownAll()
+    }
+
+    /// Stop pauses it, and a message after that is only a message.
+    @Test func stopPausesAGoalUntilItsResumed() async throws {
+        let (model, codex, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        await model.sendTyped("/goal G")
+        goalTurn(codex, id, "g1", ends: false)
+        try await wait { model.goals[id]?.turns == 1 }
+        await model.interrupt()
+        try await wait { codex.sent(id, "turn/interrupt").count == 1 }
+        #expect(codex.sent(id, "thread/goal/set").last?["status"] == "paused")
+        codex.connection(id)?.emit(#"{"method":"turn/completed","params":{"threadId":"thread-\#(id.rawValue)","turn":{"id":"g1","status":"interrupted"}}}"#)
+        try await wait { model.goals[id]?.state == .paused(reason: nil, needsUser: false) && model.runtimes[id]?.isTurnActive == false }
+        await model.sendTyped("Why that?")
+        codex.endTurn(id)
+        try await wait { model.runtimes[id]?.isTurnActive == false }
+        #expect(model.goals[id]?.isOpen == false && codex.sent(id, "thread/goal/set").count == 2)
+        // Resumed, it isn't said again.
+        await model.resumeGoal(id)
+        #expect(model.goals[id]?.state == .running && codex.sent(id, "thread/goal/clear").count == 1 && model.runtimes[id]?.pendingPrompt == nil)
+        await model.services.pool.shutdownAll()
+        try await wait { model.goals[id]?.isOpen == false }
+        #expect(GoalsModel(defaults: model.defaults)[id]?.objective == "G")
+    }
+
+    @Test func aGoalWaitsForTheTurnAndPausesAtItsLimit() async throws {
+        let (model, codex, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        await model.sendTyped("First this")
+        await model.sendTyped("/goal G")
+        #expect(model.goals[id]?.state == .waiting && codex.sent(id, "thread/goal/set").isEmpty)
+        model.limitGoal(id, to: 0.05)
+        codex.endTurn(id)
+        try await wait { codex.sent(id, "thread/goal/set").last?["status"] == "paused" }
+        codex.connection(id)?.emit(#"{"method":"thread/goal/updated","params":{"threadId":"thread-\#(id.rawValue)","goal":{"objective":"G","status":"paused"}}}"#)
+        try await wait { if case .paused(let reason?, false)? = model.goals[id]?.state { reason.contains("its limit") } else { false } }
+        await model.services.pool.shutdownAll()
     }
 
     /// Codex makes each call a message: those running at once are one live row, as they'll be in the file.

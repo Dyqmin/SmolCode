@@ -345,6 +345,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   arrives.
 - Visuals (ADR 0053): a `mcp__visualize__show_widget` call closes the step group and becomes a `.visual` row,
   drawn by `VisualRow` in a sandboxed `WKWebView` (SVG sized by its viewBox, HTML by the height it reports).
+- Goals (ADR 0226): the command is a prompt, once (in Codex's file `thread_goal_updated` stands for it), and each further turn a `.goalTurn` row, with Claude Code's
+  reason why the goal isn't met yet. The app's `/goal clear` and what `/goal` prints have no row. How a goal ended is the app's record, shown under the last row before it.
 - Task lists (ADR 0104, 0105): a call that changes the Task list (`mcp__ccd_turn__update_plan`, `TodoWrite`,
   `TaskCreate`, `TaskUpdate`; cli-facts, "Task lists") closes the step group and becomes a `.taskList` row;
   calls one after another share it. The outline keeps every such call (`taskListCalls`); a row's list is them

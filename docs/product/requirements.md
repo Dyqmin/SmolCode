@@ -101,7 +101,7 @@ from the stream-json init event (`slash_commands`, `terminal_slash_commands`); s
 
 | Group | Commands | Handler today | Target |
 |---|---|---|---|
-| Session controls | `/clear`, `/compact`, `/model`, `/effort`, `/fast`, `/rename`, `/resume`, `/goal` | `/model` intent, `/compact` headless prompt (M2); the rest fallback | intent |
+| Session controls | `/clear`, `/compact`, `/model`, `/effort`, `/fast`, `/rename`, `/resume`, `/goal` | `/model` and `/goal` intents (ADR 0226), `/compact` headless prompt (M2); the rest fallback | intent |
 | Info views | `/context`, `/usage`, `/cost`, `/status`, `/insights`, `/recap` | `/context`, `/usage` nativeView (M2); the rest fallback | nativeView |
 | Config editors | `/mcp`, `/hooks`, `/agents`, `/permissions`, `/memory`, `/config`, `/output-style` | `/mcp` nativeView (ADR 0130); the rest fallback | nativeView (later) |
 | Terminal-only | `/doctor`, `/color`, `/focus`, `/reload-plugins`, `/login`, `/logout`, `/ide`, `/terminal-setup` | fallback | fallback (stays) |
