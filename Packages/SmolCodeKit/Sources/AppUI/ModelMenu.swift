@@ -23,42 +23,6 @@ struct ModelMenuContent: Equatable {
 }
 
 extension AppModel {
-    func modelMenu(_ id: SessionID) -> ModelMenuContent {
-        let effort = effortChoice(id)
-        if isCodex(id) {
-            let current = codexModel(id)
-            let models = (codexCatalog?.models ?? []).map { ModelChoice(id: $0.id, name: $0.name, isCurrent: $0.id == current) }
-            return ModelMenuContent(main: Array(models.prefix(3)), more: Array(models.dropFirst(3)),
-                                    efforts: (codexCatalog?.model(current)?.efforts ?? []).map(EffortChoice.init(codex:)), effort: effort)
-        }
-        let chosen = chosenModel(id), catalog = modelCatalog(for: id)
-        // Not chosen here: the family of the model the last reply came from.
-        let family = chosen ?? currentModelName(id).lowercased()
-        let main = Self.mainModels.map { m in
-            // With the Account's list known, the CLI's own name ("Opus 5.5", ADR 0175).
-            ModelChoice(id: m.alias, name: catalog?.entry(m.alias)?.displayName ?? m.name,
-                        isCurrent: chosen == m.alias || (chosen == nil && family.hasPrefix(m.alias)))
-        }
-        let more = Self.moreModels.map { m in
-            ModelChoice(id: m.name, name: m.name,
-                        note: m.name == "default" ? defaultModelSummary(catalog) : m.summary.lowercased() == m.name ? nil : m.summary,
-                        isCurrent: chosen == m.name || (chosen == nil && m.name == "default"))
-        }
-        return ModelMenuContent(main: main, more: more, efforts: EffortLevel.allCases.map(EffortChoice.init), effort: effort)
-    }
-
-    func effortChoice(_ id: SessionID) -> EffortChoice? {
-        isCodex(id) ? codexEffort(id) : currentEffort(id).map(EffortChoice.init)
-    }
-
-    func pick(_ choice: ModelChoice, for id: SessionID) async {
-        if isCodex(id) { pickForCodex(id) { $0.model = choice.id } } else { await pickModel(choice.id, for: id) }
-    }
-
-    func pick(_ effort: EffortChoice, for id: SessionID) async {
-        if isCodex(id) { pickForCodex(id) { $0.effort = effort.id } } else if let level = effort.level { await setEffort(level, for: id) }
-    }
-
     /// The agent can still be picked: before the first prompt, with another one set up on this Mac.
     func canPickHarness(_ id: SessionID) -> Bool { drafts[id] != nil && offersCodex }
 }
@@ -72,7 +36,7 @@ struct ModelMenuButton: View {
 
     var body: some View {
         let menu = model.modelMenu(id)
-        let harness: Harness = model.isCodex(id) ? .codex : .claudeCode
+        let harness = model.harness(of: id)
         Button { open.toggle() } label: {
             HStack(spacing: theme.spacing.xs + theme.spacing.xxs) {
                 if model.offersCodex || harness == .codex { HarnessIcon(harness: harness) }
@@ -88,7 +52,7 @@ struct ModelMenuButton: View {
         }
         .buttonStyle(ControlPillStyle(on: open))
         .help(model.canPickHarness(id) ? "Agent, model and effort" : "Model and effort")
-        .task(id: harness) { if harness == .codex { await model.readCachedCodexCatalog() } }
+        .task(id: harness) { await model.driver(harness).prepareMenu() }
         .accessibilityLabel("\(harness.name), \(model.currentModelName(id)), \(menu.effort?.name ?? "default") effort")
         .popover(isPresented: $open, arrowEdge: .top) {
             ModelMenu(id: id) { open = false }.themedPresentation(theme)
@@ -106,7 +70,7 @@ private struct ModelMenu: View {
 
     var body: some View {
         let menu = model.modelMenu(id)
-        let harness: Harness = model.isCodex(id) ? .codex : .claudeCode
+        let harness = model.harness(of: id)
         HStack(alignment: .top, spacing: 0) {
             if model.canPickHarness(id) {
                 VStack(spacing: theme.spacing.xs) {

@@ -36,7 +36,7 @@ extension AppModel {
         if let branch = record?.gitBranch, !branch.isEmpty, branch != "HEAD" {
             facts.append(SessionFact(icon: "arrow.triangle.branch", text: branch, help: "Git branch at the last reply"))
         }
-        if let raw = sessionModel(id) ?? record?.model, !raw.isEmpty, raw != "<synthetic>" {
+        if let raw = driver(of: id).pickedModel(id) ?? record?.model, !raw.isEmpty, raw != "<synthetic>" {
             facts.append(SessionFact(icon: "cpu", text: ModelName.display(raw), help: raw))
         }
         // A Session runs under the Account that holds its transcript (ADR 0109); said when that isn't the

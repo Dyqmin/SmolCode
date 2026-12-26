@@ -19,6 +19,12 @@ extension AppModel {
         codexSessions[id] = harness == .codex ? codexSessions[id] ?? CodexSession() : nil
     }
 
+    /// A new Session's agent, with what was picked last for it.
+    func begin(_ id: SessionID, with harness: Harness) {
+        setHarness(harness, of: id)
+        driver(harness).begin(id)
+    }
+
     /// "Claude" or "Codex", for texts about the Session's agent.
     func agentName(_ id: SessionID?) -> String { (id.map(harness(of:)) ?? .claudeCode).agentName }
 }

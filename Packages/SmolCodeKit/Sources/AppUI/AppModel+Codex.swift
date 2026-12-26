@@ -27,14 +27,8 @@ extension AppModel {
     /// The agent a new Session runs with, until its first prompt. Remembered for the next one, like the mode (ADR 0156).
     func setDraftHarness(_ harness: Harness, for id: SessionID) {
         guard drafts[id] != nil, harness != self.harness(of: id) else { return }
-        if harness == .codex { beginCodexDraft(id) } else { setHarness(harness, of: id) }
+        begin(id, with: harness)
         defaults.set(harness.rawValue, forKey: "newSessionHarness")
-    }
-
-    /// A new Session with Codex starts with what was picked last for Codex (ADR 0156, 0214).
-    func beginCodexDraft(_ id: SessionID) {
-        setHarness(.codex, of: id)
-        if codexPicks[id] == nil { codexPicks[id] = newCodexPicks }
     }
 
     /// The agent picked last. Codex only while it's set up on this Mac.
@@ -137,15 +131,9 @@ extension AppModel {
         let id = SessionLaunch.newSession().sessionID
         setHarness(.codex, of: id)
         codexSessions[id]?.forkTurn = kept.id
-        codexPicks[id] = codexPicksToInherit(from: parent)
+        driver(of: id).inherit(from: parent, to: id, as: .fork)
         openFork(id, of: parent, at: kept.lastLine, cwd: cwd)
         fillComposer(draft, images)
-    }
-
-    /// The parent's model and effort, like Claude's forks (ADR 0175); the mode is the last one picked, so never its Bypass.
-    func codexPicksToInherit(from parent: SessionID) -> CodexPicks {
-        let settings = codexTurnSettings(parent)
-        return CodexPicks(mode: newCodexPicks.mode, model: settings.model, effort: settings.effort)
     }
 
     private func codexLaunch(_ id: SessionID, _ codex: CodexSession) throws -> SessionLaunch {
@@ -210,7 +198,7 @@ extension AppModel {
         }
         let runner = runtimes[id]?.runner as? CodexRunner ?? CodexRunner(
             launcher: launcher, lock: services.locks, threadID: codex.threadID)
-        runner.turnSettings = { [weak self] in self?.codexTurnSettings(id) ?? CodexTurnSettings() }
+        runner.turnSettings = { [weak self] in self?.codex.turnSettings(id) ?? CodexTurnSettings() }
         runner.appTools = { [weak self] in self?.appTools(for: id) ?? AppToolRegistry(servers: []) }
         let runtime = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: folder, runner: runner)
         runtime.onTranscriptWritten = { [weak self] in self?.codexWrote(id) }
@@ -240,7 +228,7 @@ extension AppModel {
         }
         Task { [weak self] in
             guard let catalog = try? await runner.catalog() else { return }
-            self?.storeCodexCatalog(catalog)
+            self?.codex.store(catalog)
         }
         return runtime
     }

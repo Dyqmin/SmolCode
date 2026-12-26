@@ -97,20 +97,6 @@ public final class AppModel {
     /// `!` commands per Session, until they go with a prompt (ADR 0068). Kept in memory only.
     var shellCommands: [SessionID: [ShellCommand]] = [:]
     /// Diff comments per Session, until they go with a prompt (ADR 0071). Kept in memory only.
-    /// Sessions that should be in plan mode at their next start (ADR 0072).
-    var planModeWanted: Set<SessionID> = []
-    /// The mode to go back to when plan mode is turned off.
-    var modeBeforePlan: [SessionID: String] = [:]
-    /// The mode picked under the composer, for the next start (ADR 0103), kept across restarts (ADR 0156).
-    var modeWanted: [SessionID: SessionMode] = [:] {
-        didSet {
-            guard modeWanted != oldValue else { return }
-            defaults.set(Dictionary(uniqueKeysWithValues: modeWanted.map { ($0.key.rawValue, $0.value.rawValue) }),
-                         forKey: "sessionModes")
-        }
-    }
-    /// Bumped when a Session's effort is chosen (stored in UserDefaults, which isn't observed).
-    var effortVersion = 0
     /// Comments on a proposed plan, per Session, until it's answered (ADR 0072).
     var planReviews: [SessionID: PlanReview] = [:]
     /// Whether the side pane shows its Files tab (ADRs 0112, 0194), and the files' data while the tab exists.
@@ -181,16 +167,6 @@ public final class AppModel {
     /// What Codex adds to a Session opened or started since launch (`AppModel+Codex`), and the ones started here by Codex's ID for them.
     var codexSessions: [SessionID: CodexSession] = [:]
     @ObservationIgnored var codexThreads: [String: SessionID] = [:]
-    /// Mode, model and effort picked for Codex Sessions, kept across restarts (ADR 0214).
-    var codexPicks: [SessionID: CodexPicks] = [:] {
-        didSet {
-            guard codexPicks != oldValue else { return }
-            let all = Dictionary(uniqueKeysWithValues: codexPicks.map { ($0.key.rawValue, $0.value) })
-            defaults.set(try? JSONEncoder().encode(all), forKey: "codexPicks")
-        }
-    }
-    /// Codex's models, as it last listed them.
-    var codexCatalog: CodexCatalog?
     /// The open transcript (nil when nothing is selected).
     var transcript: TranscriptModel? {
         didSet {
@@ -223,8 +199,6 @@ public final class AppModel {
     var contextWindowsVersion = 0
     /// The plans' latest limits per Account (ADR 0109), from any headless turn; kept across launches.
     var planLimitsByAccount: [Int64: PlanLimits] = [:]
-    /// Each Account's model list (ADR 0175), read at every headless start; kept across launches.
-    var modelCatalogs: [Int64: ModelCatalog] = [:]
     /// The Account each Session not yet in the index runs under (drafts, new Sessions, forks; ADR 0109).
     var sessionAccounts: [SessionID: Int64] = [:]
     /// Login and provider variables in the app's environment, read once at launch (it can't change while the
@@ -371,6 +345,9 @@ public final class AppModel {
     /// Where the app's own settings live: `.standard` in the app, a fresh store in tests, so picks saved by one
     /// run or test never leak into another.
     @ObservationIgnored let defaults: UserDefaults
+    /// What differs between harnesses, one driver each (ADR 0222). Shared code goes through `driver(of:)`.
+    @ObservationIgnored let claude: ClaudeDriver
+    @ObservationIgnored let codex: CodexDriver
     static let unsortedLimit = 300
 
     public init(paths: AppPaths = .standard, inMemoryIndex: Bool = false, defaults: UserDefaults = .standard) throws {
@@ -388,20 +365,19 @@ public final class AppModel {
         indexedRoots = Self.projectsRoots(accounts, paths: paths)
         indexer = SessionIndexer(store: store, projectsRoots: indexedRoots, codexHome: paths.codexHome)
         codexThreads = (try? store.threadSessions()) ?? [:]
-        codexPicks = Self.storedCodexPicks(in: defaults)
-        codexCatalog = defaults.data(forKey: "codexCatalog").flatMap { try? JSONDecoder().decode(CodexCatalog.self, from: $0) }
+        claude = ClaudeDriver(defaults: defaults)
+        codex = CodexDriver(defaults: defaults, home: paths.codexHome)
         pullRequests = PullRequestsModel(store: store)
         nested = NestedSessionsModel(store: store)
         layouts = LayoutStore(folder: paths.layouts)
         if let saved = defaults.dictionary(forKey: "workspaceRecency") as? [String: Date] { workspaceRecency = saved }
-        modeWanted = ((defaults.dictionary(forKey: "sessionModes") as? [String: String]) ?? [:])
-            .reduce(into: [:]) { all, e in if let mode = SessionMode(rawValue: e.value) { all[SessionID(e.key)] = mode } }
         shellHistory = defaults.stringArray(forKey: "shellHistory") ?? []
         sectionsCollapsed = Set((defaults.array(forKey: "sectionsCollapsed") as? [Int64]) ?? [])
         mcpToolPolicyStore = defaults.dictionary(forKey: "mcpToolPolicies") as? [String: String] ?? [:]
         mcpFolderSelections = defaults.dictionary(forKey: "mcpFolderSelections") as? [String: String] ?? [:]
         planLimitsByAccount = Self.storedPlanLimits(in: defaults)
-        modelCatalogs = Self.storedModelCatalogs(in: defaults)
+        claude.host = self
+        codex.host = self
         if !inMemoryIndex { loadMCPStatuses() }
     }
 
@@ -637,12 +613,8 @@ public final class AppModel {
     func startNewSession(folder: URL?, section: Int64? = nil) -> SessionID {
         let id = SessionLaunch.newSession().sessionID
         sessionAccounts[id] = workspaceAccount.id
-        if newSessionHarness == .codex { beginCodexDraft(id) } else { setHarness(.claudeCode, of: id) }
-        drafts[id] = NewSessionDraft(folder: folder, sectionID: section, model: newSessionModel,
-                                     repo: folder.flatMap(GitRepo.find(containing:)))
-        // The effort and mode picked last start the new Session too (ADR 0156).
-        if let effort = newSessionEffort { storeSessionEffort(effort, for: id) }
-        if let mode = newSessionMode { modeWanted[id] = mode }
+        drafts[id] = NewSessionDraft(folder: folder, sectionID: section, repo: folder.flatMap(GitRepo.find(containing:)))
+        begin(id, with: newSessionHarness)
         if let folder { newSessions[id] = folder }
         select(id)
         return id
@@ -691,7 +663,7 @@ public final class AppModel {
             try? FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
         }
         newSessions[id] = cwd
-        if let model = draft.model, !isCodex(id) { storeSessionModel(model, for: id) }
+        driver(of: id).commit(draft, of: id)
         if selectedSessionID == id, draft.folder == nil || draft.worktreePath != nil {
             transcript = TranscriptModel(sessionID: id, fileURL: transcriptURL(cwd: cwd, id: id))
         }
@@ -793,15 +765,15 @@ public final class AppModel {
         if draft != nil, message == nil {
             let id = startNewSession(folder: cwd, section: (try? store.assignment(of: parent))??.sectionId)
             // The parent's agent, whichever was picked last for new Sessions.
-            setHarness(harness(of: parent), of: id)
-            if codex { codexPicks[id] = codexPicksToInherit(from: parent) } else if let model = modelToInherit(from: parent) { drafts[id]?.model = model }
+            begin(id, with: harness(of: parent))
+            driver(of: id).inherit(from: parent, to: id, as: .fork)
         } else if codex {
             Task { await forkCodex(parent, at: message, draft: draft, images: images) }
             return
         } else {
             let id = SessionLaunch.newSession().sessionID
             setHarness(harness(of: parent), of: id)
-            inheritModel(from: parent, to: id)
+            driver(of: id).inherit(from: parent, to: id, as: .fork)
             openFork(id, of: parent, at: message, cwd: cwd)
         }
         fillComposer(draft, images)
@@ -819,18 +791,6 @@ public final class AppModel {
     func fillComposer(_ draft: String?, _ images: [ShownImage]) {
         if let draft { composerPrefill = draft }
         if !images.isEmpty, let id = selectedSessionID { Task { await bringBackImages(images, to: id) } }
-    }
-
-    /// A fork or side chat runs on its Session's model (ADR 0175).
-    func inheritModel(from parent: SessionID, to id: SessionID) {
-        if let model = modelToInherit(from: parent) { storeSessionModel(model, for: id) }
-    }
-
-    /// The one chosen for the Session, else the one its replies came from (not `<synthetic>`, a local command's).
-    func modelToInherit(from parent: SessionID) -> String? {
-        if let chosen = sessionModel(parent) { return chosen }
-        guard let model = (try? store.session(parent))??.model, model.hasPrefix("claude-") else { return nil }
-        return model
     }
 
     // MARK: Rewind and edit (ADR 0059)
@@ -1182,7 +1142,7 @@ public final class AppModel {
         // a crash) turns it back on.
         if remoteWanted.contains(id) { await enableRemoteControl(rt) }
         Task { [weak self] in await self?.readMCPStatusAtStart(id) }
-        Task { [weak self] in await self?.readModelCatalogAtStart(id) }
+        Task { [weak self] in await self?.claude.readModelCatalogAtStart(id) }
         return rt
     }
 
@@ -1870,41 +1830,11 @@ enum NativeReport: Identifiable {
 }
 
 extension AppModel {
-    /// What `/model` offers (the CLI's own list, cli-facts). A full model ID can be typed as `/model <id>`.
-    static let modelChoices: [(name: String, summary: String)] = [
-        ("default", "The account's default model"), ("best", "The most capable model available"),
-        ("sonnet", "Sonnet"), ("opus", "Opus"), ("haiku", "Haiku"), ("fable", "Fable"),
-        ("sonnet[1m]", "Sonnet, 1M context"), ("opus[1m]", "Opus, 1M context"), ("fable[1m]", "Fable, 1M context"),
-        ("opusplan", "Opus for planning, Sonnet otherwise"),
-    ]
-
-    /// The model chosen for a Session with `/model`, kept across restarts (the CLI's `set_model` only lasts
-    /// for the running process).
-    func sessionModel(_ id: SessionID) -> String? {
-        (defaults.dictionary(forKey: "sessionModels") as? [String: String])?[id.rawValue]
-    }
-
-    func storeSessionModel(_ name: String, for id: SessionID) {
-        var all = (defaults.dictionary(forKey: "sessionModels") as? [String: String]) ?? [:]
-        all[id.rawValue] = name == "default" ? nil : name
-        defaults.set(all, forKey: "sessionModels")
-    }
-
     /// Flags for each spawn: the Session's model, mode and effort, then its MCP choice (with the App tools for a
     /// headless process, ADR 0142).
     func launchArguments(for id: SessionID, terminal: Bool = false) -> [String] {
-        let model = sessionModel(id).map { ["--model", $0] } ?? []
-        return model + (terminal ? terminalModeAndEffortArguments(for: id) : modeAndEffortArguments(for: id))
+        claude.modelArguments(for: id) + (terminal ? claude.terminalModeAndEffortArguments(for: id) : claude.modeAndEffortArguments(for: id))
             + mcpArguments(for: id, appTools: terminal ? AppToolRegistry(servers: []) : self.appTools(for: id))
-    }
-
-    func switchModel(to name: String) async {
-        guard let id = selectedSessionID else { return }
-        storeSessionModel(name, for: id)
-        rememberNewSessionModel(name)
-        // A running process switches now; otherwise `--model` applies when it starts.
-        guard let rt = runtimes[id], rt.runner.isProcessRunning else { return }
-        do { try await rt.claude?.setModel(name) } catch { processStatus = "Couldn't switch the model: \(error)" }
     }
 
     /// `/context`: the CLI's own breakdown (`get_context_usage`). Starts the Session's process if needed.
@@ -1975,28 +1905,9 @@ enum DraftCheckoutError: Error, CustomStringConvertible {
     }
 }
 
-// MARK: A new Session's model and branch (ADR 0060)
+// MARK: A new Session's branch (ADR 0060)
 
 extension AppModel {
-    /// The model new Sessions start with: the one picked last, in any Session (nil: the default; ADR 0156).
-    var newSessionModel: String? { defaults.string(forKey: "newSessionModel") }
-    /// The effort and mode new Sessions start with: the ones picked last, in any Session (ADR 0156). Plan and
-    /// Bypass aren't kept (ADR 0183); a Bypass saved by an earlier version is ignored.
-    var newSessionEffort: EffortLevel? { defaults.string(forKey: "newSessionEffort").flatMap(EffortLevel.init) }
-    var newSessionMode: SessionMode? {
-        defaults.string(forKey: "newSessionMode").flatMap(SessionMode.init(rawValue:)).flatMap { $0.isKeptAsLastPick ? $0 : nil }
-    }
-
-    func setDraftModel(_ name: String, for id: SessionID) {
-        guard drafts[id] != nil else { return }
-        drafts[id]?.model = name == "default" ? nil : name
-        rememberNewSessionModel(name)
-    }
-
-    func rememberNewSessionModel(_ name: String) {
-        defaults.set(name == "default" ? nil : name, forKey: "newSessionModel")
-    }
-
     /// Picks the branch (nil: keep what's checked out) and whether it gets its own worktree. Applied at the
     /// first prompt (`checkOutDraft`).
     func setDraftBranch(_ branch: String?, worktree: Bool, for id: SessionID) {

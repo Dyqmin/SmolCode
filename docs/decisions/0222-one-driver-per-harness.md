@@ -43,7 +43,7 @@ Each is its own commit, builds, and leaves the app working:
 
 1. One source for a Session's harness. Done 2026-12-26.
 2. `HarnessFeatures` in place of the checks that hide or show something. Done 2026-12-26.
-3. Modes, models and efforts, with their picks.
+3. Modes, models and efforts, with their picks. Done 2026-12-26.
 4. Runner, launch and send: the two flows become one.
 5. Rewind, forks, side chats and nested Sessions. Then the test for leftover checks.
 

@@ -278,10 +278,7 @@ private struct NestedOptionsForm: View {
         if let r = model.nested.records[id] {
             let options = Binding(get: { model.nestedOptions(r) }, set: { model.setNestedOptions($0, of: id) })
             let folder = model.cwd(of: r.parent), hasRepo = folder.flatMap(GitRepo.find(containing:)) != nil
-            let codex = model.isCodex(r.parent), catalog = model.codexCatalog
-            let models = codex ? (catalog?.models ?? []).map { (id: $0.id, name: $0.name) } : AppModel.mainModels.map { (id: $0.alias, name: $0.name) }
-            let efforts = codex ? (catalog?.model(r.model ?? model.codexModel(r.parent))?.efforts ?? []).map(EffortChoice.init(codex:))
-                : EffortLevel.allCases.map { EffortChoice($0) }
+            let driver = model.driver(of: r.parent), models = driver.childModels
             Form {
                 LabeledContent("Folder", value: folder?.lastPathComponent ?? "Unknown")
                 Toggle("New worktree", isOn: options.worktree).disabled(!hasRepo)
@@ -289,11 +286,11 @@ private struct NestedOptionsForm: View {
                 Picker("Model", selection: options.model) {
                     Text("Same as here (\(model.currentModelName(r.parent)))").tag(String?.none)
                     ForEach(models, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
-                    if let own = r.model, !models.contains(where: { $0.id == own }) { Text(codex ? own : ModelName.display(own)).tag(String?.some(own)) }
+                    if let own = r.model, !models.contains(where: { $0.id == own }) { Text(driver.displayName(ofModel: own)).tag(String?.some(own)) }
                 }
                 Picker("Effort", selection: options.effort) {
-                    Text("Same as here" + ((codex ? model.codexEffort(r.parent)?.name : model.currentEffort(r.parent)?.name).map { " (\($0))" } ?? "")).tag(String?.none)
-                    ForEach(efforts) { Text($0.name).tag(String?.some($0.id)) }
+                    Text("Same as here" + (driver.effort(of: r.parent).map { " (\($0.name))" } ?? "")).tag(String?.none)
+                    ForEach(driver.efforts(ofModel: r.model, for: r.parent)) { Text($0.name).tag(String?.some($0.id)) }
                 }
                 Picker("Permissions", selection: options.mode) {
                     Text("Same as here" + (model.currentMode(r.parent).map { " (\($0.name))" } ?? "")).tag(SessionMode?.none)

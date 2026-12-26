@@ -242,10 +242,10 @@ struct NewSessionTests {
         let (model, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
         let parent = SessionID(Fixtures.manifest.sessions["basic"]!)
-        model.storeSessionModel("sonnet", for: parent)
+        model.claude.storeSessionModel("sonnet", for: parent)
         model.forkSession(parent)
         let fork = try #require(model.selectedSessionID)
-        #expect(fork != parent && model.sessionModel(fork) == "sonnet")
+        #expect(fork != parent && model.claude.sessionModel(fork) == "sonnet")
         #expect(model.launchArguments(for: fork).starts(with: ["--model", "sonnet"]))
     }
 }

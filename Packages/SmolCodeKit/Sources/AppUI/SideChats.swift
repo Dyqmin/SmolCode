@@ -136,17 +136,9 @@ extension AppModel {
         pendingForks[id] = (parent, nil)
         setHarness(harness(of: parent), of: id)
         sideChatParents[id] = parent
-        // The Session's permission mode, as the desktop app's side chats have it (cli-facts): a fork process
-        // starts in the CLI's default otherwise. Plan becomes the mode it left: the side chat answers on the
-        // side, and approving a plan belongs to the Session.
-        if isCodex(parent) {
-            // Without a last turn: as far as the conversation is, in the middle of a turn too (ADR 0220).
-            let settings = codexTurnSettings(parent)
-            codexPicks[id] = CodexPicks(mode: codexMode(parent), model: settings.model, effort: settings.effort)
-        } else {
-            inheritModel(from: parent, to: id)
-            if let mode = sideChatMode(of: parent) { modeWanted[id] = mode }
-        }
+        // On its Session's model, in its mode, as the desktop app's side chats (cli-facts). For Codex without a last turn: as far as
+        // the conversation is, in the middle of a turn too (ADR 0220).
+        driver(of: id).inherit(from: parent, to: id, as: .sideChat)
         let anchor = transcript?.sessionID == parent ? transcript?.rows.last?.firstOffset : nil
         startingSideChats[id] = StartingSideChat(parent: parent, question: text, anchorRow: anchor)
         closingSideChats = nil
@@ -160,13 +152,6 @@ extension AppModel {
         if let codex = runtimes[id]?.runner as? CodexRunner { try? await codex.rename(title) } else {
             try? await runtimes[id]?.claude?.renameSession(title)
         }
-    }
-
-    /// The mode a new side chat of `parent` starts in: the parent's, or for Plan the mode before it.
-    func sideChatMode(of parent: SessionID) -> SessionMode? {
-        guard let mode = currentMode(parent) else { return nil }
-        guard mode == .plan else { return mode }
-        return modeBeforePlan[parent].flatMap(SessionMode.init(cli:)) ?? modeWanted[parent]
     }
 
     private func sendToSideChat(_ id: SessionID, _ prompt: String) async {

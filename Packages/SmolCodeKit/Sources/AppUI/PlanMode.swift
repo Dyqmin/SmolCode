@@ -39,43 +39,20 @@ extension ToolPermissionRequest {
 extension AppModel {
     static let planSurface = 2
 
-    /// The Session plans before changing anything: what the CLI reports while its process runs, else whether
-    /// the next start enters plan mode.
-    func isPlanMode(_ id: SessionID?) -> Bool {
-        guard let id else { return false }
-        if let rt = runtimes[id], rt.runner.isProcessRunning, let mode = rt.permissionMode { return mode == "plan" }
-        return planModeWanted.contains(id)
-    }
+    func isPlanMode(_ id: SessionID?) -> Bool { id.map(claude.isPlanMode) ?? false }
 
     /// `/plan [text]`: toggles plan mode; with text, enters it and sends the text.
     func planCommand(args: String) async {
         guard let id = selectedSessionID else { return }
         let text = args.trimmingCharacters(in: .whitespacesAndNewlines)
-        await setPlanMode(text.isEmpty ? !isPlanMode(id) : true, for: id)
+        await claude.setPlanMode(text.isEmpty ? !isPlanMode(id) : true, for: id)
         if !text.isEmpty { await send(takingShell(into: text)) }
-    }
-
-    /// Enters or leaves plan mode: over the control channel when the process runs, else at the next start
-    /// (`--permission-mode plan`).
-    func setPlanMode(_ on: Bool, for id: SessionID) async {
-        let rt = runtimes[id].flatMap { $0.runner.isProcessRunning ? $0 : nil }
-        if on {
-            if let mode = rt?.permissionMode, mode != "plan" { modeBeforePlan[id] = mode }
-            planModeWanted.insert(id)
-        } else {
-            planModeWanted.remove(id)
-        }
-        guard let rt else { return }
-        let mode = on ? "plan" : (modeBeforePlan.removeValue(forKey: id) ?? "default")
-        do { try await rt.claude?.setPermissionMode(mode) } catch {
-            processStatus = "Couldn't \(on ? "enter" : "leave") plan mode: \(error)"
-        }
     }
 
     /// The CLI reported a mode: leaving plan by any path (an accepted plan, the phone) ends the wish to start
     /// in it.
     func notePermissionMode(_ mode: String, for id: SessionID) {
-        if mode != "plan" { planModeWanted.remove(id) }
+        if mode != "plan" { claude.planEnded(id) }
     }
 
     // MARK: Proposed plans
@@ -137,7 +114,7 @@ extension AppModel {
         }
         planReviews[id] = nil
         // Accepting leaves plan mode (the CLI switches); revising and rejecting stay in it.
-        if !decision.isRevise, decision != .reject { planModeWanted.remove(id) }
+        if !decision.isRevise, decision != .reject { claude.planEnded(id) }
         if showsPlan, !decision.isRevise { closePlan() }
     }
 }

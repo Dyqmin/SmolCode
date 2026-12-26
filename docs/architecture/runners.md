@@ -64,7 +64,9 @@ restoring files, a mode change during a turn, the cache timer, MCP settings, kno
 never which harness it is. `StrategyCapabilities` are what a Runner can do; these are known without one.
 
 Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt, in the model menu (`ModelMenu`).
-Both have the same composer (ADR 0214); Codex's modes, models and efforts are in `CodexControls`; `SessionControls` and `ModelMenu` show either.
+Both have the same composer (ADR 0214); each harness's modes, models, efforts and picks are in its driver
+(`ClaudeDriver`, `CodexDriver`), with what a fork, a side chat or a nested Session takes over; `SessionControls` and `ModelMenu` show either.
+A driver sees the app only through `HarnessHost`.
 A Codex fork (ADR 0218) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `AppModel.forkCodex`
 picks the turn from `CodexTurns` when the fork is made (`CodexSession.forkTurn`).
 A side chat (ADR 0220) is the same launch without a last turn, so it can be asked in the middle of one; `AppModel.runtimeToSend` starts either harness's.

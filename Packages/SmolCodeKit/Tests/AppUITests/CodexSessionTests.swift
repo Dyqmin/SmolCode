@@ -69,18 +69,45 @@ struct CodexSessionTests {
         let first = model.startNewSession(folder: root)
         model.setDraftHarness(.codex, for: first)
         #expect(model.currentMode(first) == .manual)
-        #expect(model.codexTurnSettings(first) == CodexTurnSettings())
+        #expect(model.codex.turnSettings(first) == CodexTurnSettings())
         await model.cycleMode(for: first)
         #expect(model.currentMode(first) == .auto)
         await model.cycleMode(for: first)
         #expect(model.currentMode(first) == .manual)  // never into Bypass
         await model.setMode(.auto, for: first)
         await model.setMode(.bypass, for: first)
-        #expect(model.codexTurnSettings(first).mode == .bypass)
+        #expect(model.codex.turnSettings(first).mode == .bypass)
         let second = model.startNewSession(folder: root)
         #expect(model.currentMode(second) == .auto)
         model.setDraftHarness(.claudeCode, for: second)
         #expect(model.currentMode(second) == .acceptEdits)
+    }
+
+    /// Each driver keeps its own picks: trying the other agent in a draft loses nothing, nor does a restart (ADR 0222).
+    @Test func picksSurviveSwitchingTheAgentAndARestart() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "picks-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root.appending(path: "codex"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = AppPaths(claudeProjects: root.appending(path: "projects"), support: root, codexHome: root.appending(path: "codex"))
+        let defaults = MemoryDefaults()
+        let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: defaults)
+        let id = model.startNewSession(folder: root)
+        await model.switchModel(to: "haiku")
+        await model.setMode(.acceptEdits, for: id)
+        await model.claude.setEffort(.low, for: id)
+        model.setDraftHarness(.codex, for: id)
+        await model.setMode(.auto, for: id)
+        model.codex.pick(for: id) { $0.model = "big"; $0.effort = "high" }
+        // What another Session picks meanwhile isn't this one's.
+        await model.claude.pickModel("opus", for: SessionID("another"))
+        await model.claude.setEffort(.max, for: SessionID("another"))
+        model.setDraftHarness(.claudeCode, for: id)
+        #expect(model.drafts[id]?.model == "haiku" && model.currentMode(id) == .acceptEdits && model.modelMenu(id).effort?.id == "low")
+        model.commitDraft(id)
+
+        let next = try AppModel(paths: paths, inMemoryIndex: true, defaults: defaults)
+        #expect(next.claude.sessionModel(id) == "haiku" && next.claude.mode(of: id) == .acceptEdits && next.claude.effort(of: id)?.id == "low")
+        #expect(next.codex.turnSettings(id) == CodexTurnSettings(mode: .auto, model: "big", effort: "high"))
     }
 
     @Test func anEffortTheModelLacksFallsBackToItsDefault() throws {
@@ -89,20 +116,20 @@ struct CodexSessionTests {
         func offered(_ id: String, _ efforts: [String]) -> CodexCatalog.Model {
             .init(id: id, name: id.uppercased(), summary: "", efforts: efforts.map { .init(id: $0, summary: "") }, defaultEffort: "low")
         }
-        model.storeCodexCatalog(CodexCatalog(models: [offered("big", ["low", "ultra"]), offered("small", ["low", "high"])],
+        model.codex.store(CodexCatalog(models: [offered("big", ["low", "ultra"]), offered("small", ["low", "high"])],
                                              configModel: "small", configEffort: "high"))
         let id = model.startNewSession(folder: root)
         model.setDraftHarness(.codex, for: id)
-        #expect(model.currentModelName(id) == "SMALL" && model.codexEffort(id)?.id == "high")
-        #expect(model.codexTurnSettings(id).model == nil)  // shown, but left to Codex's config
-        model.pickForCodex(id) { $0.model = "big"; $0.effort = "ultra" }
-        #expect(model.codexTurnSettings(id) == CodexTurnSettings(model: "big", effort: "ultra"))
-        #expect(model.codexEffort(id)?.name == "Ultra")
+        #expect(model.currentModelName(id) == "SMALL" && model.codex.effort(of: id)?.id == "high")
+        #expect(model.codex.turnSettings(id).model == nil)  // shown, but left to Codex's config
+        model.codex.pick(for: id) { $0.model = "big"; $0.effort = "ultra" }
+        #expect(model.codex.turnSettings(id) == CodexTurnSettings(model: "big", effort: "ultra"))
+        #expect(model.codex.effort(of: id)?.name == "Ultra")
         let menu = model.modelMenu(id)
         #expect(menu.main.filter(\.isCurrent).map(\.id) == ["big"] && menu.efforts.map(\.name) == ["Low", "Ultra"])
         #expect(menu.effort?.id == "ultra")
-        model.pickForCodex(id) { $0.model = "small" }
-        #expect(model.codexTurnSettings(id).effort == "low")
+        model.codex.pick(for: id) { $0.model = "small" }
+        #expect(model.codex.turnSettings(id).effort == "low")
     }
 
     @Test func anIndexedCodexSessionOpensAndNeverRunsWithClaude() async throws {
@@ -216,7 +243,7 @@ struct CodexSessionTests {
     @Test func aForkKeepsWholeTurnsAndStartsWithItsFirstPrompt() async throws {
         let (model, codex, parent, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
-        model.pickForCodex(parent) { $0.mode = .bypass; $0.model = "big"; $0.effort = "high" }
+        model.codex.pick(for: parent) { $0.mode = .bypass; $0.model = "big"; $0.effort = "high" }
         await model.forkCodex(parent, at: "m1", draft: "Two", images: [])
         let fork = try #require(model.selectedSessionID)
         #expect(fork != parent && model.isCodex(fork) && codex.sessions.isEmpty && model.composerPrefill == "Two")
@@ -248,7 +275,7 @@ struct CodexSessionTests {
     @Test func aSideChatForksTheConversationAsItIs() async throws {
         let (model, codex, parent, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
-        model.pickForCodex(parent) { $0.mode = .auto; $0.model = "big"; $0.effort = "high" }
+        model.codex.pick(for: parent) { $0.mode = .auto; $0.model = "big"; $0.effort = "high" }
         await model.askSideChat("Why?")
         let side = try #require(codex.sessions.first)
         #expect(side != parent && model.selectedSessionID == parent && model.isSideChat(side) && model.nestedTools(for: side) == nil)

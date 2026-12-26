@@ -195,7 +195,7 @@ extension AppModel {
             let t = args[key]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return t.isEmpty ? nil : t
         }
-        let codex = harness(of: parent) == .codex
+        let driver = driver(of: parent)
         let fork = args["context"]?.stringValue == "fork"
         let prompt = text("prompt"), background = fork ? nil : text("background")
         func briefProblem(_ prompt: String?, _ background: String?) -> String? {
@@ -243,19 +243,16 @@ extension AppModel {
             kind: kind, title: title, name: Self.handle(text("name") ?? title), prompt: kind == .offer ? nil : prompt,
             background: kind == .offer ? nil : background, worktree: args["use_worktree"]?.boolValue ?? false, createdAt: Date())
         record.fork = fork && kind != .offer
-        if let asked = text("permission_mode").flatMap(codex ? { SessionMode(rawValue: $0) } : SessionMode.init(cli:)), modes(for: parent).contains(asked) {
-            if let own = currentMode(parent), asked.freedom > own.freedom {
-                return ("Not started: \(codex ? asked.rawValue : asked.cli) is looser than this session's \(codex ? own.rawValue : own.cli). Leave permission_mode out to inherit it.", true)
+        if let asked = text("permission_mode").flatMap(driver.childMode(named:)), driver.modes.contains(asked) {
+            if let own = driver.mode(of: parent), asked.freedom > own.freedom {
+                return ("Not started: \(driver.childName(of: asked)) is looser than this session's \(driver.childName(of: own)). Leave permission_mode out to inherit it.", true)
             }
             record.mode = asked.rawValue
         }
-        if codex, !record.fork {
-            if let effort = text("effort"), codexEffort(effort, isWithin: parent) { record.effort = effort }
-        }
-        // Another model would have to read the whole conversation anew.
-        if !codex, !record.fork, let model = text("model"), Self.modelRank(model) <= Self.modelRank(nestedModel(of: parent)) { record.model = model }
-        if !codex, !record.fork, let effort = text("effort").flatMap(EffortLevel.init), let own = currentEffort(parent), effort.rank <= own.rank {
-            record.effort = effort.rawValue
+        // For a fork, another model would have to read the whole conversation anew.
+        if !record.fork {
+            record.model = text("model").flatMap { driver.childModel($0, of: parent) }
+            record.effort = text("effort").flatMap { driver.childEffort($0, of: parent) }
         }
         nested.save(record)
 
@@ -481,16 +478,7 @@ extension AppModel {
         try? store.renameSession(child, to: r.title)
         // Its parent's harness, and nothing of this counts as the last pick (ADR 0216).
         setHarness(harness(of: parent), of: child)
-        if harness(of: parent) == .codex {
-            codexPicks[child] = CodexPicks(mode: r.mode.flatMap(SessionMode.init(rawValue:)) ?? codexMode(parent),
-                                           model: r.model ?? codexModelToSend(parent), effort: r.effort ?? codexEffort(parent)?.id)
-            return
-        }
-        if let model = r.model ?? nestedModel(of: parent) { storeSessionModel(model, for: child) }
-        if let effort = r.effort.flatMap(EffortLevel.init) ?? currentEffort(parent) { storeSessionEffort(effort, for: child) }
-        if let mode = r.mode.flatMap(SessionMode.init(rawValue:)) ?? currentMode(parent) {
-            if mode == .plan { planModeWanted.insert(child) } else { modeWanted[child] = mode }
-        }
+        driver(of: child).inherit(from: parent, to: child, as: .nested(model: r.model, effort: r.effort, mode: r.mode.flatMap(SessionMode.init(rawValue:))))
     }
 
     private func childRules(_ r: NestedSessionRecord, _ child: SessionID) -> String {
@@ -761,9 +749,6 @@ extension AppModel {
         guard r.worktree else { return "in this same folder, \(folder.path)" }
         return "in its own worktree, \(folder.path)" + (GitRepo.find(containing: folder)?.currentBranch.map { ", branch \($0)" } ?? "")
     }
-
-    /// The parent's model, for a child and as the ceiling of what Claude may pick.
-    func nestedModel(of parent: SessionID) -> String? { modelToInherit(from: parent) ?? runtimes[parent]?.initInfo?.model }
 
     /// Families from cheap to capable; an unknown model counts as the most capable, so it's never picked by Claude.
     static func modelRank(_ name: String?) -> Int {

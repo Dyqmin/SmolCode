@@ -52,16 +52,6 @@ enum SessionMode: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    var summary: String {
-        switch self {
-        case .auto: "Claude handles permission decisions"
-        case .manual: "Always ask before making changes"
-        case .acceptEdits: "Automatically accept all file edits"
-        case .plan: "Create a plan before making changes"
-        case .bypass: "Accepts all permissions — use with care"
-        }
-    }
-
     /// Plan blue, Accept edits green, Bypass red; the others neutral.
     var tint: KeyPath<Palette, String>? {
         switch self {
@@ -91,50 +81,30 @@ enum EffortLevel: String, CaseIterable, Identifiable {
     }
 }
 
+/// An effort as the controls show it. Codex's come from its model list, and differ by model.
+struct EffortChoice: Identifiable, Equatable {
+    var id: String
+    var name: String
+    var summary: String
+    /// Claude's level of the same name; nil for the ones only Codex has, all above Max.
+    var level: EffortLevel?
+
+    init(_ level: EffortLevel) {
+        (id, name, summary, self.level) = (level.rawValue, level.name, level.summary, level)
+    }
+
+    init(codex effort: CodexCatalog.Effort) {
+        level = EffortLevel(rawValue: effort.id)
+        (id, summary) = (effort.id, effort.summary)
+        name = level?.name ?? effort.id.prefix(1).uppercased() + effort.id.dropFirst()
+    }
+}
+
+/// The controls, whichever the Session's harness: its driver answers (ADR 0222).
 extension AppModel {
-    /// The models the model menu offers first (aliases: the CLI resolves them to the latest of each family).
-    static let mainModels: [(alias: String, name: String, summary: String)] = [
-        ("opus", "Opus", "Most capable for complex work"),
-        ("sonnet", "Sonnet", "Most efficient for everyday tasks"),
-        ("haiku", "Haiku", "Fastest for quick answers"),
-    ]
-
-    /// The rest of `/model`'s list, under "More models".
-    static var moreModels: [(name: String, summary: String)] {
-        modelChoices.filter { c in !mainModels.contains { $0.alias == c.name } }
-    }
-
-    // MARK: Mode
-
-    /// The Session's permission mode: what the CLI reports while its process runs, else the mode wanted for the
-    /// next start, else the one picked last in any Session (ADR 0156), else the last one its JSONL records. Nil: unknown (the CLI's default applies).
-    func currentMode(_ id: SessionID) -> SessionMode? {
-        if isCodex(id) { return codexMode(id) }
-        if let rt = runtimes[id], rt.runner.isProcessRunning, let mode = rt.permissionMode { return SessionMode(cli: mode) }
-        if planModeWanted.contains(id) { return .plan }
-        if let wanted = modeWanted[id] { return wanted }
-        // No mode of its own: it starts in the one picked last (ADR 0156), so that's what it shows.
-        if let last = newSessionMode { return last }
-        guard id == selectedSessionID, let recorded = selectedSession?.permissionMode else { return nil }
-        return SessionMode(cli: recorded)
-    }
-
-    /// Picks a mode: over the control channel while the process runs, else as `--permission-mode` at the next
-    /// start. Plan goes through plan mode's own path (ADR 0072).
-    func setMode(_ mode: SessionMode, for id: SessionID) async {
-        if isCodex(id) { pickForCodex(id) { $0.mode = mode }; return }
-        if mode == .plan { await setPlanMode(true, for: id); return }
-        if planModeWanted.contains(id) || currentMode(id) == .plan { modeBeforePlan[id] = mode.cli; await setPlanMode(false, for: id) }
-        modeWanted[id] = mode
-        if mode.isKeptAsLastPick { defaults.set(mode.rawValue, forKey: "newSessionMode") }
-        guard let rt = runtimes[id], rt.runner.isProcessRunning, rt.permissionMode != mode.cli else { return }
-        do { try await rt.claude?.setPermissionMode(mode.cli) } catch {
-            processStatus = "Couldn't switch to \(mode.name): \(error)"
-        }
-    }
-
-    /// The modes the Session's agent has, in the menu's order.
-    func modes(for id: SessionID) -> [SessionMode] { isCodex(id) ? SessionMode.codex : SessionMode.allCases }
+    func modes(for id: SessionID) -> [SessionMode] { driver(of: id).modes }
+    func currentMode(_ id: SessionID) -> SessionMode? { driver(of: id).mode(of: id) }
+    func setMode(_ mode: SessionMode, for id: SessionID) async { await driver(of: id).pickMode(mode, for: id) }
 
     /// ⇧⇥: the next mode in the menu's order, without Bypass (ADR 0183); from Bypass, the first one.
     func cycleMode(for id: SessionID) async {
@@ -143,117 +113,15 @@ extension AppModel {
         await setMode(next, for: id)
     }
 
-    // MARK: Effort
+    func modelMenu(_ id: SessionID) -> ModelMenuContent { driver(of: id).modelMenu(id) }
+    func currentModelName(_ id: SessionID) -> String { driver(of: id).modelName(of: id) }
+    func pick(_ choice: ModelChoice, for id: SessionID) async { await driver(of: id).pickModel(choice.id, for: id) }
+    func pick(_ effort: EffortChoice, for id: SessionID) async { await driver(of: id).pickEffort(effort, for: id) }
 
-    /// The effort chosen for a Session, kept across restarts (`apply_flag_settings` lasts for the process).
-    func sessionEffort(_ id: SessionID) -> EffortLevel? {
-        ((defaults.dictionary(forKey: "sessionEfforts") as? [String: String])?[id.rawValue]).flatMap(EffortLevel.init)
-    }
-
-    func storeSessionEffort(_ level: EffortLevel, for id: SessionID) {
-        var all = (defaults.dictionary(forKey: "sessionEfforts") as? [String: String]) ?? [:]
-        all[id.rawValue] = level.rawValue
-        defaults.set(all, forKey: "sessionEfforts")
-        effortVersion += 1
-    }
-
-    /// The chosen effort, else the one picked last in any Session, else the one the last reply ran at. Nil: the CLI's default.
-    func currentEffort(_ id: SessionID) -> EffortLevel? {
-        _ = effortVersion
-        if let chosen = sessionEffort(id) { return chosen }
-        if let last = newSessionEffort { return last }  // what it starts with (ADR 0156)
-        guard id == selectedSessionID else { return nil }
-        return selectedSession?.effort.flatMap(EffortLevel.init)
-    }
-
-    func setEffort(_ level: EffortLevel, for id: SessionID) async {
-        storeSessionEffort(level, for: id)
-        defaults.set(level.rawValue, forKey: "newSessionEffort")
-        guard let rt = runtimes[id], rt.runner.isProcessRunning else { return }
-        do { try await rt.claude?.setEffort(level.rawValue) } catch {
-            processStatus = "Couldn't set the effort: \(error)"
-        }
-    }
-
-    // MARK: Model
-
-    /// The model shown under the field, always with its version and never "Default" (ADR 0175): the chosen one (a
-    /// draft's, or `/model`'s; none is `default`) as the Account's model list resolves it, else the last reply's.
-    func currentModelName(_ id: SessionID) -> String {
-        if isCodex(id) {
-            let model = codexModel(id)
-            return codexCatalog?.model(model)?.name ?? model ?? "Model"  // never "Default" (ADR 0175)
-        }
-        var reply: String?
-        if drafts[id] == nil, id == selectedSessionID, let raw = selectedSession?.model, !raw.isEmpty, raw != "<synthetic>" {
-            reply = raw
-        }
-        return ModelName.label(chosen: chosenModel(id), catalog: modelCatalog(for: id), lastReply: reply)
-    }
-
-    /// "More models"' line for `default`: which model that is, once the Account's list is known.
-    func defaultModelSummary(_ catalog: ModelCatalog?) -> String {
-        guard let catalog else { return "The account's default model" }
-        let name = ModelName.label(chosen: nil, catalog: catalog, lastReply: nil)
-        return (catalog.settingsModel == nil ? "The plan's default: " : "Your settings' model: ") + name
-    }
-
-    /// The model list of the Session's Account, once any of its headless processes has started.
-    func modelCatalog(for id: SessionID) -> ModelCatalog? {
-        modelCatalogs[account(of: id).id ?? AccountRecord.defaultID]
-    }
-
-    func readModelCatalogAtStart(_ id: SessionID) async {
-        guard let runner = runtimes[id]?.claude, runner.isProcessRunning,
-              let catalog = try? await runner.modelCatalog() else { return }
-        let account = account(of: id).id ?? AccountRecord.defaultID
-        guard modelCatalogs[account] != catalog else { return }
-        modelCatalogs[account] = catalog
-        let stored = Dictionary(uniqueKeysWithValues: modelCatalogs.compactMap { key, value in
-            (try? JSONEncoder().encode(value)).map { (String(key), $0) } })
-        defaults.set(stored, forKey: "modelCatalogs")
-    }
-
-    static func storedModelCatalogs(in d: UserDefaults) -> [Int64: ModelCatalog] {
-        (d.dictionary(forKey: "modelCatalogs") ?? [:]).reduce(into: [:]) { all, e in
-            if let id = Int64(e.key), let data = e.value as? Data,
-               let catalog = try? JSONDecoder().decode(ModelCatalog.self, from: data) { all[id] = catalog }
-        }
-    }
-
-    /// The alias or name the Session was set to (nil: not chosen here).
-    func chosenModel(_ id: SessionID) -> String? {
-        drafts[id] != nil ? drafts[id]?.model : sessionModel(id)
-    }
-
-    func pickModel(_ name: String, for id: SessionID) async {
-        if drafts[id] != nil { setDraftModel(name, for: id); return }
-        await switchModel(to: name)
-    }
-
-    /// `--permission-mode`, `--effort` and the bypass option for each spawn (ADRs 0072, 0103). Bypass can only
-    /// be switched to in a process launched with `--allow-dangerously-skip-permissions` (cli-facts); the flag by
-    /// itself bypasses nothing.
-    func modeAndEffortArguments(for id: SessionID) -> [String] {
-        var args = ["--allow-dangerously-skip-permissions"]
-        if planModeWanted.contains(id) { args += ["--permission-mode", "plan"] }
-        else if let mode = modeWanted[id] ?? newSessionMode { args += ["--permission-mode", mode.flag] }
-        // A Session with no effort or mode of its own starts with the ones picked last (ADR 0156).
-        if let effort = sessionEffort(id) ?? newSessionEffort { args += ["--effort", effort.rawValue] }
-        return args
-    }
-
-    /// The terminal's mode and effort (ADR 0165): it starts in the mode the menu shows, and gets the bypass
-    /// option only in Bypass. The TUI shows a Bypass warning dialog whenever the option is passed, and its mode
-    /// is switched in the TUI (⇧⇥), not over a control channel, so nothing else needs it.
-    func terminalModeAndEffortArguments(for id: SessionID) -> [String] {
-        var args: [String] = []
-        if let mode = currentMode(id) {
-            if mode == .bypass { args += ["--allow-dangerously-skip-permissions"] }
-            args += ["--permission-mode", mode.flag]
-        }
-        if let effort = sessionEffort(id) ?? newSessionEffort { args += ["--effort", effort.rawValue] }
-        return args
+    /// `/model <name>`, for the selected Session.
+    func switchModel(to name: String) async {
+        guard let id = selectedSessionID else { return }
+        await driver(of: id).pickModel(name, for: id)
     }
 }
 
@@ -358,11 +226,11 @@ private struct ModeMenu: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(mode.name).foregroundStyle(mode.tint.map { AnyShapeStyle(theme.palette.color($0)) } ?? AnyShapeStyle(.primary))
-                        Text(model.isCodex(id) ? mode.codexSummary : mode.summary)
+                        Text(model.driver(of: id).summary(of: mode))
                             .font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.textSecondary)  // raw: 11.5 pt
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(.vertical, model.isCodex(id) ? theme.spacing.xs : 0)  // two lines, taller than the row
+                    .padding(.vertical, model.driver(of: id).hasLongModeSummaries ? theme.spacing.xs : 0)  // two lines, taller than the row
                     Spacer(minLength: theme.spacing.s)
                     if mode == current { ChosenMark() }
                     KeyCap("\(i + 1)")
@@ -375,7 +243,7 @@ private struct ModeMenu: View {
             }
         }
         .padding(theme.spacing.s)
-        .frame(width: model.isCodex(id) ? 380 : 320)
+        .frame(width: model.driver(of: id).hasLongModeSummaries ? 380 : 320)
     }
 }
 
