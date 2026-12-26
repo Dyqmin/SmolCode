@@ -89,7 +89,23 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   patch outside the writable folders, or for any patch in a read-only sandbox. The model often doesn't try such a patch at all.
 - **An MCP tool call asks through `mcpServer/elicitation/request`**, not through an approval: `_meta.codex_approval_kind` is
   `mcp_tool_call`, with `tool_name`, `tool_params` and `persist` (`session`, `always`). `{"action": "accept", "content": {}, "_meta": null}` runs it. With `_meta: {"persist": "session"}` the tool's next call
-  didn't ask. `decline`: the call fails with "user rejected MCP tool call" and the turn goes on. `always` wasn't tried.
+  didn't ask. `decline`: the call fails with "user rejected MCP tool call" and the turn goes on. `{"persist": "always"}` writes
+  `approval_mode = "approve"` under `[mcp_servers.<server>.tools.<tool>]` in `config.toml`; a new process didn't ask either (isolated `CODEX_HOME`, mock model).
+- **An MCP server's own elicitation** comes through the same request with `_meta: null` (0.180.0). `mode: "form"` has `message` and `requestedSchema`
+  (string, integer, boolean, enum and array of enum all arrived, with their defaults and limits); `content` in the answer reached the server
+  unchanged. `mode: "url"` has `message`, `url` and `elicitationId`; `accept` with `content: null` worked. How long Codex waits wasn't tried.
+- **The model's questions come in two ways** (0.180.0):
+  - The GPT-6 models tried (`gpt-6-luna`, `gpt-6.3-astra`) use `request_user_input_async`, also in Plan mode. No request: an `agentMessage` with `delivery: "async"`,
+    `questions` (`title`, `options` as plain strings) and the same as text. The file has it as an `AgentMessage` with the same two fields.
+    The tool returns at once. Luna ended its turn; Astra kept it open with `clock.sleep` (120 s), and a `turn/steer` with the answer woke it.
+  - `gpt-5.6-luna` in Plan mode (`collaborationMode` in `turn/start`) sent `item/tool/requestUserInput`: `questions` with `id`, `header`, `question`, `isOther`,
+    `isSecret`, `options`. The answer is `{"answers": {"<id>": {"answers": ["…"]}}}`; the strings reach the model as they are, and a
+    question may be left out. In the default mode it had no such tool, also with `default_mode_request_user_input` on.
+- **`item/permissions/requestApproval`** came only with the feature `request_permissions_tool` on (off by default, "under development"; Codex then
+  sends a `warning`). It has `reason` and `permissions` (`network.enabled`, `fileSystem.write` and the same as `entries`). Granting is sending
+  `permissions` back with `scope` `turn` or `session`; `{}` denies it, and the turn goes on. With `session`, a later turn's command wrote there without asking.
+- **Requests never seen,** by their types: `account/chatgptAuthTokens/refresh` goes with the `chatgptAuthTokens` login, `attestation/generate` with the capability
+  `requestAttestation`, the `openai/form` elicitation with a capability too. `applyPatchApproval` and `execCommandApproval` weren't looked into further.
 - **`auto_review`** (on-request, workspace-write): no request reached the client, for a patch or an MCP call.
   `item/autoApprovalReview/started` and `…/completed` say what was reviewed (`targetItemId`), the result, risk and reason. Only
   approvals were seen. **`never` with `danger-full-access`** asked for nothing, MCP calls included.
