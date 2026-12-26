@@ -429,6 +429,27 @@ struct CodexSessionTests {
         #expect(names() == ["btw", "compact", "greet", "model", "review"] && codex.sessions.isEmpty)
     }
 
+    /// A branch or a commit only when git knows it; anything else is what the words say.
+    @Test(arguments: [("against main", ["type": "baseBranch", "branch": "main"] as JSONValue), ("commit HEAD", ["type": "commit", "sha": "HEAD"] as JSONValue),
+                      ("commit messages", ["type": "custom", "instructions": "commit messages"] as JSONValue),
+                      ("against main only", ["type": "custom", "instructions": "against main only"] as JSONValue)])
+    func aReviewsTargetIsCheckedWithGit(words: String, target: JSONValue) async throws {
+        let (model, codex, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for args in [["init", "-q", "-b", "main"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "one"]] {
+            let git = Process()
+            git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            git.arguments = ["-C", root.path] + args
+            try git.run()
+            git.waitUntilExit()
+        }
+        await model.sendTyped("/review " + words)
+        #expect(codex.sent(id, "review/start").first?["target"] == target)
+        codex.connection(id)?.emit(#"{"method":"turn/completed","params":{"threadId":"thread-\#(id.rawValue)","turn":{"id":"review","status":"completed"}}}"#)
+        try await wait { model.runtimes[id]?.isTurnActive == false }
+        await model.services.pool.shutdownAll()
+    }
+
     @Test func aSkillIsSentInCodexsSpelling() async throws {
         let (model, codex, id, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }

@@ -160,7 +160,7 @@ public final class HeadlessRunner: SessionRunner {
     }
 
     /// Its own commands, sent as a message.
-    public func perform(_ operation: AgentOperation, instructions: String) async throws {
+    public func perform(_ operation: AgentOperation, instructions: String, target: ReviewTarget?) async throws {
         let command = switch operation { case .compact: "/compact"; case .review: "/review" }
         try await send(instructions.isEmpty ? command : command + " " + instructions)
     }

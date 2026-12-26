@@ -194,8 +194,8 @@ struct CodexDecoder {
     private static func reviewPrompt(_ target: JSONValue) -> String {
         let what: String? = switch target["type"]?.stringValue {
         case "custom": target["instructions"]?.stringValue
-        case "baseBranch": target["branch"]?.stringValue.map { "changes against \($0)" }
-        case "commit": target["sha"]?.stringValue.map { "commit \($0.prefix(10))" }
+        case "baseBranch": target["branch"]?.stringValue.map { "against \($0)" }
+        case "commit": target["sha"]?.stringValue.map { "commit \($0.count == 40 ? String($0.prefix(10)) : $0)" }
         default: nil
         }
         return ["/review", what].compactMap(\.self).joined(separator: " ")

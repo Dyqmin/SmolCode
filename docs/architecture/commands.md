@@ -77,7 +77,9 @@ during one is safe.
   replaces them for that Session (`CodexDriver.readSkills`, again on `skills/changed`): it knows plugins' skills and leaves out what's turned off.
 - A skill is sent as `$name args`, with its file, so that of two with the same name Codex takes the one in the Picker. The transcript shows `$name args`.
 - **Built-ins** (`CodexCommands`): `/model` and `/btw` as with Claude; `/compact` and `/review [what]`, which are operations
-  (`ChatRunner.perform`). `/review` alone reviews the uncommitted changes. Codex would stop a running turn for them, so during one they're refused and go back to
+  (`ChatRunner.perform`). `/review` alone reviews the uncommitted changes, `/review against <branch>` what changed since
+  it left that branch, `/review commit <sha>` one commit (`ReviewTarget`). Any ref will do, but git has to know it (`GitRepo.hasCommit`); else the words are what to
+  review, so "commit messages" and "against CLAUDE.md" mean what they say. Codex would stop a running turn for them, so during one they're refused and go back to
   the composer.
 - An unknown `/word` is a message, as there is no terminal to run it in. `$` opens no Picker.
 

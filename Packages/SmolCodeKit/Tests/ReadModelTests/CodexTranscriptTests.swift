@@ -226,6 +226,14 @@ struct CodexTranscriptTests {
         }
     }
 
+    /// As it's typed, so it can be sent again.
+    @Test(arguments: [(#"{"type":"baseBranch","branch":"origin/main"}"#, "/review against origin/main"), (#"{"type":"commit","sha":"HEAD~1","title":null}"#, "/review commit HEAD~1"),
+                      (#"{"type":"commit","sha":"03201aa0d295aea26aca869aa23874f8f580ff78"}"#, "/review commit 03201aa0d2"), (#"{"type":"uncommittedChanges"}"#, "/review")])
+    func aReviewsTargetReadsAsItsCommand(target: String, command: String) throws {
+        let r = try reader([Self.item(#"{"type":"EnteredReviewMode","id":"e","target":\#(target)}"#)])
+        #expect(try r.readMetadata().items.map(\.promptText) == [command])
+    }
+
     @Test func aReviewIsOneTurn() throws {
         let turns = try review().codexTurns()
         #expect(turns.turns.map(\.id) == ["R", "next"] && turns.turns.map(\.isReview) == [true, false])

@@ -258,7 +258,7 @@ public final class CodexRunner: ChatRunner {
         }
     }
 
-    public func perform(_ operation: AgentOperation, instructions: String) async throws {
+    public func perform(_ operation: AgentOperation, instructions: String, target: ReviewTarget?) async throws {
         guard connection != nil, let threadID else { throw RunnerError.notRunning(nil) }
         // Codex would stop the running turn for it.
         guard turnID == nil, currentState == .idle else { throw CodexError(method: "\(operation)", message: "a turn is running") }
@@ -269,8 +269,12 @@ public final class CodexRunner: ChatRunner {
             switch operation {
             case .compact: _ = try await request("thread/compact/start", ["threadId": .string(threadID)])
             case .review:
-                let target: JSONValue = instructions.isEmpty ? ["type": "uncommittedChanges"] : ["type": "custom", "instructions": .string(instructions)]
-                let answer = try await request("review/start", ["threadId": .string(threadID), "target": target])
+                let what: JSONValue = switch target {
+                case .against(let branch): ["type": "baseBranch", "branch": .string(branch)]
+                case .commit(let sha): ["type": "commit", "sha": .string(sha)]
+                case nil: instructions.isEmpty ? ["type": "uncommittedChanges"] : ["type": "custom", "instructions": .string(instructions)]
+                }
+                let answer = try await request("review/start", ["threadId": .string(threadID), "target": what])
                 if let id = answer["turn"]?["id"]?.stringValue { turnBegan(id) }
             }
         } catch {

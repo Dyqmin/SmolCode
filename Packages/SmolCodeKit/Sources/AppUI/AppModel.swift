@@ -976,7 +976,8 @@ public final class AppModel {
             startingPrompts[id] = nil  // `rt.send` shows it as its pending prompt, in the same main-actor step
             if let (operation, instructions) = operation {
                 shown?.notePromptSent()  // cleared when the turn ends, line or not
-                await rt.perform(operation, instructions: instructions, shownAs: hasLine ? prompt : nil,
+                let target = operation == .review ? await reviewTarget(instructions, in: id) : nil
+                await rt.perform(operation, instructions: instructions, target: target, shownAs: hasLine ? prompt : nil,
                                  promptRows: shown?.rows.count(where: \.isPromptLike) ?? 0)
                 if rt.failure != nil { shown?.notePromptSent(false) }
                 return
@@ -1014,6 +1015,13 @@ public final class AppModel {
 
     func interrupt() async {
         await selectedRuntime?.interrupt()
+    }
+
+    /// The branch or commit a review names, if git knows it in the Session's folder. Else its words say what to review: the
+    /// harness would start on an unknown name all the same.
+    private func reviewTarget(_ words: String, in id: SessionID) async -> ReviewTarget? {
+        guard let target = ReviewTarget(words), let repo = cwd(of: id).flatMap(GitRepo.find(containing:)) else { return nil }
+        return await repo.hasCommit(target.name) ? target : nil
     }
 
     /// Starts an operation between turns. While one runs the command goes back to the composer: the harness would stop the turn.

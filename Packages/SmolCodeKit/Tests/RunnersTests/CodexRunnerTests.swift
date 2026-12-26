@@ -458,7 +458,7 @@ struct CodexRunnerTests {
     /// It takes no messages: one sent meanwhile starts the next turn.
     @Test func compactingIsATurnAMessageWaitsFor() async throws {
         try await start()
-        let compacting = Task { try await runner.perform(.compact, instructions: "") }
+        let compacting = Task { try await runner.perform(.compact, instructions: "", target: nil) }
         try await answer("thread/compact/start", 0, #""result":{}"#)
         try await compacting.value
         #expect(runner.currentState == .running)
@@ -471,15 +471,22 @@ struct CodexRunnerTests {
         try await sending.value
         #expect(runner.currentState == .running)
         // During a turn Codex would stop it for a compaction, so none is started.
-        await #expect(throws: CodexError.self) { try await runner.perform(.compact, instructions: "") }
+        await #expect(throws: CodexError.self) { try await runner.perform(.compact, instructions: "", target: nil) }
         #expect(sent("thread/compact/start").count == 1)
     }
 
-    private func startReview(_ instructions: String = "") async throws {
+    private func startReview(_ instructions: String = "", target: ReviewTarget? = nil) async throws {
         try await start()
-        let reviewing = Task { try await runner.perform(.review, instructions: instructions) }
+        let reviewing = Task { try await runner.perform(.review, instructions: instructions, target: target) }
         try await answer("review/start", 0, #""result":{"turn":{"id":"R"},"reviewThreadId":"T"}"#)
         try await reviewing.value
+    }
+
+    @Test(arguments: [(ReviewTarget.against("origin/main"), ["type": "baseBranch", "branch": "origin/main"] as JSONValue),
+                      (ReviewTarget.commit("03201aa"), ["type": "commit", "sha": "03201aa"] as JSONValue)])
+    func aReviewOfARefNamesIt(target: ReviewTarget, sent expected: JSONValue) async throws {
+        try await startReview("the words", target: target)
+        #expect(sent("review/start")[0]["params"]?["target"] == expected)
     }
 
     /// `turn/started` names the reviewer's turn, `turn/completed` the review's (codex-facts.md).

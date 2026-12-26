@@ -45,6 +45,11 @@ public struct GitRepo: Sendable, Equatable {
             .split(separator: "\n").map(String.init)
     }
 
+    /// Whether `name` is a commit: its hash, or a branch, a tag or another ref that leads to one.
+    public func hasCommit(_ name: String) async -> Bool {
+        (try? await git("rev-parse", "--verify", "--quiet", "--end-of-options", name + "^{commit}")) != nil
+    }
+
     /// Whether tracked files have changes (staged or not). Untracked files don't count: a switch keeps them.
     public func hasTrackedChanges() async throws -> Bool {
         try await !git("status", "--porcelain", "--untracked-files=no").isEmpty

@@ -129,6 +129,9 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   - `thread/compact/start` answers `{}` and runs as a turn with one `contextCompaction` item.
   - `review/start` (`uncommittedChanges`, `baseBranch`, `commit`, `custom` with `instructions`) runs as a turn too. **Its answer and `turn/completed` have one turn ID,
     `turn/started` another, the reviewer's.** `turn/interrupt` takes only the reviewer's; with the other it's an error.
+  - **The names aren't checked,** only that they aren't empty. For a base Codex works out the merge base itself and gives the reviewer its `git diff`: a branch,
+    `origin/main`, a tag and `main~0` all worked. An unknown one still starts the turn, and the reviewer is told to look for it. A commit goes to the reviewer as it was
+    written (mock model, 0.180.0).
   - A review's result is the last `agentMessage`, with the findings as text; `ExitedReviewMode` has them as data (`review_output.findings`).
   - In the file, the reviewer's lines are among the Session's with a `thread_id` and `turn_id` of their own, its prompt included, and that turn gets no
     end. The reviewer also has a rollout of its own (`source: {"subagent": "review"}`), which stays when the Session is deleted.

@@ -8,8 +8,8 @@ public enum CodexCommands {
         CommandEntry(name: "model", summary: "Switch the model", source: .builtIn, handler: .intent(.switchModel)),
         CommandEntry(name: "btw", summary: "Ask something on the side", source: .builtIn, handler: .intent(.sideChat)),
         CommandEntry(name: "compact", summary: "Summarize and compact the conversation", source: .builtIn, handler: .operation(.compact)),
-        CommandEntry(name: "review", summary: "Review the uncommitted changes, or what you describe",
-                     argumentHint: "What to review; nothing: the uncommitted changes", source: .builtIn, handler: .operation(.review)),
+        CommandEntry(name: "review", summary: "Review the uncommitted changes, a branch, a commit, or what you describe",
+                     argumentHint: "against <branch>, commit <sha>, or in words; nothing: the uncommitted changes", source: .builtIn, handler: .operation(.review)),
     ]
 
     /// A skill is asked for as `$name` in the message: Codex then puts its text in front of the model at once.
