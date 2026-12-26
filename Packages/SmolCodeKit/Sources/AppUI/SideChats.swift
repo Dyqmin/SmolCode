@@ -156,6 +156,7 @@ extension AppModel {
         let rows = sideTranscript?.sessionID == id ? sideTranscript?.rows.filter(\.isPromptLike).count ?? 0 : 0
         do {
             let rt = try await ensureRuntime(id)
+            forgetFailedStart()
             let (text, notes) = addingCommandNotes(to: prompt, for: id)
             await rt.send(text, shownAs: prompt, promptRows: rows)
             if rt.failure == nil { commandNotesDelivered(notes, to: id) }

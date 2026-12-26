@@ -46,7 +46,8 @@ anywhere in UI code.
 ## Harnesses behind the composer
 
 `SessionRuntime` (AppUI) knows a `ChatRunner`: a `SessionRunner` that also reports `RunnerEvent`s (reply text, tool calls, requests,
-the turn's end) and takes answers. A reply's ID is the one its lines have in the transcript file, so live rows go when they land.
+the turn's end) and takes answers. A reply's ID is the one its lines have in the transcript file, so live rows go when they land. Codex makes each tool
+call a reply of its own: calls in a row are drawn as one live row (`InFlightMessage.isOnlySteps`), as they're grouped once written.
 
 - `HeadlessRunner` (Claude Code): `ClaudeEventAdapter` turns its stream into those events. What only Claude Code has (init, permission
   modes, Remote Control, limits, MCP) comes as `RunnerEvent.claude` and is asked through `SessionRuntime.claude`, nil for others.

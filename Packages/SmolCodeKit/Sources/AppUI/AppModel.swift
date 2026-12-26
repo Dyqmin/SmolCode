@@ -188,6 +188,10 @@ public final class AppModel {
 
     /// Closes the error banner (its ×).
     func dismissProcessStatus() { processStatus = nil }
+    /// A Session started, or took a message: why one couldn't before is history.
+    func forgetFailedStart() {
+        if processStatus?.hasPrefix("Couldn't start") == true || processStatus?.hasPrefix("Couldn't run") == true { processStatus = nil }
+    }
     /// Bumped when a context window is learned, so the context meter re-reads the table.
     var contextWindowsVersion = 0
     /// The plans' latest limits per Account (ADR 0109), from any headless turn; kept across launches.
@@ -974,6 +978,7 @@ public final class AppModel {
         }
         do {
             let rt = try await ensureRuntime(id)
+            forgetFailedStart()
             startingPrompts[id] = nil  // `rt.send` shows it as its pending prompt, in the same main-actor step
             if let (operation, instructions) = operation {
                 shown?.notePromptSent()  // cleared when the turn ends, line or not

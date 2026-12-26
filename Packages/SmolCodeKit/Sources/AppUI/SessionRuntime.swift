@@ -147,6 +147,19 @@ struct InFlightMessage: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// Only thinking and tool calls to show. Codex makes each call a message of its own: several in a row are one group, as they
+    /// will be once written. Not a nested Session's call: its offer takes the place of that one message.
+    var isOnlySteps: Bool { shown.allSatisfy { ["thinking", "tool_use"].contains($0.block.kind) && !NestedSessions.isStartTool($0.block.tool) } }
+
+    /// This row with the steps of the message after it.
+    func joined(with next: InFlightMessage) -> InFlightMessage {
+        var joined = self
+        let start = (blocks.keys.max() ?? -1) + 1
+        for (i, step) in next.shown.enumerated() { joined.blocks[start + i] = step.block }
+        joined.finished = finished && next.finished
+        return joined
+    }
+
     private func joined(_ kind: String) -> String {
         blocks.sorted { $0.key < $1.key }.filter { $0.value.kind == kind }.map(\.value.text).joined(separator: "\n\n")
     }
@@ -324,11 +337,13 @@ final class SessionRuntime {
     /// `openRun`: the transcript ends in a tool run, which thinking and tool calls join (`InFlightMessage.joinsOpenRun`).
     /// `starting`: the row of a prompt whose process is only starting. `display`: a prompt's text as shown.
     func liveRows(openRun: Bool, starting: TailRow? = nil, display: (String) -> String = { $0 }) -> [TailRow] {
-        let replies = inFlight.compactMap { m -> TailRow? in
-            var m = m
+        var messages: [InFlightMessage] = []
+        for var m in inFlight {
             m.joinsOpenRun = openRun
-            return m.isEmpty ? nil : .message(m)
+            if m.isEmpty { continue }
+            if let last = messages.last, last.isOnlySteps, m.isOnlySteps { messages[messages.count - 1] = last.joined(with: m) } else { messages.append(m) }
         }
+        let replies = messages.map(TailRow.message)
         guard !pendingPrompts.isEmpty else { return (starting.map { [$0] } ?? []) + replies }
         func rows(midTurn: Bool) -> [TailRow] {
             pendingPrompts.filter { $0.midTurn == midTurn }.map { .prompt(display($0.text), images: $0.images, waiting: $0.id) }

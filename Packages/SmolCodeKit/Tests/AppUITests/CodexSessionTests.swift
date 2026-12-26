@@ -484,6 +484,30 @@ struct CodexSessionTests {
         #expect(model.addingCommandNotes(to: "/compact", for: id).count == 0)
     }
 
+    /// Codex makes each call a message: those running at once are one live row, as they'll be in the file.
+    @Test func callsRunningAtOnceAreOneLiveRow() async throws {
+        let (model, codex, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        func started(_ json: String) { codex.connection(id)?.emit(#"{"method":"item/started","params":{"threadId":"thread-\#(id.rawValue)","item":\#(json)}}"#) }
+        // An old failure goes once something starts.
+        model.processStatus = "Couldn't start Codex: 4 Sessions are busy."
+        await model.sendTyped("Start them")
+        #expect(model.processStatus == nil)
+        started(#"{"type":"commandExecution","id":"a","processId":"1","command":"sleep 1","commandActions":[]}"#)
+        started(#"{"type":"commandExecution","id":"b","processId":"2","command":"sleep 2","commandActions":[]}"#)
+        started(#"{"type":"dynamicToolCall","id":"w","namespace":"\#(AppToolNames.server("turn"))","tool":"wrap_up","arguments":{}}"#)
+        let rt = try #require(model.runtimes[id])
+        try await wait { rt.inFlight.count == 3 && rt.inFlight.allSatisfy { !$0.isEmpty } }
+        let live = rt.liveRows(openRun: false).compactMap { if case .message(let m) = $0 { m } else { nil } }
+        #expect(live.map(\.id) == ["a"])
+        let parts = InFlightRowView.parts(try #require(live.first).shown)
+        guard parts.count == 1, case .run(let run) = parts[0], case .toolRun(let summary, _, _) = InFlightRowView.run(run) else { Issue.record("not one run"); return }
+        #expect(summary == "Ran 2 commands …")
+        codex.endTurn(id)
+        try await wait { rt.isTurnActive == false }
+        await model.services.pool.shutdownAll()
+    }
+
     @Test func aSkillIsSentInCodexsSpelling() async throws {
         let (model, codex, id, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }

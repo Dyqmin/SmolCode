@@ -57,7 +57,7 @@ struct InFlightRowView: View {
     /// A streaming reply in the rows its JSONL lines will make: text, and runs of thinking and tool calls between
     /// texts, each run one step group as the read model groups it, so a step's line landing doesn't merge two rows
     /// into one. Task list and question calls are left out (the Task list, ADR 0104, and question card, ADR 0107,
-    /// show them), and so is a text block with no text yet, and thinking with no text: its JSONL line gets no step
+    /// show them), the next step (its card comes with its line), and so is a text block with no text yet, and thinking with no text: its JSONL line gets no step
     /// (`BlockHead.isEmptyThinking`), so a "Thinking" run here vanished at the swap and the transcript shrank.
     enum Part { case text(String), run([InFlightMessage.Block]) }
 
@@ -70,7 +70,7 @@ struct InFlightRowView: View {
             case "thinking" where block.text.isEmpty:
                 continue
             case "thinking", "tool_use":
-                if block.kind == "tool_use", TaskLists.isTaskListTool(block.tool) || block.tool == Questions.toolName { continue }
+                if block.kind == "tool_use", TaskLists.isTaskListTool(block.tool) || block.tool == Questions.toolName || NextSteps.isNextStepTool(block.tool) { continue }
                 // A nested Session's row comes with the call's line: "Working" stays until then, so nothing goes in between.
                 var block = block
                 if NestedSessions.isStartTool(block.tool) { block.tool = nil }
