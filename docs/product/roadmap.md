@@ -164,7 +164,8 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
   3. App tools through `dynamicTools` (no MCP server). Done 2026-12-26: the Next step card (ADR 0215), nested Sessions
      (ADR 0216) and `get_status` (ADR 0217). A thread keeps the tools it started with, so each reaches only new Codex Sessions.
   4. Forks (ADR 0218). Hand-off and `context: "fork"` (ADR 0219). Side chats (ADR 0220). Rewind and Edit (ADR 0221).
-  5. Later: the other requests refused today (more permissions, typed input, other MCP input, "always" for an MCP tool), Codex's own commands and skills, the context bar, stopping a command that
+  5. Proposed (ADR 0222): one driver per harness in place of the checks in AppUI, before the rest of this list.
+  6. Later: the other requests refused today (more permissions, typed input, other MCP input, "always" for an MCP tool), Codex's own commands and skills, the context bar, stopping a command that
      outlives its turn, accounts, plan usage, MCP settings, `.jsonl.zst` files (off in Codex 0.180.0).
 - **ACP agents** (idea, 2026-12-26, after Codex): one adapter for agents that speak the
   [Agent Client Protocol](https://agentclientprotocol.com) (Gemini CLI, Copilot CLI, Cursor, OpenCode and others). Not for
