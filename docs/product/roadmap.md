@@ -155,7 +155,7 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
 - Multi-agent dispatch: nested Sessions, first version done (ADR 0205, 2026-12-24). A child's
   questions and approvals in the parent, and messaging children: done (ADR 0206, 2026-12-24). Hand-off and starting one as a fork: done
   (ADR 0211, 2026-12-24). Later: plan steps, shared notes. "Don't ask again" on the offer: done (ADR 0210, 2026-12-24).
-- **Codex** (branch `codex-trial`, ADR 0213 proposed): the second harness. The trial (2026-12-26) is done: a rollout file opens in the
+- **Codex** (branch `codex-trial`, ADR 0213): the second harness. The trial (2026-12-26) is done: a rollout file opens in the
   transcript, and a Session starts, streams, asks, stops and resumes. Facts: [codex-facts](../architecture/codex-facts.md). Next, in order:
   1. Index and sidebar: titles, search, Workspaces, attention, reopening after a restart; the harness is chosen when a Session starts.
      Files with a `history_base` show the part they point to.

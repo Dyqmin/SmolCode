@@ -1,9 +1,9 @@
 ---
 number: 0213
 title: Codex is a second harness, with a live adapter and a file adapter of its own
-status: proposed
+status: accepted
 date: 2026-12-26
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/codex-facts.md, docs/architecture/runners.md, docs/architecture/read-model.md, docs/product/glossary.md, docs/product/roadmap.md, CLAUDE.md]
 ---
 ## Decision
