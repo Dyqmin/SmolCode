@@ -1,9 +1,9 @@
 ---
 number: 0219
 title: Codex can hand off the task it is in the middle of, and start a nested Session as a fork
-status: proposed
+status: accepted
 date: 2026-12-26
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/codex-facts.md, docs/product/roadmap.md, docs/product/glossary.md]
 ---
 ## Decision
