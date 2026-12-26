@@ -43,7 +43,7 @@ ends, `start` may be called again.
 anywhere in UI code.
 
 
-## Harnesses behind the composer (Codex trial)
+## Harnesses behind the composer
 
 `SessionRuntime` (AppUI) knows a `ChatRunner`: a `SessionRunner` that also reports `RunnerEvent`s (reply text, tool calls, requests,
 the turn's end) and takes answers. A reply's ID is the one its lines have in the transcript file, so live rows go when they land.
@@ -53,9 +53,10 @@ the turn's end) and takes answers. A reply's ID is the one its lines have in the
 - `CodexRunner`: one `codex app-server` per Session, JSON-RPC over stdio ([codex-facts](codex-facts.md)). Codex picks the thread's
   ID, so a new Session runs under an ID of the app's. It asks before leaving the folder or using the network, and sends that
   with every turn. A stop also ends the turn's commands and subagents, and Codex itself if it doesn't answer in 10 s. Every request
-  gets an answer; the kinds without a card yet are refused, and the user is told.
+  gets an answer; the kinds without a card yet are refused, and the user is told. That includes every MCP tool call that asks.
 
-The trial leaves out: the sidebar and index, models, effort, permission modes, images, commands, App tools, forks, rewind.
+Not built yet (ADR 0213, roadmap): the sidebar and index, models, effort, permission modes, images, commands, App tools, forks, rewind.
+Known gap: a command that outlives its turn (codex-facts) can't be stopped from the app once the turn is over.
 
 ## Strategies
 

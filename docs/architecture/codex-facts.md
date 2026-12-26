@@ -1,11 +1,11 @@
 # Codex facts
 
-Verified facts about the `codex` CLI, for the Codex trial (roadmap). Like [cli-facts](cli-facts.md): each fact names the
+Verified facts about the `codex` CLI (ADR 0213). Like [cli-facts](cli-facts.md): each fact names the
 version it was checked against.
 
 - **Verified against:** codex-cli **0.180.0**, macOS 27.2.1, 2026-12-26, ChatGPT login.
-- **Method:** four small real turns in a scratch repo (three through `codex app-server`, one through `codex exec`), and the
-  types from `codex app-server generate-ts --experimental`. The probe threads were deleted.
+- **Method:** small real turns in a scratch repo (`codex app-server`, one through `codex exec`), and the types from
+  `codex app-server generate-ts --experimental`. The probe threads were deleted.
 
 ## Transcript files
 
@@ -14,7 +14,8 @@ version it was checked against.
   `originator`, `history_mode`.
 - With `history_mode: "paginated"` (what both `app-server` and `exec` wrote), each finished item is one `event_msg` line with
   payload type `item_completed`. Its `item.id` is the ID of the live `item/completed` event.
-- Item types seen: `UserMessage`, `AgentMessage`, `CommandExecution`, `FileChange`, `DynamicToolCall`. Fields are snake case on
+- Item types seen: `UserMessage`, `AgentMessage`, `Reasoning`, `CommandExecution`, `FileChange`, `DynamicToolCall`, `McpToolCall`,
+  `SubAgentActivity`, `ContextCompaction`. Fields are snake case on
   disk and camel case on the wire (`parsed_cmd` / `commandActions`, `aggregated_output` / `aggregatedOutput`).
 - **A tool call and its result are one line**, written when the call ends. A running call, and an approval that waits, are only on
   the wire.
@@ -25,10 +26,21 @@ version it was checked against.
   `unknown`, and it was empty for a command the sandbox denied.
 - **A fork's file doesn't copy the conversation.** Its `session_meta` has `forked_from_id` and `history_base` (`thread_id`,
   `end_byte_offset`): the parent's file up to that byte comes first.
+- **`thread/revert` moves the thread to a new file**, `rollout-<time>-<thread id>_<another id>.jsonl`, whose `history_base` names the
+  same thread: the old file up to that byte comes first. The old file stays. `thread/delete` removes both.
+- **Compaction** stays in the file: a `compacted` line, then a `ContextCompaction` item with only an ID.
+- **Reasoning** items were always empty (`summary_text: []`), and nothing streamed, also with `summary: "detailed"` (three models).
+- **A subagent has a file of its own.** Its first `session_meta` has `source: {"subagent": {"thread_spawn": …}}`,
+  `thread_source: "subagent"` and `parent_thread_id`. A second `session_meta`, the parent's, follows, so only the first one counts.
+  In the parent's file it's one `SubAgentActivity` item (`kind: "started"`, `agent_thread_id`, `agent_path`).
+- **Codex's own reviewer has one too** (`source: {"subagent": {"other": "guardian"}}`, `thread_source: "guardian_review"`), one per
+  thread that used `auto_review`. Deleting that thread leaves it behind.
+- `source` of a thread started through `app-server` is `vscode`, whatever the client; `originator` is the client's name.
+- **Compression to `.jsonl.zst` exists, but is off.** The feature `local_thread_store_compression` is "under development" and false.
+  Switched on in a scratch `CODEX_HOME`, `app-server` replaced a rollout from October with `<same name>.zst` within 20 s of its
+  start, with the same modification date. Left off, it didn't touch the file. The app can't read those.
 
-Not checked: whether Codex compresses old files to `.jsonl.zst` (another app's adapter says so, and the name is in the binary; the
-app couldn't read those), files without paginated history, compaction, reasoning, MCP and subagent items on disk, and what
-`thread/revert` does to the file.
+Not checked: files without paginated history, and a subagent's `CollabAgentToolCall` items.
 
 ## app-server
 
@@ -39,18 +51,33 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
 - **`turn/interrupt` ends the turn (status `interrupted`), not its commands.** A `sleep` ran on until
   `thread/backgroundTerminals/terminate` with the `processId` from its `item/started`. Each command leads its own process group, so
   killing Codex's group misses it; closing stdin ends Codex and its commands.
+- **Subagents are the same, one level down.** Interrupting the parent leaves the subagent's turn running; `turn/interrupt` with its
+  thread ends that turn, not its command; `terminate` needs the subagent's thread ID too. Deleting the parent deletes its threads.
+- **A command can outlive a turn that ended normally.** Its `item/completed`, with that turn's ID, and its line in the file come when
+  it ends, after `turn/completed`. Until then the file doesn't have the command at all.
+- **`turn/steer`** answered at once while a command ran: Codex took the message without waiting for the command. The file has a second
+  `UserMessage` in the same turn; `clientUserMessageId` comes back as `client_id`. After the turn: "no active turn to steer".
 - Send `approvalsReviewer: "user"` always: the types say eligible sessions default to `auto_review`, where no approval would
   reach the client.
 - Approvals are requests to the client (`item/commandExecution/requestApproval`), with a reason, the command and
   `availableDecisions`. `accept` runs it. `decline` refuses it and the turn goes on, also when it isn't in `availableDecisions`
   (they listed `accept`, an amendment and `cancel`); `cancel` would end the turn too (types).
-- A file change's approval has no diff: it's in the `item/started` with the same `itemId`.
+- A file change's approval has no diff: it's in the `item/started` with the same `itemId`. `accept`, `decline` and
+  `acceptForSession` all worked (the next edit of the same file didn't ask); a declined one is on disk as `declined`. It asks for a
+  patch outside the writable folders, or for any patch in a read-only sandbox. The model often doesn't try such a patch at all.
+- **An MCP tool call asks through `mcpServer/elicitation/request`**, not through an approval: `_meta.codex_approval_kind` is
+  `mcp_tool_call`, with `tool_name`, `tool_params` and `persist` (`session`, `always`). `{"action": "accept", "content": {}}` runs it.
+- **`auto_review`** (on-request, workspace-write): no request reached the client, for a patch or an MCP call.
+  `item/autoApprovalReview/started` and `…/completed` say what was reviewed (`targetItemId`), the result, risk and reason. Only
+  approvals were seen. **`never` with `danger-full-access`** asked for nothing, MCP calls included.
+- `workspace-write` also allows the temp folders (`/tmp`, `$TMPDIR`) unless they're excluded.
+- **`thread/start` writes to Codex's config:** it adds the folder to `~/.codex/config.toml` as `trust_level = "trusted"`, without asking.
 - The client can serve its own tools: `dynamicTools` in `thread/start`, called through `item/tool/call`. No MCP server. Needs
   `capabilities.experimentalApi` in `initialize`. They still worked after a resume in a new process.
 - Permissions are two settings: `approvalPolicy` and `sandbox`. Model and effort can change per turn.
 - `model/list`, `thread/tokenUsage/updated` (with the context window) and `account/rateLimits/updated` cover models and usage.
 
-From another app's Codex adapter, handled in `CodexRunner` but not seen here: `turn/started` and `turn/completed` can come before
+From another app's Codex adapter, handled in `CodexRunner`, most of it not seen here: `turn/started` and `turn/completed` can come before
 the answer to `turn/start`; an interrupt for a turn that is over gets no answer; subagents run on their own `threadId` over the
 same connection and go on after an interrupt; `error` with `willRetry` isn't the end of the turn; steering a turn that just ended
 fails with "no active turn" or "expected active turn"; a thread has one writer ("already has an active writer").

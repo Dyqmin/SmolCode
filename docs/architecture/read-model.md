@@ -7,7 +7,7 @@ File format facts: [cli-facts](cli-facts.md).
 
 ## Rules
 
-1. Never write anything under `~/.claude`. Open files read-only.
+1. Never write anything under `~/.claude` or `~/.codex` (ADR 0213). Open files read-only.
 2. Never decode the folder name to get a cwd (the encoding is lossy). Use the entries' `cwd` field.
 3. Unknown data is not an error. An unknown `type` or a malformed line becomes
    `TranscriptEntry.unsupported(UnsupportedLine)` (offset, length, sniffed type), which the debug view shows.
@@ -38,7 +38,7 @@ File format facts: [cli-facts](cli-facts.md).
 - **Pending rewind.** Until the rewound Session's next prompt lands, `TranscriptModel` hides the rows starting
   in a byte range (from the rewound prompt to what was read); lines appended later show.
 
-## Codex files (trial)
+## Codex files
 
 `TranscriptFileReader` picks the format from the file name (`TranscriptFormat`): `rollout-…` is Codex. `CodexDecoder` turns its
 lines into the same `EntryMetadata` and `TranscriptEntry`, so the outline, the rows and the changes work as they are
@@ -48,7 +48,8 @@ lines into the same `EntryMetadata` and `TranscriptEntry`, so the outline, the r
   result (for Claude Code, the result's own line).
 - What a step does is its `ToolKind`, which Codex's lines give and Claude Code's tool names map to.
 
-Such a transcript isn't indexed: it opens by hand, and starts no process until a prompt is sent. A fork's file shows only its own part.
+Such a transcript isn't indexed yet: it opens by hand, and starts no process until a prompt is sent. A file with a `history_base` (a fork,
+or a thread after `thread/revert`) shows only its own part. What the index will take and hide: ADR 0213.
 
 ## Offsets
 

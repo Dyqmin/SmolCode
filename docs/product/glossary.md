@@ -159,6 +159,12 @@ file as an old branch and isn't shown), and optionally the files Claude changed 
 is a Rewind (conversation only) that sends the changed message at once. The same Session continues; a Fork
 makes a new one. Code: `SessionLaunch.rewind`, `FileRewind`, `PendingRewind`. ADR 0059.
 
+## Harness
+
+The agent program that runs a Session: Claude Code or Codex. A Session keeps its harness for good. Each has two adapters: a live one (a
+Runner) and one for its files (a decoder for the Read model). In the UI it goes by its name ("Codex"), never "harness".
+Code: `TranscriptFormat`, `ChatRunner`. ADR 0213.
+
 ## Layout
 
 A data file (JSON) that arranges components from the Component registry into a UI. The default UI is itself

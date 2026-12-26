@@ -155,17 +155,15 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
 - Multi-agent dispatch: nested Sessions, first version done (ADR 0205, 2026-12-24). A child's
   questions and approvals in the parent, and messaging children: done (ADR 0206, 2026-12-24). Hand-off and starting one as a fork: done
   (ADR 0211, 2026-12-24). Later: plan steps, shared notes. "Don't ask again" on the offer: done (ADR 0210, 2026-12-24).
-- **Codex trial** (started 2026-12-26, branch `codex-trial`): can a second harness fit? A small throwaway test through Codex's
-  app-server (JSON over stdio, ADR 0076): run one Session, show its transcript, answer one approval. Facts:
-  [codex-facts](../architecture/codex-facts.md). Both steps are done: a rollout file opens in the transcript (View › Open
-  Codex Session…), and a Codex Runner starts, streams, asks, stops and resumes (View › New Codex Session…). Next: Dominik tries
-  it, then the ADR.
-  A harness needs two adapters, one for the live process and one for its files. What the trial should tell us:
-  - what a second Runner and transcript reader cost, and where the app uses `HeadlessRunner` directly instead of `SessionRunner`;
-  - how models, effort and permission modes map;
-  - whether App tools (nested Sessions, Next step) can reach it through a small local MCP server, and its tool timeouts;
-  - the agent's name in the UI: "Claude" is written into the texts ("Message from Claude in …"); it would come from the
-    Session's harness.
+- **Codex** (branch `codex-trial`, ADR 0213 proposed): the second harness. The trial (2026-12-26) is done: a rollout file opens in the
+  transcript, and a Session starts, streams, asks, stops and resumes. Facts: [codex-facts](../architecture/codex-facts.md). Next, in order:
+  1. Index and sidebar: titles, search, Workspaces, attention, reopening after a restart; the harness is chosen when a Session starts.
+     Files with a `history_base` show the part they point to.
+  2. The real composer: model, effort, images, modes, and the card for MCP tool calls (refused today); the harness's name instead of
+     "Claude" in UI texts. Then merge to `main`.
+  3. App tools through `dynamicTools` (no MCP server): the Next step card first, then nested Sessions.
+  4. Later: forks, rewind, the other requests refused today (more permissions, typed input, other MCP input), stopping a command that
+     outlives its turn, accounts, plan usage, MCP settings, `.jsonl.zst` files (off in Codex 0.180.0).
 - **ACP agents** (idea, 2026-12-26, after Codex): one adapter for agents that speak the
   [Agent Client Protocol](https://agentclientprotocol.com) (Gemini CLI, Copilot CLI, Cursor, OpenCode and others). Not for
   Claude Code or Codex: their ACP servers are extra programs around the CLIs the app drives directly.
