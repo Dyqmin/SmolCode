@@ -313,6 +313,17 @@ public final class SessionIndexStore: Sendable {
         m.registerMigration("v23-nested-forks") { db in  // ADR 0211
             try db.alter(table: "nested_session") { $0.add(column: "fork", .boolean).notNull().defaults(to: false) }
         }
+        m.registerMigration("v24-harness") { db in  // ADR 0213
+            try db.alter(table: "session") { t in
+                t.add(column: "harness", .text).notNull().defaults(to: Harness.claudeCode.rawValue)
+                t.add(column: "threadId", .text)
+            }
+            try db.create(table: HarnessThreadRecord.databaseTableName) { t in
+                t.primaryKey("sessionId", .text)
+                t.column("harness", .text).notNull()
+                t.column("threadId", .text).notNull().unique()
+            }
+        }
         return m
     }
 }
@@ -355,6 +366,18 @@ extension SessionIndexStore {
                                            arguments: [me.id])
             let parent = mine.last { holder[$0] != nil }.flatMap { holder[$0] } ?? oldest.id
             return ForkOrigin(parent: SessionID(parent), copiedPrompts: Set(holder.keys))
+        }
+    }
+
+    /// Remembers which of the harness's conversations a Session started here is, before its file appears.
+    public func noteThread(_ threadId: String, of id: SessionID, harness: Harness) throws {
+        try db.write { try HarnessThreadRecord(sessionId: id.rawValue, harness: harness, threadId: threadId).upsert($0) }
+    }
+
+    /// The Sessions started here, by the harness's ID.
+    public func threadSessions() throws -> [String: SessionID] {
+        try db.read { db in
+            try HarnessThreadRecord.fetchAll(db).reduce(into: [:]) { $0[$1.threadId] = SessionID($1.sessionId) }
         }
     }
 

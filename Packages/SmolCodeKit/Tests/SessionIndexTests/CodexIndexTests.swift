@@ -1,0 +1,188 @@
+import AppCore
+import Foundation
+import GRDB
+@testable import ReadModel
+@testable import SessionIndex
+import Testing
+
+/// Codex's sessions in the index (ADR 0213), from synthetic files in the shape codex-cli 0.180.0 writes (codex-facts).
+struct CodexIndexTests {
+    static let a = "01a2b230-4836-7410-99df-429e538d9977", b = "01a2b230-6ef4-7850-9da6-1a09af872814"
+    static let a2 = "01a2b230-5e24-7391-aec2-3fd42553ac64"
+
+    let home = FileManager.default.temporaryDirectory.appending(path: "codex-home-\(UUID().uuidString)").resolvingSymlinksInPath()
+    let store: SessionIndexStore
+    let indexer: SessionIndexer
+
+    init() throws {
+        store = try SessionIndexStore()
+        indexer = SessionIndexer(store: store, projectsRoots: [], codexHome: home)
+    }
+
+    static func line(_ type: String, _ payload: String) -> String {
+        #"{"timestamp":"2026-12-26T10:00:00.000Z","type":"\#(type)","payload":\#(payload)}"# + "\n"
+    }
+    static func meta(_ id: String, _ more: String = #""source":"vscode""#, cwd: String = "/Users/test/repo") -> String {
+        line("session_meta", #"{"id":"\#(id)","cwd":"\#(cwd)","git":{"branch":"main"},\#(more)}"#)
+    }
+    static func prompt(_ id: String, _ text: String) -> String {
+        line("event_msg", #"{"type":"item_completed","thread_id":"t","item":{"type":"UserMessage","id":"\#(id)","content":[{"type":"text","text":"\#(text)"}]}}"#)
+    }
+
+    @discardableResult
+    func write(_ thread: String, file: String? = nil, day: String = "26", _ text: String) throws -> URL {
+        let folder = home.appending(path: "sessions/2026/12/\(day)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: "rollout-2026-12-\(day)T10-00-00-\(thread)\(file.map { "_" + $0 } ?? "").jsonl")
+        try Data(text.utf8).write(to: url)
+        return url
+    }
+    func base(_ file: String, _ end: Int) -> String { #""source":"vscode","history_base":{"thread_id":"\#(file)","end_byte_offset":\#(end)}"# }
+
+    @Test func theUsersSessionsAreListedAndAutomatedOnesHidden() async throws {
+        try write(Self.a, Self.meta(Self.a) + Self.prompt("p", "Fix it"))
+        let hidden = [#""source":"exec""#, #""source":{"subagent":{"other":"guardian"}}"#,
+                      #""source":{"subagent":{"thread_spawn":{"depth":1}}},"parent_thread_id":"\#(Self.a)""#]
+        for (i, source) in hidden.enumerated() {
+            let id = "01a2b230-0000-7000-8000-00000000000\(i)"
+            // A subagent's file goes on with its parent's own first line.
+            try write(id, Self.meta(id, source) + Self.meta(Self.a) + Self.prompt("h\(i)", "Hidden"))
+        }
+        try await indexer.scan()
+        try await indexer.consumeDirty()
+        let listed = try await store.db.read { try SessionIndexStore.unsorted($0, limit: 10) }
+        #expect(listed.map(\.id) == [Self.a])
+        #expect(listed.first?.harness == .codex)
+        #expect(listed.first?.displayName == "Fix it")
+        #expect(listed.first?.cwd == "/Users/test/repo")
+        #expect(listed.first?.gitBranch == "main")
+        #expect(try store.searchPrompts("fix").map(\.sessionId) == [Self.a])
+        #expect(try store.searchPrompts("hidden").isEmpty)
+    }
+
+    @Test func aSessionStartedHereKeepsItsID() async throws {
+        try store.noteThread(Self.a, of: SessionID("ours"), harness: .codex)
+        let url = try write(Self.a, Self.meta(Self.a) + Self.prompt("p", "Hi"))
+        try await indexer.filesChanged([url])
+        let record = try #require(try store.session(SessionID("ours")))
+        #expect(record.threadId == Self.a)
+        #expect(try store.sessions().count == 1)
+        #expect(try await indexer.scan().unchanged == 1)
+    }
+
+    @Test func aNameGivenInCodexIsTheTitle() async throws {
+        let url = try write(Self.a, Self.meta(Self.a) + Self.prompt("p", "Hi"))
+        try await indexer.filesChanged([url])
+        let names = home.appending(path: "session_index.jsonl")
+        func named(_ id: String, _ name: String) -> String { #"{"id":"\#(id)","thread_name":"\#(name)"}"# }
+        let lines: [String] = [named(Self.a, "First"), named(Self.a, "Second"), named(Self.b, "Early"), ""]
+        try Data(lines.joined(separator: "\n").utf8).write(to: names)
+        try await indexer.filesChanged([names])
+        #expect(try store.session(SessionID(Self.a))?.displayName == "Second")
+        // A Session indexed after it was named gets the name too.
+        try write(Self.b, Self.meta(Self.b) + Self.prompt("q", "Other"))
+        try await indexer.scan()
+        #expect(try store.session(SessionID(Self.b))?.displayName == "Early")
+    }
+
+    @Test func aForkReadsItsParentsPartFirst() async throws {
+        let start = Self.meta(Self.a) + Self.prompt("p1", "One")
+        let parent = try write(Self.a, day: "25", start + Self.prompt("p2", "Two"))
+        let fork = try write(Self.b, Self.meta(Self.b, base(Self.a, start.utf8.count), cwd: "/Users/test/other") + Self.prompt("p3", "Three"))
+        let reader = TranscriptFileReader(fileURL: fork)
+        let read = try reader.readMetadata()
+        #expect(read.items.compactMap(\.promptText) == ["One", "Three"])
+        #expect(read.newOffset == FileStat.of(fork)?.size)
+        // Every offset leads back to its line.
+        for m in read.items where m.promptText != nil {
+            #expect(try reader.entry(at: m.offset)?.metadata?.promptText == m.promptText)
+        }
+        // From the middle of the fork's own part, and up to the parent's end.
+        #expect(try reader.readMetadata(from: read.items.last!.offset).items.compactMap(\.promptText) == ["Three"])
+        #expect(try reader.readMetadata(from: 0, upTo: ByteOffset(start.utf8.count)).items.compactMap(\.promptText) == ["One"])
+
+        try await indexer.filesChanged([parent, fork])
+        try await indexer.consumeDirty()
+        let row = try #require(try store.session(SessionID(Self.b)))
+        #expect(row.cwd == "/Users/test/other")
+        #expect(row.rootUuid == "p1")
+        #expect(try await indexer.scan().unchanged == 2)
+        #expect(try store.forkOrigin(of: SessionID(Self.b))?.parent == SessionID(Self.a))
+    }
+
+    @Test func aRevertMovesTheSessionToItsNewFile() async throws {
+        let start = Self.meta(Self.a) + Self.prompt("p1", "One")
+        let old = try write(Self.a, start + Self.prompt("p2", "Dropped"))
+        try await indexer.filesChanged([old], open: SessionID(Self.a))
+        #expect(try store.searchPrompts("dropped").count == 1)
+        let born = try store.session(SessionID(Self.a))?.bornAt
+
+        let new = try write(Self.a, file: Self.a2, Self.meta(Self.a, base(Self.a, start.utf8.count)) + Self.prompt("p3", "Kept"))
+        try await indexer.filesChanged([new], open: SessionID(Self.a))
+        var row = try #require(try store.session(SessionID(Self.a)))
+        #expect(row.path == new.path)
+        #expect(row.firstPrompt == "One")
+        #expect(row.bornAt == born)
+        #expect(try store.searchPrompts("dropped").isEmpty)
+        #expect(try store.searchPrompts("kept").count == 1)
+
+        // The old file changes, or goes: the Session stays where it is.
+        try Data((start + Self.prompt("p2", "Dropped") + Self.prompt("p4", "Late")).utf8).write(to: old)
+        try await indexer.filesChanged([old])
+        row = try #require(try store.session(SessionID(Self.a)))
+        #expect(row.path == new.path)
+        #expect(try store.sessions().count == 1)
+        #expect(try await indexer.scan().removed == 0)
+        #expect(try store.session(SessionID(Self.a))?.path == new.path)
+    }
+
+    @Test func theFirstPromptBecomesTheTitleWhenItsLineLands() async throws {
+        let start = Self.meta(Self.a)
+        let url = try write(Self.a, start)
+        try await indexer.filesChanged([url])
+        #expect(try store.session(SessionID(Self.a))?.displayName == "New Session")
+        try Data((start + Self.prompt("p", "Fix it")).utf8).write(to: url)
+        try await indexer.filesChanged([url])
+        #expect(try store.session(SessionID(Self.a))?.displayName == "Fix it")
+    }
+
+    @Test func aFileWithoutItsFirstLineWaits() async throws {
+        let line = Self.meta(Self.a, #""source":"exec""#)
+        let url = try write(Self.a, String(line.dropLast(20)))
+        try await indexer.filesChanged([url])
+        #expect(try store.sessions().isEmpty)
+        try Data(line.utf8).write(to: url)
+        try await indexer.filesChanged([url])
+        #expect(try store.session(SessionID(Self.a))?.isRun == true)
+    }
+
+    /// Codex keeps its file open, and FSEvents reports a write only when a file is closed.
+    @Test func anOpenThreadsWritesAreSeenWhileItsFileStaysOpen() async throws {
+        let url = try write(Self.a, Self.meta(Self.a))
+        let locks = home.appending(path: "thread-writer-locks")
+        try FileManager.default.createDirectory(at: locks, withIntermediateDirectories: true)
+        try Data().write(to: locks.appending(path: Self.a + ".lock"))
+        let (changes, continuation) = AsyncStream.makeStream(of: [URL].self)
+        let watcher = CodexWatcher(home: home, latency: 0.05) { continuation.yield($0) }
+        watcher.start()
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        // Until one is reported after its write; the first reports can be about the file as it was.
+        let writes = Task {
+            for i in 0..<100 {
+                try await Task.sleep(for: .milliseconds(100))
+                try handle.write(contentsOf: Data(Self.prompt("p\(i)", "More").utf8))
+            }
+            continuation.finish()
+        }
+        var reports = 0
+        for await urls in changes where urls.contains(url) {
+            reports += 1
+            if reports == 4 { break }
+        }
+        writes.cancel()
+        #expect(reports == 4)
+        withExtendedLifetime(watcher) {}
+    }
+}

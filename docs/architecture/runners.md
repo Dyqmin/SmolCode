@@ -55,7 +55,8 @@ the turn's end) and takes answers. A reply's ID is the one its lines have in the
   with every turn. A stop also ends the turn's commands and subagents, and Codex itself if it doesn't answer in 10 s. Every request
   gets an answer; the kinds without a card yet are refused, and the user is told. That includes every MCP tool call that asks.
 
-Not built yet (ADR 0213, roadmap): the sidebar and index, models, effort, permission modes, images, commands, App tools, forks, rewind.
+Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt (`HarnessChip`).
+Not built yet (ADR 0213, roadmap): models, effort, permission modes, images, commands, App tools, forks, rewind.
 Known gap: a command that outlives its turn (codex-facts) can't be stopped from the app once the turn is over.
 
 ## Strategies

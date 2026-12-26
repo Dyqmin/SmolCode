@@ -20,7 +20,9 @@ public struct FileStat: Sendable, Equatable {
         let mtime = Date(timeIntervalSince1970: TimeInterval(ms) / 1000)
         let birth = Date(timeIntervalSince1970: TimeInterval(st.st_birthtimespec.tv_sec)
                          + TimeInterval(st.st_birthtimespec.tv_nsec / 1_000_000) / 1000)
-        return FileStat(inode: UInt64(st.st_ino), size: UInt64(st.st_size), mtime: mtime, birthtime: birth)
+        // A Codex file that goes on from another one counts from that one's start, like its reader's offsets.
+        let before = TranscriptFormat.of(url) == .codex ? CodexRollout.inheritedLength(of: url) : 0
+        return FileStat(inode: UInt64(st.st_ino), size: before + UInt64(st.st_size), mtime: mtime, birthtime: birth)
     }
 }
 
@@ -43,7 +45,7 @@ public struct IndexStats: Sendable, Equatable {
 }
 
 /// Keeps the index in step with the `projects` folders of every Account (ADR 0109; `~/.claude/projects` for
-/// the Default Account). Reads transcripts read-only; never writes there.
+/// the Default Account) and with Codex's sessions (ADR 0213). Reads transcripts read-only; never writes there.
 ///
 /// - `scan()` stats every transcript. New files get a quick head + tail pass (sidebar-ready); changed files
 ///   are marked dirty; rewritten files are reset. Unchanged files are not opened.
@@ -56,10 +58,17 @@ public actor SessionIndexer {
     /// Rows seen dirty and not consumed since: a change to one needs no database read (a Session streaming
     /// elsewhere changes its file many times a second), unless the file was rewritten.
     private var dirtyRows: [String: TranscriptFileState] = [:]
+    private let codex: CodexHome?
+    /// Sessions of ours by Codex's thread ID, as far as they were asked for.
+    private var threadSessions: [String: String] = [:]
+    /// The names given in Codex, by thread ID, and the state of their file when they were read.
+    private var threadNames: [String: String] = [:]
+    private var threadNamesStat: FileStat?
 
-    public init(store: SessionIndexStore, projectsRoots: [URL]) {
+    public init(store: SessionIndexStore, projectsRoots: [URL], codexHome: URL? = nil) {
         self.store = store
         self.projectsRoots = Self.resolved(projectsRoots)
+        codex = codexHome.map(CodexHome.init)
     }
 
     public init(store: SessionIndexStore, projectsRoot: URL) {
@@ -76,14 +85,24 @@ public actor SessionIndexer {
         projectsRoots = Self.resolved(roots)
     }
 
-    private static func sessionID(_ url: URL) -> String { url.deletingPathExtension().lastPathComponent }
+    /// The Session a transcript belongs to: its file name, and for Codex the Session started here that has the file's
+    /// thread, else the thread's own ID.
+    private func sessionID(_ url: URL) throws -> String {
+        guard let thread = CodexRollout.threadID(of: url) else { return url.deletingPathExtension().lastPathComponent }
+        if let known = threadSessions[thread] { return known }
+        let session = try store.db.read {
+            try String.fetchOne($0, sql: "SELECT sessionId FROM harness_thread WHERE threadId = ?", arguments: [thread])
+        }
+        if let session { threadSessions[thread] = session }
+        return session ?? thread
+    }
 
     /// Transcripts directly inside each project folder (`<encoded-cwd>/<id>.jsonl`). Subagent transcripts
     /// live one level deeper and are read only when their step is expanded.
     public func transcriptURLs() -> [URL] {
         let fm = FileManager.default
         let folders = projectsRoots.flatMap { (try? fm.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
-        return folders.flatMap { folder -> [URL] in
+        return (codex?.currentFiles() ?? []) + folders.flatMap { folder -> [URL] in
             ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
                 .filter { $0.pathExtension == "jsonl" }
                 .map { $0.resolvingSymlinksInPath() }
@@ -111,8 +130,9 @@ public actor SessionIndexer {
         }
         var seen = Set<String>()
         var writes: [Write] = []
+        readThreadNames(&writes)
         for url in urls {
-            let id = Self.sessionID(url)
+            let id = try sessionID(url)
             seen.insert(id)
             try autoreleasepool { try update(url, known: known[id], stats: &stats, writes: &writes) }
             if writes.count >= Self.batchSize { try flush(&writes) }
@@ -134,16 +154,19 @@ public actor SessionIndexer {
         var stats = IndexStats()
         var writes: [Write] = []
         let roots = Set(projectsRoots.map(\.path))
+        readThreadNames(&writes)
         for raw in urls where raw.pathExtension == "jsonl" {
             let url = raw.resolvingSymlinksInPath()
-            // Only `<projects>/<folder>/<id>.jsonl`; subagent transcripts sit deeper.
-            guard roots.contains(url.deletingLastPathComponent().deletingLastPathComponent().path) else { continue }
-            let id = Self.sessionID(url)
+            // Only `<projects>/<folder>/<id>.jsonl`; subagent transcripts sit deeper. Codex's files sit by date.
+            guard roots.contains(url.deletingLastPathComponent().deletingLastPathComponent().path) || codex?.holds(url) == true else { continue }
+            let id = try sessionID(url)
             let isOpen = id == open?.rawValue
             let st = FileStat.of(url)
             if !isOpen, let st, let state = dirtyRows[id], !state.needsRescan(current: st) { continue }
             let known = try store.db.read { try SessionIndexStore.session($0, id: id) }
             if st == nil {
+                // An earlier file of a Codex thread: the Session is in a later one.
+                if let known, known.harness == .codex, known.path != url.path { continue }
                 dirtyRows[id] = nil
                 if known != nil {
                     writes.append { db in _ = try SessionRecord.deleteOne(db, key: id) }
@@ -196,7 +219,7 @@ public actor SessionIndexer {
         var record = stored
         guard let current = FileStat.of(record.url) else { return record }
         if record.fileState.needsRescan(current: current) {
-            record = try prepareReset(record, stat: current, writes: &writes)
+            record = try prepareReset(record, url: record.url, stat: current, writes: &writes)
         }
         let base = record  // the row as written before this read
         let reader = TranscriptFileReader(fileURL: record.url)
@@ -207,14 +230,14 @@ public actor SessionIndexer {
         var links: [SessionPullRequestRecord] = []
         var branches = record.branchList
         for m in result.items {
-            Self.collectPullRequests(m, of: record.id, links: &links, branches: &branches)
+            Self.collectPullRequests(m, of: record.threadId ?? record.id, session: record.id, links: &links, branches: &branches)
             guard Int64(m.offset) >= readFrom else { continue }
             Self.apply(m, to: &record)
             // A prompt of images only has no text to search or recall.
             if m.isRealPrompt, let text = m.promptText, !text.isEmpty {
                 // A quoted prompt's message, without the quote (ADR 0110) or code comments (ADR 0114), like its
                 // title.
-                prompts.append(PromptRecord(sessionId: record.id, uuid: m.uuid, timestamp: m.timestamp, cwd: m.cwd,
+                prompts.append(PromptRecord(sessionId: record.id, uuid: m.uuid, timestamp: m.timestamp, cwd: m.cwd ?? record.cwd,
                                             text: Self.message(of: text)))
             }
         }
@@ -251,12 +274,13 @@ public actor SessionIndexer {
     }
 
     /// A Session's own `pr-link` lines and the branches its own lines were on (ADR 0177). A fork's copy of its
-    /// parent's lines keeps the parent's `sessionId` (cli-facts, "Forks"): those are the parent's PRs.
-    static func collectPullRequests(_ m: EntryMetadata, of id: String, links: inout [SessionPullRequestRecord],
+    /// parent's lines keeps the parent's `sessionId` (cli-facts, "Forks"): those are the parent's PRs. `id` is the
+    /// Session's ID in the file.
+    static func collectPullRequests(_ m: EntryMetadata, of id: String, session: String? = nil, links: inout [SessionPullRequestRecord],
                                     branches: inout [String]) {
         guard m.sessionID == nil || m.sessionID == id else { return }
         if let pr = m.pullRequest, !links.contains(where: { $0.url == pr.url }) {
-            links.append(SessionPullRequestRecord(sessionId: id, url: pr.url, repository: pr.repository, number: pr.number,
+            links.append(SessionPullRequestRecord(sessionId: session ?? id, url: pr.url, repository: pr.repository, number: pr.number,
                                                   source: "link", seenAt: m.timestamp))
         }
         if let branch = m.gitBranch, !branch.isEmpty, branch != "HEAD", !branches.contains(branch) {
@@ -267,21 +291,33 @@ public actor SessionIndexer {
     private func update(_ url: URL, known: SessionRecord?, consume: Bool = false, stats: inout IndexStats,
                         writes: inout [Write]) throws {
         guard let st = FileStat.of(url) else { return }
+        // Its first line says whether a Codex file is a Session of the user's: until that's written, there's none.
+        if known?.path != url.path, CodexRollout.threadID(of: url) != nil, CodexRollout.read(url) == nil { return }
         stats.statted += 1
         guard var record = known else {
-            let fresh = try Self.quickIndex(url, stat: st)
+            let fresh = try quickIndex(url, id: try sessionID(url), stat: st)
             writes.append { try fresh.insert($0) }
             stats.added += 1
             if consume, (try? prepareConsume(fresh, writes: &writes)) != nil { stats.consumed += 1 }
             return
         }
+        if record.harness == .codex, record.path != url.path {
+            // A revert goes on in a new file. A late change to the old one is nothing to the Session.
+            guard CodexRollout.fileID(of: url) > CodexRollout.fileID(of: record.url) || FileStat.of(record.url) == nil else { return }
+            let moved = try prepareReset(record, url: url, stat: st, writes: &writes)
+            stats.rescanned += 1
+            if consume, (try? prepareConsume(moved, writes: &writes)) != nil { stats.consumed += 1 }
+            return
+        }
+        // Codex makes the file before the prompt is in it, so the quick pass found none: read on until there is one, its title.
+        let consume = consume || record.harness == .codex && record.firstPrompt == nil
         let changed = UInt64(record.size) != st.size || abs(record.mtime.timeIntervalSince(st.mtime)) >= 0.001
         if consume, changed || record.dirty {
             // One write, not marking it dirty and reading it right after (each write re-runs every observation). A
             // rewrite is reset there; a failed read leaves the row for the next change, not the whole batch unwritten.
             if (try? prepareConsume(record, writes: &writes)) != nil { stats.consumed += 1 }
         } else if record.fileState.needsRescan(current: st) {
-            _ = try prepareReset(record, stat: st, writes: &writes)
+            _ = try prepareReset(record, url: url, stat: st, writes: &writes)
             stats.rescanned += 1
         } else if record.dirty {
             // Left alone: its consume reads to the file's end anyway, and every write here re-runs each observation
@@ -300,9 +336,9 @@ public actor SessionIndexer {
 
     /// A rewritten file: offsets go back to 0 (lastSeenOffset clamped), derived rows are dropped, and the
     /// quick pass runs again. Workspace assignment and lastSeenOffset survive.
-    private func prepareReset(_ old: SessionRecord, stat: FileStat, writes: inout [Write]) throws -> SessionRecord {
+    private func prepareReset(_ old: SessionRecord, url: URL, stat: FileStat, writes: inout [Write]) throws -> SessionRecord {
         dirtyRows[old.id] = nil
-        var record = try Self.quickIndex(old.url, stat: stat)
+        var record = try quickIndex(url, id: old.id, stat: stat)
         record.lastSeenOffset = min(old.lastSeenOffset, Int64(stat.size))
         let fresh = record
         let id = old.id
@@ -317,17 +353,51 @@ public actor SessionIndexer {
 
     /// Head (up to the first real prompt) plus a bounded tail read. Leaves readOffset at 0 and the row dirty,
     /// so the full metadata pass still runs later for FTS5.
-    static func quickIndex(_ url: URL, stat: FileStat) throws -> SessionRecord {
+    private func quickIndex(_ url: URL, id: String, stat: FileStat) throws -> SessionRecord {
         var record = SessionRecord(
-            id: sessionID(url), path: url.path,
+            id: id, path: url.path,
             encodedFolder: url.deletingLastPathComponent().lastPathComponent,
             size: Int64(stat.size), inode: Int64(stat.inode), mtime: stat.mtime,
             readOffset: 0, lastSeenOffset: 0, dirty: true, relocated: false)
         record.bornAt = stat.birthtime
+        let rollout = CodexRollout.threadID(of: url) != nil ? CodexRollout.read(url) : nil
+        // First, so a fork is where its own file says, not where its parent's does.
+        if let rollout { record.cwd = rollout.cwd; RunClassifier.apply(to: &record) }
         let reader = TranscriptFileReader(fileURL: url)
-        for m in try reader.readHead().items { apply(m, to: &record) }
-        for m in try reader.readTail().items { apply(m, to: &record) }
+        for m in try reader.readHead().items { Self.apply(m, to: &record) }
+        for m in try reader.readTail().items { Self.apply(m, to: &record) }
+        if let thread = CodexRollout.threadID(of: url) {
+            record.harness = .codex
+            record.threadId = thread
+            // Not the file's own date: a revert makes a new file.
+            record.bornAt = CodexRollout.created(thread) ?? stat.birthtime
+            if let name = threadNames[thread] { (record.title, record.titleSource) = (name, TitleSource.custom.rawValue) }
+        }
+        if let rollout {
+            record.gitBranch = rollout.branch
+            if rollout.isAutomated { (record.isRun, record.runParentId) = (true, rollout.parentThreadID) }
+        }
         return record
+    }
+
+    /// Codex keeps the names of its threads in one file, the latest last. They're read again when it changed.
+    private func readThreadNames(_ writes: inout [Write]) {
+        guard let file = codex?.names, let stat = FileStat.of(file), stat != threadNamesStat, let data = try? Data(contentsOf: file) else { return }
+        threadNamesStat = stat
+        var names: [String: String] = [:]
+        for line in data.split(separator: 0x0A) {
+            guard let entry = try? JSONDecoder().decode(JSONValue.self, from: line), let thread = entry["id"]?.stringValue else { continue }
+            names[thread] = entry["thread_name"]?.stringValue
+        }
+        let changed = names.filter { threadNames[$0.key] != $0.value }
+        threadNames = names
+        guard !changed.isEmpty else { return }
+        writes.append { db in
+            for (thread, name) in changed {
+                try db.execute(sql: "UPDATE session SET title = ?, titleSource = ? WHERE threadId = ? AND title IS NOT ?",
+                               arguments: [name, TitleSource.custom.rawValue, thread, name])
+            }
+        }
     }
 
     /// Folds one metadata entry into a Session row. Order matters: later entries win.
@@ -349,7 +419,7 @@ public actor SessionIndexer {
         }
         if m.isRealPrompt, r.firstPrompt == nil, m.promptText?.isEmpty == false {
             r.firstPrompt = m.promptText.map(Self.message(of:))
-            r.gitBranch = m.gitBranch
+            if let branch = m.gitBranch { r.gitBranch = branch }
         }
         if let title = m.title {
             r.title = title.text

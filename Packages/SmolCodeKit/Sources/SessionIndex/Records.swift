@@ -67,6 +67,10 @@ public struct SessionRecord: Codable, Sendable, Equatable, FetchableRecord, Pers
     /// they were indexed, until the idle pass catches up (ADR 0177).
     public var prOffset: Int64 = 0
 
+    /// Which agent runs it (ADR 0213), and that agent's own ID for the conversation when it isn't the Session's (Codex).
+    public var harness: Harness = .claudeCode
+    public var threadId: String?
+
     public var sessionID: SessionID { SessionID(id) }
     public var branchList: [String] { (branches ?? "").split(separator: "\n").map(String.init) }
     public var url: URL { URL(fileURLWithPath: path) }
@@ -74,7 +78,7 @@ public struct SessionRecord: Codable, Sendable, Equatable, FetchableRecord, Pers
     /// The Session's own name: the latest title, else the first prompt. One given in the app wins over it
     /// (`SidebarSnapshot.names`, ADR 0187).
     public var displayName: String {
-        title ?? firstPrompt.map { String($0.prefix(120)) } ?? id
+        title ?? firstPrompt.map { String($0.prefix(120)) } ?? harness.unnamed(id)
     }
 
     public var fileState: TranscriptFileState {
@@ -90,6 +94,22 @@ public struct SessionRecord: Codable, Sendable, Equatable, FetchableRecord, Pers
         r.prOffset = 0
         return r
     }
+}
+
+extension Harness: DatabaseValueConvertible {}
+
+extension Harness {
+    /// What a Session without a title or prompt is called. A Codex file is there a moment before its first prompt.
+    func unnamed(_ id: String) -> String { self == .codex ? "New Session" : id }
+}
+
+/// A Session started here with a harness that names its conversations itself (Codex, ADR 0213): the app's ID and the harness's.
+/// The app's own data, not rebuilt from the files.
+public struct HarnessThreadRecord: Codable, Sendable, FetchableRecord, PersistableRecord {
+    public static let databaseTableName = "harness_thread"
+    public var sessionId: String
+    public var harness: Harness
+    public var threadId: String
 }
 
 public struct PromptRecord: Codable, Sendable, FetchableRecord, PersistableRecord {

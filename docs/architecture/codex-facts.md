@@ -25,9 +25,16 @@ version it was checked against.
 - `parsed_cmd` says what a shell command does: `read`, `search`, a file listing, or `unknown`. It's best effort: `wc -l` is
   `unknown`, and it was empty for a command the sandbox denied.
 - **A fork's file doesn't copy the conversation.** Its `session_meta` has `forked_from_id` and `history_base` (`thread_id`,
-  `end_byte_offset`): the parent's file up to that byte comes first.
+  `end_byte_offset`): another file up to that byte comes first. **`history_base.thread_id` is that file's own ID**, the last one in
+  its name, not always a thread's: after a revert, a fork points at the file the revert made. Files can point on in a chain.
+- **Codex keeps a thread's file open as long as it has the thread**, so FSEvents reports the file's creation and then nothing until Codex
+  lets go of it (it reports a write when the file is closed). `~/.codex/thread-writer-locks/<thread id>.lock` exists that long.
+- The file is there about 0.7 s before its first prompt.
+- **Names** (`thread/name/set`) are in `~/.codex/session_index.jsonl`, not in the rollout: a line `{"id", "thread_name", "updated_at"}` each
+  time, the last one counts. Deleting a thread removes its lines.
 - **`thread/revert` moves the thread to a new file**, `rollout-<time>-<thread id>_<another id>.jsonl`, whose `history_base` names the
-  same thread: the old file up to that byte comes first. The old file stays. `thread/delete` removes both.
+  first file: the old file up to that byte comes first. The old files stay. `thread/delete` removes them all, but refuses while a fork
+  still points at one.
 - **Compaction** stays in the file: a `compacted` line, then a `ContextCompaction` item with only an ID.
 - **Reasoning** items were always empty (`summary_text: []`), and nothing streamed, also with `summary: "detailed"` (three models).
 - **A subagent has a file of its own.** Its first `session_meta` has `source: {"subagent": {"thread_spawn": …}}`,

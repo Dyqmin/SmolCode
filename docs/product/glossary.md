@@ -163,7 +163,8 @@ makes a new one. Code: `SessionLaunch.rewind`, `FileRewind`, `PendingRewind`. AD
 
 The agent program that runs a Session: Claude Code or Codex. A Session keeps its harness for good. Each has two adapters: a live one (a
 Runner) and one for its files (a decoder for the Read model). In the UI it goes by its name ("Codex"), never "harness".
-Code: `TranscriptFormat`, `ChatRunner`. ADR 0213.
+A new Session's is picked with its folder; its logo is in front of every Session's name. Code: `Harness`, `HarnessChip`, `HarnessIcon`,
+`ChatRunner`. ADR 0213.
 
 ## Layout
 

@@ -104,6 +104,17 @@ extension AppModel {
         watcher?.start()
     }
 
+    /// The same for Codex's Sessions (ADR 0213).
+    func startCodexWatcher() {
+        guard let home = paths.codexHome else { return }
+        let indexer = indexer
+        codexWatcher = CodexWatcher(home: home) { [weak self] urls in
+            Task { @MainActor in self?.activity.transcriptsChanged(urls) }
+            Task { _ = try? await indexer.filesChanged(urls, open: await self?.selectedSessionID) }
+        }
+        codexWatcher?.start()
+    }
+
     // MARK: Editing
 
     /// Adds an Account for a folder path as the user gave it (`~` expanded, nothing else changed). Nothing is

@@ -48,8 +48,21 @@ lines into the same `EntryMetadata` and `TranscriptEntry`, so the outline, the r
   result (for Claude Code, the result's own line).
 - What a step does is its `ToolKind`, which Codex's lines give and Claude Code's tool names map to.
 
-Such a transcript isn't indexed yet: it opens by hand, and starts no process until a prompt is sent. A file with a `history_base` (a fork,
-or a thread after `thread/revert`) shows only its own part. What the index will take and hide: ADR 0213.
+**One conversation, several files.** A fork's file, and the one a revert makes, only point at what came before (`history_base`).
+`CodexRollout.segments` follows the chain, and `TranscriptFileReader` reads the files one after the other as one transcript: every
+offset, and `FileStat.size`, counts from the start of the first. A missing file is left out, with what came before it.
+
+**In the index** (ADR 0213; `CodexHome`, `SessionIndexer`):
+
+- `session.harness` says which agent runs a Session, `session.threadId` is Codex's ID for it. A Session started here keeps the app's
+  ID: `harness_thread` pairs the two before the file appears. Any other goes by its thread ID.
+- A thread's latest file is its Session. When a revert makes a new one, the row is read anew from there.
+- Hidden like Automated runs: `codex exec`, subagents, Codex's reviewer (`CodexRollout.isAutomated`, from the file's first line; until
+  that line is written the file waits). Archived threads aren't listed: Codex moves them out of `sessions`.
+- Title: the name given in Codex (`session_index.jsonl`), else the first prompt, read as soon as it lands.
+- `CodexWatcher` gives every thread that is open now, here or in a terminal, a watch of its own on its file: FSEvents doesn't see
+  writes to a file that stays open. Codex Sessions run elsewhere have no live registry, so they're "working" while their file
+  grows, plus 10 s: a long quiet command reads as done.
 
 ## Offsets
 
@@ -121,7 +134,9 @@ no Workspace leads to them.
 `v20-pull-requests` (ADR 0177) adds `session.branches`, `session.prOffset`, `session_pr` and `pull_request` (see
 "Pull requests" below); rows read before it catch up from `prOffset`, without a re-read of anything else.
 
-The index is derived and safe to delete, except for the Workspace tables and `lastSeenOffset`, which only
+`v24-harness` (ADR 0213) adds `session.harness`, `session.threadId` and `harness_thread` ("Codex files" above).
+
+The index is derived and safe to delete, except for the Workspace tables, `harness_thread` and `lastSeenOffset`, which only
 exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.
 
 ## Indexing flow (`SessionIndexer`)

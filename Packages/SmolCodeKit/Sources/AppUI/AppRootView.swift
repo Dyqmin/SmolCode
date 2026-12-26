@@ -294,8 +294,6 @@ public struct AppCommands: Commands {
             Button(model?.showDebug == true ? "Hide Debug" : "Show Debug") { model?.showDebug.toggle() }
                 .keyboardShortcut("i", modifiers: [.command, .option])
                 .disabled(model == nil)
-            Button("New Codex Session…") { model?.chooseCodexFolder() }.disabled(model == nil)
-            Button("Open Codex Session…") { model?.chooseCodexTranscript() }.disabled(model == nil)
         }
     }
 }

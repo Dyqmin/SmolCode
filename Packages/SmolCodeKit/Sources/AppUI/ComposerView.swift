@@ -693,7 +693,7 @@ struct FolderChip: View {
             }
         }
         .buttonStyle(CardRowButtonStyle())
-        .help(folder.map { "Works in \($0.path)" } ?? "No folder: Claude works in a scratch folder of its own")
+        .help(folder.map { "Works in \($0.path)" } ?? "No folder: \(model.isCodex(id) ? "Codex" : "Claude") works in a scratch folder of its own")
         .popover(isPresented: $open, arrowEdge: .bottom) {
             FolderPicker(model: model, id: id) { open = false }
         }

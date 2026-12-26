@@ -157,8 +157,8 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
   (ADR 0211, 2026-12-24). Later: plan steps, shared notes. "Don't ask again" on the offer: done (ADR 0210, 2026-12-24).
 - **Codex** (branch `codex-trial`, ADR 0213): the second harness. The trial (2026-12-26) is done: a rollout file opens in the
   transcript, and a Session starts, streams, asks, stops and resumes. Facts: [codex-facts](../architecture/codex-facts.md). Next, in order:
-  1. Index and sidebar: titles, search, Workspaces, attention, reopening after a restart; the harness is chosen when a Session starts.
-     Files with a `history_base` show the part they point to.
+  1. Done 2026-12-26: index and sidebar. Codex Sessions are listed, searched, filed and reopened like Claude Code's; the harness is
+     chosen when a Session starts.
   2. The real composer: model, effort, images, modes, and the card for MCP tool calls (refused today); the harness's name instead of
      "Claude" in UI texts. Then merge to `main`.
   3. App tools through `dynamicTools` (no MCP server): the Next step card first, then nested Sessions.

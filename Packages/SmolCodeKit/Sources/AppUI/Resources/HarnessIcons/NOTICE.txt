@@ -1,0 +1,6 @@
+Harness icons (the Session rows, the new Session's harness)
+
+The logos of Claude (Anthropic) and Codex (OpenAI), trademarks of their owners, shown only to say which agent runs a
+Session. The drawings are from sikemux, https://github.com/nodelike/sikemux, MIT License, Copyright (c) 2026 nodelike.
+
+Changed here: path numbers written out in full (macOS misreads the compact form), Claude's color set, Codex's margin cropped.

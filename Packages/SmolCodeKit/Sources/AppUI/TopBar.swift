@@ -101,7 +101,7 @@ struct TopBar: View {
             .font(.ui(size: theme.type.ui))
             .lineLimit(1).truncationMode(.tail)
             .layoutPriority(1)
-            if let id, model.drafts[id] == nil { CacheTimerButton().fixedSize() }
+            if let id, model.drafts[id] == nil, !model.isCodex(id) { CacheTimerButton().fixedSize() }
         }
     }
 
@@ -402,6 +402,7 @@ struct EnvironmentCardContent: View {
                 Hairline().padding(.horizontal, theme.spacing.xs)
             }
             if let draft {
+                if model.offersCodex { HarnessChip(id: id) }
                 FolderChip(id: id)
                 if draft.repo != nil { BranchChip(id: id) }
             } else if let branch {

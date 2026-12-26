@@ -16,6 +16,14 @@ import SessionIndex
 public struct AppPaths: Sendable {
     public var claudeProjects: URL
     public var support: URL
+    /// Codex's folder (`$CODEX_HOME`, `~/.codex`), read for its Sessions and never written. Nil: no Codex (tests, fixtures).
+    public var codexHome: URL? = nil
+
+    public init(claudeProjects: URL, support: URL, codexHome: URL? = nil) {
+        self.claudeProjects = claudeProjects
+        self.support = support
+        self.codexHome = codexHome
+    }
 
     public var indexDatabase: URL { support.appending(path: "index.sqlite") }
     public var layouts: URL { support.appending(path: "Layouts") }
@@ -42,7 +50,9 @@ public struct AppPaths: Sendable {
 
     public static var standard: AppPaths {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        return AppPaths(claudeProjects: home.appending(path: ".claude/projects"), support: standardSupport)
+        let codex = ProcessInfo.processInfo.environment["CODEX_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+        return AppPaths(claudeProjects: home.appending(path: ".claude/projects"), support: standardSupport,
+                        codexHome: codex ?? home.appending(path: ".codex"))
     }
 
     /// The standard paths, unless launched with `-claudeProjectsPath DIR` and `-supportPath DIR` (design work
@@ -50,7 +60,11 @@ public struct AppPaths: Sendable {
     public static var launch: AppPaths {
         var paths = standard
         let d = UserDefaults.standard
-        if let p = d.string(forKey: "claudeProjectsPath") { paths.claudeProjects = URL(fileURLWithPath: p) }
+        if let p = d.string(forKey: "claudeProjectsPath") {
+            paths.claudeProjects = URL(fileURLWithPath: p)
+            paths.codexHome = nil  // synthetic Sessions only; `-codexHomePath DIR` adds Codex's
+        }
+        if let p = d.string(forKey: "codexHomePath") { paths.codexHome = URL(fileURLWithPath: p) }
         if let p = d.string(forKey: "supportPath") { paths.support = URL(fileURLWithPath: p) }
         return paths
     }
@@ -160,9 +174,10 @@ public final class AppModel {
     }
     public private(set) var selectedSession: SessionRecord?
     public private(set) var selectedSessionID: SessionID?
-    /// The open transcript (nil when nothing is selected).
-    /// Codex Sessions opened or started since launch (`AppModel+Codex`).
+    /// Codex Sessions opened or started since launch (`AppModel+Codex`), and the ones started here by Codex's ID for them.
     var codexSessions: [SessionID: CodexSession] = [:]
+    @ObservationIgnored var codexThreads: [String: SessionID] = [:]
+    /// The open transcript (nil when nothing is selected).
     var transcript: TranscriptModel? {
         didSet {
             // In-flight rows reconcile whenever the outline changes, on screen or not (the Changes view may be
@@ -336,6 +351,7 @@ public final class AppModel {
     /// When each Workspace was last switched to (Picker ranking).
     @ObservationIgnored private(set) var workspaceRecency: [String: Date] = [:]
     @ObservationIgnored var watcher: ProjectsWatcher?
+    @ObservationIgnored var codexWatcher: CodexWatcher?
     @ObservationIgnored private var sidebarObservation: AnyDatabaseCancellable?
     @ObservationIgnored private var selectionObservation: AnyDatabaseCancellable?
     /// Where the app's own settings live: `.standard` in the app, a fresh store in tests, so picks saved by one
@@ -356,7 +372,8 @@ public final class AppModel {
         store = inMemoryIndex ? try SessionIndexStore() : try SessionIndexStore(path: paths.indexDatabase.path)
         let accounts = (try? store.accounts()) ?? []
         indexedRoots = Self.projectsRoots(accounts, paths: paths)
-        indexer = SessionIndexer(store: store, projectsRoots: indexedRoots)
+        indexer = SessionIndexer(store: store, projectsRoots: indexedRoots, codexHome: paths.codexHome)
+        codexThreads = (try? store.threadSessions()) ?? [:]
         pullRequests = PullRequestsModel(store: store)
         nested = NestedSessionsModel(store: store)
         layouts = LayoutStore(folder: paths.layouts)
@@ -390,6 +407,7 @@ public final class AppModel {
             return Set(runtimes.filter { $0.value.runner.isProcessRunning || $0.value.runner.lastActivity > recent }.map(\.key)
                 + terminals.filter { $0.value.isProcessRunning || $0.value.lastActivity > recent }.map(\.key))
         }
+        activity.sessionID = { [weak self] in self?.sessionID(ofFile: $0) }
         activity.setRegistryFolders(liveSessionFolders((try? store.accounts()) ?? []))
         activity.start()
         startAttentionSignals()
@@ -409,6 +427,7 @@ public final class AppModel {
             MainActor.assumeIsolated { self?.updateAttentionSignals() }
         }
         startProjectsWatcher()
+        startCodexWatcher()
         Task { await indexInBackground() }
         // Orphans from a crash are killed (start time checked) and leaks audited. Reaping spawns nothing.
         // Only the copy holding the instance lock may reap: the audit would kill another copy's processes.
@@ -427,8 +446,10 @@ public final class AppModel {
         } else if ownsProcesses {
             Task { processStatus = await services.reapAndAudit() }
         }
-        if let path = defaults.string(forKey: "newCodexSession") { newCodexSession(in: URL(fileURLWithPath: path)) }
-        if let path = defaults.string(forKey: "openCodexTranscript") { openCodexTranscript(URL(fileURLWithPath: path)) }
+        // Debugging: `-newCodexSession FOLDER` starts a draft with Codex.
+        if let path = defaults.string(forKey: "newCodexSession") {
+            setDraftHarness(.codex, for: startNewSession(folder: URL(fileURLWithPath: path)))
+        }
         // Debugging and memory tests: `-openSession <id>` opens a Session at launch.
         if let id = defaults.string(forKey: "openSession") { select(SessionID(id)) }
         ResizeBench.startIfAsked()
@@ -469,6 +490,10 @@ public final class AppModel {
                 // Views show nothing an append moves on its own; the transcript gets the size.
                 if record?.ignoringAppends != self.selectedSession?.ignoringAppends { self.selectedSession = record }
                 self.observeSideChats(root: record?.rootUuid)
+                if let record, record.harness == .codex, record.id == self.selectedSessionID?.rawValue {
+                    self.noteCodex(record)
+                    self.showCodexFile(record.url, of: record.sessionID)
+                }
                 if let record, let transcript = self.transcript, transcript.sessionID.rawValue == record.id {
                     if transcript.preview != nil {
                         self.replaceForkPreview(transcript, path: record.path)
@@ -503,6 +528,8 @@ public final class AppModel {
         guard id != selectedSessionID else { return }
         let left = selectedSessionID
         selectedSessionID = id
+        let record = id.flatMap { try? store.session($0) }
+        if let record { noteCodex(record) }
         shellTerminalSelectionChanged(from: left)
         // A fork from a message needs headless (`--resume-session-at` is `-p` only), so it opens in the composer.
         toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.at == nil && !isCodex($0)) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
@@ -514,11 +541,7 @@ public final class AppModel {
         observeSelection()
         sideChatSelectionChanged()
         guard let id else { return }
-        if let codex = codexSessions[id] {
-            showCodexTranscript(codex, id)
-            return
-        }
-        guard let record = try? store.session(id) else {
+        guard let record else {
             if let fork = pendingForks[id], let parentURL = transcriptURL(of: fork.from) {
                 // A fork before its first prompt shows the conversation it starts with: its parent's (ADR 0176).
                 let t = TranscriptModel(sessionID: id, fileURL: parentURL, preview: .init(parent: fork.from, through: fork.at))
@@ -526,7 +549,8 @@ public final class AppModel {
                 transcript = t
                 Task { await t.refresh() }
             } else if newSessions[id] != nil || drafts[id] != nil {  // a new Session: its JSONL appears with the first prompt
-                transcript = TranscriptModel(sessionID: id, fileURL: draftTranscriptURL(id))
+                transcript = TranscriptModel(sessionID: id, fileURL: codexSessions[id]?.file ?? draftTranscriptURL(id))
+                if codexSessions[id]?.file != nil, let transcript { Task { await transcript.refresh() } }  // not in the index yet
             } else {
                 selectedSessionID = nil  // unknown ID (not indexed, not new): nothing to show
                 observeSelection()
@@ -596,6 +620,7 @@ public final class AppModel {
     func startNewSession(folder: URL?, section: Int64? = nil) -> SessionID {
         let id = SessionLaunch.newSession().sessionID
         sessionAccounts[id] = workspaceAccount.id
+        if newSessionHarness == .codex { codexSessions[id] = CodexSession() }
         drafts[id] = NewSessionDraft(folder: folder, sectionID: section, model: newSessionModel,
                                      repo: folder.flatMap(GitRepo.find(containing:)))
         // The effort and mode picked last start the new Session too (ADR 0156).
@@ -649,7 +674,7 @@ public final class AppModel {
             try? FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
         }
         newSessions[id] = cwd
-        if let model = draft.model { storeSessionModel(model, for: id) }
+        if let model = draft.model, !isCodex(id) { storeSessionModel(model, for: id) }
         if selectedSessionID == id, draft.folder == nil || draft.worktreePath != nil {
             transcript = TranscriptModel(sessionID: id, fileURL: transcriptURL(cwd: cwd, id: id))
         }
@@ -746,7 +771,7 @@ public final class AppModel {
     /// draft and no `message` (your first message) there's nothing to keep, so it's a new Session in the same
     /// folder. Nothing runs until the first prompt is sent.
     func forkSession(_ parent: SessionID, at message: String? = nil, draft: String? = nil, images: [ShownImage] = []) {
-        guard !isCodex(parent) else { processStatus = "Couldn't fork: not available for Codex yet."; return }
+        guard harness(of: parent) == .claudeCode else { processStatus = "Couldn't fork: not available for Codex yet."; return }
         guard let cwd = cwd(of: parent) else { processStatus = "Couldn't fork: the Session's folder is unknown."; return }
         if draft != nil, message == nil {
             let id = startNewSession(folder: cwd, section: (try? store.assignment(of: parent))??.sectionId)
@@ -807,7 +832,7 @@ public final class AppModel {
     func canRewind(_ id: SessionID) -> Bool {
         // The database read last: the transcript asks on every update while a reply streams in, when a running turn
         // already says no.
-        guard runtimes[id]?.isTurnActive != true, terminals[id]?.isProcessRunning != true else { return false }
+        guard runtimes[id]?.isTurnActive != true, terminals[id]?.isProcessRunning != true, !isCodex(id) else { return false }
         return jsonlExists(id)
     }
 
@@ -917,7 +942,7 @@ public final class AppModel {
 
     /// A Session can be forked once its transcript exists (not a new or pending Session).
     func canFork(_ id: SessionID?) -> Bool {
-        guard let id else { return false }
+        guard let id, !isCodex(id) else { return false }
         // The selected Session's row is observed already: the menu bar asks on every update.
         if selectedSession?.id == id.rawValue { return true }
         return (try? store.session(id)) != nil || (newSessions[id] != nil && jsonlExists(id))
@@ -1045,6 +1070,7 @@ public final class AppModel {
 
     func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {
         if let rt = runtimes[id], rt.runner.isProcessRunning { return rt }
+        guard harness(of: id) == .claudeCode else { throw LaunchError.notClaudeCode }  // never `claude --resume` on another's
         let services = await readyServices()
         guard let executable = services.executable else { throw LaunchError.claudeNotFound }
         try await checkOutDraft(id)
@@ -1151,6 +1177,7 @@ public final class AppModel {
     /// "Open in terminal": stops the headless process (between turns only) and runs the TUI on the same Session.
     func openInTerminal() async {
         if let id = selectedSessionID {
+            guard !isCodex(id) else { processStatus = "Couldn't open the terminal: not available for Codex yet."; return }
             do { try await checkOutDraft(id) } catch { processStatus = "\(error)"; return }
             commitDraft(id)
         }
@@ -1446,11 +1473,12 @@ public final class AppModel {
 }
 
 enum LaunchError: Error, CustomStringConvertible {
-    case claudeNotFound, unknownCwd
+    case claudeNotFound, unknownCwd, notClaudeCode
     var description: String {
         switch self {
         case .claudeNotFound: "The claude command wasn't found (checked PATH, ~/.local/bin, /opt/homebrew/bin, /usr/local/bin)."
         case .unknownCwd: "This Session's folder isn't known yet."
+        case .notClaudeCode: "This Session runs with another agent."
         }
     }
 }
@@ -1719,7 +1747,7 @@ extension AppModel {
     /// Whether the Session can turn Remote Control on: it has a conversation (not a draft) and adapts to the
     /// Strategy's capabilities (headless has `.remoteControl`; the terminal gets `--remote-control`).
     func canUseRemoteControl(_ id: SessionID?) -> Bool {
-        guard let id, drafts[id] == nil, services.executable != nil else { return false }
+        guard let id, drafts[id] == nil, !isCodex(id), services.executable != nil else { return false }
         return true
     }
 

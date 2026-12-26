@@ -176,6 +176,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   surface with a soft shadow. The bar: 340 pt wide, `composerSend + s` tall, the text on one line (`secondary` while it's a
   status), a `text.bubble` "2 comments" and a paperclip count in accent on a 15% accent capsule, the mic. Clicked, the surface
   grows on the spring to the readable width while the contents fade; the field has no surface of its own inside it.
+- **Harness icon** (ADR 0213): the Claude or Codex logo in its own colors, as tall as the text, in front of a Session's name in the sidebar
+  and Session search, and in the new Session's harness chip.
 - **Environment card** (ADRs 0103, 0199): off by default, shown by its button in the Session's bar, left of Terminal (accent
   while on). 280 pt at the panel's top-trailing corner, on the field surface (radius
   `l`): this Mac's name with a "Local" pill, a hairline, the branch in monospace (a "worktree" pill when it is

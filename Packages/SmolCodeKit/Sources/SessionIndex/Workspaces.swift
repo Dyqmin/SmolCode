@@ -308,11 +308,13 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
     public var nextStepBlocked: Bool? = nil
     /// The name given in the app (ADR 0187).
     public var name: String? = nil
+    /// Which agent runs it (ADR 0213).
+    public var harness: Harness = .claudeCode
 
     public var sessionID: SessionID { SessionID(id) }
     public var displayName: String { name ?? originalName }
     /// Its name without one given in the app.
-    public var originalName: String { title ?? firstPrompt ?? id }
+    public var originalName: String { title ?? firstPrompt ?? harness.unnamed(id) }
 
     /// `lastActivityAt` to the minute, all that shows: nearly every line the CLI appends moves it, and the sidebar
     /// would change with each one. Order by `s.lastActivityAt`.
@@ -320,7 +322,7 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
         SELECT s.id, s.title, substr(s.firstPrompt, 1, 160) AS firstPrompt, s.cwd,
                strftime('%Y-%m-%d %H:%M', s.lastActivityAt) AS lastActivityAt,
                s.entrypointsSeen, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
-               s.path, s.gitBranch, s.nextStepRecap, s.nextStepBlocked,
+               s.path, s.gitBranch, s.nextStepRecap, s.nextStepBlocked, s.harness,
                (SELECT name FROM session_name WHERE sessionId = s.id) AS name
         FROM session s
         """
@@ -438,7 +440,7 @@ extension SessionIndexStore {
         let rows = try Row.fetchAll(db, sql: Membership.with + """
             SELECT s.id, s.title, substr(s.firstPrompt, 1, 300) AS firstPrompt, s.cwd, s.lastActivityAt,
                    s.entrypointsSeen, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
-                   s.path, s.gitBranch, (SELECT name FROM session_name WHERE sessionId = s.id) AS name,
+                   s.path, s.gitBranch, s.harness, (SELECT name FROM session_name WHERE sessionId = s.id) AS name,
                    a.workspaceId AS assignedWorkspaceId, a.sectionId AS assignedSectionId
             FROM session s LEFT JOIN membership a ON a.sessionId = s.id
             WHERE s.isRun = 0 AND s.isSideChat = 0

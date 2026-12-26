@@ -91,7 +91,7 @@ let package = Package(
             .product(name: "Markdown", package: "swift-markdown"),
             .product(name: "Sparkle", package: "Sparkle"),
         ], exclude: ["CLAUDE.md"],
-        resources: [.copy("Resources/FileIcons")]),
+        resources: [.copy("Resources/FileIcons"), .copy("Resources/HarnessIcons")]),
 
         // Synthetic fixtures from scripts/make-fixtures, shared by test targets.
         .target(name: "TestFixtures", path: "Tests/Fixtures", exclude: ["README.md"],

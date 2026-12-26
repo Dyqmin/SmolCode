@@ -2,15 +2,43 @@ import Foundation
 
 /// Reads one JSONL transcript from disk, Claude Code's or Codex's (`TranscriptFormat`). Opens the file read-only and never
 /// writes anything.
+///
+/// A Codex conversation can span several files (`CodexRollout.segments`). They read as one, and every offset here counts from
+/// the start of the first.
 public struct TranscriptFileReader: TranscriptReading {
     public let fileURL: URL
     public let chunkSize: Int
     public let format: TranscriptFormat
+    private let segments: [CodexRollout.Segment]
 
     public init(fileURL: URL, chunkSize: Int = LineScanner.defaultChunkSize) {
         self.fileURL = fileURL
         format = .of(fileURL)
         self.chunkSize = chunkSize
+        segments = format == .codex ? CodexRollout.segments(of: fileURL) : [.init(url: fileURL, start: 0, end: nil)]
+    }
+
+    /// `LineScanner.scan` over the whole conversation.
+    @discardableResult
+    private func scan(from start: ByteOffset, upTo end: ByteOffset? = nil, skip: (String?) -> Bool = { _ in false },
+                      peak: ((Int) -> Void)? = nil, body: (Line) throws -> Bool) throws -> ByteOffset {
+        var consumed = start
+        var stopped = false
+        for segment in segments where !stopped {
+            if let segmentEnd = segment.end, segmentEnd <= start { continue }
+            if let end, segment.start >= end { break }
+            let last = [end, segment.end].compactMap(\.self).min()
+            var scanner = LineScanner(fileURL: segment.url, chunkSize: chunkSize)
+            let from = max(start, segment.start)
+            consumed = try segment.start + scanner.scan(from: from - segment.start, upTo: last.map { $0 - segment.start }, skip: skip) { line in
+                let shifted = segment.start == 0 ? line : Line(offset: segment.start + line.offset, length: line.length, type: line.type, bytes: line.bytes)
+                let more = try body(shifted)
+                stopped = !more
+                return more
+            }
+            peak?(scanner.peakLineBufferBytes)
+        }
+        return consumed
     }
 
     public func readMetadata(from offset: ByteOffset = 0, upTo end: ByteOffset? = nil) throws -> ReadResult<EntryMetadata> {
@@ -23,8 +51,7 @@ public struct TranscriptFileReader: TranscriptReading {
     ) throws -> ReadResult<EntryMetadata> {
         let decoder = LineDecoder(format)
         var result = ReadResult<EntryMetadata>(items: [], newOffset: offset, unsupported: [], skippedCount: 0)
-        var scanner = LineScanner(fileURL: fileURL, chunkSize: chunkSize)
-        result.newOffset = try scanner.scan(from: offset, upTo: end, skip: skipForMetadata) { line in
+        result.newOffset = try scan(from: offset, upTo: end, skip: skipForMetadata, peak: { result.peakLineBufferBytes = max(result.peakLineBufferBytes, $0) }) { line in
             guard line.bytes != nil else { result.skippedCount += 1; return true }
             switch decoder.metadata(line) {
             case .decoded(let entries):
@@ -34,22 +61,19 @@ public struct TranscriptFileReader: TranscriptReading {
             }
             return true
         }
-        result.peakLineBufferBytes = scanner.peakLineBufferBytes
         return result
     }
 
     public func readEntries(from offset: ByteOffset = 0, upTo end: ByteOffset? = nil) throws -> ReadResult<TranscriptEntry> {
         let decoder = LineDecoder(format)
         var result = ReadResult<TranscriptEntry>(items: [], newOffset: offset, unsupported: [], skippedCount: 0)
-        var scanner = LineScanner(fileURL: fileURL, chunkSize: chunkSize)
-        result.newOffset = try scanner.scan(from: offset, upTo: end, skip: skipAlways) { line in
+        result.newOffset = try scan(from: offset, upTo: end, skip: skipAlways, peak: { result.peakLineBufferBytes = max(result.peakLineBufferBytes, $0) }) { line in
             guard line.bytes != nil else { result.skippedCount += 1; return true }
             let entry = decoder.entry(line)
             if case .unsupported(let u) = entry { result.unsupported.append(u) }
             result.items.append(entry)
             return true
         }
-        result.peakLineBufferBytes = scanner.peakLineBufferBytes
         return result
     }
 
@@ -61,8 +85,7 @@ public struct TranscriptFileReader: TranscriptReading {
         _ body: (EntryMetadata) throws -> Void, unsupported: (UnsupportedLine) -> Void = { _ in }
     ) throws -> ByteOffset {
         let decoder = LineDecoder(format)
-        var scanner = LineScanner(fileURL: fileURL, chunkSize: chunkSize)
-        return try scanner.scan(from: offset, upTo: end, skip: skipForMetadata) { line in
+        return try scan(from: offset, upTo: end, skip: skipForMetadata) { line in
             guard line.bytes != nil else { return true }
             switch decoder.metadata(line) {
             case .decoded(let entries): for m in entries { try body(m) }
@@ -77,8 +100,7 @@ public struct TranscriptFileReader: TranscriptReading {
     public func forEachEntry(from offset: ByteOffset = 0, upTo end: ByteOffset? = nil,
                              _ body: (TranscriptEntry) throws -> Void) throws -> ByteOffset {
         let decoder = LineDecoder(format)
-        var scanner = LineScanner(fileURL: fileURL, chunkSize: chunkSize)
-        return try scanner.scan(from: offset, upTo: end, skip: skipForMetadata) { line in
+        return try scan(from: offset, upTo: end, skip: skipForMetadata) { line in
             guard line.bytes != nil else { return true }
             try body(decoder.entry(line))
             return true
@@ -95,7 +117,8 @@ public struct TranscriptFileReader: TranscriptReading {
     /// line boundary. Gives the current title and last activity of a large file without reading the middle.
     public func readTail(maxBytes: UInt64 = 64 * 1024) throws -> ReadResult<EntryMetadata> {
         let size = try FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? UInt64 ?? 0
-        guard size > maxBytes else { return try readMetadata(from: 0) }
+        let own = segments.last?.start ?? 0  // what comes before a Codex file isn't its tail
+        guard size > maxBytes else { return try readMetadata(from: own) }
         var start = size - maxBytes
         // Align to the start of a line: unless the byte before `start` is a newline, drop the first line.
         let handle = try FileHandle(forReadingFrom: fileURL)
@@ -103,21 +126,19 @@ public struct TranscriptFileReader: TranscriptReading {
         let previous = try handle.read(upToCount: 1)
         try handle.close()
         if previous?.first != 0x0A {
-            var scanner = LineScanner(fileURL: fileURL, chunkSize: chunkSize)
             var lineEnd: ByteOffset?
             // Skip everything in the first (partial) line without buffering it.
-            try scanner.scan(from: start, skip: { _ in true }) { line in lineEnd = line.endOffset; return false }
-            guard let lineEnd else { return ReadResult(items: [], newOffset: size, unsupported: [], skippedCount: 0) }
+            try scan(from: own + start, skip: { _ in true }) { line in lineEnd = line.endOffset - own; return false }
+            guard let lineEnd else { return ReadResult(items: [], newOffset: own + size, unsupported: [], skippedCount: 0) }
             start = lineEnd
         }
-        return try readMetadata(from: start)
+        return try readMetadata(from: own + start)
     }
 
     /// Full decode of the single line starting at `offset` (for rows decoded on demand around the visible range).
     public func entry(at offset: ByteOffset) throws -> TranscriptEntry? {
         var found: TranscriptEntry?
-        var scanner = LineScanner(fileURL: fileURL, chunkSize: chunkSize)
-        try scanner.scan(from: offset) { line in
+        try scan(from: offset) { line in
             found = LineDecoder(format).entry(line)
             return false
         }
@@ -129,8 +150,7 @@ public struct TranscriptFileReader: TranscriptReading {
     public func resultEntry(at offset: ByteOffset) throws -> TranscriptEntry? {
         guard format == .codex else { return try entry(at: offset) }
         var found: TranscriptEntry?
-        var scanner = LineScanner(fileURL: fileURL, chunkSize: chunkSize)
-        try scanner.scan(from: offset) { line in
+        try scan(from: offset) { line in
             found = CodexDecoder().result(line)
             return false
         }
@@ -143,8 +163,7 @@ public struct TranscriptFileReader: TranscriptReading {
         guard let first = offsets.min(), let last = offsets.max() else { return }
         let wanted = Set(offsets)
         let decoder = LineDecoder(format)
-        var scanner = LineScanner(fileURL: fileURL, chunkSize: chunkSize)
-        try scanner.scan(from: first, skip: skipAlways) { line in
+        try scan(from: first, skip: skipAlways) { line in
             if wanted.contains(line.offset) { try body(decoder.entry(line)) }
             return line.offset < last
         }
@@ -153,8 +172,7 @@ public struct TranscriptFileReader: TranscriptReading {
     /// The raw bytes of the line starting at `offset` (the debug view's "unsupported" rows).
     public func rawLine(at offset: ByteOffset) throws -> Data? {
         var found: Data?
-        var scanner = LineScanner(fileURL: fileURL, chunkSize: chunkSize)
-        try scanner.scan(from: offset) { line in
+        try scan(from: offset) { line in
             found = line.bytes
             return false
         }

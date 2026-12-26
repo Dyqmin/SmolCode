@@ -27,6 +27,12 @@ final class ActivityMonitor {
     /// elsewhere.
     @ObservationIgnored var ownProcesses: () -> Set<SessionID> = { [] }
 
+    /// The Session whose transcript a file is, nil for any other file (set by AppModel: a Codex file is named after its
+    /// thread, not the Session).
+    @ObservationIgnored var sessionID: (URL) -> SessionID? = { url in
+        url.pathExtension == "jsonl" ? SessionID(url.deletingPathExtension().lastPathComponent) : nil
+    }
+
     /// Last time each Session's transcript grew.
     @ObservationIgnored private var lastWrite: [SessionID: Date] = [:]
     /// Fires when the earliest write in `writing` stops counting.
@@ -93,8 +99,8 @@ final class ActivityMonitor {
         let own = noteOwnProcesses()
         var started = false
         // Session transcripts only: a subagent's (`<id>/subagents/agent-*.jsonl`) isn't a Session.
-        for url in urls where url.pathExtension == "jsonl" && url.deletingLastPathComponent().lastPathComponent != "subagents" {
-            let id = SessionID(url.deletingPathExtension().lastPathComponent)
+        for url in urls where url.deletingLastPathComponent().lastPathComponent != "subagents" {
+            guard let id = sessionID(url) else { continue }
             if own.contains(id) { continue }
             lastWrite[id] = now
             // Checked first: any mutation of an observed property re-renders its readers, even a no-op insert.

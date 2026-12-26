@@ -331,6 +331,7 @@ private struct ResultRow: View {
                     Image(systemName: "arrow.triangle.branch").font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textSecondary)
                         .accessibilityLabel("Fork")
                 }
+                HarnessIcon(harness: s.harness)
                 Text(s.displayName).font(.ui(size: theme.type.ui + 0.5, weight: .medium)).foregroundStyle(.primary).lineLimit(1)  // raw: rows
                 Spacer(minLength: 4)
                 Text(location ?? s.lastActivityAt.map { RelativeTime.short($0) } ?? "")

@@ -265,7 +265,7 @@ struct SessionRow: View {
         let state = model.attention(of: session.sessionID)
         let selected = model.selectedSessionID == session.sessionID
         let prs = model.pullRequests.bySession[session.id] ?? []
-        SessionRowLabel(title: session.displayName, lastActivity: session.lastActivityAt, state: state,
+        SessionRowLabel(title: session.displayName, harness: session.harness, lastActivity: session.lastActivityAt, state: state,
                         warmth: CacheWarmth.from(
                             ttl: session.cacheTTL, lastResponse: session.lastResponseAt,
                             usage: session.lastUsageJSON.flatMap { try? JSONDecoder().decode(Usage.self, from: Data($0.utf8)) }),
@@ -292,13 +292,14 @@ struct SessionRow: View {
             .padding(.horizontal, theme.spacing.s)
             .padding(.vertical, theme.spacing.xxs / 2))  // raw: a 2 pt gap between neighbouring fills
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(session.displayName), \(state.label)\(isFork ? ", fork" : isNested ? ", nested Session" : forkCount + childCount > 0 ? ", " + Self.membersLabel(forkCount, childCount) : "")"
+        .accessibilityLabel("\(session.displayName), \(session.harness.name), \(state.label)\(isFork ? ", fork" : isNested ? ", nested Session" : forkCount + childCount > 0 ? ", " + Self.membersLabel(forkCount, childCount) : "")"
                             + (session.lastActivityAt.map { ", \(RelativeTime.ago($0))" } ?? "") + Self.pullRequestsLabel(prs))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.select(session.sessionID) }
         .contextMenu {
             Button("Rename Session…", systemImage: "pencil") { model.startRenaming(session.sessionID) }
             Button("Fork Session", systemImage: "arrow.triangle.branch") { model.forkSession(session.sessionID) }
+                .disabled(session.harness == .codex)  // not built yet (roadmap)
             Divider()
             FolderActions(folder: model.cwd(of: session.sessionID))
             Divider()
@@ -332,6 +333,7 @@ extension SessionRow {
 /// last active and, at the end, its pull requests and the Attention dot with its cache ring.
 struct SessionRowLabel: View {
     let title: String
+    var harness: Harness = .claudeCode
     let lastActivity: Date?
     let state: AttentionState
     let warmth: CacheWarmth?
@@ -347,6 +349,7 @@ struct SessionRowLabel: View {
         let muted = selected ? theme.palette.color(\.onSelection).opacity(Palette.mutedOnSelection) : theme.textColor(.secondary)
         VStack(alignment: .leading, spacing: theme.spacing.xxs) {
             HStack(spacing: theme.spacing.xs) {
+                HarnessIcon(harness: harness)
                 FadingTitle(text: title)
                 Spacer(minLength: 0)
                 if forkCount + childCount > 0 {

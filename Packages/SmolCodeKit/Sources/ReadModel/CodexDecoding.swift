@@ -7,8 +7,8 @@ public enum TranscriptFormat: Sendable, Equatable {
     /// A Codex "rollout": `~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<thread id>.jsonl`.
     case codex
 
-    /// By file name: Codex's start with `rollout-`, Claude Code's are the bare Session ID. Enough for the trial; a
-    /// Session in the index would carry its harness.
+    /// How to read a file, by its name: Codex's start with `rollout-`, Claude Code's are the bare Session ID. Which harness a
+    /// Session has is stored in the index (ADR 0213).
     public static func of(_ url: URL) -> TranscriptFormat {
         url.lastPathComponent.hasPrefix("rollout-") ? .codex : .claudeCode
     }
@@ -58,7 +58,7 @@ struct CodexDecoder {
         func meta(_ type: String, subtype: String? = nil, id: String? = nil) -> EntryMetadata {
             EntryMetadata(offset: line.offset, length: line.length, type: type, subtype: subtype, uuid: id, parentUuid: nil,
                           timestamp: time, sessionID: payload["thread_id"]?.stringValue ?? payload["id"]?.stringValue,
-                          cwd: payload["cwd"]?.stringValue, gitBranch: nil, entrypoint: nil, version: payload["cli_version"]?.stringValue,
+                          cwd: payload["cwd"]?.stringValue, gitBranch: payload["git"]?["branch"]?.stringValue, entrypoint: nil, version: payload["cli_version"]?.stringValue,
                           isSidechain: false, isMeta: false, isCompactSummary: false, messageID: nil, model: payload["model"]?.stringValue,
                           usage: nil, title: nil, promptText: nil, isToolResult: false, promptSource: nil, lastPrompt: nil,
                           relocatedCwd: nil)
