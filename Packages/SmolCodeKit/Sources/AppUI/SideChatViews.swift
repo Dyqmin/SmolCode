@@ -85,7 +85,7 @@ private struct SideChatContent: View {
                             tail: tail(runtime), runtime: runtime, theme: theme,
                             reduceMotion: model.motion.reduceMotion,
                             onOpenChange: { model.showChanges(focus: $0) },
-                            intents: TranscriptIntents(quote: { model.quoteInSideChat($0) }), onSendPrompt: { _ in }, onSeenEnd: { _ in })
+                            intents: TranscriptIntents(agentName: model.agentName(t.sessionID), quote: { model.quoteInSideChat($0) }), onSendPrompt: { _ in }, onSeenEnd: { _ in })
                 .environment(\.floatingInsets, FloatingInsets())  // nothing floats over the side chat's transcript
                 .id(ObjectIdentifier(t))
                 .overlay {

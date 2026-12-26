@@ -412,8 +412,12 @@ public enum SideChatMarker {
         (try? TranscriptFileReader(fileURL: url).readMetadata())?.items.first(where: \.opensSideChat)?.offset
     }
 
-    /// Where lines with these uuids sit in a file (a side chat's branch points in its original).
+    /// Where lines with these uuids sit in a file (a side chat's branch points in its original). A Codex side chat's is a place
+    /// in a file (`CodexRollout.Base.place`), as its lines don't name the one before.
     public static func offsets(of uuids: Set<String>, in url: URL) -> [String: ByteOffset] {
+        if TranscriptFormat.of(url) == .codex {
+            return uuids.reduce(into: [:]) { $0[$1] = CodexRollout.Base(place: $1).flatMap { CodexRollout.offset(of: $0, in: url) } }
+        }
         guard !uuids.isEmpty, let items = try? TranscriptFileReader(fileURL: url).readMetadata().items else { return [:] }
         var out: [String: ByteOffset] = [:]
         for m in items { if let u = m.uuid, uuids.contains(u) { out[u] = m.offset } }

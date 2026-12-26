@@ -61,7 +61,8 @@ Codex Sessions are in the index and the sidebar; a new Session picks its harness
 Both have the same composer (ADR 0214); Codex's modes, models and efforts are in `CodexControls`; `SessionControls` and `ModelMenu` show either.
 A Codex fork (ADR 0218) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `AppModel.forkCodex`
 picks the turn from `CodexTurns` when the fork is made (`CodexSession.forkTurn`).
-Not built yet (roadmap): commands, rewind, side chats.
+A side chat (ADR 0220) is the same launch without a last turn, so it can be asked in the middle of one; `AppModel.runtimeToSend` starts either harness's.
+Not built yet (roadmap): commands, rewind.
 Known gap: a command that outlives its turn (codex-facts) can't be stopped from the app once the turn is over.
 
 ## Strategies
@@ -354,7 +355,7 @@ servers hosted by the app"); no process or port of their own.
     open, else the turn that moved the task (`setForkPoint`). A child has its parent's harness;
     `runtimeToSend` starts either's process. An open offer is a tail row (`AppModel.withOpenOffer`), as Codex's file has the call only once
     it's answered. Tests: `CodexNestedSessionsTests` (in-memory `app-server`, `AppModel.codexLauncher`).
-  - Not given to side chats or to nested Sessions, also not while one starts (`startingChildren`). The Settings switch is `nestedSessions`.
+  - Not given to side chats (`AppModel.isSideChat`) or to nested Sessions, also not while one starts (`startingChildren`). The Settings switch is `nestedSessions`.
   - Tests: `NestedSessionsTests` (whole flows on in-memory processes, `AppModel.headlessLauncher`),
     `realCLIUsesTheNestedSessionTools` (real turns, on request).
 

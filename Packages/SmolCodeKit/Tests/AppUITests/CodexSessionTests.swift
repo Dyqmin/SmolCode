@@ -4,6 +4,7 @@ import Foundation
 import TestFixtures
 import Testing
 @testable import AppUI
+import ReadModel
 import Runners
 
 /// Codex Sessions in the app (ADR 0213). Nothing is launched.
@@ -90,7 +91,7 @@ struct CodexSessionTests {
         #expect(model.isCodex(id))
         #expect(model.codexSessions[id]?.threadID == thread)
         #expect(model.transcript?.sessionID == id)
-        #expect(model.canFork(id) && !model.canRewind(id) && !model.canUseRemoteControl(id) && !model.canStartSideChat)
+        #expect(model.canFork(id) && !model.canRewind(id) && !model.canUseRemoteControl(id) && model.canStartSideChat)
         #expect(model.mcpFolder(id) == nil)
         await #expect(throws: LaunchError.self) { try await model.ensureRuntime(id) }
     }
@@ -143,6 +144,25 @@ struct CodexSessionTests {
         await model.forkCodex(parent, at: nil, draft: nil, images: [])
         let fork = try #require(model.selectedSessionID)
         #expect(model.codexSessions[fork]?.forkTurn == "t2" && model.transcript?.preview?.through == "m3")
+    }
+
+    /// A side chat is a fork as far as the conversation is (no last turn), on the Session's own settings, and isn't filed (ADR 0220).
+    @Test func aSideChatForksTheConversationAsItIs() async throws {
+        let (model, codex, parent, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        model.pickForCodex(parent) { $0.mode = .auto; $0.model = "big"; $0.effort = "high" }
+        await model.askSideChat("Why?")
+        let side = try #require(codex.sessions.first)
+        #expect(side != parent && model.selectedSessionID == parent && model.isSideChat(side) && model.nestedTools(for: side) == nil)
+        let fork = try #require(codex.sent(side, "thread/fork").first)
+        #expect(fork["threadId"]?.stringValue == parent.rawValue && fork["lastTurnId"] == nil)
+        let turn = try #require(codex.sent(side, "turn/start").first)
+        #expect(turn["model"] == "big" && turn["effort"] == "high" && turn["approvalsReviewer"] == "auto_review")
+        #expect(codex.prompts(side) == [SideChatMarker.reminder + "Why?"])
+        #expect(codex.sent(side, "thread/name/set").first?["name"] == "btw: Why?")
+        #expect(model.selectedSideChats.map(\.question) == ["Why?"] && model.openSideChat == side)
+        #expect(try model.store.assignment(of: side) == nil)
+        await model.services.pool.shutdownAll()
     }
 
     /// Codex can't cut a turn in two: the fork would have what the user wrote later.

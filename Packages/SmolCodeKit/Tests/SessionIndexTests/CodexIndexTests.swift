@@ -161,6 +161,26 @@ struct CodexIndexTests {
         #expect(try store.forkOrigin(of: SessionID(Self.b))?.parent == SessionID(Self.a))
     }
 
+    /// A side chat is known by its first message, and marked where its file goes on from the Session's (ADR 0220).
+    @Test func aSideChatIsPlacedWhereItBranched() async throws {
+        let start = Self.meta(Self.a) + Self.prompt("p1", "One"), more = Self.prompt("p2", "Two")
+        let parent = try write(Self.a, start + more)
+        let question = SideChatMarker.reminder.replacing("\n", with: "\\n") + "Why?"
+        let side = try write(Self.b, Self.meta(Self.b, base(Self.a, start.utf8.count)) + Self.prompt("s1", question))
+        try await indexer.filesChanged([parent, side])
+        try await indexer.consumeDirty()
+        let row = try #require(try store.session(SessionID(Self.b)))
+        #expect(row.isSideChat && row.rootUuid == "p1")
+        let place = try #require(row.sideChatBranchUuid)
+        let offset = try #require(SideChatMarker.offsets(of: [place], in: parent)[place])
+        let rows = try TranscriptFileReader(fileURL: parent).readMetadata().items
+        #expect(rows.last { $0.offset <= offset }?.promptText == "One")
+        #expect(SideChatMarker.openingOffset(in: side) == ByteOffset(start.utf8.count + Self.meta(Self.b, base(Self.a, start.utf8.count)).utf8.count))
+        // A fork from before that point doesn't have it.
+        let early = try write("01a2b230-7ef4-7850-9da6-1a09af872814", Self.meta("01a2b230-7ef4-7850-9da6-1a09af872814", base(Self.a, Self.meta(Self.a).utf8.count)))
+        #expect(SideChatMarker.offsets(of: [place], in: early).isEmpty)
+    }
+
     @Test func aRevertMovesTheSessionToItsNewFile() async throws {
         let start = Self.meta(Self.a) + Self.prompt("p1", "One")
         let old = try write(Self.a, start + Self.prompt("p2", "Dropped"))

@@ -27,6 +27,7 @@ final class FakeCodex: CodexLaunching {
                     case "initialize": "{}"
                     case "thread/start", "thread/resume", "thread/fork": #"{"thread":{"id":"thread-\#(session.rawValue)"}}"#
                     case "turn/start": #"{"turn":{"id":"turn-\#(turns)"}}"#
+                    case "thread/name/set": "{}"
                     case "model/list": #"{"data":[]}"#
                     case "config/read": #"{"config":{}}"#
                     default: nil

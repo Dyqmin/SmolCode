@@ -125,7 +125,7 @@ index on `prompt.uuid` (`v7-forks`: fork families, ADR 0039; prompt search keeps
 `v10-pasted-content` does the same for `<pasted_content>` tags. `v12-side-chats` adds `session.isSideChat` and
 `session.sideChatBranchUuid` (ADR 0074: a first message whose system reminder says the Session was forked "to ask
 something on the side", or the desktop app's title "Side chat"); it re-reads only Sessions that share their
-`rootUuid` with another. Side chats are left out of the sidebar, Unsorted and Session search queries (ADR 0100). `v13-mode-and-effort`
+`rootUuid` with another. A Codex side chat has the place its file goes on from there, `<file ID>:<byte>` (`CodexRollout.Base.place`, ADR 0220). Side chats are left out of the sidebar, Unsorted and Session search queries (ADR 0100). `v13-mode-and-effort`
 adds `session.permissionMode` and `session.effort` (ADR 0103), without a re-read. `v15-prompt-quotes` re-reads
 Sessions with a stored prompt starting with a quote marker, so their titles and prompts lose the quotes (ADR 0110). `v16-prompt-comments` does the same for prompts starting with a code comment (``In `path` at line N:``,
 ADR 0115), and `v17-attached-excerpts` for `<!-- attach: … -->` (ADR 0117). `v19-next-step` adds `session.nextStepRecap` and

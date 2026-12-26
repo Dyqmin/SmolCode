@@ -8,6 +8,17 @@ public struct CodexRollout: Sendable, Equatable {
         /// The other file's own ID, the last one in its name.
         public var file: String
         public var end: ByteOffset
+
+        /// The place as text: a side chat's branch point in the index, where Claude Code's has a line's uuid (ADR 0220).
+        public var place: String { "\(file):\(end)" }
+
+        init(file: String, end: ByteOffset) { (self.file, self.end) = (file, end) }
+
+        init?(place: String) {
+            let parts = place.split(separator: ":")
+            guard parts.count == 2, let end = ByteOffset(parts[1]) else { return nil }
+            self.init(file: String(parts[0]), end: end)
+        }
     }
 
     public var threadID: String
@@ -103,6 +114,14 @@ public struct CodexRollout: Sendable, Equatable {
 
     /// How much conversation comes before this file's own first line.
     public static func inheritedLength(of url: URL) -> ByteOffset { segments(of: url).last?.start ?? 0 }
+
+    /// Where a place is in the conversation of `url`: the last byte before it, so it's in the row it comes after. Nil when the
+    /// conversation doesn't have it (it went on from an earlier point, or is another one).
+    static func offset(of place: Base, in url: URL) -> ByteOffset? {
+        guard place.end > 0, let segment = segments(of: url).first(where: { fileID(of: $0.url) == place.file }) else { return nil }
+        let offset = segment.start + place.end - 1
+        return segment.end.map { offset < $0 } ?? true ? offset : nil
+    }
 
     /// The rollout file with this ID, in the same Codex home: beside `url`, else anywhere in its sessions, archived ones too.
     private static func find(_ id: String, near url: URL) -> URL? {

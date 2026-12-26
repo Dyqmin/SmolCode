@@ -30,7 +30,9 @@ extension AppModel {
         guard let parent = selectedSessionID else { return [] }
         var items = sideChatsOfFamily.compactMap { s -> SideChatItem? in
             guard let branch = s.sideChatBranchUuid, let offset = sideChatBranchOffsets[branch] else { return nil }
-            return SideChatItem(id: s.sessionID, question: s.question, anchor: offset)
+            // Its title may come after it's listed.
+            let question = s.title == nil ? startingSideChats[s.sessionID]?.question : nil
+            return SideChatItem(id: s.sessionID, question: question ?? s.question, anchor: offset)
         }
         let listed = Set(items.map(\.id))
         for (id, s) in startingSideChats where s.parent == parent && !listed.contains(id) {
@@ -45,10 +47,13 @@ extension AppModel {
         return selectedSideChats.contains { $0.id == id } ? id : nil
     }
 
+    /// One started here, or one the index knows.
+    func isSideChat(_ id: SessionID) -> Bool { sideChatParents[id] != nil || (try? store.session(id))??.isSideChat == true }
+
     /// Side chats can start from a Session whose transcript exists and that runs headless.
     var canStartSideChat: Bool {
         guard let id = selectedSessionID else { return false }
-        return canFork(id) && !isCodex(id) && pendingForks[id] == nil && drafts[id] == nil
+        return canFork(id) && pendingForks[id] == nil && drafts[id] == nil
     }
 
     /// ⌘; and the Session menu: shows the side pane's Side chat tab, or closes the pane.
@@ -130,11 +135,18 @@ extension AppModel {
         newSessions[id] = cwd
         pendingForks[id] = (parent, nil)
         sideChatParents[id] = parent
-        inheritModel(from: parent, to: id)
         // The Session's permission mode, as the desktop app's side chats have it (cli-facts): a fork process
         // starts in the CLI's default otherwise. Plan becomes the mode it left: the side chat answers on the
         // side, and approving a plan belongs to the Session.
-        if let mode = sideChatMode(of: parent) { modeWanted[id] = mode }
+        if isCodex(parent) {
+            // Without a last turn: as far as the conversation is, in the middle of a turn too (ADR 0220).
+            codexSessions[id] = CodexSession()
+            let settings = codexTurnSettings(parent)
+            codexPicks[id] = CodexPicks(mode: codexMode(parent), model: settings.model, effort: settings.effort)
+        } else {
+            inheritModel(from: parent, to: id)
+            if let mode = sideChatMode(of: parent) { modeWanted[id] = mode }
+        }
         let anchor = transcript?.sessionID == parent ? transcript?.rows.last?.firstOffset : nil
         startingSideChats[id] = StartingSideChat(parent: parent, question: text, anchorRow: anchor)
         closingSideChats = nil
@@ -144,7 +156,10 @@ extension AppModel {
         // A quote from Ask in Side Chat goes after the reminder, as the desktop app's `<!-- attach -->` (ADR 0110).
         await sendToSideChat(id, SideChatMarker.reminder + takingSideChatQuote(into: text))
         // The title the desktop app gives side chats, written by the CLI once the process runs.
-        try? await runtimes[id]?.claude?.renameSession(SideChatMarker.title(for: text))
+        let title = SideChatMarker.title(for: text)
+        if let codex = runtimes[id]?.runner as? CodexRunner { try? await codex.rename(title) } else {
+            try? await runtimes[id]?.claude?.renameSession(title)
+        }
     }
 
     /// The mode a new side chat of `parent` starts in: the parent's, or for Plan the mode before it.
@@ -157,7 +172,7 @@ extension AppModel {
     private func sendToSideChat(_ id: SessionID, _ prompt: String) async {
         let rows = sideTranscript?.sessionID == id ? sideTranscript?.rows.filter(\.isPromptLike).count ?? 0 : 0
         do {
-            let rt = try await ensureRuntime(id)
+            let rt = try await runtimeToSend(id)
             await rt.send(prompt, promptRows: rows)
         } catch {
             processStatus = "Couldn't start the side chat: \(error)"
@@ -223,11 +238,15 @@ extension AppModel {
             sideRecordObservation = nil
             return
         }
-        guard sideTranscript?.sessionID != id else { return }
+        // A Codex side chat's file is known once Codex made it.
+        guard sideTranscript?.sessionID != id || codexSessions[id]?.file.map({ $0 != sideTranscript?.fileURL }) == true else { return }
         sideTranscript?.stopWatching()
         let url: URL
-        if let path = (try? store.session(id))??.path {
-            url = URL(fileURLWithPath: path)
+        if let record = (try? store.session(id)) ?? nil {
+            noteCodex(record)
+            url = record.url
+        } else if let file = codexSessions[id]?.file {
+            url = file
         } else if let cwd = newSessions[id] {
             url = transcriptURL(cwd: cwd, id: id)
         } else {

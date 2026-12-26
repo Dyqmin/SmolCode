@@ -210,6 +210,7 @@ extension AppModel {
         if let file = runner.transcript {
             codexSessions[id]?.file = file
             showCodexFile(file, of: id)
+            if sideTranscript?.sessionID == id { loadSideTranscript() }
         }
         Task { [weak self] in
             guard let catalog = try? await runner.catalog() else { return }
@@ -227,6 +228,7 @@ extension AppModel {
 
     /// Codex finished an item. A new Session's file appears with its first one, so the watcher starts here.
     private func codexWrote(_ id: SessionID) {
+        if let side = sideTranscript, side.sessionID == id { Task { await side.refresh() } }
         guard let t = transcript, t.sessionID == id, t.preview == nil else { return }
         if !t.isWatching { t.startWatching() }
         Task { await t.refresh() }

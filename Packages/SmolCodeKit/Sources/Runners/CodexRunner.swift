@@ -420,6 +420,12 @@ public final class CodexRunner: ChatRunner {
         Task { [weak self] in try? await self?.write(.object(answer.merging(["id": id]) { $1 })) }
     }
 
+    /// Names the thread, in Codex's own list too.
+    public func rename(_ name: String) async throws {
+        guard let threadID else { throw RunnerError.notRunning(nil) }
+        _ = try await request("thread/name/set", ["threadId": .string(threadID), "name": .string(name)])
+    }
+
     // MARK: Models
 
     /// The models Codex offers now, and its config's own pick.

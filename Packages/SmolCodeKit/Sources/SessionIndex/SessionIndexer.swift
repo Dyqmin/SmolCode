@@ -241,6 +241,7 @@ public actor SessionIndexer {
                                             text: Self.message(of: text)))
             }
         }
+        if record.harness == .codex { Self.placeSideChat(&record) }
         record.readOffset = Int64(result.newOffset)
         record.prOffset = record.readOffset
         if !branches.isEmpty { record.branches = branches.joined(separator: "\n") }
@@ -377,7 +378,14 @@ public actor SessionIndexer {
             record.gitBranch = rollout.branch
             if rollout.isAutomated { (record.isRun, record.runParentId) = (true, rollout.parentThreadID) }
         }
+        if record.harness == .codex { Self.placeSideChat(&record) }
         return record
+    }
+
+    /// A Codex side chat branched where its file goes on from another one (ADR 0220).
+    private static func placeSideChat(_ record: inout SessionRecord) {
+        guard record.isSideChat, record.sideChatBranchUuid == nil else { return }
+        record.sideChatBranchUuid = CodexRollout.read(record.url)?.base?.place
     }
 
     /// Codex keeps the names of its threads in one file, the latest last. They're read again when it changed.

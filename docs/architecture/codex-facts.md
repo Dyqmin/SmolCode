@@ -30,7 +30,7 @@ version it was checked against.
 - **Codex keeps a thread's file open as long as it has the thread**, so FSEvents reports the file's creation and then nothing until Codex
   lets go of it (it reports a write when the file is closed). `~/.codex/thread-writer-locks/<thread id>.lock` exists that long.
 - The file is there about 0.7 s before its first prompt.
-- **Names** (`thread/name/set`) are in `~/.codex/session_index.jsonl`, not in the rollout: a line `{"id", "thread_name", "updated_at"}` each
+- **Names** (`thread/name/set`, `threadId` and `name`) are in `~/.codex/session_index.jsonl`, not in the rollout: a line `{"id", "thread_name", "updated_at"}` each
   time, the last one counts. Deleting a thread removes its lines.
 - **`thread/revert` moves the thread to a new file**, `rollout-<time>-<thread id>_<another id>.jsonl`, whose `history_base` names the
   first file: the old file up to that byte comes first. The old files stay. `thread/delete` removes them all, but refuses while a fork
@@ -92,6 +92,9 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   - Without it, a fork made mid-turn has the unfinished turn too, marked as interrupted: the fork's file starts with a
     `turn_aborted` (`reason: "interrupted"`, the parent's turn ID) before its first `task_started`. Also while an App tool call is open: the fork
     has what was finished before the call, and went on from there.
+  - A side chat (ADR 0220) made mid-turn, with the app's reminder, on the default model at low effort: it answered the question and left the
+    unfinished task alone (one probe, one try in the app).
+  - `attachToSource: true` (hidden from ordinary lists, say the types) fails while another process has the parent open: "already has an active writer".
   - The file is there at once, before the first prompt. `cwd` may be another folder. The parent's `dynamicTools` come along.
 - `workspace-write` also allows the temp folders (`/tmp`, `$TMPDIR`) unless they're excluded.
 - **`thread/start` writes to Codex's config:** it adds the folder to `~/.codex/config.toml` as `trust_level = "trusted"`, without asking.

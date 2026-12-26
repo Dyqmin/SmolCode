@@ -132,7 +132,9 @@ struct CodexDecoder {
             let parts = item["content"]?.arrayValue ?? []
             var m = meta("user", nil, id)
             // What the app put in front for the agent only (notes of nested Sessions) isn't the user's text.
-            m.promptText = SystemReminders.strip(parts.compactMap { $0["text"]?.stringValue }.joined(separator: "\n")) ?? ""
+            let text = parts.compactMap { $0["text"]?.stringValue }.joined(separator: "\n")
+            m.promptText = SystemReminders.strip(text) ?? ""
+            m.opensSideChat = SideChatMarker.opens(text)
             m.blocks = parts.filter { PromptImages.isCodexImage($0["type"]?.stringValue) }.map { _ in BlockHead(type: "image", isError: false) }
             return Parsed(metadata: [m], entry: .userPrompt(m, text: m.promptText!))
         case "AgentMessage":

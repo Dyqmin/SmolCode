@@ -83,7 +83,7 @@ A fork of a Session made to ask something on the side, like the desktop app's Si
 conversation so far and can use tools, and nothing in it changes the Session. It isn't listed in the sidebar (ADR 0100):
 it opens as a tab of the side pane
 beside its Session (⌘;, `/btw`), and a quiet marker in the transcript shows where it branched. Code:
-`SideChatMarker`, `SideChatPanel`. ADR 0074.
+`SideChatMarker`, `SideChatPanel`. ADR 0074; for Codex, ADR 0220.
 
 ## Side panel
 
