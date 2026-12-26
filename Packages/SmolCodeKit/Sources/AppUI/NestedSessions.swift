@@ -31,6 +31,8 @@ final class NestedSessionsModel {
     @ObservationIgnored var noteTurns: [SessionID: Int] = [:]
     @ObservationIgnored var delivering: Set<SessionID> = []
     @ObservationIgnored var starting: Set<String> = []
+    /// Children whose process is starting: not in `parents` yet, but already no parents themselves.
+    @ObservationIgnored var startingChildren: Set<SessionID> = []
     /// After this many note turns without a word from the user, notes wait for them.
     static let noteTurnLimit = 5
     static let suggestionLife: TimeInterval = 7 * 24 * 3600
@@ -179,7 +181,7 @@ extension AppModel {
     /// The nested Session tools for a Session: none in a side chat, nor in a nested Session (one level).
     func nestedTools(for id: SessionID) -> NestedSessionTools? {
         guard defaults.object(forKey: Self.nestedSessionsKey) as? Bool ?? true,
-              sideChatParents[id] == nil, nested.parents[id.rawValue] == nil else { return nil }
+              sideChatParents[id] == nil, nested.parents[id.rawValue] == nil, !nested.startingChildren.contains(id) else { return nil }
         return NestedSessionTools(start: { [weak self] in await self?.startSessionCall(id, $0) ?? ("The app is closing.", true) },
                                   dismiss: { [weak self] in await self?.dismissTaskCall(id, $0) ?? ("The app is closing.", true) },
                                   message: { [weak self] in await self?.messageSessionCall(id, $0) ?? ("The app is closing.", true) },
@@ -411,7 +413,8 @@ extension AppModel {
             if r.fork { pendingForks[child] = (r.parent, duringItsCall ? nil : await handOffPoint(r)) }
             let brief = NestedBrief(background: r.background ?? "", task: prompt).text
             startingPrompts[child] = StartingPrompt(text: brief, images: [])
-            defer { startingPrompts[child] = nil }
+            nested.startingChildren.insert(child)
+            defer { startingPrompts[child] = nil; nested.startingChildren.remove(child) }
             let rt = try await ensureRuntime(child)
             // Before the prompt goes out: from here on its turn may end.
             nested.briefed.insert(child)

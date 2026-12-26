@@ -12,14 +12,17 @@ import Testing
 private final class ManyLauncher: HeadlessLaunching {
     private let all = Mutex<[(SessionID, InMemoryConnection)]>([])
     private let launches = Mutex<[SessionLaunch]>([])
+    private let arguments = Mutex<[SessionID: [String]]>([:])
     func launch(_ command: HeadlessCommand) async throws -> any HeadlessConnection {
         let c = InMemoryConnection()
         all.withLock { $0.append((command.launch.sessionID, c)) }
         launches.withLock { $0.append(command.launch) }
+        arguments.withLock { $0[command.launch.sessionID] = command.extraArguments }
         return c
     }
     var sessions: [SessionID] { all.withLock { $0.map(\.0) } }
     func launch(_ id: SessionID) -> SessionLaunch? { launches.withLock { $0.last { $0.sessionID == id } } }
+    func arguments(_ id: SessionID) -> [String] { arguments.withLock { $0[id] ?? [] } }
     func connection(_ id: SessionID) -> InMemoryConnection? { all.withLock { $0.last { $0.0 == id }?.1 } }
     /// The user messages a Session's process was sent.
     func prompts(_ id: SessionID) -> [String] {
@@ -82,6 +85,9 @@ struct NestedSessionsTests {
         #expect(sent.hasPrefix("<system-reminder>") && sent.contains("Write the docs of `parse()`."))
         #expect(model.runtime(for: child)?.pendingPrompt?.hasPrefix("Background (from") == true)  // without the app's rules
         #expect(model.nestedTools(for: child) == nil && model.nestedTools(for: parent) != nil)  // one level
+        // Also in the process it starts with.
+        let server = AppToolNames.server("session")
+        #expect(launcher.arguments(parent).contains { $0.contains(server) } && !launcher.arguments(child).contains { $0.contains(server) })
 
         // The parent is still working: the report waits for its turn's end.
         endTurn(launcher, child, "Wrote docs.md")
