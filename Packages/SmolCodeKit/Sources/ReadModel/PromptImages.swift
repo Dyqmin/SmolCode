@@ -8,7 +8,46 @@ public enum PromptImages {
     /// The `image` blocks with a base64 source in a `user` line, in order. Anything else is skipped.
     public static func decode(line: Data) -> [PromptImage] {
         guard let raw = try? JSONDecoder().decode(Line.self, from: line) else { return [] }
-        return (raw.message?.content ?? []).compactMap(\.image)
+        guard let message = raw.message else { return codexImages(line) }
+        return (message.content ?? []).compactMap(\.image)
+    }
+
+    // MARK: Codex (codex-facts, "Images")
+
+    static func isCodexImage(_ type: String?) -> Bool { type == "image" || type == "local_image" }
+
+    /// A Codex prompt's images: `data:` URLs in the line, or files it names (Codex's own terminal sends those), while they exist.
+    private static func codexImages(_ line: Data) -> [PromptImage] {
+        guard let root = try? JSONDecoder().decode(JSONValue.self, from: line), let item = root["payload"]?["item"],
+              item["type"]?.stringValue == "UserMessage" else { return [] }
+        return (item["content"]?.arrayValue ?? []).compactMap { part in
+            switch part["type"]?.stringValue {
+            case "image": part["image_url"]?.stringValue.flatMap(image(dataURL:))
+            case "local_image": part["path"]?.stringValue.flatMap(image(path:))
+            default: nil
+            }
+        }
+    }
+
+    private static func image(dataURL url: String) -> PromptImage? {
+        guard url.hasPrefix("data:"), let comma = url.firstIndex(of: ",") else { return nil }
+        let head = url[url.index(url.startIndex, offsetBy: 5)..<comma].split(separator: ";")
+        guard head.last == "base64", let type = head.first,
+              let data = Data(base64Encoded: String(url[url.index(after: comma)...]), options: .ignoreUnknownCharacters) else { return nil }
+        return PromptImage(mediaType: String(type), data: data)
+    }
+
+    private static func image(path: String) -> PromptImage? {
+        let url = URL(fileURLWithPath: path)
+        let type = switch url.pathExtension.lowercased() {
+        case "png": "image/png"
+        case "jpg", "jpeg": "image/jpeg"
+        case "gif": "image/gif"
+        case "webp": "image/webp"
+        default: ""
+        }
+        guard !type.isEmpty, let data = try? Data(contentsOf: url) else { return nil }
+        return PromptImage(mediaType: type, data: data)
     }
 
     /// The images in the result of tool call `toolUseID` in a `user` line (`image` blocks in `tool_result.content`).

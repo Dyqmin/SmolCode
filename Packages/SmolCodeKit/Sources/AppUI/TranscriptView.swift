@@ -81,6 +81,7 @@ extension TranscriptContent {
             rerunShell: { model.rerunShell($0) },
             rerunShellCommand: { model.rerunShell(command: $0) },
             askShell: { id in Task { await model.askAboutShell(id) } },
+            agentName: model.agentName(model.selectedSessionID),
             openPlan: { model.showPlan() },
             planComments: { model.planComments($0).count },
             decidePlan: { decision, request in Task { await model.decide(decision, on: request) } },
@@ -906,7 +907,7 @@ struct TranscriptTable: NSViewRepresentable {
                                      onRemove: { [weak self] in self?.intents.removeShell(s.id) },
                                      startedAt: s.startedAt, duration: s.duration,
                                      onRerun: s.canRun ? { [weak self] in self?.intents.rerunShell(s.id) } : nil,
-                                     onAsk: s.canRun ? { [weak self] in self?.intents.askShell(s.id) } : nil)
+                                     onAsk: s.canRun ? { [weak self] in self?.intents.askShell(s.id) } : nil, agent: intents.agentName)
                     .padding(.vertical, theme.spacing.s))
             case .request(let r):
                 AnyView(ApprovalCardView(request: r, reason: reason(for: r), respond: { [weak self] decision in
@@ -1162,6 +1163,8 @@ struct TranscriptIntents {
     var rerunShell: (UUID) -> Void = { _ in }
     var rerunShellCommand: (String) -> Void = { _ in }
     var askShell: (UUID) -> Void = { _ in }
+    /// Who the Session talks to, for texts.
+    var agentName = Harness.claudeCode.agentName
     /// Proposed plans (ADR 0072).
     var openPlan: () -> Void = {}
     var planComments: (String) -> Int = { _ in 0 }

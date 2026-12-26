@@ -177,6 +177,16 @@ public final class AppModel {
     /// Codex Sessions opened or started since launch (`AppModel+Codex`), and the ones started here by Codex's ID for them.
     var codexSessions: [SessionID: CodexSession] = [:]
     @ObservationIgnored var codexThreads: [String: SessionID] = [:]
+    /// Mode, model and effort picked for Codex Sessions, kept across restarts (ADR 0214).
+    var codexPicks: [SessionID: CodexPicks] = [:] {
+        didSet {
+            guard codexPicks != oldValue else { return }
+            let all = Dictionary(uniqueKeysWithValues: codexPicks.map { ($0.key.rawValue, $0.value) })
+            defaults.set(try? JSONEncoder().encode(all), forKey: "codexPicks")
+        }
+    }
+    /// Codex's models, as it last listed them.
+    var codexCatalog: CodexCatalog?
     /// The open transcript (nil when nothing is selected).
     var transcript: TranscriptModel? {
         didSet {
@@ -374,6 +384,8 @@ public final class AppModel {
         indexedRoots = Self.projectsRoots(accounts, paths: paths)
         indexer = SessionIndexer(store: store, projectsRoots: indexedRoots, codexHome: paths.codexHome)
         codexThreads = (try? store.threadSessions()) ?? [:]
+        codexPicks = Self.storedCodexPicks(in: defaults)
+        codexCatalog = defaults.data(forKey: "codexCatalog").flatMap { try? JSONDecoder().decode(CodexCatalog.self, from: $0) }
         pullRequests = PullRequestsModel(store: store)
         nested = NestedSessionsModel(store: store)
         layouts = LayoutStore(folder: paths.layouts)
@@ -620,7 +632,7 @@ public final class AppModel {
     func startNewSession(folder: URL?, section: Int64? = nil) -> SessionID {
         let id = SessionLaunch.newSession().sessionID
         sessionAccounts[id] = workspaceAccount.id
-        if newSessionHarness == .codex { codexSessions[id] = CodexSession() }
+        if newSessionHarness == .codex { beginCodexDraft(id) }
         drafts[id] = NewSessionDraft(folder: folder, sectionID: section, model: newSessionModel,
                                      repo: folder.flatMap(GitRepo.find(containing:)))
         // The effort and mode picked last start the new Session too (ADR 0156).
@@ -963,7 +975,7 @@ public final class AppModel {
     /// Sends a prompt from the composer: starts (or resumes) the headless process if needed.
     func send(_ prompt: String, images: [PromptImage] = []) async {
         guard let id = selectedSessionID else { return }
-        if isCodex(id) { return await sendToCodex(prompt, id) }
+        if isCodex(id) { return await sendToCodex(prompt, images: images, id) }
         let promptRows = transcript?.rows.filter(\.isPromptLike).count ?? 0
         let shown = transcript, startsTurn = runtimes[id]?.isTurnActive != true
         if runtimes[id]?.runner.isProcessRunning != true {
@@ -1000,8 +1012,10 @@ public final class AppModel {
     /// (the CLI expands skills and custom commands itself); `.terminalFallback` runs it in the terminal,
     /// between turns only (ADR 0014).
     func run(_ entry: CommandEntry, args: String) async {
-        commands.noteUsed(entry)
         let line = "/" + entry.name + (args.isEmpty ? "" : " " + args)
+        // The commands are Claude Code's. One picked before the Session changed goes to Codex as text.
+        if isCodex(selectedSessionID) { return await sendTyped(line) }
+        commands.noteUsed(entry)
         switch entry.handler {
         case .prompt: await send(line)
         case .terminalFallback: await runInTerminal(line)
@@ -1020,7 +1034,7 @@ public final class AppModel {
     /// `/word` (no further slash, so not a path) goes to the terminal too (commands.md); anything else is a prompt.
     func sendTyped(_ text: String) async {
         if let id = selectedSessionID, drafts[id]?.worktree == true { drafts[id]?.task = text }
-        if text.hasPrefix("/") {
+        if text.hasPrefix("/"), !isCodex(selectedSessionID) {
             let token = String(text.dropFirst().prefix { !$0.isWhitespace })
             let args = String(text.dropFirst(token.count + 1)).trimmingCharacters(in: .whitespaces)
             if let entry = commands.entry(named: token) {

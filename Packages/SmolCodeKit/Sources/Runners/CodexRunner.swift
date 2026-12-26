@@ -8,7 +8,7 @@ import Foundation
 /// `threadID` and `transcript` from the answer to `thread/start`.
 @MainActor
 public final class CodexRunner: ChatRunner {
-    public let capabilities: StrategyCapabilities = [.streamingDeltas, .nativeApprovals, .nativeComposer]
+    public let capabilities: StrategyCapabilities = [.streamingDeltas, .nativeApprovals, .nativeComposer, .imageInput]
     public let state: AsyncStream<RunnerState>
     public private(set) var currentState: RunnerState = .exited(status: nil)
     public private(set) var lastActivity: ContinuousClock.Instant = .now
@@ -21,6 +21,9 @@ public final class CodexRunner: ChatRunner {
     public private(set) var threadID: String?
     /// The thread's rollout file. It appears with the first prompt.
     public private(set) var transcript: URL?
+
+    /// What the next turn runs with, asked at each start and turn.
+    public var turnSettings: @MainActor () -> CodexTurnSettings = { CodexTurnSettings() }
 
     private let launcher: any CodexLaunching
     private let lock: any SessionLocking
@@ -53,8 +56,10 @@ public final class CodexRunner: ChatRunner {
     private var streamed: [String: String] = [:]
     /// The files each patch changes, for its approval: the request doesn't say.
     private var patches: [String: JSONValue] = [:]
-    /// Approvals waiting for the user: the JSON-RPC ID to answer, by its text.
-    private var approvals: [String: JSONValue] = [:]
+    /// Approvals waiting for the user, by the JSON-RPC ID's text. An MCP call asks through an elicitation, which takes
+    /// another answer.
+    private struct Approval { var id: JSONValue; var isElicitation = false }
+    private var approvals: [String: Approval] = [:]
 
     public init(launcher: any CodexLaunching, lock: any SessionLocking, threadID: String? = nil,
                 closeGrace: Duration = .seconds(3), stopGrace: Duration = .seconds(10)) {
@@ -82,15 +87,6 @@ public final class CodexRunner: ChatRunner {
     public var nextLaunch: SessionLaunch? { sessionID.map { .resume($0) } }
 
     // MARK: Start and stop
-
-    /// Asks before anything outside the folder or the network, like Codex's own default. Sent with every turn, the
-    /// reviewer too: without it Codex may review approvals itself, and none would reach the user.
-    private static let threadPolicy: [String: JSONValue] = [
-        "approvalPolicy": "on-request", "approvalsReviewer": "user", "sandbox": "workspace-write"]
-    private static let turnPolicy: [String: JSONValue] = [
-        "approvalPolicy": "on-request", "approvalsReviewer": "user",
-        "sandboxPolicy": ["type": "workspaceWrite", "writableRoots": .array([]), "networkAccess": false,
-                          "excludeTmpdirEnvVar": false, "excludeSlashTmp": false]]
 
     public func start(_ launch: SessionLaunch, cwd: URL) async throws {
         let session = launch.sessionID
@@ -127,7 +123,7 @@ public final class CodexRunner: ChatRunner {
                 "clientInfo": ["name": .string(AppIdentity.name.lowercased()), "title": .string(AppIdentity.name), "version": "0"],
                 "capabilities": ["experimentalApi": true]])
             try await write(["method": "initialized"])
-            var fields = Self.threadPolicy
+            var fields = turnSettings().mode.threadPolicy
             fields["cwd"] = .string(cwd.path)
             if let threadID {
                 fields["threadId"] = .string(threadID)
@@ -180,19 +176,27 @@ public final class CodexRunner: ChatRunner {
     // MARK: Turns
 
     /// Starts a turn, or joins the running one.
-    public func send(_ prompt: String) async throws {
+    public func send(_ prompt: String) async throws { try await send(prompt, images: []) }
+
+    public func send(_ prompt: String, images: [PromptImage]) async throws {
         let before = lastSend
         let task = Task { [weak self] in
             _ = try? await before?.value
-            try await self?.sendNow(prompt)
+            try await self?.sendNow(prompt, images)
         }
         lastSend = task
         try await task.value
     }
 
-    private func sendNow(_ prompt: String) async throws {
+    /// Images go as `data:` URLs: the file then holds them, where a path would only point at a file that can go.
+    private static func input(_ prompt: String, _ images: [PromptImage]) -> JSONValue {
+        let text: [JSONValue] = prompt.isEmpty && !images.isEmpty ? [] : [["type": "text", "text": .string(prompt), "text_elements": .array([])]]
+        return .array(images.map { ["type": "image", "url": .string("data:\($0.mediaType);base64,\($0.data.base64EncodedString())")] } + text)
+    }
+
+    private func sendNow(_ prompt: String, _ images: [PromptImage]) async throws {
         guard connection != nil, let threadID else { throw RunnerError.notRunning(nil) }
-        let input: JSONValue = [["type": "text", "text": .string(prompt), "text_elements": .array([])]]
+        let input = Self.input(prompt, images)
         if let turnID {
             do {
                 _ = try await request("turn/steer", ["threadId": .string(threadID), "expectedTurnId": .string(turnID), "input": input])
@@ -202,7 +206,7 @@ public final class CodexRunner: ChatRunner {
         setState(.running)
         lastError = nil
         do {
-            let answer = try await request("turn/start", Self.turnPolicy.merging(["threadId": .string(threadID), "input": input]) { $1 })
+            let answer = try await request("turn/start", turnSettings().turnFields.merging(["threadId": .string(threadID), "input": input]) { $1 })
             if let id = answer["turn"]?["id"]?.stringValue { turnBegan(id) }
         } catch {
             if turnID == nil, connection != nil { setState(.idle) }
@@ -279,13 +283,17 @@ public final class CodexRunner: ChatRunner {
     // MARK: Approvals
 
     public func respond(to requestID: String, with decision: PermissionDecision) async throws {
-        guard let id = approvals[requestID] else { throw RunnerError.unknownRequest(requestID) }
-        let answer: JSONValue = switch decision {
-        case .allow: "accept"
-        case .allowAndUpdate: "acceptForSession"
-        case .deny: "decline"  // the turn goes on without it; `cancel` would end the turn
+        guard let approval = approvals[requestID] else { throw RunnerError.unknownRequest(requestID) }
+        // `decline`: the turn goes on without it; `cancel` would end an approval's turn.
+        let result: JSONValue = switch (approval.isElicitation, decision) {
+        case (false, .allow): ["decision": "accept"]
+        case (false, .allowAndUpdate): ["decision": "acceptForSession"]
+        case (false, .deny): ["decision": "decline"]
+        case (true, .allow): ["action": "accept", "content": .object([:]), "_meta": .null]
+        case (true, .allowAndUpdate): ["action": "accept", "content": .object([:]), "_meta": ["persist": "session"]]
+        case (true, .deny): ["action": "decline", "content": .null, "_meta": .null]
         }
-        try await write(["id": id, "result": ["decision": answer]])
+        try await write(["id": approval.id, "result": result])
         approvals[requestID] = nil
         if approvals.isEmpty, currentState == .awaitingApproval { setState(.running) }
     }
@@ -336,14 +344,28 @@ public final class CodexRunner: ChatRunner {
         case "item/permissions/requestApproval":
             refuse(id, ["result": ["permissions": .object([:]), "scope": "turn"]], "more permissions")
         case "mcpServer/elicitation/request":
+            if let request = Self.mcpCall(params, key: Self.key(id), session: session) { return ask(request, id, isElicitation: true) }
             refuse(id, ["result": ["action": "cancel", "content": .null, "_meta": .null]], "input for an MCP server")
         default:
             refuse(id, ["error": ["code": -32601, "message": "not supported by this client"]], method)
         }
     }
 
-    private func ask(_ request: ToolPermissionRequest, _ id: JSONValue) {
-        approvals[request.requestID] = id
+    /// The MCP tool call an elicitation asks for; nil when it wants something else, or more than a yes or no.
+    private static func mcpCall(_ params: JSONValue, key: String, session: [JSONValue]) -> ToolPermissionRequest? {
+        guard let meta = params["_meta"], meta["codex_approval_kind"]?.stringValue == "mcp_tool_call",
+              let server = params["serverName"]?.stringValue, let tool = meta["tool_name"]?.stringValue,
+              params["requestedSchema"]?["required"]?.arrayValue?.isEmpty ?? true else { return nil }
+        let persist = meta["persist"]
+        let forSession = persist?.stringValue == "session" || persist?.arrayValue?.contains("session") == true
+        var request = ToolPermissionRequest(requestID: key, toolName: "mcp__\(server)__\(tool)", input: meta["tool_params"] ?? .null,
+                                            description: nil, permissionSuggestions: forSession ? session : [])
+        request.displayName = tool
+        return request
+    }
+
+    private func ask(_ request: ToolPermissionRequest, _ id: JSONValue, isElicitation: Bool = false) {
+        approvals[request.requestID] = Approval(id: id, isElicitation: isElicitation)
         eventContinuation.yield(.request(request))
         setState(.awaitingApproval)
     }
@@ -351,6 +373,21 @@ public final class CodexRunner: ChatRunner {
     private func refuse(_ id: JSONValue, _ answer: [String: JSONValue], _ what: String) {
         eventContinuation.yield(.failed("Codex asked for \(what), which isn't supported here yet. It was refused."))
         Task { [weak self] in try? await self?.write(.object(answer.merging(["id": id]) { $1 })) }
+    }
+
+    // MARK: Models
+
+    /// The models Codex offers now, and its config's own pick.
+    public func catalog() async throws -> CodexCatalog {
+        var models: [CodexCatalog.Model] = [], cursor: String?
+        repeat {
+            let page = try await request("model/list", cursor.map { ["cursor": .string($0)] } ?? [:])
+            models += CodexCatalog.models(ofList: page)
+            cursor = page["nextCursor"]?.stringValue
+        } while cursor != nil
+        let config = try await request("config/read", [:])["config"]
+        return CodexCatalog(models: models, configModel: config?["model"]?.stringValue,
+                            configEffort: config?["model_reasoning_effort"]?.stringValue)
     }
 
     // MARK: Messages

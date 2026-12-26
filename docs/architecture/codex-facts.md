@@ -49,6 +49,12 @@ version it was checked against.
 
 Not checked: files without paginated history, and a subagent's `CollabAgentToolCall` items.
 
+- **`turn_context`** comes once per turn: `model`, `effort`, `approval_policy`, `approvals_reviewer`, `sandbox_policy`.
+- **Images** in a `UserMessage`: `{"type": "image", "image_url": "data:…"}` holds the bytes, `{"type": "local_image", "path"}` only the path.
+
+`~/.codex/models_cache.json` is Codex's copy of its model list: `models` with `slug`, `display_name`, `description`, `visibility` (`list`,
+`hide`), `default_reasoning_level` and `supported_reasoning_levels` (`effort`, `description`).
+
 ## app-server
 
 JSON-RPC, one message per line over stdio. The CLI marks it experimental.
@@ -73,7 +79,8 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   `acceptForSession` all worked (the next edit of the same file didn't ask); a declined one is on disk as `declined`. It asks for a
   patch outside the writable folders, or for any patch in a read-only sandbox. The model often doesn't try such a patch at all.
 - **An MCP tool call asks through `mcpServer/elicitation/request`**, not through an approval: `_meta.codex_approval_kind` is
-  `mcp_tool_call`, with `tool_name`, `tool_params` and `persist` (`session`, `always`). `{"action": "accept", "content": {}}` runs it.
+  `mcp_tool_call`, with `tool_name`, `tool_params` and `persist` (`session`, `always`). `{"action": "accept", "content": {}, "_meta": null}` runs it. With `_meta: {"persist": "session"}` the tool's next call
+  didn't ask. `decline`: the call fails with "user rejected MCP tool call" and the turn goes on. `always` wasn't tried.
 - **`auto_review`** (on-request, workspace-write): no request reached the client, for a patch or an MCP call.
   `item/autoApprovalReview/started` and `…/completed` say what was reviewed (`targetItemId`), the result, risk and reason. Only
   approvals were seen. **`never` with `danger-full-access`** asked for nothing, MCP calls included.
@@ -82,7 +89,13 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
 - The client can serve its own tools: `dynamicTools` in `thread/start`, called through `item/tool/call`. No MCP server. Needs
   `capabilities.experimentalApi` in `initialize`. They still worked after a resume in a new process.
 - Permissions are two settings: `approvalPolicy` and `sandbox`. Model and effort can change per turn.
-- `model/list`, `thread/tokenUsage/updated` (with the context window) and `account/rateLimits/updated` cover models and usage.
+- **Images** in `turn/start`'s `input`: `{"type": "image", "url": "data:image/png;base64,…"}` or `{"type": "localImage", "path"}`. Both worked.
+- **Settings per turn:** `model`, `effort`, `approvalPolicy`, `approvalsReviewer` and `sandboxPolicy` in `turn/start` hold for that turn and
+  the ones after it. `turn/settings/update` (types only) changes a running turn's model, effort and reviewer, not its approval policy or sandbox.
+- `model/list` (paged by `nextCursor`): `model`, `displayName`, `isDefault`, `supportedReasoningEfforts`, `defaultReasoningEffort`,
+  `inputModalities`. Efforts differ by model, up to `ultra` and `persistent`. `isDefault` isn't what a thread gets when the config names a model:
+  `config/read` has that (`model`, `model_reasoning_effort`).
+- `thread/tokenUsage/updated` (with the context window) and `account/rateLimits/updated` cover usage.
 
 From another app's Codex adapter, handled in `CodexRunner`, most of it not seen here: `turn/started` and `turn/completed` can come before
 the answer to `turn/start`; an interrupt for a turn that is over gets no answer; subagents run on their own `threadId` over the

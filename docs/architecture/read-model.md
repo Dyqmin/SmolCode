@@ -60,6 +60,7 @@ offset, and `FileStat.size`, counts from the start of the first. A missing file 
 - Hidden like Automated runs: `codex exec`, subagents, Codex's reviewer (`CodexRollout.isAutomated`, from the file's first line; until
   that line is written the file waits). Archived threads aren't listed: Codex moves them out of `sessions`.
 - Title: the name given in Codex (`session_index.jsonl`), else the first prompt, read as soon as it lands.
+- Model and effort: the last `turn_context` line's, one per turn (ADR 0214).
 - `CodexWatcher` gives every thread that is open now, here or in a terminal, a watch of its own on its file: FSEvents doesn't see
   writes to a file that stays open. Codex Sessions run elsewhere have no live registry, so they're "working" while their file
   grows, plus 10 s: a long quiet command reads as done.
@@ -135,6 +136,7 @@ no Workspace leads to them.
 "Pull requests" below); rows read before it catch up from `prOffset`, without a re-read of anything else.
 
 `v24-harness` (ADR 0213) adds `session.harness`, `session.threadId` and `harness_thread` ("Codex files" above).
+`v25-codex-models` (ADR 0214) re-reads Codex Sessions for their model and effort.
 
 The index is derived and safe to delete, except for the Workspace tables, `harness_thread` and `lastSeenOffset`, which only
 exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.

@@ -10,11 +10,8 @@ import SwiftUI
 
 /// A permission mode as the mode menu offers it. `cli` is what `set_permission_mode` takes and the JSONL
 /// records (`default` for Manual); `flag` is what `--permission-mode` takes.
-enum SessionMode: String, CaseIterable, Identifiable {
+enum SessionMode: String, CaseIterable, Identifiable, Codable {
     case auto, manual, acceptEdits, plan, bypass
-
-    /// The modes ⇧⇥ steps through: Bypass is only picked in the menu (ADR 0183).
-    static let cycled = allCases.filter { $0 != .bypass }
 
     /// Whether picking it makes it the start of other Sessions too (ADR 0156): not Plan, which is picked for a task,
     /// nor Bypass, which holds only for the Session it was picked in (ADR 0183).
@@ -122,6 +119,7 @@ extension AppModel {
     /// The Session's permission mode: what the CLI reports while its process runs, else the mode wanted for the
     /// next start, else the one picked last in any Session (ADR 0156), else the last one its JSONL records. Nil: unknown (the CLI's default applies).
     func currentMode(_ id: SessionID) -> SessionMode? {
+        if isCodex(id) { return codexMode(id) }
         if let rt = runtimes[id], rt.runner.isProcessRunning, let mode = rt.permissionMode { return SessionMode(cli: mode) }
         if planModeWanted.contains(id) { return .plan }
         if let wanted = modeWanted[id] { return wanted }
@@ -134,6 +132,7 @@ extension AppModel {
     /// Picks a mode: over the control channel while the process runs, else as `--permission-mode` at the next
     /// start. Plan goes through plan mode's own path (ADR 0072).
     func setMode(_ mode: SessionMode, for id: SessionID) async {
+        if isCodex(id) { pickForCodex(id) { $0.mode = mode }; return }
         if mode == .plan { await setPlanMode(true, for: id); return }
         if planModeWanted.contains(id) || currentMode(id) == .plan { modeBeforePlan[id] = mode.cli; await setPlanMode(false, for: id) }
         modeWanted[id] = mode
@@ -144,9 +143,12 @@ extension AppModel {
         }
     }
 
+    /// The modes the Session's agent has, in the menu's order.
+    func modes(for id: SessionID) -> [SessionMode] { isCodex(id) ? SessionMode.codex : SessionMode.allCases }
+
     /// ⇧⇥: the next mode in the menu's order, without Bypass (ADR 0183); from Bypass, the first one.
     func cycleMode(for id: SessionID) async {
-        let all = SessionMode.cycled
+        let all = modes(for: id).filter { $0 != .bypass }
         let next = currentMode(id).flatMap { all.firstIndex(of: $0) }.map { all[($0 + 1) % all.count] } ?? .auto
         await setMode(next, for: id)
     }
@@ -188,6 +190,10 @@ extension AppModel {
     /// The model shown under the field, always with its version and never "Default" (ADR 0175): the chosen one (a
     /// draft's, or `/model`'s; none is `default`) as the Account's model list resolves it, else the last reply's.
     func currentModelName(_ id: SessionID) -> String {
+        if isCodex(id) {
+            let model = codexModel(id)
+            return codexCatalog?.model(model)?.name ?? model ?? "Model"  // never "Default" (ADR 0175)
+        }
         var reply: String?
         if drafts[id] == nil, id == selectedSessionID, let raw = selectedSession?.model, !raw.isEmpty, raw != "<synthetic>" {
             reply = raw
@@ -355,24 +361,31 @@ private struct ModeMenu: View {
             }
             .font(.ui(size: theme.type.uiCaption + 0.5, weight: .medium)).foregroundStyle(.textTertiary)  // raw: the design's 11.5 pt caption
             .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
-            ForEach(Array(SessionMode.allCases.enumerated()), id: \.element) { i, mode in
+            ForEach(Array(model.modes(for: id).enumerated()), id: \.element) { i, mode in
                 MenuRow(selected: mode == current) {
                     close()
                     Task { await model.setMode(mode, for: id) }
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(mode.name).foregroundStyle(mode.tint.map { AnyShapeStyle(theme.palette.color($0)) } ?? AnyShapeStyle(.primary))
-                        Text(mode.summary).font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.textSecondary)  // raw: 11.5 pt
+                        Text(model.isCodex(id) ? mode.codexSummary : mode.summary)
+                            .font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.textSecondary)  // raw: 11.5 pt
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    .padding(.vertical, model.isCodex(id) ? theme.spacing.xs : 0)  // two lines, taller than the row
                     Spacer(minLength: theme.spacing.s)
                     if mode == current { ChosenMark() }
                     KeyCap("\(i + 1)")
                 }
                 .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [])
             }
+            if model.isCodex(id) {  // Codex can't change a running turn's permissions (codex-facts)
+                Text("Applies from the next turn").font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.textTertiary)  // raw: 11.5 pt
+                    .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
+            }
         }
         .padding(theme.spacing.s)
-        .frame(width: 320)
+        .frame(width: model.isCodex(id) ? 380 : 320)
     }
 }
 
@@ -384,21 +397,25 @@ struct ModelEffortButton: View {
     @State private var open = false
 
     var body: some View {
-        let effort = model.currentEffort(id)
+        let effort = model.isCodex(id) ? model.codexEffort(id) : model.currentEffort(id).map(EffortChoice.init)
         Button { open.toggle() } label: {
             HStack(spacing: theme.spacing.xs + theme.spacing.xxs) {
                 Text(model.currentModelName(id)).lineLimit(1)
                 if let effort {
-                    Text(effort.glyph).foregroundStyle(EffortGlyph.color(effort, theme))
+                    Text(effort.glyph).foregroundStyle(EffortGlyph.color(effort.level ?? .max, theme))
                 }
                 Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
             }
         }
         .buttonStyle(ControlPillStyle(on: open))
         .help("Model and effort")
+        .task(id: model.isCodex(id)) { if model.isCodex(id) { await model.readCachedCodexCatalog() } }
         .accessibilityLabel("\(model.currentModelName(id)), \(effort?.name ?? "default") effort")
         .popover(isPresented: $open, arrowEdge: .top) {
-            ModelEffortPopover(id: id) { open = false }.themedPresentation(theme)
+            Group {
+                if model.isCodex(id) { CodexModelPopover(id: id) { open = false } } else { ModelEffortPopover(id: id) { open = false } }
+            }
+            .themedPresentation(theme)
         }
     }
 }
@@ -473,7 +490,9 @@ private struct ModelEffortPopover: View {
             Hairline().padding(.horizontal, theme.spacing.xs).padding(.vertical, theme.spacing.s)
             Text("Effort").font(.ui(size: theme.type.uiCaption + 0.5, weight: .medium)).foregroundStyle(.textTertiary)  // raw: 11.5 pt caption
                 .padding(.horizontal, theme.spacing.m)
-            EffortSegments(selected: effort) { level in Task { await model.setEffort(level, for: id) } }
+            EffortSegments(choices: EffortLevel.allCases.map(EffortChoice.init), selected: effort?.rawValue) { choice in
+                if let level = choice.level { Task { await model.setEffort(level, for: id) } }
+            }
                 .padding(.horizontal, theme.spacing.xs)
             Text((effort?.summary ?? "The CLI's default effort") + " · applies from your next message")
                 .font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.textSecondary)  // raw: 11.5 pt
@@ -485,19 +504,24 @@ private struct ModelEffortPopover: View {
 }
 
 /// The effort levels as one segmented capsule; the chosen one filled.
-private struct EffortSegments: View {
+struct EffortSegments: View {
     @Environment(\.theme) private var theme
-    let selected: EffortLevel?
-    let pick: (EffortLevel) -> Void
+    let choices: [EffortChoice]
+    let selected: EffortChoice.ID?
+    let pick: (EffortChoice) -> Void
 
     var body: some View {
         HStack(spacing: theme.spacing.xxs) {
-            ForEach(EffortLevel.allCases) { level in
-                let on = level == selected
-                Button { pick(level) } label: {
+            ForEach(choices) { choice in
+                let on = choice.id == selected
+                Button { pick(choice) } label: {
                     HStack(spacing: theme.spacing.xxs) {
-                        Text(level.glyph).foregroundStyle(on ? AnyShapeStyle(theme.palette.onAccentColor) : AnyShapeStyle(EffortGlyph.color(level, theme)))
-                        Text(level.name)
+                        // More than Claude's five: the names alone fill the row.
+                        if choices.count <= EffortLevel.allCases.count {
+                            Text(choice.glyph).foregroundStyle(on ? AnyShapeStyle(theme.palette.onAccentColor)
+                                                               : AnyShapeStyle(EffortGlyph.color(choice.level ?? .max, theme)))
+                        }
+                        Text(choice.name).fixedSize()
                     }
                     .font(.ui(size: theme.type.uiSmall, weight: on ? .medium : .regular))
                     .foregroundStyle(on ? AnyShapeStyle(theme.palette.onAccentColor) : AnyShapeStyle(.textSecondary))

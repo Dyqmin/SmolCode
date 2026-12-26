@@ -270,6 +270,7 @@ struct ShellRunView: View {
     var onRerun: (() -> Void)? = nil
     /// A failed, attached command: send it to Claude with a question.
     var onAsk: (() -> Void)? = nil
+    var agent = Harness.claudeCode.agentName
     @Environment(\.theme) private var theme
 
     static let previewLines = 15
@@ -303,9 +304,9 @@ struct ShellRunView: View {
                 }
             }
             if let onAsk, run.failed, !running {
-                Button("Ask Claude why it failed", systemImage: "questionmark.bubble", action: onAsk)
+                Button("Ask \(agent) why it failed", systemImage: "questionmark.bubble", action: onAsk)
                     .buttonStyle(.wash).controlSize(.small)
-                    .help("Send this output to Claude with “This failed. Why?”")
+                    .help("Send this output to \(agent) with “This failed. Why?”")
             }
         }
         .padding(theme.spacing.m)
@@ -355,7 +356,7 @@ struct ShellRunView: View {
                 Text("goes with your next message").font(.ui(.caption)).foregroundStyle(.textTertiary)
             }
             if let onRemove {
-                DismissButton(action: onRemove).help(note == nil && !running ? "Don't send this to Claude" : "Remove")
+                DismissButton(action: onRemove).help(note == nil && !running ? "Don't send this to \(agent)" : "Remove")
             }
         }
     }

@@ -94,6 +94,73 @@ struct CodexRunnerTests {
         #expect(runner.currentState == .running)
     }
 
+    static let mcpAsk = #""params":{"threadId":"T","serverName":"notes","mode":"form","message":"Allow?","requestedSchema":{"type":"object","properties":{}},"_meta":{"codex_approval_kind":"mcp_tool_call","persist":["session","always"],"tool_name":"add","tool_params":{"text":"a"}}}"#
+
+    @Test func anMCPCallAsksAndTakesEachAnswer() async throws {
+        try await start(); try await startTurn()
+        for id in [1, 2, 3] { connection.emit(#"{"id":\#(id),"method":"mcpServer/elicitation/request",\#(Self.mcpAsk)}"#) }
+        try await wait { seen.events.count == 3 }
+        let asked = seen.events.compactMap { if case .request(let r) = $0 { r } else { nil } }
+        guard asked.count == 3 else { Issue.record("not asked: \(seen.events)"); return }
+        #expect(asked[0].toolName == "mcp__notes__add" && asked[0].displayName == "add")
+        #expect(asked[0].input == ["text": "a"])
+        try await runner.respond(to: asked[0].requestID, with: .allow(asked[0]))
+        try await runner.respond(to: asked[1].requestID, with: .allow(asked[1], rememberingFor: "session"))
+        try await runner.respond(to: asked[2].requestID, with: .deny(message: ""))
+        #expect(reply(to: 1)?["result"] == ["action": "accept", "content": .object([:]), "_meta": .null])
+        #expect(reply(to: 2)?["result"] == ["action": "accept", "content": .object([:]), "_meta": ["persist": "session"]])
+        #expect(reply(to: 3)?["result"] == ["action": "decline", "content": .null, "_meta": .null])
+        #expect(runner.currentState == .running)
+    }
+
+    /// Input the card can't give, so it isn't answered with a yes.
+    @Test func anotherElicitationIsCancelled() async throws {
+        try await start(); try await startTurn()
+        connection.emit(#"{"id":4,"method":"mcpServer/elicitation/request","params":{"threadId":"T","serverName":"notes","mode":"form","message":"Name?","requestedSchema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]},"_meta":null}}"#)
+        try await wait { reply(to: 4) != nil }
+        #expect(reply(to: 4)?["result"]?["action"] == "cancel")
+    }
+
+    @Test func eachTurnRunsWithTheSettingsOfTheMoment() async throws {
+        runner.turnSettings = { CodexTurnSettings(mode: .bypass, model: "m1", effort: "high") }
+        try await start(); try await startTurn()
+        #expect(sent("thread/start")[0]["params"]?["sandbox"] == "danger-full-access")
+        let first = sent("turn/start")[0]["params"]
+        #expect(first?["approvalPolicy"] == "never" && first?["sandboxPolicy"] == ["type": "dangerFullAccess"])
+        #expect(first?["model"] == "m1" && first?["effort"] == "high")
+        note("turn/completed", #""turn":{"id":"U","status":"completed"}"#)
+        try await wait { runner.currentState == .idle }
+        runner.turnSettings = { CodexTurnSettings(mode: .auto) }
+        let second = Task { try await runner.send("more") }
+        try await answer("turn/start", 1, #""result":{"turn":{"id":"V"}}"#)
+        try await second.value
+        let next = sent("turn/start")[1]["params"]
+        #expect(next?["approvalPolicy"] == "on-request" && next?["approvalsReviewer"] == "auto_review")
+        #expect(next?["sandboxPolicy"]?["type"] == "workspaceWrite" && next?["model"] == nil)
+    }
+
+    @Test func imagesGoWithTheMessage() async throws {
+        try await start()
+        let sending = Task { try await runner.send("look", images: [PromptImage(mediaType: "image/png", data: Data([1, 2, 3]))]) }
+        try await answer("turn/start", 0, #""result":{"turn":{"id":"U"}}"#)
+        try await sending.value
+        let input = sent("turn/start")[0]["params"]?["input"]?.arrayValue
+        #expect(input?.first == ["type": "image", "url": "data:image/png;base64,AQID"])
+        #expect(input?.last?["text"] == "look")
+    }
+
+    @Test func theCatalogListsModelsAndTheConfigsPick() async throws {
+        try await start()
+        let reading = Task { try await runner.catalog() }
+        try await answer("model/list", 0, #""result":{"data":[{"model":"m1","displayName":"M 1","description":"Good","hidden":false,"isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"low","description":"Quick"}],"defaultReasoningEffort":"low"},{"model":"h","hidden":true}],"nextCursor":"n"}"#)
+        try await answer("model/list", 1, #""result":{"data":[{"model":"m2","displayName":"M 2"}],"nextCursor":null}"#)
+        try await answer("config/read", 0, #""result":{"config":{"model":"m2","model_reasoning_effort":"high"}}"#)
+        let catalog = try await reading.value
+        #expect(catalog.models.map(\.id) == ["m1", "m2"])
+        #expect(catalog.models[0].efforts == [.init(id: "low", summary: "Quick")])
+        #expect(catalog.configModel == "m2" && catalog.configEffort == "high")
+    }
+
     @Test func aFileApprovalShowsThePatchFromItsItem() async throws {
         try await start(); try await startTurn()
         note("item/started", #""item":{"type":"fileChange","id":"f","changes":[{"path":"/r/a","kind":{"type":"add"},"diff":"one\n"}]}"#)

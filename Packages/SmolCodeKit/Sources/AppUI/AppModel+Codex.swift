@@ -13,9 +13,6 @@ struct CodexSession {
     var file: URL?
     /// Codex's ID for it; nil until Codex has picked one.
     var threadID: String?
-    /// A prompt that couldn't be sent because Codex didn't start.
-    struct Unsent: Equatable { var prompt: String; var reason: String }
-    var unsent: Unsent?
 }
 
 extension AppModel {
@@ -27,13 +24,22 @@ extension AppModel {
         return (try? store.session(id))??.harness ?? .claudeCode
     }
 
+    /// "Claude" or "Codex", for texts about the Session's agent.
+    func agentName(_ id: SessionID?) -> String { (isCodex(id) ? Harness.codex : .claudeCode).agentName }
+
     // MARK: Opening
 
     /// The agent a new Session runs with, until its first prompt. Remembered for the next one, like the mode (ADR 0156).
     func setDraftHarness(_ harness: Harness, for id: SessionID) {
         guard drafts[id] != nil, harness != self.harness(of: id) else { return }
-        codexSessions[id] = harness == .codex ? CodexSession() : nil
+        if harness == .codex { beginCodexDraft(id) } else { codexSessions[id] = nil }
         defaults.set(harness.rawValue, forKey: "newSessionHarness")
+    }
+
+    /// A new Session with Codex starts with what was picked last for Codex (ADR 0156, 0214).
+    func beginCodexDraft(_ id: SessionID) {
+        codexSessions[id] = CodexSession()
+        if codexPicks[id] == nil { codexPicks[id] = newCodexPicks }
     }
 
     /// The agent picked last. Codex only while it's set up on this Mac.
@@ -73,22 +79,25 @@ extension AppModel {
 
     // MARK: Running
 
-    func sendToCodex(_ prompt: String, _ id: SessionID) async {
+    func sendToCodex(_ prompt: String, images: [PromptImage] = [], _ id: SessionID) async {
         let startsTurn = runtimes[id]?.isTurnActive != true
         if runtimes[id]?.runner.isProcessRunning != true {
-            startingPrompts[id] = StartingPrompt(text: prompt, images: [])
+            startingPrompts[id] = StartingPrompt(text: prompt, images: images.compactMap(ShownImage.pending))
         }
         do {
             let runtime = try await codexRuntime(id)
             startingPrompts[id] = nil
             let shown = transcript?.sessionID == id ? transcript : nil
             if startsTurn { shown?.notePromptSent() }
-            await runtime.send(prompt, promptRows: shown?.rows.count(where: \.isPromptLike) ?? 0)
+            await runtime.send(prompt, images: images, promptRows: shown?.rows.count(where: \.isPromptLike) ?? 0)
             if startsTurn, runtime.failure != nil { shown?.notePromptSent(false) }
         } catch {
             startingPrompts[id] = nil
-            let reason = error is DraftCheckoutError ? "\(error)" : "Couldn't start Codex: \(error)"
-            codexSessions[id]?.unsent = CodexSession.Unsent(prompt: prompt, reason: reason)
+            processStatus = error is DraftCheckoutError ? "\(error)" : "Couldn't start Codex: \(error)"
+            // Nothing was sent: it goes back to the composer, unless the user is somewhere else by now.
+            guard selectedSessionID == id else { return }
+            composerPrefill = prompt
+            attachImages(images)
         }
     }
 
@@ -107,6 +116,7 @@ extension AppModel {
         let runner = runtimes[id]?.runner as? CodexRunner ?? CodexRunner(
             launcher: SupervisedCodexLauncher(supervisor: services.supervisor, executable: executable, environment: services.environment.values),
             lock: services.locks, threadID: codex.threadID)
+        runner.turnSettings = { [weak self] in self?.codexTurnSettings(id) ?? CodexTurnSettings() }
         let runtime = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: folder, runner: runner)
         runtime.onTranscriptWritten = { [weak self] in self?.codexWrote(id) }
         runtime.onResult = { [weak self] _ in self?.pullRequests.turnEnded(id) }
@@ -122,6 +132,10 @@ extension AppModel {
             codexSessions[id]?.file = file
             showCodexFile(file, of: id)
         }
+        Task { [weak self] in
+            guard let catalog = try? await runner.catalog() else { return }
+            self?.storeCodexCatalog(catalog)
+        }
         return runtime
     }
 
@@ -130,56 +144,5 @@ extension AppModel {
         guard let t = transcript, t.sessionID == id else { return }
         if !t.isWatching { t.startWatching() }
         Task { await t.refresh() }
-    }
-}
-
-/// Codex's composer for now: text only. Models, modes, commands and images come with the real one (roadmap).
-struct CodexComposer: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    let id: SessionID
-    @State private var text = ""
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        let active = model.runtime(for: id)?.isTurnActive == true || model.startingPrompts[id] != nil
-        VStack(alignment: .leading, spacing: theme.spacing.s) {
-            if let unsent = model.codexSessions[id]?.unsent {
-                Label(unsent.reason, systemImage: "exclamationmark.triangle").font(.ui(.callout)).foregroundStyle(.textSecondary)
-            }
-            HStack(alignment: .bottom, spacing: theme.spacing.s) {
-                TextField("Codex message", text: $text, prompt: Text(active ? "Codex is working… ⌘. stops" : "Message Codex"), axis: .vertical)
-                    .textFieldStyle(.plain).lineLimit(1...10).focused($focused)
-                    .onSubmit(send)
-                if active {
-                    Button("Stop", systemImage: "stop.fill") { Task { await model.interrupt() } }
-                        .labelStyle(.iconOnly).buttonStyle(.plain).help("Stop Codex (⌘.)")
-                } else {
-                    Button("Send", systemImage: "arrow.up") { send() }
-                        .labelStyle(.iconOnly).buttonStyle(.plain).help("Send (↩)").disabled(isEmpty)
-                }
-            }
-            if model.drafts[id] == nil, let folder = model.cwd(of: id) {
-                Text("Codex · \(folder.lastPathComponent) · asks before leaving the folder").font(.ui(.caption)).foregroundStyle(.textTertiary)
-            }
-        }
-        .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .floatingGlass(theme)
-        .onAppear { focused = true }
-        .onChange(of: model.codexSessions[id]?.unsent) { _, unsent in
-            if let unsent, isEmpty { text = unsent.prompt }  // nothing was sent: the prompt comes back
-        }
-    }
-
-    private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-
-    private func send() {
-        guard !isEmpty else { return }
-        let prompt = text
-        text = ""
-        model.codexSessions[id]?.unsent = nil
-        if model.drafts[id]?.worktree == true { model.drafts[id]?.task = prompt }  // the worktree is named after it
-        Task { await model.send(prompt) }
     }
 }

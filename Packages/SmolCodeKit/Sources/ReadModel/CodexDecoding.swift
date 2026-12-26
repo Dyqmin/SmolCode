@@ -23,8 +23,8 @@ public enum TranscriptFormat: Sendable, Equatable {
 /// `entry` / `result` read the line's two sides.
 struct CodexDecoder {
     static let skipped: Set<String> = ["response_item", "world_state", "token_usage_record"]
-    /// Lines with nothing to show: read for their cwd, model and time only.
-    private static let quiet: Set<String> = ["session_meta", "turn_context", "compacted"]
+    /// Lines with nothing to show: read for their cwd and time only.
+    private static let quiet: Set<String> = ["session_meta", "compacted"]
     private let json = JSONDecoder()
 
     // MARK: The reader's three questions
@@ -65,6 +65,11 @@ struct CodexDecoder {
         }
         func quiet() -> Parsed {
             let m = meta("codex:" + type)
+            return Parsed(metadata: [m], entry: .event(m))
+        }
+        if type == "turn_context" {
+            var m = meta("codex:" + type)
+            m.effort = payload["effort"]?.stringValue
             return Parsed(metadata: [m], entry: .event(m))
         }
         if Self.quiet.contains(type) { return quiet() }
@@ -123,6 +128,7 @@ struct CodexDecoder {
             let parts = item["content"]?.arrayValue ?? []
             var m = meta("user", nil, id)
             m.promptText = parts.compactMap { $0["text"]?.stringValue }.joined(separator: "\n")
+            m.blocks = parts.filter { PromptImages.isCodexImage($0["type"]?.stringValue) }.map { _ in BlockHead(type: "image", isError: false) }
             return Parsed(metadata: [m], entry: .userPrompt(m, text: m.promptText!))
         case "AgentMessage":
             return message((item["content"]?.arrayValue ?? []).map { part in

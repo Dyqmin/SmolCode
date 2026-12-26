@@ -53,6 +53,7 @@ struct ComposerView: View {
         if let id = model.selectedSessionID, !(model.showsTerminal && model.terminal(for: id)?.isProcessRunning == true) {
             let runtime = model.runtime(for: id)
             let viewOnly = runtime == nil && model.activity.isRunning(id) && model.terminal(for: id) == nil
+                && !model.isCodex(id)  // only guessed for Codex (read-model.md); sending says when another Codex has it open
             GlassEffectContainer(spacing: theme.spacing.s) {
                 VStack(alignment: .leading, spacing: theme.spacing.s) {
                     if let failure = runtime?.failure {
@@ -70,9 +71,7 @@ struct ComposerView: View {
                             .id(asked.request.requestID)
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
                     }
-                    if model.isCodex(id) {
-                        CodexComposer(id: id).id(id)
-                    } else if viewOnly {
+                    if viewOnly {
                         Label("Running in another terminal. This Session is view-only here until it stops.", systemImage: "eye")
                             .font(.ui(.callout)).foregroundStyle(.textSecondary)
                             .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
@@ -241,7 +240,7 @@ struct ComposerView: View {
     }
 
     private var pickerOpen: Bool {
-        chip == nil && !shellMode && SlashCommandRules.query(for: text, dismissed: pickerDismissed) != nil && !(picker?.rows.isEmpty ?? true)
+        chip == nil && !shellMode && !model.isCodex(model.selectedSessionID) && SlashCommandRules.query(for: text, dismissed: pickerDismissed) != nil && !(picker?.rows.isEmpty ?? true)
     }
 
     private func makePicker() {
@@ -262,11 +261,12 @@ struct ComposerView: View {
             return "Run a shell command in \(name)  ·  ↑ for earlier ones"
         }
         // Sent, but the process isn't taking it yet (the shell's PATH, a checkout, the spawn): not idle.
-        if let id = model.selectedSessionID, model.startingPrompts[id] != nil { return "Starting Claude…" }
+        let agent = model.agentName(model.selectedSessionID)
+        if let id = model.selectedSessionID, model.startingPrompts[id] != nil { return "Starting \(agent)…" }
         switch runtime?.state {
-        case .running?: return floating == nil ? "Claude is working… Esc stops" : "Claude is working… ⌘. stops"
-        case .awaitingApproval?: return "Claude is waiting for you"
-        default: return "Message Claude — / for commands, ⌃R for history"
+        case .running?: return "\(agent) is working… \(floating == nil ? "Esc" : "⌘.") stops"
+        case .awaitingApproval?: return "\(agent) is waiting for you"
+        default: return "Message \(agent) — " + (model.isCodex(model.selectedSessionID) ? "" : "/ for commands, ") + "⌃R for history"
         }
     }
 
@@ -313,7 +313,7 @@ struct ComposerView: View {
 
     /// Puts a prompt back in the composer; a leading `/command` becomes its Chip again.
     private func restore(_ prompt: String) {
-        if let (name, args) = SlashCommandRules.split(prompt), let entry = model.commands.entry(named: name) {
+        if !model.isCodex(model.selectedSessionID), let (name, args) = SlashCommandRules.split(prompt), let entry = model.commands.entry(named: name) {
             model.motion.animate { chip = entry }
             text = args
         } else {
@@ -693,7 +693,7 @@ struct FolderChip: View {
             }
         }
         .buttonStyle(CardRowButtonStyle())
-        .help(folder.map { "Works in \($0.path)" } ?? "No folder: \(model.isCodex(id) ? "Codex" : "Claude") works in a scratch folder of its own")
+        .help(folder.map { "Works in \($0.path)" } ?? "No folder: \(model.agentName(id)) works in a scratch folder of its own")
         .popover(isPresented: $open, arrowEdge: .bottom) {
             FolderPicker(model: model, id: id) { open = false }
         }
@@ -769,8 +769,8 @@ struct BranchChip: View {
             }
         }
         .buttonStyle(CardRowButtonStyle())
-        .help(worktree ? "Claude works in a new worktree made from \(branch); the folder stays as it is"
-                       : "The branch Claude works on. Another branch is checked out at the first message.")
+        .help(worktree ? "\(model.agentName(id)) works in a new worktree made from \(branch); the folder stays as it is"
+                       : "The branch \(model.agentName(id)) works on. Another branch is checked out at the first message.")
         .popover(isPresented: $open, arrowEdge: .bottom) {
             BranchPicker(model: model, id: id) { open = false }
         }

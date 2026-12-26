@@ -159,10 +159,10 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
   transcript, and a Session starts, streams, asks, stops and resumes. Facts: [codex-facts](../architecture/codex-facts.md). Next, in order:
   1. Done 2026-12-26: index and sidebar. Codex Sessions are listed, searched, filed and reopened like Claude Code's; the harness is
      chosen when a Session starts.
-  2. The real composer: model, effort, images, modes, and the card for MCP tool calls (refused today); the harness's name instead of
-     "Claude" in UI texts. Then merge to `main`.
+  2. Done 2026-12-26: the real composer (ADR 0214): model, effort, images, modes, the card for MCP tool calls, the harness's name in UI
+     texts. Next: merge to `main`.
   3. App tools through `dynamicTools` (no MCP server): the Next step card first, then nested Sessions.
-  4. Later: forks, rewind, the other requests refused today (more permissions, typed input, other MCP input), stopping a command that
+  4. Later: forks, rewind, the other requests refused today (more permissions, typed input, other MCP input, "always" for an MCP tool), Codex's own commands and skills, the context bar, stopping a command that
      outlives its turn, accounts, plan usage, MCP settings, `.jsonl.zst` files (off in Codex 0.180.0).
 - **ACP agents** (idea, 2026-12-26, after Codex): one adapter for agents that speak the
   [Agent Client Protocol](https://agentclientprotocol.com) (Gemini CLI, Copilot CLI, Cursor, OpenCode and others). Not for

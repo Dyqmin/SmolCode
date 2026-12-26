@@ -150,7 +150,7 @@ private struct SidePaneBar: View {
             if cover.wanted, chatNeedsYou {
                 Button { cover.end() } label: { StatusPill(state: .needsYou) }
                     .buttonStyle(.plain)
-                    .help("Claude is waiting for you in the chat: show it")
+                    .help("\(model.agentName(model.selectedSessionID)) is waiting for you in the chat: show it")
                     .accessibilityLabel("Needs you: show the chat")
             }
             Button { cover.toggle() } label: {

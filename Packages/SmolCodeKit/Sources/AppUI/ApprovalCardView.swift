@@ -459,7 +459,7 @@ struct ApprovalCardView: View {
 
     private func suggestionHelp(_ destination: String) -> String {
         request.permissionSuggestions.filter { $0["destination"]?.stringValue == destination }
-            .map { s in [s["type"]?.stringValue, s["mode"]?.stringValue].compactMap { $0 }.joined(separator: " ") }
+            .map { s in s["type"]?.stringValue == "acceptForSession" ? "Codex won’t ask for this again in this Session." : [s["type"]?.stringValue, s["mode"]?.stringValue].compactMap { $0 }.joined(separator: " ") }
             .joined(separator: "; ")
     }
 

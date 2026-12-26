@@ -4,6 +4,7 @@ import Foundation
 import TestFixtures
 import Testing
 @testable import AppUI
+import Runners
 
 /// Codex Sessions in the app (ADR 0213). Nothing is launched.
 @MainActor
@@ -30,6 +31,46 @@ struct CodexSessionTests {
         model.commitDraft(first)
         model.setDraftHarness(.claudeCode, for: first)
         #expect(model.isCodex(first))
+    }
+
+    @Test func codexPicksAreItsOwnAndBypassStaysInItsSession() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        await model.setMode(.acceptEdits, for: model.startNewSession(folder: root))
+        let first = model.startNewSession(folder: root)
+        model.setDraftHarness(.codex, for: first)
+        #expect(model.currentMode(first) == .manual)
+        #expect(model.codexTurnSettings(first) == CodexTurnSettings())
+        await model.cycleMode(for: first)
+        #expect(model.currentMode(first) == .auto)
+        await model.cycleMode(for: first)
+        #expect(model.currentMode(first) == .manual)  // never into Bypass
+        await model.setMode(.auto, for: first)
+        await model.setMode(.bypass, for: first)
+        #expect(model.codexTurnSettings(first).mode == .bypass)
+        let second = model.startNewSession(folder: root)
+        #expect(model.currentMode(second) == .auto)
+        model.setDraftHarness(.claudeCode, for: second)
+        #expect(model.currentMode(second) == .acceptEdits)
+    }
+
+    @Test func anEffortTheModelLacksFallsBackToItsDefault() throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        func offered(_ id: String, _ efforts: [String]) -> CodexCatalog.Model {
+            .init(id: id, name: id.uppercased(), summary: "", efforts: efforts.map { .init(id: $0, summary: "") }, defaultEffort: "low")
+        }
+        model.storeCodexCatalog(CodexCatalog(models: [offered("big", ["low", "ultra"]), offered("small", ["low", "high"])],
+                                             configModel: "small", configEffort: "high"))
+        let id = model.startNewSession(folder: root)
+        model.setDraftHarness(.codex, for: id)
+        #expect(model.currentModelName(id) == "SMALL" && model.codexEffort(id)?.id == "high")
+        #expect(model.codexTurnSettings(id).model == nil)  // shown, but left to Codex's config
+        model.pickForCodex(id) { $0.model = "big"; $0.effort = "ultra" }
+        #expect(model.codexTurnSettings(id) == CodexTurnSettings(model: "big", effort: "ultra"))
+        #expect(model.codexEffort(id)?.name == "Ultra")
+        model.pickForCodex(id) { $0.model = "small" }
+        #expect(model.codexTurnSettings(id).effort == "low")
     }
 
     @Test func anIndexedCodexSessionOpensAndNeverRunsWithClaude() async throws {

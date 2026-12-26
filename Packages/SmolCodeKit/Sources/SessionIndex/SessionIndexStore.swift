@@ -324,6 +324,10 @@ public final class SessionIndexStore: Sendable {
                 t.column("threadId", .text).notNull().unique()
             }
         }
+        m.registerMigration("v25-codex-models") { db in
+            // ADR 0214: Codex Sessions' model and effort, in lines read before without them.
+            try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL WHERE harness = 'codex'")
+        }
         return m
     }
 }

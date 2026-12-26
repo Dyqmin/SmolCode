@@ -60,6 +60,15 @@ struct CodexIndexTests {
         #expect(try store.searchPrompts("hidden").isEmpty)
     }
 
+    @Test func theLastTurnsModelAndEffortAreKept() async throws {
+        func turn(_ model: String, _ effort: String) -> String { Self.line("turn_context", #"{"cwd":"/Users/test/repo","model":"\#(model)","effort":"\#(effort)"}"#) }
+        try write(Self.a, Self.meta(Self.a) + turn("m1", "low") + Self.prompt("p", "Fix it") + turn("m2", "ultra"))
+        try await indexer.scan()
+        try await indexer.consumeDirty()
+        let record = try #require(try store.session(SessionID(Self.a)))
+        #expect(record.model == "m2" && record.effort == "ultra")
+    }
+
     @Test func aSessionStartedHereKeepsItsID() async throws {
         try store.noteThread(Self.a, of: SessionID("ours"), harness: .codex)
         let url = try write(Self.a, Self.meta(Self.a) + Self.prompt("p", "Hi"))

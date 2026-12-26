@@ -51,12 +51,13 @@ the turn's end) and takes answers. A reply's ID is the one its lines have in the
 - `HeadlessRunner` (Claude Code): `ClaudeEventAdapter` turns its stream into those events. What only Claude Code has (init, permission
   modes, Remote Control, limits, MCP) comes as `RunnerEvent.claude` and is asked through `SessionRuntime.claude`, nil for others.
 - `CodexRunner`: one `codex app-server` per Session, JSON-RPC over stdio ([codex-facts](codex-facts.md)). Codex picks the thread's
-  ID, so a new Session runs under an ID of the app's. It asks before leaving the folder or using the network, and sends that
-  with every turn. A stop also ends the turn's commands and subagents, and Codex itself if it doesn't answer in 10 s. Every request
-  gets an answer; the kinds without a card yet are refused, and the user is told. That includes every MCP tool call that asks.
+  ID, so a new Session runs under an ID of the app's. Mode, model and effort go with every turn (`turnSettings`, `CodexMode`). A stop also ends the turn's commands and subagents, and Codex itself if it doesn't answer in 10 s. Every request
+  gets an answer; the kinds without a card yet are refused, and the user is told.
+  An MCP tool call asks through an elicitation and gets the approval card; its answer has another shape (`mcpCall`).
 
 Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt (`HarnessChip`).
-Not built yet (ADR 0213, roadmap): models, effort, permission modes, images, commands, App tools, forks, rewind.
+Both have the same composer (ADR 0214); Codex's modes, models and efforts are in `CodexControls`, and `SessionControls` shows either.
+Not built yet (roadmap): commands, App tools, forks, rewind.
 Known gap: a command that outlives its turn (codex-facts) can't be stopped from the app once the turn is over.
 
 ## Strategies

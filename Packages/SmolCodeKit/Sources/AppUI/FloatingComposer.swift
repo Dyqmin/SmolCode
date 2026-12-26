@@ -118,7 +118,7 @@ struct FloatingComposer: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Write to Claude without leaving this file")
+            .help("Write to \(model.agentName(model.selectedSessionID)) without leaving this file")
             MicButton(dictation: model.dictation)
         }
         .padding(.trailing, theme.spacing.xs)
@@ -140,11 +140,12 @@ struct FloatingComposer: View {
 
     private var status: String {
         guard let id = model.selectedSessionID else { return "" }
-        if model.startingPrompts[id] != nil { return "Starting Claude…" }
+        let agent = model.agentName(id)
+        if model.startingPrompts[id] != nil { return "Starting \(agent)…" }
         switch model.runtime(for: id)?.state {
-        case .running?: return "Claude is working…"
-        case .awaitingApproval?: return "Claude is waiting for you"
-        default: return "Message Claude"
+        case .running?: return "\(agent) is working…"
+        case .awaitingApproval?: return "\(agent) is waiting for you"
+        default: return "Message \(agent)"
         }
     }
 }

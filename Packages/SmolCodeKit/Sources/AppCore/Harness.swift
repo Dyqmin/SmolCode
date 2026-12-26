@@ -13,4 +13,12 @@ public enum Harness: String, Sendable, Codable, CaseIterable, Identifiable {
         case .codex: "Codex"
         }
     }
+
+    /// Who the user talks to, in sentences ("Message Claude").
+    public var agentName: String {
+        switch self {
+        case .claudeCode: "Claude"
+        case .codex: "Codex"
+        }
+    }
 }

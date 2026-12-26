@@ -52,6 +52,17 @@ struct CodexTranscriptTests {
         #expect(ToolRunSummary.text(for: steps) == "Read a file, ran a command")
     }
 
+    @Test func aPromptsImagesAreCountedAndRead() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "codex-\(UUID().uuidString).png")
+        try Data([9]).write(to: file)
+        let r = try reader([Self.item(#"{"type":"UserMessage","id":"p","content":[{"type":"image","image_url":"data:image/png;base64,AQID"},{"type":"local_image","path":"\#(file.path)"},{"type":"text","text":"Look"}]}"#)])
+        let m = try #require(try r.readMetadata().items.first)
+        #expect(m.imageCount == 2 && m.promptText == "Look" && m.isRealPrompt)
+        #expect(PromptImages.read(r, at: m.offset).map(\.data) == [Data([1, 2, 3]), Data([9])])
+        try FileManager.default.removeItem(at: file)
+        #expect(PromptImages.read(r, at: m.offset).count == 1)
+    }
+
     /// The call and its result are one line: each side is read on its own.
     @Test func oneLineHoldsTheCallAndItsResult() throws {
         let r = try reader([Self.command("c", "wc -l a.txt", parsed: "[]", status: "failed", output: "denied")])

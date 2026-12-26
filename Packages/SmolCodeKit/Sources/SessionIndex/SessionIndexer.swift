@@ -438,6 +438,10 @@ public actor SessionIndexer {
             if m.type == "assistant", let step = m.nextStep { r.nextStepRecap = step.recap; r.nextStepBlocked = step.blocked }
         }
         if !m.isSidechain, let mode = m.permissionMode { r.permissionMode = mode }
+        if m.type == "codex:turn_context" {  // Codex's, one per turn
+            if let model = m.model { r.model = model }
+            if let effort = m.effort { r.effort = effort }
+        }
         if let e = m.entrypoint {
             r.entrypoint = e
             var seen = Set((r.entrypointsSeen ?? "").split(separator: ",").map(String.init))
