@@ -1,9 +1,9 @@
 ---
 number: 0217
 title: Codex gets get_status; its Sessions' pull requests come from gh pr create and the branch checked out while it works
-status: proposed
+status: accepted
 date: 2026-12-26
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/codex-facts.md, docs/product/roadmap.md, docs/product/glossary.md]
 ---
 ## Decision

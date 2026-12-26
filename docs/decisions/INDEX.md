@@ -217,4 +217,4 @@
 - [0214](0214-one-composer-for-both-harnesses.md) — Codex Sessions use the same composer, with modes, models and efforts of their own — accepted
 - [0215](0215-app-tools-for-codex.md) — Codex gets App tools as dynamic tools, fixed when its thread starts; first the Next step card — accepted
 - [0216](0216-codex-can-start-nested-sessions.md) — Codex can start nested Sessions too, which run with Codex; without forks and hand-off — accepted
-- [0217](0217-codex-gets-get-status.md) — Codex gets get_status; its Sessions' pull requests come from gh pr create and the branch checked out while it works — proposed
+- [0217](0217-codex-gets-get-status.md) — Codex gets get_status; its Sessions' pull requests come from gh pr create and the branch checked out while it works — accepted
