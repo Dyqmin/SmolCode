@@ -8,7 +8,7 @@ import Foundation
 /// `threadID` and `transcript` from the answer to `thread/start`.
 @MainActor
 public final class CodexRunner: ChatRunner {
-    public let capabilities: StrategyCapabilities = [.streamingDeltas, .nativeApprovals, .nativeComposer, .imageInput]
+    public let capabilities: StrategyCapabilities = [.streamingDeltas, .nativeApprovals, .nativeComposer, .appTools, .imageInput]
     public let state: AsyncStream<RunnerState>
     public private(set) var currentState: RunnerState = .exited(status: nil)
     public private(set) var lastActivity: ContinuousClock.Instant = .now
@@ -24,6 +24,13 @@ public final class CodexRunner: ChatRunner {
 
     /// What the next turn runs with, asked at each start and turn.
     public var turnSettings: @MainActor () -> CodexTurnSettings = { CodexTurnSettings() }
+
+    /// The App tools, asked at each start (ADR 0215). Codex keeps a thread's tools as they were when it began; a call to
+    /// one that isn't served any more is refused.
+    public var appTools: @MainActor () -> AppToolRegistry = { AppToolRegistry(servers: []) }
+    private var servedTools = AppToolRegistry(servers: [])
+    /// App tool calls being answered, by item.
+    private var toolCalls: [String: Task<Void, Never>] = [:]
 
     private let launcher: any CodexLaunching
     private let lock: any SessionLocking
@@ -110,6 +117,7 @@ public final class CodexRunner: ChatRunner {
         (failureText, wasShutDown) = (nil, false)
         forgetTurn()
         (commands, otherTurns, finishedTurns) = ([:], [:], [])
+        servedTools = appTools()
         generation += 1
         let generation = generation
         setState(.idle)
@@ -128,6 +136,8 @@ public final class CodexRunner: ChatRunner {
             if let threadID {
                 fields["threadId"] = .string(threadID)
                 fields["excludeTurns"] = true
+            } else if !servedTools.codexTools.isEmpty {
+                fields["dynamicTools"] = .array(servedTools.codexTools)
             }
             let answer = try await request(threadID == nil ? "thread/start" : "thread/resume", fields)
             guard let id = answer["thread"]?["id"]?.stringValue else { throw CodexError(method: "thread/start", message: "no thread ID") }
@@ -166,6 +176,8 @@ public final class CodexRunner: ChatRunner {
         readTask = nil
         for id in Array(waiters.keys) { finish(id, .failure(CodexError(method: waiters[id]!.method, message: "codex exited"))) }
         withdrawApprovals()
+        for call in toolCalls.values { call.cancel() }
+        toolCalls = [:]
         forgetTurn()
         lease?.release()
         lease = nil
@@ -346,8 +358,33 @@ public final class CodexRunner: ChatRunner {
         case "mcpServer/elicitation/request":
             if let request = Self.mcpCall(params, key: Self.key(id), session: session) { return ask(request, id, isElicitation: true) }
             refuse(id, ["result": ["action": "cancel", "content": .null, "_meta": .null]], "input for an MCP server")
+        case "item/tool/call":
+            callAppTool(id, params)
         default:
             refuse(id, ["error": ["code": -32601, "message": "not supported by this client"]], method)
+        }
+    }
+
+    /// Answers an App tool's call once the tool is done, off to the side: one may wait for the user.
+    private func callAppTool(_ id: JSONValue, _ params: JSONValue) {
+        func answer(_ text: String, isError: Bool) {
+            Task { [weak self] in
+                try? await self?.write(["id": id, "result": ["contentItems": [["type": "inputText", "text": .string(text)]], "success": .bool(!isError)]])
+            }
+        }
+        // Subagents have the thread's tools too, but the app's are about the Session.
+        guard params["threadId"]?.stringValue == threadID else {
+            return answer("Not available to subagents: only the main agent uses this tool. Go on without it.", isError: true)
+        }
+        guard let tool = servedTools.codexTool(namespace: params["namespace"]?.stringValue, params["tool"]?.stringValue) else {
+            return answer("Not available: the user turned this tool off. Go on without it, and don't call it again.", isError: true)
+        }
+        let item = params["callId"]?.stringValue ?? Self.key(id)
+        toolCalls[item] = Task { [weak self] in
+            let (text, isError) = await tool.handler(AppToolCall(arguments: params["arguments"] ?? .object([:]), toolUseID: item))
+            guard !Task.isCancelled else { return }
+            self?.toolCalls[item] = nil
+            answer(text, isError: isError)
         }
     }
 
@@ -509,6 +546,8 @@ public final class CodexRunner: ChatRunner {
         guard let id = item["id"]?.stringValue, let type = CodexItem.type(item) else { return }
         commands[id] = nil
         patches[id] = nil
+        // Still open here: Codex gave up on it (the turn was stopped).
+        toolCalls.removeValue(forKey: id)?.cancel()
         // A text that never streamed, or whose end didn't, is shown from here.
         if type == "AgentMessage" || type == "Plan", let text = item["text"]?.stringValue, text.hasPrefix(streamed[id] ?? "") {
             let rest = String(text.dropFirst((streamed[id] ?? "").count))

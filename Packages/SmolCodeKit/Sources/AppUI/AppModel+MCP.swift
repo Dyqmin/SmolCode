@@ -140,9 +140,14 @@ extension AppModel {
     /// The Settings switch for the Next step card's `wrap_up` (on unless turned off).
     static let nextStepToolKey = "nextStepTool"
 
+    private var offersNextStep: Bool { defaults.object(forKey: Self.nextStepToolKey) as? Bool ?? true }
+
+    /// The App tools a Codex Session is served (ADR 0215).
+    func codexAppTools(for id: SessionID) -> AppToolRegistry { .standard(nextStep: offersNextStep) }
+
     /// The App tools a headless spawn of this Session is served now.
     func appTools(for id: SessionID) -> AppToolRegistry {
-        .standard(nextStep: defaults.object(forKey: Self.nextStepToolKey) as? Bool ?? true,
+        .standard(nextStep: offersNextStep,
                   pullRequestStatus: { [weak self] url in await self?.pullRequestReport(id, url: url) ?? "{}" },
                   nestedSessions: nestedTools(for: id))
     }

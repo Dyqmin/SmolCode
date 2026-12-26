@@ -110,6 +110,23 @@ struct CodexTranscriptTests {
         #expect(steps[0].name == "SomethingNew")
     }
 
+    static func wrapUp(_ id: String, success: Bool) -> String {
+        item(#"{"type":"DynamicToolCall","id":"\#(id)","namespace":"\#(AppToolNames.server("turn"))","tool":"wrap_up","arguments":{"recap":"Fixed.","ask":"Commit?","answers":["Yes"],"blocked":true},"status":"\#(success ? "completed" : "failed")","content_items":[{"type":"inputText","text":"Shown"}],"success":\#(success)}"#)
+    }
+
+    /// The app's `wrap_up` (ADR 0215) is the Next step row, as with Claude Code; a refused one leaves no status.
+    @Test func theAppsWrapUpIsANextStep() throws {
+        let r = try reader([Self.prompt, Self.wrapUp("w", success: true), Self.reply])
+        let rows = try rows(r)
+        guard rows.count == 3, case .nextStep(let step) = rows[1] else { Issue.record("unexpected rows \(rows)"); return }
+        #expect(step.resultOffset != nil && !step.isError)
+        for success in [true, false] {
+            let line = Data(Self.wrapUp("w", success: success).utf8)
+            let item = try JSONDecoder().decode(JSONValue.self, from: line)["payload"]?["item"] ?? .null
+            #expect(CodexItem.calls(item).map(\.name) == [AppToolNames.wrapUp])
+        }
+    }
+
     @Test func anUnknownLineIsUnsupportedNotAnError() throws {
         guard case .unsupported(_, let type)? = try rows(try reader([Self.line("new_kind", "{}")])).first else {
             Issue.record("expected an unsupported row"); return

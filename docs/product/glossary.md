@@ -15,7 +15,7 @@ always exists. Not "Profile" (that's the simulator's harness profile). Code: `Ac
 A tool the app itself serves to the Sessions it runs headless (ADR 0142), as an MCP server inside the app.
 The first is `wrap_up`, which draws the Next step card; `get_status` reads the Session's pull requests (ADR 0178);
 `start_session` starts nested Sessions (ADR 0205) and
-`message_session` sends them follow-ups (ADR 0206).
+`message_session` sends them follow-ups (ADR 0206). Codex gets `wrap_up`, without an MCP server (ADR 0215).
 Not a Connector: it isn't listed with them. Code: `AppTool`, `AppToolRegistry`, `AppToolNames`.
 
 ## Attention state
@@ -202,7 +202,7 @@ inside one turn). Code: `NestedSessionRecord`, `NestedSessionsModel`, `NestedCar
 
 ## Next step
 
-The card at the end of the last turn when Claude leaves the user a decision: its recap, one question, and one or
+The card at the end of the last turn when the agent leaves the user a decision: its recap, one question, and one or
 two answers to click (a click sends the answer as the next message). From the desktop app's `wrap_up` call; a
 turn with only a recap shows none. An earlier turn's stays in its place, collapsed to its question (ADR 0148).
 Code: `NextStep`, `NextSteps`, `NextStepCard`, `PastNextStepView`, `TranscriptRow.nextStep`. ADR 0143.

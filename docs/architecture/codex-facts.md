@@ -87,7 +87,17 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
 - `workspace-write` also allows the temp folders (`/tmp`, `$TMPDIR`) unless they're excluded.
 - **`thread/start` writes to Codex's config:** it adds the folder to `~/.codex/config.toml` as `trust_level = "trusted"`, without asking.
 - The client can serve its own tools: `dynamicTools` in `thread/start`, called through `item/tool/call`. No MCP server. Needs
-  `capabilities.experimentalApi` in `initialize`. They still worked after a resume in a new process.
+  `capabilities.experimentalApi` in `initialize`.
+  - An entry is a function, or a `namespace` with a name, a description and functions. A call and its item then carry `namespace`; the call's
+    `callId` is the item's ID.
+  - **A thread keeps the tools it started with:** they're in its `session_meta` (`dynamic_tools`). A resume in a new process and a fork had
+    them; other `dynamicTools` sent with `thread/resume` (not in its types) were ignored without an error.
+  - The answer is `{"contentItems": [{"type": "inputText", "text"}], "success"}`. After `success: false` the turn goes on.
+  - No approval is asked. A call was left open for 43 s without a timeout; longer wasn't tried. An interrupt ends it: `item/completed` with
+    `failed`, and no `serverRequest/resolved`. An answer sent after that does nothing.
+  - A subagent has the tools as well; its call comes with its own `threadId`.
+  - `wrap_up` (ADR 0215), with Claude's description, on the default model and `gpt-6-luna` at low effort: called once in each turn that did work, before the
+    final message, and not for "What is 2+2?". Luna once repeated the card's question in its text.
 - Permissions are two settings: `approvalPolicy` and `sandbox`. Model and effort can change per turn.
 - **Images** in `turn/start`'s `input`: `{"type": "image", "url": "data:image/png;base64,…"}` or `{"type": "localImage", "path"}`. Both worked.
 - **Settings per turn:** `model`, `effort`, `approvalPolicy`, `approvalsReviewer` and `sandboxPolicy` in `turn/start` hold for that turn and

@@ -215,3 +215,4 @@
 - [0211](0211-claude-can-hand-off-the-task-it-is-in.md) — Claude can hand off the task it is in the middle of, and start a nested Session as a fork — accepted
 - [0213](0213-codex-as-a-second-harness.md) — Codex is a second harness, with a live adapter and a file adapter of its own — accepted
 - [0214](0214-one-composer-for-both-harnesses.md) — Codex Sessions use the same composer, with modes, models and efforts of their own — accepted
+- [0215](0215-app-tools-for-codex.md) — Codex gets App tools as dynamic tools, fixed when its thread starts; first the Next step card — proposed

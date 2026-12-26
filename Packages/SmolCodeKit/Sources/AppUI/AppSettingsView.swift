@@ -52,7 +52,7 @@ public struct AppSettingsView: View {
                 .font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("End turns with a Next step card", isOn: $nextStepTool)
-            Text("Claude gets a wrap_up tool and calls it at the end of a turn that did work: a short recap, and a question with answers to click when the next move is yours. It costs one more request per such turn. Applies from a Session's next start; sessions in the terminal don't get it.")
+            Text("The agent gets a wrap_up tool and calls it at the end of a turn that did work: a short recap, and a question with answers to click when the next move is yours. It costs one more request per such turn. Applies from a Session's next start; with Codex, a Session started while this was off never gets it. Sessions in the terminal don't either.")
                 .font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Toggle("Let Claude start nested Sessions", isOn: $nestedSessions)

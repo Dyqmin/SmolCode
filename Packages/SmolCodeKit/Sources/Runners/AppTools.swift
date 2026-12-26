@@ -3,7 +3,7 @@ import Foundation
 
 /// A tool the app serves to its headless Sessions (App tool, ADR 0142): carried as an SDK MCP server over the
 /// stream-json control channel, so it needs no process or port of its own (cli-facts, "MCP servers hosted by the
-/// app"). The handler only answers; what the user sees is drawn from the JSONL `tool_use` (principle 3).
+/// app"); to Codex as a dynamic tool (ADR 0215). The handler only answers; what the user sees is drawn from the JSONL `tool_use` (principle 3).
 public struct AppTool: Sendable {
     /// How a call is approved.
     public enum Approval: Sendable, Equatable {
@@ -142,6 +142,26 @@ public struct AppToolRegistry: Sendable {
 }
 
 extension AppToolRegistry {
+    /// The `dynamicTools` of Codex's `thread/start`: one namespace per server (ADR 0215). Only `automatic` tools: a call
+    /// comes straight to the client, so nothing would ask the user first.
+    var codexTools: [JSONValue] {
+        servers.compactMap { s in
+            let tools = s.tools.filter { $0.approval == .automatic }
+            guard !tools.isEmpty else { return nil }
+            return ["type": "namespace", "name": .string(s.name),
+                    "description": .string(s.instructions ?? "Tools of \(AppIdentity.name), the app this session runs in."),
+                    "tools": .array(tools.map {
+                        ["type": "function", "name": .string($0.name), "description": .string($0.description), "inputSchema": $0.inputSchema]
+                    })]
+        }
+    }
+
+    /// The tool a Codex call names; nil for one that isn't served now, e.g. since its Settings switch went off.
+    func codexTool(namespace: String?, _ name: String?) -> AppTool? {
+        guard let namespace, let name, let tool = tool(namespace, name), tool.approval == .automatic else { return nil }
+        return tool
+    }
+
     /// The App tools this app serves. `nextStep`: `wrap_up`, the Next step card (ADR 0142). `pullRequestStatus`:
     /// `get_status`'s answer for the Session, or for the one of its PRs a URL names (ADRs 0178, 0181); nil leaves the PR tools out.
     /// `nestedSessions`: what `start_session` and `dismiss_task` do (ADR 0205); nil leaves them out.

@@ -117,6 +117,7 @@ extension AppModel {
             launcher: SupervisedCodexLauncher(supervisor: services.supervisor, executable: executable, environment: services.environment.values),
             lock: services.locks, threadID: codex.threadID)
         runner.turnSettings = { [weak self] in self?.codexTurnSettings(id) ?? CodexTurnSettings() }
+        runner.appTools = { [weak self] in self?.codexAppTools(for: id) ?? AppToolRegistry(servers: []) }
         let runtime = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: folder, runner: runner)
         runtime.onTranscriptWritten = { [weak self] in self?.codexWrote(id) }
         runtime.onResult = { [weak self] _ in self?.pullRequests.turnEnded(id) }

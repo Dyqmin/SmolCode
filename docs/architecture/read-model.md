@@ -354,7 +354,7 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   In a nested fork (ADR 0211) the copied `start_session` calls are plain titles, "Forked from" isn't shown, and the brief is
   looked for in the rows (`briefRow`): its caption, "Forked by Claude from", marks where the copy ends.
 - Next steps (ADR 0143): the desktop app's `wrap_up` and our own (`NextSteps.toolNames`: `mcp__ccd_turn__wrap_up`,
-  `AppToolNames.wrapUp`, ADR 0142; ours gives `answers` as plain labels) closes the step group and becomes a
+  `AppToolNames.wrapUp`, ADR 0142; ours gives `answers` as plain labels, and has the same name in a Codex file, ADR 0215) closes the step group and becomes a
   `.nextStep` row, not a step. **An earlier turn's** (before the last prompt) stays in its place as a collapsed
   row (ADR 0148): its question (or "Recap") as the title, opening to the recap and the answers offered as a
   plain list; one that draws no card leaves no row (`drawsNextStep`, decoded once per row). The last turn's is

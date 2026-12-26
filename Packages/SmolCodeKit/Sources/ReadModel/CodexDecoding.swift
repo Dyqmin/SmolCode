@@ -111,7 +111,11 @@ struct CodexDecoder {
         func tool(_ calls: [CodexItem.Call] = CodexItem.calls(item), result text: String, failed: Bool) -> Parsed {
             let ids = calls.indices.map { calls.count == 1 ? id : "\(id)#\($0)" }
             var call = message(zip(ids, calls).map { .toolUse(id: $0, name: $1.name, input: $1.input) })
-            for i in calls.indices { call.metadata[0].blocks[i].toolKind = calls[i].kind }
+            for i in calls.indices {
+                call.metadata[0].blocks[i].toolKind = calls[i].kind
+                // The result is known here, so a refused call leaves no status.
+                if !failed, NextSteps.isNextStepTool(calls[i].name) { call.metadata[0].blocks[i].nextStep = NextSteps.head(input: calls[i].input) }
+            }
             var m = meta("user", nil, id + "#result")
             m.isToolResult = true
             m.blocks = ids.map { BlockHead(type: "tool_result", toolUseID: $0, isError: failed) }

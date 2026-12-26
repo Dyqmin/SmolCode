@@ -54,10 +54,12 @@ the turn's end) and takes answers. A reply's ID is the one its lines have in the
   ID, so a new Session runs under an ID of the app's. Mode, model and effort go with every turn (`turnSettings`, `CodexMode`). A stop also ends the turn's commands and subagents, and Codex itself if it doesn't answer in 10 s. Every request
   gets an answer; the kinds without a card yet are refused, and the user is told.
   An MCP tool call asks through an elicitation and gets the approval card; its answer has another shape (`mcpCall`).
+  App tools (ADR 0215): `AppToolRegistry.codexTools` goes with `thread/start` only, as Codex keeps a thread's tools for good; `callAppTool`
+  answers `item/tool/call` from the registry of this start (`AppModel.codexAppTools`: `wrap_up`), and refuses a subagent's call or one to a tool that is off now.
 
 Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt, in the model menu (`ModelMenu`).
 Both have the same composer (ADR 0214); Codex's modes, models and efforts are in `CodexControls`; `SessionControls` and `ModelMenu` show either.
-Not built yet (roadmap): commands, App tools, forks, rewind.
+Not built yet (roadmap): commands, the other App tools, forks, rewind.
 Known gap: a command that outlives its turn (codex-facts) can't be stopped from the app once the turn is over.
 
 ## Strategies

@@ -185,6 +185,53 @@ struct CodexRunnerTests {
         try await wait { seen.events.contains(.requestWithdrawn(id: "codex-2")) && runner.currentState == .idle }
     }
 
+    // MARK: App tools (ADR 0215)
+
+    private func call(_ id: Int, thread: String = "T", namespace: String = AppToolNames.server("turn"), tool: String) {
+        connection.emit(#"{"id":\#(id),"method":"item/tool/call","params":{"threadId":"\#(thread)","turnId":"U","callId":"call-\#(id)","namespace":"\#(namespace)","tool":"\#(tool)","arguments":{"recap":"Done.","ask":"More?"}}}"#)
+    }
+    private func resultText(_ id: Int) -> String? { reply(to: id)?["result"]?["contentItems"]?.arrayValue?.first?["text"]?.stringValue }
+
+    @Test func appToolsAreOfferedAndAnswered() async throws {
+        runner.appTools = { .standard(nextStep: true) }
+        try await start(); try await startTurn()
+        let offered = sent("thread/start")[0]["params"]?["dynamicTools"]?.arrayValue
+        #expect(offered?.count == 1 && offered?.first?["name"] == .string(AppToolNames.server("turn")))
+        #expect(offered?.first?["tools"]?.arrayValue?.first?["name"] == "wrap_up")
+        call(1, tool: "wrap_up")
+        call(2, thread: "CHILD", tool: "wrap_up")
+        call(3, tool: "gone")
+        try await wait { (1...3).allSatisfy { reply(to: $0) != nil } }
+        #expect(reply(to: 1)?["result"]?["success"] == true)
+        #expect(resultText(1)?.hasPrefix("Shown in the Next step card") == true)
+        #expect(reply(to: 2)?["result"]?["success"] == false && resultText(2)?.contains("subagents") == true)
+        #expect(reply(to: 3)?["result"]?["success"] == false)
+        #expect(!seen.events.contains { if case .failed = $0 { true } else { false } })
+    }
+
+    @Test func withoutAppToolsNoneAreOffered() async throws {
+        try await start()
+        #expect(sent("thread/start")[0]["params"]?["dynamicTools"] == nil)
+    }
+
+    /// A tool can wait for the user: it hears when Codex gives up on the call, and a late answer isn't sent.
+    @Test func aStoppedCallIsCancelled() async throws {
+        final class Flag: @unchecked Sendable { var cancelled = false }
+        let flag = Flag()
+        let waiting = AppTool(name: "wait", description: "", inputSchema: ["type": "object"], approval: .automatic) { _ in
+            try? await Task.sleep(for: .seconds(60))
+            flag.cancelled = Task.isCancelled
+            return ("late", false)
+        }
+        runner.appTools = { AppToolRegistry(servers: [AppToolServer(group: "turn", tools: [waiting])]) }
+        try await start(); try await startTurn()
+        call(1, tool: "wait")
+        try await Task.sleep(for: .milliseconds(30))
+        note("item/completed", #""item":{"type":"dynamicToolCall","id":"call-1","tool":"wait","status":"failed","success":false}"#)
+        try await wait { flag.cancelled }
+        #expect(reply(to: 1) == nil)
+    }
+
     @Test func anUnknownRequestIsRefusedNotIgnored() async throws {
         try await start(); try await startTurn()
         connection.emit(#"{"id":9,"method":"something/new","params":{"threadId":"T"}}"#)

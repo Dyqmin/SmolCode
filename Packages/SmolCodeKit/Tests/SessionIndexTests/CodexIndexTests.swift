@@ -39,6 +39,16 @@ struct CodexIndexTests {
     }
     func base(_ file: String, _ end: Int) -> String { #""source":"vscode","history_base":{"thread_id":"\#(file)","end_byte_offset":\#(end)}"# }
 
+    /// The app's `wrap_up` (ADR 0215): its recap is the status, and `blocked` waits for the user. A refused call leaves neither.
+    @Test(arguments: [true, false]) func aNextStepIsKept(success: Bool) async throws {
+        try write(Self.a, Self.meta(Self.a) + Self.prompt("p", "Fix it") + Self.line("event_msg", #"{"type":"item_completed","thread_id":"t","item":{"type":"DynamicToolCall","id":"w","namespace":"\#(AppToolNames.server("turn"))","tool":"wrap_up","arguments":{"recap":"Fixed.","ask":"Commit?","blocked":true},"status":"\#(success ? "completed" : "failed")","content_items":[],"success":\#(success)}}"#))
+        try await indexer.scan()
+        try await indexer.consumeDirty()
+        let r = try #require(try store.session(SessionID(Self.a)))
+        #expect(r.nextStepRecap == (success ? "Fixed." : nil))
+        #expect(r.nextStepBlocked == success)
+    }
+
     @Test func theUsersSessionsAreListedAndAutomatedOnesHidden() async throws {
         try write(Self.a, Self.meta(Self.a) + Self.prompt("p", "Fix it"))
         let hidden = [#""source":"exec""#, #""source":{"subagent":{"other":"guardian"}}"#,

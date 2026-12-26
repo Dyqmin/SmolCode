@@ -78,7 +78,7 @@ struct NextStepCard: View {
             }
         }
         .disabled(answer == nil || sent)
-        .help(primary ? "Sends “\(a.label)” to Claude (⌘↩ with an empty message field)" : "Sends “\(a.label)” to Claude")
+        .help(primary ? "Sends “\(a.label)” (⌘↩ with an empty message field)" : "Sends “\(a.label)”")
         if primary { button.buttonStyle(.washProminent) } else { button.buttonStyle(.wash) }
     }
 }

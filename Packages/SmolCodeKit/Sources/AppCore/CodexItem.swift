@@ -31,7 +31,9 @@ public enum CodexItem {
                        text: (c["content"] ?? c["unified_diff"])?.stringValue ?? "")
             }
         case "DynamicToolCall":
-            return [Call(name: item["tool"]?.stringValue ?? "tool", kind: .other, input: item["arguments"] ?? .null)]
+            // With its namespace it's named like an MCP tool, so an App tool has the name it has with Claude Code.
+            let tool = item["tool"]?.stringValue ?? "tool"
+            return [Call(name: item["namespace"]?.stringValue.map { "mcp__\($0)__\(tool)" } ?? tool, kind: .other, input: item["arguments"] ?? .null)]
         case "McpToolCall":
             return [Call(name: "mcp__\(item["server"]?.stringValue ?? "?")__\(item["tool"]?.stringValue ?? "?")", kind: .other,
                          input: item["arguments"] ?? .null)]
