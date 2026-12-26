@@ -23,7 +23,6 @@ Everything read stays in the context and is paid for again on every later call.
 - Keep one command's output under about 12,000 characters. Don't chain several large reads into one command.
 - A broad question across many files goes to an Explore subagent that returns paths, line numbers and signatures. Read the
   code you will edit yourself.
-- A large feature: end the research with an ADR or a plan (decisions, `file:line` pointers, rejected options) and build in a new session.
 
 ## Core principles
 1. Viewing spawns zero processes. A `claude` process exists only while a Session is actively run.
