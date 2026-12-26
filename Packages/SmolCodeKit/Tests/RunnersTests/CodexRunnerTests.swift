@@ -69,6 +69,19 @@ struct CodexRunnerTests {
         #expect(sent("turn/start")[0]["params"]?["sandboxPolicy"]?["networkAccess"] == false)
     }
 
+    /// A fork is made by its parent's thread and the last turn it keeps; from then on it's a thread of its own (ADR 0218).
+    @Test func aForkStartsFromItsParentsThread() async throws {
+        let starting = Task { try await runner.start(.fork(SessionID("s"), from: SessionID("P"), at: "U1"), cwd: URL(fileURLWithPath: "/tmp")) }
+        try await answer("initialize", 0, #""result":{}"#)
+        try await answer("thread/fork", 0, #""result":{"thread":{"id":"T","path":"/x/rollout-1-T.jsonl"}}"#)
+        try await starting.value
+        let params = sent("thread/fork")[0]["params"]
+        #expect(params?["threadId"] == "P" && params?["lastTurnId"] == "U1" && params?["cwd"] == "/tmp" && params?["approvalsReviewer"] == "user")
+        #expect(runner.threadID == "T" && runner.nextLaunch == .resume(SessionID("s")))
+        try await startTurn()
+        #expect(sent("turn/start")[0]["params"]?["threadId"] == "T")
+    }
+
     @Test func aTurnStreamsAndEnds() async throws {
         try await start(); try await startTurn()
         note("item/started", #""item":{"type":"agentMessage","id":"m","text":""}"#)

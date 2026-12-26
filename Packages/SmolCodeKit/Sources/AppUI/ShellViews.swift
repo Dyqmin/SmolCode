@@ -299,7 +299,6 @@ struct SessionRow: View {
         .contextMenu {
             Button("Rename Session…", systemImage: "pencil") { model.startRenaming(session.sessionID) }
             Button("Fork Session", systemImage: "arrow.triangle.branch") { model.forkSession(session.sessionID) }
-                .disabled(session.harness == .codex)  // not built yet (roadmap)
             Divider()
             FolderActions(folder: model.cwd(of: session.sessionID))
             Divider()

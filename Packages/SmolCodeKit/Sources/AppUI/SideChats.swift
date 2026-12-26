@@ -48,7 +48,7 @@ extension AppModel {
     /// Side chats can start from a Session whose transcript exists and that runs headless.
     var canStartSideChat: Bool {
         guard let id = selectedSessionID else { return false }
-        return canFork(id) && pendingForks[id] == nil && drafts[id] == nil
+        return canFork(id) && !isCodex(id) && pendingForks[id] == nil && drafts[id] == nil
     }
 
     /// ⌘; and the Session menu: shows the side pane's Side chat tab, or closes the pane.

@@ -9,7 +9,7 @@ import Testing
 @testable import AppUI
 
 /// One in-memory `codex app-server` per launch. It answers what a start and a turn ask; the test ends the turns.
-private final class FakeCodex: CodexLaunching {
+final class FakeCodex: CodexLaunching {
     private let all = Mutex<[(SessionID, InMemoryConnection)]>([])
     var sessions: [SessionID] { all.withLock { $0.map(\.0) } }
     func connection(_ id: SessionID) -> InMemoryConnection? { all.withLock { $0.last { $0.0 == id }?.1 } }
@@ -25,6 +25,7 @@ private final class FakeCodex: CodexLaunching {
                     guard let j = try? JSONDecoder().decode(JSONValue.self, from: Data(line.utf8)), let id = j["id"]?.doubleValue else { continue }
                     let result: String? = switch j["method"]?.stringValue {
                     case "initialize": "{}"
+                    case "thread/fork": #"{"thread":{"id":"fork-\#(session.rawValue)"}}"#
                     case "thread/start", "thread/resume": #"{"thread":{"id":"thread-\#(session.rawValue)"}}"#
                     case "turn/start": #"{"turn":{"id":"turn-\#(turns)"}}"#
                     case "model/list": #"{"data":[]}"#

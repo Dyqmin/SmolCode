@@ -783,19 +783,34 @@ public final class AppModel {
     /// draft and no `message` (your first message) there's nothing to keep, so it's a new Session in the same
     /// folder. Nothing runs until the first prompt is sent.
     func forkSession(_ parent: SessionID, at message: String? = nil, draft: String? = nil, images: [ShownImage] = []) {
-        guard harness(of: parent) == .claudeCode else { processStatus = "Couldn't fork: not available for Codex yet."; return }
+        let codex = harness(of: parent) == .codex
         guard let cwd = cwd(of: parent) else { processStatus = "Couldn't fork: the Session's folder is unknown."; return }
         if draft != nil, message == nil {
             let id = startNewSession(folder: cwd, section: (try? store.assignment(of: parent))??.sectionId)
-            if let model = modelToInherit(from: parent) { drafts[id]?.model = model }
+            // The parent's agent, whichever was picked last for new Sessions.
+            codexSessions[id] = codex ? CodexSession() : nil
+            if codex { codexPicks[id] = codexPicksToInherit(from: parent) } else if let model = modelToInherit(from: parent) { drafts[id]?.model = model }
+        } else if codex {
+            Task { await forkCodex(parent, at: message, draft: draft, images: images) }
+            return
         } else {
             let id = SessionLaunch.newSession().sessionID
-            newSessions[id] = cwd
-            pendingForks[id] = (parent, message)
-            forksToFile.insert(id)
             inheritModel(from: parent, to: id)
-            select(id)
+            openFork(id, of: parent, at: message, cwd: cwd)
         }
+        fillComposer(draft, images)
+    }
+
+    /// Shows a fork before its first prompt. `message`: the last line it keeps.
+    func openFork(_ id: SessionID, of parent: SessionID, at message: String?, cwd: URL) {
+        newSessions[id] = cwd
+        pendingForks[id] = (parent, message)
+        forksToFile.insert(id)
+        select(id)
+    }
+
+    /// The message a fork starts from goes into the composer.
+    func fillComposer(_ draft: String?, _ images: [ShownImage]) {
         if let draft { composerPrefill = draft }
         if !images.isEmpty, let id = selectedSessionID { Task { await bringBackImages(images, to: id) } }
     }
@@ -954,7 +969,7 @@ public final class AppModel {
 
     /// A Session can be forked once its transcript exists (not a new or pending Session).
     func canFork(_ id: SessionID?) -> Bool {
-        guard let id, !isCodex(id) else { return false }
+        guard let id else { return false }
         // The selected Session's row is observed already: the menu bar asks on every update.
         if selectedSession?.id == id.rawValue { return true }
         return (try? store.session(id)) != nil || (newSessions[id] != nil && jsonlExists(id))

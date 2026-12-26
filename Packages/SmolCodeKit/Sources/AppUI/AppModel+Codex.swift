@@ -14,6 +14,8 @@ struct CodexSession {
     var file: URL?
     /// Codex's ID for it; nil until Codex has picked one.
     var threadID: String?
+    /// A fork that hasn't started: the last of its parent's turns it keeps.
+    var forkTurn: String?
 }
 
 extension AppModel {
@@ -72,7 +74,8 @@ extension AppModel {
 
     /// Shows a Codex Session's file: a new one's once Codex made it, or the one it moved to.
     func showCodexFile(_ file: URL, of id: SessionID) {
-        guard let t = transcript, t.sessionID == id, t.fileURL.resolvingSymlinksInPath() != file.resolvingSymlinksInPath() else { return }
+        // A fork's preview is replaced once its own file is read (`replaceForkPreview`).
+        guard let t = transcript, t.sessionID == id, t.preview == nil, t.fileURL.resolvingSymlinksInPath() != file.resolvingSymlinksInPath() else { return }
         t.stopWatching()
         let next = TranscriptModel(sessionID: id, fileURL: file)
         next.forkOrigin = t.forkOrigin
@@ -80,6 +83,53 @@ extension AppModel {
         transcript = next
         Task { await next.refresh() }
         next.startWatching()
+    }
+
+    // MARK: Forking (ADR 0218)
+
+    /// Codex forks between turns, so a fork keeps the whole turn `message` is in; without one, everything up to the last turn that
+    /// is over. The turn is fixed here: the preview shows what the fork will have, whatever the parent does until then.
+    func forkCodex(_ parent: SessionID, at message: String?, draft: String?, images: [ShownImage]) async {
+        guard let cwd = cwd(of: parent), let file = transcriptURL(of: parent) else {
+            processStatus = "Couldn't fork: the Session's transcript is unknown."
+            return
+        }
+        let turns = await Task.detached(priority: .userInitiated) { try? TranscriptFileReader(fileURL: file).codexTurns() }.value ?? CodexTurns()
+        // A turn without an end is only running if the Session is: its process may have died in it.
+        let running = isTurnLive(parent) ? turns.turns.last.flatMap { $0.hasEnded ? nil : $0.id } : nil
+        let kept: CodexTurns.Turn
+        if let message {
+            guard let (turn, isSplit) = turns.turn(ofLine: message) else { processStatus = "Couldn't fork: the message's turn is unknown."; return }
+            guard turn.id != running else { processStatus = "Couldn't fork from here: wait for the turn to finish."; return }
+            guard !isSplit else {
+                processStatus = "Couldn't fork from here: Codex forks between turns, and you wrote again during this one."
+                return
+            }
+            kept = turn
+        } else {
+            guard let last = turns.turns.last(where: { $0.id != running }) else { processStatus = "Couldn't fork: no turn has finished yet."; return }
+            kept = last
+        }
+        let id = SessionLaunch.newSession().sessionID
+        codexSessions[id] = CodexSession(forkTurn: kept.id)
+        codexPicks[id] = codexPicksToInherit(from: parent)
+        openFork(id, of: parent, at: kept.lastLine, cwd: cwd)
+        fillComposer(draft, images)
+    }
+
+    /// The parent's model and effort, like Claude's forks (ADR 0175); the mode is the last one picked, so never its Bypass.
+    func codexPicksToInherit(from parent: SessionID) -> CodexPicks {
+        let settings = codexTurnSettings(parent)
+        return CodexPicks(mode: newCodexPicks.mode, model: settings.model, effort: settings.effort)
+    }
+
+    private func codexLaunch(_ id: SessionID, _ codex: CodexSession) throws -> SessionLaunch {
+        if codex.threadID != nil { return .resume(id) }
+        guard let parent = pendingForks[id]?.from else { return .new(id) }
+        guard let turn = codex.forkTurn, let thread = try codexSessions[parent]?.threadID ?? store.session(parent)?.threadId else {
+            throw CodexError(method: "thread/fork", message: "the Session it's a fork of is unknown")
+        }
+        return .fork(id, from: SessionID(thread), at: turn)
     }
 
     // MARK: Running
@@ -150,7 +200,7 @@ extension AppModel {
             Task { await self?.settleNested() }
         }
         runtimes[id] = runtime
-        try await services.pool.start(runner, codex.threadID == nil ? .new(id) : .resume(id), cwd: folder)
+        try await services.pool.start(runner, codexLaunch(id, codex), cwd: folder)
         if let thread = runner.threadID, thread != codex.threadID {
             // Before the file appears, so the index files it under this Session.
             try store.noteThread(thread, of: id, harness: .codex)
@@ -177,7 +227,7 @@ extension AppModel {
 
     /// Codex finished an item. A new Session's file appears with its first one, so the watcher starts here.
     private func codexWrote(_ id: SessionID) {
-        guard let t = transcript, t.sessionID == id else { return }
+        guard let t = transcript, t.sessionID == id, t.preview == nil else { return }
         if !t.isWatching { t.startWatching() }
         Task { await t.refresh() }
     }

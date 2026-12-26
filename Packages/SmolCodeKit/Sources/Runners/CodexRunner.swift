@@ -92,7 +92,8 @@ public final class CodexRunner: ChatRunner {
         return Task { for await e in events { handle(e) } }
     }
 
-    /// The same Session again: `start` resumes the thread it knows.
+    /// The same Session again: `start` resumes the thread it knows. A `.fork` names Codex's own IDs: the parent's thread and the
+    /// last turn to keep (ADR 0218).
     public var nextLaunch: SessionLaunch? { sessionID.map { .resume($0) } }
 
     // MARK: Start and stop
@@ -100,10 +101,7 @@ public final class CodexRunner: ChatRunner {
     public func start(_ launch: SessionLaunch, cwd: URL) async throws {
         let session = launch.sessionID
         guard connection == nil else { throw RunnerError.alreadyRunning(session) }
-        switch launch {
-        case .new, .resume: break
-        case .fork, .rewind: throw RunnerError.notImplemented
-        }
+        if case .rewind = launch { throw RunnerError.notImplemented }
         switch try lock.acquire(session) {
         case .acquired(let l): lease = l
         case .viewOnly(let reason): throw RunnerError.sessionLocked(session, reason)
@@ -135,14 +133,22 @@ public final class CodexRunner: ChatRunner {
             try await write(["method": "initialized"])
             var fields = turnSettings().mode.threadPolicy
             fields["cwd"] = .string(cwd.path)
+            let method: String
             if let threadID {
+                method = "thread/resume"
                 fields["threadId"] = .string(threadID)
                 fields["excludeTurns"] = true
-            } else if !servedTools.codexTools.isEmpty {
-                fields["dynamicTools"] = .array(servedTools.codexTools)
+            } else if case .fork(_, let parent, let turn) = launch {  // the fork has its parent's tools (codex-facts)
+                method = "thread/fork"
+                fields["threadId"] = .string(parent.rawValue)
+                fields["lastTurnId"] = turn.map(JSONValue.string)
+                fields["excludeTurns"] = true
+            } else {
+                method = "thread/start"
+                if !servedTools.codexTools.isEmpty { fields["dynamicTools"] = .array(servedTools.codexTools) }
             }
-            let answer = try await request(threadID == nil ? "thread/start" : "thread/resume", fields)
-            guard let id = answer["thread"]?["id"]?.stringValue else { throw CodexError(method: "thread/start", message: "no thread ID") }
+            let answer = try await request(method, fields)
+            guard let id = answer["thread"]?["id"]?.stringValue else { throw CodexError(method: method, message: "no thread ID") }
             threadID = id
             transcript = answer["thread"]?["path"]?.stringValue.map { URL(fileURLWithPath: $0) }
         } catch {

@@ -59,7 +59,9 @@ the turn's end) and takes answers. A reply's ID is the one its lines have in the
 
 Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt, in the model menu (`ModelMenu`).
 Both have the same composer (ADR 0214); Codex's modes, models and efforts are in `CodexControls`; `SessionControls` and `ModelMenu` show either.
-Not built yet (roadmap): commands, forks, rewind.
+A Codex fork (ADR 0218) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `AppModel.forkCodex`
+picks the turn from `CodexTurns` when the fork is made (`CodexSession.forkTurn`).
+Not built yet (roadmap): commands, rewind, side chats, nested forks and hand-off.
 Known gap: a command that outlives its turn (codex-facts) can't be stopped from the app once the turn is over.
 
 ## Strategies

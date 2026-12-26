@@ -1,3 +1,4 @@
+import AppCore
 import Foundation
 
 /// Reads one JSONL transcript from disk, Claude Code's or Codex's (`TranscriptFormat`). Opens the file read-only and never
@@ -177,6 +178,17 @@ public struct TranscriptFileReader: TranscriptReading {
             return false
         }
         return found
+    }
+
+    /// The turns of a Codex conversation, inherited ones too.
+    public func codexTurns() throws -> CodexTurns {
+        var turns = CodexTurns()
+        let json = JSONDecoder()
+        try scan(from: 0, skip: { $0 != nil && $0 != "event_msg" }) { line in
+            if let bytes = line.bytes, let payload = (try? json.decode(JSONValue.self, from: bytes))?["payload"] { turns.append(payload) }
+            return true
+        }
+        return turns
     }
 
     private func skipAlways(_ type: String?) -> Bool {
