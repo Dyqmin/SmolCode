@@ -130,12 +130,14 @@ struct CodexRunnerTests {
         try await start(); try await startTurn()
         note("item/started", #""item":{"type":"commandExecution","id":"c","processId":"42","command":"sleep 60","commandActions":[]}"#)
         connection.emit(#"{"method":"turn/started","params":{"threadId":"CHILD","turn":{"id":"CU"}}}"#)
+        connection.emit(#"{"method":"item/started","params":{"threadId":"CHILD","item":{"type":"commandExecution","id":"cc","processId":"43","command":"sleep 60","commandActions":[]}}}"#)
         try await wait { seen.events.count == 2 }
         try await Task.sleep(for: .milliseconds(20))
         try await runner.interrupt()
-        try await wait { sent("turn/interrupt").count == 2 && sent("thread/backgroundTerminals/terminate").count == 1 }
+        try await wait { sent("turn/interrupt").count == 2 && sent("thread/backgroundTerminals/terminate").count == 2 }
         #expect(Set(sent("turn/interrupt").compactMap { $0["params"]?["turnId"]?.stringValue }) == ["U", "CU"])
-        #expect(sent("thread/backgroundTerminals/terminate")[0]["params"]?["processId"] == "42")
+        #expect(Set(sent("thread/backgroundTerminals/terminate").compactMap { $0["params"]?["processId"]?.stringValue }) == ["42", "43"])
+        #expect(Set(sent("thread/backgroundTerminals/terminate").compactMap { $0["params"]?["threadId"]?.stringValue }) == ["T", "CHILD"])
         note("turn/completed", #""turn":{"id":"U","status":"interrupted"}"#)
         try await wait { runner.currentState == .idle }
         #expect(runner.isProcessRunning)

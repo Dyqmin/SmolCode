@@ -1,5 +1,5 @@
 /// What a tool call does, whatever the harness calls the tool. The names are ACP's `ToolKind` values, so an ACP agent's
-/// kinds map one to one later (roadmap, "Codex trial").
+/// kinds map one to one later (roadmap, "ACP agents").
 public enum ToolKind: String, Sendable, CaseIterable {
     case read, edit, delete, move, search, execute, think, fetch
     case switchMode = "switch_mode"

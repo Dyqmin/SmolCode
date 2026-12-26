@@ -2,7 +2,7 @@ import AppCore
 import Foundation
 
 /// Runs a Codex Session through `codex app-server`: JSON-RPC, one message per line over stdio, one process per Session
-/// (the Codex trial; codex-facts.md).
+/// (ADR 0213; codex-facts.md).
 ///
 /// Codex picks the thread's ID, so a new Session runs under an ID of the app's (`SessionLaunch.new`) and learns
 /// `threadID` and `transcript` from the answer to `thread/start`.
@@ -45,8 +45,8 @@ public final class CodexRunner: ChatRunner {
     private var finishedTurns: Set<String> = []
     private var stopWanted = false
     private var lastError: String?
-    /// The commands running now, by item: Codex leaves them running when a turn is interrupted.
-    private var commands: [String: String] = [:]
+    /// The commands running now, by item, subagents' too: Codex leaves them running when a turn is interrupted.
+    private var commands: [String: (thread: String, process: String)] = [:]
     /// Subagents' turns, by thread: they run on when their parent's turn is interrupted.
     private var otherTurns: [String: String] = [:]
     /// What each item streamed so far.
@@ -113,7 +113,7 @@ public final class CodexRunner: ChatRunner {
         sessionID = session
         (failureText, wasShutDown) = (nil, false)
         forgetTurn()
-        finishedTurns = []
+        (commands, otherTurns, finishedTurns) = ([:], [:], [])
         generation += 1
         let generation = generation
         setState(.idle)
@@ -236,16 +236,22 @@ public final class CodexRunner: ChatRunner {
         let running = commands.values
         // Not waited for: an interrupt for a turn that is already over gets no answer.
         Task { [weak self] in _ = try? await self?.request("turn/interrupt", ["threadId": .string(threadID), "turnId": .string(turn)]) }
-        for process in running { terminate(process, thread: threadID) }
+        for command in running { terminate(command) }
         for (thread, turn) in otherTurns {
             Task { [weak self] in _ = try? await self?.request("turn/interrupt", ["threadId": .string(thread), "turnId": .string(turn)]) }
         }
     }
 
-    private func terminate(_ process: String, thread: String) {
+    private func terminate(_ command: (thread: String, process: String)) {
         Task { [weak self] in
-            _ = try? await self?.request("thread/backgroundTerminals/terminate", ["threadId": .string(thread), "processId": .string(process)])
+            _ = try? await self?.request("thread/backgroundTerminals/terminate",
+                                         ["threadId": .string(command.thread), "processId": .string(command.process)])
         }
+    }
+
+    /// Commands a stopped turn left running: started after the stop went out, or slow to end.
+    private func terminateCommands(of thread: String) {
+        for command in commands.values where command.thread == thread { terminate(command) }
     }
 
     private func turnCompleted(_ turn: JSONValue) {
@@ -253,8 +259,7 @@ public final class CodexRunner: ChatRunner {
         if let id { finishedTurns.insert(id) }
         guard turnID == nil || id == nil || id == turnID else { return }
         let status = turn["status"]?.stringValue ?? "failed"
-        // Commands a stopped turn left running: started after the stop went out, or slow to end.
-        if status == "interrupted", let threadID { for process in commands.values { terminate(process, thread: threadID) } }
+        if status == "interrupted", let threadID { terminateCommands(of: threadID) }
         let error = turn["error"]?["message"]?.stringValue ?? lastError
         withdrawApprovals()
         forgetTurn()
@@ -266,7 +271,9 @@ public final class CodexRunner: ChatRunner {
 
     private func forgetTurn() {
         (turnID, stopWanted, lastError) = (nil, false, nil)
-        (commands, streamed, patches) = ([:], [:], [:])
+        // Subagents run on after their parent's turn, and so do their commands.
+        commands = commands.filter { $0.value.thread != threadID }
+        (streamed, patches) = ([:], [:])
     }
 
     // MARK: Approvals
@@ -398,9 +405,16 @@ public final class CodexRunner: ChatRunner {
 
     private func notification(_ method: String, _ params: JSONValue) {
         if let thread = params["threadId"]?.stringValue, let threadID, thread != threadID {
-            // A subagent's: only its turn matters, so a stop reaches it.
-            if method == "turn/started" { otherTurns[thread] = params["turn"]?["id"]?.stringValue }
-            if method == "turn/completed" { otherTurns[thread] = nil }
+            // A subagent's: only its turn and its commands matter, so a stop reaches them.
+            switch method {
+            case "turn/started": otherTurns[thread] = params["turn"]?["id"]?.stringValue
+            case "turn/completed":
+                otherTurns[thread] = nil
+                if params["turn"]?["status"]?.stringValue == "interrupted" { terminateCommands(of: thread) }
+            case "item/started": commandStarted(params["item"] ?? .null, thread: thread)
+            case "item/completed": if let id = params["item"]?["id"]?.stringValue { commands[id] = nil }
+            default: break
+            }
             return
         }
         switch method {
@@ -433,6 +447,12 @@ public final class CodexRunner: ChatRunner {
         }
     }
 
+    private func commandStarted(_ item: JSONValue, thread: String) {
+        guard CodexItem.type(item) == "CommandExecution", let id = item["id"]?.stringValue,
+              let process = item["processId"]?.stringValue else { return }
+        commands[id] = (thread, process)
+    }
+
     private func itemStarted(_ item: JSONValue) {
         guard let id = item["id"]?.stringValue, let type = CodexItem.type(item) else { return }
         switch type {
@@ -440,7 +460,7 @@ public final class CodexRunner: ChatRunner {
         case "AgentMessage", "Plan": eventContinuation.yield(.reply(id: id, .blockStarted(0, kind: "text")))
         case "Reasoning": eventContinuation.yield(.reply(id: id, .blockStarted(0, kind: "thinking")))
         default:
-            if type == "CommandExecution" { commands[id] = item["processId"]?.stringValue }
+            if let threadID { commandStarted(item, thread: threadID) }
             if type == "FileChange" { patches[id] = item }
             // One block, as the item is one line in the file, also when a patch changes several files.
             eventContinuation.yield(.reply(id: id, .blockStarted(0, kind: "tool_use")))
