@@ -1,4 +1,5 @@
 import AppCore
+import CommandSystem
 import Foundation
 import Observation
 import SessionIndex
@@ -82,6 +83,11 @@ final class HarnessRegistry {
         Harness.allCases.map(driver).first { $0.owns(url) }?.sessionID(ofFile: url)
     }
 
+    /// The Workspace's repos and Account, for every harness's commands.
+    func readCommands(repos: [URL], config: ClaudeConfigFolder) {
+        for harness in Harness.allCases { driver(harness).readCommands(repos: repos, config: config) }
+    }
+
     /// Calls `changed` with the transcripts that changed, whichever harness wrote them. Spawns nothing.
     func startWatching(_ changed: @escaping ProjectsWatcher.Handler) {
         for harness in Harness.allCases { driver(harness).startWatching(changed) }
@@ -97,6 +103,9 @@ extension AppModel {
     func has(_ feature: HarnessFeatures, _ id: SessionID?) -> Bool {
         id.map { driver(of: $0).features.contains(feature) } ?? false
     }
+
+    /// What `/` offers in the Session.
+    func commands(of id: SessionID?) -> CommandRegistry? { id.map { driver(of: $0).commands(of: $0) } }
 
     /// "Claude" or "Codex", for texts about the Session's agent.
     func agentName(_ id: SessionID?) -> String { (id.map(harness(of:)) ?? .claudeCode).agentName }

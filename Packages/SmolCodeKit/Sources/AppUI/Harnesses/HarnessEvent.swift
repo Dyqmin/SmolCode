@@ -6,8 +6,6 @@ import SessionIndex
 enum HarnessEvent: Sendable {
     /// Lines were added to the Session's file; a new Session's appears with the first ones.
     case transcriptWritten(SessionID)
-    /// What a starting process says it offers.
-    case started(SystemInit)
     /// The agent changed the Session's mode, by the CLI's name for it.
     case modeReported(SessionID, String)
     case contextWindowsLearned([String: Int])
@@ -55,7 +53,6 @@ extension AppModel: HarnessContext {
     func handle(_ event: HarnessEvent) {
         switch event {
         case .transcriptWritten(let id): transcriptWritten(id)
-        case .started(let info): commands.learn(from: info)
         case .modeReported(let id, let mode): notePermissionMode(mode, for: id)
         case .contextWindowsLearned(let windows): learnContextWindows(windows)
         case .planLimitsLearned(let id, let info): learnPlanLimits(info, for: id)

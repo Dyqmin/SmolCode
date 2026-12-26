@@ -63,7 +63,7 @@ the turn's end) and takes answers. A reply's ID is the one its lines have in the
 `HarnessRegistry` (AppUI/Harnesses, ADR 0223) knows the harnesses: their drivers, which one runs a Session (set when it's made here, else read from
 the index once), which are set up on this Mac, whose transcript a file is, and watching all their files. A new harness is registered there. Shared code
 in AppUI never names a harness; `HarnessLeakTests` fails otherwise, and counts what's left of Claude Code's own features outside its driver.
-What a harness has that another may not is in its driver's `HarnessFeatures` (`HarnessDriver`): slash commands, the terminal, Remote Control,
+What a harness has that another may not is in its driver's `HarnessFeatures` (`HarnessDriver`): the terminal, Remote Control,
 restoring files, a mode change during a turn, the cache timer, MCP settings, knowing of other processes. Shared code asks `AppModel.has(_:_:)`,
 never which harness it is. `StrategyCapabilities` are what a Runner can do; these are known without one.
 
@@ -84,7 +84,9 @@ picks the turn from `CodexTurns` when the fork is made (`PendingFork.point`).
 A side chat (ADR 0220) is the same launch without a last turn, so it can be asked in the middle of one; `ensureRuntime` starts either harness's.
 A rewind (ADR 0221) launches as `.rewind` with the first turn to take away: `thread/resume`, then `thread/revert`, whose answer names the new file.
 `CodexDriver.rewindPoint` finds the turn, and refuses a message that didn't begin one (`CodexTurns.turn(begunBy:)`).
-Not built yet (roadmap): commands.
+Commands ([commands](commands.md), "Codex"): `CodexRunner.perform` starts a compaction or a review as a turn. It takes no messages, so one sent meanwhile waits
+and starts the next turn. A review is stopped by its reviewer's turn (`reviewerTurn`). In the transcript it's a prompt, `/review …`; what the
+reviewer was told is left out (`CodexDecoder.threads`), and its steps belong to the review's turn (`CodexTurns`). A rewind to before one is refused.
 Known gap: a command that outlives its turn (codex-facts) can't be stopped from the app once the turn is over.
 
 ## Strategies

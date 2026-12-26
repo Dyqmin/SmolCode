@@ -11,6 +11,7 @@ enum CommandHandler {
     case prompt(String)      // send as a message via the Runner
     case intent(AppIntent)   // new session, switch model, open view...
     case nativeView(ViewID)  // cost, context, MCP editor...
+    case operation(AgentOperation)  // compact, review: the Runner knows how its harness is asked
     case terminalFallback    // open the session in the terminal and run it there
 }
 ```
@@ -18,6 +19,9 @@ enum CommandHandler {
 Every command is a `CommandEntry` with: `name` (no slash; plugin commands are `plugin:name`), `summary`,
 `argumentHint`, `source` (builtIn, custom, skill, plugin, app, mod), `scope` (user/project), and `handler`.
 
+- **Each harness has its own commands**: `HarnessDriver.commands(of:)` is the registry of a Session, and `readCommands` reads the ones in files.
+  Picker, Chip and routing are the same for all; a new Session's list follows the agent picked for it. The rest of this page is Claude Code's, and "Codex" below.
+- `.prompt` holds the message's first word (`CommandEntry.invocation`): `/name`, or as the harness spells it.
 - Skills and custom commands run as `.prompt("/name args")`: the CLI expands them itself, in the TUI and in
   `-p` (verified, see [cli-facts](cli-facts.md)).
 - **Built-ins in `slash_commands` run headless (`.prompt("/name")`); every other built-in is
@@ -64,7 +68,18 @@ The watcher watches each folder itself, existing or not (FSEvents reports one cr
 above it being renamed, such as `.claude` moved away), so nothing outside them reaches it (transcripts,
 `.claude/worktrees`, `settings*.json`, `plugins/data`, a build in a repo without `.claude`; ADR 0173), and hands the
 fresh result to a callback after FSEvents' coalescing window. `stop()` runs on the callbacks' queue: a `WatchRoot`
-callback can still be running when the watcher is replaced, and must not outlive it.
+callback can still be running when the watcher is replaced. The stream keeps what its callback needs (`Callback`), so a watcher let go of
+during one is safe.
+
+### Codex
+
+- **Skills**, read from the folders Codex looks in (`CodexSkillRoots`; codex-facts), so `/` starts no process. While a Session runs, its Codex's own list
+  replaces them for that Session (`CodexDriver.readSkills`, again on `skills/changed`): it knows plugins' skills and leaves out what's turned off.
+- A skill is sent as `$name args`, with its file, so that of two with the same name Codex takes the one in the Picker. The transcript shows `$name args`.
+- **Built-ins** (`CodexCommands`): `/model` and `/btw` as with Claude; `/compact` and `/review [what]`, which are operations
+  (`ChatRunner.perform`). `/review` alone reviews the uncommitted changes. Codex would stop a running turn for them, so during one they're refused and go back to
+  the composer.
+- An unknown `/word` is a message, as there is no terminal to run it in. `$` opens no Picker.
 
 ### Name conflicts (`CommandResolution`)
 

@@ -159,6 +159,12 @@ public final class HeadlessRunner: SessionRunner {
         if currentState == .idle { setState(.running) }
     }
 
+    /// Its own commands, sent as a message.
+    public func perform(_ operation: AgentOperation, instructions: String) async throws {
+        let command = switch operation { case .compact: "/compact"; case .review: "/review" }
+        try await send(instructions.isEmpty ? command : command + " " + instructions)
+    }
+
     /// Answers a pending `can_use_tool` request (approval, AskUserQuestion, ExitPlanMode).
     public func respond(to requestID: String, with decision: PermissionDecision) async throws {
         guard pendingRequests.contains(where: { $0.requestID == requestID }) else {

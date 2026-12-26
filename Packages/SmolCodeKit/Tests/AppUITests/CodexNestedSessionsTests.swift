@@ -33,6 +33,8 @@ final class FakeCodex: CodexLaunching {
                     case "turn/start": #"{"turn":{"id":"turn-\#(turns)"}}"#
                     case "thread/name/set", "turn/steer": "{}"
                     case "model/list": #"{"data":[]}"#
+                    case "thread/compact/start": "{}"
+                    case "skills/list": nil  // unanswered: the files' list stays
                     case "config/read": #"{"config":{}}"#
                     default: nil
                     }

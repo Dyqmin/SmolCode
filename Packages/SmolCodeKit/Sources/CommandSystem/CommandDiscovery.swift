@@ -1,8 +1,16 @@
 import AppCore
 import Foundation
 
-/// Where discovery looks. Injectable so tests point it at fixture trees.
-public struct DiscoveryRoots: Sendable, Hashable {
+/// Where a harness's commands are found, by reading files only.
+public protocol CommandRoots: Sendable, Equatable {
+    /// Every command there, with conflicts resolved (`CommandResolution`), sorted by name.
+    func discover() -> [CommandEntry]
+    /// The folders whose changes can change that.
+    var watchedPaths: [URL] { get }
+}
+
+/// Where Claude Code's are. Injectable so tests point it at fixture trees.
+public struct DiscoveryRoots: CommandRoots, Hashable {
     /// The CLI's config folder: the Workspace's Account's (ADR 0109), `~/.claude` for the Default Account.
     public var claudeHome: URL
     /// Repos of the active Workspace; each contributes `<repo>/.claude/commands` and `.claude/skills`.
@@ -13,6 +21,9 @@ public struct DiscoveryRoots: Sendable, Hashable {
         self.claudeHome = claudeHome
         self.repos = repos
     }
+
+    public func discover() -> [CommandEntry] { CommandDiscovery.discover(self) }
+    public var watchedPaths: [URL] { CommandDiscovery.watchedPaths(self) }
 
     /// The Account's config folder. An inherited `CLAUDE_CONFIG_DIR` is ignored, as it is for children.
     public static func `default`(config: ClaudeConfigFolder = .default, repos: [URL] = []) -> DiscoveryRoots {

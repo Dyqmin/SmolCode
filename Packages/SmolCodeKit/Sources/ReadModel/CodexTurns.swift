@@ -9,11 +9,15 @@ public struct CodexTurns: Sendable, Equatable {
         public var lastLine: String?
         /// Codex wrote its end. False for a running turn, and for one its process died in.
         public var hasEnded = false
+        /// A review: Codex can fork after it, but not rewind to before it.
+        public var isReview = false
         fileprivate var firstPrompt = 0
         fileprivate var lastPrompt = 0
     }
 
     public private(set) var turns: [Turn] = []
+    /// The review going on. Its reviewer's lines have a turn ID of their own, which never gets an end.
+    private var review: Int?
     private var places: [String: (turn: Int, line: Int)] = [:]
 
     public init() {}
@@ -37,19 +41,25 @@ public struct CodexTurns: Sendable, Equatable {
     mutating func append(_ payload: JSONValue) {
         guard let id = payload["turn_id"]?.stringValue else { return }
         let index: Int
-        if let known = turns.lastIndex(where: { $0.id == id }) { index = known } else {
+        if let known = turns.lastIndex(where: { $0.id == id }) { index = known } else if let review { index = review } else {
             turns.append(Turn(id: id))
             index = turns.count - 1
         }
         switch payload["type"]?.stringValue {
-        case "task_complete", "turn_aborted": turns[index].hasEnded = true
+        case "task_complete", "turn_aborted":
+            guard turns[index].id == id else { return }
+            turns[index].hasEnded = true
+            if review == index { review = nil }
         case "item_completed":
             guard let item = payload["item"], let line = item["id"]?.stringValue else { return }
             let place = places.count + 1
             places[line] = (index, place)
             // A command that outlived its turn is written among a later one's lines.
             if index == turns.count - 1 { turns[index].lastLine = line }
-            if item["type"]?.stringValue == "UserMessage" {
+            let type = item["type"]?.stringValue
+            if type == "EnteredReviewMode" { (turns[index].isReview, review) = (true, index) }
+            if type == "ExitedReviewMode" { review = nil }
+            if type == "EnteredReviewMode" || type == "UserMessage" && turns[index].id == id {
                 if turns[index].firstPrompt == 0 { turns[index].firstPrompt = place }
                 turns[index].lastPrompt = place
             }

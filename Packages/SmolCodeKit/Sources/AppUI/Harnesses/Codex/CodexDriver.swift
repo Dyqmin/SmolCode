@@ -1,4 +1,5 @@
 import AppCore
+import CommandSystem
 import Foundation
 import ReadModel
 import Runners
@@ -48,6 +49,10 @@ final class CodexDriver: HarnessDriver {
             defaults.set(try? JSONEncoder().encode(all), forKey: "codexPicks")
         }
     }
+    /// The commands as files have them, and as a running Session's Codex lists them: that one knows plugins and what's turned off.
+    @ObservationIgnored private let registry = CodexDriver.registry()
+    private var listed: [SessionID: CommandRegistry] = [:]
+    @ObservationIgnored private let commandFiles = CommandFiles()
     /// Codex's models, as it last listed them.
     private(set) var catalog: CodexCatalog?
 
@@ -56,6 +61,34 @@ final class CodexDriver: HarnessDriver {
         let all = defaults.data(forKey: "codexPicks").flatMap { try? JSONDecoder().decode([String: CodexPicks].self, from: $0) } ?? [:]
         picks = Dictionary(uniqueKeysWithValues: all.map { (SessionID($0.key), $0.value) })
         catalog = defaults.data(forKey: "codexCatalog").flatMap { try? JSONDecoder().decode(CodexCatalog.self, from: $0) }
+    }
+
+    // MARK: Its commands
+
+    private static func registry() -> CommandRegistry {
+        let registry = CommandRegistry()
+        registry.setEntries(CodexCommands.builtIns, for: .builtIns)
+        return registry
+    }
+
+    func commands(of id: SessionID) -> CommandRegistry {
+        guard let own = listed[id], context.runtimes[id]?.runner.isProcessRunning == true else { return registry }
+        return own
+    }
+
+    func readCommands(repos: [URL], config: ClaudeConfigFolder) {
+        guard let home else { return }
+        commandFiles.read(CodexSkillRoots(home: home, repos: repos)) { [weak self] in self?.registry.setEntries($0, for: .discovered) }
+    }
+
+    private func readSkills(of id: SessionID, _ runner: CodexRunner, in folder: URL) async {
+        guard let skills = try? await runner.skills(in: folder) else { return }
+        let own = listed[id] ?? Self.registry()
+        own.setEntries(CommandResolution.resolve(skills.map { skill in
+            let scope: CommandScope? = switch skill.scope { case .repo: .project; case .user: .user; case .system, .admin, nil: nil }
+            return CodexCommands.skill(name: skill.name, summary: skill.summary, scope: scope, source: skill.isPlugins ? .plugin : .skill, file: skill.file)
+        }), for: .discovered)
+        listed[id] = own
     }
 
     // MARK: New Sessions
@@ -148,7 +181,12 @@ final class CodexDriver: HarnessDriver {
             throw HarnessRefusal(reason: "Couldn't rewind: the message's turn is unknown.")
         }
         let turns = await turns(in: transcript.fileURL)
-        if let turn = turns.turn(begunBy: message) { return turn.id }
+        if let turn = turns.turn(begunBy: message) {
+            guard !turn.isReview else {
+                throw HarnessRefusal(reason: "Couldn't rewind to here: Codex can't go back to before a review. Rewind to an earlier message, or fork.")
+            }
+            return turn.id
+        }
         throw HarnessRefusal(reason: turns.turn(ofLine: message) == nil
             ? "Couldn't rewind: the message's turn is unknown."
             : "Couldn't rewind to here: Codex rewinds whole turns, and you sent this message during one. Rewind to the message that started it.")
@@ -173,6 +211,7 @@ final class CodexDriver: HarnessDriver {
             ?? CodexRunner(launcher: launcher(services), lock: services.locks, threadID: sessions[id]?.threadID)
         runner.turnSettings = { [weak self] in self?.turnSettings(id) ?? CodexTurnSettings() }
         runner.appTools = { [weak context] in context?.appTools(for: id) ?? AppToolRegistry(servers: []) }
+        runner.skillFile = { [weak self] name in self?.commands(of: id).entries.first { $0.invocation == "$" + name }?.fileURL }
         return HarnessStart(runner: runner, launch: try launch(id))
     }
 
@@ -198,6 +237,12 @@ final class CodexDriver: HarnessDriver {
             started.thread = thread
         }
         if let file = runner.transcript { sessions[id, default: CodexSession()].file = file }
+        let folder = runtime.cwd
+        runner.skillsChanged = { [weak self, weak runner] in
+            guard let runner else { return }
+            Task { await self?.readSkills(of: id, runner, in: folder) }
+        }
+        Task { [weak self] in await self?.readSkills(of: id, runner, in: folder) }
         Task { [weak self] in
             guard let catalog = try? await runner.catalog() else { return }
             self?.store(catalog)

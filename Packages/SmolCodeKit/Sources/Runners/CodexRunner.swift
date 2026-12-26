@@ -29,6 +29,10 @@ public final class CodexRunner: ChatRunner {
     /// one that isn't served any more is refused.
     public var appTools: @MainActor () -> AppToolRegistry = { AppToolRegistry(servers: []) }
     private var servedTools = AppToolRegistry(servers: [])
+    /// The file of the skill a message asks for with `$name`, so that of two with the same name Codex takes that one.
+    public var skillFile: @MainActor (String) -> URL? = { _ in nil }
+    /// Codex saw a skill change.
+    public var skillsChanged: @MainActor () -> Void = {}
     /// App tool calls being answered, by item.
     private var toolCalls: [String: Task<Void, Never>] = [:]
 
@@ -54,6 +58,11 @@ public final class CodexRunner: ChatRunner {
     private var turnID: String?
     private var finishedTurns: Set<String> = []
     private var stopWanted = false
+    /// The turn is a compaction or a review: it takes no messages.
+    private var operation: AgentOperation?
+    /// The reviewer's own turn inside a review, by which it's stopped.
+    private var reviewerTurn: String?
+    private var operationWaiters: [CheckedContinuation<Void, Never>] = []
     private var lastError: String?
     /// The turn's last message so far: its result, as Claude Code's `result` has it.
     private var lastMessage: String?
@@ -218,14 +227,20 @@ public final class CodexRunner: ChatRunner {
     }
 
     /// Images go as `data:` URLs: the file then holds them, where a path would only point at a file that can go.
-    private static func input(_ prompt: String, _ images: [PromptImage]) -> JSONValue {
+    private func input(_ prompt: String, _ images: [PromptImage]) -> JSONValue {
         let text: [JSONValue] = prompt.isEmpty && !images.isEmpty ? [] : [["type": "text", "text": .string(prompt), "text_elements": .array([])]]
-        return .array(images.map { ["type": "image", "url": .string("data:\($0.mediaType);base64,\($0.data.base64EncodedString())")] } + text)
+        let word = prompt.prefix { !$0.isWhitespace }
+        let skill: [JSONValue] = word.hasPrefix("$") ? skillFile(String(word.dropFirst())).map {
+            [["type": "skill", "name": .string(String(word.dropFirst())), "path": .string($0.path)]]
+        } ?? [] : []
+        return .array(images.map { ["type": "image", "url": .string("data:\($0.mediaType);base64,\($0.data.base64EncodedString())")] } + text + skill)
     }
 
     private func sendNow(_ prompt: String, _ images: [PromptImage]) async throws {
         guard connection != nil, let threadID else { throw RunnerError.notRunning(nil) }
-        let input = Self.input(prompt, images)
+        while operation != nil { await withCheckedContinuation { operationWaiters.append($0) } }
+        guard connection != nil else { throw RunnerError.notRunning(nil) }
+        let input = input(prompt, images)
         if let turnID {
             do {
                 _ = try await request("turn/steer", ["threadId": .string(threadID), "expectedTurnId": .string(turnID), "input": input])
@@ -243,6 +258,30 @@ public final class CodexRunner: ChatRunner {
         }
     }
 
+    public func perform(_ operation: AgentOperation, instructions: String) async throws {
+        guard connection != nil, let threadID else { throw RunnerError.notRunning(nil) }
+        // Codex would stop the running turn for it.
+        guard turnID == nil, currentState == .idle else { throw CodexError(method: "\(operation)", message: "a turn is running") }
+        self.operation = operation
+        lastError = nil
+        setState(.running)
+        do {
+            switch operation {
+            case .compact: _ = try await request("thread/compact/start", ["threadId": .string(threadID)])
+            case .review:
+                let target: JSONValue = instructions.isEmpty ? ["type": "uncommittedChanges"] : ["type": "custom", "instructions": .string(instructions)]
+                let answer = try await request("review/start", ["threadId": .string(threadID), "target": target])
+                if let id = answer["turn"]?["id"]?.stringValue { turnBegan(id) }
+            }
+        } catch {
+            if turnID == nil, connection != nil {
+                forgetTurn()
+                setState(.idle)
+            }
+            throw error
+        }
+    }
+
     private func turnBegan(_ id: String) {
         guard !finishedTurns.contains(id), turnID != id else { return }
         turnID = id
@@ -254,7 +293,7 @@ public final class CodexRunner: ChatRunner {
     /// doesn't, its process is stopped.
     public func interrupt() async throws {
         guard connection != nil, let threadID else { throw RunnerError.notRunning(nil) }
-        guard let turn = turnID else {
+        guard let turn = turnID, operation != .review || reviewerTurn != nil else {
             stopWanted = currentState != .idle
             return
         }
@@ -266,9 +305,9 @@ public final class CodexRunner: ChatRunner {
             self.eventContinuation.yield(.failed("Codex didn't stop, so its process was ended. The next message starts it again."))
             await self.shutdown()
         }
-        let running = commands.values
+        let running = commands.values, toStop = reviewerTurn ?? turn
         // Not waited for: an interrupt for a turn that is already over gets no answer.
-        Task { [weak self] in _ = try? await self?.request("turn/interrupt", ["threadId": .string(threadID), "turnId": .string(turn)]) }
+        Task { [weak self] in _ = try? await self?.request("turn/interrupt", ["threadId": .string(threadID), "turnId": .string(toStop)]) }
         for command in running { terminate(command) }
         for (thread, turn) in otherTurns {
             Task { [weak self] in _ = try? await self?.request("turn/interrupt", ["threadId": .string(thread), "turnId": .string(turn)]) }
@@ -304,6 +343,9 @@ public final class CodexRunner: ChatRunner {
 
     private func forgetTurn() {
         (turnID, stopWanted, lastError, lastMessage) = (nil, false, nil, nil)
+        (operation, reviewerTurn) = (nil, nil)
+        for waiter in operationWaiters { waiter.resume() }
+        operationWaiters = []
         // Subagents run on after their parent's turn, and so do their commands.
         commands = commands.filter { $0.value.thread != threadID }
         (streamed, patches) = ([:], [:])
@@ -519,6 +561,12 @@ public final class CodexRunner: ChatRunner {
 
     // MARK: Models
 
+    /// The skills Codex offers in the Session's folder.
+    public func skills(in folder: URL) async throws -> [CodexSkill] {
+        let answer = try await request("skills/list", ["cwds": [.string(folder.path)]])
+        return (answer["data"]?.arrayValue ?? []).flatMap { $0["skills"]?.arrayValue ?? [] }.compactMap(CodexSkill.init)
+    }
+
     /// The models Codex offers now, and its config's own pick.
     public func catalog() async throws -> CodexCatalog {
         var models: [CodexCatalog.Model] = [], cursor: String?
@@ -598,7 +646,11 @@ public final class CodexRunner: ChatRunner {
         }
         switch method {
         case "turn/started":
-            if let id = params["turn"]?["id"]?.stringValue { turnBegan(id) }
+            guard let id = params["turn"]?["id"]?.stringValue else { return }
+            // A review's turn has the ID from its request's answer; this is the reviewer's.
+            guard operation == .review else { return turnBegan(id) }
+            reviewerTurn = id
+            if stopWanted, turnID != nil { Task { try? await interrupt() } }
         case "turn/completed":
             turnCompleted(params["turn"] ?? .null)
         case "item/started":
@@ -616,6 +668,7 @@ public final class CodexRunner: ChatRunner {
             guard let id = params["itemId"]?.stringValue, let delta = params["delta"]?.stringValue else { return }
             streamed[id, default: ""] += delta
             eventContinuation.yield(.reply(id: id, .thinking(0, delta, narrates: false)))
+        case "skills/changed": skillsChanged()
         case "serverRequest/resolved":
             if let id = params["requestId"] { withdraw(Self.key(id)) }
         case "error":
@@ -635,7 +688,7 @@ public final class CodexRunner: ChatRunner {
     private func itemStarted(_ item: JSONValue) {
         guard let id = item["id"]?.stringValue, let type = CodexItem.type(item) else { return }
         switch type {
-        case "UserMessage", "ContextCompaction": return
+        case "UserMessage", "ContextCompaction", "EnteredReviewMode", "ExitedReviewMode": return
         case "AgentMessage", "Plan": eventContinuation.yield(.reply(id: id, .blockStarted(0, kind: "text")))
         case "Reasoning": eventContinuation.yield(.reply(id: id, .blockStarted(0, kind: "thinking")))
         default:
@@ -660,7 +713,7 @@ public final class CodexRunner: ChatRunner {
             if !rest.isEmpty { eventContinuation.yield(.reply(id: id, .text(0, rest))) }
         }
         streamed[id] = nil
-        if type != "UserMessage", type != "ContextCompaction" {
+        if !["UserMessage", "ContextCompaction", "EnteredReviewMode", "ExitedReviewMode"].contains(type) {
             eventContinuation.yield(.reply(id: id, .blockEnded(0)))
             eventContinuation.yield(.reply(id: id, .ended))
         }

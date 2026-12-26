@@ -81,7 +81,7 @@ public final class AppModel {
     public let toggles: ToggleState
     public let motion = MotionSettings()
     let activity = ActivityMonitor()
-    let commands = CommandsModel()
+    let commands: CommandsModel
     /// The Sessions' pull requests and GitHub's word on them (ADR 0177).
     let pullRequests: PullRequestsModel
     /// Sessions Claude started from others (ADR 0205).
@@ -348,6 +348,7 @@ public final class AppModel {
         }
         toggles = ToggleState(defaults: defaults, remembering: [.sidePane])
         toggles.asidesHidden = [environmentCardAside]  // off until asked for (ADR 0199)
+        commands = CommandsModel(defaults: defaults)
         store = inMemoryIndex ? try SessionIndexStore() : try SessionIndexStore(path: paths.indexDatabase.path)
         let accounts = (try? store.accounts()) ?? []
         let projects = Self.projectsRoots(accounts, paths: paths)
@@ -448,7 +449,7 @@ public final class AppModel {
             storedCwd = [:]
             accountsChanged(snapshot.accounts)
             let repos = snapshot.sections.compactMap(\.record.repoPath).map { URL(fileURLWithPath: $0) }
-            commands.setRepos(repos, config: workspaceAccount.config)
+            harnesses.readCommands(repos: repos, config: workspaceAccount.config)
         }
     }
 
@@ -957,18 +958,29 @@ public final class AppModel {
     var startingPrompts: [SessionID: StartingPrompt] = [:]
 
     /// Sends a prompt from the composer: starts (or resumes) the Session's process if needed.
-    func send(_ prompt: String, images: [PromptImage] = []) async {
+    func send(_ prompt: String, images: [PromptImage] = []) async { await start(prompt, images: images, nil) }
+
+    /// Sends `prompt`, or starts `operation`, which `prompt` is the command for.
+    private func start(_ prompt: String, images: [PromptImage] = [], _ operation: (AgentOperation, instructions: String)?) async {
         guard let id = selectedSessionID else { return }
         /// The Session's transcript; starting can replace it (a draft's folder, a fork, Codex's file).
         var shown: TranscriptModel? { transcript?.sessionID == id ? transcript : nil }
         let startsTurn = runtimes[id]?.isTurnActive != true
+        let hasLine = operation?.0 != .compact  // that leaves only its marker
         if runtimes[id]?.runner.isProcessRunning != true {
             shown?.notePromptSent()
-            startingPrompts[id] = StartingPrompt(text: prompt, images: images.compactMap(ShownImage.pending))
+            if hasLine { startingPrompts[id] = StartingPrompt(text: prompt, images: images.compactMap(ShownImage.pending)) }
         }
         do {
             let rt = try await ensureRuntime(id)
             startingPrompts[id] = nil  // `rt.send` shows it as its pending prompt, in the same main-actor step
+            if let (operation, instructions) = operation {
+                shown?.notePromptSent()  // cleared when the turn ends, line or not
+                await rt.perform(operation, instructions: instructions, shownAs: hasLine ? prompt : nil,
+                                 promptRows: shown?.rows.count(where: \.isPromptLike) ?? 0)
+                if rt.failure != nil { shown?.notePromptSent(false) }
+                return
+            }
             // What nested Sessions did meanwhile goes along, hidden (ADR 0205).
             let (text, notes) = addingNotes(to: prompt, for: id)
             nested.noteTurns[id] = nil
@@ -1004,16 +1016,32 @@ public final class AppModel {
         await selectedRuntime?.interrupt()
     }
 
-    /// Runs a command typed in the composer: `.prompt` handlers go to the headless Runner as `/name args`
-    /// (the CLI expands skills and custom commands itself); `.terminalFallback` runs it in the terminal,
+    /// Starts an operation between turns. While one runs the command goes back to the composer: the harness would stop the turn.
+    private func perform(_ operation: AgentOperation, _ line: String, args: String) async {
+        guard let id = selectedSessionID else { return }
+        let refusal: String? = if runtimes[id]?.isTurnActive == true { "wait for the turn to finish, or stop it" }
+            else if operation == .compact, isDraft(id) { "there’s nothing to compact yet" } else { nil }
+        if let refusal {
+            processStatus = "Couldn't run \(line): \(refusal)."
+            composerPrefill = line
+            return
+        }
+        await start(line, (operation, args))
+    }
+
+    /// Runs a command typed in the composer: `.prompt` handlers go to the Runner as a message, in the harness's spelling
+    /// (it expands skills and custom commands itself); `.terminalFallback` runs it in the terminal,
     /// between turns only (ADR 0014).
     func run(_ entry: CommandEntry, args: String) async {
-        let line = "/" + entry.name + (args.isEmpty ? "" : " " + args)
-        // One picked before the Session changed goes as text to an agent without commands.
-        if let id = selectedSessionID, !has(.slashCommands, id) { return await sendTyped(line) }
+        let line = SlashCommandRules.serialize("/" + entry.name, args: args)
+        // One picked before the Session's agent changed: the new one may have it too.
+        guard commands(of: selectedSessionID)?.entries.contains(where: { $0.id == entry.id && $0.handler == entry.handler }) == true else {
+            return await sendTyped(line)
+        }
         commands.noteUsed(entry)
         switch entry.handler {
-        case .prompt: await send(line)
+        case .prompt(let word): await send(SlashCommandRules.serialize(word, args: args))
+        case .operation(let operation): await perform(operation, line, args: args)
         case .terminalFallback: await runInTerminal(line)
         case .intent(.switchModel):
             if args.isEmpty { showModelPicker = true } else { await switchModel(to: args) }
@@ -1030,14 +1058,13 @@ public final class AppModel {
     /// `/word` (no further slash, so not a path) goes to the terminal too (commands.md); anything else is a prompt.
     func sendTyped(_ text: String) async {
         if let id = selectedSessionID, drafts[id]?.worktree == true { drafts[id]?.task = text }
-        if text.hasPrefix("/"), selectedSessionID.map({ has(.slashCommands, $0) }) ?? true {
-            let token = String(text.dropFirst().prefix { !$0.isWhitespace })
-            let args = String(text.dropFirst(token.count + 1)).trimmingCharacters(in: .whitespaces)
-            if let entry = commands.entry(named: token) {
+        if text.hasPrefix("/"), let commands = commands(of: selectedSessionID) {
+            if let (entry, args) = SlashCommandRules.split(text, commands) {
                 await run(entry, args: args)
                 return
             }
-            if !token.isEmpty, !token.contains("/") {
+            let token = text.dropFirst().prefix { !$0.isWhitespace }
+            if has(.terminal, selectedSessionID), !token.isEmpty, !token.contains("/") {
                 await runInTerminal(text)
                 return
             }

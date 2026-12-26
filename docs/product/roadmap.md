@@ -166,7 +166,7 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
   4. Forks (ADR 0218). Hand-off and `context: "fork"` (ADR 0219). Side chats (ADR 0220). Rewind and Edit (ADR 0221).
   5. Done 2026-12-26: one driver per harness in place of the checks in AppUI (ADRs 0222, 0223). Left, as they're touched: what a harness may have (plan mode, restoring files, the terminal, …) as
      optional parts of its driver.
-  6. Done 2026-12-26: Codex's questions, MCP forms and links, more access, "Always Allow" for an MCP tool (ADR 0224). Later: Codex's own commands and skills, the context bar, stopping a command that
+  6. Done 2026-12-26: Codex's questions, MCP forms and links, more access, "Always Allow" for an MCP tool (ADR 0224); its skills, `/compact` and `/review`. Later: the context bar, `/goal` (Codex then starts turns by itself), a review against a branch or a commit, stopping a command that
      outlives its turn, accounts, plan usage, MCP settings, `.jsonl.zst` files (off in Codex 0.180.0).
 - **ACP agents** (idea, 2026-12-26, after Codex): one adapter for agents that speak the
   [Agent Client Protocol](https://agentclientprotocol.com) (Gemini CLI, Copilot CLI, Cursor, OpenCode and others). Not for

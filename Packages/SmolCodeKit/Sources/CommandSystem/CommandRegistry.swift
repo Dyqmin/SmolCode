@@ -28,6 +28,7 @@ public enum CommandHandler: Sendable, Hashable {
     case prompt(String)      // send as a message via the Runner
     case intent(AppIntent)   // new session, switch model, open view…
     case nativeView(ViewID)  // cost, context, MCP editor…
+    case operation(AgentOperation)  // the harness does it; the Runner knows how it's asked
     case terminalFallback    // open the Session in the terminal and run it there
 }
 
@@ -59,6 +60,9 @@ public struct CommandEntry: Sendable, Hashable, Identifiable {
     public var modelInvocable: Bool
     /// The `.md` / `SKILL.md` file the entry was discovered from, if any.
     public var fileURL: URL?
+
+    /// The message's first word that asks for it: `/name`, or as its harness spells it.
+    public var invocation: String { if case .prompt(let word) = handler { word } else { "/" + name } }
 
     public init(name: String, summary: String? = nil, argumentHint: String? = nil,
                 source: CommandSource, scope: CommandScope? = nil, handler: CommandHandler,
@@ -147,6 +151,14 @@ public final class CommandRegistry {
     /// The entry `/name` runs, by precedence (file-based first, then app, mod, built-in).
     public func entry(named name: String) -> CommandEntry? {
         entries.first { $0.name == name }
+    }
+
+    public func entry(id: String) -> CommandEntry? { entries.first { $0.id == id } }
+
+    /// The command a message's first word asks for, as `/name` or as its harness spells it. A path isn't one.
+    public func entry(invokedBy word: String) -> CommandEntry? {
+        if word.hasPrefix("/"), let entry = entry(named: String(word.dropFirst())) { return entry }
+        return entries.first { $0.invocation == word }
     }
 
     /// Replaces one layer (for example `.discovered` after each discovery run).

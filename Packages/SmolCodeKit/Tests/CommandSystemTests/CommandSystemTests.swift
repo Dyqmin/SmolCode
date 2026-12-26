@@ -337,3 +337,44 @@ final class Received: Sendable {
         watcher.stop()
     }
 }
+
+/// Codex's skills: the front matter's name, folders in folders, and the places it looks in (codex-facts.md).
+@Test func codexSkillsAreFoundWhereCodexLooks() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "codex-skills-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    func skill(_ path: String, _ matter: String) throws {
+        let folder = root.appending(path: path)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try "---\n\(matter)\n---\nText\n".write(to: folder.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
+    }
+    try skill(".agents/skills/folder", "name: other-name\ndescription: D")
+    try skill(".agents/skills/shared", "description: The user's")
+    try skill(".codex/skills/.system/own", "name: own")
+    try skill("repo/.agents/skills/group/deep", "name: deep")
+    try skill("repo/.codex/skills/shared", "description: The repo's")
+    let roots = CodexSkillRoots(home: root.appending(path: ".codex"), repos: [root.appending(path: "repo")])
+    let found = roots.discover()
+    #expect(found.map(\.name) == ["deep", "other-name", "own", "shared"])
+    #expect(found.map(\.scope) == [.project, .user, nil, .project] && found.map(\.invocation) == ["$deep", "$other-name", "$own", "$shared"])
+    #expect(found.last?.summary == "The repo's" && roots.watchedPaths.count == 5)
+}
+
+/// The owner lets go of the watcher while its callback runs, so the callback has the last reference: it ends there, without a deadlock.
+@Test func aWatcherCanEndInItsOwnCallback() async throws {
+    let copy = try FixtureCopy()
+    defer { copy.remove() }
+    final class Box: @unchecked Sendable { var watcher: CommandDiscoveryWatcher? }
+    let box = Box(), (calls, call) = AsyncStream.makeStream(of: Void.self)
+    weak var ended: CommandDiscoveryWatcher?
+    box.watcher = CommandDiscoveryWatcher(roots: copy.roots, latency: 0.05) { _ in
+        box.watcher = nil
+        call.yield()
+    }
+    ended = box.watcher
+    box.watcher?.start()
+    try await Task.sleep(for: .milliseconds(300))
+    try copy.write("---\ndescription: New\n---\n", to: "commands/ends.md", in: copy.claudeHome)
+    for await _ in calls { break }
+    for _ in 0..<200 where ended != nil { try await Task.sleep(for: .milliseconds(5)) }
+    #expect(ended == nil)
+}

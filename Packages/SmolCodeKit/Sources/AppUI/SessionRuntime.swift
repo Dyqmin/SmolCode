@@ -280,6 +280,18 @@ final class SessionRuntime {
         }
     }
 
+    /// Starts something that isn't a message, between turns. `shown`: its line in the transcript; nil when it writes none.
+    func perform(_ operation: AgentOperation, instructions: String, shownAs shown: String?, promptRows: Int) async {
+        pendingID += 1
+        question = nil
+        pendingPrompts = shown.map { [PendingPrompt(id: pendingID, text: $0, images: [], midTurn: false, landsAt: promptRows + 1)] } ?? []
+        (currentStep, turnRecap, stoppedByUser, failure) = (nil, nil, false, nil)
+        do { try await runner.perform(operation, instructions: instructions) } catch {
+            failure = "Couldn't start it: \(error)"
+            pendingPrompts = []
+        }
+    }
+
     func interrupt() async {
         if runner.isTurnRunning { (stoppedByUser, question) = (true, nil) }
         do { try await runner.interrupt() } catch { failure = "Couldn't interrupt: \(error)" }

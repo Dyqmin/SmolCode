@@ -52,12 +52,12 @@ struct CodexSessionTests {
         let (model, root) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }
         let id = model.startNewSession(folder: root)
-        #expect(model.has([.slashCommands, .terminal, .restoresFiles, .changesModeDuringTurn], id) && model.mcpFolder(id) != nil)
+        #expect(model.has([.terminal, .restoresFiles, .changesModeDuringTurn], id) && model.mcpFolder(id) != nil)
         model.setDraftHarness(.codex, for: id)
-        #expect(!model.has(.slashCommands, id) && !model.has(.changesModeDuringTurn, id) && model.mcpFolder(id) == nil)
+        #expect(!model.has(.terminal, id) && !model.has(.changesModeDuringTurn, id) && model.mcpFolder(id) == nil)
         await model.openInTerminal()
         #expect(model.processStatus == "Couldn't open the terminal: not available for Codex yet." && model.drafts[id] != nil)
-        #expect(!model.has(.slashCommands, nil))
+        #expect(!model.has(.terminal, nil) && model.commands(of: nil) == nil)
         model.setDraftHarness(.claudeCode, for: id)
         #expect(model.has(.terminal, id))
     }
@@ -389,6 +389,75 @@ struct CodexSessionTests {
         model.select(id)
         #expect(await model.pullRequestReport(id).contains("\"bound\" : false"))
         #expect(try model.store.session(id)?.branchList == ["feature/x"])
+    }
+
+    // MARK: Commands
+
+    private func skill(_ name: String, in folder: URL) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try "---\nname: \(name)\ndescription: About \(name)\n---\nDo it.\n".write(to: folder.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
+    }
+
+    /// `/` offers each agent's own commands, and a draft's list follows its agent. No process is started for it.
+    @Test func eachHarnessHasItsOwnCommands() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try skill("greet", in: root.appending(path: ".agents/skills/greet"))
+        let codex = FakeCodex()
+        model.harnesses.codex.launcher = codex
+        model.harnesses.readCommands(repos: [root], config: .default)
+        let id = model.startNewSession(folder: root)
+        func names() -> [String] { model.commands(of: id)?.pickerEntries.map(\.name) ?? [] }
+        #expect(names().contains("doctor") && !names().contains("greet"))
+        model.setDraftHarness(.codex, for: id)
+        try await wait { names().contains("greet") }
+        #expect(names() == ["btw", "compact", "greet", "model", "review"] && codex.sessions.isEmpty)
+    }
+
+    @Test func aSkillIsSentInCodexsSpelling() async throws {
+        let (model, codex, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try skill("greet", in: root.appending(path: ".agents/skills/greet"))
+        model.harnesses.readCommands(repos: [root], config: .default)
+        try await wait { model.commands(of: id)?.entry(named: "greet") != nil }
+        await model.run(try #require(model.commands(of: id)?.entry(named: "greet")), args: "Ada")
+        let input = codex.sent(id, "turn/start").first?["input"]?.arrayValue ?? []
+        #expect(input.first?["text"] == "$greet Ada" && input.last?["path"]?.stringValue?.hasSuffix("greet/SKILL.md") == true)
+        // While its turn runs, what would stop it goes back to the composer.
+        await model.sendTyped("/review the parser")
+        #expect(model.composerPrefill == "/review the parser" && codex.sent(id, "review/start").isEmpty)
+        #expect(model.processStatus == "Couldn't run /review the parser: wait for the turn to finish, or stop it.")
+        // Not a command: text, as Codex has no terminal to run it in here.
+        codex.endTurn(id)
+        try await wait { model.runtimes[id]?.isTurnActive == false }
+        await model.sendTyped("/unknown thing")
+        #expect(codex.prompts(id).last == "/unknown thing")
+        await model.services.pool.shutdownAll()
+    }
+
+    /// It has no line, so no prompt is shown waiting for one; the turn before it is closed meanwhile, and open again for what comes next.
+    @Test func compactingShowsNoPrompt() async throws {
+        let (model, codex, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        await model.sendTyped("/compact")
+        #expect(codex.sent(id, "thread/compact/start").count == 1 && codex.prompts(id).isEmpty)
+        let runtime = try #require(model.runtimes[id])
+        #expect(runtime.pendingPrompts.isEmpty && model.startingPrompts[id] == nil && runtime.failure == nil)
+        try await wait { runtime.isTurnActive }
+        #expect(model.transcript?.promptSent == true)
+        codex.connection(id)?.emit(#"{"method":"turn/completed","params":{"threadId":"thread-\#(id.rawValue)","turn":{"id":"K","status":"completed"}}}"#)
+        try await wait { !runtime.isTurnActive }
+        await model.services.pool.shutdownAll()
+    }
+
+    @Test func aNewSessionHasNothingToCompact() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FakeCodex()
+        model.harnesses.codex.launcher = codex
+        model.setDraftHarness(.codex, for: model.startNewSession(folder: root))
+        await model.sendTyped("/compact")
+        #expect(model.processStatus == "Couldn't run /compact: there’s nothing to compact yet." && codex.sessions.isEmpty)
     }
 }
 

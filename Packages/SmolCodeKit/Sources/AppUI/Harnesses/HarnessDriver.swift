@@ -1,4 +1,5 @@
 import AppCore
+import CommandSystem
 import Foundation
 import ReadModel
 import Runners
@@ -9,9 +10,7 @@ import SessionIndex
 struct HarnessFeatures: OptionSet, Sendable, Hashable {
     let rawValue: Int
 
-    /// `/name` in the composer runs a command; without it, it's text like any other.
-    static let slashCommands = Self(rawValue: 1 << 0)
-    /// Its TUI can take over a Session, in the embedded terminal.
+    /// Its TUI can take over a Session, in the embedded terminal, and runs the commands the app doesn't know.
     static let terminal = Self(rawValue: 1 << 1)
     /// A Session can be followed from the phone or the web (ADR 0064).
     static let remoteControl = Self(rawValue: 1 << 2)
@@ -107,6 +106,12 @@ protocol HarnessDriver: AnyObject {
     func ownLinesStart(in file: URL) -> ByteOffset
     /// Calls `changed` with the transcripts that changed. Again: in place of the last call. Spawns nothing.
     func startWatching(_ changed: @escaping ProjectsWatcher.Handler)
+
+    // Its commands
+    /// What `/` offers in this Session.
+    func commands(of id: SessionID) -> CommandRegistry
+    /// Reads the ones in files, for the Workspace's repos and Account, and follows their changes. Starts no process.
+    func readCommands(repos: [URL], config: ClaudeConfigFolder)
 
     // New Sessions
     /// A new Session starts with what was picked last (ADR 0156). Once per Session: what's picked in it since stays.

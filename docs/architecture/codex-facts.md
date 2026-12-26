@@ -106,6 +106,24 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   `permissions` back with `scope` `turn` or `session`; `{}` denies it, and the turn goes on. With `session`, a later turn's command wrote there without asking.
 - **Requests never seen,** by their types: `account/chatgptAuthTokens/refresh` goes with the `chatgptAuthTokens` login, `attestation/generate` with the capability
   `requestAttestation`, the `openai/form` elicitation with a capability too. `applyPatchApproval` and `execCommandApproval` weren't looked into further.
+- **Skills, compacting and reviews** (0.180.0). Nothing lists the TUI's `/` commands, and one sent as text is only text: `/compact` got a reply and
+  compacted nothing.
+  - `skills/list` (`cwds`) gives `name`, `description`, `interface`, `path`, `scope` (`user`, `repo`, `system`, `admin`), `enabled` and `pluginId`; it answered in
+    under 50 ms. `skills/changed` (no fields) comes when a skill's file changes, and once at a thread's start. It has skills of plugins
+    (`<plugin>:<name>`) that aren't in the folders below.
+  - Codex finds them in `~/.agents/skills`, `~/.codex/skills` (its own in `.system`), and the repo's `.agents/skills` and `.codex/skills`, also in folders inside
+    those. The name is the front matter's, else the folder's. Two of the same name are both listed.
+  - `$name` anywhere in a message puts the skill's text in the conversation at once; so does an input item `{"type": "skill", "name", "path"}`, and both together
+    do it once. With `/name` the model has to look for the file first. In a steered message the model read the file itself, then followed it.
+  - `thread/compact/start` answers `{}` and runs as a turn with one `contextCompaction` item.
+  - `review/start` (`uncommittedChanges`, `baseBranch`, `commit`, `custom` with `instructions`) runs as a turn too. **Its answer and `turn/completed` have one turn ID,
+    `turn/started` another, the reviewer's.** `turn/interrupt` takes only the reviewer's; with the other it's an error.
+  - A review's result is the last `agentMessage`, with the findings as text; `ExitedReviewMode` has them as data (`review_output.findings`).
+  - In the file, the reviewer's lines are among the Session's with a `thread_id` and `turn_id` of their own, its prompt included, and that turn gets no
+    end. The reviewer also has a rollout of its own (`source: {"subagent": "review"}`), which stays when the Session is deleted.
+  - `thread/fork` after a review works; `thread/revert` to before one fails ("does not have a persisted start boundary").
+  - **Started during a turn, both stop that turn.** A steer with the old turn's ID is then refused.
+  - `thread/goal/set` starts turns by itself, one after another, until the model says the goal is met. An ephemeral thread has no goals.
 - **`auto_review`** (on-request, workspace-write): no request reached the client, for a patch or an MCP call.
   `item/autoApprovalReview/started` and `…/completed` say what was reviewed (`targetItemId`), the result, risk and reason. Only
   approvals were seen. **`never` with `danger-full-access`** asked for nothing, MCP calls included.

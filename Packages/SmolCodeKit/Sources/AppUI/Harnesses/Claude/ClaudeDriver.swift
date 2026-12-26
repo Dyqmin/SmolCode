@@ -1,4 +1,5 @@
 import AppCore
+import CommandSystem
 import Foundation
 import ReadModel
 import Runners
@@ -8,7 +9,7 @@ import SessionIndex
 /// efforts. A pick applies to the running process over the control channel, else at the next start as a flag (ADR 0103).
 @MainActor @Observable
 final class ClaudeDriver: HarnessDriver {
-    let features: HarnessFeatures = [.slashCommands, .terminal, .remoteControl, .restoresFiles, .changesModeDuringTurn, .cacheTimer,
+    let features: HarnessFeatures = [.terminal, .remoteControl, .restoresFiles, .changesModeDuringTurn, .cacheTimer,
                                      .mcpSettings, .knowsOtherProcesses, .contextReport, .recordsBranch, .rewindsToAnyMessage, .writesCallsAtOnce]
 
     let isAvailable = true
@@ -40,6 +41,8 @@ final class ClaudeDriver: HarnessDriver {
     }
     /// Bumped when a Session's effort is chosen (stored in UserDefaults, which isn't observed).
     private var effortVersion = 0
+    @ObservationIgnored private let registry = CommandRegistry()
+    @ObservationIgnored private let commandFiles = CommandFiles()
     /// Each Account's model list (ADR 0175), read at every headless start; kept across launches.
     private(set) var modelCatalogs: [Int64: ModelCatalog] = [:]
 
@@ -51,6 +54,36 @@ final class ClaudeDriver: HarnessDriver {
             if let id = Int64(e.key), let data = e.value as? Data,
                let catalog = try? JSONDecoder().decode(ModelCatalog.self, from: data) { all[id] = catalog }
         }
+        refreshBuiltIns()
+    }
+
+    // MARK: Its commands
+
+    func commands(of id: SessionID) -> CommandRegistry { registry }
+
+    func readCommands(repos: [URL], config: ClaudeConfigFolder) {
+        commandFiles.read(DiscoveryRoots.default(config: config, repos: repos)) { [weak self] in
+            self?.registry.setEntries($0, for: .discovered)
+            self?.refreshBuiltIns()
+        }
+    }
+
+    /// The headless init event lists what really works headless for this CLI version. Kept, so the Picker knows it before a process runs.
+    func learnCommands(from info: SystemInit) {
+        let learned = BuiltInCommands.Learned(slashCommands: info.slashCommands, terminalSlashCommands: info.terminalSlashCommands,
+                                              skills: info.skills, cliVersion: info.claudeCodeVersion)
+        guard learned != learnedCommands else { return }
+        if let data = try? JSONEncoder().encode(learned) { defaults.set(data, forKey: "builtInsLearned") }
+        refreshBuiltIns()
+    }
+
+    private var learnedCommands: BuiltInCommands.Learned? {
+        defaults.data(forKey: "builtInsLearned").flatMap { try? JSONDecoder().decode(BuiltInCommands.Learned.self, from: $0) }
+    }
+
+    private func refreshBuiltIns() {
+        let fileBased = Set(registry.entries.filter(\.source.isFileBased).map(\.name))
+        registry.setEntries(BuiltInCommands.entries(learned: learnedCommands, fileBased: fileBased), for: .builtIns)
     }
 
     // MARK: Its files
@@ -171,7 +204,7 @@ final class ClaudeDriver: HarnessDriver {
     }
 
     func connect(_ runtime: SessionRuntime, of id: SessionID) {
-        runtime.onInit = { [weak context] in context?.handle(.started($0)) }
+        runtime.onInit = { [weak self] in self?.learnCommands(from: $0) }
         runtime.onSyntheticText = { [weak context] in context?.handle(.localReply($0)) }
         runtime.onNotLoggedIn = { [weak context] in context?.handle(.loginRequired(id)) }
         runtime.onRateLimit = { [weak context] in context?.handle(.planLimitsLearned(id, $0)) }

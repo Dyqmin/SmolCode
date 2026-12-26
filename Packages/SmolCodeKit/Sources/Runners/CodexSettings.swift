@@ -115,3 +115,23 @@ public struct CodexCatalog: Sendable, Equatable, Codable {
         }
     }
 }
+
+/// A skill as `skills/list` has it.
+public struct CodexSkill: Sendable, Equatable {
+    public enum Scope: String, Sendable { case user, repo, system, admin }
+    public var name: String
+    public var summary: String?
+    public var scope: Scope?
+    public var isPlugins: Bool
+    public var file: URL
+
+    /// Nil for one that's turned off.
+    init?(_ json: JSONValue) {
+        guard let name = json["name"]?.stringValue, let path = json["path"]?.stringValue, json["enabled"]?.boolValue != false else { return nil }
+        self.name = name
+        summary = [json["interface"]?["shortDescription"], json["shortDescription"], json["description"]].lazy.compactMap { $0?.stringValue }.first { !$0.isEmpty }
+        scope = json["scope"]?.stringValue.flatMap(Scope.init)
+        isPlugins = json["pluginId"]?.stringValue != nil
+        file = URL(fileURLWithPath: path)
+    }
+}

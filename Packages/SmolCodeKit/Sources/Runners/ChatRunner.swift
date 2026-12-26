@@ -13,6 +13,8 @@ public protocol ChatRunner: SessionRunner {
     var nextLaunch: SessionLaunch? { get }
     /// Calls `handle` with every event, in order, until the task is cancelled. One consumer.
     func observe(_ handle: @escaping @MainActor (RunnerEvent) -> Void) -> Task<Void, Never>
+    /// Starts one between turns; it runs as a turn of its own.
+    func perform(_ operation: AgentOperation, instructions: String) async throws
     /// Answers a pending request.
     func respond(to requestID: String, with decision: PermissionDecision) async throws
 }

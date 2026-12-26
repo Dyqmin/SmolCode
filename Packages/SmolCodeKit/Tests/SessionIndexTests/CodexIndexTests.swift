@@ -26,7 +26,7 @@ struct CodexIndexTests {
         line("session_meta", #"{"id":"\#(id)","cwd":"\#(cwd)","git":{"branch":"main"},\#(more)}"#)
     }
     static func prompt(_ id: String, _ text: String) -> String {
-        line("event_msg", #"{"type":"item_completed","thread_id":"t","item":{"type":"UserMessage","id":"\#(id)","content":[{"type":"text","text":"\#(text)"}]}}"#)
+        line("event_msg", #"{"type":"item_completed","item":{"type":"UserMessage","id":"\#(id)","content":[{"type":"text","text":"\#(text)"}]}}"#)
     }
 
     @discardableResult

@@ -241,13 +241,15 @@ struct ComposerView: View {
     }
 
     private var pickerOpen: Bool {
-        chip == nil && !shellMode && model.has(.slashCommands, model.selectedSessionID) && SlashCommandRules.query(for: text, dismissed: pickerDismissed) != nil && !(picker?.rows.isEmpty ?? true)
+        chip == nil && !shellMode && model.selectedSessionID != nil && SlashCommandRules.query(for: text, dismissed: pickerDismissed) != nil && !(picker?.rows.isEmpty ?? true)
     }
 
     private func makePicker() {
         guard picker == nil else { return }
-        let commands = model.commands
-        picker = PickerModel(placeholder: "Commands", source: { commands.pickerEntries() }, recency: { commands.recency }) { entry in
+        let model = model
+        picker = PickerModel(placeholder: "Commands",
+                             source: { model.commands(of: model.selectedSessionID).map(model.commands.pickerEntries) ?? [] },
+                             recency: { model.commands.recency }) { entry in
             accept(entry.id)
         }
     }
@@ -268,7 +270,7 @@ struct ComposerView: View {
         switch runtime?.state {
         case .running?: return "\(agent) is working… \(floating == nil ? "Esc" : "⌘.") stops"
         case .awaitingApproval?: return "\(agent) is waiting for you"
-        default: return "Message \(agent) — " + (model.has(.slashCommands, model.selectedSessionID) ? "/ for commands, " : "") + "⌃R for history"
+        default: return "Message \(agent) — / for commands, ⌃R for history"
         }
     }
 
@@ -287,7 +289,7 @@ struct ComposerView: View {
     }
 
     private func accept(_ entryID: String) {
-        guard let entry = model.commands.entry(id: entryID) else { return }
+        guard let entry = model.commands(of: model.selectedSessionID)?.entry(id: entryID) else { return }
         model.motion.animate { chip = entry }
         text = ""
     }
@@ -315,7 +317,7 @@ struct ComposerView: View {
 
     /// Puts a prompt back in the composer; a leading `/command` becomes its Chip again.
     private func restore(_ prompt: String) {
-        if model.has(.slashCommands, model.selectedSessionID), let (name, args) = SlashCommandRules.split(prompt), let entry = model.commands.entry(named: name) {
+        if let commands = model.commands(of: model.selectedSessionID), let (entry, args) = SlashCommandRules.split(prompt, commands) {
             model.motion.animate { chip = entry }
             text = args
         } else {

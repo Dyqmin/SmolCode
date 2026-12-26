@@ -26,6 +26,8 @@ struct CodexDecoder {
     /// Lines with nothing to show: read for their cwd and time only.
     private static let quiet: Set<String> = ["session_meta", "compacted"]
     private let json = JSONDecoder()
+    /// The conversation's own threads; empty: not known.
+    var threads: Set<String> = []
 
     // MARK: The reader's three questions
 
@@ -75,6 +77,10 @@ struct CodexDecoder {
         if Self.quiet.contains(type) { return quiet() }
         guard type == "event_msg" else { return nil }
         switch payload["type"]?.stringValue {
+        // A review's reviewer writes here under its own thread ID. What it was told isn't the user's.
+        case "item_completed" where payload["item"]?["type"]?.stringValue == "UserMessage"
+            && !threads.isEmpty && payload["thread_id"]?.stringValue.map(threads.contains) == false:
+            return quiet()
         case "item_completed":
             return item(payload["item"] ?? .null, meta: { meta($0, subtype: $1, id: $2) })
         case "turn_aborted" where payload["reason"]?.stringValue == "interrupted":
@@ -161,12 +167,30 @@ struct CodexDecoder {
             return tool(result: Self.text(item["content_items"]), failed: failed)
         case "McpToolCall":
             return tool(result: item["error"]?["message"]?.stringValue ?? Self.text(item["result"]?["content"]), failed: failed)
+        case "EnteredReviewMode":
+            var m = meta("user", nil, id)
+            m.promptText = Self.reviewPrompt(item["target"] ?? .null)
+            return Parsed(metadata: [m], entry: .userPrompt(m, text: m.promptText!))
+        case "ExitedReviewMode":  // the reply after it says the same
+            let m = meta("codex:review", nil, id)
+            return Parsed(metadata: [m], entry: .event(m))
         case "ContextCompaction":
             let m = meta("system", "compact_boundary", id)
             return Parsed(metadata: [m], entry: .system(m, SystemEvent(subtype: "compact_boundary", content: nil, compact: nil)))
         default:
             return tool(result: "", failed: failed)
         }
+    }
+
+    /// The command that asks for this review.
+    private static func reviewPrompt(_ target: JSONValue) -> String {
+        let what: String? = switch target["type"]?.stringValue {
+        case "custom": target["instructions"]?.stringValue
+        case "baseBranch": target["branch"]?.stringValue.map { "changes against \($0)" }
+        case "commit": target["sha"]?.stringValue.map { "commit \($0.prefix(10))" }
+        default: nil
+        }
+        return ["/review", what].compactMap(\.self).joined(separator: " ")
     }
 
     private static func text(_ parts: JSONValue?) -> String {

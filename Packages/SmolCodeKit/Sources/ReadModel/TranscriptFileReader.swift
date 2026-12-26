@@ -19,6 +19,9 @@ public struct TranscriptFileReader: TranscriptReading {
         segments = format == .codex ? CodexRollout.segments(of: fileURL) : [.init(url: fileURL, start: 0, end: nil)]
     }
 
+    /// The threads whose files it reads: a Codex line can be of another one.
+    private var threads: Set<String> { format == .codex ? Set(segments.compactMap { CodexRollout.threadID(of: $0.url) }) : [] }
+
     /// `LineScanner.scan` over the whole conversation.
     @discardableResult
     private func scan(from start: ByteOffset, upTo end: ByteOffset? = nil, skip: (String?) -> Bool = { _ in false },
@@ -50,7 +53,7 @@ public struct TranscriptFileReader: TranscriptReading {
     public func readMetadata(
         from offset: ByteOffset, upTo end: ByteOffset?, stopAfter: (EntryMetadata) -> Bool
     ) throws -> ReadResult<EntryMetadata> {
-        let decoder = LineDecoder(format)
+        let decoder = LineDecoder(format, threads)
         var result = ReadResult<EntryMetadata>(items: [], newOffset: offset, unsupported: [], skippedCount: 0)
         result.newOffset = try scan(from: offset, upTo: end, skip: skipForMetadata, peak: { result.peakLineBufferBytes = max(result.peakLineBufferBytes, $0) }) { line in
             guard line.bytes != nil else { result.skippedCount += 1; return true }
@@ -66,7 +69,7 @@ public struct TranscriptFileReader: TranscriptReading {
     }
 
     public func readEntries(from offset: ByteOffset = 0, upTo end: ByteOffset? = nil) throws -> ReadResult<TranscriptEntry> {
-        let decoder = LineDecoder(format)
+        let decoder = LineDecoder(format, threads)
         var result = ReadResult<TranscriptEntry>(items: [], newOffset: offset, unsupported: [], skippedCount: 0)
         result.newOffset = try scan(from: offset, upTo: end, skip: skipAlways, peak: { result.peakLineBufferBytes = max(result.peakLineBufferBytes, $0) }) { line in
             guard line.bytes != nil else { result.skippedCount += 1; return true }
@@ -85,7 +88,7 @@ public struct TranscriptFileReader: TranscriptReading {
         from offset: ByteOffset = 0, upTo end: ByteOffset? = nil,
         _ body: (EntryMetadata) throws -> Void, unsupported: (UnsupportedLine) -> Void = { _ in }
     ) throws -> ByteOffset {
-        let decoder = LineDecoder(format)
+        let decoder = LineDecoder(format, threads)
         return try scan(from: offset, upTo: end, skip: skipForMetadata) { line in
             guard line.bytes != nil else { return true }
             switch decoder.metadata(line) {
@@ -100,7 +103,7 @@ public struct TranscriptFileReader: TranscriptReading {
     @discardableResult
     public func forEachEntry(from offset: ByteOffset = 0, upTo end: ByteOffset? = nil,
                              _ body: (TranscriptEntry) throws -> Void) throws -> ByteOffset {
-        let decoder = LineDecoder(format)
+        let decoder = LineDecoder(format, threads)
         return try scan(from: offset, upTo: end, skip: skipForMetadata) { line in
             guard line.bytes != nil else { return true }
             try body(decoder.entry(line))
@@ -140,7 +143,7 @@ public struct TranscriptFileReader: TranscriptReading {
     public func entry(at offset: ByteOffset) throws -> TranscriptEntry? {
         var found: TranscriptEntry?
         try scan(from: offset) { line in
-            found = LineDecoder(format).entry(line)
+            found = LineDecoder(format, threads).entry(line)
             return false
         }
         return found
@@ -152,7 +155,7 @@ public struct TranscriptFileReader: TranscriptReading {
         guard format == .codex else { return try entry(at: offset) }
         var found: TranscriptEntry?
         try scan(from: offset) { line in
-            found = CodexDecoder().result(line)
+            found = CodexDecoder(threads: threads).result(line)
             return false
         }
         return found
@@ -163,7 +166,7 @@ public struct TranscriptFileReader: TranscriptReading {
     public func forEachEntry(at offsets: [ByteOffset], _ body: (TranscriptEntry) throws -> Void) throws {
         guard let first = offsets.min(), let last = offsets.max() else { return }
         let wanted = Set(offsets)
-        let decoder = LineDecoder(format)
+        let decoder = LineDecoder(format, threads)
         try scan(from: first, skip: skipAlways) { line in
             if wanted.contains(line.offset) { try body(decoder.entry(line)) }
             return line.offset < last
@@ -205,10 +208,10 @@ private enum LineDecoder {
     case claudeCode(EntryDecoder)
     case codex(CodexDecoder)
 
-    init(_ format: TranscriptFormat) {
+    init(_ format: TranscriptFormat, _ threads: Set<String>) {
         self = switch format {
         case .claudeCode: .claudeCode(EntryDecoder())
-        case .codex: .codex(CodexDecoder())
+        case .codex: .codex(CodexDecoder(threads: threads))
         }
     }
 

@@ -165,4 +165,47 @@ struct CodexTranscriptTests {
         #expect(TranscriptFormat.of(URL(fileURLWithPath: "/x/rollout-2026-12-26T10-00-00-t.jsonl")) == .codex)
         #expect(TranscriptFormat.of(URL(fileURLWithPath: "/x/0b3f.jsonl")) == .claudeCode)
     }
+
+    private static let thread = "01a2b2ff-0000-7000-8000-000000000001"
+    private static func event(_ thread: String, _ turn: String, _ item: String) -> String {
+        line("event_msg", #"{"type":"item_completed","thread_id":"\#(thread)","turn_id":"\#(turn)","item":\#(item)}"#)
+    }
+
+    /// A review as Codex writes it: the reviewer's lines are in the same file, under a thread and a turn of its own.
+    private func review() throws -> TranscriptFileReader {
+        let own = Self.thread, other = "01a2b2ff-0000-7000-8000-000000000002"
+        let lines = [
+            Self.line("session_meta", #"{"id":"\#(own)","cwd":"/r"}"#),
+            Self.event(own, "R", #"{"type":"EnteredReviewMode","id":"e","target":{"type":"custom","instructions":"only a.txt"}}"#),
+            Self.line("event_msg", #"{"type":"task_started","turn_id":"inner"}"#),
+            Self.event(other, "inner", #"{"type":"UserMessage","id":"hidden","content":[{"type":"text","text":"Review this."}]}"#),
+            Self.event(other, "inner", #"{"type":"CommandExecution","id":"c","command":["/bin/zsh","-lc","ls"],"parsed_cmd":[],"status":"completed","aggregated_output":"","exit_code":0}"#),
+            Self.event(own, "R", #"{"type":"ExitedReviewMode","id":"x","review_output":{"findings":[]}}"#),
+            Self.event(own, "R", #"{"type":"AgentMessage","id":"m","content":[{"type":"Text","text":"Fine."}]}"#),
+            Self.line("event_msg", #"{"type":"task_complete","turn_id":"R"}"#),
+            Self.event(own, "next", #"{"type":"UserMessage","id":"p","content":[{"type":"text","text":"Thanks"}]}"#),
+        ]
+        let dir = FileManager.default.temporaryDirectory.appending(path: "codex-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appending(path: "rollout-2026-12-26T10-00-00-\(own).jsonl")
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: url)
+        return TranscriptFileReader(fileURL: url)
+    }
+
+    @Test func aReviewShowsAsItsCommandAndTheReviewersPromptDoesNot() throws {
+        let reader = try review()
+        #expect(try reader.readMetadata().items.filter(\.isRealPrompt).map(\.promptText) == ["/review only a.txt", "Thanks"])
+        let rows = try rows(reader)
+        guard rows.count == 4, case .prompt = rows[0], case .toolRun = rows[1], case .assistantMessage("m", _) = rows[2], case .prompt = rows[3] else {
+            Issue.record("unexpected rows \(rows)"); return
+        }
+    }
+
+    @Test func aReviewIsOneTurn() throws {
+        let turns = try review().codexTurns()
+        #expect(turns.turns.map(\.id) == ["R", "next"] && turns.turns.map(\.isReview) == [true, false])
+        #expect(turns.turns[0].hasEnded && turns.turns[0].lastLine == "m")
+        #expect(turns.turn(ofLine: "c")?.turn.id == "R" && turns.turn(ofLine: "c")?.isSplit == false && turns.turn(begunBy: "e")?.id == "R")
+        #expect(turns.turn(begunBy: "p")?.isReview == false)
+    }
 }

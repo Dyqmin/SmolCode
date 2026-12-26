@@ -426,4 +426,84 @@ struct CodexRunnerTests {
         await #expect(throws: CodexError.self) { try await starting.value }
         #expect(!runner.isProcessRunning)
     }
+
+    /// The path goes along, so of two skills with one name Codex takes the one picked; the first word only.
+    @Test func aSkillGoesWithItsFile() async throws {
+        try await start()
+        runner.skillFile = { $0 == "greet" ? URL(fileURLWithPath: "/s/greet/SKILL.md") : nil }
+        for (n, prompt) in ["$greet Ada", "$HOME is unset", "say $greet"].enumerated() {
+            let sending = Task { try await runner.send(prompt) }
+            try await answer("turn/start", n, #""result":{"turn":{"id":"U\#(n)"}}"#)
+            try await sending.value
+            note("turn/completed", #""turn":{"id":"U\#(n)","status":"completed"}"#)
+            try await wait { runner.currentState == .idle }
+        }
+        let inputs = sent("turn/start").map { $0["params"]?["input"]?.arrayValue ?? [] }
+        #expect(inputs.map(\.count) == [2, 1, 1])
+        #expect(inputs[0][1] == ["type": "skill", "name": "greet", "path": "/s/greet/SKILL.md"])
+    }
+
+    @Test func skillsAreListedWithoutTheOnesTurnedOff() async throws {
+        try await start()
+        var changes = 0
+        runner.skillsChanged = { changes += 1 }
+        connection.emit(#"{"method":"skills/changed","params":{}}"#)
+        let listing = Task { try await runner.skills(in: URL(fileURLWithPath: "/r")) }
+        try await answer("skills/list", 0, #""result":{"data":[{"cwd":"/r","errors":[],"skills":[{"name":"a","description":"Long","interface":{"shortDescription":"Short"},"path":"/r/a/SKILL.md","scope":"repo","enabled":true,"pluginId":null},{"name":"off","description":"","path":"/r/off/SKILL.md","scope":"user","enabled":false,"pluginId":null},{"name":"p:b","description":"B","path":"/p/b/SKILL.md","scope":"user","enabled":true,"pluginId":"p"}]}]}"#)
+        let skills = try await listing.value
+        #expect(skills.map(\.name) == ["a", "p:b"] && skills.map(\.summary) == ["Short", "B"])
+        #expect(skills.map(\.scope) == [.repo, .user] && skills.map(\.isPlugins) == [false, true] && changes == 1)
+    }
+
+    /// It takes no messages: one sent meanwhile starts the next turn.
+    @Test func compactingIsATurnAMessageWaitsFor() async throws {
+        try await start()
+        let compacting = Task { try await runner.perform(.compact, instructions: "") }
+        try await answer("thread/compact/start", 0, #""result":{}"#)
+        try await compacting.value
+        #expect(runner.currentState == .running)
+        note("turn/started", #""turn":{"id":"K"}"#)
+        let sending = Task { try await runner.send("next") }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(sent("turn/steer").isEmpty && sent("turn/start").isEmpty)
+        note("turn/completed", #""turn":{"id":"K","status":"completed"}"#)
+        try await answer("turn/start", 0, #""result":{"turn":{"id":"U"}}"#)
+        try await sending.value
+        #expect(runner.currentState == .running)
+        // During a turn Codex would stop it for a compaction, so none is started.
+        await #expect(throws: CodexError.self) { try await runner.perform(.compact, instructions: "") }
+        #expect(sent("thread/compact/start").count == 1)
+    }
+
+    private func startReview(_ instructions: String = "") async throws {
+        try await start()
+        let reviewing = Task { try await runner.perform(.review, instructions: instructions) }
+        try await answer("review/start", 0, #""result":{"turn":{"id":"R"},"reviewThreadId":"T"}"#)
+        try await reviewing.value
+    }
+
+    /// `turn/started` names the reviewer's turn, `turn/completed` the review's (codex-facts.md).
+    @Test func aReviewEndsWithItsOwnTurn() async throws {
+        try await startReview()
+        #expect(sent("review/start")[0]["params"]?["target"] == ["type": "uncommittedChanges"])
+        note("turn/started", #""turn":{"id":"inner"}"#)
+        note("item/started", #""item":{"type":"enteredReviewMode","id":"e","review":"current changes"}"#)
+        note("item/completed", #""item":{"type":"exitedReviewMode","id":"x","review":"Fine."}"#)
+        note("item/completed", #""item":{"type":"agentMessage","id":"m","text":"Fine."}"#)
+        note("turn/completed", #""turn":{"id":"R","status":"completed"}"#)
+        try await wait { runner.currentState == .idle && seen.events.contains(.turnEnded(TurnResult(subtype: "completed", isError: false, result: "Fine."))) }
+        #expect(!seen.events.contains { if case .toolCalls = $0 { true } else { false } })
+    }
+
+    @Test func aReviewIsStoppedByItsReviewersTurn() async throws {
+        try await startReview("only the parser")
+        #expect(sent("review/start")[0]["params"]?["target"] == ["type": "custom", "instructions": "only the parser"])
+        try await runner.interrupt()  // before the reviewer's turn is known: sent once it is
+        #expect(sent("turn/interrupt").isEmpty)
+        note("turn/started", #""turn":{"id":"inner"}"#)
+        try await wait { !sent("turn/interrupt").isEmpty }
+        #expect(sent("turn/interrupt")[0]["params"]?["turnId"] == "inner")
+        note("turn/completed", #""turn":{"id":"R","status":"interrupted"}"#)
+        try await wait { runner.currentState == .idle }
+    }
 }
