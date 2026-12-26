@@ -86,6 +86,11 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
 - **`auto_review`** (on-request, workspace-write): no request reached the client, for a patch or an MCP call.
   `item/autoApprovalReview/started` and `…/completed` say what was reviewed (`targetItemId`), the result, risk and reason. Only
   approvals were seen. **`never` with `danger-full-access`** asked for nothing, MCP calls included.
+- **`thread/fork`** (ADR 0218) works from another process while the parent's has the thread open, idle or in the middle of a turn; the parent goes on.
+  - `lastTurnId` is the last turn kept. It may be one the parent inherited: `history_base` then points at the file that has it. An unknown one, and
+    one still running, are errors ("turn not found", "identifies an in-progress turn").
+  - Without it, a fork made mid-turn has the unfinished turn too, marked as interrupted.
+  - The file is there at once, before the first prompt. `cwd` may be another folder. The parent's `dynamicTools` come along.
 - `workspace-write` also allows the temp folders (`/tmp`, `$TMPDIR`) unless they're excluded.
 - **`thread/start` writes to Codex's config:** it adds the folder to `~/.codex/config.toml` as `trust_level = "trusted"`, without asking.
 - The client can serve its own tools: `dynamicTools` in `thread/start`, called through `item/tool/call`. No MCP server. Needs

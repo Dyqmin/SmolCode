@@ -4,7 +4,7 @@ title: Codex Sessions can be forked, between turns, from a turn fixed when the f
 status: proposed
 date: 2026-12-26
 decided-by: Claude
-affects: [docs/architecture/runners.md, docs/architecture/read-model.md, docs/product/roadmap.md, docs/product/glossary.md]
+affects: [docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/codex-facts.md, docs/product/roadmap.md, docs/product/glossary.md]
 ---
 ## Decision
 
