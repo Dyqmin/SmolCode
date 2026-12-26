@@ -61,6 +61,7 @@ offset, and `FileStat.size`, counts from the start of the first. A missing file 
   that line is written the file waits). Archived threads aren't listed: Codex moves them out of `sessions`.
 - Title: the name given in Codex (`session_index.jsonl`), else the first prompt, read as soon as it lands.
 - Model and effort: the last `turn_context` line's, one per turn (ADR 0214).
+- A prompt's text leaves out `<system-reminder>` spans, which the app puts in front for the agent (ADR 0216).
 - `CodexWatcher` gives every thread that is open now, here or in a terminal, a watch of its own on its file: FSEvents doesn't see
   writes to a file that stays open. Codex Sessions run elsewhere have no live registry, so they're "working" while their file
   grows, plus 10 s: a long quiet command reads as done.
@@ -349,7 +350,7 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
 - Nested Sessions (ADR 0205): a `start_session` call is a row of its own (`TranscriptRow.nestedSession`); what it shows
   comes from the app's record of the call (`NestedCard`, by `tool_use` ID), not from the JSONL. A user line starting with
   `<nested-sessions-event>` is a CLI-event step, not a prompt (`NestedSessions.isNote`). A prompt in the brief's format
-  (`NestedBrief`) shows as "Started by Claude from <parent>" over the task; the title index keeps only the task. One in
+  (`NestedBrief`) shows as "Started by Claude from <parent>" (or "by Codex") over the task; the title index keeps only the task. One in
   `NestedMessage`'s format shows as "Message from Claude in <parent>" (ADR 0206).
   In a nested fork (ADR 0211) the copied `start_session` calls are plain titles, "Forked from" isn't shown, and the brief is
   looked for in the rows (`briefRow`): its caption, "Forked by Claude from", marks where the copy ends.

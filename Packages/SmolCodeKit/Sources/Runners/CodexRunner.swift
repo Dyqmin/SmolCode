@@ -55,6 +55,8 @@ public final class CodexRunner: ChatRunner {
     private var finishedTurns: Set<String> = []
     private var stopWanted = false
     private var lastError: String?
+    /// The turn's last message so far: its result, as Claude Code's `result` has it.
+    private var lastMessage: String?
     /// The commands running now, by item, subagents' too: Codex leaves them running when a turn is interrupted.
     private var commands: [String: (thread: String, process: String)] = [:]
     /// Subagents' turns, by thread: they run on when their parent's turn is interrupted.
@@ -276,17 +278,17 @@ public final class CodexRunner: ChatRunner {
         guard turnID == nil || id == nil || id == turnID else { return }
         let status = turn["status"]?.stringValue ?? "failed"
         if status == "interrupted", let threadID { terminateCommands(of: threadID) }
-        let error = turn["error"]?["message"]?.stringValue ?? lastError
+        let error = turn["error"]?["message"]?.stringValue ?? lastError, message = lastMessage
         withdrawApprovals()
         forgetTurn()
         if status == "failed" { eventContinuation.yield(.failed("Codex: \(error ?? "the turn failed")")) }
-        eventContinuation.yield(.turnEnded(TurnResult(subtype: status, isError: status == "failed", result: error)))
+        eventContinuation.yield(.turnEnded(TurnResult(subtype: status, isError: status == "failed", result: error ?? message)))
         eventContinuation.yield(.transcriptWritten)
         setState(.idle)
     }
 
     private func forgetTurn() {
-        (turnID, stopWanted, lastError) = (nil, false, nil)
+        (turnID, stopWanted, lastError, lastMessage) = (nil, false, nil, nil)
         // Subagents run on after their parent's turn, and so do their commands.
         commands = commands.filter { $0.value.thread != threadID }
         (streamed, patches) = ([:], [:])
@@ -548,6 +550,7 @@ public final class CodexRunner: ChatRunner {
         patches[id] = nil
         // Still open here: Codex gave up on it (the turn was stopped).
         toolCalls.removeValue(forKey: id)?.cancel()
+        if type == "AgentMessage" { lastMessage = item["text"]?.stringValue ?? lastMessage }
         // A text that never streamed, or whose end didn't, is shown from here.
         if type == "AgentMessage" || type == "Plan", let text = item["text"]?.stringValue, text.hasPrefix(streamed[id] ?? "") {
             let rest = String(text.dropFirst((streamed[id] ?? "").count))

@@ -13,6 +13,8 @@ enum TailRow: Equatable, Identifiable {
     case request(ToolPermissionRequest)
     /// A `!` command not yet sent with a prompt (ADR 0068).
     case shell(ShellSnapshot)
+    /// "Start this in its own Session?", while its call has no line in the file (Codex, ADR 0216).
+    case offer(NestedCard)
 
     var id: String {
         switch self {
@@ -20,6 +22,7 @@ enum TailRow: Equatable, Identifiable {
         case .shell(let s): "tail-shell-\(s.id)"
         case .message(let m): "tail-msg-\(m.id)"
         case .request(let r): "tail-req-\(r.requestID)"
+        case .offer(let card): "tail-offer-\(card.record.id)"
         }
     }
 }

@@ -1081,6 +1081,7 @@ public final class AppModel {
 
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var headlessLauncher: (any HeadlessLaunching)?
+    @ObservationIgnored var codexLauncher: (any CodexLaunching)?
 
     func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {
         if let rt = runtimes[id], rt.runner.isProcessRunning { return rt }

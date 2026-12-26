@@ -55,11 +55,11 @@ the turn's end) and takes answers. A reply's ID is the one its lines have in the
   gets an answer; the kinds without a card yet are refused, and the user is told.
   An MCP tool call asks through an elicitation and gets the approval card; its answer has another shape (`mcpCall`).
   App tools (ADR 0215): `AppToolRegistry.codexTools` goes with `thread/start` only, as Codex keeps a thread's tools for good; `callAppTool`
-  answers `item/tool/call` from the registry of this start (`AppModel.codexAppTools`: `wrap_up`), and refuses a subagent's call or one to a tool that is off now.
+  answers `item/tool/call` from the registry of this start (`AppModel.codexAppTools`: `wrap_up` and the nested Session tools), and refuses a subagent's call or one to a tool that is off now.
 
 Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt, in the model menu (`ModelMenu`).
 Both have the same composer (ADR 0214); Codex's modes, models and efforts are in `CodexControls`; `SessionControls` and `ModelMenu` show either.
-Not built yet (roadmap): commands, the other App tools, forks, rewind.
+Not built yet (roadmap): commands, `get_status`, forks, rewind.
 Known gap: a command that outlives its turn (codex-facts) can't be stopped from the app once the turn is over.
 
 ## Strategies
@@ -348,7 +348,10 @@ servers hosted by the app"); no process or port of their own.
     them as one turn (ADR 0206). `settleNested` serves children before parents, so a parent isn't continued while a child is.
   - `nestedRequest(of:)` is the child's request the parent's composer shows (`PendingApprovalCard`, `from`); the answer goes to
     the child's own `SessionRuntime`.
-  - Not given to side chats or to nested Sessions. The Settings switch is `nestedSessions`.
+  - Codex (ADR 0216): `NestedSessionTools.harness` picks the texts and leaves out forks, hand-off and `model`. A child has its parent's harness;
+    `runtimeToSend` starts either's process. An open offer is a tail row (`AppModel.withOpenOffer`), as Codex's file has the call only once
+    it's answered. Tests: `CodexNestedSessionsTests` (in-memory `app-server`, `AppModel.codexLauncher`).
+  - Not given to side chats or to nested Sessions, also not while one starts (`startingChildren`). The Settings switch is `nestedSessions`.
   - Tests: `NestedSessionsTests` (whole flows on in-memory processes, `AppModel.headlessLauncher`),
     `realCLIUsesTheNestedSessionTools` (real turns, on request).
 

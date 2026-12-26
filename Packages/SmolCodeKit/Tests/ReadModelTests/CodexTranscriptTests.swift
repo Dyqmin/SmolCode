@@ -127,6 +127,19 @@ struct CodexTranscriptTests {
         }
     }
 
+    /// What the app tells the agent about nested Sessions (ADR 0216) isn't the user's text, and a note isn't a prompt.
+    @Test func theAppsOwnWordsAreNotThePrompt() throws {
+        func prompt(_ id: String, _ text: String) throws -> String {
+            Self.item(#"{"type":"UserMessage","id":"\#(id)","content":[{"type":"text","text":\#(String(decoding: try JSONEncoder().encode(text), as: UTF8.self))}]}"#)
+        }
+        let r = try reader([try prompt("a", NestedSessions.reminder("Dismissed.") + "What's left?"), Self.reply,
+                            try prompt("b", NestedSessions.note(summary: "Message", body: "Done."))])
+        var metadata: [EntryMetadata] = []
+        try r.forEachMetadata { metadata.append($0) }
+        #expect(metadata.filter(\.isRealPrompt).map(\.promptText) == ["What's left?"])
+        #expect(metadata.last?.isCLIEvent == true)
+    }
+
     @Test func anUnknownLineIsUnsupportedNotAnError() throws {
         guard case .unsupported(_, let type)? = try rows(try reader([Self.line("new_kind", "{}")])).first else {
             Issue.record("expected an unsupported row"); return

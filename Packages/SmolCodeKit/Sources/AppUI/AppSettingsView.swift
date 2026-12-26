@@ -55,8 +55,8 @@ public struct AppSettingsView: View {
             Text("The agent gets a wrap_up tool and calls it at the end of a turn that did work: a short recap, and a question with answers to click when the next move is yours. It costs one more request per such turn. Applies from a Session's next start; with Codex, a Session started while this was off never gets it. Sessions in the terminal don't either.")
                 .font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Toggle("Let Claude start nested Sessions", isOn: $nestedSessions)
-            Text("Claude gets a start_session tool: it starts another Session when you ask for one, and otherwise shows a card you can start or dismiss. If you write about something else while it works, it can move that work to its own Session and answer you. When a nested Session is done, its report goes back to the one that started it. Applies from a Session's next start; sessions in the terminal don't get it.")
+            Toggle("Let the agent start nested Sessions", isOn: $nestedSessions)
+            Text("The agent gets a start_session tool: it starts another Session when you ask for one, and otherwise shows a card you can start or dismiss. If you write about something else while Claude works, it can move that work to its own Session and answer you. When a nested Session is done, its report goes back to the one that started it. Applies from a Session's next start; with Codex, a Session started while this was off never gets it. Sessions in the terminal don't either.")
                 .font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Picker("When you name a task for its own Session", selection: $nestedOffers) {

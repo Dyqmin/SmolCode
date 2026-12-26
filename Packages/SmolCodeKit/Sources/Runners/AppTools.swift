@@ -143,15 +143,18 @@ public struct AppToolRegistry: Sendable {
 
 extension AppToolRegistry {
     /// The `dynamicTools` of Codex's `thread/start`: one namespace per server (ADR 0215). Only `automatic` tools: a call
-    /// comes straight to the client, so nothing would ask the user first.
+    /// comes straight to the client, so nothing would ask the user first. A server's `instructions` end its first tool's
+    /// description: a namespace's own may have 1024 characters, a tool's has no such limit (codex-facts).
     var codexTools: [JSONValue] {
         servers.compactMap { s in
             let tools = s.tools.filter { $0.approval == .automatic }
             guard !tools.isEmpty else { return nil }
             return ["type": "namespace", "name": .string(s.name),
-                    "description": .string(s.instructions ?? "Tools of \(AppIdentity.name), the app this session runs in."),
-                    "tools": .array(tools.map {
-                        ["type": "function", "name": .string($0.name), "description": .string($0.description), "inputSchema": $0.inputSchema]
+                    "description": .string("Tools of \(AppIdentity.name), the app this session runs in."),
+                    "tools": .array(tools.enumerated().map { i, tool in
+                        let rules = i == 0 ? s.instructions.map { "\n\n" + $0 } ?? "" : ""
+                        return ["type": "function", "name": .string(tool.name), "description": .string(tool.description + rules),
+                                "inputSchema": tool.inputSchema]
                     })]
         }
     }

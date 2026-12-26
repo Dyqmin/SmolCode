@@ -143,7 +143,7 @@ extension AppModel {
     private var offersNextStep: Bool { defaults.object(forKey: Self.nextStepToolKey) as? Bool ?? true }
 
     /// The App tools a Codex Session is served (ADR 0215).
-    func codexAppTools(for id: SessionID) -> AppToolRegistry { .standard(nextStep: offersNextStep) }
+    func codexAppTools(for id: SessionID) -> AppToolRegistry { .standard(nextStep: offersNextStep, nestedSessions: nestedTools(for: id)) }
 
     /// The App tools a headless spawn of this Session is served now.
     func appTools(for id: SessionID) -> AppToolRegistry {

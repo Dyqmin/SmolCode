@@ -67,6 +67,8 @@ struct TranscriptRowView: View {
         }
     }
 
+    private var agentName: String { app.map { $0.agentName($0.selectedSessionID) } ?? Harness.claudeCode.agentName }
+
     private var rowBody: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             switch content {
@@ -86,10 +88,10 @@ struct TranscriptRowView: View {
                         PromptEditor(text: editing, hasImages: !images.isEmpty, cancel: actions.cancelEdit, send: actions.sendEdit)
                     } else if !text.isEmpty || !images.isEmpty {
                         if let brief = NestedBrief(text) {
-                            NestedBriefView(brief: brief, timestamp: timestamp, parent: startedFrom, openParent: openForkParent,
+                            NestedBriefView(brief: brief, timestamp: timestamp, parent: startedFrom, openParent: openForkParent, agent: agentName,
                                             expanded: expanded, toggle: toggle)
                         } else if let message = NestedMessage(text) {
-                            NestedMessageView(message: message, timestamp: timestamp)
+                            NestedMessageView(message: message, timestamp: timestamp, agent: agentName)
                         } else if !text.isEmpty { PromptBubble(text: text) }
                         if let actions { PromptActionBar(actions: actions, visible: hovering && !actions.placeholder) }
                     }

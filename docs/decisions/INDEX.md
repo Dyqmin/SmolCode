@@ -216,3 +216,4 @@
 - [0213](0213-codex-as-a-second-harness.md) — Codex is a second harness, with a live adapter and a file adapter of its own — accepted
 - [0214](0214-one-composer-for-both-harnesses.md) — Codex Sessions use the same composer, with modes, models and efforts of their own — accepted
 - [0215](0215-app-tools-for-codex.md) — Codex gets App tools as dynamic tools, fixed when its thread starts; first the Next step card — proposed
+- [0216](0216-codex-can-start-nested-sessions.md) — Codex can start nested Sessions too, which run with Codex; without forks and hand-off — proposed

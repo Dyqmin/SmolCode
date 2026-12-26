@@ -90,10 +90,13 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   `capabilities.experimentalApi` in `initialize`.
   - An entry is a function, or a `namespace` with a name, a description and functions. A call and its item then carry `namespace`; the call's
     `callId` is the item's ID.
+  - A namespace's description may have 1024 characters; with more, `thread/start` fails. A function's took 20,000, a property's 5,000.
+  - The file gets the call only when it's answered (one line per item), so an open one is only on the wire.
   - **A thread keeps the tools it started with:** they're in its `session_meta` (`dynamic_tools`). A resume in a new process and a fork had
     them; other `dynamicTools` sent with `thread/resume` (not in its types) were ignored without an error.
   - The answer is `{"contentItems": [{"type": "inputText", "text"}], "success"}`. After `success: false` the turn goes on.
-  - No approval is asked. A call was left open for 43 s without a timeout; longer wasn't tried. An interrupt ends it: `item/completed` with
+  - No approval is asked. A call was left open for 15 minutes: no timeout, and the late answer was used. Meanwhile the model woke up four times
+    (a `reasoning` item each) and went on waiting, so an open call isn't quite free. An interrupt ends it: `item/completed` with
     `failed`, and no `serverRequest/resolved`. An answer sent after that does nothing.
   - A subagent has the tools as well; its call comes with its own `threadId`.
   - `wrap_up` (ADR 0215), with Claude's description, on the default model and `gpt-6-luna` at low effort: called once in each turn that did work, before the

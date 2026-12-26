@@ -23,7 +23,7 @@ with the same description and the same answers, so the Next step card, its answe
 - **Only `automatic` tools are offered.** Codex asks nobody before it calls one, so a tool that needs the user's yes would need a card first.
 - **A call may stay open.** When the turn is stopped or Codex ends, its handler is cancelled.
 
-`get_status` and the nested Session tools aren't offered yet (roadmap).
+The nested Session tools are in ADR 0216. `get_status` isn't offered yet (roadmap).
 
 ## Alternatives considered
 

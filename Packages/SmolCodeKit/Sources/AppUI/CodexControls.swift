@@ -59,7 +59,7 @@ extension AppModel {
     func codexMode(_ id: SessionID) -> SessionMode { codexPicks[id]?.mode ?? newCodexPicks.mode ?? .manual }
 
     /// The one picked here, else the one its last turn ran with. Nil: Codex's config decides.
-    private func codexModelToSend(_ id: SessionID) -> String? { codexPicks[id]?.model ?? codexRecord(id)?.model }
+    func codexModelToSend(_ id: SessionID) -> String? { codexPicks[id]?.model ?? codexRecord(id)?.model }
 
     /// The model it runs with, as far as it's known.
     func codexModel(_ id: SessionID) -> String? { codexModelToSend(id) ?? codexCatalog?.configModel }
@@ -71,6 +71,13 @@ extension AppModel {
             return wanted.map { EffortChoice(codex: .init(id: $0, summary: "")) }
         }
         return (model.efforts.first { $0.id == wanted } ?? model.efforts.first { $0.id == model.defaultEffort }).map(EffortChoice.init(codex:))
+    }
+
+    /// Whether an effort is one its model takes, at or below the Session's own: what the agent may pick for a child (ADR 0216).
+    func codexEffort(_ effort: String, isWithin id: SessionID) -> Bool {
+        let offered = codexCatalog?.model(codexModel(id))?.efforts.map(\.id) ?? []
+        guard let own = codexEffort(id).flatMap({ offered.firstIndex(of: $0.id) }), let asked = offered.firstIndex(of: effort) else { return false }
+        return asked <= own
     }
 
     func codexTurnSettings(_ id: SessionID) -> CodexTurnSettings {

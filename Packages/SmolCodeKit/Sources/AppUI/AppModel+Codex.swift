@@ -56,6 +56,10 @@ extension AppModel {
         guard record.harness == .codex else { return }
         codexSessions[record.sessionID, default: CodexSession()].file = record.url
         codexSessions[record.sessionID]?.threadID = record.threadId
+        // Its nested Sessions show in its transcript, with their models (ADR 0216).
+        for child in nested.children(of: record.sessionID).compactMap(\.child) where codexSessions[child] == nil {
+            if let record = (try? store.session(child)) ?? nil { noteCodex(record) }
+        }
     }
 
     /// The Session whose transcript this file is; nil: not a transcript.
@@ -89,8 +93,11 @@ extension AppModel {
             startingPrompts[id] = nil
             let shown = transcript?.sessionID == id ? transcript : nil
             if startsTurn { shown?.notePromptSent() }
-            await runtime.send(prompt, images: images, promptRows: shown?.rows.count(where: \.isPromptLike) ?? 0)
-            if startsTurn, runtime.failure != nil { shown?.notePromptSent(false) }
+            // What nested Sessions did meanwhile goes along, hidden (ADR 0205).
+            let (text, notes) = addingNotes(to: prompt, for: id)
+            nested.noteTurns[id] = nil
+            await runtime.send(text, images: images, shownAs: prompt, promptRows: shown?.rows.count(where: \.isPromptLike) ?? 0)
+            if runtime.failure == nil { nested.remove(notes) } else if startsTurn { shown?.notePromptSent(false) }
         } catch {
             startingPrompts[id] = nil
             processStatus = error is DraftCheckoutError ? "\(error)" : "Couldn't start Codex: \(error)"
@@ -101,12 +108,24 @@ extension AppModel {
         }
     }
 
+    /// The Session's running process, whichever its harness: for what the app itself sends (nested Sessions).
+    func runtimeToSend(_ id: SessionID) async throws -> SessionRuntime {
+        guard harness(of: id) == .codex else { return try await ensureRuntime(id) }
+        // Not opened since the app started: only the index knows it.
+        if !isCodex(id), let record = try store.session(id) { noteCodex(record) }
+        return try await codexRuntime(id)
+    }
+
     /// The Session's running `codex app-server`, started if needed.
     private func codexRuntime(_ id: SessionID) async throws -> SessionRuntime {
         if let rt = runtimes[id], rt.runner.isProcessRunning { return rt }
         let services = await readyServices()
-        guard let executable = CLIExecutable.locate("codex", environment: services.environment.values) else {
-            throw CodexError(method: "PATH", message: "`codex` isn't installed or isn't on the PATH")
+        let launcher: any CodexLaunching
+        if let codexLauncher { launcher = codexLauncher } else {
+            guard let executable = CLIExecutable.locate("codex", environment: services.environment.values) else {
+                throw CodexError(method: "PATH", message: "`codex` isn't installed or isn't on the PATH")
+            }
+            launcher = SupervisedCodexLauncher(supervisor: services.supervisor, executable: executable, environment: services.environment.values)
         }
         try await checkOutDraft(id)
         commitDraft(id)
@@ -114,13 +133,20 @@ extension AppModel {
             throw CodexError(method: "session_meta", message: "the Session's folder is unknown")
         }
         let runner = runtimes[id]?.runner as? CodexRunner ?? CodexRunner(
-            launcher: SupervisedCodexLauncher(supervisor: services.supervisor, executable: executable, environment: services.environment.values),
-            lock: services.locks, threadID: codex.threadID)
+            launcher: launcher, lock: services.locks, threadID: codex.threadID)
         runner.turnSettings = { [weak self] in self?.codexTurnSettings(id) ?? CodexTurnSettings() }
         runner.appTools = { [weak self] in self?.codexAppTools(for: id) ?? AppToolRegistry(servers: []) }
         let runtime = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: folder, runner: runner)
         runtime.onTranscriptWritten = { [weak self] in self?.codexWrote(id) }
-        runtime.onResult = { [weak self] _ in self?.pullRequests.turnEnded(id) }
+        runtime.onResult = { [weak self] result in
+            self?.pullRequests.turnEnded(id)
+            self?.nestedTurnEnded(id, result)
+            Task { await self?.settleNested() }
+        }
+        runtime.onSettled = { [weak self] exited in
+            if exited { self?.nestedProcessEnded(id) }
+            Task { await self?.settleNested() }
+        }
         runtimes[id] = runtime
         try await services.pool.start(runner, codex.threadID == nil ? .new(id) : .resume(id), cwd: folder)
         if let thread = runner.threadID, thread != codex.threadID {

@@ -1,0 +1,158 @@
+import AppCore
+import Foundation
+import ReadModel
+import Runners
+@testable import SessionIndex
+import Synchronization
+import TestFixtures
+import Testing
+@testable import AppUI
+
+/// One in-memory `codex app-server` per launch. It answers what a start and a turn ask; the test ends the turns.
+private final class FakeCodex: CodexLaunching {
+    private let all = Mutex<[(SessionID, InMemoryConnection)]>([])
+    var sessions: [SessionID] { all.withLock { $0.map(\.0) } }
+    func connection(_ id: SessionID) -> InMemoryConnection? { all.withLock { $0.last { $0.0 == id }?.1 } }
+
+    func launch(session: SessionID, cwd: URL) async throws -> any HeadlessConnection {
+        let c = InMemoryConnection()
+        all.withLock { $0.append((session, c)) }
+        Task.detached {
+            var answered = 0, turns = 0
+            while !Task.isCancelled {
+                let lines = c.written
+                for line in lines.dropFirst(answered) {
+                    guard let j = try? JSONDecoder().decode(JSONValue.self, from: Data(line.utf8)), let id = j["id"]?.doubleValue else { continue }
+                    let result: String? = switch j["method"]?.stringValue {
+                    case "initialize": "{}"
+                    case "thread/start", "thread/resume": #"{"thread":{"id":"thread-\#(session.rawValue)"}}"#
+                    case "turn/start": #"{"turn":{"id":"turn-\#(turns)"}}"#
+                    case "model/list": #"{"data":[]}"#
+                    case "config/read": #"{"config":{}}"#
+                    default: nil
+                    }
+                    if j["method"]?.stringValue == "turn/start" { turns += 1 }
+                    if let result { c.emit(#"{"id":\#(Int(id)),"result":\#(result)}"#) }
+                }
+                answered = lines.count
+                try? await Task.sleep(for: .milliseconds(2))
+                if c.terminated { return }
+            }
+        }
+        return c
+    }
+
+    func sent(_ id: SessionID, _ method: String) -> [JSONValue] {
+        (connection(id)?.written ?? []).compactMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8)) }
+            .filter { $0["method"]?.stringValue == method }.compactMap { $0["params"] }
+    }
+    func prompts(_ id: SessionID) -> [String] { sent(id, "turn/start").compactMap { $0["input"]?.arrayValue?.last?["text"]?.stringValue } }
+    func endTurn(_ id: SessionID, _ text: String = "Done.") {
+        let turn = sent(id, "turn/start").count - 1, thread = "thread-\(id.rawValue)"
+        connection(id)?.emit(#"{"method":"item/completed","params":{"threadId":"\#(thread)","item":{"type":"agentMessage","id":"m\#(turn)","text":"\#(text)"}}}"#)
+        connection(id)?.emit(#"{"method":"turn/completed","params":{"threadId":"\#(thread)","turn":{"id":"turn-\#(turn)","status":"completed"}}}"#)
+    }
+    /// The tools a thread was started with, by namespace.
+    func tools(_ id: SessionID) -> [String: [String]] {
+        let spaces = sent(id, "thread/start").first?["dynamicTools"]?.arrayValue ?? []
+        return Dictionary(uniqueKeysWithValues: spaces.map { s in
+            (s["name"]?.stringValue ?? "", (s["tools"]?.arrayValue ?? []).compactMap { $0["name"]?.stringValue })
+        })
+    }
+}
+
+/// Nested Sessions of a Codex Session (ADR 0216), through the app's own code.
+@MainActor
+struct CodexNestedSessionsTests {
+    private let background = String(repeating: "The parser was rewritten and its API must stay. ", count: 3)
+
+    private func makeModel() async throws -> (AppModel, FakeCodex, SessionID, URL) {
+        let support = FileManager.default.temporaryDirectory.appending(path: "codex-nested-\(UUID().uuidString)").resolvingSymlinksInPath()
+        let folder = support.appending(path: "client-app")
+        for dir in [folder, support.appending(path: "codex/sessions")] { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        let model = try AppModel(paths: AppPaths(claudeProjects: support.appending(path: "projects"), support: support, codexHome: support.appending(path: "codex")),
+                                 inMemoryIndex: true, defaults: MemoryDefaults())
+        func offered(_ id: String) -> CodexCatalog.Model {
+            .init(id: id, name: id, summary: "", efforts: ["low", "medium", "ultra"].map { .init(id: $0, summary: "") }, defaultEffort: "low")
+        }
+        model.storeCodexCatalog(CodexCatalog(models: [offered("big"), offered("small")], configModel: "small", configEffort: "low"))
+        let codex = FakeCodex()
+        model.codexLauncher = codex
+        let ws = try model.createWorkspace(name: "W", repos: [])
+        model.switchWorkspace(ws.id!)
+        let parent = model.startNewSession(folder: folder)
+        model.setDraftHarness(.codex, for: parent)
+        model.pickForCodex(parent) { $0 = CodexPicks(mode: .auto, model: "big", effort: "medium") }
+        await model.send("Fix the parser")
+        try #require(codex.sessions == [parent])
+        return (model, codex, parent, support)
+    }
+
+    private func call(_ args: [String: JSONValue], _ id: String = "t1") -> AppToolCall { AppToolCall(arguments: .object(args), toolUseID: id) }
+    private func brief(_ more: [String: JSONValue] = [:]) -> [String: JSONValue] {
+        ["initiation": "user_asked", "title": "Parser docs", "prompt": "Write the docs of `parse()`.", "background": .string(background)].merging(more) { $1 }
+    }
+    private func eventually(_ what: String, _ condition: () -> Bool) async throws {
+        for _ in 0..<400 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(condition(), "\(what)")
+    }
+
+    @Test func aChildRunsWithCodexAndReportsBack() async throws {
+        let (model, codex, parent, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        #expect(codex.tools(parent)[AppToolNames.server("session")] == ["start_session", "dismiss_task", "message_session"])
+
+        let answer = await model.startSessionCall(parent, call(brief(["effort": "ultra", "context": "fork", "model": "small"])))
+        #expect(!answer.isError, "\(answer.text)")
+        let r = try #require(model.nested.record(toolUse: "t1")), child = try #require(r.child)
+        #expect(model.isCodex(child) && codex.sessions == [parent, child])
+        #expect(r.effort == nil && r.model == nil && !r.fork)  // above its own; not Codex's to pick
+        let turn = try #require(codex.sent(child, "turn/start").first)
+        #expect(turn["model"] == "big" && turn["effort"] == "medium" && turn["approvalsReviewer"] == "auto_review")
+        let sent = try #require(codex.prompts(child).first)
+        #expect(sent.hasPrefix("<system-reminder>\nCodex started this session") && sent.contains("Write the docs of `parse()`."))
+        #expect(codex.tools(child)[AppToolNames.server("session")] == nil && codex.tools(child)[AppToolNames.server("turn")] != nil)
+        #expect(try model.store.assignment(of: child)?.sectionId == model.store.assignment(of: parent)?.sectionId)
+
+        codex.endTurn(child, "Wrote docs.md")
+        try await eventually("a note") { model.nested.notes.count == 1 }
+        codex.endTurn(parent)
+        try await eventually("the parent goes on") { codex.prompts(parent).count == 2 }
+        let note = codex.prompts(parent)[1]
+        #expect(NestedSessions.isNote(note) && note.contains("Its last message:\nWrote docs.md"))
+        try await eventually("the note is delivered") { model.nested.notes.isEmpty }
+
+        // A follow-up reaches the child as Codex's words.
+        #expect(await !model.messageSessionCall(parent, call(["session": .string(r.name), "message": "Use Swift 6."], "t2")).isError)
+        #expect(codex.prompts(child).last?.contains("written by Codex") == true)
+        await model.services.pool.shutdownAll()
+    }
+
+    /// Codex writes a call's line only once it's answered, so the open offer is a live row.
+    @Test func anOpenOfferIsALiveRow() async throws {
+        let (model, _, parent, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let waiting = Task { await model.startSessionCall(parent, call(["initiation": "offer", "title": "Parser docs"])) }
+        try await eventually("the card") { model.nested.openOffer(of: parent) != nil }
+        func offers() -> [NestedCard] { model.withOpenOffer(model.runtime(for: parent)?.liveRows(openRun: false) ?? []).compactMap { if case .offer(let card) = $0 { card } else { nil } } }
+        #expect(offers().map(\.look) == [.offer] && model.attention(of: parent) == .needsYou)
+        model.answerOffer(try #require(offers().first).record.id, .here)
+        #expect(await waiting.value.text.contains("Do it here"))
+        #expect(offers().isEmpty)
+        await model.services.pool.shutdownAll()
+    }
+
+    @Test func aDismissalGoesWithTheNextMessageUnseen() async throws {
+        let (model, codex, parent, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        _ = await model.startSessionCall(parent, call(brief(["initiation": "own_initiative"])))
+        codex.endTurn(parent)
+        try await eventually("idle") { !model.isTurnLive(parent) }
+        model.dismissSuggestion(try #require(model.nested.record(toolUse: "t1")).id)
+        await model.send("What's left?")
+        let last = try #require(codex.prompts(parent).last)
+        #expect(last.contains("dismissed your suggestion") && last.hasSuffix("What's left?"))
+        #expect(model.runtime(for: parent)?.pendingPrompt == "What's left?" && model.nested.notes.isEmpty)
+        await model.services.pool.shutdownAll()
+    }
+}

@@ -89,14 +89,14 @@ private struct NestedOfferCard: View {
                 Button { model?.answerOffer(record.id, .here) } label: {
                     HStack(spacing: theme.spacing.s) { Text("Do it here"); KeyCap("Esc") }
                 }
-                .buttonStyle(.wash).help("Claude does it in this Session (Esc with an empty message field)")
+                .buttonStyle(.wash).help("\(record.agentName(model)) does it in this Session (Esc with an empty message field)")
                 Button { model?.answerOffer(record.id, .newSession) } label: {
                     HStack(spacing: theme.spacing.s) {
                         Text("New Session")
                         HStack(spacing: theme.spacing.xxs) { KeyCap("⌘", onFill: true); KeyCap("↩", onFill: true) }
                     }
                 }
-                .buttonStyle(.washProminent).help("Claude writes the brief and starts it (⌘↩ with an empty message field)")
+                .buttonStyle(.washProminent).help("\(record.agentName(model)) writes the brief and starts it (⌘↩ with an empty message field)")
             }
             .padding(.top, theme.spacing.xs)
         }
@@ -124,7 +124,7 @@ private struct NestedSuggestionCard: View {
             }
             NestedPlaceLine(record: r)
             if card.sharesBusyFolder {
-                Label("Claude is still working in this folder: both could edit the same files.", systemImage: "exclamationmark.triangle")
+                Label("\(r.agentName(model)) is still working in this folder: both could edit the same files.", systemImage: "exclamationmark.triangle")
                     .font(.ui(.caption)).foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true)
             }
             if let problem = r.problem {
@@ -136,7 +136,7 @@ private struct NestedSuggestionCard: View {
                 NestedOptionsButton(record: r, model: model)
                 Spacer(minLength: theme.spacing.s)
                 Button("Do it here") { run { await $0.doSuggestionHere(r.id) } }
-                    .buttonStyle(.wash).help("Asks Claude to do it in this Session")
+                    .buttonStyle(.wash).help("Asks \(r.agentName(model)) to do it in this Session")
                 Button("Start Session") { run { await $0.startSuggestion(r.id) } }
                     .buttonStyle(.washProminent).help("Starts it now; this Session goes on")
             }
@@ -149,7 +149,7 @@ private struct NestedSuggestionCard: View {
                 Image(systemName: "xmark").font(.ui(size: theme.type.uiCaption, weight: .semibold))
             }
             .buttonStyle(.washCircle).disabled(clicked)
-            .help("Dismiss. Claude hears of it with your next message").accessibilityLabel("Dismiss suggested task")
+            .help("Dismiss. \(r.agentName(model)) hears of it with your next message").accessibilityLabel("Dismiss suggested task")
             .padding(theme.spacing.s)
         }
         .accessibilityElement(children: .contain).accessibilityLabel("Suggested task: \(r.title)")
@@ -278,22 +278,26 @@ private struct NestedOptionsForm: View {
         if let r = model.nested.records[id] {
             let options = Binding(get: { model.nestedOptions(r) }, set: { model.setNestedOptions($0, of: id) })
             let folder = model.cwd(of: r.parent), hasRepo = folder.flatMap(GitRepo.find(containing:)) != nil
+            let codex = model.isCodex(r.parent), catalog = model.codexCatalog
+            let models = codex ? (catalog?.models ?? []).map { (id: $0.id, name: $0.name) } : AppModel.mainModels.map { (id: $0.alias, name: $0.name) }
+            let efforts = codex ? (catalog?.model(r.model ?? model.codexModel(r.parent))?.efforts ?? []).map(EffortChoice.init(codex:))
+                : EffortLevel.allCases.map { EffortChoice($0) }
             Form {
                 LabeledContent("Folder", value: folder?.lastPathComponent ?? "Unknown")
                 Toggle("New worktree", isOn: options.worktree).disabled(!hasRepo)
                     .help(hasRepo ? "Its own checkout on a new branch, in .claude/worktrees" : "This folder isn’t a git repository")
                 Picker("Model", selection: options.model) {
                     Text("Same as here (\(model.currentModelName(r.parent)))").tag(String?.none)
-                    ForEach(AppModel.mainModels, id: \.alias) { Text($0.name).tag(String?.some($0.alias)) }
-                    if let own = r.model, !AppModel.mainModels.contains(where: { $0.alias == own }) { Text(ModelName.display(own)).tag(String?.some(own)) }
+                    ForEach(models, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
+                    if let own = r.model, !models.contains(where: { $0.id == own }) { Text(codex ? own : ModelName.display(own)).tag(String?.some(own)) }
                 }
                 Picker("Effort", selection: options.effort) {
-                    Text("Same as here" + (model.currentEffort(r.parent).map { " (\($0.name))" } ?? "")).tag(EffortLevel?.none)
-                    ForEach(EffortLevel.allCases) { Text($0.name).tag(EffortLevel?.some($0)) }
+                    Text("Same as here" + ((codex ? model.codexEffort(r.parent)?.name : model.currentEffort(r.parent)?.name).map { " (\($0))" } ?? "")).tag(String?.none)
+                    ForEach(efforts) { Text($0.name).tag(String?.some($0.id)) }
                 }
                 Picker("Permissions", selection: options.mode) {
                     Text("Same as here" + (model.currentMode(r.parent).map { " (\($0.name))" } ?? "")).tag(SessionMode?.none)
-                    ForEach(SessionMode.allCases) { Text($0.name).tag(SessionMode?.some($0)) }
+                    ForEach(model.modes(for: r.parent)) { Text($0.name).tag(SessionMode?.some($0)) }
                 }
             }
             .font(.ui(size: theme.type.ui))
@@ -310,6 +314,7 @@ struct NestedBriefView: View {
     /// The Session that started it, when the app knows.
     let parent: ForkMarker?
     var openParent: (SessionID) -> Void = { _ in }
+    var agent = Harness.claudeCode.agentName
     let expanded: Bool
     let toggle: () -> Void
     @Environment(\.theme) private var theme
@@ -318,7 +323,7 @@ struct NestedBriefView: View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             HStack(spacing: theme.spacing.xs) {
                 // Without background it's a fork: the conversation above came along (ADR 0211).
-                Text((brief.background.isEmpty ? "Forked by Claude" : "Started by Claude") + (parent == nil ? "" : " from")).fixedSize()
+                Text((brief.background.isEmpty ? "Forked by \(agent)" : "Started by \(agent)") + (parent == nil ? "" : " from")).fixedSize()
                 if let parent {
                     Button { openParent(parent.parent) } label: { Text(parent.title).underline().lineLimit(1).truncationMode(.tail) }
                         .buttonStyle(.plain).help("Open “\(parent.title)”")
@@ -347,12 +352,13 @@ struct NestedBriefView: View {
 struct NestedMessageView: View {
     let message: NestedMessage
     let timestamp: Date?
+    var agent = Harness.claudeCode.agentName
     @Environment(\.theme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             HStack(spacing: theme.spacing.xs) {
-                Text("Message from Claude in “\(message.from)”").lineLimit(1).truncationMode(.tail)
+                Text("Message from \(agent) in “\(message.from)”").lineLimit(1).truncationMode(.tail)
                 if let timestamp { Text("· \(RelativeTime.ago(timestamp))").foregroundStyle(.textTertiary).fixedSize() }
             }
             .font(.reply(size: theme.type.secondary)).foregroundStyle(.textSecondary)
@@ -361,6 +367,11 @@ struct NestedMessageView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+private extension NestedSessionRecord {
+    /// Who made the card, for its texts.
+    @MainActor func agentName(_ model: AppModel?) -> String { model?.agentName(parent) ?? Harness.claudeCode.agentName }
 }
 
 private extension View {

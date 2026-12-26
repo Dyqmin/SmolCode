@@ -136,7 +136,7 @@ struct NestedSessionsTests {
         #expect(model.attention(of: parent) == .needsYou)
         let r = try #require(model.nested.record(toolUse: "o1"))
         #expect(NestedCard(r, toolUse: "o1", offerOpen: true, parentWorks: true).look == .offer)
-        model.setNestedOptions(NestedOptions(worktree: false, model: "haiku", effort: .low, mode: .plan), of: r.id)
+        model.setNestedOptions(NestedOptions(worktree: false, model: "haiku", effort: "low", mode: .plan), of: r.id)
         model.answerOffer(r.id, .newSession)
         #expect(await first.value.text.contains(r.id))
         #expect(model.attention(of: parent) == .working)

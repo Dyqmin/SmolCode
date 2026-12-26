@@ -128,7 +128,7 @@ extension TranscriptContent {
         guard let runtime else { return (starting.map { [$0] } ?? []) + shell }
         let openRun = { if case .toolRun? = model.transcript?.rows.last { true } else { false } }()
         // Approvals sit above the composer, not in the transcript (ADR 0092): answering doesn't move the text.
-        return runtime.liveRows(openRun: openRun, starting: starting) + shell
+        return model.withOpenOffer(runtime.liveRows(openRun: openRun, starting: starting)) + shell
     }
 
     /// `!` commands waiting for the next prompt (ADR 0068).
@@ -901,6 +901,8 @@ struct TranscriptTable: NSViewRepresentable {
                                           actions: RowActions(kind: .prompt, timestamp: nil, copy: {}, fork: {}, placeholder: true)))
             case .message(let m):
                 AnyView(InFlightRowView(message: m))
+            case .offer(let card):
+                AnyView(NestedSessionRow(card: card, title: card.record.title, model: intents.app).padding(.vertical, theme.spacing.s))
             case .shell(let s):
                 AnyView(ShellRunView(run: s.run, running: s.running, note: s.note, attached: s.canRun,
                                      onStop: s.running ? { [weak self] in self?.intents.stopShell(s.id) } : nil,
