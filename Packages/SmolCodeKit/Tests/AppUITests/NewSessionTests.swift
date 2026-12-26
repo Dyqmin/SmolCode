@@ -237,6 +237,26 @@ struct NewSessionTests {
         #expect(try model.store.assignment(of: fork) == nil)
     }
 
+    /// ADR 0176: the fork's row can be in the index before its lines are; the preview knows what it copied.
+    @Test func aForksOriginShowsBeforeItsLinesAreIndexed() async throws {
+        let (model, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let parent = SessionID(Fixtures.manifest.sessions["basic"]!), source = try #require(model.transcriptURL(of: parent))
+        await model.fork(parent)
+        let fork = try #require(model.selectedSessionID)
+        for _ in 0..<400 where model.transcript?.rows.isEmpty != false { try await Task.sleep(for: .milliseconds(5)) }
+        let file = support.appending(path: "\(fork.rawValue).jsonl")
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: source, to: file)
+        try await model.store.db.write { db in
+            try db.execute(sql: "INSERT INTO session (id, path, encodedFolder, size, inode, mtime) VALUES (?, ?, 'f', 0, 0, 0)",
+                           arguments: [fork.rawValue, file.path])
+        }
+        for _ in 0..<400 where model.transcript?.preview != nil { try await Task.sleep(for: .milliseconds(5)) }
+        let shown = try #require(model.transcript)
+        #expect(shown.preview == nil && shown.forkOrigin?.parent == parent && shown.forkOrigin?.copiedPrompts.isEmpty == false)
+    }
+
     /// ADR 0175: a fork runs on its Session's model, as a side chat does.
     @Test func aForkRunsOnItsParentsModel() async throws {
         let (model, support) = try await makeModel()

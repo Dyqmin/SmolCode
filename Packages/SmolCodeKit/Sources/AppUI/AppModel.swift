@@ -560,8 +560,11 @@ public final class AppModel {
         guard let parent = preview.preview?.parent, !preview.isBeingReplaced else { return }
         preview.isBeingReplaced = true
         let t = TranscriptModel(sessionID: preview.sessionID, fileURL: URL(fileURLWithPath: path))
-        // The parent is known here; the index's guess could pick an older Session with the same prompts.
-        t.forkOrigin = ((try? store.forkOrigin(of: t.sessionID)) ?? nil).map { ForkOrigin(parent: parent, copiedPrompts: $0.copiedPrompts) }
+        // The parent is known here; the index's guess could pick an older Session with the same prompts. It may not have read the
+        // fork's lines yet: what the preview shows is what was copied.
+        let shown = preview.rows.compactMap { if case .prompt(let uuid?, _) = $0 { uuid } else { nil } }
+        let copied = ((try? store.forkOrigin(of: t.sessionID)) ?? nil)?.copiedPrompts ?? []
+        t.forkOrigin = ForkOrigin(parent: parent, copiedPrompts: copied.union(shown))
         t.forkParentTitle = preview.forkParentTitle
         Task {
             await t.refresh()
