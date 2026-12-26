@@ -67,7 +67,7 @@ extension AppModel {
         }
         guard let rt else { return }
         let mode = on ? "plan" : (modeBeforePlan.removeValue(forKey: id) ?? "default")
-        do { try await rt.runner.setPermissionMode(mode) } catch {
+        do { try await rt.claude?.setPermissionMode(mode) } catch {
             processStatus = "Couldn't \(on ? "enter" : "leave") plan mode: \(error)"
         }
     }

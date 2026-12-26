@@ -103,6 +103,7 @@ struct InFlightMessage: Identifiable, Equatable, Sendable {
         var kind: String        // text, thinking, tool_use, …
         var text = ""
         var tool: String?
+        var toolKind: ToolKind?
         var stopped = false
     }
 
@@ -110,8 +111,6 @@ struct InFlightMessage: Identifiable, Equatable, Sendable {
     /// Content blocks by their index in the message.
     var blocks: [Int: Block] = [:]
     var finished = false
-    /// The stream's `thinking_display` for this message, once an event carried it.
-    var thinkingDisplay: String?
     /// Lines of this message already in the JSONL (its first `persistedBlocks` blocks).
     var persistedBlocks = 0
     /// Set by the view: the transcript ends in an open tool run. Thinking and tool calls before the message's
@@ -153,7 +152,7 @@ struct InFlightMessage: Identifiable, Equatable, Sendable {
     }
 }
 
-private extension HeadlessRunner {
+private extension ChatRunner {
     /// The Runner's own word: `SessionRuntime.state` follows it a moment later.
     var isTurnRunning: Bool { currentState == .running || currentState == .awaitingApproval }
 }
@@ -162,12 +161,14 @@ private extension RunnerState {
     var isExited: Bool { if case .exited = self { true } else { false } }
 }
 
-/// The headless Runner of one Session as the UI sees it: state, in-flight rows, pending approvals.
+/// The Runner of one Session behind the native composer, as the UI sees it: state, in-flight rows, pending approvals.
 @MainActor @Observable
 final class SessionRuntime {
     let sessionID: SessionID
     let cwd: URL
-    let runner: HeadlessRunner
+    let runner: any ChatRunner
+    /// Claude Code's Runner, for what only it can do (its control channel); nil for another harness.
+    var claude: HeadlessRunner? { runner as? HeadlessRunner }
     private(set) var state: RunnerState = .idle
     private(set) var inFlight: [InFlightMessage] = []
     /// Messages fully in the JSONL: late stream events for them must not bring an in-flight row back.
@@ -220,6 +221,8 @@ final class SessionRuntime {
     /// Called with the text of a `<synthetic>` assistant message: the CLI's own reply to a local command
     /// (`/usage`, `/context`, `/model`), which makes no API call.
     @ObservationIgnored var onSyntheticText: ((String) -> Void)?
+    /// The harness wrote to the transcript file (only Runners that say so).
+    @ObservationIgnored var onTranscriptWritten: (() -> Void)?
     /// The CLI said the Account isn't logged in (ADR 0109).
     @ObservationIgnored var onNotLoggedIn: (() -> Void)?
     /// Called with each `rate_limit_event` payload (the plan's five-hour and weekly use).
@@ -230,18 +233,15 @@ final class SessionRuntime {
     var capabilities: StrategyCapabilities { runner.capabilities }
     var isTurnActive: Bool { state == .running || state == .awaitingApproval }
 
-    init(sessionID: SessionID, cwd: URL, runner: HeadlessRunner) {
+    init(sessionID: SessionID, cwd: URL, runner: any ChatRunner) {
         self.sessionID = sessionID
         self.cwd = cwd
         self.runner = runner
         let states = runner.state
-        let events = runner.events
         tasks.append(Task { [weak self] in
             for await s in states { self?.apply(state: s) }
         })
-        tasks.append(Task { [weak self] in
-            for await e in events { self?.apply(event: e) }
-        })
+        tasks.append(runner.observe { [weak self] in self?.apply(event: $0) })
     }
 
     func stopObserving() {
@@ -353,7 +353,7 @@ final class SessionRuntime {
         state = s
         if wasActive, !isTurnActive { unreviewed = true; currentStep = nil }
         if case .exited = s {
-            if let f = runner.failure { failure = Self.describe(f) }
+            if let f = runner.failureText { failure = f }
             pendingRequests = []
             bridge = nil
             permissionMode = nil
@@ -362,82 +362,63 @@ final class SessionRuntime {
     }
 
     /// Reads a tool call for the current step and the recap.
-    private func note(_ calls: [JSONValue]) {
-        for c in calls where c["type"]?.stringValue == "tool_use" {
-            guard let name = c["name"]?.stringValue else { continue }
-            if NextSteps.isNextStepTool(name) { turnRecap = c["input"].flatMap { NextSteps.head(input: $0).recap }; continue }
-            if let what = c["input"]?["description"]?.stringValue, !what.isEmpty {
+    private func note(_ calls: [LiveToolCall]) {
+        for c in calls {
+            if NextSteps.isNextStepTool(c.name) { turnRecap = NextSteps.head(input: c.input).recap; continue }
+            if let what = c.input["description"]?.stringValue, !what.isEmpty {
                 currentStep = ActivityPhrase.forms(what)?.running ?? what
             } else {
-                currentStep = ToolRunSummary.text(for: [ToolStep(name: name, callOffset: 0)])
+                currentStep = ToolRunSummary.text(for: [ToolStep(name: c.name, toolKind: c.kind, callOffset: 0)])
             }
         }
     }
 
-    private func apply(event e: HeadlessEvent) {
+    private func apply(event e: RunnerEvent) {
         switch e {
-        case .initialized(let info):
-            initInfo = info
-            if let mode = info.permissionMode { permissionMode = mode; onPermissionMode?(mode) }
-            onInit?(info)
-        case .status(let status):
-            if let mode = status.permissionMode { permissionMode = mode; onPermissionMode?(mode) }
-        case .streamEvent(let ev):
-            guard ev.parentToolUseID == nil, let id = ev.apiMessageID else { return }  // subagent streams stay hidden
+        case .reply(let id, let change):
             var msg = current.first { $0.id == id } ?? InFlightMessage(id: id, persistedBlocks: writtenLines[id] ?? 0)
-            if let display = ev.thinkingDisplay { msg.thinkingDisplay = display }
-            switch ev.kind {
-            case .contentBlockStart(let i, let type): msg.blocks[i] = .init(kind: type ?? "?")
-            case .textDelta(let i, let t): msg.blocks[i, default: .init(kind: "text")].text += t
-            case .thinkingDelta(let i, let t):
+            var isDelta = false
+            switch change {
+            case .blockStarted(let i, let kind): msg.blocks[i] = .init(kind: kind)
+            case .text(let i, let t):
+                msg.blocks[i, default: .init(kind: "text")].text += t
+                isDelta = true
+            case .thinking(let i, let t, let narrates):
                 var block = msg.blocks[i, default: .init(kind: "thinking")]
                 // Narration streams as thinking with text: it's the agent's text (cli-facts.md, "Narration").
-                if !t.isEmpty, (ev.thinkingDisplay ?? msg.thinkingDisplay) == "updates" { block.kind = "text" }
+                if narrates { block.kind = "text" }
                 block.text += t
                 msg.blocks[i] = block
-            case .contentBlockStop(let i): msg.blocks[i]?.stopped = true
-            case .messageStop: msg.finished = true
-            default: return
+                isDelta = true
+            case .blockEnded(let i): msg.blocks[i]?.stopped = true
+            case .ended: msg.finished = true
             }
-            let isDelta = switch ev.kind { case .textDelta, .thinkingDelta: true; default: false }
             if isDelta, current.contains(where: { $0.id == id }) {
                 holdBack(msg)
             } else {
                 publishHeldBack()
                 upsert(msg)
             }
-        case .assistant(let m):
+        case .toolCalls(let id, let calls):
             publishHeldBack()
-            if m.error == "authentication_failed" { onNotLoggedIn?() }
-            if m.message["model"]?.stringValue == "<synthetic>" {
-                let text = m.contentBlocks.compactMap { $0["text"]?.stringValue }.joined(separator: "\n")
-                if !text.isEmpty { onSyntheticText?(text) }
-            }
-            guard m.parentToolUseID == nil, let id = m.messageID else { return }
-            note(m.contentBlocks)
+            note(calls)
             guard var msg = inFlight.first(where: { $0.id == id }) else { return }
-            // Tool names: the stream's block start doesn't carry them; the assistant event does.
-            for block in m.contentBlocks where block["type"]?.stringValue == "tool_use" {
-                guard let name = block["name"]?.stringValue,
-                      let i = msg.blocks.keys.sorted().first(where: { msg.blocks[$0]?.kind == "tool_use" && msg.blocks[$0]?.tool == nil })
+            // Tool names: the stream's block start doesn't carry them.
+            for call in calls {
+                guard let i = msg.blocks.keys.sorted().first(where: { msg.blocks[$0]?.kind == "tool_use" && msg.blocks[$0]?.tool == nil })
                 else { continue }
-                msg.blocks[i]?.tool = name
+                msg.blocks[i]?.tool = call.name
+                msg.blocks[i]?.toolKind = call.kind
             }
             upsert(msg)
-        case .controlRequest(let req):
+        case .request(let tool):
             // An approval's reason is the text streamed before it (`TranscriptView.reason(for:)`): whole, not held back.
             publishHeldBack()
-            if case .canUseTool(let tool) = req.body, !pendingRequests.contains(where: { $0.requestID == tool.requestID }) {
-                pendingRequests.append(tool)
-            }
-        case .rateLimit(let info):
-            onRateLimit?(info)
-        case .bridgeState(let b):
-            bridge = b
-        case .controlCancel(let id):
-            // Answered elsewhere (claude.ai or the phone): the approval card goes away.
+            if !pendingRequests.contains(where: { $0.requestID == tool.requestID }) { pendingRequests.append(tool) }
+        case .requestWithdrawn(let id):
+            // Answered elsewhere (claude.ai or the phone), or its turn is over: the approval card goes away.
             pendingRequests.removeAll { $0.requestID == id }
-        case .result(let r):
+        case .turnEnded(let r):
             publishHeldBack()
             lastResult = r
             onResult?(r)
@@ -448,6 +429,37 @@ final class SessionRuntime {
             dropDone()
             dropUnwritten(Set(inFlight.map(\.id)))
             joinPending()
+        case .failed(let text):
+            failure = text
+        case .transcriptWritten:
+            onTranscriptWritten?()
+        case .claude(let event):
+            apply(claude: event)
+        }
+    }
+
+    /// What only Claude Code's stream has.
+    private func apply(claude event: HeadlessEvent) {
+        switch event {
+        case .initialized(let info):
+            initInfo = info
+            if let mode = info.permissionMode { permissionMode = mode; onPermissionMode?(mode) }
+            onInit?(info)
+        case .status(let status):
+            if let mode = status.permissionMode { permissionMode = mode; onPermissionMode?(mode) }
+        case .assistant(let m):
+            publishHeldBack()
+            if m.error == "authentication_failed" { onNotLoggedIn?() }
+            if m.message["model"]?.stringValue == "<synthetic>" {
+                let text = m.contentBlocks.compactMap { $0["text"]?.stringValue }.joined(separator: "\n")
+                if !text.isEmpty { onSyntheticText?(text) }
+            }
+        case .controlRequest:
+            publishHeldBack()
+        case .rateLimit(let info):
+            onRateLimit?(info)
+        case .bridgeState(let b):
+            bridge = b
         default:
             break
         }
@@ -541,14 +553,5 @@ final class SessionRuntime {
         guard !persistedIDs.contains(msg.id) else { return }
         if let i = inFlight.firstIndex(where: { $0.id == msg.id }) { inFlight[i] = msg } else { inFlight.append(msg) }
         if msg.isPersisted || (msg.finished && msg.isEmpty) { dropDone() }
-    }
-
-    static func describe(_ f: HeadlessFailure) -> String {
-        switch f {
-        case .permissionPromptToolRejected:
-            "This claude version rejected --permission-prompt-tool, so approvals can't be shown here. Use the terminal for this Session."
-        default:
-            "claude stopped: \(f)"
-        }
     }
 }

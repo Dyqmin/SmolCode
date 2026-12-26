@@ -98,7 +98,7 @@ extension AppModel {
     /// Once a Session's Claude has started: its status, after its servers settle. Spawns nothing.
     func readMCPStatusAtStart(_ id: SessionID) async {
         guard let rt = runtimes[id], rt.runner.isProcessRunning,
-              let list = try? await rt.runner.settledMCPStatus() else { return }
+              let list = try? await rt.claude?.settledMCPStatus() else { return }
         recordMCPStatus(list, for: id)
     }
 
@@ -220,7 +220,7 @@ extension AppModel {
     /// The Session's running headless process, else a helper already started for the folder, else (only when
     /// `start`) a new helper. Viewing never starts one (principle 1).
     private func mcpController(_ id: SessionID, start: Bool) async throws -> (any MCPControlling)? {
-        if let rt = runtimes[id], rt.runner.isProcessRunning { return rt.runner }
+        if let claude = runtimes[id]?.claude, claude.isProcessRunning { return claude }
         guard let key = mcpKey(id), let folder = mcpFolder(id) else { return nil }
         if let helper = mcpHelpers[key] { return helper }
         guard start else { return nil }

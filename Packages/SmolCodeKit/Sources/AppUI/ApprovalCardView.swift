@@ -90,7 +90,7 @@ struct InFlightRowView: View {
         let tools = blocks.filter { $0.kind == "tool_use" }
         let summary = tools.isEmpty ? "Thinking"
             : tools.last?.tool == nil ? "Working"
-            : ToolRunSummary.text(for: tools.enumerated().map { ToolStep(name: $1.tool ?? "tool", callOffset: ByteOffset($0)) })
+            : ToolRunSummary.text(for: tools.enumerated().map { ToolStep(name: $1.tool ?? "tool", toolKind: $1.toolKind, callOffset: ByteOffset($0)) })
         return .toolRun(summary: summary, steps: steps, hasError: false)
     }
 

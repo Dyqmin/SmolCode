@@ -1089,7 +1089,7 @@ public final class AppModel {
             cwd = URL(fileURLWithPath: path)
             launch = .resume(id)
         }
-        let runner = runtimes[id]?.runner ?? HeadlessRunner(
+        let runner = runtimes[id]?.claude ?? HeadlessRunner(
             launcher: headlessLauncher ?? SupervisedHeadlessLauncher(
                 supervisor: services.supervisor, executable: executable,
                 environment: services.environment.values, accountEnvironment: account(of: id).config.environment),
@@ -1765,7 +1765,7 @@ extension AppModel {
             remoteLinks[id] = nil
             services.pool.pinned.remove(id)
             if let rt = runtimes[id], rt.runner.isProcessRunning {
-                do { try await rt.runner.setRemoteControl(false) } catch {
+                do { try await rt.claude?.setRemoteControl(false) } catch {
                     processStatus = "Couldn't turn off Remote Control: \(error)"
                 }
             }
@@ -1776,7 +1776,7 @@ extension AppModel {
         let id = rt.sessionID
         guard rt.capabilities.contains(.remoteControl) else { return }
         do {
-            let link = try await rt.runner.setRemoteControl(true)
+            let link = try await rt.claude?.setRemoteControl(true)
             remoteLinks[id] = link?.sessionURL
             services.pool.pinned.insert(id)
         } catch {
@@ -1840,7 +1840,7 @@ extension AppModel {
         rememberNewSessionModel(name)
         // A running process switches now; otherwise `--model` applies when it starts.
         guard let rt = runtimes[id], rt.runner.isProcessRunning else { return }
-        do { try await rt.runner.setModel(name) } catch { processStatus = "Couldn't switch the model: \(error)" }
+        do { try await rt.claude?.setModel(name) } catch { processStatus = "Couldn't switch the model: \(error)" }
     }
 
     /// `/context`: the CLI's own breakdown (`get_context_usage`). Starts the Session's process if needed.
@@ -1848,7 +1848,7 @@ extension AppModel {
         guard let id = selectedSessionID else { return }
         do {
             let rt = try await ensureRuntime(id)
-            let report = try await rt.runner.contextUsage()
+            guard let report = try await rt.claude?.contextUsage() else { return }
             nativeReport = .context(report)
         } catch {
             processStatus = "Couldn't read the context: \(error)"

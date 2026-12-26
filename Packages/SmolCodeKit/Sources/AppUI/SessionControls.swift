@@ -139,7 +139,7 @@ extension AppModel {
         modeWanted[id] = mode
         if mode.isKeptAsLastPick { defaults.set(mode.rawValue, forKey: "newSessionMode") }
         guard let rt = runtimes[id], rt.runner.isProcessRunning, rt.permissionMode != mode.cli else { return }
-        do { try await rt.runner.setPermissionMode(mode.cli) } catch {
+        do { try await rt.claude?.setPermissionMode(mode.cli) } catch {
             processStatus = "Couldn't switch to \(mode.name): \(error)"
         }
     }
@@ -178,7 +178,7 @@ extension AppModel {
         storeSessionEffort(level, for: id)
         defaults.set(level.rawValue, forKey: "newSessionEffort")
         guard let rt = runtimes[id], rt.runner.isProcessRunning else { return }
-        do { try await rt.runner.setEffort(level.rawValue) } catch {
+        do { try await rt.claude?.setEffort(level.rawValue) } catch {
             processStatus = "Couldn't set the effort: \(error)"
         }
     }
@@ -208,7 +208,7 @@ extension AppModel {
     }
 
     func readModelCatalogAtStart(_ id: SessionID) async {
-        guard let runner = runtimes[id]?.runner, runner.isProcessRunning,
+        guard let runner = runtimes[id]?.claude, runner.isProcessRunning,
               let catalog = try? await runner.modelCatalog() else { return }
         let account = account(of: id).id ?? AccountRecord.defaultID
         guard modelCatalogs[account] != catalog else { return }

@@ -1,5 +1,3 @@
-import AppCore
-
 /// What a tool call does, whatever the harness calls the tool. The names are ACP's `ToolKind` values, so an ACP agent's
 /// kinds map one to one later (roadmap, "Codex trial").
 public enum ToolKind: String, Sendable, CaseIterable {

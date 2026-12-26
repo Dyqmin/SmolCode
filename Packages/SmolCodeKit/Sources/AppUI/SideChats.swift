@@ -144,7 +144,7 @@ extension AppModel {
         // A quote from Ask in Side Chat goes after the reminder, as the desktop app's `<!-- attach -->` (ADR 0110).
         await sendToSideChat(id, SideChatMarker.reminder + takingSideChatQuote(into: text))
         // The title the desktop app gives side chats, written by the CLI once the process runs.
-        try? await runtimes[id]?.runner.renameSession(SideChatMarker.title(for: text))
+        try? await runtimes[id]?.claude?.renameSession(SideChatMarker.title(for: text))
     }
 
     /// The mode a new side chat of `parent` starts in: the parent's, or for Plan the mode before it.
