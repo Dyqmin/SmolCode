@@ -181,7 +181,7 @@ public final class AppModel {
     var drafts: [SessionID: NewSessionDraft] = [:]
     /// New Sessions that start as a fork (ADR 0039): the parent and, for "Fork from Here", the message to cut
     /// after. The fork is created by the first prompt, like any new Session.
-    var pendingForks: [SessionID: (from: SessionID, at: String?)] = [:]
+    var pendingForks: [SessionID: PendingFork] = [:]
     /// Forks not filed yet: they join the parent's Section once, at the first prompt (ADR 0049).
     private var forksToFile: Set<SessionID> = []
     var processStatus: String?
@@ -423,10 +423,8 @@ public final class AppModel {
         } else if ownsProcesses {
             Task { processStatus = await services.reapAndAudit() }
         }
-        // Debugging: `-newCodexSession FOLDER` starts a draft with Codex.
-        if let path = defaults.string(forKey: "newCodexSession") {
-            setDraftHarness(.codex, for: startNewSession(folder: URL(fileURLWithPath: path)))
-        }
+        // Debugging: `-newSessionIn FOLDER` starts a draft, with Codex if `-newSessionHarness codex`.
+        if let path = defaults.string(forKey: "newSessionIn") { startNewSession(folder: URL(fileURLWithPath: path)) }
         // Debugging and memory tests: `-openSession <id>` opens a Session at launch.
         if let id = defaults.string(forKey: "openSession") { select(SessionID(id)) }
         ResizeBench.startIfAsked()
@@ -467,9 +465,12 @@ public final class AppModel {
                 // Views show nothing an append moves on its own; the transcript gets the size.
                 if record?.ignoringAppends != self.selectedSession?.ignoringAppends { self.selectedSession = record }
                 self.observeSideChats(root: record?.rootUuid)
-                if let record, record.harness == .codex, record.id == self.selectedSessionID?.rawValue {
-                    self.harnesses.codex.note(record)
-                    if let file = self.harnesses.codex.sessions[record.sessionID]?.file { Task { await self.showCodexFile(file, of: record.sessionID) } }
+                if let record, record.id == self.selectedSessionID?.rawValue, self.has(.movesTranscripts, record.sessionID) {
+                    let driver = self.driver(of: record.sessionID)
+                    driver.note(record)
+                    if let file = driver.transcriptFile(of: record.sessionID, record: record) {
+                        Task { await self.showMovedTranscript(file, of: record.sessionID) }
+                    }
                 }
                 if let record, let transcript = self.transcript, transcript.sessionID.rawValue == record.id {
                     if transcript.preview != nil {
@@ -506,10 +507,10 @@ public final class AppModel {
         let left = selectedSessionID
         selectedSessionID = id
         let record = id.flatMap { try? store.session($0) }
-        if let record { harnesses.codex.note(record) }
+        if let id, let record { driver(of: id).note(record) }
         shellTerminalSelectionChanged(from: left)
         // A fork from a message needs headless (`--resume-session-at` is `-p` only), so it opens in the composer.
-        toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.at == nil && has(.terminal, $0)) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
+        toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.point.lastLine == nil && has(.terminal, $0)) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
                        in: "mainSurface")
         if let id { markReviewed(id) }
         transcript?.stopWatching()
@@ -521,20 +522,21 @@ public final class AppModel {
         guard let record else {
             if let fork = pendingForks[id], let parentURL = transcriptURL(of: fork.from) {
                 // A fork before its first prompt shows the conversation it starts with: its parent's (ADR 0176).
-                let t = TranscriptModel(sessionID: id, fileURL: parentURL, preview: .init(parent: fork.from, through: fork.at))
+                let t = TranscriptModel(sessionID: id, fileURL: parentURL, preview: .init(parent: fork.from, through: fork.point.lastLine))
                 t.forkParentTitle = title(of: fork.from)
                 transcript = t
                 Task { await t.refresh() }
             } else if newSessions[id] != nil || drafts[id] != nil {  // a new Session: its JSONL appears with the first prompt
-                transcript = TranscriptModel(sessionID: id, fileURL: harnesses.codex.sessions[id]?.file ?? draftTranscriptURL(id))
-                if harnesses.codex.sessions[id]?.file != nil, let transcript { Task { await transcript.refresh() } }  // not in the index yet
+                let file = driver(of: id).transcriptFile(of: id, record: nil)
+                transcript = TranscriptModel(sessionID: id, fileURL: file ?? draftTranscriptURL(id))
+                if file != nil, let transcript { Task { await transcript.refresh() } }  // not in the index yet
             } else {
                 selectedSessionID = nil  // unknown ID (not indexed, not new): nothing to show
                 observeSelection()
             }
             return
         }
-        let url = record.harness == .codex ? harnesses.codex.file(of: record) : record.url
+        let url = driver(of: id).transcriptFile(of: id, record: record) ?? record.url
         let t = TranscriptModel(sessionID: id, fileURL: url)
         if record.rootUuid != nil, !record.isSideChat, let origin = try? store.forkOrigin(of: id) {
             t.forkOrigin = origin
@@ -549,9 +551,7 @@ public final class AppModel {
 
     /// A Session's transcript file: the index's path, else where a new Session's will be.
     func transcriptURL(of id: SessionID) -> URL? {
-        if let record = (try? store.session(id)) ?? nil { return record.harness == .codex ? harnesses.codex.file(of: record) : record.url }
-        if let file = harnesses.codex.sessions[id]?.file { return file }
-        return newSessions[id].map { transcriptURL(cwd: $0, id: id) }
+        driver(of: id).transcriptFile(of: id, record: (try? store.session(id)) ?? nil) ?? newSessions[id].map { transcriptURL(cwd: $0, id: id) }
     }
 
     /// The fork's first prompt made its file (ADR 0176): its own transcript replaces the parent's preview once it's
@@ -745,31 +745,32 @@ public final class AppModel {
     /// draft and no `message` (your first message) there's nothing to keep, so it's a new Session in the same
     /// folder. Nothing runs until the first prompt is sent.
     func forkSession(_ parent: SessionID, at message: String? = nil, draft: String? = nil, images: [ShownImage] = []) {
-        let codex = harness(of: parent) == .codex
+        Task { await fork(parent, at: message, draft: draft, images: images) }
+    }
+
+    func fork(_ parent: SessionID, at message: String? = nil, draft: String? = nil, images: [ShownImage] = []) async {
         guard let cwd = cwd(of: parent) else { processStatus = "Couldn't fork: the Session's folder is unknown."; return }
+        let id: SessionID
         if draft != nil, message == nil {
-            let id = startNewSession(folder: cwd, section: (try? store.assignment(of: parent))??.sectionId)
+            id = startNewSession(folder: cwd, section: (try? store.assignment(of: parent))??.sectionId)
             // The parent's agent, whichever was picked last for new Sessions.
             harnesses.begin(id, with: harness(of: parent))
             driver(of: id).inherit(from: parent, to: id, as: .fork)
-        } else if codex {
-            Task { await forkCodex(parent, at: message, draft: draft, images: images) }
-            return
         } else {
-            let id = SessionLaunch.newSession().sessionID
+            let point: ForkPoint
+            do { point = try await driver(of: parent).forkPoint(of: parent, at: message, in: transcriptURL(of: parent)) } catch {
+                processStatus = (error as? HarnessRefusal)?.reason ?? "Couldn't fork: \(error)"
+                return
+            }
+            id = SessionLaunch.newSession().sessionID
             harnesses.set(harness(of: parent), of: id)
             driver(of: id).inherit(from: parent, to: id, as: .fork)
-            openFork(id, of: parent, at: message, cwd: cwd)
+            newSessions[id] = cwd
+            pendingForks[id] = PendingFork(from: parent, point: point)
+            forksToFile.insert(id)
+            select(id)
         }
         fillComposer(draft, images)
-    }
-
-    /// Shows a fork before its first prompt. `message`: the last line it keeps.
-    func openFork(_ id: SessionID, of parent: SessionID, at message: String?, cwd: URL) {
-        newSessions[id] = cwd
-        pendingForks[id] = (parent, message)
-        forksToFile.insert(id)
-        select(id)
     }
 
     /// The message a fork starts from goes into the composer.
@@ -812,28 +813,26 @@ public final class AppModel {
         // The database read last: the transcript asks on every update while a reply streams in, when a running turn
         // already says no.
         guard runtimes[id]?.isTurnActive != true, terminals[id]?.isProcessRunning != true else { return false }
-        if isCodex(id) { return harnesses.codex.sessions[id]?.file != nil }
-        return transcriptExists(id)
+        return driver(of: id).canRewind(id)
     }
+
+    static let rewindRefusal = "Couldn't rewind: wait for the turn to finish, and switch back from the terminal."
 
     /// Where a rewind to before `row` (a prompt) continues from. Nil when it can't, with the reason shown.
     private func rewindAnchor(_ id: SessionID, before row: TranscriptRow) async -> String? {
-        let refusal = "Couldn't rewind: wait for the turn to finish, and switch back from the terminal."
         guard canRewind(id), let t = transcript, t.sessionID == id, let index = t.rows.firstIndex(of: row), index > 0 else {
-            processStatus = refusal
+            processStatus = Self.rewindRefusal
             return nil
         }
-        if isCodex(id) {
-            guard case .prompt(let message?, _) = row else { processStatus = "Couldn't rewind: the message's turn is unknown."; return nil }
-            return await codexRewindTurn(message, in: t.fileURL)
+        do { return try await driver(of: id).rewindPoint(before: index, in: t) } catch {
+            processStatus = (error as? HarnessRefusal)?.reason ?? "Couldn't rewind: \(error)"
+            return nil
         }
-        guard let anchor = t.anchor(before: index) else { processStatus = refusal; return nil }
-        return anchor
     }
 
     /// Opens the editor, unless the message can't be rewound to: better said before the user types.
     func startEdit(_ id: SessionID, prompt row: TranscriptRow, open: @escaping () -> Void) {
-        guard isCodex(id) else { return open() }
+        guard !has(.rewindsToAnyMessage, id) else { return open() }
         Task { if await rewindAnchor(id, before: row) != nil { open() } }
     }
 
@@ -1059,8 +1058,8 @@ public final class AppModel {
         await openInTerminal()
     }
 
-    /// The file being read to replace the shown transcript (`showCodexFile`).
-    @ObservationIgnored var codexFileSwap: (file: URL, task: Task<Void, Never>)?
+    /// The file being read to replace the shown transcript (`showMovedTranscript`).
+    @ObservationIgnored var transcriptSwap: (file: URL, task: Task<Void, Never>)?
 
     /// The Session's running process, started if needed: the one way to start any harness's (ADR 0222).
     func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {

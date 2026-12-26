@@ -1,5 +1,6 @@
 import AppCore
 import Foundation
+import ReadModel
 import Runners
 import SessionIndex
 
@@ -29,6 +30,12 @@ struct HarnessFeatures: OptionSet, Sendable, Hashable {
     static let contextReport = Self(rawValue: 1 << 8)
     /// Its files name the branch it works on. Without it the app notes the branch itself, as pull requests are found by it.
     static let recordsBranch = Self(rawValue: 1 << 9)
+    /// Any message of yours can be rewound to or edited. Without it, one that can't be is refused before its editor opens.
+    static let rewindsToAnyMessage = Self(rawValue: 1 << 10)
+    /// A tool call is in its file as soon as it's made; without it, only once it's answered.
+    static let writesCallsAtOnce = Self(rawValue: 1 << 11)
+    /// A Session's transcript can go on in another file while it's open.
+    static let movesTranscripts = Self(rawValue: 1 << 12)
 }
 
 /// What a Session takes over from the one it's made from.
@@ -45,6 +52,23 @@ struct HarnessStart {
     var runner: any ChatRunner
     var launch: SessionLaunch
 }
+
+/// Where a fork is cut from its parent.
+struct ForkPoint: Equatable {
+    /// The last line it keeps, which the preview shows up to. Nil: everything.
+    var lastLine: String?
+    /// The harness's own ID of the turn it keeps last, for one that forks between turns.
+    var turn: String?
+}
+
+/// A Session that starts as a fork, before its first prompt (ADR 0039).
+struct PendingFork {
+    var from: SessionID
+    var point = ForkPoint()
+}
+
+/// Why the harness can't do what was asked, as a sentence for the user.
+struct HarnessRefusal: Error { var reason: String }
 
 /// What a start found out, for the app to act on before the first prompt goes out.
 struct HarnessStarted {
@@ -67,6 +91,12 @@ protocol HarnessDriver: AnyObject {
     func owns(_ file: URL) -> Bool
     /// The Session whose transcript one of its files is; nil: not a transcript.
     func sessionID(ofFile file: URL) -> SessionID?
+    /// An indexed Session is about to be shown, or its row changed while it was.
+    func note(_ record: SessionRecord)
+    /// The file a Session's transcript is in; nil: none is known yet. `record`: its row in the index, if it has one.
+    func transcriptFile(of id: SessionID, record: SessionRecord?) -> URL?
+    /// Where the lines of a file's own begin, when it goes on from another file; else 0.
+    func ownLinesStart(in file: URL) -> ByteOffset
     /// Calls `changed` with the transcripts that changed. Again: in place of the last call. Spawns nothing.
     func startWatching(_ changed: @escaping ProjectsWatcher.Handler)
 
@@ -76,6 +106,17 @@ protocol HarnessDriver: AnyObject {
     /// The first prompt is on its way: what the draft held becomes the Session's.
     func commit(_ id: SessionID)
     func inherit(from parent: SessionID, to id: SessionID, as use: HarnessInheritance)
+
+    // Forks and rewinds. What can't be done throws a `HarnessRefusal`.
+    /// Where a fork that keeps `message` (a line's ID) is cut; nil: one that keeps everything. Fixed when the fork is made: the preview
+    /// shows what it will have, whatever the parent does until then.
+    func forkPoint(of parent: SessionID, at message: String?, in file: URL?) async throws -> ForkPoint
+    /// The same for a task that moved with a tool call: what the parent talked about since isn't the task's. Nil: not found.
+    func forkPoint(atCall call: String, in file: URL) async -> ForkPoint?
+    /// The Session has something to rewind.
+    func canRewind(_ id: SessionID) -> Bool
+    /// What a rewind to before the prompt in row `index` launches with (`SessionLaunch.rewind`).
+    func rewindPoint(before index: Int, in transcript: TranscriptModel) async throws -> String
 
     // Running (`AppModel.ensureRuntime`)
     /// Throws when it isn't installed, before anything of a draft is settled.

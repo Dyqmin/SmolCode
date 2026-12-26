@@ -332,7 +332,7 @@ extension SessionRow {
 /// last active and, at the end, its pull requests and the Attention dot with its cache ring.
 struct SessionRowLabel: View {
     let title: String
-    var harness: Harness = .claudeCode
+    let harness: Harness
     let lastActivity: Date?
     let state: AttentionState
     let warmth: CacheWarmth?

@@ -25,8 +25,10 @@ protocol HarnessContext: AnyObject {
     /// The Session hasn't had its first prompt, so its picks can still change.
     func isDraft(_ id: SessionID) -> Bool
     var runtimes: [SessionID: SessionRuntime] { get }
-    var pendingForks: [SessionID: (from: SessionID, at: String?)] { get }
+    var pendingForks: [SessionID: PendingFork] { get }
     var pendingRewinds: [SessionID: AppModel.PendingRewind] { get }
+    /// A turn runs in it, here or in another process.
+    func isTurnLive(_ id: SessionID) -> Bool
     var selectedSessionID: SessionID? { get }
     var selectedSession: SessionRecord? { get }
     /// What the index knows about a Session.

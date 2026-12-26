@@ -1,5 +1,6 @@
 import AppCore
 import Foundation
+import ReadModel
 import Runners
 import SessionIndex
 
@@ -8,7 +9,7 @@ import SessionIndex
 @MainActor @Observable
 final class ClaudeDriver: HarnessDriver {
     let features: HarnessFeatures = [.slashCommands, .terminal, .remoteControl, .restoresFiles, .changesModeDuringTurn, .cacheTimer,
-                                     .mcpSettings, .knowsOtherProcesses, .contextReport, .recordsBranch]
+                                     .mcpSettings, .knowsOtherProcesses, .contextReport, .recordsBranch, .rewindsToAnyMessage, .writesCallsAtOnce]
 
     let isAvailable = true
 
@@ -57,6 +58,10 @@ final class ClaudeDriver: HarnessDriver {
     /// Every other harness has names of its own.
     func owns(_ file: URL) -> Bool { file.pathExtension == "jsonl" }
     func sessionID(ofFile file: URL) -> SessionID? { SessionID(file.deletingPathExtension().lastPathComponent) }
+
+    func note(_ record: SessionRecord) {}
+    func transcriptFile(of id: SessionID, record: SessionRecord?) -> URL? { record?.url }
+    func ownLinesStart(in file: URL) -> ByteOffset { 0 }
 
     /// FSEvents on every Account's `projects` folder.
     func startWatching(_ changed: @escaping ProjectsWatcher.Handler) {
@@ -119,6 +124,22 @@ final class ClaudeDriver: HarnessDriver {
         return model
     }
 
+    // MARK: Forks and rewinds
+
+    /// The CLI cuts after any message.
+    func forkPoint(of parent: SessionID, at message: String?, in file: URL?) async -> ForkPoint { ForkPoint(lastLine: message) }
+
+    func forkPoint(atCall call: String, in file: URL) async -> ForkPoint? {
+        await Task.detached { NestedSessions.uuid(ofCall: call, in: file) }.value.map { ForkPoint(lastLine: $0) }
+    }
+
+    func canRewind(_ id: SessionID) -> Bool { context.transcriptExists(id) }
+
+    func rewindPoint(before index: Int, in transcript: TranscriptModel) async throws -> String {
+        guard let line = transcript.anchor(before: index) else { throw HarnessRefusal(reason: AppModel.rewindRefusal) }
+        return line
+    }
+
     // MARK: Running
 
     func checkInstalled(_ services: RunnerServices) throws {
@@ -145,7 +166,7 @@ final class ClaudeDriver: HarnessDriver {
     func nextLaunch(of id: SessionID, after runner: (any SessionRunner)?) -> SessionLaunch {
         if context.transcriptExists(id) { return .resume(id) }
         let last: SessionLaunch? = (runner as? HeadlessRunner)?.nextLaunch ?? (runner as? EmbeddedTerminalRunner)?.nextLaunch
-        return last ?? context.pendingForks[id].map { .fork(id, from: $0.from, at: $0.at) } ?? .new(id)
+        return last ?? context.pendingForks[id].map { .fork(id, from: $0.from, at: $0.point.lastLine) } ?? .new(id)
     }
 
     func connect(_ runtime: SessionRuntime, of id: SessionID) {

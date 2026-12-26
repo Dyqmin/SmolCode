@@ -58,7 +58,8 @@ the turn's end) and takes answers. A reply's ID is the one its lines have in the
   answers `item/tool/call` from the registry of this start (`AppModel.appTools(for:)`, the same as Claude's), and refuses a subagent's call or one to a tool that is off now.
 
 `HarnessRegistry` (AppUI/Harnesses, ADR 0223) knows the harnesses: their drivers, which one runs a Session (set when it's made here, else read from
-the index once), which are set up on this Mac, whose transcript a file is, and watching all their files. A new harness is registered there. The `isCodex` checks left in AppUI move into one driver per harness, step by step; don't add more.
+the index once), which are set up on this Mac, whose transcript a file is, and watching all their files. A new harness is registered there. Shared code
+in AppUI never names a harness; `HarnessLeakTests` fails otherwise, and counts what's left of Claude Code's own features outside its driver.
 What a harness has that another may not is in its driver's `HarnessFeatures` (`HarnessDriver`): slash commands, the terminal, Remote Control,
 restoring files, a mode change during a turn, the cache timer, MCP settings, knowing of other processes. Shared code asks `AppModel.has(_:_:)`,
 never which harness it is. `StrategyCapabilities` are what a Runner can do; these are known without one.
@@ -72,11 +73,11 @@ draft, asks the driver for the Runner and the launch (`prepareStart`), and lets 
 `started` returns what the app must act on before the prompt goes out: the harness's new ID for the Session and the file it goes on in.
 `HarnessContractTests` checks what shared code relies on, for every harness.
 A prompt that couldn't be sent goes back to the composer.
-A Codex fork (ADR 0218) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `AppModel.forkCodex`
-picks the turn from `CodexTurns` when the fork is made (`CodexSession.forkTurn`).
+A Codex fork (ADR 0218) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `CodexDriver.forkPoint`
+picks the turn from `CodexTurns` when the fork is made (`PendingFork.point`).
 A side chat (ADR 0220) is the same launch without a last turn, so it can be asked in the middle of one; `ensureRuntime` starts either harness's.
 A rewind (ADR 0221) launches as `.rewind` with the first turn to take away: `thread/resume`, then `thread/revert`, whose answer names the new file.
-`AppModel.codexRewindTurn` finds the turn, and refuses a message that didn't begin one (`CodexTurns.turn(begunBy:)`).
+`CodexDriver.rewindPoint` finds the turn, and refuses a message that didn't begin one (`CodexTurns.turn(begunBy:)`).
 Not built yet (roadmap): commands.
 Known gap: a command that outlives its turn (codex-facts) can't be stopped from the app once the turn is over.
 
@@ -359,7 +360,7 @@ servers hosted by the app"); no process or port of their own.
   - Forks (ADR 0211): `hand_off_to_session` (`handOffCall`) and `start_session` with `context: "fork"` set the record's
     `fork`. `startNested` then puts the child in `pendingForks`, so it launches as `.fork` like the user's own; its brief is
     the task alone (`NestedBrief` with an empty background). A moved task that had to wait for a slot is cut at the call that
-    moved it (`handOffPoint`). One that can't start leaves no card: Claude is told to go on with it here.
+    moved it (`HarnessDriver.forkPoint(atCall:in:)`). One that can't start leaves no card: Claude is told to go on with it here.
   - `nestedTurnEnded` writes the note; `deliverNotes` continues an idle parent (`canContinue` has the conditions);
     `addingNotes` puts the rest in front of the user's next message as a system reminder. A `/command` goes alone.
   - `messageSessionCall` stores the follow-up as a note addressed to the child; `deliverMessages` sends an idle child all of

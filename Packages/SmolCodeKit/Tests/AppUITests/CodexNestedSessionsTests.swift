@@ -111,7 +111,7 @@ struct CodexNestedSessionsTests {
         let answer = await model.startSessionCall(parent, call(brief(["effort": "ultra", "model": "small"])))
         #expect(!answer.isError, "\(answer.text)")
         let r = try #require(model.nested.record(toolUse: "t1")), child = try #require(r.child)
-        #expect(model.isCodex(child) && codex.sessions == [parent, child])
+        #expect(model.harness(of: child) == .codex && codex.sessions == [parent, child])
         #expect(r.effort == nil && r.model == nil && !r.fork)  // above its own; not Codex's to pick
         let turn = try #require(codex.sent(child, "turn/start").first)
         #expect(turn["model"] == "big" && turn["effort"] == "medium" && turn["approvalsReviewer"] == "auto_review")

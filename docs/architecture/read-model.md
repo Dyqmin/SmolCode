@@ -37,7 +37,7 @@ File format facts: [cli-facts](cli-facts.md).
   uuid → offset. The index and prompt search still see the old branch's prompts.
 - **Pending rewind.** Until the rewound Session's next prompt lands, `TranscriptModel` hides the rows starting
   in a byte range (from the rewound prompt to what was read); lines appended later show. A Codex Session's go on in a new file: its model
-  replaces this one once it's read (`showCodexFile`, ADR 0221).
+  replaces this one once it's read (`showMovedTranscript`, ADR 0221).
 
 ## Codex files
 

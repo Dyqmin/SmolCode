@@ -21,17 +21,17 @@ struct CodexSessionTests {
         let (model, root) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }
         let first = model.startNewSession(folder: root)
-        #expect(!model.isCodex(first))
+        #expect(model.harness(of: first) == .claudeCode)
         model.setDraftHarness(.codex, for: first)
-        #expect(model.isCodex(first) && model.canPickHarness(first))
+        #expect(model.harness(of: first) == .codex && model.canPickHarness(first))
         let second = model.startNewSession(folder: root)
-        #expect(model.isCodex(second))
+        #expect(model.harness(of: second) == .codex)
         model.setDraftHarness(.claudeCode, for: second)
-        #expect(!model.isCodex(second))
+        #expect(model.harness(of: second) == .claudeCode)
         // Fixed once the first prompt is on its way.
         model.commitDraft(first)
         model.setDraftHarness(.claudeCode, for: first)
-        #expect(model.isCodex(first) && !model.canPickHarness(first))
+        #expect(model.harness(of: first) == .codex && !model.canPickHarness(first))
     }
 
     /// Indexed, but neither opened nor started since launch.
@@ -43,7 +43,7 @@ struct CodexSessionTests {
         let meta = #"{"timestamp":"2026-12-26T10:00:00.000Z","type":"session_meta","payload":{"id":"\#(thread)","cwd":"\#(root.path)","source":"vscode"}}"# + "\n"
         try meta.write(to: root.appending(path: "codex/sessions/2026/12/26/rollout-2026-12-26T10-00-00-\(thread).jsonl"), atomically: true, encoding: .utf8)
         await model.indexInBackground()
-        #expect(model.harness(of: id) == .codex && model.isCodex(id) && model.agentName(id) == "Codex")
+        #expect(model.harness(of: id) == .codex && model.harness(of: id) == .codex && model.agentName(id) == "Codex")
         #expect(model.harnesses.codex.sessions[id] == nil)
     }
 
@@ -143,7 +143,7 @@ struct CodexSessionTests {
         let id = SessionID("ours")
         #expect(model.harness(of: id) == .codex)
         model.select(id)
-        #expect(model.isCodex(id))
+        #expect(model.harness(of: id) == .codex)
         #expect(model.harnesses.codex.sessions[id]?.threadID == thread)
         #expect(model.transcript?.sessionID == id)
         #expect(model.canFork(id) && model.canRewind(id) && !model.canUseRemoteControl(id) && model.canStartSideChat)
@@ -272,9 +272,9 @@ struct CodexSessionTests {
         let (model, codex, parent, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
         model.harnesses.codex.pick(for: parent) { $0.mode = .bypass; $0.model = "big"; $0.effort = "high" }
-        await model.forkCodex(parent, at: "m1", draft: "Two", images: [])
+        await model.fork(parent, at: "m1", draft: "Two", images: [])
         let fork = try #require(model.selectedSessionID)
-        #expect(fork != parent && model.isCodex(fork) && codex.sessions.isEmpty && model.composerPrefill == "Two")
+        #expect(fork != parent && model.harness(of: fork) == .codex && codex.sessions.isEmpty && model.composerPrefill == "Two")
         #expect(model.transcript?.preview == .init(parent: parent, through: "m1"))
         #expect(model.currentMode(fork) == .manual)
         await model.transcript?.refresh()
@@ -294,9 +294,9 @@ struct CodexSessionTests {
     @Test func aForkOfTheWholeSessionEndsWithItsLastTurn() async throws {
         let (model, _, parent, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
-        await model.forkCodex(parent, at: nil, draft: nil, images: [])
+        await model.fork(parent, at: nil)
         let fork = try #require(model.selectedSessionID)
-        #expect(model.harnesses.codex.sessions[fork]?.forkTurn == "t2" && model.transcript?.preview?.through == "m3")
+        #expect(model.pendingForks[fork]?.point.turn == "t2" && model.transcript?.preview?.through == "m3")
     }
 
     /// A side chat is a fork as far as the conversation is (no last turn), on the Session's own settings, and isn't filed (ADR 0220).
@@ -322,9 +322,9 @@ struct CodexSessionTests {
     @Test func aForkInsideATurnIsRefused() async throws {
         let (model, _, parent, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
-        await model.forkCodex(parent, at: "m2", draft: nil, images: [])
+        await model.fork(parent, at: "m2")
         #expect(model.selectedSessionID == parent && model.processStatus?.contains("between turns") == true)
-        await model.forkCodex(parent, at: "m3", draft: nil, images: [])
+        await model.fork(parent, at: "m3")
         #expect(model.selectedSessionID != parent)
     }
 
@@ -333,9 +333,9 @@ struct CodexSessionTests {
         let (model, _, parent, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
         #expect(model.harnesses.lastPicked == .claudeCode)
-        model.forkSession(parent, draft: "One")
+        await model.fork(parent, draft: "One")
         let new = try #require(model.selectedSessionID)
-        #expect(new != parent && model.isCodex(new) && model.drafts[new] != nil && model.harnesses.lastPicked == .claudeCode)
+        #expect(new != parent && model.harness(of: new) == .codex && model.drafts[new] != nil && model.harnesses.lastPicked == .claudeCode)
     }
 
     /// Codex's file doesn't say which branch it works on, so `get_status` looks (ADR 0217). No `origin`: GitHub isn't asked.

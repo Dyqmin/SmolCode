@@ -133,7 +133,7 @@ extension AppModel {
         // A fork of the Session as it is now, under an ID chosen here; not filed in a Section (ADR 0074).
         let id = SessionLaunch.newSession().sessionID
         newSessions[id] = cwd
-        pendingForks[id] = (parent, nil)
+        pendingForks[id] = PendingFork(from: parent)
         harnesses.set(harness(of: parent), of: id)
         sideChatParents[id] = parent
         // On its Session's model, in its mode, as the desktop app's side chats (cli-facts). For Codex without a last turn: as far as
@@ -220,14 +220,16 @@ extension AppModel {
             sideRecordObservation = nil
             return
         }
-        // A Codex side chat's file is known once Codex made it.
-        guard sideTranscript?.sessionID != id || harnesses.codex.sessions[id]?.file.map({ $0 != sideTranscript?.fileURL }) == true else { return }
+        let driver = driver(of: id)
+        // Some harnesses name a side chat's file only once they made it.
+        guard sideTranscript?.sessionID != id || has(.movesTranscripts, id)
+            && driver.transcriptFile(of: id, record: nil).map({ $0 != sideTranscript?.fileURL }) == true else { return }
         sideTranscript?.stopWatching()
         let url: URL
         if let record = (try? store.session(id)) ?? nil {
-            harnesses.codex.note(record)
+            driver.note(record)
             url = record.url
-        } else if let file = harnesses.codex.sessions[id]?.file {
+        } else if let file = driver.transcriptFile(of: id, record: nil) {
             url = file
         } else if let cwd = newSessions[id] {
             url = transcriptURL(cwd: cwd, id: id)

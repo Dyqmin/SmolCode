@@ -10,8 +10,6 @@ struct CodexSession {
     var file: URL?
     /// Codex's ID for it; nil until Codex has picked one.
     var threadID: String?
-    /// A fork that hasn't started: the last of its parent's turns it keeps. Nil: all of them, a running one as far as it is.
-    var forkTurn: String?
 }
 
 /// What was picked for a Codex Session (ADR 0214).
@@ -25,7 +23,7 @@ struct CodexPicks: Codable, Equatable {
 /// every turn, so a pick applies from the next one (ADR 0214).
 @MainActor @Observable
 final class CodexDriver: HarnessDriver {
-    let features: HarnessFeatures = []
+    let features: HarnessFeatures = [.movesTranscripts]
 
     /// It has run on this Mac: it made its folder.
     var isAvailable: Bool { home.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
@@ -104,6 +102,58 @@ final class CodexDriver: HarnessDriver {
         return known
     }
 
+    func transcriptFile(of id: SessionID, record: SessionRecord?) -> URL? { record.map(file(of:)) ?? sessions[id]?.file }
+    func ownLinesStart(in file: URL) -> ByteOffset { CodexRollout.inheritedLength(of: file) }
+
+    // MARK: Forks and rewinds, by whole turns
+
+    private func turns(in file: URL) async -> CodexTurns {
+        await Task.detached(priority: .userInitiated) { try? TranscriptFileReader(fileURL: file).codexTurns() }.value ?? CodexTurns()
+    }
+
+    /// Codex forks between turns, so a fork keeps the whole turn `message` is in; without one, everything up to the last turn that
+    /// is over (ADR 0218).
+    func forkPoint(of parent: SessionID, at message: String?, in file: URL?) async throws -> ForkPoint {
+        guard let file else { throw HarnessRefusal(reason: "Couldn't fork: the Session's transcript is unknown.") }
+        let turns = await turns(in: file)
+        // A turn without an end is only running if the Session is: its process may have died in it.
+        let running = context.isTurnLive(parent) ? turns.turns.last.flatMap { $0.hasEnded ? nil : $0.id } : nil
+        guard let message else {
+            guard let last = turns.turns.last(where: { $0.id != running }) else {
+                throw HarnessRefusal(reason: "Couldn't fork: no turn has finished yet.")
+            }
+            return ForkPoint(lastLine: last.lastLine, turn: last.id)
+        }
+        guard let (turn, isSplit) = turns.turn(ofLine: message) else {
+            throw HarnessRefusal(reason: "Couldn't fork: the message's turn is unknown.")
+        }
+        guard turn.id != running else { throw HarnessRefusal(reason: "Couldn't fork from here: wait for the turn to finish.") }
+        guard !isSplit else {
+            throw HarnessRefusal(reason: "Couldn't fork from here: Codex forks between turns, and you wrote again during this one.")
+        }
+        return ForkPoint(lastLine: turn.lastLine, turn: turn.id)
+    }
+
+    /// The turn that moved the task. While it runs, Codex takes the conversation as it is (ADR 0219).
+    func forkPoint(atCall call: String, in file: URL) async -> ForkPoint? {
+        guard let turn = await turns(in: file).turn(ofLine: call)?.turn, turn.hasEnded else { return nil }
+        return ForkPoint(lastLine: turn.lastLine, turn: turn.id)
+    }
+
+    func canRewind(_ id: SessionID) -> Bool { sessions[id]?.file != nil }
+
+    /// The turn it takes away first (ADR 0221). Codex can't cut a turn in two, so a message sent while one ran is refused.
+    func rewindPoint(before index: Int, in transcript: TranscriptModel) async throws -> String {
+        guard case .prompt(let message?, _) = transcript.rows[index] else {
+            throw HarnessRefusal(reason: "Couldn't rewind: the message's turn is unknown.")
+        }
+        let turns = await turns(in: transcript.fileURL)
+        if let turn = turns.turn(begunBy: message) { return turn.id }
+        throw HarnessRefusal(reason: turns.turn(ofLine: message) == nil
+            ? "Couldn't rewind: the message's turn is unknown."
+            : "Couldn't rewind to here: Codex rewinds whole turns, and you sent this message during one. Rewind to the message that started it.")
+    }
+
     // MARK: Running
 
     func checkInstalled(_ services: RunnerServices) throws { _ = try launcher(services) }
@@ -128,11 +178,11 @@ final class CodexDriver: HarnessDriver {
 
     private func launch(_ id: SessionID) throws -> SessionLaunch {
         if sessions[id]?.threadID != nil { return context.pendingRewinds[id].map { .rewind(id, at: $0.anchor) } ?? .resume(id) }
-        guard let parent = context.pendingForks[id]?.from else { return .new(id) }
-        guard let thread = sessions[parent]?.threadID ?? context.record(of: parent)?.threadId else {
+        guard let fork = context.pendingForks[id] else { return .new(id) }
+        guard let thread = sessions[fork.from]?.threadID ?? context.record(of: fork.from)?.threadId else {
             throw CodexError(method: "thread/fork", message: "the Session it's a fork of is unknown")
         }
-        return .fork(id, from: SessionID(thread), at: sessions[id]?.forkTurn)
+        return .fork(id, from: SessionID(thread), at: fork.point.turn)  // no turn: as far as the conversation is, in the middle of one too
     }
 
     func connect(_ runtime: SessionRuntime, of id: SessionID) {
@@ -282,5 +332,13 @@ final class CodexDriver: HarnessDriver {
         guard new != catalog, !new.models.isEmpty else { return }
         catalog = new
         defaults.set(try? JSONEncoder().encode(new), forKey: "codexCatalog")
+    }
+}
+
+extension EffortChoice {
+    init(codex effort: CodexCatalog.Effort) {
+        level = EffortLevel(rawValue: effort.id)
+        (id, summary) = (effort.id, effort.summary)
+        name = level?.name ?? effort.id.prefix(1).uppercased() + effort.id.dropFirst()
     }
 }

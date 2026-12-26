@@ -92,12 +92,6 @@ struct EffortChoice: Identifiable, Equatable {
     init(_ level: EffortLevel) {
         (id, name, summary, self.level) = (level.rawValue, level.name, level.summary, level)
     }
-
-    init(codex effort: CodexCatalog.Effort) {
-        level = EffortLevel(rawValue: effort.id)
-        (id, summary) = (effort.id, effort.summary)
-        name = level?.name ?? effort.id.prefix(1).uppercased() + effort.id.dropFirst()
-    }
 }
 
 /// The controls, whichever the Session's harness: its driver answers (ADR 0222).

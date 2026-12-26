@@ -431,27 +431,14 @@ extension AppModel {
         }
     }
 
+    /// A moved task that had to wait is cut at the call that moved it, else (a suggestion, or the call isn't found) it has the whole
+    /// conversation.
     private func setForkPoint(_ r: NestedSessionRecord, of child: SessionID, duringItsCall: Bool) async {
-        guard isCodex(child) else {
-            pendingForks[child] = (r.parent, duringItsCall ? nil : await handOffPoint(r))
-            return
-        }
-        // Codex forks between turns: a moved task that waited keeps the turn that moved it. While that turn runs, Codex takes
-        // the conversation as it is (ADR 0219).
-        var turn: CodexTurns.Turn?
+        var point: ForkPoint?
         if !duringItsCall, r.kind != .suggestion, let call = r.startToolUseId ?? r.toolUseId, let file = transcriptURL(of: r.parent) {
-            turn = await Task.detached { try? TranscriptFileReader(fileURL: file).codexTurns().turn(ofLine: call)?.turn }.value
+            point = await driver(of: child).forkPoint(atCall: call, in: file)
         }
-        if turn?.hasEnded != true { turn = nil }
-        harnesses.codex.sessions[child, default: CodexSession()].forkTurn = turn?.id
-        pendingForks[child] = (r.parent, turn?.lastLine)
-    }
-
-    /// Where a moved task that had to wait is cut from its parent: at the call that moved it. What the parent talked about
-    /// since isn't the task's. Nil (a suggestion, or the line isn't found): the whole conversation.
-    private func handOffPoint(_ r: NestedSessionRecord) async -> String? {
-        guard r.kind != .suggestion, let call = r.startToolUseId ?? r.toolUseId, let file = transcriptURL(of: r.parent) else { return nil }
-        return await Task.detached { NestedSessions.uuid(ofCall: call, in: file) }.value
+        pendingForks[child] = PendingFork(from: r.parent, point: point ?? ForkPoint())
     }
 
     /// The child's folder, Section, name and controls, all before its first prompt. A retry keeps what was made.
@@ -706,10 +693,10 @@ extension AppModel {
         return nil
     }
 
-    /// Codex writes a call to its file only once it's answered, so an offer that waits has no row of its own yet: its card
+    /// A harness that writes a call to its file only once it's answered has no row for an offer that waits: its card
     /// takes the place of the live call (ADR 0216).
     func withOpenOffer(_ rows: [TailRow]) -> [TailRow] {
-        guard let t = transcript, isCodex(t.sessionID), let offer = nested.openOffer(of: t.sessionID), let call = offer.toolUseId,
+        guard let t = transcript, !has(.writesCallsAtOnce, t.sessionID), let offer = nested.openOffer(of: t.sessionID), let call = offer.toolUseId,
               !t.nestedCalls.contains(where: { $0.toolUse == call }) else { return rows }
         return rows.filter { if case .message(let m) = $0 { m.id != call } else { true } }
             + [.offer(NestedCard(offer, toolUse: call, offerOpen: true, parentWorks: true))]

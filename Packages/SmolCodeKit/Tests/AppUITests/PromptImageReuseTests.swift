@@ -46,7 +46,7 @@ struct PromptImageReuseTests {
         let shown = t.promptImages(of: t.rows[0])
         #expect(await ShownImage.originals(of: shown).map(\.data) == images)
 
-        model.forkSession(SessionID(Fixtures.manifest.sessions["basic"]!), at: "x", draft: "what is this", images: shown)
+        await model.fork(SessionID(Fixtures.manifest.sessions["basic"]!), at: "x", draft: "what is this", images: shown)
         for _ in 0..<200 where model.pendingImages.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         #expect(waiting(model) == images)
         #expect(model.composerPrefill == "what is this")
