@@ -57,8 +57,8 @@ the turn's end) and takes answers. A reply's ID is the one its lines have in the
   App tools (ADR 0215): `AppToolRegistry.codexTools` goes with `thread/start` only, as Codex keeps a thread's tools for good; `callAppTool`
   answers `item/tool/call` from the registry of this start (`AppModel.appTools(for:)`, the same as Claude's), and refuses a subagent's call or one to a tool that is off now.
 
-Which harness a Session has is known in one place, `AppModel.harness(of:)` (`SessionHarness`, ADR 0222): set when a Session is made here
-(`setHarness`), else read from the index once. The `isCodex` checks left in AppUI move into one driver per harness, step by step; don't add more.
+`HarnessRegistry` (AppUI/Harnesses, ADR 0223) knows the harnesses: their drivers, which one runs a Session (set when it's made here, else read from
+the index once), which are set up on this Mac, whose transcript a file is, and watching all their files. A new harness is registered there. The `isCodex` checks left in AppUI move into one driver per harness, step by step; don't add more.
 What a harness has that another may not is in its driver's `HarnessFeatures` (`HarnessDriver`): slash commands, the terminal, Remote Control,
 restoring files, a mode change during a turn, the cache timer, MCP settings, knowing of other processes. Shared code asks `AppModel.has(_:_:)`,
 never which harness it is. `StrategyCapabilities` are what a Runner can do; these are known without one.
@@ -66,9 +66,11 @@ never which harness it is. `StrategyCapabilities` are what a Runner can do; thes
 Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt, in the model menu (`ModelMenu`).
 Both have the same composer (ADR 0214); each harness's modes, models, efforts and picks are in its driver
 (`ClaudeDriver`, `CodexDriver`), with what a fork, a side chat or a nested Session takes over; `SessionControls` and `ModelMenu` show either.
-A driver sees the app only through `HarnessHost`, plus `ClaudeHost` or `CodexHost` for what only it needs.
+A driver reads the app through `HarnessContext`, changes nothing in it, and tells it things as a `HarnessEvent` (`AppModel.handle`).
 Sending and starting are the same for both: `AppModel.send`, and `ensureRuntime`, the one way to start a Session's process. It settles the
 draft, asks the driver for the Runner and the launch (`prepareStart`), and lets it listen (`connect`) and finish (`started`, `turnEnded`).
+`started` returns what the app must act on before the prompt goes out: the harness's new ID for the Session and the file it goes on in.
+`HarnessContractTests` checks what shared code relies on, for every harness.
 A prompt that couldn't be sent goes back to the composer.
 A Codex fork (ADR 0218) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `AppModel.forkCodex`
 picks the turn from `CodexTurns` when the fork is made (`CodexSession.forkTurn`).

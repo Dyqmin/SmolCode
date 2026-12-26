@@ -1,0 +1,110 @@
+import AppCore
+import Foundation
+import Observation
+import SessionIndex
+
+/// The harnesses and which one runs each Session (ADRs 0213, 0222, 0223). The one place that goes from a harness to its driver: a new
+/// harness is registered here.
+@MainActor @Observable
+final class HarnessRegistry {
+    @ObservationIgnored let claude: ClaudeDriver
+    @ObservationIgnored let codex: CodexDriver
+    @ObservationIgnored private unowned var context: (any HarnessContext)!
+    @ObservationIgnored private let defaults: UserDefaults
+
+    /// Of each Session made here since launch: a draft's can still change, so views follow it.
+    private var new: [SessionID: Harness] = [:]
+    /// Indexed Sessions', read once: views ask on every render.
+    @ObservationIgnored private var stored: [SessionID: Harness] = [:]
+
+    /// `projects`: every Account's folder of transcripts. `codexHome`: nil when the app reads none. `threads`: the Sessions started
+    /// here by their harness's ID for them.
+    init(defaults: UserDefaults, projects: [URL], codexHome: URL?, threads: [String: SessionID]) {
+        self.defaults = defaults
+        claude = ClaudeDriver(defaults: defaults, projects: projects)
+        codex = CodexDriver(defaults: defaults, home: codexHome, threads: threads)
+    }
+
+    func attach(to context: any HarnessContext) {
+        self.context = context
+        claude.context = context
+        codex.context = context
+    }
+
+    // MARK: Drivers
+
+    func driver(_ harness: Harness) -> any HarnessDriver {
+        switch harness {
+        case .claudeCode: claude
+        case .codex: codex
+        }
+    }
+
+    func driver(of id: SessionID) -> any HarnessDriver { driver(harness(of: id)) }
+
+    /// Those set up on this Mac, in the picker's order.
+    var available: [Harness] { Harness.allCases.filter { driver($0).isAvailable } }
+
+    // MARK: Whose Session it is
+
+    /// A new Session's as it was picked or inherited here, else the index's. It never changes once the Session has started.
+    func harness(of id: SessionID) -> Harness {
+        if let new = new[id] { return new }
+        if let stored = stored[id] { return stored }
+        // Neither made here nor indexed: nothing can run it, and the answer isn't remembered.
+        guard let record = context.record(of: id) else { return .claudeCode }
+        stored[id] = record.harness
+        return record.harness
+    }
+
+    /// Every Session made here gets its harness when it's made.
+    func set(_ harness: Harness, of id: SessionID) { new[id] = harness }
+
+    /// A new Session's agent, with what was picked last for it.
+    func begin(_ id: SessionID, with harness: Harness) {
+        set(harness, of: id)
+        driver(harness).begin(id)
+    }
+
+    /// The one picked last, for the next new Session (ADR 0156), while it's still set up on this Mac.
+    var lastPicked: Harness {
+        get {
+            let picked = defaults.string(forKey: "newSessionHarness").flatMap(Harness.init) ?? .claudeCode
+            return driver(picked).isAvailable ? picked : .claudeCode
+        }
+        set { defaults.set(newValue.rawValue, forKey: "newSessionHarness") }
+    }
+
+    // MARK: Files
+
+    /// The Session whose transcript this file is; nil: not a transcript. Claude Code's are named by their ID alone, so it's asked last.
+    func sessionID(ofFile url: URL) -> SessionID? {
+        Harness.allCases.reversed().map(driver).first { $0.owns(url) }?.sessionID(ofFile: url)
+    }
+
+    /// Calls `changed` with the transcripts that changed, whichever harness wrote them. Spawns nothing.
+    func startWatching(_ changed: @escaping ProjectsWatcher.Handler) {
+        for harness in Harness.allCases { driver(harness).startWatching(changed) }
+    }
+}
+
+/// Short forms for views and shared code.
+extension AppModel {
+    func harness(of id: SessionID) -> Harness { harnesses.harness(of: id) }
+    func driver(of id: SessionID) -> any HarnessDriver { harnesses.driver(of: id) }
+
+    /// Whether the Session's harness has `feature`. False without a Session.
+    func has(_ feature: HarnessFeatures, _ id: SessionID?) -> Bool {
+        id.map { driver(of: $0).features.contains(feature) } ?? false
+    }
+
+    /// "Claude" or "Codex", for texts about the Session's agent.
+    func agentName(_ id: SessionID?) -> String { (id.map(harness(of:)) ?? .claudeCode).agentName }
+
+    /// The agent a new Session runs with, until its first prompt. Remembered for the next one.
+    func setDraftHarness(_ harness: Harness, for id: SessionID) {
+        guard drafts[id] != nil, harness != self.harness(of: id) else { return }
+        harnesses.begin(id, with: harness)
+        harnesses.lastPicked = harness
+    }
+}

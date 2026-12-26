@@ -83,36 +83,21 @@ extension AppModel {
         let roots = Self.projectsRoots(accounts, paths: paths)
         activity.setRegistryFolders(liveSessionFolders(accounts))
         _servicesIfCreated?.locks.registry.directories = liveSessionFolders(accounts)
-        guard roots != indexedRoots else { return }
-        indexedRoots = roots
+        guard harnesses.claude.setProjects(roots) else { return }
         let indexer = indexer
-        if watcher != nil { startProjectsWatcher() }
         Task {
             await indexer.setProjectsRoots(roots)
             await indexInBackground()
         }
     }
 
-    /// FSEvents on every Account's `projects` folder.
-    func startProjectsWatcher() {
-        watcher?.stop()
+    /// Follows every harness's transcripts as they change.
+    func watchTranscripts() {
         let indexer = indexer
-        watcher = ProjectsWatcher(roots: indexedRoots) { [weak self] urls in
+        harnesses.startWatching { [weak self] urls in
             Task { @MainActor in self?.activity.transcriptsChanged(urls) }
             Task { _ = try? await indexer.filesChanged(urls, open: await self?.selectedSessionID) }
         }
-        watcher?.start()
-    }
-
-    /// The same for Codex's Sessions (ADR 0213).
-    func startCodexWatcher() {
-        guard let home = paths.codexHome else { return }
-        let indexer = indexer
-        codexWatcher = CodexWatcher(home: home) { [weak self] urls in
-            Task { @MainActor in self?.activity.transcriptsChanged(urls) }
-            Task { _ = try? await indexer.filesChanged(urls, open: await self?.selectedSessionID) }
-        }
-        codexWatcher?.start()
     }
 
     // MARK: Editing

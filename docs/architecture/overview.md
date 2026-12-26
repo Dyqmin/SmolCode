@@ -69,7 +69,7 @@ All code lives in the local Swift package `Packages/SmolCodeKit`
 | `Dictation` | The composer's mic: recording, speech engines (Parakeet via FluidAudio, Apple), text cleanup (ADR 0062) | FluidAudio | [dictation](dictation.md) |
 | `Files` | The Files panel's data: a folder's contents read from disk (ADR 0203), the fuzzy filter (unused since ADR 0145), reading a file and counting its lines, watching the folder (ADR 0112), content search with ripgrep (ADR 0118) | Git | [files](files.md) |
 | `Highlighting` | Syntax highlighting: language detection, highlight spans by role (giallo, TextMate grammars, ADR 0111) | GialloFFI (Rust, `Rust/GialloFFI`) | [visual-design](../product/visual-design.md) |
-| `AppUI` | App shell, components, view models, Picker, Chip; in-app updates (`AppUpdater`, Sparkle, ADR 0127) | all of the above, Sparkle | [layouts](layouts.md), [commands](commands.md) |
+| `AppUI` | App shell, components, view models, Picker, Chip; the harness drivers (`Harnesses/`, ADR 0223); in-app updates (`AppUpdater`, Sparkle, ADR 0127) | all of the above, Sparkle | [layouts](layouts.md), [commands](commands.md) |
 
 The dependency rule: modules depend downward only. `ReadModel` and `Processes` never import each other. Only
 `AppUI` knows both the read side and the write side.

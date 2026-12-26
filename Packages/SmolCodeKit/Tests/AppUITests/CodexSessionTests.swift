@@ -44,7 +44,7 @@ struct CodexSessionTests {
         try meta.write(to: root.appending(path: "codex/sessions/2026/12/26/rollout-2026-12-26T10-00-00-\(thread).jsonl"), atomically: true, encoding: .utf8)
         await model.indexInBackground()
         #expect(model.harness(of: id) == .codex && model.isCodex(id) && model.agentName(id) == "Codex")
-        #expect(model.codex.sessions[id] == nil)
+        #expect(model.harnesses.codex.sessions[id] == nil)
     }
 
     /// What Codex lacks is left out or refused in words, and comes back when the draft's agent changes (ADR 0222).
@@ -69,14 +69,14 @@ struct CodexSessionTests {
         let first = model.startNewSession(folder: root)
         model.setDraftHarness(.codex, for: first)
         #expect(model.currentMode(first) == .manual)
-        #expect(model.codex.turnSettings(first) == CodexTurnSettings())
+        #expect(model.harnesses.codex.turnSettings(first) == CodexTurnSettings())
         await model.cycleMode(for: first)
         #expect(model.currentMode(first) == .auto)
         await model.cycleMode(for: first)
         #expect(model.currentMode(first) == .manual)  // never into Bypass
         await model.setMode(.auto, for: first)
         await model.setMode(.bypass, for: first)
-        #expect(model.codex.turnSettings(first).mode == .bypass)
+        #expect(model.harnesses.codex.turnSettings(first).mode == .bypass)
         let second = model.startNewSession(folder: root)
         #expect(model.currentMode(second) == .auto)
         model.setDraftHarness(.claudeCode, for: second)
@@ -94,20 +94,20 @@ struct CodexSessionTests {
         let id = model.startNewSession(folder: root)
         await model.switchModel(to: "haiku")
         await model.setMode(.acceptEdits, for: id)
-        await model.claude.setEffort(.low, for: id)
+        await model.harnesses.claude.setEffort(.low, for: id)
         model.setDraftHarness(.codex, for: id)
         await model.setMode(.auto, for: id)
-        model.codex.pick(for: id) { $0.model = "big"; $0.effort = "high" }
+        model.harnesses.codex.pick(for: id) { $0.model = "big"; $0.effort = "high" }
         // What another Session picks meanwhile isn't this one's.
-        await model.claude.pickModel("opus", for: SessionID("another"))
-        await model.claude.setEffort(.max, for: SessionID("another"))
+        await model.harnesses.claude.pickModel("opus", for: SessionID("another"))
+        await model.harnesses.claude.setEffort(.max, for: SessionID("another"))
         model.setDraftHarness(.claudeCode, for: id)
-        #expect(model.drafts[id]?.model == "haiku" && model.currentMode(id) == .acceptEdits && model.modelMenu(id).effort?.id == "low")
+        #expect(model.harnesses.claude.draftModels[id] == "haiku" && model.currentMode(id) == .acceptEdits && model.modelMenu(id).effort?.id == "low")
         model.commitDraft(id)
 
         let next = try AppModel(paths: paths, inMemoryIndex: true, defaults: defaults)
-        #expect(next.claude.sessionModel(id) == "haiku" && next.claude.mode(of: id) == .acceptEdits && next.claude.effort(of: id)?.id == "low")
-        #expect(next.codex.turnSettings(id) == CodexTurnSettings(mode: .auto, model: "big", effort: "high"))
+        #expect(next.harnesses.claude.sessionModel(id) == "haiku" && next.harnesses.claude.mode(of: id) == .acceptEdits && next.harnesses.claude.effort(of: id)?.id == "low")
+        #expect(next.harnesses.codex.turnSettings(id) == CodexTurnSettings(mode: .auto, model: "big", effort: "high"))
     }
 
     @Test func anEffortTheModelLacksFallsBackToItsDefault() throws {
@@ -116,20 +116,20 @@ struct CodexSessionTests {
         func offered(_ id: String, _ efforts: [String]) -> CodexCatalog.Model {
             .init(id: id, name: id.uppercased(), summary: "", efforts: efforts.map { .init(id: $0, summary: "") }, defaultEffort: "low")
         }
-        model.codex.store(CodexCatalog(models: [offered("big", ["low", "ultra"]), offered("small", ["low", "high"])],
+        model.harnesses.codex.store(CodexCatalog(models: [offered("big", ["low", "ultra"]), offered("small", ["low", "high"])],
                                              configModel: "small", configEffort: "high"))
         let id = model.startNewSession(folder: root)
         model.setDraftHarness(.codex, for: id)
-        #expect(model.currentModelName(id) == "SMALL" && model.codex.effort(of: id)?.id == "high")
-        #expect(model.codex.turnSettings(id).model == nil)  // shown, but left to Codex's config
-        model.codex.pick(for: id) { $0.model = "big"; $0.effort = "ultra" }
-        #expect(model.codex.turnSettings(id) == CodexTurnSettings(model: "big", effort: "ultra"))
-        #expect(model.codex.effort(of: id)?.name == "Ultra")
+        #expect(model.currentModelName(id) == "SMALL" && model.harnesses.codex.effort(of: id)?.id == "high")
+        #expect(model.harnesses.codex.turnSettings(id).model == nil)  // shown, but left to Codex's config
+        model.harnesses.codex.pick(for: id) { $0.model = "big"; $0.effort = "ultra" }
+        #expect(model.harnesses.codex.turnSettings(id) == CodexTurnSettings(model: "big", effort: "ultra"))
+        #expect(model.harnesses.codex.effort(of: id)?.name == "Ultra")
         let menu = model.modelMenu(id)
         #expect(menu.main.filter(\.isCurrent).map(\.id) == ["big"] && menu.efforts.map(\.name) == ["Low", "Ultra"])
         #expect(menu.effort?.id == "ultra")
-        model.codex.pick(for: id) { $0.model = "small" }
-        #expect(model.codex.turnSettings(id).effort == "low")
+        model.harnesses.codex.pick(for: id) { $0.model = "small" }
+        #expect(model.harnesses.codex.turnSettings(id).effort == "low")
     }
 
     @Test func anIndexedCodexSessionOpensAndRunsWithCodex() async throws {
@@ -144,14 +144,14 @@ struct CodexSessionTests {
         #expect(model.harness(of: id) == .codex)
         model.select(id)
         #expect(model.isCodex(id))
-        #expect(model.codex.sessions[id]?.threadID == thread)
+        #expect(model.harnesses.codex.sessions[id]?.threadID == thread)
         #expect(model.transcript?.sessionID == id)
         #expect(model.canFork(id) && model.canRewind(id) && !model.canUseRemoteControl(id) && model.canStartSideChat)
         #expect(model.mcpFolder(id) == nil)
         // Whoever starts it, it's Codex that runs, on the thread the index knows.
         let codex = FakeCodex(), claude = InMemoryLauncher()
-        model.codex.launcher = codex
-        model.claude.launcher = claude
+        model.harnesses.codex.launcher = codex
+        model.harnesses.claude.launcher = claude
         let runtime = try await model.ensureRuntime(id)
         #expect(runtime.runner is CodexRunner && codex.sessions == [id] && claude.launched.isEmpty)
         #expect(codex.sent(id, "thread/resume").first?["threadId"] == .string(thread))
@@ -170,8 +170,8 @@ struct CodexSessionTests {
     @Test(arguments: Harness.allCases) func aPromptThatCouldntBeSentComesBack(_ harness: Harness) async throws {
         let (model, root) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }
-        model.claude.launcher = FailingLauncher()
-        model.codex.launcher = FailingLauncher()
+        model.harnesses.claude.launcher = FailingLauncher()
+        model.harnesses.codex.launcher = FailingLauncher()
         let id = model.startNewSession(folder: root)
         model.setDraftHarness(harness, for: id)
         await model.send("Hello")
@@ -183,7 +183,7 @@ struct CodexSessionTests {
     private func forkable() async throws -> (AppModel, FakeCodex, SessionID, URL) {
         let (model, root) = try makeModel()
         let codex = FakeCodex(), thread = CodexIndexSample.thread, id = SessionID(thread)
-        model.codex.launcher = codex
+        model.harnesses.codex.launcher = codex
         func event(_ json: String) -> String { #"{"timestamp":"2026-12-26T10:00:00.000Z","type":"event_msg","payload":\#(json)}"# + "\n" }
         func item(_ turn: String, _ type: String, _ item: String, _ text: String) -> String {
             event(#"{"type":"item_completed","thread_id":"\#(thread)","turn_id":"\#(turn)","item":{"type":"\#(type)","id":"\#(item)","content":[{"type":"text","text":"\#(text)"}]}}"#)
@@ -235,7 +235,7 @@ struct CodexSessionTests {
         #expect(codex.prompts(id) == ["Two, but better"] && model.pendingRewinds[id] == nil)
         #expect(model.transcript?.fileURL.lastPathComponent == new.lastPathComponent && texts(model) == ["One"])
         // The index still names the old file for a moment.
-        model.codex.note(try #require(try model.store.session(id)))
+        model.harnesses.codex.note(try #require(try model.store.session(id)))
         #expect(model.transcriptURL(of: id)?.lastPathComponent == new.lastPathComponent)
         await model.services.pool.shutdownAll()
     }
@@ -271,7 +271,7 @@ struct CodexSessionTests {
     @Test func aForkKeepsWholeTurnsAndStartsWithItsFirstPrompt() async throws {
         let (model, codex, parent, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
-        model.codex.pick(for: parent) { $0.mode = .bypass; $0.model = "big"; $0.effort = "high" }
+        model.harnesses.codex.pick(for: parent) { $0.mode = .bypass; $0.model = "big"; $0.effort = "high" }
         await model.forkCodex(parent, at: "m1", draft: "Two", images: [])
         let fork = try #require(model.selectedSessionID)
         #expect(fork != parent && model.isCodex(fork) && codex.sessions.isEmpty && model.composerPrefill == "Two")
@@ -286,7 +286,7 @@ struct CodexSessionTests {
         #expect(codex.sent(fork, "thread/start").isEmpty)
         let turn = try #require(codex.sent(fork, "turn/start").first)
         #expect(turn["threadId"]?.stringValue == "thread-\(fork.rawValue)" && turn["model"] == "big" && turn["effort"] == "high")
-        #expect(model.codex.sessions[fork]?.threadID == "thread-\(fork.rawValue)")
+        #expect(model.harnesses.codex.sessions[fork]?.threadID == "thread-\(fork.rawValue)")
         #expect(model.transcript?.preview != nil)  // until its own file is read
         await model.services.pool.shutdownAll()
     }
@@ -296,14 +296,14 @@ struct CodexSessionTests {
         defer { try? FileManager.default.removeItem(at: root) }
         await model.forkCodex(parent, at: nil, draft: nil, images: [])
         let fork = try #require(model.selectedSessionID)
-        #expect(model.codex.sessions[fork]?.forkTurn == "t2" && model.transcript?.preview?.through == "m3")
+        #expect(model.harnesses.codex.sessions[fork]?.forkTurn == "t2" && model.transcript?.preview?.through == "m3")
     }
 
     /// A side chat is a fork as far as the conversation is (no last turn), on the Session's own settings, and isn't filed (ADR 0220).
     @Test func aSideChatForksTheConversationAsItIs() async throws {
         let (model, codex, parent, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
-        model.codex.pick(for: parent) { $0.mode = .auto; $0.model = "big"; $0.effort = "high" }
+        model.harnesses.codex.pick(for: parent) { $0.mode = .auto; $0.model = "big"; $0.effort = "high" }
         await model.askSideChat("Why?")
         let side = try #require(codex.sessions.first)
         #expect(side != parent && model.selectedSessionID == parent && model.isSideChat(side) && model.nestedTools(for: side) == nil)
@@ -332,10 +332,10 @@ struct CodexSessionTests {
     @Test func aForkFromTheFirstMessageIsANewSessionOfTheSameAgent() async throws {
         let (model, _, parent, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
-        #expect(model.newSessionHarness == .claudeCode)
+        #expect(model.harnesses.lastPicked == .claudeCode)
         model.forkSession(parent, draft: "One")
         let new = try #require(model.selectedSessionID)
-        #expect(new != parent && model.isCodex(new) && model.drafts[new] != nil && model.newSessionHarness == .claudeCode)
+        #expect(new != parent && model.isCodex(new) && model.drafts[new] != nil && model.harnesses.lastPicked == .claudeCode)
     }
 
     /// Codex's file doesn't say which branch it works on, so `get_status` looks (ADR 0217). No `origin`: GitHub isn't asked.

@@ -24,7 +24,7 @@ struct ModelMenuContent: Equatable {
 
 extension AppModel {
     /// The agent can still be picked: before the first prompt, with another one set up on this Mac.
-    func canPickHarness(_ id: SessionID) -> Bool { drafts[id] != nil && offersCodex }
+    func canPickHarness(_ id: SessionID) -> Bool { drafts[id] != nil && harnesses.available.count > 1 }
 }
 
 /// The agent's logo, the model and its effort; the menu picks all three.
@@ -39,7 +39,7 @@ struct ModelMenuButton: View {
         let harness = model.harness(of: id)
         Button { open.toggle() } label: {
             HStack(spacing: theme.spacing.xs + theme.spacing.xxs) {
-                if model.offersCodex || harness == .codex { HarnessIcon(harness: harness) }
+                if model.harnesses.available != [harness] { HarnessIcon(harness: harness) }
                 Text(model.currentModelName(id)).lineLimit(1)
                 if let effort = menu.effort {
                     if let level = menu.efforts.firstIndex(where: { $0.id == effort.id }) {
@@ -52,7 +52,7 @@ struct ModelMenuButton: View {
         }
         .buttonStyle(ControlPillStyle(on: open))
         .help(model.canPickHarness(id) ? "Agent, model and effort" : "Model and effort")
-        .task(id: harness) { await model.driver(harness).prepareMenu() }
+        .task(id: harness) { await model.harnesses.driver(harness).prepareMenu() }
         .accessibilityLabel("\(harness.name), \(model.currentModelName(id)), \(menu.effort?.name ?? "default") effort")
         .popover(isPresented: $open, arrowEdge: .top) {
             ModelMenu(id: id) { open = false }.themedPresentation(theme)

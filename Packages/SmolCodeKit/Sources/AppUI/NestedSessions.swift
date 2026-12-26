@@ -443,7 +443,7 @@ extension AppModel {
             turn = await Task.detached { try? TranscriptFileReader(fileURL: file).codexTurns().turn(ofLine: call)?.turn }.value
         }
         if turn?.hasEnded != true { turn = nil }
-        codex.sessions[child, default: CodexSession()].forkTurn = turn?.id
+        harnesses.codex.sessions[child, default: CodexSession()].forkTurn = turn?.id
         pendingForks[child] = (r.parent, turn?.lastLine)
     }
 
@@ -477,7 +477,7 @@ extension AppModel {
         if let section = (try? store.assignment(of: parent)) ?? nil { moveSession(child, toSection: section.sectionId) }
         try? store.renameSession(child, to: r.title)
         // Its parent's harness, and nothing of this counts as the last pick (ADR 0216).
-        setHarness(harness(of: parent), of: child)
+        harnesses.set(harness(of: parent), of: child)
         driver(of: child).inherit(from: parent, to: child, as: .nested(model: r.model, effort: r.effort, mode: r.mode.flatMap(SessionMode.init(rawValue:))))
     }
 

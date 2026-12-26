@@ -80,14 +80,14 @@ struct CodexNestedSessionsTests {
         func offered(_ id: String) -> CodexCatalog.Model {
             .init(id: id, name: id, summary: "", efforts: ["low", "medium", "ultra"].map { .init(id: $0, summary: "") }, defaultEffort: "low")
         }
-        model.codex.store(CodexCatalog(models: [offered("big"), offered("small")], configModel: "small", configEffort: "low"))
+        model.harnesses.codex.store(CodexCatalog(models: [offered("big"), offered("small")], configModel: "small", configEffort: "low"))
         let codex = FakeCodex()
-        model.codex.launcher = codex
+        model.harnesses.codex.launcher = codex
         let ws = try model.createWorkspace(name: "W", repos: [])
         model.switchWorkspace(ws.id!)
         let parent = model.startNewSession(folder: folder)
         model.setDraftHarness(.codex, for: parent)
-        model.codex.pick(for: parent) { $0 = CodexPicks(mode: .auto, model: "big", effort: "medium") }
+        model.harnesses.codex.pick(for: parent) { $0 = CodexPicks(mode: .auto, model: "big", effort: "medium") }
         await model.send("Fix the parser")
         try #require(codex.sessions == [parent])
         return (model, codex, parent, support)

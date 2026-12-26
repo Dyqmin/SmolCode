@@ -12,31 +12,6 @@ extension AppModel {
     /// A check that hasn't moved into a driver yet (ADR 0222). Don't add more.
     func isCodex(_ id: SessionID?) -> Bool { id.map { harness(of: $0) == .codex } ?? false }
 
-    // MARK: Opening
-
-    /// The agent a new Session runs with, until its first prompt. Remembered for the next one, like the mode (ADR 0156).
-    func setDraftHarness(_ harness: Harness, for id: SessionID) {
-        guard drafts[id] != nil, harness != self.harness(of: id) else { return }
-        begin(id, with: harness)
-        defaults.set(harness.rawValue, forKey: "newSessionHarness")
-    }
-
-    /// The agent picked last. Codex only while it's set up on this Mac.
-    var newSessionHarness: Harness {
-        let picked = defaults.string(forKey: "newSessionHarness").flatMap(Harness.init) ?? .claudeCode
-        return picked == .codex && !offersCodex ? .claudeCode : picked
-    }
-
-    /// Codex has run on this Mac: it made its folder.
-    var offersCodex: Bool { paths.codexHome.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
-
-    /// The Session whose transcript this file is; nil: not a transcript.
-    func sessionID(ofFile url: URL) -> SessionID? {
-        if let thread = CodexRollout.threadID(of: url) { return codex.threads[thread] ?? SessionID(thread) }
-        guard url.pathExtension == "jsonl", url.lastPathComponent != "session_index.jsonl" else { return nil }
-        return SessionID(url.deletingPathExtension().lastPathComponent)
-    }
-
     /// Shows a Codex Session's file: a new one's once Codex made it, or the one a rewind moved it to. It's read first, so the
     /// conversation doesn't blink out.
     func showCodexFile(_ file: URL, of id: SessionID) async {
@@ -104,16 +79,14 @@ extension AppModel {
             kept = last
         }
         let id = SessionLaunch.newSession().sessionID
-        setHarness(.codex, of: id)
-        codex.sessions[id, default: CodexSession()].forkTurn = kept.id
+        harnesses.set(.codex, of: id)
+        harnesses.codex.sessions[id, default: CodexSession()].forkTurn = kept.id
         driver(of: id).inherit(from: parent, to: id, as: .fork)
         openFork(id, of: parent, at: kept.lastLine, cwd: cwd)
         fillComposer(draft, images)
     }
 
     // MARK: Running
-
-    func noteThread(_ thread: String, of id: SessionID) throws { try store.noteThread(thread, of: id, harness: .codex) }
 
     func transcriptMoved(to file: URL, of id: SessionID) async {
         await showCodexFile(file, of: id)

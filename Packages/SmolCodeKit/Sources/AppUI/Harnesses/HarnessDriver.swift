@@ -1,4 +1,5 @@
 import AppCore
+import Foundation
 import Runners
 import SessionIndex
 
@@ -45,17 +46,35 @@ struct HarnessStart {
     var launch: SessionLaunch
 }
 
+/// What a start found out, for the app to act on before the first prompt goes out.
+struct HarnessStarted {
+    /// The harness's own ID for the Session, when it's new.
+    var thread: String?
+    /// The file the transcript goes on in: a new Session's, or the one a rewind made. Nil: where it was.
+    var file: URL?
+}
+
 /// Everything that differs between harnesses, one implementation each (ADR 0222). No default implementations: a new harness
 /// has to answer every question here before it compiles.
 @MainActor
 protocol HarnessDriver: AnyObject {
     var features: HarnessFeatures { get }
+    /// It's set up on this Mac, so new Sessions can use it.
+    var isAvailable: Bool { get }
+
+    // Its files
+    /// The file is one of this harness's, by its name.
+    func owns(_ file: URL) -> Bool
+    /// The Session whose transcript one of its files is; nil: not a transcript.
+    func sessionID(ofFile file: URL) -> SessionID?
+    /// Calls `changed` with the transcripts that changed. Again: in place of the last call. Spawns nothing.
+    func startWatching(_ changed: @escaping ProjectsWatcher.Handler)
 
     // New Sessions
     /// A new Session starts with what was picked last (ADR 0156). Once per Session: what's picked in it since stays.
     func begin(_ id: SessionID)
     /// The first prompt is on its way: what the draft held becomes the Session's.
-    func commit(_ draft: NewSessionDraft, of id: SessionID)
+    func commit(_ id: SessionID)
     func inherit(from parent: SessionID, to id: SessionID, as use: HarnessInheritance)
 
     // Running (`AppModel.ensureRuntime`)
@@ -66,7 +85,7 @@ protocol HarnessDriver: AnyObject {
     /// Listens to what only this harness reports. Before the process starts.
     func connect(_ runtime: SessionRuntime, of id: SessionID)
     /// The process runs.
-    func started(_ runtime: SessionRuntime, of id: SessionID) async throws
+    func started(_ runtime: SessionRuntime, of id: SessionID) async -> HarnessStarted
     func turnEnded(_ id: SessionID, _ result: TurnResult)
     /// Names the running Session in the harness itself.
     func rename(_ id: SessionID, to title: String) async
@@ -103,46 +122,4 @@ protocol HarnessDriver: AnyObject {
     /// `model` nil: the Session's own.
     func efforts(ofModel model: String?, for id: SessionID) -> [EffortChoice]
     func displayName(ofModel model: String) -> String
-}
-
-/// All a driver sees of the app.
-@MainActor
-protocol HarnessHost: AnyObject {
-    var drafts: [SessionID: NewSessionDraft] { get set }
-    var runtimes: [SessionID: SessionRuntime] { get }
-    var pendingForks: [SessionID: (from: SessionID, at: String?)] { get }
-    var pendingRewinds: [SessionID: AppModel.PendingRewind] { get }
-    var selectedSessionID: SessionID? { get }
-    var selectedSession: SessionRecord? { get }
-    /// The error banner.
-    var processStatus: String? { get set }
-    /// What the index knows about a Session.
-    func record(of id: SessionID) -> SessionRecord?
-    func account(of id: SessionID) -> AccountRecord
-    /// The tools the app serves to the Session's process.
-    func appTools(for id: SessionID) -> AppToolRegistry
-}
-
-extension AppModel: HarnessHost {
-    func record(of id: SessionID) -> SessionRecord? {
-        if let shown = selectedSession, shown.id == id.rawValue { return shown }
-        return (try? store.session(id)) ?? nil
-    }
-}
-
-extension AppModel {
-    /// The registry: the one place that goes from a harness to its driver.
-    func driver(_ harness: Harness) -> any HarnessDriver {
-        switch harness {
-        case .claudeCode: claude
-        case .codex: codex
-        }
-    }
-
-    func driver(of id: SessionID) -> any HarnessDriver { driver(harness(of: id)) }
-
-    /// Whether the Session's harness has `feature`. False without a Session.
-    func has(_ feature: HarnessFeatures, _ id: SessionID?) -> Bool {
-        id.map { driver(of: $0).features.contains(feature) } ?? false
-    }
 }

@@ -160,10 +160,6 @@ public final class AppModel {
     }
     public private(set) var selectedSession: SessionRecord?
     public private(set) var selectedSessionID: SessionID?
-    /// The harness of each Session made here since launch: a draft's can still change, so views follow it (`SessionHarness`).
-    var newHarnesses: [SessionID: Harness] = [:]
-    /// Indexed Sessions' harnesses, read once: views ask on every render.
-    @ObservationIgnored var storedHarnesses: [SessionID: Harness] = [:]
     /// The open transcript (nil when nothing is selected).
     var transcript: TranscriptModel? {
         didSet {
@@ -212,8 +208,6 @@ public final class AppModel {
     var notLoggedInAccount: AccountRecord?
     /// The last `claude auth status` per Account, while the app runs (ADR 0109).
     var accountStatus: [Int64: AccountStatusCheck] = [:]
-    /// The Accounts' `projects` folders the indexer and watcher use now.
-    @ObservationIgnored var indexedRoots: [URL] = []
     /// What's typed in the composer (ADR 0200).
     let composerDraft = ComposerDraft()
     /// Text a visual's `sendPrompt()` puts into the composer (consumed by `ComposerView`).
@@ -335,16 +329,13 @@ public final class AppModel {
 
     /// When each Workspace was last switched to (Picker ranking).
     @ObservationIgnored private(set) var workspaceRecency: [String: Date] = [:]
-    @ObservationIgnored var watcher: ProjectsWatcher?
-    @ObservationIgnored var codexWatcher: CodexWatcher?
     @ObservationIgnored private var sidebarObservation: AnyDatabaseCancellable?
     @ObservationIgnored private var selectionObservation: AnyDatabaseCancellable?
     /// Where the app's own settings live: `.standard` in the app, a fresh store in tests, so picks saved by one
     /// run or test never leak into another.
     @ObservationIgnored let defaults: UserDefaults
-    /// What differs between harnesses, one driver each (ADR 0222). Shared code goes through `driver(of:)`.
-    @ObservationIgnored let claude: ClaudeDriver
-    @ObservationIgnored let codex: CodexDriver
+    /// The harnesses, one driver each (ADRs 0222, 0223). Shared code goes through `driver(of:)`.
+    @ObservationIgnored let harnesses: HarnessRegistry
     static let unsortedLimit = 300
 
     public init(paths: AppPaths = .standard, inMemoryIndex: Bool = false, defaults: UserDefaults = .standard) throws {
@@ -359,10 +350,10 @@ public final class AppModel {
         toggles.asidesHidden = [environmentCardAside]  // off until asked for (ADR 0199)
         store = inMemoryIndex ? try SessionIndexStore() : try SessionIndexStore(path: paths.indexDatabase.path)
         let accounts = (try? store.accounts()) ?? []
-        indexedRoots = Self.projectsRoots(accounts, paths: paths)
-        indexer = SessionIndexer(store: store, projectsRoots: indexedRoots, codexHome: paths.codexHome)
-        claude = ClaudeDriver(defaults: defaults)
-        codex = CodexDriver(defaults: defaults, home: paths.codexHome, threads: (try? store.threadSessions()) ?? [:])
+        let projects = Self.projectsRoots(accounts, paths: paths)
+        indexer = SessionIndexer(store: store, projectsRoots: projects, codexHome: paths.codexHome)
+        harnesses = HarnessRegistry(defaults: defaults, projects: projects, codexHome: paths.codexHome,
+                                    threads: (try? store.threadSessions()) ?? [:])
         pullRequests = PullRequestsModel(store: store)
         nested = NestedSessionsModel(store: store)
         layouts = LayoutStore(folder: paths.layouts)
@@ -372,8 +363,7 @@ public final class AppModel {
         mcpToolPolicyStore = defaults.dictionary(forKey: "mcpToolPolicies") as? [String: String] ?? [:]
         mcpFolderSelections = defaults.dictionary(forKey: "mcpFolderSelections") as? [String: String] ?? [:]
         planLimitsByAccount = Self.storedPlanLimits(in: defaults)
-        claude.host = self
-        codex.host = self
+        harnesses.attach(to: self)
         if !inMemoryIndex { loadMCPStatuses() }
     }
 
@@ -395,7 +385,7 @@ public final class AppModel {
             return Set(runtimes.filter { $0.value.runner.isProcessRunning || $0.value.runner.lastActivity > recent }.map(\.key)
                 + terminals.filter { $0.value.isProcessRunning || $0.value.lastActivity > recent }.map(\.key))
         }
-        activity.sessionID = { [weak self] in self?.sessionID(ofFile: $0) }
+        activity.sessionID = { [weak self] in self?.harnesses.sessionID(ofFile: $0) }
         activity.setRegistryFolders(liveSessionFolders((try? store.accounts()) ?? []))
         activity.start()
         startAttentionSignals()
@@ -414,8 +404,7 @@ public final class AppModel {
             forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateAttentionSignals() }
         }
-        startProjectsWatcher()
-        startCodexWatcher()
+        watchTranscripts()
         Task { await indexInBackground() }
         // Orphans from a crash are killed (start time checked) and leaks audited. Reaping spawns nothing.
         // Only the copy holding the instance lock may reap: the audit would kill another copy's processes.
@@ -479,8 +468,8 @@ public final class AppModel {
                 if record?.ignoringAppends != self.selectedSession?.ignoringAppends { self.selectedSession = record }
                 self.observeSideChats(root: record?.rootUuid)
                 if let record, record.harness == .codex, record.id == self.selectedSessionID?.rawValue {
-                    self.codex.note(record)
-                    if let file = self.codex.sessions[record.sessionID]?.file { Task { await self.showCodexFile(file, of: record.sessionID) } }
+                    self.harnesses.codex.note(record)
+                    if let file = self.harnesses.codex.sessions[record.sessionID]?.file { Task { await self.showCodexFile(file, of: record.sessionID) } }
                 }
                 if let record, let transcript = self.transcript, transcript.sessionID.rawValue == record.id {
                     if transcript.preview != nil {
@@ -517,7 +506,7 @@ public final class AppModel {
         let left = selectedSessionID
         selectedSessionID = id
         let record = id.flatMap { try? store.session($0) }
-        if let record { codex.note(record) }
+        if let record { harnesses.codex.note(record) }
         shellTerminalSelectionChanged(from: left)
         // A fork from a message needs headless (`--resume-session-at` is `-p` only), so it opens in the composer.
         toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.at == nil && has(.terminal, $0)) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
@@ -537,15 +526,15 @@ public final class AppModel {
                 transcript = t
                 Task { await t.refresh() }
             } else if newSessions[id] != nil || drafts[id] != nil {  // a new Session: its JSONL appears with the first prompt
-                transcript = TranscriptModel(sessionID: id, fileURL: codex.sessions[id]?.file ?? draftTranscriptURL(id))
-                if codex.sessions[id]?.file != nil, let transcript { Task { await transcript.refresh() } }  // not in the index yet
+                transcript = TranscriptModel(sessionID: id, fileURL: harnesses.codex.sessions[id]?.file ?? draftTranscriptURL(id))
+                if harnesses.codex.sessions[id]?.file != nil, let transcript { Task { await transcript.refresh() } }  // not in the index yet
             } else {
                 selectedSessionID = nil  // unknown ID (not indexed, not new): nothing to show
                 observeSelection()
             }
             return
         }
-        let url = record.harness == .codex ? codex.file(of: record) : record.url
+        let url = record.harness == .codex ? harnesses.codex.file(of: record) : record.url
         let t = TranscriptModel(sessionID: id, fileURL: url)
         if record.rootUuid != nil, !record.isSideChat, let origin = try? store.forkOrigin(of: id) {
             t.forkOrigin = origin
@@ -560,8 +549,8 @@ public final class AppModel {
 
     /// A Session's transcript file: the index's path, else where a new Session's will be.
     func transcriptURL(of id: SessionID) -> URL? {
-        if let record = (try? store.session(id)) ?? nil { return record.harness == .codex ? codex.file(of: record) : record.url }
-        if let file = codex.sessions[id]?.file { return file }
+        if let record = (try? store.session(id)) ?? nil { return record.harness == .codex ? harnesses.codex.file(of: record) : record.url }
+        if let file = harnesses.codex.sessions[id]?.file { return file }
         return newSessions[id].map { transcriptURL(cwd: $0, id: id) }
     }
 
@@ -610,7 +599,7 @@ public final class AppModel {
         let id = SessionLaunch.newSession().sessionID
         sessionAccounts[id] = workspaceAccount.id
         drafts[id] = NewSessionDraft(folder: folder, sectionID: section, repo: folder.flatMap(GitRepo.find(containing:)))
-        begin(id, with: newSessionHarness)
+        harnesses.begin(id, with: harnesses.lastPicked)
         if let folder { newSessions[id] = folder }
         select(id)
         return id
@@ -659,7 +648,7 @@ public final class AppModel {
             try? FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
         }
         newSessions[id] = cwd
-        driver(of: id).commit(draft, of: id)
+        driver(of: id).commit(id)
         if selectedSessionID == id, draft.folder == nil || draft.worktreePath != nil {
             transcript = TranscriptModel(sessionID: id, fileURL: transcriptURL(cwd: cwd, id: id))
         }
@@ -761,14 +750,14 @@ public final class AppModel {
         if draft != nil, message == nil {
             let id = startNewSession(folder: cwd, section: (try? store.assignment(of: parent))??.sectionId)
             // The parent's agent, whichever was picked last for new Sessions.
-            begin(id, with: harness(of: parent))
+            harnesses.begin(id, with: harness(of: parent))
             driver(of: id).inherit(from: parent, to: id, as: .fork)
         } else if codex {
             Task { await forkCodex(parent, at: message, draft: draft, images: images) }
             return
         } else {
             let id = SessionLaunch.newSession().sessionID
-            setHarness(harness(of: parent), of: id)
+            harnesses.set(harness(of: parent), of: id)
             driver(of: id).inherit(from: parent, to: id, as: .fork)
             openFork(id, of: parent, at: message, cwd: cwd)
         }
@@ -823,7 +812,7 @@ public final class AppModel {
         // The database read last: the transcript asks on every update while a reply streams in, when a running turn
         // already says no.
         guard runtimes[id]?.isTurnActive != true, terminals[id]?.isProcessRunning != true else { return false }
-        if isCodex(id) { return codex.sessions[id]?.file != nil }
+        if isCodex(id) { return harnesses.codex.sessions[id]?.file != nil }
         return transcriptExists(id)
     }
 
@@ -1085,6 +1074,11 @@ public final class AppModel {
         let rt = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: cwd, runner: start.runner)
         rt.onResult = { [weak self] result in
             driver.turnEnded(id, result)
+            if let self {
+                // Before its pull requests are looked for: they're found by the branch (ADR 0217).
+                if !has(.recordsBranch, id) { noteBranch(of: id) }
+                if has(.mcpSettings, id) { Task { await self.noteTurnEndedForMCP(id) } }
+            }
             self?.pullRequests.turnEnded(id)
             self?.nestedTurnEnded(id, result)
             Task { await self?.settleNested() }
@@ -1097,7 +1091,14 @@ public final class AppModel {
         runtimes[id] = rt
         try await services.pool.start(start.runner, start.launch, cwd: cwd)
         pendingRewinds[id] = nil  // before another file shows: what it hides is a place in the old one
-        try await driver.started(rt, of: id)
+        let started = await driver.started(rt, of: id)
+        // Before its file appears, so the index files it under this Session.
+        if let thread = started.thread { try store.noteThread(thread, of: id, harness: harness(of: id)) }
+        if let file = started.file { await transcriptMoved(to: file, of: id) }
+        // Remote Control lasts as long as the process: a restart (rewind, MCP change, back from the terminal, a crash) turns it
+        // back on.
+        if remoteWanted.contains(id) { await enableRemoteControl(rt) }
+        if has(.mcpSettings, id) { Task { [weak self] in await self?.readMCPStatusAtStart(id) } }
         return rt
     }
 
@@ -1178,7 +1179,7 @@ public final class AppModel {
             lock: services.locks, attentionCenter: terminalCenter)
         runner.launchArguments = { [weak self] in self?.terminalLaunchArguments(for: $0) ?? [] }
         terminals[id] = runner
-        let launch: SessionLaunch = claude.nextLaunch(of: id, after: runner)
+        let launch: SessionLaunch = harnesses.claude.nextLaunch(of: id, after: runner)
         do {
             try await services.pool.start(runner, launch, cwd: cwd)
         } catch {
@@ -1771,7 +1772,7 @@ extension AppModel {
     /// The terminal's flags: the headless ones plus `--remote-control` while it's on (the documented TUI flag).
     func terminalLaunchArguments(for id: SessionID) -> [String] {
         // The TUI has no control channel to carry App tools (ADR 0142).
-        launchArguments(for: id, terminal: true) + (remoteWanted.contains(id) ? ["--remote-control"] : [])
+        harnesses.claude.launchArguments(for: id, terminal: true) + (remoteWanted.contains(id) ? ["--remote-control"] : [])
     }
 }
 
@@ -1784,13 +1785,6 @@ enum NativeReport: Identifiable {
 }
 
 extension AppModel {
-    /// Flags for each spawn: the Session's model, mode and effort, then its MCP choice (with the App tools for a
-    /// headless process, ADR 0142).
-    func launchArguments(for id: SessionID, terminal: Bool) -> [String] {
-        claude.modelArguments(for: id) + (terminal ? claude.terminalModeAndEffortArguments(for: id) : claude.modeAndEffortArguments(for: id))
-            + mcpArguments(for: id, appTools: terminal ? AppToolRegistry(servers: []) : self.appTools(for: id))
-    }
-
     /// `/context`: the CLI's own breakdown (`get_context_usage`). Starts the Session's process if needed.
     func showContextReport() async {
         guard let id = selectedSessionID else { return }
@@ -1827,8 +1821,6 @@ struct NewSessionDraft: Equatable {
     var folder: URL?
     /// The Section it was started from (its +), if any.
     var sectionID: Int64?
-    /// The model for `--model`; nil: the account's default (ADR 0060).
-    var model: String?
     /// The folder's git repository, found when the folder is chosen. Nil outside git.
     var repo: GitRepo?
     /// The branch to work on; nil: whatever is checked out.

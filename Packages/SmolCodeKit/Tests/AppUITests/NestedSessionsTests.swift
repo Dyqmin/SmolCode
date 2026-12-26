@@ -45,7 +45,7 @@ struct NestedSessionsTests {
         let model = try AppModel(paths: AppPaths(claudeProjects: support.appending(path: "projects"), support: support),
                                  inMemoryIndex: true, defaults: MemoryDefaults())
         let launcher = ManyLauncher()
-        model.claude.launcher = launcher
+        model.harnesses.claude.launcher = launcher
         let ws = try model.createWorkspace(name: "W", repos: [])
         model.switchWorkspace(ws.id!)
         let parent = model.startNewSession(folder: folder)
@@ -146,7 +146,7 @@ struct NestedSessionsTests {
         let started = await model.startSessionCall(parent, call(["proposal_id": .string(r.id), "prompt": "Add it.", "background": .string(background)], "o2"))
         #expect(!started.isError, "\(started.text)")
         let child = try #require(model.nested.record(toolUse: "o2")?.child)
-        #expect(model.claude.sessionModel(child) == "haiku" && model.claude.sessionEffort(child) == .low && model.isPlanMode(child))
+        #expect(model.harnesses.claude.sessionModel(child) == "haiku" && model.harnesses.claude.sessionEffort(child) == .low && model.isPlanMode(child))
         let now = try #require(model.nested.records[r.id])
         #expect(NestedCard(now, toolUse: "o1", offerOpen: false, parentWorks: true).look == .line("New session"))
         #expect(NestedCard(now, toolUse: "o2", offerOpen: false, parentWorks: true).look == .child)
@@ -286,7 +286,7 @@ struct NestedSessionsTests {
     @Test func callsThatBreakTheRulesAreRefused() async throws {
         let (model, launcher, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
-        model.claude.modeWanted[parent] = .acceptEdits
+        model.harnesses.claude.modeWanted[parent] = .acceptEdits
         #expect(await model.startSessionCall(parent, call(["initiation": "user_asked", "title": "X", "background": .string(background)])).isError)
         #expect(await model.startSessionCall(parent, call(["initiation": "user_asked", "title": "X", "prompt": "Y", "background": "short"])).isError)
         #expect(await model.startSessionCall(parent, call(brief("user_asked", "X", ["permission_mode": "bypassPermissions"]))).text.contains("looser"))

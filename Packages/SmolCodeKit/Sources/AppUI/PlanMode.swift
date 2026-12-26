@@ -39,20 +39,20 @@ extension ToolPermissionRequest {
 extension AppModel {
     static let planSurface = 2
 
-    func isPlanMode(_ id: SessionID?) -> Bool { id.map(claude.isPlanMode) ?? false }
+    func isPlanMode(_ id: SessionID?) -> Bool { id.map(harnesses.claude.isPlanMode) ?? false }
 
     /// `/plan [text]`: toggles plan mode; with text, enters it and sends the text.
     func planCommand(args: String) async {
         guard let id = selectedSessionID else { return }
         let text = args.trimmingCharacters(in: .whitespacesAndNewlines)
-        await claude.setPlanMode(text.isEmpty ? !isPlanMode(id) : true, for: id)
+        await harnesses.claude.setPlanMode(text.isEmpty ? !isPlanMode(id) : true, for: id)
         if !text.isEmpty { await send(takingShell(into: text)) }
     }
 
     /// The CLI reported a mode: leaving plan by any path (an accepted plan, the phone) ends the wish to start
     /// in it.
     func notePermissionMode(_ mode: String, for id: SessionID) {
-        if mode != "plan" { claude.planEnded(id) }
+        if mode != "plan" { harnesses.claude.planEnded(id) }
     }
 
     // MARK: Proposed plans
@@ -114,7 +114,7 @@ extension AppModel {
         }
         planReviews[id] = nil
         // Accepting leaves plan mode (the CLI switches); revising and rejecting stay in it.
-        if !decision.isRevise, decision != .reject { claude.planEnded(id) }
+        if !decision.isRevise, decision != .reject { harnesses.claude.planEnded(id) }
         if showsPlan, !decision.isRevise { closePlan() }
     }
 }

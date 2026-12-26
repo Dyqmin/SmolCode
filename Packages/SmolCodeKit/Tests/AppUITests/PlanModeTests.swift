@@ -22,9 +22,9 @@ struct PlanModeTests {
         #expect(!model.isPlanMode(id))
         await model.planCommand(args: "")
         #expect(model.isPlanMode(id))
-        #expect(model.claude.modeAndEffortArguments(for: id) == ["--allow-dangerously-skip-permissions", "--permission-mode", "plan"])
+        #expect(model.harnesses.claude.modeAndEffortArguments(for: id) == ["--allow-dangerously-skip-permissions", "--permission-mode", "plan"])
         model.notePermissionMode("default", for: id)  // e.g. accepted from the phone
-        #expect(!model.isPlanMode(id) && model.claude.modeAndEffortArguments(for: id) == ["--allow-dangerously-skip-permissions"])
+        #expect(!model.isPlanMode(id) && model.harnesses.claude.modeAndEffortArguments(for: id) == ["--allow-dangerously-skip-permissions"])
     }
 
     /// The mode and effort picked under the composer before the process starts become flags (ADR 0103); Manual
@@ -38,8 +38,8 @@ struct PlanModeTests {
         let id = try #require(model.selectedSessionID)
         await model.setMode(.manual, for: id)
         #expect(model.currentMode(id) == .manual)
-        await model.claude.setEffort(.xhigh, for: id)
-        #expect(model.claude.modeAndEffortArguments(for: id)
+        await model.harnesses.claude.setEffort(.xhigh, for: id)
+        #expect(model.harnesses.claude.modeAndEffortArguments(for: id)
                 == ["--allow-dangerously-skip-permissions", "--permission-mode", "manual", "--effort", "xhigh"])
         await model.cycleMode(for: id)
         #expect(model.currentMode(id) == .acceptEdits)
@@ -59,7 +59,7 @@ struct PlanModeTests {
         await model.setMode(.acceptEdits, for: id)
         await model.setMode(.bypass, for: id)
         #expect(model.currentMode(id) == .bypass)
-        #expect(model.claude.modeAndEffortArguments(for: id).contains(["--permission-mode", "bypassPermissions"]))
+        #expect(model.harnesses.claude.modeAndEffortArguments(for: id).contains(["--permission-mode", "bypassPermissions"]))
 
         let older = SessionID(UUID().uuidString)  // no mode of its own
         #expect(model.currentMode(older) == .acceptEdits)
@@ -68,8 +68,8 @@ struct PlanModeTests {
         #expect(new != id && model.currentMode(new) == .acceptEdits)
 
         defaults.set("bypass", forKey: "newSessionMode")
-        #expect(model.claude.newSessionMode == nil && model.currentMode(older) == nil)
-        #expect(!model.claude.modeAndEffortArguments(for: older).contains("--permission-mode"))
+        #expect(model.harnesses.claude.newSessionMode == nil && model.currentMode(older) == nil)
+        #expect(!model.harnesses.claude.modeAndEffortArguments(for: older).contains("--permission-mode"))
 
         await model.cycleMode(for: id)
         #expect(model.currentMode(id) == .auto)
@@ -97,7 +97,7 @@ struct PlanModeTests {
         #expect(bypass.contains("--allow-dangerously-skip-permissions"))
         #expect(bypass.contains(["--permission-mode", "bypassPermissions"]))
         // Headless keeps the option on every start: it switches to Bypass over the control channel.
-        #expect(model.claude.modeAndEffortArguments(for: id).first == "--allow-dangerously-skip-permissions")
+        #expect(model.harnesses.claude.modeAndEffortArguments(for: id).first == "--allow-dangerously-skip-permissions")
     }
 
     /// A side chat starts in its Session's mode (ADR 0074), except Plan: there, the mode the Session left.
@@ -108,11 +108,11 @@ struct PlanModeTests {
         let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults())
         model.newSession(in: FileManager.default.temporaryDirectory)
         let id = try #require(model.selectedSessionID)
-        #expect(model.claude.sideChatMode(of: id) == nil)
+        #expect(model.harnesses.claude.sideChatMode(of: id) == nil)
         await model.setMode(.auto, for: id)
-        #expect(model.claude.sideChatMode(of: id) == .auto)
-        await model.claude.setPlanMode(true, for: id)
-        #expect(model.claude.sideChatMode(of: id) == .auto)
+        #expect(model.harnesses.claude.sideChatMode(of: id) == .auto)
+        await model.harnesses.claude.setPlanMode(true, for: id)
+        #expect(model.harnesses.claude.sideChatMode(of: id) == .auto)
     }
 
     @Test func thePlanTitleIsItsFirstHeading() {

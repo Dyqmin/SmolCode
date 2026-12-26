@@ -86,16 +86,16 @@ struct NewSessionBranchTests {
         defer { try? FileManager.default.removeItem(at: support) }
         model.startNewSession(folder: nil)
         let id = try #require(model.selectedSessionID)
-        await model.claude.pickModel("opus", for: id)
+        await model.harnesses.claude.pickModel("opus", for: id)
         model.commitDraft(id)
-        #expect(model.launchArguments(for: id, terminal: false).starts(with: ["--model", "opus"]))
+        #expect(model.harnesses.claude.launchArguments(for: id, terminal: false).starts(with: ["--model", "opus"]))
 
         model.startNewSession(folder: nil)
         let next = try #require(model.selectedSessionID)
-        #expect(model.drafts[next]?.model == "opus")
-        await model.claude.pickModel("default", for: next)
-        #expect(model.drafts[next]?.model == nil)
-        model.claude.storeSessionModel("default", for: id)  // don't leave the test's Session in the real defaults
+        #expect(model.harnesses.claude.draftModels[next] == "opus")
+        await model.harnesses.claude.pickModel("default", for: next)
+        #expect(model.harnesses.claude.draftModels[next] == nil)
+        model.harnesses.claude.storeSessionModel("default", for: id)  // don't leave the test's Session in the real defaults
     }
 
     @Test func theWorktreesListShowsTheSessionAndRemovesTheWorktree() async throws {

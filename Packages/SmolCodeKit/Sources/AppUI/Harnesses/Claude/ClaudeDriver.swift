@@ -3,33 +3,6 @@ import Foundation
 import Runners
 import SessionIndex
 
-/// What only Claude Code reports or needs from the app.
-@MainActor
-protocol ClaudeHost: HarnessHost {
-    /// The Session has a transcript file already, so it's resumed.
-    func transcriptExists(_ id: SessionID) -> Bool
-    func launchArguments(for id: SessionID, terminal: Bool) -> [String]
-    func learnCommands(from info: SystemInit)
-    func learnContextWindows(_ windows: [String: Int])
-    func learnPlanLimits(_ info: JSONValue, for id: SessionID)
-    func syntheticText(_ text: String)
-    func notLoggedIn(_ id: SessionID)
-    func notePermissionMode(_ mode: String, for id: SessionID)
-    func noteTurnEndedForMCP(_ id: SessionID) async
-    func readMCPStatusAtStart(_ id: SessionID) async
-    func turnRemoteControlBackOn(_ runtime: SessionRuntime) async
-}
-
-extension AppModel: ClaudeHost {
-    func learnCommands(from info: SystemInit) { commands.learn(from: info) }
-
-    /// Remote Control lasts as long as the process: a restart (rewind, MCP change, back from the terminal, a crash) turns it
-    /// back on.
-    func turnRemoteControlBackOn(_ runtime: SessionRuntime) async {
-        if remoteWanted.contains(runtime.sessionID) { await enableRemoteControl(runtime) }
-    }
-}
-
 /// Claude Code's side of what differs between harnesses (ADR 0222): its modes, plan mode included, its models per Account and its
 /// efforts. A pick applies to the running process over the control channel, else at the next start as a flag (ADR 0103).
 @MainActor @Observable
@@ -37,13 +10,21 @@ final class ClaudeDriver: HarnessDriver {
     let features: HarnessFeatures = [.slashCommands, .terminal, .remoteControl, .restoresFiles, .changesModeDuringTurn, .cacheTimer,
                                      .mcpSettings, .knowsOtherProcesses, .contextReport, .recordsBranch]
 
-    @ObservationIgnored unowned var host: (any ClaudeHost)!
+    let isAvailable = true
+
+    @ObservationIgnored unowned var context: (any HarnessContext)!
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var launcher: (any HeadlessLaunching)?
     @ObservationIgnored private let defaults: UserDefaults
+    /// The Accounts' `projects` folders, read and watched.
+    @ObservationIgnored private(set) var projects: [URL]
+    @ObservationIgnored private var watcher: ProjectsWatcher?
+    @ObservationIgnored private var changed: ProjectsWatcher.Handler?
     /// New Sessions that got the last picks already.
     @ObservationIgnored private var begun: Set<SessionID> = []
 
+    /// The models of drafts, for `--model`; none: the account's default (ADR 0060).
+    private(set) var draftModels: [SessionID: String] = [:]
     /// Sessions that should be in plan mode at their next start (ADR 0072).
     private(set) var planModeWanted: Set<SessionID> = []
     /// The mode to go back to when plan mode is turned off.
@@ -61,8 +42,8 @@ final class ClaudeDriver: HarnessDriver {
     /// Each Account's model list (ADR 0175), read at every headless start; kept across launches.
     private(set) var modelCatalogs: [Int64: ModelCatalog] = [:]
 
-    init(defaults: UserDefaults) {
-        self.defaults = defaults
+    init(defaults: UserDefaults, projects: [URL]) {
+        (self.defaults, self.projects) = (defaults, projects)
         modeWanted = ((defaults.dictionary(forKey: "sessionModes") as? [String: String]) ?? [:])
             .reduce(into: [:]) { all, e in if let mode = SessionMode(rawValue: e.value) { all[SessionID(e.key)] = mode } }
         modelCatalogs = (defaults.dictionary(forKey: "modelCatalogs") ?? [:]).reduce(into: [:]) { all, e in
@@ -71,24 +52,46 @@ final class ClaudeDriver: HarnessDriver {
         }
     }
 
+    // MARK: Its files
+
+    /// Every other harness has names of its own.
+    func owns(_ file: URL) -> Bool { file.pathExtension == "jsonl" }
+    func sessionID(ofFile file: URL) -> SessionID? { SessionID(file.deletingPathExtension().lastPathComponent) }
+
+    /// FSEvents on every Account's `projects` folder.
+    func startWatching(_ changed: @escaping ProjectsWatcher.Handler) {
+        self.changed = changed
+        watcher?.stop()
+        watcher = ProjectsWatcher(roots: projects, handler: changed)
+        watcher?.start()
+    }
+
+    /// The Accounts changed. False: their folders didn't.
+    func setProjects(_ folders: [URL]) -> Bool {
+        guard folders != projects else { return false }
+        projects = folders
+        if let changed { startWatching(changed) }
+        return true
+    }
+
     // MARK: New Sessions
 
     func begin(_ id: SessionID) {
         guard begun.insert(id).inserted else { return }
-        if let model = newSessionModel { host.drafts[id]?.model = model }
+        if let model = newSessionModel { draftModels[id] = model }
         if let effort = newSessionEffort { storeSessionEffort(effort, for: id) }
         if let mode = newSessionMode { modeWanted[id] = mode }
     }
 
-    func commit(_ draft: NewSessionDraft, of id: SessionID) {
-        if let model = draft.model { storeSessionModel(model, for: id) }
+    func commit(_ id: SessionID) {
+        if let model = draftModels.removeValue(forKey: id) { storeSessionModel(model, for: id) }
     }
 
     func inherit(from parent: SessionID, to id: SessionID, as use: HarnessInheritance) {
         switch use {
         case .fork:
             guard let model = modelToInherit(from: parent) else { return }
-            if host.drafts[id] != nil { host.drafts[id]?.model = model } else { storeSessionModel(model, for: id) }
+            if context.isDraft(id) { draftModels[id] = model } else { storeSessionModel(model, for: id) }
         case .sideChat:
             if let model = modelToInherit(from: parent) { storeSessionModel(model, for: id) }
             if let mode = sideChatMode(of: parent) { modeWanted[id] = mode }
@@ -112,7 +115,7 @@ final class ClaudeDriver: HarnessDriver {
     /// The one chosen for the Session, else the one its replies came from (not `<synthetic>`, a local command's; ADR 0175).
     private func modelToInherit(from parent: SessionID) -> String? {
         if let chosen = sessionModel(parent) { return chosen }
-        guard let model = host.record(of: parent)?.model, model.hasPrefix("claude-") else { return nil }
+        guard let model = context.record(of: parent)?.model, model.hasPrefix("claude-") else { return nil }
         return model
     }
 
@@ -123,48 +126,46 @@ final class ClaudeDriver: HarnessDriver {
     }
 
     func prepareStart(of id: SessionID, services: RunnerServices) throws -> HarnessStart {
-        let last = host.runtimes[id]?.claude, runner: HeadlessRunner
+        let last = context.runtimes[id]?.claude, runner: HeadlessRunner
         if let last { runner = last } else if let launcher { runner = HeadlessRunner(launcher: launcher, lock: services.locks) } else {
             guard let executable = services.executable else { throw LaunchError.claudeNotFound }
             runner = HeadlessRunner(
                 launcher: SupervisedHeadlessLauncher(
                     supervisor: services.supervisor, executable: executable,
-                    environment: services.environment.values, accountEnvironment: host.account(of: id).config.environment),
+                    environment: services.environment.values, accountEnvironment: context.account(of: id).config.environment),
                 lock: services.locks)
         }
-        runner.launchArguments = { [weak host] in host?.launchArguments(for: $0, terminal: false) ?? [] }
-        runner.appTools = { [weak host] in host?.appTools(for: $0) ?? AppToolRegistry(servers: []) }
+        runner.launchArguments = { [weak self] in self?.launchArguments(for: $0, terminal: false) ?? [] }
+        runner.appTools = { [weak context] in context?.appTools(for: $0) ?? AppToolRegistry(servers: []) }
         // The runner keeps a rewind's launch until a prompt is sent.
-        return HarnessStart(runner: runner, launch: host.pendingRewinds[id].map { .rewind(id, at: $0.anchor) } ?? nextLaunch(of: id, after: runner))
+        return HarnessStart(runner: runner, launch: context.pendingRewinds[id].map { .rewind(id, at: $0.anchor) } ?? nextLaunch(of: id, after: runner))
     }
 
     /// Resumed once it has a file (the terminal may have made it), else what was tried last, else a new Session or a fork.
     func nextLaunch(of id: SessionID, after runner: (any SessionRunner)?) -> SessionLaunch {
-        if host.transcriptExists(id) { return .resume(id) }
+        if context.transcriptExists(id) { return .resume(id) }
         let last: SessionLaunch? = (runner as? HeadlessRunner)?.nextLaunch ?? (runner as? EmbeddedTerminalRunner)?.nextLaunch
-        return last ?? host.pendingForks[id].map { .fork(id, from: $0.from, at: $0.at) } ?? .new(id)
+        return last ?? context.pendingForks[id].map { .fork(id, from: $0.from, at: $0.at) } ?? .new(id)
     }
 
     func connect(_ runtime: SessionRuntime, of id: SessionID) {
-        runtime.onInit = { [weak host] in host?.learnCommands(from: $0) }
-        runtime.onSyntheticText = { [weak host] in host?.syntheticText($0) }
-        runtime.onNotLoggedIn = { [weak host] in host?.notLoggedIn(id) }
-        runtime.onRateLimit = { [weak host] in host?.learnPlanLimits($0, for: id) }
-        runtime.onPermissionMode = { [weak host] in host?.notePermissionMode($0, for: id) }
+        runtime.onInit = { [weak context] in context?.handle(.started($0)) }
+        runtime.onSyntheticText = { [weak context] in context?.handle(.localReply($0)) }
+        runtime.onNotLoggedIn = { [weak context] in context?.handle(.loginRequired(id)) }
+        runtime.onRateLimit = { [weak context] in context?.handle(.planLimitsLearned(id, $0)) }
+        runtime.onPermissionMode = { [weak context] in context?.handle(.modeReported(id, $0)) }
     }
 
-    func started(_ runtime: SessionRuntime, of id: SessionID) async {
-        await host.turnRemoteControlBackOn(runtime)
-        Task { [weak host] in await host?.readMCPStatusAtStart(id) }
+    func started(_ runtime: SessionRuntime, of id: SessionID) async -> HarnessStarted {
         Task { await readModelCatalogAtStart(id) }
+        return HarnessStarted()
     }
 
     func turnEnded(_ id: SessionID, _ result: TurnResult) {
-        host.learnContextWindows(result.contextWindows)
-        Task { [weak host] in await host?.noteTurnEndedForMCP(id) }
+        context.handle(.contextWindowsLearned(result.contextWindows))
     }
 
-    func rename(_ id: SessionID, to title: String) async { try? await host.runtimes[id]?.claude?.renameSession(title) }
+    func rename(_ id: SessionID, to title: String) async { try? await context.runtimes[id]?.claude?.renameSession(title) }
 
     // MARK: What an agent may pick for a child
 
@@ -182,7 +183,7 @@ final class ClaudeDriver: HarnessDriver {
 
     /// The parent's model, for a child and as the ceiling of what Claude may pick.
     private func childModelCeiling(_ parent: SessionID) -> String? {
-        modelToInherit(from: parent) ?? host.runtimes[parent]?.initInfo?.model
+        modelToInherit(from: parent) ?? context.runtimes[parent]?.initInfo?.model
     }
 
     var childModels: [ModelChoice] { Self.mainModels.map { ModelChoice(id: $0.alias, name: $0.name, isCurrent: false) } }
@@ -212,7 +213,7 @@ final class ClaudeDriver: HarnessDriver {
         if let wanted = modeWanted[id] { return wanted }
         // No mode of its own: it starts in the one picked last (ADR 0156), so that's what it shows.
         if let last = newSessionMode { return last }
-        guard id == host.selectedSessionID, let recorded = host.selectedSession?.permissionMode else { return nil }
+        guard id == context.selectedSessionID, let recorded = context.selectedSession?.permissionMode else { return nil }
         return SessionMode(cli: recorded)
     }
 
@@ -225,7 +226,7 @@ final class ClaudeDriver: HarnessDriver {
         if mode.isKeptAsLastPick { defaults.set(mode.rawValue, forKey: "newSessionMode") }
         guard let rt = running(id), rt.permissionMode != mode.cli else { return }
         do { try await rt.claude?.setPermissionMode(mode.cli) } catch {
-            host.processStatus = "Couldn't switch to \(mode.name): \(error)"
+            context.handle(.failed("Couldn't switch to \(mode.name): \(error)"))
         }
     }
 
@@ -246,14 +247,14 @@ final class ClaudeDriver: HarnessDriver {
         guard let rt else { return }
         let mode = on ? "plan" : (modeBeforePlan.removeValue(forKey: id) ?? "default")
         do { try await rt.claude?.setPermissionMode(mode) } catch {
-            host.processStatus = "Couldn't \(on ? "enter" : "leave") plan mode: \(error)"
+            context.handle(.failed("Couldn't \(on ? "enter" : "leave") plan mode: \(error)"))
         }
     }
 
     /// Leaving plan by any path (an accepted plan, the phone) ends the wish to start in it.
     func planEnded(_ id: SessionID) { planModeWanted.remove(id) }
 
-    private func running(_ id: SessionID) -> SessionRuntime? { host.runtimes[id].flatMap { $0.runner.isProcessRunning ? $0 : nil } }
+    private func running(_ id: SessionID) -> SessionRuntime? { context.runtimes[id].flatMap { $0.runner.isProcessRunning ? $0 : nil } }
     private func runningMode(_ id: SessionID) -> String? { running(id)?.permissionMode }
 
     // MARK: Effort
@@ -281,8 +282,8 @@ final class ClaudeDriver: HarnessDriver {
         _ = effortVersion
         if let chosen = sessionEffort(id) { return chosen }
         if let last = newSessionEffort { return last }  // what it starts with (ADR 0156)
-        guard id == host.selectedSessionID else { return nil }
-        return host.selectedSession?.effort.flatMap(EffortLevel.init)
+        guard id == context.selectedSessionID else { return nil }
+        return context.selectedSession?.effort.flatMap(EffortLevel.init)
     }
 
     func setEffort(_ level: EffortLevel, for id: SessionID) async {
@@ -290,7 +291,7 @@ final class ClaudeDriver: HarnessDriver {
         defaults.set(level.rawValue, forKey: "newSessionEffort")
         guard let rt = running(id) else { return }
         do { try await rt.claude?.setEffort(level.rawValue) } catch {
-            host.processStatus = "Couldn't set the effort: \(error)"
+            context.handle(.failed("Couldn't set the effort: \(error)"))
         }
     }
 
@@ -332,7 +333,7 @@ final class ClaudeDriver: HarnessDriver {
     /// Account's model list resolves it, else the last reply's.
     func modelName(of id: SessionID) -> String {
         var reply: String?
-        if host.drafts[id] == nil, id == host.selectedSessionID, let raw = host.selectedSession?.model, !raw.isEmpty, raw != "<synthetic>" {
+        if !context.isDraft(id), id == context.selectedSessionID, let raw = context.selectedSession?.model, !raw.isEmpty, raw != "<synthetic>" {
             reply = raw
         }
         return ModelName.label(chosen: chosenModel(id), catalog: modelCatalog(for: id), lastReply: reply)
@@ -342,19 +343,19 @@ final class ClaudeDriver: HarnessDriver {
 
     func pickModel(_ name: String, for id: SessionID) async {
         defaults.set(name == "default" ? nil : name, forKey: "newSessionModel")
-        if host.drafts[id] != nil {
-            host.drafts[id]?.model = name == "default" ? nil : name
+        if context.isDraft(id) {
+            draftModels[id] = name == "default" ? nil : name
             return
         }
         storeSessionModel(name, for: id)
         // A running process switches now; otherwise `--model` applies when it starts.
         guard let rt = running(id) else { return }
-        do { try await rt.claude?.setModel(name) } catch { host.processStatus = "Couldn't switch the model: \(error)" }
+        do { try await rt.claude?.setModel(name) } catch { context.handle(.failed("Couldn't switch the model: \(error)")) }
     }
 
     /// The alias or name the Session was set to (nil: not chosen here).
     private func chosenModel(_ id: SessionID) -> String? {
-        if let draft = host.drafts[id] { draft.model } else { sessionModel(id) }
+        context.isDraft(id) ? draftModels[id] : sessionModel(id)
     }
 
     /// The model chosen for a Session, kept across restarts (the CLI's `set_model` only lasts for the running process).
@@ -377,12 +378,12 @@ final class ClaudeDriver: HarnessDriver {
 
     /// The model list of the Session's Account, once any of its headless processes has started.
     private func modelCatalog(for id: SessionID) -> ModelCatalog? {
-        modelCatalogs[host.account(of: id).id ?? AccountRecord.defaultID]
+        modelCatalogs[context.account(of: id).id ?? AccountRecord.defaultID]
     }
 
     func readModelCatalogAtStart(_ id: SessionID) async {
         guard let runner = running(id)?.claude else { return }
-        let account = host.account(of: id).id ?? AccountRecord.defaultID
+        let account = context.account(of: id).id ?? AccountRecord.defaultID
         guard let catalog = try? await runner.modelCatalog() else { return }
         guard modelCatalogs[account] != catalog else { return }
         modelCatalogs[account] = catalog
@@ -403,7 +404,13 @@ final class ClaudeDriver: HarnessDriver {
 
     // MARK: Flags
 
-    func modelArguments(for id: SessionID) -> [String] { sessionModel(id).map { ["--model", $0] } ?? [] }
+    /// For each spawn: the Session's model, mode and effort, then its MCP choice (with the App tools for a headless process,
+    /// ADR 0142).
+    func launchArguments(for id: SessionID, terminal: Bool) -> [String] {
+        (sessionModel(id).map { ["--model", $0] } ?? [])
+            + (terminal ? terminalModeAndEffortArguments(for: id) : modeAndEffortArguments(for: id))
+            + context.mcpArguments(for: id, appTools: terminal ? AppToolRegistry(servers: []) : context.appTools(for: id))
+    }
 
     /// `--permission-mode`, `--effort` and the bypass option for each spawn (ADRs 0072, 0103). Bypass can only
     /// be switched to in a process launched with `--allow-dangerously-skip-permissions` (cli-facts); the flag by

@@ -1,0 +1,65 @@
+import AppCore
+import Runners
+import SessionIndex
+
+/// What a driver tells the app, whichever its harness (ADR 0223). The app decides what it means for the user.
+enum HarnessEvent: Sendable {
+    /// Lines were added to the Session's file; a new Session's appears with the first ones.
+    case transcriptWritten(SessionID)
+    /// What a starting process says it offers.
+    case started(SystemInit)
+    /// The agent changed the Session's mode, by the CLI's name for it.
+    case modeReported(SessionID, String)
+    case contextWindowsLearned([String: Int])
+    case planLimitsLearned(SessionID, JSONValue)
+    /// A reply that no model wrote, such as a local command's.
+    case localReply(String)
+    case loginRequired(SessionID)
+    /// Something the user asked for didn't work, in words for them.
+    case failed(String)
+}
+
+/// All a driver sees of the app: what it can ask, and one way to tell it something. It can change nothing itself.
+@MainActor
+protocol HarnessContext: AnyObject {
+    /// The Session hasn't had its first prompt, so its picks can still change.
+    func isDraft(_ id: SessionID) -> Bool
+    var runtimes: [SessionID: SessionRuntime] { get }
+    var pendingForks: [SessionID: (from: SessionID, at: String?)] { get }
+    var pendingRewinds: [SessionID: AppModel.PendingRewind] { get }
+    var selectedSessionID: SessionID? { get }
+    var selectedSession: SessionRecord? { get }
+    /// What the index knows about a Session.
+    func record(of id: SessionID) -> SessionRecord?
+    /// The Session has a transcript file already, so it's resumed.
+    func transcriptExists(_ id: SessionID) -> Bool
+    func account(of id: SessionID) -> AccountRecord
+    /// The tools the app serves to the Session's process.
+    func appTools(for id: SessionID) -> AppToolRegistry
+    /// The flags of the Session's choice of MCP servers.
+    func mcpArguments(for id: SessionID, appTools: AppToolRegistry) -> [String]
+
+    func handle(_ event: HarnessEvent)
+}
+
+extension AppModel: HarnessContext {
+    func isDraft(_ id: SessionID) -> Bool { drafts[id] != nil }
+
+    func record(of id: SessionID) -> SessionRecord? {
+        if let shown = selectedSession, shown.id == id.rawValue { return shown }
+        return (try? store.session(id)) ?? nil
+    }
+
+    func handle(_ event: HarnessEvent) {
+        switch event {
+        case .transcriptWritten(let id): transcriptWritten(id)
+        case .started(let info): commands.learn(from: info)
+        case .modeReported(let id, let mode): notePermissionMode(mode, for: id)
+        case .contextWindowsLearned(let windows): learnContextWindows(windows)
+        case .planLimitsLearned(let id, let info): learnPlanLimits(info, for: id)
+        case .localReply(let text): syntheticText(text)
+        case .loginRequired(let id): notLoggedIn(id)
+        case .failed(let problem): processStatus = problem
+        }
+    }
+}

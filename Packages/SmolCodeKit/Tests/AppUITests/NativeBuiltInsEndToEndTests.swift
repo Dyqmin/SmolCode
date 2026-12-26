@@ -29,7 +29,7 @@ struct NativeBuiltInsEndToEndTests {
 
         await model.switchModel(to: "haiku")
         #expect(model.processStatus == nil, "\(model.processStatus ?? "")")
-        #expect(model.launchArguments(for: id, terminal: false).prefix(2) == ["--model", "haiku"])
+        #expect(model.harnesses.claude.launchArguments(for: id, terminal: false).prefix(2) == ["--model", "haiku"])
 
         await model.services.pool.shutdownAll()
         #expect(try await model.services.supervisor.audit { $0 == id }.isEmpty)
@@ -49,7 +49,7 @@ struct NativeBuiltInsEndToEndTests {
 
         await model.planCommand(args: "")
         #expect(model.isPlanMode(id))
-        #expect(model.launchArguments(for: id, terminal: false).contains("plan"))
+        #expect(model.harnesses.claude.launchArguments(for: id, terminal: false).contains("plan"))
         await model.showContextReport()  // starts the process in plan mode
         await model.planCommand(args: "")
         #expect(model.processStatus == nil, "\(model.processStatus ?? "")")
