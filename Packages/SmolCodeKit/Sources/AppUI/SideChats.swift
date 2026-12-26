@@ -152,7 +152,7 @@ extension AppModel {
         await driver(of: id).rename(id, to: title)
     }
 
-    private func sendToSideChat(_ id: SessionID, _ prompt: String) async {
+    func sendToSideChat(_ id: SessionID, _ prompt: String) async {
         let rows = sideTranscript?.sessionID == id ? sideTranscript?.rows.filter(\.isPromptLike).count ?? 0 : 0
         do {
             let rt = try await ensureRuntime(id)

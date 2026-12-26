@@ -318,6 +318,44 @@ struct CodexSessionTests {
         await model.services.pool.shutdownAll()
     }
 
+    /// A question the agent doesn't wait for: the Session needs the user, in the turn and after it, and the answer is a message.
+    @Test func aQuestionIsAnsweredWithAMessage() async throws {
+        let (model, codex, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        func ask(_ item: String) {
+            codex.connection(id)?.emit(#"{"method":"item/completed","params":{"threadId":"thread-\#(id.rawValue)","item":{"type":"agentMessage","id":"\#(item)","text":"Color?\n- Red","delivery":"async","questions":[{"title":"Color?","options":["Red"]}]}}}"#)
+        }
+        await model.send("Go")
+        let rt = try #require(model.runtimes[id])
+        ask("q1")
+        try await wait { rt.question != nil }
+        #expect(model.attention(of: id) == .needsYou && model.isTurnLive(id))
+        var question = try #require(rt.waiting)
+        await model.respond(question, .answer(question, answers: ["Color?": "Red"]), in: rt)
+        #expect(rt.question == nil && codex.sent(id, "turn/steer").first?["input"]?.arrayValue?.last?["text"] == "Red")
+
+        ask("q2")
+        try await wait { rt.question != nil }
+        codex.endTurn(id)
+        try await wait { !rt.isTurnActive }
+        #expect(model.attention(of: id) == .needsYou && !model.isTurnLive(id))
+        question = try #require(rt.waiting)
+        await model.respond(question, .answer(question, answers: ["Color?": "Red"]), in: rt)
+        #expect(rt.question == nil && codex.prompts(id) == ["Go", "Red"])
+
+        // Skipping sends nothing; writing something else closes the card.
+        ask("q3")
+        try await wait { rt.question != nil }
+        question = try #require(rt.waiting)
+        await model.respond(question, .allow(question), in: rt)
+        #expect(rt.question == nil && codex.sent(id, "turn/steer").count == 1)
+        ask("q4")
+        try await wait { rt.question != nil }
+        await model.send("Never mind")
+        #expect(rt.question == nil)
+        await model.services.pool.shutdownAll()
+    }
+
     /// Codex can't cut a turn in two: the fork would have what the user wrote later.
     @Test func aForkInsideATurnIsRefused() async throws {
         let (model, _, parent, root) = try await forkable()

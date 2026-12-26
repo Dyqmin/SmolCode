@@ -686,7 +686,7 @@ extension AppModel {
     /// The oldest approval or question a child waits for: its parent shows it too (ADR 0206).
     func nestedRequest(of parent: SessionID) -> NestedRequest? {
         for r in nested.children(of: parent) {
-            if let child = r.child, let rt = runtimes[child], let request = rt.pendingRequests.first {
+            if let child = r.child, let rt = runtimes[child], let request = rt.waiting {
                 return NestedRequest(child: child, title: title(of: child), runtime: rt, request: request)
             }
         }

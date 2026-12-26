@@ -25,6 +25,8 @@ public enum RunnerEvent: Sendable, Equatable {
     case toolCalls(replyID: String, [LiveToolCall])
     /// A tool approval, a question or a plan waits for the user.
     case request(ToolPermissionRequest)
+    /// The agent asked something and doesn't wait for a result: the answer is an ordinary message, also after the turn.
+    case question(ToolPermissionRequest)
     /// A request is over without an answer from here.
     case requestWithdrawn(id: String)
     case turnEnded(TurnResult)

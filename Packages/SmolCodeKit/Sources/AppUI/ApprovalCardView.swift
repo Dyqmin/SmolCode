@@ -218,6 +218,7 @@ enum StreamingMarkdown {
 struct ApprovalCardView: View {
     @Environment(\.theme) private var theme
     let request: ToolPermissionRequest
+    let agent: String
     /// The agent's stated reason: the assistant text just before the request.
     let reason: String?
     let respond: (PermissionDecision) -> Void
@@ -232,6 +233,8 @@ struct ApprovalCardView: View {
     @State private var otherOn: [String: Bool] = [:]
     @State private var other: [String: String] = [:]
     @FocusState private var otherFocused: Bool
+    /// An MCP server's form: what's been filled in so far; nil until then, for the fields' own defaults.
+    @State private var entered: [String: JSONValue]?
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
@@ -250,8 +253,10 @@ struct ApprovalCardView: View {
                 // The CLI's display name drops the server (`GetAccessibleAtlassianResources`); say where it runs.
                 Text("A tool of the MCP server \(mcp.serverLabel)").font(.ui(.callout)).foregroundStyle(.textSecondary)
             }
-            if request.isQuestion { questions } else if request.isPlanApproval { planSummary } else { toolDetails }
-            if let reason, !reason.isEmpty, reason != shownDescription, !request.isQuestion, !request.isPlanApproval {
+            if let form = request.form {
+                MCPFormView(form: form, values: Binding(get: { formValues }, set: { entered = $0 }))
+            } else if request.isQuestion { questions } else if request.isPlanApproval { planSummary } else { toolDetails }
+            if let reason, !reason.isEmpty, reason != shownDescription, !request.isQuestion, !request.isPlanApproval, request.form == nil {
                 VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                     Text("Reason").font(.ui(.caption)).foregroundStyle(.textSecondary)
                     Text(reason).lineLimit(4).font(.ui(.callout)).fixedSize(horizontal: false, vertical: true)
@@ -268,8 +273,9 @@ struct ApprovalCardView: View {
     }
 
     private var title: String {
-        if request.isQuestion { return "Claude has a question" }
-        if request.isPlanApproval { return "Claude proposed a plan" }
+        if let form = request.form { return form.url == nil ? "\(form.server) asks for input" : "\(form.server) wants to open a page" }
+        if request.isQuestion { return "\(agent) has a question" }
+        if request.isPlanApproval { return "\(agent) proposed a plan" }
         return "Allow \(request.displayName ?? request.toolName)?"
     }
 
@@ -282,7 +288,9 @@ struct ApprovalCardView: View {
 
     @ViewBuilder private var toolDetails: some View {
         let input = request.input
-        if let command = input["command"]?.stringValue {
+        if !request.access.isEmpty {
+            code(request.access.joined(separator: "\n"))
+        } else if let command = input["command"]?.stringValue {
             code(command)
             if let d = shownDescription { Text(d).font(.ui(.callout)).foregroundStyle(.textSecondary) }
         } else if let path = input["file_path"]?.stringValue ?? input["notebook_path"]?.stringValue {
@@ -328,11 +336,16 @@ struct ApprovalCardView: View {
                             choose(question, label, multi: multi)
                         }
                     }
-                    QuestionOptionRow(label: "Other", detail: nil, multi: multi, on: otherOn[question] == true) {
-                        chooseOther(question, multi: multi)
+                    if !options.isEmpty, q["isOther"]?.boolValue != false {
+                        QuestionOptionRow(label: "Other", detail: nil, multi: multi, on: otherOn[question] == true) {
+                            chooseOther(question, multi: multi)
+                        }
                     }
-                    if otherOn[question] == true {
-                        TextField("Your answer", text: Binding(get: { other[question] ?? "" }, set: { other[question] = $0 }))
+                    if typesAnswer(q) {
+                        let text = Binding(get: { other[question] ?? "" }, set: { other[question] = $0 })
+                        Group {
+                            if q["isSecret"]?.boolValue == true { SecureField("Your answer", text: text) } else { TextField("Your answer", text: text) }
+                        }
                             .textFieldStyle(.roundedBorder)
                             .focused($otherFocused)
                             .onSubmit(next)
@@ -342,6 +355,15 @@ struct ApprovalCardView: View {
                 if let preview = preview(q, options: options, question: question) { code(preview) }
             }
         }
+    }
+
+    /// The answer is typed: "Other" is chosen, or there's nothing to choose from.
+    private func typesAnswer(_ q: JSONValue) -> Bool {
+        otherOn[q["question"]?.stringValue ?? ""] == true || q["options"]?.arrayValue?.isEmpty != false
+    }
+
+    private var formValues: [String: JSONValue] {
+        entered ?? Dictionary((request.form?.fields ?? []).compactMap { f in f.initial.map { (f.id, $0) } }) { first, _ in first }
     }
 
     /// "1 of 2" between back and forward arrows.
@@ -396,9 +418,10 @@ struct ApprovalCardView: View {
 
     private var collectedAnswers: [String: String] {
         var result: [String: String] = [:]
-        for q in questionList.compactMap({ $0["question"]?.stringValue }) {
+        for item in questionList {
+            guard let q = item["question"]?.stringValue else { continue }
             var parts = selected[q, default: []]
-            if otherOn[q] == true, let text = other[q]?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            if typesAnswer(item), let text = other[q]?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
                 parts.append(text)
             }
             if !parts.isEmpty { result[q] = parts.joined(separator: ", ") }
@@ -425,7 +448,21 @@ struct ApprovalCardView: View {
 
     @ViewBuilder private var buttons: some View {
         HStack(spacing: theme.spacing.s) {
-            if request.isQuestion {
+            if let form = request.form {
+                Button("Decline", role: .destructive) { respond(.deny(message: "")) }.buttonStyle(.wash)
+                Spacer()
+                if let url = form.url {
+                    Button("Open in Browser") {
+                        NSWorkspace.shared.open(url)
+                        respond(.allow(request))
+                    }
+                    .buttonStyle(.washProminent).keyboardShortcut(returnKey)
+                } else {
+                    Button("Accept") { respond(.allow(updatedInput: .object(formValues))) }
+                        .buttonStyle(.washProminent).keyboardShortcut(returnKey)
+                        .disabled(!form.fields.allSatisfy { $0.accepts(formValues[$0.id]) })
+                }
+            } else if request.isQuestion {
                 let last = page >= questionList.count - 1
                 Spacer()
                 Button("Skip", action: skip).buttonStyle(.wash)
@@ -449,7 +486,7 @@ struct ApprovalCardView: View {
                 if let always = ["localSettings", "projectSettings", "userSettings"].first(where: { d in
                     request.permissionSuggestions.contains { $0["destination"]?.stringValue == d } }) {
                     Button("Always Allow") { respond(.allow(request, rememberingFor: always)) }
-                        .buttonStyle(.wash).help(suggestionHelp(always) + " Claude Code saves this rule in its settings.")
+                        .buttonStyle(.wash).help(suggestionHelp(always))
                 }
                 if request.permissionSuggestions.contains(where: { $0["destination"]?.stringValue == "session" }) {
                     Button("Allow for This Session") { respond(.allow(request, rememberingFor: "session")) }
@@ -461,9 +498,13 @@ struct ApprovalCardView: View {
     }
 
     private func suggestionHelp(_ destination: String) -> String {
-        request.permissionSuggestions.filter { $0["destination"]?.stringValue == destination }
-            .map { s in s["type"]?.stringValue == "acceptForSession" ? "Codex won’t ask for this again in this Session." : [s["type"]?.stringValue, s["mode"]?.stringValue].compactMap { $0 }.joined(separator: " ") }
+        let suggestions = request.permissionSuggestions.filter { $0["destination"]?.stringValue == destination }
+        // Another harness says it in its own words.
+        if let help = suggestions.lazy.compactMap({ $0["help"]?.stringValue }).first { return help }
+        let what = suggestions
+            .map { s in [s["type"]?.stringValue, s["mode"]?.stringValue].compactMap { $0 }.joined(separator: " ") }
             .joined(separator: "; ")
+        return destination == "session" ? what : what + " Claude Code saves this rule in its settings."
     }
 
     private func code(_ s: String) -> some View { ApprovalCode(preview: ApprovalPreview(s)) }

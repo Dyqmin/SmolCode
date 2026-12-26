@@ -31,7 +31,7 @@ final class FakeCodex: CodexLaunching {
                     case "thread/start", "thread/resume", "thread/fork": #"{"thread":{"id":"thread-\#(session.rawValue)"}}"#
                     case "thread/revert": #"{"thread":{"id":"thread-\#(session.rawValue)","path":"\#(revertedFile)"}}"#
                     case "turn/start": #"{"turn":{"id":"turn-\#(turns)"}}"#
-                    case "thread/name/set": "{}"
+                    case "thread/name/set", "turn/steer": "{}"
                     case "model/list": #"{"data":[]}"#
                     case "config/read": #"{"config":{}}"#
                     default: nil

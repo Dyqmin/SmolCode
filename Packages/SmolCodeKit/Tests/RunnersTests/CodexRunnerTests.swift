@@ -141,12 +141,99 @@ struct CodexRunnerTests {
         #expect(runner.currentState == .running)
     }
 
-    /// Input the card can't give, so it isn't answered with a yes.
-    @Test func anotherElicitationIsCancelled() async throws {
+    private func asked(_ id: Int, _ method: String, _ params: String) async throws -> ToolPermissionRequest {
+        let before = seen.events.count
+        connection.emit(#"{"id":\#(id),"method":"\#(method)","params":{"threadId":"T",\#(params)}}"#)
+        try await wait(method) { seen.events.count > before }
+        guard case .request(let request)? = seen.events.last else { throw CancellationError() }
+        return request
+    }
+
+    @Test func alwaysAllowingAnMCPToolIsLeftToCodexsConfig() async throws {
         try await start(); try await startTurn()
-        connection.emit(#"{"id":4,"method":"mcpServer/elicitation/request","params":{"threadId":"T","serverName":"notes","mode":"form","message":"Name?","requestedSchema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]},"_meta":null}}"#)
-        try await wait { reply(to: 4) != nil }
-        #expect(reply(to: 4)?["result"]?["action"] == "cancel")
+        connection.emit(#"{"id":1,"method":"mcpServer/elicitation/request",\#(Self.mcpAsk)}"#)
+        try await wait { !seen.events.isEmpty }
+        guard case .request(let request)? = seen.events.last else { Issue.record("not asked"); return }
+        try await runner.respond(to: request.requestID, with: .allow(request, rememberingFor: "userSettings"))
+        #expect(reply(to: 1)?["result"]?["_meta"] == ["persist": "always"])
+    }
+
+    /// Input the card can't give, and an approval of an unknown kind, aren't answered with a yes.
+    @Test func anElicitationTheCardCantShowIsCancelled() async throws {
+        try await start(); try await startTurn()
+        for (id, rest) in [(4, #""mode":"form","message":"?","requestedSchema":{"type":"object","properties":{"o":{"type":"object"}}},"_meta":null"#),
+                           (5, #""mode":"form","message":"?","requestedSchema":{"type":"object","properties":{}},"_meta":{"codex_approval_kind":"new"}"#),
+                           (6, #""mode":"url","message":"?","url":"file:///etc/hosts","elicitationId":"e","_meta":null"#)] {
+            connection.emit(#"{"id":\#(id),"method":"mcpServer/elicitation/request","params":{"threadId":"T","serverName":"notes",\#(rest)}}"#)
+            try await wait { reply(to: id) != nil }
+            #expect(reply(to: id)?["result"]?["action"] == "cancel")
+        }
+        #expect(runner.currentState == .running)
+    }
+
+    @Test func anMCPFormIsAnsweredWithItsValues() async throws {
+        try await start(); try await startTurn()
+        let schema = #"{"type":"object","required":["name","level"],"properties":{"count":{"type":"integer","minimum":1,"maximum":9,"default":3},"draft":{"type":"boolean"},"level":{"type":"string","oneOf":[{"const":"l","title":"Low"}]},"name":{"type":"string","minLength":2},"tags":{"type":"array","items":{"type":"string","enum":["a","b"]}}}}"#
+        let request = try await asked(4, "mcpServer/elicitation/request", #""serverName":"notes","mode":"form","message":"Details?","requestedSchema":\#(schema),"_meta":null"#)
+        let form = try #require(request.form)
+        #expect(form.server == "notes" && form.message == "Details?")
+        #expect(form.fields.map(\.id) == ["name", "level", "count", "draft", "tags"])
+        #expect(form.fields[1].kind == .choice([.init(value: "l", title: "Low")]))
+        #expect(form.fields[2].initial == 3 && form.fields[3].initial == false)
+        #expect(!form.fields[0].accepts("a") && form.fields[0].accepts("ab") && !form.fields[0].accepts(nil))
+        #expect(!form.fields[2].accepts(.number(1.5)) && !form.fields[2].accepts(10) && form.fields[2].accepts(nil))
+        let values: JSONValue = ["name": "ab", "level": "l"]
+        try await runner.respond(to: request.requestID, with: .allow(updatedInput: values))
+        #expect(reply(to: 4)?["result"] == ["action": "accept", "content": values, "_meta": .null])
+    }
+
+    /// Also outside a turn: the Session is idle again after the answer.
+    @Test func anMCPLinkIsAccepted() async throws {
+        try await start()
+        let request = try await asked(4, "mcpServer/elicitation/request", #""serverName":"notes","mode":"url","message":"Sign in","url":"https://example.com/a","elicitationId":"e","_meta":null"#)
+        #expect(request.form?.url?.absoluteString == "https://example.com/a")
+        #expect(runner.currentState == .awaitingApproval)
+        try await runner.respond(to: request.requestID, with: .allow(request))
+        #expect(reply(to: 4)?["result"] == ["action": "accept", "content": .null, "_meta": .null])
+        #expect(runner.currentState == .idle)
+    }
+
+    @Test func moreAccessIsShownAndGrantedAsAsked() async throws {
+        try await start(); try await startTurn()
+        let params = #""reason":"Why","permissions":{"network":{"enabled":true},"fileSystem":{"read":null,"write":["/a"],"entries":[{"path":{"type":"path","path":"/a"},"access":"write"},{"path":{"type":"special","value":"x"},"access":"read"}]}}"#
+        for (id, scope) in [(1, "turn"), (2, "session"), (3, "")] {
+            let request = try await asked(id, "item/permissions/requestApproval", params)
+            #expect(request.access.count == 3 && request.access[0] == "Write to /a" && request.access[1].contains("special") && request.access[2] == "Use the network")
+            let decision: PermissionDecision = switch scope {
+            case "turn": .allow(request)
+            case "session": .allow(request, rememberingFor: "session")
+            default: .deny(message: "")
+            }
+            try await runner.respond(to: request.requestID, with: decision)
+            let result = reply(to: id)?["result"]
+            #expect(result?["permissions"] == (scope.isEmpty ? .object([:]) : request.input))
+            #expect(result?["scope"]?.stringValue == (scope.isEmpty ? "turn" : scope))
+        }
+    }
+
+    @Test func aBlockingQuestionIsAnsweredByItsID() async throws {
+        try await start(); try await startTurn()
+        let request = try await asked(4, "item/tool/requestUserInput", #""questions":[{"id":"c","question":"Color?","options":[{"label":"Red"}]},{"id":"s","question":"Size?","options":null}]"#)
+        #expect(request.isQuestion)
+        try await runner.respond(to: request.requestID, with: .answer(request, answers: ["Color?": "Red"]))
+        #expect(reply(to: 4)?["result"] == ["answers": ["c": ["answers": ["Red"]]]])
+    }
+
+    /// The current models ask in a message and don't wait for a result: nothing to answer on the wire, so no approval either.
+    @Test func aQuestionInAMessageIsReported() async throws {
+        try await start(); try await startTurn()
+        note("item/completed", #""item":{"type":"agentMessage","id":"m","text":"Color?\n- Red","delivery":"async","questions":[{"title":"Color?","options":["Red"]},{"title":"Size?","options":["S"]}]}"#)
+        try await wait { seen.events.last == .transcriptWritten }
+        let questions = seen.events.compactMap { if case .question(let q) = $0 { q } else { nil } }
+        let question = try #require(questions.first)
+        #expect(question.isQuestion && runner.currentState == .running)
+        #expect(question.answerMessage(.answer(question, answers: ["Color?": "Red", "Size?": "S"])) == "Color?\nRed\n\nSize?\nS")
+        #expect(question.answerMessage(.allow(question)) == nil)
     }
 
     @Test func eachTurnRunsWithTheSettingsOfTheMoment() async throws {

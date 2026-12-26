@@ -915,9 +915,10 @@ struct TranscriptTable: NSViewRepresentable {
                                      onAsk: s.canRun ? { [weak self] in self?.intents.askShell(s.id) } : nil, agent: intents.agentName)
                     .padding(.vertical, theme.spacing.s))
             case .request(let r):
-                AnyView(ApprovalCardView(request: r, reason: reason(for: r), respond: { [weak self] decision in
-                    guard let rt = self?.runtime else { return }
-                    Task { await rt.respond(r, decision) }
+                AnyView(ApprovalCardView(request: r, agent: intents.agentName, reason: reason(for: r), respond: { [weak self] decision in
+                    guard let self, let rt = self.runtime else { return }
+                    let app = self.intents.app
+                    Task { if let app { await app.respond(r, decision, in: rt) } else { await rt.respond(r, decision) } }
                 }, plan: r.isPlanApproval ? PlanCardActions(
                     open: { [weak self] in self?.intents.openPlan() },
                     commentCount: { [weak self] in self?.intents.planComments(r.requestID) ?? 0 },

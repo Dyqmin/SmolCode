@@ -52,8 +52,11 @@ the turn's end) and takes answers. A reply's ID is the one its lines have in the
   modes, Remote Control, limits, MCP) comes as `RunnerEvent.claude` and is asked through `SessionRuntime.claude`, nil for others.
 - `CodexRunner`: one `codex app-server` per Session, JSON-RPC over stdio ([codex-facts](codex-facts.md)). Codex picks the thread's
   ID, so a new Session runs under an ID of the app's. Mode, model and effort go with every turn (`turnSettings`, `CodexMode`). A stop also ends the turn's commands and subagents, and Codex itself if it doesn't answer in 10 s. Every request
-  gets an answer; the kinds without a card yet are refused, and the user is told.
-  An MCP tool call asks through an elicitation and gets the approval card; its answer has another shape (`mcpCall`).
+  gets an answer, in the shape its kind takes (`result(_:_:)`); one without a card is refused, and the user is told.
+  An MCP tool call asks through an elicitation and gets the approval card (`mcpCall`). A server's own form or link gets the form card (`MCPForm`,
+  ADR 0224). More access gets the approval card with a line for each thing asked; what isn't known is shown as it came. It comes only with a
+  Codex feature the app doesn't turn on. A blocking question gets the question card; it comes only in Codex's Plan mode, which the app doesn't offer.
+  The current models ask in a message instead and don't wait for a result: that's `RunnerEvent.question`, not a request.
   App tools (ADR 0215): `AppToolRegistry.codexTools` goes with `thread/start` only, as Codex keeps a thread's tools for good; `callAppTool`
   answers `item/tool/call` from the registry of this start (`AppModel.appTools(for:)`, the same as Claude's), and refuses a subagent's call or one to a tool that is off now.
 
@@ -73,6 +76,9 @@ draft, asks the driver for the Runner and the launch (`prepareStart`), and lets 
 `started` returns what the app must act on before the prompt goes out: the harness's new ID for the Session and the file it goes on in.
 `HarnessContractTests` checks what shared code relies on, for every harness.
 A prompt that couldn't be sent goes back to the composer.
+A question without a result to wait for (`SessionRuntime.question`) shows the same card as one that blocks. It outlives its turn and the process: the
+answer is an ordinary message (`AppModel.respond`), into the running turn or as the next prompt. Answering, Skip, any other message or a stop closes it. Until
+then the Session needs the user. After a restart it's only the text in the transcript.
 A Codex fork (ADR 0218) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `CodexDriver.forkPoint`
 picks the turn from `CodexTurns` when the fork is made (`PendingFork.point`).
 A side chat (ADR 0220) is the same launch without a last turn, so it can be asked in the middle of one; `ensureRuntime` starts either harness's.

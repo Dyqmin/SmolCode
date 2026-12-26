@@ -113,7 +113,7 @@ private struct SideChatContent: View {
         guard let runtime else { return [] }
         let openRun = { if case .toolRun? = model.sideTranscript?.rows.last { true } else { false } }()
         return runtime.liveRows(openRun: openRun, display: SideChatMarker.display)
-            + runtime.pendingRequests.map(TailRow.request)
+            + (runtime.pendingRequests + [runtime.question].compactMap(\.self)).map(TailRow.request)
     }
 }
 

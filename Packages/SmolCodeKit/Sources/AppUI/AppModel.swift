@@ -986,6 +986,20 @@ public final class AppModel {
         }
     }
 
+    /// The user's decision on a request. A question the agent didn't wait for is answered with a message, which may have to
+    /// start the process again.
+    func respond(_ request: ToolPermissionRequest, _ decision: PermissionDecision, in rt: SessionRuntime) async {
+        guard rt.question?.requestID == request.requestID else { return await rt.respond(request, decision) }
+        rt.closeQuestion()
+        guard let answer = request.answerMessage(decision) else { return }
+        let id = rt.sessionID
+        if id == selectedSessionID { return await send(answer) }
+        if sideChatParents[id] != nil { return await sendToSideChat(id, answer) }
+        do { await (try ensureRuntime(id)).send(answer, promptRows: 0) } catch {
+            processStatus = "Couldn't answer \(title(of: id)): \(error)"
+        }
+    }
+
     func interrupt() async {
         await selectedRuntime?.interrupt()
     }
@@ -1212,7 +1226,7 @@ public final class AppModel {
         let ownProcess = rt?.runner.isProcessRunning == true
         if rt?.isTurnActive == true || startingPrompts[id] != nil || terminal == .working || (!ownProcess && activity.isWorking(id)) { return .working }
         // The last turn stopped on a question only the user can answer (`wrap_up` with `blocked`, ADR 0144).
-        if sidebar.blocked.contains(id.rawValue) { return .needsYou }
+        if sidebar.blocked.contains(id.rawValue) || asksAfterTurn(id) { return .needsYou }
         let done = rt?.unreviewed == true || terminal == .doneUnreviewed || (!ownProcess && activity.finished.contains(id))
         // What the user is looking at in the key window counts as reviewed.
         if done, !(id == selectedSessionID && NSApp?.isActive == true) { return .doneUnreviewed }
@@ -1227,10 +1241,15 @@ public final class AppModel {
 
     /// Something in a running turn waits for the user: an approval or question, here or in a side chat.
     private func waitsMidTurn(_ id: SessionID) -> Bool {
-        if runtimes[id]?.pendingRequests.isEmpty == false || _terminalCenter?.state(of: id) == .needsYou { return true }
+        if runtimes[id]?.waitsMidTurn == true || _terminalCenter?.state(of: id) == .needsYou { return true }
         if nested.openOffer(of: id) != nil { return true }  // "New session / Do it here" (ADR 0205)
         // A side chat run here asks for approval through its Session (ADR 0074): it isn't in the sidebar.
-        return sideChatParents.contains { $0.value == id && runtimes[$0.key]?.pendingRequests.isEmpty == false }
+        return sideChatParents.contains { $0.value == id && runtimes[$0.key]?.waitsMidTurn == true }
+    }
+
+    /// The agent's question outlived its turn, here or in a side chat.
+    private func asksAfterTurn(_ id: SessionID) -> Bool {
+        runtimes[id]?.question != nil || sideChatParents.contains { $0.value == id && runtimes[$0.key]?.question != nil }
     }
 
     /// Sessions that may have a non-idle state (everything else is idle by construction).

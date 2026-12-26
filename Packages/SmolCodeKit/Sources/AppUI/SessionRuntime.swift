@@ -194,6 +194,13 @@ final class SessionRuntime {
     /// The oldest one's text.
     var pendingPrompt: String? { pendingPrompts.first?.text }
     private(set) var pendingRequests: [ToolPermissionRequest] = []
+    /// What the agent asked without waiting for a result. It stays after the turn, until the user answers, skips it, writes
+    /// something else or stops the turn (runners.md, "Harnesses behind the composer").
+    private(set) var question: ToolPermissionRequest?
+    /// The oldest thing that waits for the user.
+    var waiting: ToolPermissionRequest? { pendingRequests.first ?? question }
+    /// It waits in a turn that is still going.
+    var waitsMidTurn: Bool { !pendingRequests.isEmpty || question != nil && isTurnActive }
     private(set) var initInfo: SystemInit?
     /// The permission mode the CLI reports (`system/init`, `system/status`): `plan`, `default`, `auto`, … (ADR 0072).
     private(set) var permissionMode: String?
@@ -261,6 +268,7 @@ final class SessionRuntime {
         let id = pendingID
         if !runner.isTurnRunning { pendingPrompts = [] }
         if let shown {
+            question = nil
             pendingPrompts.append(PendingPrompt(id: id, text: shown, images: images.compactMap(ShownImage.pending), midTurn: runner.isTurnRunning,
                                                 landsAt: max(promptRows, pendingPrompts.last?.landsAt ?? 0) + 1))
         }
@@ -273,9 +281,12 @@ final class SessionRuntime {
     }
 
     func interrupt() async {
-        if runner.isTurnRunning { stoppedByUser = true }
+        if runner.isTurnRunning { (stoppedByUser, question) = (true, nil) }
         do { try await runner.interrupt() } catch { failure = "Couldn't interrupt: \(error)" }
     }
+
+    /// Takes the agent's question away: it's being answered, or skipped.
+    func closeQuestion() { question = nil }
 
     func respond(_ request: ToolPermissionRequest, _ decision: PermissionDecision) async {
         do {
@@ -415,6 +426,9 @@ final class SessionRuntime {
             // An approval's reason is the text streamed before it (`TranscriptView.reason(for:)`): whole, not held back.
             publishHeldBack()
             if !pendingRequests.contains(where: { $0.requestID == tool.requestID }) { pendingRequests.append(tool) }
+        case .question(let asked):
+            publishHeldBack()
+            question = asked
         case .requestWithdrawn(let id):
             // Answered elsewhere (claude.ai or the phone), or its turn is over: the approval card goes away.
             pendingRequests.removeAll { $0.requestID == id }

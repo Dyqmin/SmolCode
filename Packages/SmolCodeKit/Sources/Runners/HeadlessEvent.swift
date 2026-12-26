@@ -245,9 +245,14 @@ public struct ToolPermissionRequest: Sendable, Equatable, Identifiable {
     public var toolUseID: String?
     /// True for AskUserQuestion and ExitPlanMode.
     public var requiresUserInteraction: Bool
+    /// What an MCP server asks for, when that's the request. Allowed with the fields' values as the input.
+    public var form: MCPForm?
+    /// Access asked for beyond the mode's, a line each ("Write to /path").
+    public var access: [String] = []
 
     public var id: String { requestID }
-    public var isQuestion: Bool { toolName == "AskUserQuestion" }
+    public static let questionTool = "AskUserQuestion"
+    public var isQuestion: Bool { toolName == Self.questionTool }
     public var isPlanApproval: Bool { toolName == "ExitPlanMode" }
 
     /// A request of another harness, in the shape the approval card reads.
@@ -258,6 +263,16 @@ public struct ToolPermissionRequest: Sendable, Equatable, Identifiable {
         self.description = description
         self.permissionSuggestions = permissionSuggestions
         requiresUserInteraction = false
+    }
+
+    /// A question's answers as a message, for an agent that asks without waiting for a result: nil when nothing was answered.
+    /// Several questions go with their answers.
+    public func answerMessage(_ decision: PermissionDecision) -> String? {
+        guard isQuestion, case .allow(let input) = decision, let answers = input["answers"]?.objectValue else { return nil }
+        let questions = (self.input["questions"]?.arrayValue ?? []).compactMap { $0["question"]?.stringValue }
+        let given = questions.compactMap { q in answers[q]?.stringValue.map { (q, $0) } }
+        guard !given.isEmpty else { return nil }
+        return questions.count == 1 ? given[0].1 : given.map { "\($0.0)\n\($0.1)" }.joined(separator: "\n\n")
     }
 
     init(requestID: String, _ request: JSONValue) {

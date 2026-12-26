@@ -166,7 +166,7 @@ private struct SidePaneBar: View {
     /// The chat under the maximized pane waits for an answer. A side chat's own requests show in its tab.
     private var chatNeedsYou: Bool {
         guard let id = model.selectedSessionID else { return false }
-        return model.runtime(for: id)?.pendingRequests.isEmpty == false
+        return model.runtime(for: id)?.waiting != nil
     }
 
     private var selected: AnyHashable? {

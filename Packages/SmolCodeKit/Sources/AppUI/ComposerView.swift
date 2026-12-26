@@ -62,8 +62,9 @@ struct ComposerView: View {
                             .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.s)
                             .raisedPanel(theme)
                     }
-                    if let runtime, let request = runtime.pendingRequests.first {
+                    if let runtime, let request = runtime.waiting {
                         PendingApprovalCard(runtime: runtime, request: request)
+                            .id(request.requestID)
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
                     } else if let asked = model.nestedRequest(of: id) {
                         PendingApprovalCard(runtime: asked.runtime, request: asked.request,
@@ -114,7 +115,7 @@ struct ComposerView: View {
             }
             .modifier(ComposerPlace(floating: floating != nil))
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: pickerOpen)
-            .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: runtime?.pendingRequests.first?.requestID ?? model.nestedRequest(of: id)?.request.requestID)
+            .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: runtime?.waiting?.requestID ?? model.nestedRequest(of: id)?.request.requestID)
             // Covered by the maximized side pane, its shortcuts (⌘↩, an approval's) are off.
             .disabled(floating == nil && model.toggles.sidePane.cover.settled)
             .onChange(of: text) { _, new in if acts { textChanged(new) } }
@@ -1086,9 +1087,9 @@ private struct PendingApprovalCard: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
-        ApprovalCardView(request: request,
+        ApprovalCardView(request: request, agent: model.agentName(runtime.sessionID),
                          reason: runtime.inFlight.last(where: { !$0.text.isEmpty })?.text ?? request.description,
-                         respond: { decision in Task { await runtime.respond(request, decision) } },
+                         respond: { decision in Task { await model.respond(request, decision, in: runtime) } },
                          plan: request.isPlanApproval && from == nil ? PlanCardActions(
                             open: { model.showPlan() },
                             commentCount: { model.planComments(request.requestID).count },
