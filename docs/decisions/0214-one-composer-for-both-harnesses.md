@@ -1,9 +1,9 @@
 ---
 number: 0214
 title: Codex Sessions use the same composer, with modes, models and efforts of their own
-status: proposed
+status: accepted
 date: 2026-12-26
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/codex-facts.md, docs/product/roadmap.md, docs/product/glossary.md, docs/product/visual-design.md]
 ---
 ## Decision
