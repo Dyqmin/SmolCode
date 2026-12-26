@@ -62,6 +62,27 @@ struct CodexTranscriptTests {
         #expect(steps[0].isError)
     }
 
+    /// Stopped by the user, or refused: neither is a failure.
+    @Test func stoppedAndRefusedCommandsAreNotFailures() throws {
+        func stop(_ status: String, exit: Int) throws -> Interruption.ToolStop? {
+            let r = try reader([Self.item(#"{"type":"CommandExecution","id":"c","command":["sh","-lc","x"],"status":"\#(status)","exit_code":\#(exit)}"#)])
+            guard case .toolResults(_, let results)? = try r.resultEntry(at: 0) else { return nil }
+            return Interruption.toolStop(results[0].text)
+        }
+        #expect(try stop("failed", exit: -1) == .stopped)
+        #expect(try stop("declined", exit: 0) == .declined(note: nil))
+        #expect(try stop("failed", exit: 1) == nil)
+    }
+
+    /// The live item and its line spell the same things differently, and must read the same.
+    @Test func liveAndWrittenItemsReadTheSame() throws {
+        func calls(_ json: String) throws -> [CodexItem.Call] { CodexItem.calls(try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))) }
+        #expect(try calls(#"{"type":"commandExecution","command":"/bin/zsh -lc \"printf '%s\\\\n' a\"","commandActions":[]}"#)
+                == calls(#"{"type":"CommandExecution","command":["/bin/zsh","-lc","printf '%s\\n' a"],"parsed_cmd":[]}"#))
+        #expect(try calls(#"{"type":"fileChange","changes":[{"path":"/a","kind":{"type":"update","move_path":null},"diff":"@@ -1 +1 @@\n-x\n+y\n"}]}"#)
+                == calls(#"{"type":"FileChange","changes":{"/a":{"type":"update","unified_diff":"@@ -1 +1 @@\n-x\n+y\n","move_path":null}}}"#))
+    }
+
     @Test func aPatchReadsAsOneChangePerFile() throws {
         let changes = try FileChanges.read(try reader([Self.patch]))
         #expect(changes.map(\.path) == ["/r/a.py", "/r/b.txt"])

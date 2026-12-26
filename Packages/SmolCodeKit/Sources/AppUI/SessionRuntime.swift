@@ -4,19 +4,19 @@ import Processes
 import ReadModel
 import Runners
 
-/// Finds the `claude` executable on the given PATH (the shell's, once read; ADR 0171), then in known install
+/// Finds a CLI's executable (`claude`, `codex`) on the given PATH (the shell's, once read; ADR 0171), then in known install
 /// locations. Resolving never spawns anything.
-enum ClaudeExecutable {
-    static func locate(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
-        // `-claudeExecutable PATH`: another executable, e.g. `scripts/fake-claude` replaying scripted replies.
-        if let path = UserDefaults.standard.string(forKey: "claudeExecutable"), FileManager.default.isExecutableFile(atPath: path) {
+enum CLIExecutable {
+    static func locate(_ name: String = "claude", environment: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
+        // `-claudeExecutable PATH` (or `-codexExecutable`): another executable, e.g. `scripts/fake-claude` replaying scripted replies.
+        if let path = UserDefaults.standard.string(forKey: name + "Executable"), FileManager.default.isExecutableFile(atPath: path) {
             return URL(fileURLWithPath: path)
         }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         var dirs = (environment["PATH"] ?? "").split(separator: ":").map(String.init)
         dirs += ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin"]
         for dir in dirs {
-            let path = (dir as NSString).appendingPathComponent("claude")
+            let path = (dir as NSString).appendingPathComponent(name)
             if FileManager.default.isExecutableFile(atPath: path) { return URL(fileURLWithPath: path) }
         }
         return nil
@@ -48,7 +48,7 @@ final class RunnerServices {
         supervisor = ProcessSupervisor(ledger: ledger)
         pool = RunnerPool()
         locks = FileSessionLock(locksDirectory: support.appending(path: "locks"))
-        executable = ClaudeExecutable.locate()
+        executable = CLIExecutable.locate()
         shellEnvironment = LoginShellResolver(supervisor: supervisor)
     }
 
@@ -60,7 +60,7 @@ final class RunnerServices {
         let resolved = await shellEnvironment.environment()
         if !isReady {
             environment = resolved
-            executable = ClaudeExecutable.locate(environment: resolved.values)
+            executable = CLIExecutable.locate(environment: resolved.values)
             isReady = true
         }
         return self

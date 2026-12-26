@@ -161,6 +161,8 @@ final class TranscriptModel {
         fileSource = source
     }
 
+    var isWatching: Bool { fileSource != nil }
+
     func stopWatching() {
         fileSource?.cancel()
         fileSource = nil

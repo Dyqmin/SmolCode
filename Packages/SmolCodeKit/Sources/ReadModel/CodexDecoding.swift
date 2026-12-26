@@ -84,13 +84,6 @@ struct CodexDecoder {
 
     // MARK: Items
 
-    /// One tool use as the rows read it: what they call it, what it does, and its input.
-    private struct Call {
-        var name: String
-        var kind: ToolKind
-        var input: JSONValue
-    }
-
     private func item(_ item: JSONValue, meta: (String, String?, String?) -> EntryMetadata) -> Parsed? {
         guard let type = item["type"]?.stringValue else { return nil }
         let id = item["id"]?.stringValue ?? ""
@@ -110,7 +103,7 @@ struct CodexDecoder {
         }
 
         /// Several calls in one line (a patch of several files) are numbered; they share the line's result.
-        func tool(_ calls: [Call], result text: String, failed: Bool) -> Parsed {
+        func tool(_ calls: [CodexItem.Call] = CodexItem.calls(item), result text: String, failed: Bool) -> Parsed {
             let ids = calls.indices.map { calls.count == 1 ? id : "\(id)#\($0)" }
             var call = message(zip(ids, calls).map { .toolUse(id: $0, name: $1.name, input: $1.input) })
             for i in calls.indices { call.metadata[0].blocks[i].toolKind = calls[i].kind }
@@ -141,80 +134,26 @@ struct CodexDecoder {
             let summary = (item["summary_text"] ?? item["summary"])?.arrayValue?.compactMap(\.stringValue) ?? []
             return message([.thinking(summary.joined(separator: "\n\n"))])
         case "CommandExecution":
-            return tool([Self.command(item)], result: item["aggregated_output"]?.stringValue ?? "", failed: failed)
+            // Stopped, or refused by the user, is no failure: the rows know both by the text Claude Code writes.
+            let stopped = failed && item["exit_code"]?.doubleValue == -1
+            let refused = status == "declined"
+            return tool(result: stopped ? Interruption.stoppedResult : refused ? Interruption.rejectionPrefix : item["aggregated_output"]?.stringValue ?? "", failed: failed)
         case "FileChange":
-            let calls = (item["changes"]?.objectValue ?? [:]).sorted { $0.key < $1.key }.map { Self.change(path: $0.key, $0.value) }
-            let output = failed ? item["stderr"]?.stringValue : item["stdout"]?.stringValue
-            return calls.isEmpty ? nil : tool(calls, result: output ?? "", failed: failed)
+            let calls = CodexItem.calls(item)
+            return calls.isEmpty ? nil : tool(calls, result: (failed ? item["stderr"] : item["stdout"])?.stringValue ?? "", failed: failed)
         case "DynamicToolCall":
-            let text = (item["content_items"]?.arrayValue ?? []).compactMap { $0["text"]?.stringValue }.joined(separator: "\n")
-            return tool([Call(name: item["tool"]?.stringValue ?? "tool", kind: .other, input: item["arguments"] ?? .null)],
-                        result: text, failed: failed)
+            return tool(result: Self.text(item["content_items"]), failed: failed)
         case "McpToolCall":
-            let name = "mcp__\(item["server"]?.stringValue ?? "?")__\(item["tool"]?.stringValue ?? "?")"
-            let result = (item["result"]?["content"]?.arrayValue ?? []).compactMap { $0["text"]?.stringValue }.joined(separator: "\n")
-            return tool([Call(name: name, kind: .other, input: item["arguments"] ?? .null)],
-                        result: item["error"]?["message"]?.stringValue ?? result, failed: failed)
+            return tool(result: item["error"]?["message"]?.stringValue ?? Self.text(item["result"]?["content"]), failed: failed)
         case "ContextCompaction":
             let m = meta("system", "compact_boundary", id)
             return Parsed(metadata: [m], entry: .system(m, SystemEvent(subtype: "compact_boundary", content: nil, compact: nil)))
         default:
-            // An item this build doesn't know shows as a step under its own name, like an unknown Claude tool.
-            return tool([Call(name: type, kind: .other, input: item)], result: "", failed: failed)
+            return tool(result: "", failed: failed)
         }
     }
 
-    /// Codex reads and searches with shell commands, and says what each one does (`parsed_cmd`). A command is a read or a
-    /// search only when all its parts are.
-    private static func command(_ item: JSONValue) -> Call {
-        let argv = (item["command"]?.arrayValue ?? []).compactMap(\.stringValue)
-        // `/bin/zsh -lc '<script>'`: the script is what the model wrote.
-        let script = argv.count == 3 && argv[1].hasPrefix("-") && argv[1].hasSuffix("c") ? argv[2] : argv.joined(separator: " ")
-        let actions = item["parsed_cmd"]?.arrayValue ?? []
-        let types = Set(actions.map { $0["type"]?.stringValue ?? "unknown" })
-        if types == ["read"] {
-            let names = actions.compactMap { $0["name"]?.stringValue ?? $0["path"]?.stringValue }
-            return Call(name: "Read", kind: .read, input: ["file_path": .string(names.joined(separator: ", "))])
-        }
-        if !types.isEmpty, types.isSubset(of: ["read", "search", "list_files", "listFiles"]) {
-            return Call(name: "Search", kind: .search, input: ["command": .string(script)])
-        }
-        return Call(name: "Shell", kind: .execute, input: ["command": .string(script)])
-    }
-
-    /// One file of a patch, in the input shape the app's diffs read (`FileChanges.edits`): a new file is a `Write`, a
-    /// changed one a `MultiEdit` with one edit per hunk.
-    private static func change(path: String, _ change: JSONValue) -> Call {
-        let target = change["move_path"]?.stringValue ?? path
-        switch change["type"]?.stringValue {
-        case "add":
-            return Call(name: "Write", kind: .edit, input: ["file_path": .string(path), "content": change["content"] ?? ""])
-        case "delete":
-            return Call(name: "Edit", kind: .delete,
-                        input: ["file_path": .string(path), "old_string": change["content"] ?? "", "new_string": ""])
-        default:
-            let edits = hunks(change["unified_diff"]?.stringValue ?? "").map { hunk -> JSONValue in
-                ["old_string": .string(hunk.old), "new_string": .string(hunk.new)]
-            }
-            return Call(name: "MultiEdit", kind: .edit, input: ["file_path": .string(target), "edits": .array(edits)])
-        }
-    }
-
-    /// The text before and after each hunk of a unified diff (without file headers, as Codex writes it).
-    static func hunks(_ diff: String) -> [(old: String, new: String)] {
-        var out: [(old: [Substring], new: [Substring])] = []
-        for line in diff.split(separator: "\n", omittingEmptySubsequences: false) {
-            if line.hasPrefix("@@") { out.append(([], [])); continue }
-            guard !out.isEmpty, let mark = line.first else { continue }
-            switch mark {
-            case "-": out[out.count - 1].old.append(line.dropFirst())
-            case "+": out[out.count - 1].new.append(line.dropFirst())
-            case " ":
-                out[out.count - 1].old.append(line.dropFirst())
-                out[out.count - 1].new.append(line.dropFirst())
-            default: break  // "\ No newline at end of file"
-            }
-        }
-        return out.map { ($0.old.joined(separator: "\n"), $0.new.joined(separator: "\n")) }
+    private static func text(_ parts: JSONValue?) -> String {
+        (parts?.arrayValue ?? []).compactMap { $0["text"]?.stringValue }.joined(separator: "\n")
     }
 }

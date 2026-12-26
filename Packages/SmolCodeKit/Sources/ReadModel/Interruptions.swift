@@ -24,6 +24,9 @@ public enum Interruption {
 
     static let rejectionPrefix = "The user doesn't want to proceed with this tool use."
 
+    /// A result `toolStop` reads as stopped, for a harness that only marks the call.
+    static let stoppedResult = rejectionPrefix + " It was stopped while running."
+
     /// Reads a tool result the CLI wrote for a call the user stopped or refused. Nil for any other result.
     public static func toolStop(_ result: String) -> ToolStop? {
         if result.hasPrefix(blockedPrefix) || result.hasPrefix("Error: " + blockedPrefix) {

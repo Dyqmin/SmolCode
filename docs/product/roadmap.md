@@ -157,8 +157,9 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
   (ADR 0211, 2026-12-24). Later: plan steps, shared notes. "Don't ask again" on the offer: done (ADR 0210, 2026-12-24).
 - **Codex trial** (started 2026-12-26, branch `codex-trial`): can a second harness fit? A small throwaway test through Codex's
   app-server (JSON over stdio, ADR 0076): run one Session, show its transcript, answer one approval. Facts:
-  [codex-facts](../architecture/codex-facts.md). Step 1, done: a rollout file opens read-only in the transcript (View › Open
-  Codex Transcript…). Step 2, next: a Codex Runner with one prompt, streaming and one approval. The ADR comes after the trial.
+  [codex-facts](../architecture/codex-facts.md). Both steps are done: a rollout file opens in the transcript (View › Open
+  Codex Session…), and a Codex Runner starts, streams, asks, stops and resumes (View › New Codex Session…). Next: Dominik tries
+  it, then the ADR.
   A harness needs two adapters, one for the live process and one for its files. What the trial should tell us:
   - what a second Runner and transcript reader cost, and where the app uses `HeadlessRunner` directly instead of `SessionRunner`;
   - how models, effort and permission modes map;
@@ -173,6 +174,8 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
     running agent, which breaks "viewing spawns zero processes". The way out is that the app records the updates it receives in
     its own file and reads that. It would then own that history, which needs an ADR.
   - Wait for v2: it has breaking changes and is a preview, and fork and rewind are still being designed.
+- **Approval card over a short transcript** (found 2026-12-26, with Claude too): when the rows don't fill the window, the card
+  scrolls them up and leaves a gap. `scrollToEnd` measures the table's frame, which is as tall as the window then.
 - The mod runtime (JavaScriptCore, capability manifest), the shared WKWebView panel, the agent contract
 - Native config editors: `/mcp`, `/hooks`, `/agents`, `/permissions`, `/memory` (`/mcp` done 2026-12-08 with MCP
   status, sign-in and plugin / claude.ai servers, ADRs 0129, 0130)

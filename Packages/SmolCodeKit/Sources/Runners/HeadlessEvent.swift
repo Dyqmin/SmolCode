@@ -250,6 +250,16 @@ public struct ToolPermissionRequest: Sendable, Equatable, Identifiable {
     public var isQuestion: Bool { toolName == "AskUserQuestion" }
     public var isPlanApproval: Bool { toolName == "ExitPlanMode" }
 
+    /// A request of another harness, in the shape the approval card reads.
+    init(requestID: String, toolName: String, input: JSONValue, description: String?, permissionSuggestions: [JSONValue] = []) {
+        self.requestID = requestID
+        self.toolName = toolName
+        self.input = input
+        self.description = description
+        self.permissionSuggestions = permissionSuggestions
+        requiresUserInteraction = false
+    }
+
     init(requestID: String, _ request: JSONValue) {
         self.requestID = requestID
         toolName = request["tool_name"]?.stringValue ?? ""
@@ -325,6 +335,14 @@ public struct TurnResult: Sendable, Equatable {
     public var usage: JSONValue?
     /// Context window per model (`model_usage_since_last_result[model].contextWindow`); the JSONL lacks it.
     public var contextWindows: [String: Int]
+
+    /// A turn of another harness.
+    init(subtype: String, isError: Bool, result: String?) {
+        self.subtype = subtype
+        self.isError = isError
+        self.result = result
+        contextWindows = [:]
+    }
 
     init(_ json: JSONValue) {
         subtype = json["subtype"]?.stringValue

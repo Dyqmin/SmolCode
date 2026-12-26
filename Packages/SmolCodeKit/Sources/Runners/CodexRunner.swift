@@ -1,0 +1,473 @@
+import AppCore
+import Foundation
+
+/// Runs a Codex Session through `codex app-server`: JSON-RPC, one message per line over stdio, one process per Session
+/// (the Codex trial; codex-facts.md).
+///
+/// Codex picks the thread's ID, so a new Session runs under an ID of the app's (`SessionLaunch.new`) and learns
+/// `threadID` and `transcript` from the answer to `thread/start`.
+@MainActor
+public final class CodexRunner: ChatRunner {
+    public let capabilities: StrategyCapabilities = [.streamingDeltas, .nativeApprovals, .nativeComposer]
+    public let state: AsyncStream<RunnerState>
+    public private(set) var currentState: RunnerState = .exited(status: nil)
+    public private(set) var lastActivity: ContinuousClock.Instant = .now
+    public private(set) var sessionID: SessionID?
+    public private(set) var failureText: String?
+    public private(set) var wasShutDown = false
+    public var isProcessRunning: Bool { connection != nil }
+
+    /// Codex's ID for the conversation, once it's known.
+    public private(set) var threadID: String?
+    /// The thread's rollout file. It appears with the first prompt.
+    public private(set) var transcript: URL?
+
+    private let launcher: any CodexLaunching
+    private let lock: any SessionLocking
+    private let stateContinuation: AsyncStream<RunnerState>.Continuation
+    private let events: AsyncStream<RunnerEvent>
+    private let eventContinuation: AsyncStream<RunnerEvent>.Continuation
+    private let closeGrace: Duration
+    private let stopGrace: Duration
+
+    private var connection: (any HeadlessConnection)?
+    private var lease: SessionLease?
+    private var readTask: Task<Void, Never>?
+    /// Increments per spawn, so a late exit of an old process can't touch the new one.
+    private var generation = 0
+    private var nextID = 0
+    private var waiters: [Int: (method: String, continuation: CheckedContinuation<JSONValue, any Error>)] = [:]
+    /// Sends go out one after another: the second needs the turn the first one started.
+    private var lastSend: Task<Void, any Error>?
+
+    // The turn. `turn/started`, `turn/completed` and the answer to `turn/start` come in any order.
+    private var turnID: String?
+    private var finishedTurns: Set<String> = []
+    private var stopWanted = false
+    private var lastError: String?
+    /// The commands running now, by item: Codex leaves them running when a turn is interrupted.
+    private var commands: [String: String] = [:]
+    /// Subagents' turns, by thread: they run on when their parent's turn is interrupted.
+    private var otherTurns: [String: String] = [:]
+    /// What each item streamed so far.
+    private var streamed: [String: String] = [:]
+    /// The files each patch changes, for its approval: the request doesn't say.
+    private var patches: [String: JSONValue] = [:]
+    /// Approvals waiting for the user: the JSON-RPC ID to answer, by its text.
+    private var approvals: [String: JSONValue] = [:]
+
+    public init(launcher: any CodexLaunching, lock: any SessionLocking, threadID: String? = nil,
+                closeGrace: Duration = .seconds(3), stopGrace: Duration = .seconds(10)) {
+        self.launcher = launcher
+        self.lock = lock
+        self.threadID = threadID
+        self.closeGrace = closeGrace
+        self.stopGrace = stopGrace
+        (state, stateContinuation) = AsyncStream.makeStream(of: RunnerState.self)
+        (events, eventContinuation) = AsyncStream.makeStream(of: RunnerEvent.self)
+    }
+
+    isolated deinit {
+        readTask?.cancel()
+        stateContinuation.finish()
+        eventContinuation.finish()
+    }
+
+    public func observe(_ handle: @escaping @MainActor (RunnerEvent) -> Void) -> Task<Void, Never> {
+        let events = events
+        return Task { for await e in events { handle(e) } }
+    }
+
+    /// The same Session again: `start` resumes the thread it knows.
+    public var nextLaunch: SessionLaunch? { sessionID.map { .resume($0) } }
+
+    // MARK: Start and stop
+
+    /// Asks before anything outside the folder or the network, like Codex's own default. Sent with every turn, the
+    /// reviewer too: without it Codex may review approvals itself, and none would reach the user.
+    private static let threadPolicy: [String: JSONValue] = [
+        "approvalPolicy": "on-request", "approvalsReviewer": "user", "sandbox": "workspace-write"]
+    private static let turnPolicy: [String: JSONValue] = [
+        "approvalPolicy": "on-request", "approvalsReviewer": "user",
+        "sandboxPolicy": ["type": "workspaceWrite", "writableRoots": .array([]), "networkAccess": false,
+                          "excludeTmpdirEnvVar": false, "excludeSlashTmp": false]]
+
+    public func start(_ launch: SessionLaunch, cwd: URL) async throws {
+        let session = launch.sessionID
+        guard connection == nil else { throw RunnerError.alreadyRunning(session) }
+        switch launch {
+        case .new, .resume: break
+        case .fork, .rewind: throw RunnerError.notImplemented
+        }
+        switch try lock.acquire(session) {
+        case .acquired(let l): lease = l
+        case .viewOnly(let reason): throw RunnerError.sessionLocked(session, reason)
+        }
+        let connection: any HeadlessConnection
+        do { connection = try await launcher.launch(session: session, cwd: cwd) } catch {
+            lease?.release()
+            lease = nil
+            throw error
+        }
+        self.connection = connection
+        sessionID = session
+        (failureText, wasShutDown) = (nil, false)
+        forgetTurn()
+        finishedTurns = []
+        generation += 1
+        let generation = generation
+        setState(.idle)
+        readTask = Task { [weak self] in
+            for await line in connection.stdoutLines { self?.receive(line, generation: generation) }
+            let exit = await connection.waitForExit()
+            self?.processExited(exit, generation: generation)
+        }
+        do {
+            _ = try await request("initialize", [
+                "clientInfo": ["name": .string(AppIdentity.name.lowercased()), "title": .string(AppIdentity.name), "version": "0"],
+                "capabilities": ["experimentalApi": true]])
+            try await write(["method": "initialized"])
+            var fields = Self.threadPolicy
+            fields["cwd"] = .string(cwd.path)
+            if let threadID {
+                fields["threadId"] = .string(threadID)
+                fields["excludeTurns"] = true
+            }
+            let answer = try await request(threadID == nil ? "thread/start" : "thread/resume", fields)
+            guard let id = answer["thread"]?["id"]?.stringValue else { throw CodexError(method: "thread/start", message: "no thread ID") }
+            threadID = id
+            transcript = answer["thread"]?["path"]?.stringValue.map { URL(fileURLWithPath: $0) }
+        } catch {
+            await shutdown()
+            throw error
+        }
+    }
+
+    /// Closes stdin, which ends Codex and the commands it runs; a group kill alone would leave those (each leads a
+    /// group of its own). Then makes sure of the process.
+    public func shutdown() async {
+        guard let connection else { return }
+        wasShutDown = true
+        let generation = generation
+        await connection.closeInput()
+        let grace = closeGrace
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let once = ResumeOnce(continuation)
+            Task { _ = await connection.waitForExit(); once.resume() }
+            Task { try? await Task.sleep(for: grace); once.resume() }
+        }
+        await connection.terminate()
+        processExited(await connection.waitForExit(), generation: generation)
+    }
+
+    private func processExited(_ exit: HeadlessExit, generation: Int) {
+        guard generation == self.generation, connection != nil else { return }
+        if !wasShutDown {
+            let detail = exit.stderr.split(separator: "\n").last.map { ": \($0)" } ?? ""
+            failureText = "codex stopped" + detail
+        }
+        connection = nil
+        readTask = nil
+        for id in Array(waiters.keys) { finish(id, .failure(CodexError(method: waiters[id]!.method, message: "codex exited"))) }
+        withdrawApprovals()
+        forgetTurn()
+        lease?.release()
+        lease = nil
+        let code: Int32? = if case .exited(let c) = exit.status { c } else { nil }
+        setState(.exited(status: code))
+    }
+
+    // MARK: Turns
+
+    /// Starts a turn, or joins the running one.
+    public func send(_ prompt: String) async throws {
+        let before = lastSend
+        let task = Task { [weak self] in
+            _ = try? await before?.value
+            try await self?.sendNow(prompt)
+        }
+        lastSend = task
+        try await task.value
+    }
+
+    private func sendNow(_ prompt: String) async throws {
+        guard connection != nil, let threadID else { throw RunnerError.notRunning(nil) }
+        let input: JSONValue = [["type": "text", "text": .string(prompt), "text_elements": .array([])]]
+        if let turnID {
+            do {
+                _ = try await request("turn/steer", ["threadId": .string(threadID), "expectedTurnId": .string(turnID), "input": input])
+                return
+            } catch let error as CodexError where error.saysNoActiveTurn {}  // it just ended: a new turn, then
+        }
+        setState(.running)
+        lastError = nil
+        do {
+            let answer = try await request("turn/start", Self.turnPolicy.merging(["threadId": .string(threadID), "input": input]) { $1 })
+            if let id = answer["turn"]?["id"]?.stringValue { turnBegan(id) }
+        } catch {
+            if turnID == nil, connection != nil { setState(.idle) }
+            throw error
+        }
+    }
+
+    private func turnBegan(_ id: String) {
+        guard !finishedTurns.contains(id), turnID != id else { return }
+        turnID = id
+        setState(.running)
+        if stopWanted { Task { try? await interrupt() } }
+    }
+
+    /// Stops the turn, its commands and its subagents. The state stays `running` until Codex says the turn is over; if it
+    /// doesn't, its process is stopped.
+    public func interrupt() async throws {
+        guard connection != nil, let threadID else { throw RunnerError.notRunning(nil) }
+        guard let turn = turnID else {
+            stopWanted = currentState != .idle
+            return
+        }
+        stopWanted = false
+        let generation = generation
+        Task { [weak self, stopGrace] in
+            try? await Task.sleep(for: stopGrace)
+            guard let self, self.generation == generation, self.turnID == turn, self.connection != nil else { return }
+            self.eventContinuation.yield(.failed("Codex didn't stop, so its process was ended. The next message starts it again."))
+            await self.shutdown()
+        }
+        let running = commands.values
+        // Not waited for: an interrupt for a turn that is already over gets no answer.
+        Task { [weak self] in _ = try? await self?.request("turn/interrupt", ["threadId": .string(threadID), "turnId": .string(turn)]) }
+        for process in running { terminate(process, thread: threadID) }
+        for (thread, turn) in otherTurns {
+            Task { [weak self] in _ = try? await self?.request("turn/interrupt", ["threadId": .string(thread), "turnId": .string(turn)]) }
+        }
+    }
+
+    private func terminate(_ process: String, thread: String) {
+        Task { [weak self] in
+            _ = try? await self?.request("thread/backgroundTerminals/terminate", ["threadId": .string(thread), "processId": .string(process)])
+        }
+    }
+
+    private func turnCompleted(_ turn: JSONValue) {
+        let id = turn["id"]?.stringValue
+        if let id { finishedTurns.insert(id) }
+        guard turnID == nil || id == nil || id == turnID else { return }
+        let status = turn["status"]?.stringValue ?? "failed"
+        // Commands a stopped turn left running: started after the stop went out, or slow to end.
+        if status == "interrupted", let threadID { for process in commands.values { terminate(process, thread: threadID) } }
+        let error = turn["error"]?["message"]?.stringValue ?? lastError
+        withdrawApprovals()
+        forgetTurn()
+        if status == "failed" { eventContinuation.yield(.failed("Codex: \(error ?? "the turn failed")")) }
+        eventContinuation.yield(.turnEnded(TurnResult(subtype: status, isError: status == "failed", result: error)))
+        eventContinuation.yield(.transcriptWritten)
+        setState(.idle)
+    }
+
+    private func forgetTurn() {
+        (turnID, stopWanted, lastError) = (nil, false, nil)
+        (commands, streamed, patches) = ([:], [:], [:])
+    }
+
+    // MARK: Approvals
+
+    public func respond(to requestID: String, with decision: PermissionDecision) async throws {
+        guard let id = approvals[requestID] else { throw RunnerError.unknownRequest(requestID) }
+        let answer: JSONValue = switch decision {
+        case .allow: "accept"
+        case .allowAndUpdate: "acceptForSession"
+        case .deny: "decline"  // the turn goes on without it; `cancel` would end the turn
+        }
+        try await write(["id": id, "result": ["decision": answer]])
+        approvals[requestID] = nil
+        if approvals.isEmpty, currentState == .awaitingApproval { setState(.running) }
+    }
+
+    private func withdraw(_ key: String) {
+        guard approvals.removeValue(forKey: key) != nil else { return }
+        eventContinuation.yield(.requestWithdrawn(id: key))
+        if approvals.isEmpty, currentState == .awaitingApproval { setState(.running) }
+    }
+
+    private func withdrawApprovals() { for key in Array(approvals.keys) { withdraw(key) } }
+
+    private static func key(_ id: JSONValue) -> String {
+        switch id {
+        case .string(let s): "codex-" + s
+        case .number(let n): "codex-\(Int(n))"
+        default: "codex-?"
+        }
+    }
+
+    /// Every request gets an answer: Codex waits for it.
+    private func serverRequest(_ method: String, id: JSONValue, _ params: JSONValue) {
+        let session: [JSONValue] = [["type": "acceptForSession", "destination": "session"]]
+        switch method {
+        case "item/commandExecution/requestApproval":
+            let call = CodexItem.command(params["command"] ?? .null, actions: [])
+            let offered = params["availableDecisions"]?.arrayValue
+            var reason = params["reason"]?.stringValue
+            if let host = params["networkApprovalContext"]?["host"]?.stringValue {
+                reason = [reason, "Connects to \(host)."].compactMap(\.self).joined(separator: " ")
+            }
+            // More than the command itself: the user must see it to allow it.
+            if let extra = params["additionalPermissions"], extra != .null, let data = try? JSONEncoder().encode(extra) {
+                reason = [reason, "Also asks for: \(String(decoding: data, as: UTF8.self))"].compactMap(\.self).joined(separator: " ")
+            }
+            ask(ToolPermissionRequest(requestID: Self.key(id), toolName: call.name, input: call.input, description: reason,
+                                      permissionSuggestions: offered?.contains("acceptForSession") == true ? session : []), id)
+        case "item/fileChange/requestApproval":
+            let calls = params["itemId"]?.stringValue.flatMap { patches[$0] }.map(CodexItem.calls) ?? []
+            // One file shows as its edit; several, or a change that isn't known, as what there is to show.
+            var input: JSONValue = calls.count == 1 ? calls[0].input : ["files": .array(calls.map(\.input))]
+            if case .object(var fields) = input, let root = params["grantRoot"], root != .null {
+                fields["grantRoot"] = root
+                input = .object(fields)
+            }
+            ask(ToolPermissionRequest(requestID: Self.key(id), toolName: calls.count == 1 ? calls[0].name : "Edit files", input: input,
+                                      description: params["reason"]?.stringValue, permissionSuggestions: session), id)
+        case "item/permissions/requestApproval":
+            refuse(id, ["result": ["permissions": .object([:]), "scope": "turn"]], "more permissions")
+        case "mcpServer/elicitation/request":
+            refuse(id, ["result": ["action": "cancel", "content": .null, "_meta": .null]], "input for an MCP server")
+        default:
+            refuse(id, ["error": ["code": -32601, "message": "not supported by this client"]], method)
+        }
+    }
+
+    private func ask(_ request: ToolPermissionRequest, _ id: JSONValue) {
+        approvals[request.requestID] = id
+        eventContinuation.yield(.request(request))
+        setState(.awaitingApproval)
+    }
+
+    private func refuse(_ id: JSONValue, _ answer: [String: JSONValue], _ what: String) {
+        eventContinuation.yield(.failed("Codex asked for \(what), which isn't supported here yet. It was refused."))
+        Task { [weak self] in try? await self?.write(.object(answer.merging(["id": id]) { $1 })) }
+    }
+
+    // MARK: Messages
+
+    private func write(_ message: JSONValue) async throws {
+        guard let connection else { throw RunnerError.notRunning(nil) }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        lastActivity = .now
+        try await connection.write(String(decoding: try encoder.encode(message), as: UTF8.self))
+    }
+
+    private func request(_ method: String, _ params: [String: JSONValue], timeout: Duration = .seconds(30)) async throws -> JSONValue {
+        guard connection != nil else { throw RunnerError.notRunning(nil) }
+        nextID += 1
+        let id = nextID
+        return try await withCheckedThrowingContinuation { continuation in
+            waiters[id] = (method, continuation)
+            Task { [weak self] in
+                do { try await self?.write(["id": .number(Double(id)), "method": .string(method), "params": .object(params)]) } catch {
+                    self?.finish(id, .failure(error))
+                }
+            }
+            Task { [weak self] in
+                try? await Task.sleep(for: timeout)
+                self?.finish(id, .failure(CodexError(method: method, message: "no answer within \(timeout)")))
+            }
+        }
+    }
+
+    private func finish(_ id: Int, _ result: Result<JSONValue, any Error>) {
+        waiters.removeValue(forKey: id)?.continuation.resume(with: result)
+    }
+
+    private func receive(_ line: String, generation: Int) {
+        guard generation == self.generation, let message = try? JSONDecoder().decode(JSONValue.self, from: Data(line.utf8)) else { return }
+        lastActivity = .now
+        let params = message["params"] ?? .null
+        switch (message["method"]?.stringValue, message["id"]) {
+        case (let method?, let id?): serverRequest(method, id: id, params)
+        case (let method?, nil): notification(method, params)
+        case (nil, let id?):
+            guard let n = id.doubleValue.map({ Int($0) }), let method = waiters[n]?.method else { return }
+            if let error = message["error"] {
+                finish(n, .failure(CodexError(method: method, message: error["message"]?.stringValue ?? "error")))
+            } else {
+                finish(n, .success(message["result"] ?? .null))
+            }
+        default: break
+        }
+    }
+
+    private func notification(_ method: String, _ params: JSONValue) {
+        if let thread = params["threadId"]?.stringValue, let threadID, thread != threadID {
+            // A subagent's: only its turn matters, so a stop reaches it.
+            if method == "turn/started" { otherTurns[thread] = params["turn"]?["id"]?.stringValue }
+            if method == "turn/completed" { otherTurns[thread] = nil }
+            return
+        }
+        switch method {
+        case "turn/started":
+            if let id = params["turn"]?["id"]?.stringValue { turnBegan(id) }
+        case "turn/completed":
+            turnCompleted(params["turn"] ?? .null)
+        case "item/started":
+            itemStarted(params["item"] ?? .null)
+        case "item/completed":
+            itemCompleted(params["item"] ?? .null)
+        case "item/agentMessage/delta":
+            guard let id = params["itemId"]?.stringValue, let delta = params["delta"]?.stringValue else { return }
+            streamed[id, default: ""] += delta
+            eventContinuation.yield(.reply(id: id, .text(0, delta)))
+        case "item/reasoning/summaryPartAdded":
+            guard let id = params["itemId"]?.stringValue, streamed[id]?.isEmpty == false else { return }
+            eventContinuation.yield(.reply(id: id, .thinking(0, "\n\n", narrates: false)))
+        case "item/reasoning/summaryTextDelta":
+            guard let id = params["itemId"]?.stringValue, let delta = params["delta"]?.stringValue else { return }
+            streamed[id, default: ""] += delta
+            eventContinuation.yield(.reply(id: id, .thinking(0, delta, narrates: false)))
+        case "serverRequest/resolved":
+            if let id = params["requestId"] { withdraw(Self.key(id)) }
+        case "error":
+            // Codex tries again by itself; otherwise the turn's end says it failed.
+            if params["willRetry"]?.boolValue != true { lastError = params["error"]?["message"]?.stringValue }
+        default:
+            break
+        }
+    }
+
+    private func itemStarted(_ item: JSONValue) {
+        guard let id = item["id"]?.stringValue, let type = CodexItem.type(item) else { return }
+        switch type {
+        case "UserMessage", "ContextCompaction": return
+        case "AgentMessage", "Plan": eventContinuation.yield(.reply(id: id, .blockStarted(0, kind: "text")))
+        case "Reasoning": eventContinuation.yield(.reply(id: id, .blockStarted(0, kind: "thinking")))
+        default:
+            if type == "CommandExecution" { commands[id] = item["processId"]?.stringValue }
+            if type == "FileChange" { patches[id] = item }
+            // One block, as the item is one line in the file, also when a patch changes several files.
+            eventContinuation.yield(.reply(id: id, .blockStarted(0, kind: "tool_use")))
+            eventContinuation.yield(.toolCalls(replyID: id, CodexItem.calls(item).map { LiveToolCall(name: $0.name, kind: $0.kind, input: $0.input) }))
+        }
+    }
+
+    private func itemCompleted(_ item: JSONValue) {
+        guard let id = item["id"]?.stringValue, let type = CodexItem.type(item) else { return }
+        commands[id] = nil
+        patches[id] = nil
+        // A text that never streamed, or whose end didn't, is shown from here.
+        if type == "AgentMessage" || type == "Plan", let text = item["text"]?.stringValue, text.hasPrefix(streamed[id] ?? "") {
+            let rest = String(text.dropFirst((streamed[id] ?? "").count))
+            if !rest.isEmpty { eventContinuation.yield(.reply(id: id, .text(0, rest))) }
+        }
+        streamed[id] = nil
+        if type != "UserMessage", type != "ContextCompaction" {
+            eventContinuation.yield(.reply(id: id, .blockEnded(0)))
+            eventContinuation.yield(.reply(id: id, .ended))
+        }
+        eventContinuation.yield(.transcriptWritten)
+    }
+
+    private func setState(_ new: RunnerState) {
+        guard new != currentState else { return }
+        currentState = new
+        stateContinuation.yield(new)
+    }
+}

@@ -42,6 +42,21 @@ ends, `start` may be called again.
 **The UI adapts to `capabilities`, never to the concrete type.** No `if runner is EmbeddedTerminalRunner`
 anywhere in UI code.
 
+
+## Harnesses behind the composer (Codex trial)
+
+`SessionRuntime` (AppUI) knows a `ChatRunner`: a `SessionRunner` that also reports `RunnerEvent`s (reply text, tool calls, requests,
+the turn's end) and takes answers. A reply's ID is the one its lines have in the transcript file, so live rows go when they land.
+
+- `HeadlessRunner` (Claude Code): `ClaudeEventAdapter` turns its stream into those events. What only Claude Code has (init, permission
+  modes, Remote Control, limits, MCP) comes as `RunnerEvent.claude` and is asked through `SessionRuntime.claude`, nil for others.
+- `CodexRunner`: one `codex app-server` per Session, JSON-RPC over stdio ([codex-facts](codex-facts.md)). Codex picks the thread's
+  ID, so a new Session runs under an ID of the app's. It asks before leaving the folder or using the network, and sends that
+  with every turn. A stop also ends the turn's commands and subagents, and Codex itself if it doesn't answer in 10 s. Every request
+  gets an answer; the kinds without a card yet are refused, and the user is told.
+
+The trial leaves out: the sidebar and index, models, effort, permission modes, images, commands, App tools, forks, rewind.
+
 ## Strategies
 
 | Strategy | Milestone | Command line | Capabilities |

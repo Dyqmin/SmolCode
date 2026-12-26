@@ -161,7 +161,9 @@ public final class AppModel {
     public private(set) var selectedSession: SessionRecord?
     public private(set) var selectedSessionID: SessionID?
     /// The open transcript (nil when nothing is selected).
-    private(set) var transcript: TranscriptModel? {
+    /// Codex Sessions opened or started since launch (`AppModel+Codex`).
+    var codexSessions: [SessionID: CodexSession] = [:]
+    var transcript: TranscriptModel? {
         didSet {
             // In-flight rows reconcile whenever the outline changes, on screen or not (the Changes view may be
             // showing when the reply lands; reconciling only from the transcript view left stale rows behind).
@@ -174,7 +176,7 @@ public final class AppModel {
     public private(set) var lastIndexError: String?
 
     /// Headless Runners by Session (only Sessions with a process, or one about to start).
-    private(set) var runtimes: [SessionID: SessionRuntime] = [:]
+    var runtimes: [SessionID: SessionRuntime] = [:]
     /// New Sessions chosen in the UI that have no JSONL yet: their cwd.
     var newSessions: [SessionID: URL] = [:]
     /// New Sessions before their first prompt: folder and Section can still change (ADR 0047).
@@ -425,6 +427,7 @@ public final class AppModel {
         } else if ownsProcesses {
             Task { processStatus = await services.reapAndAudit() }
         }
+        if let path = defaults.string(forKey: "newCodexSession") { newCodexSession(in: URL(fileURLWithPath: path)) }
         if let path = defaults.string(forKey: "openCodexTranscript") { openCodexTranscript(URL(fileURLWithPath: path)) }
         // Debugging and memory tests: `-openSession <id>` opens a Session at launch.
         if let id = defaults.string(forKey: "openSession") { select(SessionID(id)) }
@@ -511,11 +514,8 @@ public final class AppModel {
         observeSelection()
         sideChatSelectionChanged()
         guard let id else { return }
-        if let url = codexTranscripts[id] {
-            let t = TranscriptModel(sessionID: id, fileURL: url)
-            transcript = t
-            Task { await t.refresh() }
-            t.startWatching()
+        if let codex = codexSessions[id] {
+            showCodexTranscript(codex, id)
             return
         }
         guard let record = try? store.session(id) else {
@@ -544,30 +544,6 @@ public final class AppModel {
         Task { await t.refresh() }
         t.startWatching()
         Task { _ = try? await indexer.consume(id) }
-    }
-
-    /// Codex transcripts opened by hand, read-only (the Codex trial): not in the index, and nothing can be sent to them.
-    private(set) var codexTranscripts: [SessionID: URL] = [:]
-
-    func isCodex(_ id: SessionID?) -> Bool { id.map { codexTranscripts[$0] != nil } ?? false }
-
-    /// Shows a Codex rollout file.
-    func openCodexTranscript(_ url: URL) {
-        guard TranscriptFormat.of(url) == .codex else {
-            processStatus = "Not a Codex transcript: \(url.lastPathComponent)"
-            return
-        }
-        let id = SessionID(url.deletingPathExtension().lastPathComponent)
-        codexTranscripts[id] = url
-        select(id)
-    }
-
-    func chooseCodexTranscript() {
-        let panel = NSOpenPanel()
-        panel.message = "Choose a Codex transcript (rollout-….jsonl)"
-        panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".codex/sessions")
-        panel.showsHiddenFiles = true
-        if panel.runModal() == .OK, let url = panel.url { openCodexTranscript(url) }
     }
 
     /// A Session's transcript file: the index's path, else where a new Session's will be.
@@ -770,7 +746,7 @@ public final class AppModel {
     /// draft and no `message` (your first message) there's nothing to keep, so it's a new Session in the same
     /// folder. Nothing runs until the first prompt is sent.
     func forkSession(_ parent: SessionID, at message: String? = nil, draft: String? = nil, images: [ShownImage] = []) {
-        guard !isCodex(parent) else { processStatus = "Couldn't fork: Codex transcripts are read-only."; return }
+        guard !isCodex(parent) else { processStatus = "Couldn't fork: not available for Codex yet."; return }
         guard let cwd = cwd(of: parent) else { processStatus = "Couldn't fork: the Session's folder is unknown."; return }
         if draft != nil, message == nil {
             let id = startNewSession(folder: cwd, section: (try? store.assignment(of: parent))??.sectionId)
@@ -961,7 +937,8 @@ public final class AppModel {
 
     /// Sends a prompt from the composer: starts (or resumes) the headless process if needed.
     func send(_ prompt: String, images: [PromptImage] = []) async {
-        guard let id = selectedSessionID, !isCodex(id) else { return }
+        guard let id = selectedSessionID else { return }
+        if isCodex(id) { return await sendToCodex(prompt, id) }
         let promptRows = transcript?.rows.filter(\.isPromptLike).count ?? 0
         let shown = transcript, startsTurn = runtimes[id]?.isTurnActive != true
         if runtimes[id]?.runner.isProcessRunning != true {

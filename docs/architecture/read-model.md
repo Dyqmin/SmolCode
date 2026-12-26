@@ -48,7 +48,7 @@ lines into the same `EntryMetadata` and `TranscriptEntry`, so the outline, the r
   result (for Claude Code, the result's own line).
 - What a step does is its `ToolKind`, which Codex's lines give and Claude Code's tool names map to.
 
-Such a transcript isn't indexed: it opens by hand, read-only. A fork's file shows only its own part.
+Such a transcript isn't indexed: it opens by hand, and starts no process until a prompt is sent. A fork's file shows only its own part.
 
 ## Offsets
 
