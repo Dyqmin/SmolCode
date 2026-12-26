@@ -47,6 +47,21 @@ struct CodexSessionTests {
         #expect(model.codexSessions[id] == nil)
     }
 
+    /// What Codex lacks is left out or refused in words, and comes back when the draft's agent changes (ADR 0222).
+    @Test func whatAHarnessLacksIsLeftOut() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = model.startNewSession(folder: root)
+        #expect(model.has([.slashCommands, .terminal, .restoresFiles, .changesModeDuringTurn], id) && model.mcpFolder(id) != nil)
+        model.setDraftHarness(.codex, for: id)
+        #expect(!model.has(.slashCommands, id) && !model.has(.changesModeDuringTurn, id) && model.mcpFolder(id) == nil)
+        await model.openInTerminal()
+        #expect(model.processStatus == "Couldn't open the terminal: not available for Codex yet." && model.drafts[id] != nil)
+        #expect(!model.has(.slashCommands, nil))
+        model.setDraftHarness(.claudeCode, for: id)
+        #expect(model.has(.terminal, id))
+    }
+
     @Test func codexPicksAreItsOwnAndBypassStaysInItsSession() async throws {
         let (model, root) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }

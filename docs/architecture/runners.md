@@ -59,6 +59,9 @@ the turn's end) and takes answers. A reply's ID is the one its lines have in the
 
 Which harness a Session has is known in one place, `AppModel.harness(of:)` (`SessionHarness`, ADR 0222): set when a Session is made here
 (`setHarness`), else read from the index once. The `isCodex` checks left in AppUI move into one driver per harness, step by step; don't add more.
+What a harness has that another may not is in its driver's `HarnessFeatures` (`HarnessDriver`): slash commands, the terminal, Remote Control,
+restoring files, a mode change during a turn, the cache timer, MCP settings, knowing of other processes. Shared code asks `AppModel.has(_:_:)`,
+never which harness it is. `StrategyCapabilities` are what a Runner can do; these are known without one.
 
 Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt, in the model menu (`ModelMenu`).
 Both have the same composer (ADR 0214); Codex's modes, models and efforts are in `CodexControls`; `SessionControls` and `ModelMenu` show either.

@@ -548,7 +548,7 @@ public final class AppModel {
         if let record { noteCodex(record) }
         shellTerminalSelectionChanged(from: left)
         // A fork from a message needs headless (`--resume-session-at` is `-p` only), so it opens in the composer.
-        toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.at == nil && !isCodex($0)) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
+        toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.at == nil && has(.terminal, $0)) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
                        in: "mainSurface")
         if let id { markReviewed(id) }
         transcript?.stopWatching()
@@ -900,7 +900,8 @@ public final class AppModel {
         let images = t.promptImages(of: row)
         Task {
             guard let anchor = await rewindAnchor(id, before: row) else { return }
-            let restorable = isCodex(id) ? false : await Task.detached { uuid.map { FileRewind.hasCheckpoint(transcript: url, promptUUID: $0) } ?? false }.value
+            let restorable = has(.restoresFiles, id)
+                ? await Task.detached { uuid.map { FileRewind.hasCheckpoint(transcript: url, promptUUID: $0) } ?? false }.value : false
             rewindRequest = RewindRequest(session: id, row: row, promptUUID: uuid, anchor: anchor, text: text, images: images,
                                           canRestoreCode: restorable)
         }
@@ -1054,8 +1055,8 @@ public final class AppModel {
     /// between turns only (ADR 0014).
     func run(_ entry: CommandEntry, args: String) async {
         let line = "/" + entry.name + (args.isEmpty ? "" : " " + args)
-        // The commands are Claude Code's. One picked before the Session changed goes to Codex as text.
-        if isCodex(selectedSessionID) { return await sendTyped(line) }
+        // One picked before the Session changed goes as text to an agent without commands.
+        if let id = selectedSessionID, !has(.slashCommands, id) { return await sendTyped(line) }
         commands.noteUsed(entry)
         switch entry.handler {
         case .prompt: await send(line)
@@ -1075,7 +1076,7 @@ public final class AppModel {
     /// `/word` (no further slash, so not a path) goes to the terminal too (commands.md); anything else is a prompt.
     func sendTyped(_ text: String) async {
         if let id = selectedSessionID, drafts[id]?.worktree == true { drafts[id]?.task = text }
-        if text.hasPrefix("/"), !isCodex(selectedSessionID) {
+        if text.hasPrefix("/"), selectedSessionID.map({ has(.slashCommands, $0) }) ?? true {
             let token = String(text.dropFirst().prefix { !$0.isWhitespace })
             let args = String(text.dropFirst(token.count + 1)).trimmingCharacters(in: .whitespaces)
             if let entry = commands.entry(named: token) {
@@ -1098,7 +1099,7 @@ public final class AppModel {
 
     /// Terminal fallback: switches the Session to the terminal (between turns) and runs `line` there.
     func runInTerminal(_ line: String) async {
-        guard let id = selectedSessionID, !isCodex(id) else { return }
+        guard let id = selectedSessionID, has(.terminal, id) else { return }
         if runtimes[id]?.isTurnActive == true {
             processStatus = "Couldn't run \(line): wait for the turn to finish, or stop it."
             return
@@ -1235,7 +1236,7 @@ public final class AppModel {
     /// "Open in terminal": stops the headless process (between turns only) and runs the TUI on the same Session.
     func openInTerminal() async {
         if let id = selectedSessionID {
-            guard !isCodex(id) else { processStatus = "Couldn't open the terminal: not available for Codex yet."; return }
+            guard has(.terminal, id) else { processStatus = "Couldn't open the terminal: not available for \(agentName(id)) yet."; return }
             do { try await checkOutDraft(id) } catch { processStatus = "\(error)"; return }
             commitDraft(id)
         }
@@ -1802,10 +1803,10 @@ extension AppModel {
 // MARK: Remote Control (ADR 0064)
 
 extension AppModel {
-    /// Whether the Session can turn Remote Control on: it has a conversation (not a draft) and adapts to the
+    /// Whether the Session can turn Remote Control on: its harness has it, it has a conversation (not a draft) and adapts to the
     /// Strategy's capabilities (headless has `.remoteControl`; the terminal gets `--remote-control`).
     func canUseRemoteControl(_ id: SessionID?) -> Bool {
-        guard let id, drafts[id] == nil, !isCodex(id), services.executable != nil else { return false }
+        guard let id, drafts[id] == nil, has(.remoteControl, id), services.executable != nil else { return false }
         return true
     }
 

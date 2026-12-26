@@ -101,7 +101,7 @@ struct TopBar: View {
             .font(.ui(size: theme.type.ui))
             .lineLimit(1).truncationMode(.tail)
             .layoutPriority(1)
-            if let id, model.drafts[id] == nil, !model.isCodex(id) { CacheTimerButton().fixedSize() }
+            if let id, model.drafts[id] == nil, model.has(.cacheTimer, id) { CacheTimerButton().fixedSize() }
         }
     }
 

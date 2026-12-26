@@ -229,7 +229,7 @@ public struct AppCommands: Commands {
                 Task { model.showsTerminal ? await model.closeTerminal() : await model.openInTerminal() }
             }
             .keyboardShortcut("j", modifiers: .command)
-            .disabled(model?.selectedSessionID == nil || model?.isCodex(model?.selectedSessionID) == true)
+            .disabled(model.map { $0.has(.terminal, $0.selectedSessionID) } != true)
             Button("Stop Turn") { Task { await model?.interrupt() } }
                 .keyboardShortcut(".", modifiers: .command)
                 .disabled(model?.selectedRuntime?.isTurnActive != true)

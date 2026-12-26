@@ -37,9 +37,9 @@ struct MCPSignIn: Equatable {
 // MARK: Per-Session MCP (M2 step 31, ADRs 0093, 0129, 0130)
 
 extension AppModel {
-    /// Nil for Codex: it has MCP servers of its own.
+    /// Nil when the harness's MCP servers aren't set up here.
     func mcpFolder(_ id: SessionID) -> URL? {
-        isCodex(id) ? nil : newSessions[id] ?? drafts[id]?.folder ?? runtimes[id]?.cwd ?? (try? store.session(id)?.cwd).flatMap { $0 }.map { URL(fileURLWithPath: $0) }
+        !has(.mcpSettings, id) ? nil : newSessions[id] ?? drafts[id]?.folder ?? runtimes[id]?.cwd ?? (try? store.session(id)?.cwd).flatMap { $0 }.map { URL(fileURLWithPath: $0) }
     }
 
     /// The folder and Account a Session's MCP servers belong to (statuses and helpers are kept per key).

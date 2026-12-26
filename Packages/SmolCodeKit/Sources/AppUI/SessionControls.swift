@@ -369,7 +369,7 @@ private struct ModeMenu: View {
                 }
                 .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [])
             }
-            if model.isCodex(id) {  // Codex can't change a running turn's permissions (codex-facts)
+            if !model.has(.changesModeDuringTurn, id) {
                 Text("Applies from the next turn").font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.textTertiary)  // raw: 11.5 pt
                     .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.xs)
             }
