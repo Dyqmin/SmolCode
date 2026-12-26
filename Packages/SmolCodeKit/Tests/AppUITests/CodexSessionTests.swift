@@ -22,7 +22,7 @@ struct CodexSessionTests {
         let first = model.startNewSession(folder: root)
         #expect(!model.isCodex(first))
         model.setDraftHarness(.codex, for: first)
-        #expect(model.isCodex(first))
+        #expect(model.isCodex(first) && model.canPickHarness(first))
         let second = model.startNewSession(folder: root)
         #expect(model.isCodex(second))
         model.setDraftHarness(.claudeCode, for: second)
@@ -30,7 +30,7 @@ struct CodexSessionTests {
         // Fixed once the first prompt is on its way.
         model.commitDraft(first)
         model.setDraftHarness(.claudeCode, for: first)
-        #expect(model.isCodex(first))
+        #expect(model.isCodex(first) && !model.canPickHarness(first))
     }
 
     @Test func codexPicksAreItsOwnAndBypassStaysInItsSession() async throws {
@@ -69,6 +69,9 @@ struct CodexSessionTests {
         model.pickForCodex(id) { $0.model = "big"; $0.effort = "ultra" }
         #expect(model.codexTurnSettings(id) == CodexTurnSettings(model: "big", effort: "ultra"))
         #expect(model.codexEffort(id)?.name == "Ultra")
+        let menu = model.modelMenu(id)
+        #expect(menu.main.filter(\.isCurrent).map(\.id) == ["big"] && menu.efforts.map(\.name) == ["Low", "Ultra"])
+        #expect(menu.effort?.id == "ultra")
         model.pickForCodex(id) { $0.model = "small" }
         #expect(model.codexTurnSettings(id).effort == "low")
     }

@@ -80,16 +80,6 @@ enum EffortLevel: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var name: String { self == .xhigh ? "XHigh" : rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
 
-    var glyph: String {
-        switch self {
-        case .low: "⇣"
-        case .medium: "•"
-        case .high: "⇡"
-        case .xhigh: "⇡⇡"
-        case .max: "⇈"
-        }
-    }
-
     var summary: String {
         switch self {
         case .low: "Quick answers, minimal thinking"
@@ -278,7 +268,7 @@ struct ComposerControls: View {
     var body: some View {
         HStack(spacing: theme.spacing.xxs) {
             ModeMenuButton(id: id)
-            ModelEffortButton(id: id)
+            ModelMenuButton(id: id)
             Spacer(minLength: theme.spacing.s)
             ContextBar()
         }
@@ -386,155 +376,6 @@ private struct ModeMenu: View {
         }
         .padding(theme.spacing.s)
         .frame(width: model.isCodex(id) ? 380 : 320)
-    }
-}
-
-/// The model and the effort glyph; the popover picks both.
-struct ModelEffortButton: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    let id: SessionID
-    @State private var open = false
-
-    var body: some View {
-        let effort = model.isCodex(id) ? model.codexEffort(id) : model.currentEffort(id).map(EffortChoice.init)
-        Button { open.toggle() } label: {
-            HStack(spacing: theme.spacing.xs + theme.spacing.xxs) {
-                Text(model.currentModelName(id)).lineLimit(1)
-                if let effort {
-                    Text(effort.glyph).foregroundStyle(EffortGlyph.color(effort.level ?? .max, theme))
-                }
-                Image(systemName: "chevron.down").font(.ui(size: theme.type.glyph, weight: .semibold))
-            }
-        }
-        .buttonStyle(ControlPillStyle(on: open))
-        .help("Model and effort")
-        .task(id: model.isCodex(id)) { if model.isCodex(id) { await model.readCachedCodexCatalog() } }
-        .accessibilityLabel("\(model.currentModelName(id)), \(effort?.name ?? "default") effort")
-        .popover(isPresented: $open, arrowEdge: .top) {
-            Group {
-                if model.isCodex(id) { CodexModelPopover(id: id) { open = false } } else { ModelEffortPopover(id: id) { open = false } }
-            }
-            .themedPresentation(theme)
-        }
-    }
-}
-
-enum EffortGlyph {
-    /// Low blue, Medium neutral, High amber, XHigh and Max orange-red.
-    @MainActor static func color(_ e: EffortLevel, _ theme: Theme) -> Color {
-        switch e {
-        case .low: theme.palette.color(\.link)
-        case .medium: theme.textColor(.secondary)
-        case .high: theme.palette.color(\.needsYou)
-        case .xhigh, .max: theme.palette.color(\.removed).mix(with: theme.palette.color(\.needsYou), by: 0.35)
-        }
-    }
-}
-
-private struct ModelEffortPopover: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    let id: SessionID
-    let close: () -> Void
-    @State private var more = false
-
-    var body: some View {
-        let chosen = model.chosenModel(id)
-        let effort = model.currentEffort(id)
-        let catalog = model.modelCatalog(for: id)
-        // Not chosen here: the family of the model the last reply came from.
-        let family = chosen ?? model.currentModelName(id).lowercased()
-        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-            ForEach(AppModel.mainModels, id: \.alias) { m in
-                let current = chosen == m.alias || (chosen == nil && family.hasPrefix(m.alias))
-                // With the Account's list known, the CLI's own name and line ("Opus 5.5", ADR 0175).
-                let known = catalog?.entry(m.alias)
-                MenuRow(selected: current) {
-                    close()
-                    Task { await model.pickModel(m.alias, for: id) }
-                } label: {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(known?.displayName ?? m.name)
-                        Text(known?.description ?? m.summary).font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.textSecondary)  // raw: 11.5 pt
-                    }
-                    Spacer(minLength: theme.spacing.s)
-                    if current { ChosenMark() }
-                }
-            }
-            MenuRow { more.toggle() } label: {
-                Text("More models").foregroundStyle(.textSecondary)
-                Spacer()
-                Image(systemName: more ? "chevron.down" : "chevron.right").font(.ui(size: theme.type.uiCaption, weight: .semibold))
-                    .foregroundStyle(.textSecondary)
-            }
-            if more {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(AppModel.moreModels, id: \.name) { m in
-                            MenuRow(selected: chosen == m.name || (chosen == nil && m.name == "default")) {
-                                close()
-                                Task { await model.pickModel(m.name, for: id) }
-                            } label: {
-                                Text(m.name)
-                                Spacer(minLength: theme.spacing.s)
-                                Text(m.name == "default" ? model.defaultModelSummary(catalog) : m.summary)
-                                    .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textTertiary).lineLimit(1)
-                            }
-                        }
-                    }
-                    .padding(.leading, theme.spacing.s)
-                }
-                .frame(maxHeight: 150)
-            }
-            Hairline().padding(.horizontal, theme.spacing.xs).padding(.vertical, theme.spacing.s)
-            Text("Effort").font(.ui(size: theme.type.uiCaption + 0.5, weight: .medium)).foregroundStyle(.textTertiary)  // raw: 11.5 pt caption
-                .padding(.horizontal, theme.spacing.m)
-            EffortSegments(choices: EffortLevel.allCases.map(EffortChoice.init), selected: effort?.rawValue) { choice in
-                if let level = choice.level { Task { await model.setEffort(level, for: id) } }
-            }
-                .padding(.horizontal, theme.spacing.xs)
-            Text((effort?.summary ?? "The CLI's default effort") + " · applies from your next message")
-                .font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.textSecondary)  // raw: 11.5 pt
-                .padding(.horizontal, theme.spacing.m).padding(.top, theme.spacing.xs)
-        }
-        .padding(theme.spacing.s)
-        .frame(width: 360)
-    }
-}
-
-/// The effort levels as one segmented capsule; the chosen one filled.
-struct EffortSegments: View {
-    @Environment(\.theme) private var theme
-    let choices: [EffortChoice]
-    let selected: EffortChoice.ID?
-    let pick: (EffortChoice) -> Void
-
-    var body: some View {
-        HStack(spacing: theme.spacing.xxs) {
-            ForEach(choices) { choice in
-                let on = choice.id == selected
-                Button { pick(choice) } label: {
-                    HStack(spacing: theme.spacing.xxs) {
-                        // More than Claude's five: the names alone fill the row.
-                        if choices.count <= EffortLevel.allCases.count {
-                            Text(choice.glyph).foregroundStyle(on ? AnyShapeStyle(theme.palette.onAccentColor)
-                                                               : AnyShapeStyle(EffortGlyph.color(choice.level ?? .max, theme)))
-                        }
-                        Text(choice.name).fixedSize()
-                    }
-                    .font(.ui(size: theme.type.uiSmall, weight: on ? .medium : .regular))
-                    .foregroundStyle(on ? AnyShapeStyle(theme.palette.onAccentColor) : AnyShapeStyle(.textSecondary))
-                    .frame(maxWidth: .infinity).frame(height: theme.controls.bar - 2)  // raw: inside the capsule's inset
-                    .background(Capsule(style: .continuous).fill(on ? AnyShapeStyle(theme.palette.accentColor) : AnyShapeStyle(Color.clear)))
-                    .contentShape(Capsule(style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-        .padding(theme.spacing.xxs + 1)  // raw: the design's 3 pt inset
-        .background(Capsule(style: .continuous).fill(Color.primary.opacity(0.06)))
     }
 }
 

@@ -177,7 +177,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   status), a `text.bubble` "2 comments" and a paperclip count in accent on a 15% accent capsule, the mic. Clicked, the surface
   grows on the spring to the readable width while the contents fade; the field has no surface of its own inside it.
 - **Harness icon** (ADR 0213): the Claude or Codex logo in its own colors, as tall as the text, in front of a Session's name in the sidebar
-  and Session search, and in the new Session's harness chip.
+  and Session search, in the model button under the field, and on the model menu's rail.
 - **Environment card** (ADRs 0103, 0199): off by default, shown by its button in the Session's bar, left of Terminal (accent
   while on). 280 pt at the panel's top-trailing corner, on the field surface (radius
   `l`): this Mac's name with a "Local" pill, a hairline, the branch in monospace (a "worktree" pill when it is
@@ -191,10 +191,11 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   edges, and further in by the scroller's width only when scroll bars always show; narrow windows hide the card.
 - **Under the field** (ADR 0103): quiet pills (12.5 pt, 26 pt tall, a wash on hover or while open):
   the permission mode (Plan in the link blue, Accept edits in the added green, Bypass in the removed red, each
-  with a 13% wash of its color), then the model with the effort's glyph (⇣ low blue, • medium, ⇡ high amber,
-  ⇡⇡ xhigh and ⇈ max orange). The model always shows with its version ("Opus 5.5", never "Default"; ADR 0175).
-  The model popover lists Opus, Sonnet and Haiku with a line each (the CLI's names and lines once known), "More models",
-  and the effort as one segmented capsule (the chosen level filled with the accent). On the right, "Context",
+  with a 13% wash of its color), then the agent's logo (when Codex is set up too), the model, and the effort as small
+  accent bars with its name. The model always shows with its version ("Opus 5.5", never "Default"; ADR 0175).
+  The model menu (ADR 0214): before the first prompt a rail of agent logos at the left; the agent's name, three models by name only, and "More
+  models", which opens beside it; then "Effort" with the level's name and a 20 pt track with a dot per level: the chosen
+  one filled with the accent, the ones below it on a 35% accent wash. Pointing at a dot names its level. On the right, "Context",
   a 72 pt `UsageBar` and "31% (1M)". The controls sit `spacing.xs` above the panel's bottom edge.
 - **Composer field** (ADRs 0092, 0100, 0103): + (attach), the text, mic and Send as 36 pt circles, 7 pt inset.
   Long or multi-line text takes the whole width and the buttons drop to a row under it (radius `panel − xs`).

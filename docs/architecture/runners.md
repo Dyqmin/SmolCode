@@ -55,8 +55,8 @@ the turn's end) and takes answers. A reply's ID is the one its lines have in the
   gets an answer; the kinds without a card yet are refused, and the user is told.
   An MCP tool call asks through an elicitation and gets the approval card; its answer has another shape (`mcpCall`).
 
-Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt (`HarnessChip`).
-Both have the same composer (ADR 0214); Codex's modes, models and efforts are in `CodexControls`, and `SessionControls` shows either.
+Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt, in the model menu (`ModelMenu`).
+Both have the same composer (ADR 0214); Codex's modes, models and efforts are in `CodexControls`; `SessionControls` and `ModelMenu` show either.
 Not built yet (roadmap): commands, App tools, forks, rewind.
 Known gap: a command that outlives its turn (codex-facts) can't be stopped from the app once the turn is over.
 

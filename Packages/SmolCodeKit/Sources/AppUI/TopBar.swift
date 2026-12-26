@@ -402,7 +402,6 @@ struct EnvironmentCardContent: View {
                 Hairline().padding(.horizontal, theme.spacing.xs)
             }
             if let draft {
-                if model.offersCodex { HarnessChip(id: id) }
                 FolderChip(id: id)
                 if draft.repo != nil { BranchChip(id: id) }
             } else if let branch {

@@ -2,7 +2,6 @@ import AppCore
 import Foundation
 import Runners
 import SessionIndex
-import SwiftUI
 
 /// The mode, model and effort of Codex Sessions (ADR 0214): the same controls as Claude's (`SessionControls`), with Codex's
 /// own values, sent with every turn.
@@ -19,8 +18,6 @@ struct EffortChoice: Identifiable, Equatable {
     var summary: String
     /// Claude's level of the same name; nil for the ones only Codex has, all above Max.
     var level: EffortLevel?
-
-    var glyph: String { (level ?? .max).glyph }
 
     init(_ level: EffortLevel) {
         (id, name, summary, self.level) = (level.rawValue, level.name, level.summary, level)
@@ -124,74 +121,5 @@ extension AppModel {
         guard codexCatalog == nil, let home = paths.codexHome else { return }
         let cached = await Task.detached(priority: .userInitiated) { CodexCatalog.cached(in: home) }.value
         if codexCatalog == nil { codexCatalog = cached }
-    }
-}
-
-/// Codex's models and the chosen one's efforts.
-struct CodexModelPopover: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.theme) private var theme
-    let id: SessionID
-    let close: () -> Void
-    @State private var more = false
-    private static let shown = 3
-
-    var body: some View {
-        let models = model.codexCatalog?.models ?? []
-        let current = model.codexModel(id)
-        let effort = model.codexEffort(id)
-        VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-            if models.isEmpty {
-                Text("Codex’s models are listed here after its first message.").font(.ui(.callout)).foregroundStyle(.textSecondary)
-                    .padding(theme.spacing.m)
-            }
-            rows(models.prefix(Self.shown), current)
-            if models.count > Self.shown {
-                MenuRow { more.toggle() } label: {
-                    Text("More models").foregroundStyle(.textSecondary)
-                    Spacer()
-                    Image(systemName: more ? "chevron.down" : "chevron.right").font(.ui(size: theme.type.uiCaption, weight: .semibold))
-                        .foregroundStyle(.textSecondary)
-                }
-                if more {
-                    // As tall as its rows, up to six: a popover that opens with it would give a scroll view no height.
-                    ScrollView { VStack(spacing: 0) { rows(models.dropFirst(Self.shown), current) } }
-                        .frame(maxHeight: 240).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            if let efforts = model.codexCatalog?.model(current)?.efforts, !efforts.isEmpty {
-                Hairline().padding(.horizontal, theme.spacing.xs).padding(.vertical, theme.spacing.s)
-                Text("Effort").font(.ui(size: theme.type.uiCaption + 0.5, weight: .medium)).foregroundStyle(.textTertiary)  // raw: 11.5 pt caption
-                    .padding(.horizontal, theme.spacing.m)
-                EffortSegments(choices: efforts.map(EffortChoice.init(codex:)), selected: effort?.id) { pick in
-                    model.pickForCodex(id) { $0.effort = pick.id }
-                }
-                .padding(.horizontal, theme.spacing.xs)
-                Text([effort?.summary, "applies from the next turn"].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " · "))
-                    .font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.textSecondary)  // raw: 11.5 pt
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, theme.spacing.m).padding(.top, theme.spacing.xs)
-            }
-        }
-        .padding(theme.spacing.s)
-        .frame(width: 430)
-        // The chosen one is never hidden under "More models".
-        .onChange(of: models, initial: true) { more = more || models.dropFirst(Self.shown).contains { $0.id == current } }
-    }
-
-    private func rows(_ models: ArraySlice<CodexCatalog.Model>, _ current: String?) -> some View {
-        ForEach(models) { m in
-            MenuRow(selected: m.id == current) {
-                close()
-                model.pickForCodex(id) { $0.model = m.id }
-            } label: {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(m.name)
-                    Text(m.summary).font(.ui(size: theme.type.uiCaption + 0.5)).foregroundStyle(.textSecondary).lineLimit(1)  // raw: 11.5 pt
-                }
-                Spacer(minLength: theme.spacing.s)
-                if m.id == current { ChosenMark() }
-            }
-        }
     }
 }
