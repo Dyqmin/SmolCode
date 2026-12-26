@@ -124,12 +124,12 @@ private let server = AppToolNames.server("turn")
     await runner.shutdown()
 }
 
-/// What Codex can't do here isn't mentioned to it (ADR 0216).
-@Test func codexsNestedToolsLeaveOutForks() throws {
+/// What only Claude Code has isn't mentioned to Codex (ADR 0216).
+@Test func codexsNestedToolsAreItsOwn() throws {
     let none: NestedSessionTools.Handler = { _ in ("", false) }
     let tools = AppToolRegistry.standard(nextStep: true, nestedSessions: NestedSessionTools(harness: .codex, start: none, dismiss: none, message: none, handOff: none))
     let text = String(decoding: try JSONEncoder().encode(JSONValue.array(tools.codexTools)), as: UTF8.self)
-    for word in ["fork", "hand_off", "SendMessage", "Claude", "sonnet"] { #expect(!text.contains(word), "\(word)") }
+    for word in ["SendMessage", "Claude", "sonnet"] { #expect(!text.contains(word), "\(word)") }
     #expect(text.contains("Two sessions never write the same files"))
     #expect(tools.codexTools.allSatisfy { ($0["description"]?.stringValue?.count ?? .max) <= 1024 })  // Codex refuses the thread otherwise
     #expect(tools.codexTools.map { $0["name"]?.stringValue } == [AppToolNames.server("turn"), AppToolNames.server("session")])

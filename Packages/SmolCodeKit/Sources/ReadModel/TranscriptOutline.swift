@@ -142,6 +142,8 @@ public struct TranscriptOutlineBuilder: Sendable {
     private var pendingTaskListResults: [String: (Int, Int)] = [:]
     /// Index in `rows` of the newest Task list row.
     private var latestTaskList: Int?
+    /// Between a Codex fork's first line and its first own turn (ADR 0219).
+    private var forkStarts = false
     /// The pull requests the CLI linked to the Session (`pr-link` lines), first seen first (ADR 0153).
     public private(set) var pullRequests: [PullRequestRef] = []
 
@@ -168,6 +170,7 @@ public struct TranscriptOutlineBuilder: Sendable {
             lineOffsets[uuid.hashValue] = m.offset
             tip = uuid
         }
+        if m.type == "codex:session_meta" { forkStarts = !rows.isEmpty } else if m.type == "codex:turn_context" { forkStarts = false }
         switch m.type {
         case "user":
             if m.isToolResult {
@@ -175,6 +178,8 @@ public struct TranscriptOutlineBuilder: Sendable {
                     if attachTaskListResult(head, offset: m.offset) { continue }
                     attachResult(head, offset: m.offset)
                 }
+            } else if m.isInterruptMarker, forkStarts {
+                break  // Codex marks the turn a fork was cut in; nobody stopped it
             } else if m.isInterruptMarker {
                 closeRun()
                 rows.append(.stopped(offset: m.offset))

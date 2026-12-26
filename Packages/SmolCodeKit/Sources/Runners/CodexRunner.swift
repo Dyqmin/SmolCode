@@ -385,7 +385,7 @@ public final class CodexRunner: ChatRunner {
             return answer("Not available to subagents: only the main agent uses this tool. Go on without it.", isError: true)
         }
         guard let tool = servedTools.codexTool(namespace: params["namespace"]?.stringValue, params["tool"]?.stringValue) else {
-            return answer("Not available: the user turned this tool off. Go on without it, and don't call it again.", isError: true)
+            return answer("Not available in this session. Go on without it, and don't call it again.", isError: true)
         }
         let item = params["callId"]?.stringValue ?? Self.key(id)
         toolCalls[item] = Task { [weak self] in

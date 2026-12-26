@@ -61,7 +61,7 @@ Codex Sessions are in the index and the sidebar; a new Session picks its harness
 Both have the same composer (ADR 0214); Codex's modes, models and efforts are in `CodexControls`; `SessionControls` and `ModelMenu` show either.
 A Codex fork (ADR 0218) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `AppModel.forkCodex`
 picks the turn from `CodexTurns` when the fork is made (`CodexSession.forkTurn`).
-Not built yet (roadmap): commands, rewind, side chats, nested forks and hand-off.
+Not built yet (roadmap): commands, rewind, side chats.
 Known gap: a command that outlives its turn (codex-facts) can't be stopped from the app once the turn is over.
 
 ## Strategies
@@ -350,7 +350,8 @@ servers hosted by the app"); no process or port of their own.
     them as one turn (ADR 0206). `settleNested` serves children before parents, so a parent isn't continued while a child is.
   - `nestedRequest(of:)` is the child's request the parent's composer shows (`PendingApprovalCard`, `from`); the answer goes to
     the child's own `SessionRuntime`.
-  - Codex (ADR 0216): `NestedSessionTools.harness` picks the texts and leaves out forks, hand-off and `model`. A child has its parent's harness;
+  - Codex (ADR 0216): `NestedSessionTools.harness` picks the texts and leaves out `model`. Its forks (ADR 0219) have no last turn while the call is
+    open, else the turn that moved the task (`setForkPoint`). A child has its parent's harness;
     `runtimeToSend` starts either's process. An open offer is a tail row (`AppModel.withOpenOffer`), as Codex's file has the call only once
     it's answered. Tests: `CodexNestedSessionsTests` (in-memory `app-server`, `AppModel.codexLauncher`).
   - Not given to side chats or to nested Sessions, also not while one starts (`startingChildren`). The Settings switch is `nestedSessions`.

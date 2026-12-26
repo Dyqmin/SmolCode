@@ -124,6 +124,18 @@ struct CodexIndexTests {
         #expect(try store.session(SessionID(Self.b))?.displayName == "Early")
     }
 
+    /// Codex writes that the turn a fork was cut in was interrupted. Nobody stopped it; a stop in the fork's own turn is one.
+    @Test func aForksCutIsNoStop() async throws {
+        let abort = Self.line("event_msg", #"{"type":"turn_aborted","turn_id":"t","reason":"interrupted"}"#)
+        let start = Self.meta(Self.a) + Self.prompt("p1", "One")
+        try write(Self.a, start)
+        let fork = try write(Self.b, Self.meta(Self.b, base(Self.a, start.utf8.count)) + abort + Self.line("turn_context", "{}") + Self.prompt("p2", "Two") + abort)
+        var outline = TranscriptOutlineBuilder()
+        try TranscriptFileReader(fileURL: fork).extendOutline(&outline)
+        #expect(outline.rows.count == 3)
+        if case .stopped? = outline.rows.last {} else { Issue.record("the fork's own stop is missing") }
+    }
+
     @Test func aForkReadsItsParentsPartFirst() async throws {
         let start = Self.meta(Self.a) + Self.prompt("p1", "One")
         let parent = try write(Self.a, day: "25", start + Self.prompt("p2", "Two"))

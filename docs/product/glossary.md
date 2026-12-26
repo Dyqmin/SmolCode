@@ -15,7 +15,7 @@ always exists. Not "Profile" (that's the simulator's harness profile). Code: `Ac
 A tool the app itself serves to the Sessions it runs headless (ADR 0142), as an MCP server inside the app.
 The first is `wrap_up`, which draws the Next step card; `get_status` reads the Session's pull requests (ADR 0178);
 `start_session` starts nested Sessions (ADR 0205) and
-`message_session` sends them follow-ups (ADR 0206). Codex gets them without an MCP server (ADR 0215); without forks and hand-off (ADR 0216).
+`message_session` sends them follow-ups (ADR 0206). Codex gets them without an MCP server (ADRs 0215, 0216, 0219).
 Not a Connector: it isn't listed with them. Code: `AppTool`, `AppToolRegistry`, `AppToolNames`.
 
 ## Attention state

@@ -199,7 +199,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   the fork keeps last (`TranscriptOutlineBuilder.offset(ofLine:)`, from the main-chain uuid map branch detection
   keeps). `forkPoint` is the row the "Forked from" line goes under (`RowMarkers`, with the side chat markers):
   the preview's last row, or for a started fork (`ForkOrigin` from the index) the row before its first prompt
-  after the last copied one. For Codex the cut is the end of a turn (`TranscriptFileReader.codexTurns`, ADR 0218).
+  after the last copied one. For Codex the cut is the end of a turn (`TranscriptFileReader.codexTurns`, ADR 0218); a nested fork
+  can be cut inside one, and Codex's `turn_aborted` for that, before the fork's first `turn_context`, has no row (ADR 0219).
 - `NSTableView` with reused cells, each hosting a SwiftUI row. Heights are measured at the column width for
   decoded rows; undecoded rows use an estimate that's corrected when they appear: a reply's from the length of its text,
   which the outline keeps (`replyLengths`), a typical height for the rest (ADR 0189). While rows change height, a visible

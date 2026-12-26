@@ -25,8 +25,7 @@ final class FakeCodex: CodexLaunching {
                     guard let j = try? JSONDecoder().decode(JSONValue.self, from: Data(line.utf8)), let id = j["id"]?.doubleValue else { continue }
                     let result: String? = switch j["method"]?.stringValue {
                     case "initialize": "{}"
-                    case "thread/fork": #"{"thread":{"id":"fork-\#(session.rawValue)"}}"#
-                    case "thread/start", "thread/resume": #"{"thread":{"id":"thread-\#(session.rawValue)"}}"#
+                    case "thread/start", "thread/resume", "thread/fork": #"{"thread":{"id":"thread-\#(session.rawValue)"}}"#
                     case "turn/start": #"{"turn":{"id":"turn-\#(turns)"}}"#
                     case "model/list": #"{"data":[]}"#
                     case "config/read": #"{"config":{}}"#
@@ -101,10 +100,10 @@ struct CodexNestedSessionsTests {
     @Test func aChildRunsWithCodexAndReportsBack() async throws {
         let (model, codex, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
-        #expect(codex.tools(parent)[AppToolNames.server("session")] == ["start_session", "dismiss_task", "message_session"])
+        #expect(codex.tools(parent)[AppToolNames.server("session")] == ["start_session", "hand_off_to_session", "dismiss_task", "message_session"])
         #expect(codex.tools(parent)[AppToolNames.server("pr")] == ["get_status"])
 
-        let answer = await model.startSessionCall(parent, call(brief(["effort": "ultra", "context": "fork", "model": "small"])))
+        let answer = await model.startSessionCall(parent, call(brief(["effort": "ultra", "model": "small"])))
         #expect(!answer.isError, "\(answer.text)")
         let r = try #require(model.nested.record(toolUse: "t1")), child = try #require(r.child)
         #expect(model.isCodex(child) && codex.sessions == [parent, child])
@@ -141,6 +140,58 @@ struct CodexNestedSessionsTests {
         model.answerOffer(try #require(offers().first).record.id, .here)
         #expect(await waiting.value.text.contains("Do it here"))
         #expect(offers().isEmpty)
+        await model.services.pool.shutdownAll()
+    }
+
+    /// The fork is made while the call is open, so it has the running turn too (ADR 0219).
+    @Test func aTaskInProgressMovesToAFork() async throws {
+        let (model, codex, parent, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let answer = await model.handOffCall(parent, call(["title": "Parser fix", "remaining_plan": "Fix `parse()`, then run the tests."]))
+        #expect(!answer.isError && answer.text.hasPrefix("Moved: [Parser fix](#session-"), "\(answer.text)")
+        let child = try #require(model.nested.record(toolUse: "t1")?.child)
+        let fork = try #require(codex.sent(child, "thread/fork").first)
+        #expect(fork["threadId"]?.stringValue == "thread-\(parent.rawValue)" && fork["lastTurnId"] == nil)
+        let turn = try #require(codex.sent(child, "turn/start").first)
+        #expect(turn["model"] == "big" && turn["effort"] == "medium" && turn["approvalsReviewer"] == "auto_review")
+        let sent = try #require(codex.prompts(child).first)
+        #expect(sent.contains("Codex moved the task") && sent.hasSuffix("Fix `parse()`, then run the tests."))
+        codex.endTurn(parent)
+        codex.endTurn(child, "Parser fixed")
+        try await eventually("the parent hears of it") { codex.prompts(parent).count == 2 }
+        #expect(codex.prompts(parent)[1].contains("Parser fixed"))
+        await model.services.pool.shutdownAll()
+    }
+
+    @Test func aForkNeedsNoBackgroundAndKeepsTheEffort() async throws {
+        let (model, codex, parent, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let answer = await model.startSessionCall(parent, call(["initiation": "user_asked", "title": "Docs", "prompt": "Write them.", "context": "fork", "effort": "low"]))
+        #expect(!answer.isError, "\(answer.text)")
+        let r = try #require(model.nested.record(toolUse: "t1")), child = try #require(r.child)
+        #expect(r.fork && r.effort == nil && codex.sent(child, "thread/fork").count == 1 && codex.sent(child, "thread/start").isEmpty)
+        await model.services.pool.shutdownAll()
+    }
+
+    /// It had to wait: the turn that moved it is the last it keeps, not what the parent did since.
+    @Test func aMovedTaskThatWaitsKeepsTheTurnThatMovedIt() async throws {
+        let (model, codex, parent, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        func event(_ json: String) -> String { #"{"timestamp":"2026-12-26T10:00:00.000Z","type":"event_msg","payload":\#(json)}"# }
+        func item(_ turn: String, _ id: String) -> String { event(#"{"type":"item_completed","turn_id":"\#(turn)","item":{"type":"AgentMessage","id":"\#(id)","content":[]}}"#) }
+        let file = support.appending(path: "codex/sessions/rollout-2026-12-26T10-00-00-01a2b230-4836-7410-99df-429e538d9977.jsonl")
+        try [#"{"type":"session_meta","payload":{"id":"01a2b230-4836-7410-99df-429e538d9977","cwd":"/x","source":"vscode"}}"#, item("u1", "t9"), item("u1", "m1"),
+             event(#"{"type":"task_complete","turn_id":"u1"}"#), item("u2", "m2"), event(#"{"type":"task_complete","turn_id":"u2"}"#), ""]
+            .joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+        try model.store.noteThread("01a2b230-4836-7410-99df-429e538d9977", of: parent, harness: .codex)
+        try await model.indexer.filesChanged([file])
+        model.services.pool.policy.maxRunning = 1
+        let answer = await model.handOffCall(parent, call(["title": "Parser fix", "remaining_plan": "Fix it."], "t9"))
+        #expect(!answer.isError && answer.text.contains("not running yet"))
+        codex.endTurn(parent)
+        try await eventually("it starts") { model.nested.record(toolUse: "t9")?.state == .started }
+        let child = try #require(model.nested.record(toolUse: "t9")?.child)
+        #expect(codex.sent(child, "thread/fork").first?["lastTurnId"] == "u1")
         await model.services.pool.shutdownAll()
     }
 

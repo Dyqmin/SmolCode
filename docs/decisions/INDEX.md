@@ -219,3 +219,4 @@
 - [0216](0216-codex-can-start-nested-sessions.md) — Codex can start nested Sessions too, which run with Codex; without forks and hand-off — accepted
 - [0217](0217-codex-gets-get-status.md) — Codex gets get_status; its Sessions' pull requests come from gh pr create and the branch checked out while it works — accepted
 - [0218](0218-codex-sessions-can-be-forked.md) — Codex Sessions can be forked, between turns, from a turn fixed when the fork is made — accepted
+- [0219](0219-codex-can-hand-off-and-fork-nested-sessions.md) — Codex can hand off the task it is in the middle of, and start a nested Session as a fork — proposed

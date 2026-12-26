@@ -131,8 +131,8 @@ struct CodexSessionTests {
         #expect(sent["threadId"]?.stringValue == parent.rawValue && sent["lastTurnId"] == "t1" && sent["dynamicTools"] == nil)
         #expect(codex.sent(fork, "thread/start").isEmpty)
         let turn = try #require(codex.sent(fork, "turn/start").first)
-        #expect(turn["threadId"]?.stringValue == "fork-\(fork.rawValue)" && turn["model"] == "big" && turn["effort"] == "high")
-        #expect(model.codexSessions[fork]?.threadID == "fork-\(fork.rawValue)")
+        #expect(turn["threadId"]?.stringValue == "thread-\(fork.rawValue)" && turn["model"] == "big" && turn["effort"] == "high")
+        #expect(model.codexSessions[fork]?.threadID == "thread-\(fork.rawValue)")
         #expect(model.transcript?.preview != nil)  // until its own file is read
         await model.services.pool.shutdownAll()
     }

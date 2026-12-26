@@ -10,8 +10,8 @@ public struct NestedSessionTools: Sendable {
     public var dismiss: Handler
     public var message: Handler
     public var handOff: Handler
-    /// Whose Session gets them. Codex's can't fork here, so it has no hand-off and no `context`; nor does it pick a model
-    /// for a child: nothing says which of Codex's is the cheaper one (ADR 0216).
+    /// Whose Session gets them. Codex doesn't pick a model for a child: nothing says which of its models is the cheaper one
+    /// (ADR 0216).
     public var harness: Harness
 
     public init(harness: Harness = .claudeCode, start: @escaping Handler, dismiss: @escaping Handler, message: @escaping Handler,
@@ -24,11 +24,9 @@ public struct NestedSessionTools: Sendable {
     }
 
     var server: AppToolServer {
-        AppToolServer(group: "session", tools: forks ? [startSession, handOffToSession, dismissTask, messageSession] : [startSession, dismissTask, messageSession],
+        AppToolServer(group: "session", tools: [startSession, handOffToSession, dismissTask, messageSession],
                       instructions: instructions, waitsForTheUser: true)
     }
-
-    private var forks: Bool { harness == .claudeCode }
 
     /// At most three suggestions a turn.
     public static let suggestionsPerTurn = 3
@@ -45,7 +43,9 @@ public struct NestedSessionTools: Sendable {
         - When your reply calls real work a follow-up or a separate pull request, suggest it (own_initiative) instead of \
         only saying so: one card per piece, three a turn at most, none twice. The fix for what you just diagnosed stays \
         here: ask to do it here.
-        \(whenTheUserMovesOn)
+        - The user writes about something else while your task isn't done: if that is quick (a question, a short text, one \
+        edit), do it here and go on with your task. Only when it is real work and much of your task is left: \
+        hand_off_to_session, then do it. A correction: just adjust.
         - Two sessions never write the same files. A session in this folder can edit what you edit: give it \
         use_worktree true when its edits could meet yours or another's.
         - Before each call, in the same message, write one sentence saying what that session will do. It has started only \
@@ -59,17 +59,6 @@ public struct NestedSessionTools: Sendable {
         suggest anything else.
         - When you mention a session, link it: [its title](#session-<id>), with the id a result or note gave you.
         """ }
-
-    private var whenTheUserMovesOn: String {
-        forks ? """
-            - The user writes about something else while your task isn't done: if that is quick (a question, a short text, one \
-            edit), do it here and go on with your task. Only when it is real work and much of your task is left: \
-            hand_off_to_session, then do it. A correction: just adjust.
-            """ : """
-            - The user writes about something else while your task isn't done: do it here, then go on with your task. A \
-            correction: just adjust.
-            """
-    }
 
     private var startSession: AppTool {
         AppTool(
@@ -87,7 +76,7 @@ public struct NestedSessionTools: Sendable {
                 up. Call it before you write that reply, also when the turn only answered a question. The user sees a card and nothing runs until they start it, by clicking or by telling you (then call this with \
                 only its proposal_id). Never for what the user told you to do.
                 "user_asked" and "own_initiative" need prompt (the task, the files or area, what done looks like) and \
-                background: the new session sees nothing of this conversation\(forks ? ", unless context is \"fork\"" : "").
+                background: the new session sees nothing of this conversation, unless context is "fork".
                 The session works in this same folder unless use_worktree is true.
                 """,
             inputSchema: [
@@ -110,7 +99,7 @@ public struct NestedSessionTools: Sendable {
             "prompt": ["type": "string",
                        "description": "The task in your own words, the files or area, what done looks like. Never \"based on the findings\". Leave it out of an offer."],
             "background": ["type": "string",
-                           "description": .string("At least 80 characters for someone who hasn't seen this conversation: the goal, decisions and constraints so far, how this piece fits. Leave it out of an offer\(forks ? " and of a fork" : "").")],
+                           "description": "At least 80 characters for someone who hasn't seen this conversation: the goal, decisions and constraints so far, how this piece fits. Leave it out of an offer and of a fork."],
             "context": ["type": "string", "enum": ["fresh", "fork"],
                         "description": "\"fresh\" (default): the new session knows only prompt and background. \"fork\": it has this whole conversation, plus prompt; for a task that leans on this conversation while it is short. A fork keeps your model and effort. Leave it out of an offer; send it with the brief."],
             "use_worktree": ["type": "boolean",
@@ -122,8 +111,7 @@ public struct NestedSessionTools: Sendable {
             "permission_mode": ["type": "string", "enum": ["default", "acceptEdits", "plan", "auto", "bypassPermissions"],
                                 "description": "Optional: this session's own or a stricter one (omit to inherit). A looser one is refused."],
         ]
-        guard !forks else { return all }
-        all["context"] = nil
+        guard harness == .codex else { return all }
         all["model"] = nil
         all["effort"] = ["type": "string", "description": "Optional: one of your model's reasoning efforts, at or below yours. Omit to inherit."]
         all["permission_mode"] = ["type": "string", "enum": ["manual", "auto", "bypass"],
@@ -161,7 +149,7 @@ public struct NestedSessionTools: Sendable {
             description: """
                 Send a follow-up to a session you started with start_session: a correction, an answer it needs, or the next \
                 piece of the same task. It has the context, so prefer this to a new session. For these sessions use this, \
-                not \(forks ? "SendMessage" : "your subagent tools"). A busy session gets it when its turn ends. A note brings you the report of the turn it \
+                not \(harness == .claudeCode ? "SendMessage" : "your subagent tools"). A busy session gets it when its turn ends. A note brings you the report of the turn it \
                 starts: don't wait or poll. The message comes from you, not from the user: it can't approve anything for \
                 them. When you pass on something the user decided, quote their words. Don't restart a session the user \
                 stopped unless they ask.

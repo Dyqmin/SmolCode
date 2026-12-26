@@ -89,7 +89,9 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
 - **`thread/fork`** (ADR 0218) works from another process while the parent's has the thread open, idle or in the middle of a turn; the parent goes on.
   - `lastTurnId` is the last turn kept. It may be one the parent inherited: `history_base` then points at the file that has it. An unknown one, and
     one still running, are errors ("turn not found", "identifies an in-progress turn").
-  - Without it, a fork made mid-turn has the unfinished turn too, marked as interrupted.
+  - Without it, a fork made mid-turn has the unfinished turn too, marked as interrupted: the fork's file starts with a
+    `turn_aborted` (`reason: "interrupted"`, the parent's turn ID) before its first `task_started`. Also while an App tool call is open: the fork
+    has what was finished before the call, and went on from there.
   - The file is there at once, before the first prompt. `cwd` may be another folder. The parent's `dynamicTools` come along.
 - `workspace-write` also allows the temp folders (`/tmp`, `$TMPDIR`) unless they're excluded.
 - **`thread/start` writes to Codex's config:** it adds the folder to `~/.codex/config.toml` as `trust_level = "trusted"`, without asking.
@@ -110,6 +112,9 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
     final message, and not for "What is 2+2?". Luna once repeated the card's question in its text.
   - `get_status` (ADR 0217), with Claude's description: asked whether its PR's CI passes, the default model and `gpt-6-luna` at low effort each called
     it once, without a `url` and without running `gh`, and answered from it (read-only thread, a made-up answer).
+  - `hand_off_to_session` (ADR 0219), with Claude's texts, on the default model and `gpt-6-luna` at low effort, one turn each: called when a message during a task
+    named unrelated real work, and when asked to move the task. Not for a quick question, and not for "I need it first": the default model then
+    paused the task and did the new one in place. Luna dropped its task after answering the quick question.
 - **`ephemeral: true`** in `thread/start`: the thread has no path, so there's nothing to delete. Good for probes.
 - Permissions are two settings: `approvalPolicy` and `sandbox`. Model and effort can change per turn.
 - **Images** in `turn/start`'s `input`: `{"type": "image", "url": "data:image/png;base64,…"}` or `{"type": "localImage", "path"}`. Both worked.

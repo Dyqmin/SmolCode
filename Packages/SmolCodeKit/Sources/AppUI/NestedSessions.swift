@@ -196,7 +196,7 @@ extension AppModel {
             return t.isEmpty ? nil : t
         }
         let codex = harness(of: parent) == .codex
-        let fork = !codex && args["context"]?.stringValue == "fork"
+        let fork = args["context"]?.stringValue == "fork"
         let prompt = text("prompt"), background = fork ? nil : text("background")
         func briefProblem(_ prompt: String?, _ background: String?) -> String? {
             if prompt == nil { return "Not started: prompt is missing. Write the task, the files or area, and what done looks like." }
@@ -249,7 +249,7 @@ extension AppModel {
             }
             record.mode = asked.rawValue
         }
-        if codex {
+        if codex, !record.fork {
             if let effort = text("effort"), codexEffort(effort, isWithin: parent) { record.effort = effort }
         }
         // Another model would have to read the whole conversation anew.
@@ -415,7 +415,7 @@ extension AppModel {
         }
         do {
             try await prepareNested(r, as: child)
-            if r.fork { pendingForks[child] = (r.parent, duringItsCall ? nil : await handOffPoint(r)) }
+            if r.fork { await setForkPoint(r, of: child, duringItsCall: duringItsCall) }
             let brief = NestedBrief(background: r.background ?? "", task: prompt).text
             startingPrompts[child] = StartingPrompt(text: brief, images: [])
             nested.startingChildren.insert(child)
@@ -432,6 +432,22 @@ extension AppModel {
             nested.briefed.remove(child)
             nested.update(id) { $0.state = .open; $0.childId = nil; $0.problem = "\(error)" }
         }
+    }
+
+    private func setForkPoint(_ r: NestedSessionRecord, of child: SessionID, duringItsCall: Bool) async {
+        guard isCodex(child) else {
+            pendingForks[child] = (r.parent, duringItsCall ? nil : await handOffPoint(r))
+            return
+        }
+        // Codex forks between turns: a moved task that waited keeps the turn that moved it. While that turn runs, Codex takes
+        // the conversation as it is (ADR 0219).
+        var turn: CodexTurns.Turn?
+        if !duringItsCall, r.kind != .suggestion, let call = r.startToolUseId ?? r.toolUseId, let file = transcriptURL(of: r.parent) {
+            turn = await Task.detached { try? TranscriptFileReader(fileURL: file).codexTurns().turn(ofLine: call)?.turn }.value
+        }
+        if turn?.hasEnded != true { turn = nil }
+        codexSessions[child]?.forkTurn = turn?.id
+        pendingForks[child] = (r.parent, turn?.lastLine)
     }
 
     /// Where a moved task that had to wait is cut from its parent: at the call that moved it. What the parent talked about
@@ -495,7 +511,7 @@ extension AppModel {
             ? "You work in a new git worktree, not in the folder the conversation so far is about: use paths in this one. Uncommitted changes stayed there. Commit your work to its branch, and never push unless the task says so."
             : "You share the folder with that session, uncommitted changes included: touch only this task's files, commit only those and only if the task says so, and don't stash, reset or switch branches."
         return """
-            This session is a fork of another one, "\(title(of: r.parent))". Claude \(r.kind == .handOff ? "moved the task it was in the middle of here" : "started it for the task below") \
+            This session is a fork of another one, "\(title(of: r.parent))". \(agentName(parent: r)) \(r.kind == .handOff ? "moved the task it was in the middle of here" : "started it for the task below") \
             and stays there with the user. You have the conversation up to that point, so don't redo what is done. An \
             interrupted call at its end is only where it was cut. Do the task below, nothing else: any other message the user \
             wrote is answered there. You can't start or hand off sessions from here. When your turn ends, your last message goes \

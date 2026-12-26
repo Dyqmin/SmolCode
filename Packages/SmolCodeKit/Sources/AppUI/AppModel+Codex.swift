@@ -14,7 +14,7 @@ struct CodexSession {
     var file: URL?
     /// Codex's ID for it; nil until Codex has picked one.
     var threadID: String?
-    /// A fork that hasn't started: the last of its parent's turns it keeps.
+    /// A fork that hasn't started: the last of its parent's turns it keeps. Nil: all of them, a running one as far as it is.
     var forkTurn: String?
 }
 
@@ -126,10 +126,10 @@ extension AppModel {
     private func codexLaunch(_ id: SessionID, _ codex: CodexSession) throws -> SessionLaunch {
         if codex.threadID != nil { return .resume(id) }
         guard let parent = pendingForks[id]?.from else { return .new(id) }
-        guard let turn = codex.forkTurn, let thread = try codexSessions[parent]?.threadID ?? store.session(parent)?.threadId else {
+        guard let thread = try codexSessions[parent]?.threadID ?? store.session(parent)?.threadId else {
             throw CodexError(method: "thread/fork", message: "the Session it's a fork of is unknown")
         }
-        return .fork(id, from: SessionID(thread), at: turn)
+        return .fork(id, from: SessionID(thread), at: codex.forkTurn)
     }
 
     // MARK: Running
