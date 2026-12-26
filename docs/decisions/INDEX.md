@@ -221,4 +221,4 @@
 - [0218](0218-codex-sessions-can-be-forked.md) — Codex Sessions can be forked, between turns, from a turn fixed when the fork is made — accepted
 - [0219](0219-codex-can-hand-off-and-fork-nested-sessions.md) — Codex can hand off the task it is in the middle of, and start a nested Session as a fork — accepted
 - [0220](0220-side-chats-for-codex.md) — Codex Sessions have side chats, forked as far as the conversation is — accepted
-- [0221](0221-codex-sessions-can-be-rewound-by-whole-turns.md) — Rewind and Edit work in Codex Sessions, by whole turns, when the next prompt is sent — proposed
+- [0221](0221-codex-sessions-can-be-rewound-by-whole-turns.md) — Rewind and Edit work in Codex Sessions, by whole turns, when the next prompt is sent — accepted

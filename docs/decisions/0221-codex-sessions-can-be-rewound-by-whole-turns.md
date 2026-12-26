@@ -1,9 +1,9 @@
 ---
 number: 0221
 title: Rewind and Edit work in Codex Sessions, by whole turns, when the next prompt is sent
-status: proposed
+status: accepted
 date: 2026-12-26
-decided-by: Claude (requested by @Dyqmin)
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/codex-facts.md, docs/product/roadmap.md, docs/product/glossary.md]
 ---
 ## Decision
