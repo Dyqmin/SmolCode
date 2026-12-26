@@ -264,6 +264,7 @@ struct ComposerView: View {
         // Sent, but the process isn't taking it yet (the shell's PATH, a checkout, the spawn): not idle.
         let agent = model.agentName(model.selectedSessionID)
         if let id = model.selectedSessionID, model.startingPrompts[id] != nil { return "Starting \(agent)…" }
+        if runtime?.waitsMidTurn == true { return "\(agent) is waiting for you" }
         switch runtime?.state {
         case .running?: return "\(agent) is working… \(floating == nil ? "Esc" : "⌘.") stops"
         case .awaitingApproval?: return "\(agent) is waiting for you"

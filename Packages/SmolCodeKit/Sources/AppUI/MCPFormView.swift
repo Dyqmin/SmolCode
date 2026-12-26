@@ -18,6 +18,17 @@ struct MCPFormView: View {
                 Text(url.absoluteString).font(.uiMono(.callout)).foregroundStyle(.textSecondary)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
+            // A long form scrolls: the card's buttons stay in the window.
+            if form.fields.count > 6 {
+                ScrollView { fields.frame(maxWidth: .infinity, alignment: .leading) }.frame(height: 340)
+            } else {
+                fields
+            }
+        }
+    }
+
+    private var fields: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.m) {
             ForEach(form.fields) { field in
                 VStack(alignment: .leading, spacing: theme.spacing.xs) {
                     if field.kind != .toggle {

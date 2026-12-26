@@ -37,6 +37,8 @@ public enum CodexItem {
         case "McpToolCall":
             return [Call(name: "mcp__\(item["server"]?.stringValue ?? "?")__\(item["tool"]?.stringValue ?? "?")", kind: .other,
                          input: item["arguments"] ?? .null)]
+        case "Extension" where item["kind"]?.stringValue == "clock.sleep":
+            return [Call(name: "Sleep", kind: .other, input: item)]  // live, it's a `sleep` item
         case let type:
             // An item this build doesn't know is a step under its own name, like an unknown Claude tool.
             return [Call(name: type ?? "tool", kind: .other, input: item)]

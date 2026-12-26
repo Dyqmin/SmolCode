@@ -142,6 +142,7 @@ struct FloatingComposer: View {
         guard let id = model.selectedSessionID else { return "" }
         let agent = model.agentName(id)
         if model.startingPrompts[id] != nil { return "Starting \(agent)…" }
+        if model.runtime(for: id)?.waitsMidTurn == true { return "\(agent) is waiting for you" }
         switch model.runtime(for: id)?.state {
         case .running?: return "\(agent) is working…"
         case .awaitingApproval?: return "\(agent) is waiting for you"

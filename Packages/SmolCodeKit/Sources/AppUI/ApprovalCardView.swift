@@ -246,7 +246,7 @@ struct ApprovalCardView: View {
                 }
                 .font(.ui(.caption)).foregroundStyle(.textSecondary)
             }
-            Label(title, systemImage: request.isQuestion ? "questionmark.bubble" : request.isPlanApproval ? "list.bullet.clipboard" : "hand.raised")
+            Label(title, systemImage: request.form.map { $0.url == nil ? "square.and.pencil" : "link" } ?? (request.isQuestion ? "questionmark.bubble" : request.isPlanApproval ? "list.bullet.clipboard" : "hand.raised"))
                 .font(.ui(.headline))
                 .labelStyle(TintedIconLabelStyle(tint: ThemeColor.needsYou.color))
             if let mcp = MCPToolName(request.toolName) {
