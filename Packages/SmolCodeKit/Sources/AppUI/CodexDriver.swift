@@ -1,7 +1,32 @@
 import AppCore
 import Foundation
+import ReadModel
 import Runners
 import SessionIndex
+
+/// What the app knows about a Codex Session it opened or started, beside its row in the index (ADR 0213).
+struct CodexSession {
+    /// The rollout file; nil before the first prompt of a new Session.
+    var file: URL?
+    /// Codex's ID for it; nil until Codex has picked one.
+    var threadID: String?
+    /// A fork that hasn't started: the last of its parent's turns it keeps. Nil: all of them, a running one as far as it is.
+    var forkTurn: String?
+}
+
+/// What only Codex needs from the app.
+@MainActor
+protocol CodexHost: HarnessHost {
+    /// Remembers which of Codex's threads the Session is.
+    func noteThread(_ thread: String, of id: SessionID) throws
+    /// The Session's transcript goes on in this file: a new one's, or the one a rewind made.
+    func transcriptMoved(to file: URL, of id: SessionID) async
+    /// Codex finished an item. A new Session's file appears with its first one.
+    func transcriptWritten(_ id: SessionID)
+    func noteBranch(of id: SessionID)
+}
+
+extension AppModel: CodexHost {}
 
 /// What was picked for a Codex Session (ADR 0214).
 struct CodexPicks: Codable, Equatable {
@@ -16,10 +41,16 @@ struct CodexPicks: Codable, Equatable {
 final class CodexDriver: HarnessDriver {
     let features: HarnessFeatures = []
 
-    @ObservationIgnored unowned var host: (any HarnessHost)!
+    @ObservationIgnored unowned var host: (any CodexHost)!
+    /// Tests run Sessions on an in-memory process instead of the CLI.
+    @ObservationIgnored var launcher: (any CodexLaunching)?
     @ObservationIgnored private let defaults: UserDefaults
     /// Codex's own folder; nil when the app has none.
     @ObservationIgnored private let home: URL?
+
+    /// The Sessions opened or started since launch, and the ones started here by Codex's ID for them.
+    var sessions: [SessionID: CodexSession] = [:]
+    @ObservationIgnored var threads: [String: SessionID]
 
     /// Mode, model and effort picked for Codex Sessions, kept across restarts.
     private var picks: [SessionID: CodexPicks] = [:] {
@@ -32,8 +63,8 @@ final class CodexDriver: HarnessDriver {
     /// Codex's models, as it last listed them.
     private(set) var catalog: CodexCatalog?
 
-    init(defaults: UserDefaults, home: URL?) {
-        (self.defaults, self.home) = (defaults, home)
+    init(defaults: UserDefaults, home: URL?, threads: [String: SessionID]) {
+        (self.defaults, self.home, self.threads) = (defaults, home, threads)
         let all = defaults.data(forKey: "codexPicks").flatMap { try? JSONDecoder().decode([String: CodexPicks].self, from: $0) } ?? [:]
         picks = Dictionary(uniqueKeysWithValues: all.map { (SessionID($0.key), $0.value) })
         catalog = defaults.data(forKey: "codexCatalog").flatMap { try? JSONDecoder().decode(CodexCatalog.self, from: $0) }
@@ -55,6 +86,82 @@ final class CodexDriver: HarnessDriver {
             CodexPicks(mode: mode ?? currentMode(parent), model: model ?? modelToSend(parent), effort: effort ?? self.effort(of: parent)?.id)
         }
     }
+
+    // MARK: Its file and thread
+
+    /// An indexed Session is about to be shown or started.
+    func note(_ record: SessionRecord) {
+        guard record.harness == .codex else { return }
+        let file = file(of: record)
+        sessions[record.sessionID, default: CodexSession()].file = file
+        sessions[record.sessionID]?.threadID = record.threadId
+    }
+
+    /// An indexed Session's file. After a rewind here the index names the old one for a moment: a thread's latest file has the
+    /// highest ID.
+    func file(of record: SessionRecord) -> URL {
+        guard let known = sessions[record.sessionID]?.file, CodexRollout.fileID(of: known) > CodexRollout.fileID(of: record.url),
+              FileManager.default.fileExists(atPath: known.path) else { return record.url }
+        return known
+    }
+
+    // MARK: Running
+
+    func checkInstalled(_ services: RunnerServices) throws { _ = try launcher(services) }
+
+    private func launcher(_ services: RunnerServices) throws -> any CodexLaunching {
+        if let launcher { return launcher }
+        guard let executable = CLIExecutable.locate("codex", environment: services.environment.values) else {
+            throw CodexError(method: "PATH", message: "`codex` isn't installed or isn't on the PATH")
+        }
+        return SupervisedCodexLauncher(supervisor: services.supervisor, executable: executable, environment: services.environment.values)
+    }
+
+    func prepareStart(of id: SessionID, services: RunnerServices) throws -> HarnessStart {
+        // Not opened since the app started: only the index knows its thread.
+        if sessions[id] == nil, let record = host.record(of: id) { note(record) }
+        let runner = try host.runtimes[id]?.runner as? CodexRunner
+            ?? CodexRunner(launcher: launcher(services), lock: services.locks, threadID: sessions[id]?.threadID)
+        runner.turnSettings = { [weak self] in self?.turnSettings(id) ?? CodexTurnSettings() }
+        runner.appTools = { [weak host] in host?.appTools(for: id) ?? AppToolRegistry(servers: []) }
+        return HarnessStart(runner: runner, launch: try launch(id))
+    }
+
+    private func launch(_ id: SessionID) throws -> SessionLaunch {
+        if sessions[id]?.threadID != nil { return host.pendingRewinds[id].map { .rewind(id, at: $0.anchor) } ?? .resume(id) }
+        guard let parent = host.pendingForks[id]?.from else { return .new(id) }
+        guard let thread = sessions[parent]?.threadID ?? host.record(of: parent)?.threadId else {
+            throw CodexError(method: "thread/fork", message: "the Session it's a fork of is unknown")
+        }
+        return .fork(id, from: SessionID(thread), at: sessions[id]?.forkTurn)
+    }
+
+    func connect(_ runtime: SessionRuntime, of id: SessionID) {
+        runtime.onTranscriptWritten = { [weak host] in host?.transcriptWritten(id) }
+    }
+
+    func started(_ runtime: SessionRuntime, of id: SessionID) async throws {
+        guard let runner = runtime.runner as? CodexRunner else { return }
+        if let thread = runner.threadID, thread != sessions[id]?.threadID {
+            // Before the file appears, so the index files it under this Session.
+            try host.noteThread(thread, of: id)
+            threads[thread] = id
+            sessions[id, default: CodexSession()].threadID = thread
+        }
+        if let file = runner.transcript {
+            sessions[id, default: CodexSession()].file = file
+            await host.transcriptMoved(to: file, of: id)
+        }
+        Task { [weak self] in
+            guard let catalog = try? await runner.catalog() else { return }
+            self?.store(catalog)
+        }
+    }
+
+    /// Before its pull requests are looked for: they're found by the branch (ADR 0217).
+    func turnEnded(_ id: SessionID, _ result: TurnResult) { host.noteBranch(of: id) }
+
+    func rename(_ id: SessionID, to title: String) async { try? await (host.runtimes[id]?.runner as? CodexRunner)?.rename(title) }
 
     // MARK: What an agent may pick for a child
 

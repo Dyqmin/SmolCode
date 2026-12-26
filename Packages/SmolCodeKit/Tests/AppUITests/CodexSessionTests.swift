@@ -44,7 +44,7 @@ struct CodexSessionTests {
         try meta.write(to: root.appending(path: "codex/sessions/2026/12/26/rollout-2026-12-26T10-00-00-\(thread).jsonl"), atomically: true, encoding: .utf8)
         await model.indexInBackground()
         #expect(model.harness(of: id) == .codex && model.isCodex(id) && model.agentName(id) == "Codex")
-        #expect(model.codexSessions[id] == nil)
+        #expect(model.codex.sessions[id] == nil)
     }
 
     /// What Codex lacks is left out or refused in words, and comes back when the draft's agent changes (ADR 0222).
@@ -132,7 +132,7 @@ struct CodexSessionTests {
         #expect(model.codex.turnSettings(id).effort == "low")
     }
 
-    @Test func anIndexedCodexSessionOpensAndNeverRunsWithClaude() async throws {
+    @Test func anIndexedCodexSessionOpensAndRunsWithCodex() async throws {
         let (model, root) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }
         let thread = CodexIndexSample.thread
@@ -144,18 +144,46 @@ struct CodexSessionTests {
         #expect(model.harness(of: id) == .codex)
         model.select(id)
         #expect(model.isCodex(id))
-        #expect(model.codexSessions[id]?.threadID == thread)
+        #expect(model.codex.sessions[id]?.threadID == thread)
         #expect(model.transcript?.sessionID == id)
         #expect(model.canFork(id) && model.canRewind(id) && !model.canUseRemoteControl(id) && model.canStartSideChat)
         #expect(model.mcpFolder(id) == nil)
-        await #expect(throws: LaunchError.self) { try await model.ensureRuntime(id) }
+        // Whoever starts it, it's Codex that runs, on the thread the index knows.
+        let codex = FakeCodex(), claude = InMemoryLauncher()
+        model.codex.launcher = codex
+        model.claude.launcher = claude
+        let runtime = try await model.ensureRuntime(id)
+        #expect(runtime.runner is CodexRunner && codex.sessions == [id] && claude.launched.isEmpty)
+        #expect(codex.sent(id, "thread/resume").first?["threadId"] == .string(thread))
+        await model.showContextReport()
+        #expect(model.processStatus == "Couldn't read the context: not available for Codex yet.")
+        await model.services.pool.shutdownAll()
+    }
+
+    private struct FailingLauncher: HeadlessLaunching, CodexLaunching {
+        struct Failure: Error {}
+        func launch(session: SessionID, cwd: URL) async throws -> any HeadlessConnection { throw Failure() }
+        func launch(_ command: HeadlessCommand) async throws -> any HeadlessConnection { throw Failure() }
+    }
+
+    /// One way to send, whichever the harness: a prompt that couldn't be sent goes back to the composer (ADR 0222).
+    @Test(arguments: Harness.allCases) func aPromptThatCouldntBeSentComesBack(_ harness: Harness) async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        model.claude.launcher = FailingLauncher()
+        model.codex.launcher = FailingLauncher()
+        let id = model.startNewSession(folder: root)
+        model.setDraftHarness(harness, for: id)
+        await model.send("Hello")
+        #expect(model.composerPrefill == "Hello" && model.startingPrompts[id] == nil && model.transcript?.promptSent == false)
+        #expect(model.processStatus?.hasPrefix("Couldn't start \(harness.agentName): ") == true)
     }
 
     /// Two turns; the second has a message sent while it ran.
     private func forkable() async throws -> (AppModel, FakeCodex, SessionID, URL) {
         let (model, root) = try makeModel()
         let codex = FakeCodex(), thread = CodexIndexSample.thread, id = SessionID(thread)
-        model.codexLauncher = codex
+        model.codex.launcher = codex
         func event(_ json: String) -> String { #"{"timestamp":"2026-12-26T10:00:00.000Z","type":"event_msg","payload":\#(json)}"# + "\n" }
         func item(_ turn: String, _ type: String, _ item: String, _ text: String) -> String {
             event(#"{"type":"item_completed","thread_id":"\#(thread)","turn_id":"\#(turn)","item":{"type":"\#(type)","id":"\#(item)","content":[{"type":"text","text":"\#(text)"}]}}"#)
@@ -207,7 +235,7 @@ struct CodexSessionTests {
         #expect(codex.prompts(id) == ["Two, but better"] && model.pendingRewinds[id] == nil)
         #expect(model.transcript?.fileURL.lastPathComponent == new.lastPathComponent && texts(model) == ["One"])
         // The index still names the old file for a moment.
-        model.noteCodex(try #require(try model.store.session(id)))
+        model.codex.note(try #require(try model.store.session(id)))
         #expect(model.transcriptURL(of: id)?.lastPathComponent == new.lastPathComponent)
         await model.services.pool.shutdownAll()
     }
@@ -258,7 +286,7 @@ struct CodexSessionTests {
         #expect(codex.sent(fork, "thread/start").isEmpty)
         let turn = try #require(codex.sent(fork, "turn/start").first)
         #expect(turn["threadId"]?.stringValue == "thread-\(fork.rawValue)" && turn["model"] == "big" && turn["effort"] == "high")
-        #expect(model.codexSessions[fork]?.threadID == "thread-\(fork.rawValue)")
+        #expect(model.codex.sessions[fork]?.threadID == "thread-\(fork.rawValue)")
         #expect(model.transcript?.preview != nil)  // until its own file is read
         await model.services.pool.shutdownAll()
     }
@@ -268,7 +296,7 @@ struct CodexSessionTests {
         defer { try? FileManager.default.removeItem(at: root) }
         await model.forkCodex(parent, at: nil, draft: nil, images: [])
         let fork = try #require(model.selectedSessionID)
-        #expect(model.codexSessions[fork]?.forkTurn == "t2" && model.transcript?.preview?.through == "m3")
+        #expect(model.codex.sessions[fork]?.forkTurn == "t2" && model.transcript?.preview?.through == "m3")
     }
 
     /// A side chat is a fork as far as the conversation is (no last turn), on the Session's own settings, and isn't filed (ADR 0220).

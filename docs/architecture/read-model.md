@@ -488,7 +488,7 @@ before it returns, so its caller sees the new answers.
   lines before `readOffset`. A rewritten file drops its `link` rows. `SessionIndexStore.sessionPullRequests` leaves
   out a `link` an older member of the fork family has at the same `seenAt` (a CLI fork's copy).
 - **Codex** (ADR 0217) has no `pr-link` lines: `CodexDecoder` reads a `link` from a successful `gh pr create`
-  (`PullRequests.created`). Its file names only the thread's first branch, so `AppModel.noteCodexBranch` adds the one checked out in the
+  (`PullRequests.created`). Its file names only the thread's first branch, so `AppModel.noteBranch` adds the one checked out in the
   Session's folder at a turn's end and in `get_status` (`SessionIndexStore.noteBranch`).
 - **From GitHub:** `PullRequestsModel` (AppUI) asks the Git module's `GitHubClient` and stores the answers in
   `pull_request` (url, state, fetchedAt, the `PullRequestStatus` JSON). An unchanged answer only moves `fetchedAt`,

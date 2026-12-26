@@ -14,10 +14,7 @@ extension AppModel {
     }
 
     /// Every Session made here gets its harness when it's made.
-    func setHarness(_ harness: Harness, of id: SessionID) {
-        newHarnesses[id] = harness
-        codexSessions[id] = harness == .codex ? codexSessions[id] ?? CodexSession() : nil
-    }
+    func setHarness(_ harness: Harness, of id: SessionID) { newHarnesses[id] = harness }
 
     /// A new Session's agent, with what was picked last for it.
     func begin(_ id: SessionID, with harness: Harness) {

@@ -164,9 +164,6 @@ public final class AppModel {
     var newHarnesses: [SessionID: Harness] = [:]
     /// Indexed Sessions' harnesses, read once: views ask on every render.
     @ObservationIgnored var storedHarnesses: [SessionID: Harness] = [:]
-    /// What Codex adds to a Session opened or started since launch (`AppModel+Codex`), and the ones started here by Codex's ID for them.
-    var codexSessions: [SessionID: CodexSession] = [:]
-    @ObservationIgnored var codexThreads: [String: SessionID] = [:]
     /// The open transcript (nil when nothing is selected).
     var transcript: TranscriptModel? {
         didSet {
@@ -364,9 +361,8 @@ public final class AppModel {
         let accounts = (try? store.accounts()) ?? []
         indexedRoots = Self.projectsRoots(accounts, paths: paths)
         indexer = SessionIndexer(store: store, projectsRoots: indexedRoots, codexHome: paths.codexHome)
-        codexThreads = (try? store.threadSessions()) ?? [:]
         claude = ClaudeDriver(defaults: defaults)
-        codex = CodexDriver(defaults: defaults, home: paths.codexHome)
+        codex = CodexDriver(defaults: defaults, home: paths.codexHome, threads: (try? store.threadSessions()) ?? [:])
         pullRequests = PullRequestsModel(store: store)
         nested = NestedSessionsModel(store: store)
         layouts = LayoutStore(folder: paths.layouts)
@@ -483,8 +479,8 @@ public final class AppModel {
                 if record?.ignoringAppends != self.selectedSession?.ignoringAppends { self.selectedSession = record }
                 self.observeSideChats(root: record?.rootUuid)
                 if let record, record.harness == .codex, record.id == self.selectedSessionID?.rawValue {
-                    self.noteCodex(record)
-                    if let file = self.codexSessions[record.sessionID]?.file { Task { await self.showCodexFile(file, of: record.sessionID) } }
+                    self.codex.note(record)
+                    if let file = self.codex.sessions[record.sessionID]?.file { Task { await self.showCodexFile(file, of: record.sessionID) } }
                 }
                 if let record, let transcript = self.transcript, transcript.sessionID.rawValue == record.id {
                     if transcript.preview != nil {
@@ -521,7 +517,7 @@ public final class AppModel {
         let left = selectedSessionID
         selectedSessionID = id
         let record = id.flatMap { try? store.session($0) }
-        if let record { noteCodex(record) }
+        if let record { codex.note(record) }
         shellTerminalSelectionChanged(from: left)
         // A fork from a message needs headless (`--resume-session-at` is `-p` only), so it opens in the composer.
         toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.at == nil && has(.terminal, $0)) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
@@ -541,15 +537,15 @@ public final class AppModel {
                 transcript = t
                 Task { await t.refresh() }
             } else if newSessions[id] != nil || drafts[id] != nil {  // a new Session: its JSONL appears with the first prompt
-                transcript = TranscriptModel(sessionID: id, fileURL: codexSessions[id]?.file ?? draftTranscriptURL(id))
-                if codexSessions[id]?.file != nil, let transcript { Task { await transcript.refresh() } }  // not in the index yet
+                transcript = TranscriptModel(sessionID: id, fileURL: codex.sessions[id]?.file ?? draftTranscriptURL(id))
+                if codex.sessions[id]?.file != nil, let transcript { Task { await transcript.refresh() } }  // not in the index yet
             } else {
                 selectedSessionID = nil  // unknown ID (not indexed, not new): nothing to show
                 observeSelection()
             }
             return
         }
-        let url = record.harness == .codex ? codexFile(of: record) : record.url
+        let url = record.harness == .codex ? codex.file(of: record) : record.url
         let t = TranscriptModel(sessionID: id, fileURL: url)
         if record.rootUuid != nil, !record.isSideChat, let origin = try? store.forkOrigin(of: id) {
             t.forkOrigin = origin
@@ -564,8 +560,8 @@ public final class AppModel {
 
     /// A Session's transcript file: the index's path, else where a new Session's will be.
     func transcriptURL(of id: SessionID) -> URL? {
-        if let record = (try? store.session(id)) ?? nil { return record.harness == .codex ? codexFile(of: record) : record.url }
-        if let file = codexSessions[id]?.file { return file }
+        if let record = (try? store.session(id)) ?? nil { return record.harness == .codex ? codex.file(of: record) : record.url }
+        if let file = codex.sessions[id]?.file { return file }
         return newSessions[id].map { transcriptURL(cwd: $0, id: id) }
     }
 
@@ -827,8 +823,8 @@ public final class AppModel {
         // The database read last: the transcript asks on every update while a reply streams in, when a running turn
         // already says no.
         guard runtimes[id]?.isTurnActive != true, terminals[id]?.isProcessRunning != true else { return false }
-        if isCodex(id) { return codexSessions[id]?.file != nil }
-        return jsonlExists(id)
+        if isCodex(id) { return codex.sessions[id]?.file != nil }
+        return transcriptExists(id)
     }
 
     /// Where a rewind to before `row` (a prompt) continues from. Nil when it can't, with the reason shown.
@@ -930,11 +926,6 @@ public final class AppModel {
         await send(text, images: images)
     }
 
-    /// The launch for a new Session's first prompt: a fork if it was started as one.
-    private func freshLaunch(_ id: SessionID) -> SessionLaunch {
-        pendingForks[id].map { .fork(id, from: $0.from, at: $0.at) } ?? .new(id)
-    }
-
     /// A Session's name for UI copy: the one given in the app (ADR 0187), else its title, else its first prompt.
     func title(of id: SessionID) -> String {
         sidebar.names[id.rawValue] ?? (try? store.session(id))??.displayName ?? "Session"
@@ -959,7 +950,7 @@ public final class AppModel {
         guard let id else { return false }
         // The selected Session's row is observed already: the menu bar asks on every update.
         if selectedSession?.id == id.rawValue { return true }
-        return (try? store.session(id)) != nil || (newSessions[id] != nil && jsonlExists(id))
+        return (try? store.session(id)) != nil || (newSessions[id] != nil && transcriptExists(id))
     }
 
     func runtime(for id: SessionID?) -> SessionRuntime? { id.flatMap { runtimes[$0] } }
@@ -974,12 +965,12 @@ public final class AppModel {
     }
     var startingPrompts: [SessionID: StartingPrompt] = [:]
 
-    /// Sends a prompt from the composer: starts (or resumes) the headless process if needed.
+    /// Sends a prompt from the composer: starts (or resumes) the Session's process if needed.
     func send(_ prompt: String, images: [PromptImage] = []) async {
         guard let id = selectedSessionID else { return }
-        if isCodex(id) { return await sendToCodex(prompt, images: images, id) }
-        let promptRows = transcript?.rows.filter(\.isPromptLike).count ?? 0
-        let shown = transcript, startsTurn = runtimes[id]?.isTurnActive != true
+        /// The Session's transcript; starting can replace it (a draft's folder, a fork, Codex's file).
+        var shown: TranscriptModel? { transcript?.sessionID == id ? transcript : nil }
+        let startsTurn = runtimes[id]?.isTurnActive != true
         if runtimes[id]?.runner.isProcessRunning != true {
             shown?.notePromptSent()
             startingPrompts[id] = StartingPrompt(text: prompt, images: images.compactMap(ShownImage.pending))
@@ -991,18 +982,16 @@ public final class AppModel {
             let (text, notes) = addingNotes(to: prompt, for: id)
             nested.noteTurns[id] = nil
             if startsTurn { shown?.notePromptSent() }
-            await rt.send(text, images: images, shownAs: prompt, promptRows: promptRows)
+            await rt.send(text, images: images, shownAs: prompt, promptRows: shown?.rows.count(where: \.isPromptLike) ?? 0)
             if rt.failure == nil { nested.remove(notes) } else if startsTurn { shown?.notePromptSent(false) }
-        } catch let error as DraftCheckoutError {
-            startingPrompts[id] = nil
-            shown?.notePromptSent(false)
-            processStatus = error.description
-            composerPrefill = prompt  // nothing was sent; the prompt goes back to the composer
-            attachImages(images)
         } catch {
             startingPrompts[id] = nil
             shown?.notePromptSent(false)
-            processStatus = "Couldn't start claude: \(error)"
+            processStatus = error is DraftCheckoutError ? "\(error)" : "Couldn't start \(agentName(id)): \(error)"
+            // Nothing was sent: it goes back to the composer, unless the user is somewhere else by now.
+            guard selectedSessionID == id else { return }
+            composerPrefill = prompt
+            attachImages(images)
         }
     }
 
@@ -1081,72 +1070,38 @@ public final class AppModel {
         await openInTerminal()
     }
 
-    /// Tests run Sessions on an in-memory process instead of the CLI.
-    @ObservationIgnored var headlessLauncher: (any HeadlessLaunching)?
-    @ObservationIgnored var codexLauncher: (any CodexLaunching)?
     /// The file being read to replace the shown transcript (`showCodexFile`).
     @ObservationIgnored var codexFileSwap: (file: URL, task: Task<Void, Never>)?
 
+    /// The Session's running process, started if needed: the one way to start any harness's (ADR 0222).
     func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {
         if let rt = runtimes[id], rt.runner.isProcessRunning { return rt }
-        guard harness(of: id) == .claudeCode else { throw LaunchError.notClaudeCode }  // never `claude --resume` on another's
-        let services = await readyServices()
-        guard let executable = services.executable else { throw LaunchError.claudeNotFound }
+        let driver = driver(of: id), services = await readyServices()
+        try driver.checkInstalled(services)
         try await checkOutDraft(id)
         commitDraft(id)
-        let cwd: URL
-        let launch: SessionLaunch
-        if let rewind = pendingRewinds[id], let folder = self.cwd(of: id) {
-            cwd = folder
-            launch = .rewind(id, at: rewind.anchor)
-        } else if let rt = runtimes[id], let next = rt.runner.nextLaunch {
-            cwd = rt.cwd
-            // The terminal may have created the JSONL since: then it's always a resume.
-            launch = jsonlExists(id) ? .resume(id) : next
-        } else if let fresh = newSessions[id] {
-            cwd = fresh
-            launch = jsonlExists(id) ? .resume(id) : freshLaunch(id)
-        } else {
-            guard let path = try store.session(id)?.cwd else { throw LaunchError.unknownCwd }
-            cwd = URL(fileURLWithPath: path)
-            launch = .resume(id)
-        }
-        let runner = runtimes[id]?.claude ?? HeadlessRunner(
-            launcher: headlessLauncher ?? SupervisedHeadlessLauncher(
-                supervisor: services.supervisor, executable: executable,
-                environment: services.environment.values, accountEnvironment: account(of: id).config.environment),
-            lock: services.locks)
-        runner.launchArguments = { [weak self] in self?.launchArguments(for: $0) ?? [] }
-        runner.appTools = { [weak self] id in self?.appTools(for: id) ?? AppToolRegistry(servers: []) }
-        let rt = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: cwd, runner: runner)
-        rt.onInit = { [weak self] info in self?.commands.learn(from: info) }
+        guard let cwd = cwd(of: id) else { throw LaunchError.unknownCwd }
+        let start = try driver.prepareStart(of: id, services: services)
+        let rt = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: cwd, runner: start.runner)
         rt.onResult = { [weak self] result in
-            self?.learnContextWindows(result.contextWindows)
+            driver.turnEnded(id, result)
             self?.pullRequests.turnEnded(id)
             self?.nestedTurnEnded(id, result)
-            Task { await self?.noteTurnEndedForMCP(id) }
             Task { await self?.settleNested() }
         }
         rt.onSettled = { [weak self] exited in
             if exited { self?.nestedProcessEnded(id) }
             Task { await self?.settleNested() }
         }
-        rt.onSyntheticText = { [weak self] text in self?.syntheticText(text) }
-        rt.onNotLoggedIn = { [weak self] in self?.notLoggedIn(id) }
-        rt.onRateLimit = { [weak self] info in self?.learnPlanLimits(info, for: id) }
-        rt.onPermissionMode = { [weak self] mode in self?.notePermissionMode(mode, for: id) }
+        driver.connect(rt, of: id)
         runtimes[id] = rt
-        try await services.pool.start(runner, launch, cwd: cwd)
-        pendingRewinds[id] = nil  // the runner keeps the rewind launch until a prompt is sent
-        // Remote Control lasts as long as the process: a restart (rewind, MCP change, back from the terminal,
-        // a crash) turns it back on.
-        if remoteWanted.contains(id) { await enableRemoteControl(rt) }
-        Task { [weak self] in await self?.readMCPStatusAtStart(id) }
-        Task { [weak self] in await self?.claude.readModelCatalogAtStart(id) }
+        try await services.pool.start(start.runner, start.launch, cwd: cwd)
+        pendingRewinds[id] = nil  // before another file shows: what it hides is a place in the old one
+        try await driver.started(rt, of: id)
         return rt
     }
 
-    private func jsonlExists(_ id: SessionID) -> Bool {
+    func transcriptExists(_ id: SessionID) -> Bool {
         if (try? store.session(id)) != nil { return true }
         guard let cwd = newSessions[id] else { return false }
         return FileManager.default.fileExists(atPath: transcriptURL(cwd: cwd, id: id).path)
@@ -1223,7 +1178,7 @@ public final class AppModel {
             lock: services.locks, attentionCenter: terminalCenter)
         runner.launchArguments = { [weak self] in self?.terminalLaunchArguments(for: $0) ?? [] }
         terminals[id] = runner
-        let launch: SessionLaunch = jsonlExists(id) ? .resume(id) : (runner.nextLaunch ?? freshLaunch(id))
+        let launch: SessionLaunch = claude.nextLaunch(of: id, after: runner)
         do {
             try await services.pool.start(runner, launch, cwd: cwd)
         } catch {
@@ -1492,12 +1447,11 @@ public final class AppModel {
 }
 
 enum LaunchError: Error, CustomStringConvertible {
-    case claudeNotFound, unknownCwd, notClaudeCode
+    case claudeNotFound, unknownCwd
     var description: String {
         switch self {
         case .claudeNotFound: "The claude command wasn't found (checked PATH, ~/.local/bin, /opt/homebrew/bin, /usr/local/bin)."
         case .unknownCwd: "This Session's folder isn't known yet."
-        case .notClaudeCode: "This Session runs with another agent."
         }
     }
 }
@@ -1832,7 +1786,7 @@ enum NativeReport: Identifiable {
 extension AppModel {
     /// Flags for each spawn: the Session's model, mode and effort, then its MCP choice (with the App tools for a
     /// headless process, ADR 0142).
-    func launchArguments(for id: SessionID, terminal: Bool = false) -> [String] {
+    func launchArguments(for id: SessionID, terminal: Bool) -> [String] {
         claude.modelArguments(for: id) + (terminal ? claude.terminalModeAndEffortArguments(for: id) : claude.modeAndEffortArguments(for: id))
             + mcpArguments(for: id, appTools: terminal ? AppToolRegistry(servers: []) : self.appTools(for: id))
     }
@@ -1840,6 +1794,7 @@ extension AppModel {
     /// `/context`: the CLI's own breakdown (`get_context_usage`). Starts the Session's process if needed.
     func showContextReport() async {
         guard let id = selectedSessionID else { return }
+        guard has(.contextReport, id) else { processStatus = "Couldn't read the context: not available for \(agentName(id)) yet."; return }
         do {
             let rt = try await ensureRuntime(id)
             guard let report = try await rt.claude?.contextUsage() else { return }

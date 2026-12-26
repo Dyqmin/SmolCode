@@ -88,7 +88,7 @@ struct NewSessionBranchTests {
         let id = try #require(model.selectedSessionID)
         await model.claude.pickModel("opus", for: id)
         model.commitDraft(id)
-        #expect(model.launchArguments(for: id).starts(with: ["--model", "opus"]))
+        #expect(model.launchArguments(for: id, terminal: false).starts(with: ["--model", "opus"]))
 
         model.startNewSession(folder: nil)
         let next = try #require(model.selectedSessionID)

@@ -66,10 +66,13 @@ never which harness it is. `StrategyCapabilities` are what a Runner can do; thes
 Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt, in the model menu (`ModelMenu`).
 Both have the same composer (ADR 0214); each harness's modes, models, efforts and picks are in its driver
 (`ClaudeDriver`, `CodexDriver`), with what a fork, a side chat or a nested Session takes over; `SessionControls` and `ModelMenu` show either.
-A driver sees the app only through `HarnessHost`.
+A driver sees the app only through `HarnessHost`, plus `ClaudeHost` or `CodexHost` for what only it needs.
+Sending and starting are the same for both: `AppModel.send`, and `ensureRuntime`, the one way to start a Session's process. It settles the
+draft, asks the driver for the Runner and the launch (`prepareStart`), and lets it listen (`connect`) and finish (`started`, `turnEnded`).
+A prompt that couldn't be sent goes back to the composer.
 A Codex fork (ADR 0218) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `AppModel.forkCodex`
 picks the turn from `CodexTurns` when the fork is made (`CodexSession.forkTurn`).
-A side chat (ADR 0220) is the same launch without a last turn, so it can be asked in the middle of one; `AppModel.runtimeToSend` starts either harness's.
+A side chat (ADR 0220) is the same launch without a last turn, so it can be asked in the middle of one; `ensureRuntime` starts either harness's.
 A rewind (ADR 0221) launches as `.rewind` with the first turn to take away: `thread/resume`, then `thread/revert`, whose answer names the new file.
 `AppModel.codexRewindTurn` finds the turn, and refuses a message that didn't begin one (`CodexTurns.turn(begunBy:)`).
 Not built yet (roadmap): commands.
@@ -363,10 +366,10 @@ servers hosted by the app"); no process or port of their own.
     the child's own `SessionRuntime`.
   - Codex (ADR 0216): `NestedSessionTools.harness` picks the texts and leaves out `model`. Its forks (ADR 0219) have no last turn while the call is
     open, else the turn that moved the task (`setForkPoint`). A child has its parent's harness;
-    `runtimeToSend` starts either's process. An open offer is a tail row (`AppModel.withOpenOffer`), as Codex's file has the call only once
-    it's answered. Tests: `CodexNestedSessionsTests` (in-memory `app-server`, `AppModel.codexLauncher`).
+    `ensureRuntime` starts either's process. An open offer is a tail row (`AppModel.withOpenOffer`), as Codex's file has the call only once
+    it's answered. Tests: `CodexNestedSessionsTests` (in-memory `app-server`, `CodexDriver.launcher`).
   - Not given to side chats (`AppModel.isSideChat`) or to nested Sessions, also not while one starts (`startingChildren`). The Settings switch is `nestedSessions`.
-  - Tests: `NestedSessionsTests` (whole flows on in-memory processes, `AppModel.headlessLauncher`),
+  - Tests: `NestedSessionsTests` (whole flows on in-memory processes, `ClaudeDriver.launcher`),
     `realCLIUsesTheNestedSessionTools` (real turns, on request).
 
 ### Porting a desktop app tool

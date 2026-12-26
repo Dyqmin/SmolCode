@@ -82,7 +82,7 @@ struct CodexNestedSessionsTests {
         }
         model.codex.store(CodexCatalog(models: [offered("big"), offered("small")], configModel: "small", configEffort: "low"))
         let codex = FakeCodex()
-        model.codexLauncher = codex
+        model.codex.launcher = codex
         let ws = try model.createWorkspace(name: "W", repos: [])
         model.switchWorkspace(ws.id!)
         let parent = model.startNewSession(folder: folder)

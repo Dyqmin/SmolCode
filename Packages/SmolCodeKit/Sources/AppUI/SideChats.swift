@@ -149,15 +149,13 @@ extension AppModel {
         await sendToSideChat(id, SideChatMarker.reminder + takingSideChatQuote(into: text))
         // The title the desktop app gives side chats, written by the CLI once the process runs.
         let title = SideChatMarker.title(for: text)
-        if let codex = runtimes[id]?.runner as? CodexRunner { try? await codex.rename(title) } else {
-            try? await runtimes[id]?.claude?.renameSession(title)
-        }
+        await driver(of: id).rename(id, to: title)
     }
 
     private func sendToSideChat(_ id: SessionID, _ prompt: String) async {
         let rows = sideTranscript?.sessionID == id ? sideTranscript?.rows.filter(\.isPromptLike).count ?? 0 : 0
         do {
-            let rt = try await runtimeToSend(id)
+            let rt = try await ensureRuntime(id)
             await rt.send(prompt, promptRows: rows)
         } catch {
             processStatus = "Couldn't start the side chat: \(error)"
@@ -223,13 +221,13 @@ extension AppModel {
             return
         }
         // A Codex side chat's file is known once Codex made it.
-        guard sideTranscript?.sessionID != id || codexSessions[id]?.file.map({ $0 != sideTranscript?.fileURL }) == true else { return }
+        guard sideTranscript?.sessionID != id || codex.sessions[id]?.file.map({ $0 != sideTranscript?.fileURL }) == true else { return }
         sideTranscript?.stopWatching()
         let url: URL
         if let record = (try? store.session(id)) ?? nil {
-            noteCodex(record)
+            codex.note(record)
             url = record.url
-        } else if let file = codexSessions[id]?.file {
+        } else if let file = codex.sessions[id]?.file {
             url = file
         } else if let cwd = newSessions[id] {
             url = transcriptURL(cwd: cwd, id: id)

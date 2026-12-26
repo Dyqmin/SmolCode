@@ -246,7 +246,7 @@ struct NewSessionTests {
         model.forkSession(parent)
         let fork = try #require(model.selectedSessionID)
         #expect(fork != parent && model.claude.sessionModel(fork) == "sonnet")
-        #expect(model.launchArguments(for: fork).starts(with: ["--model", "sonnet"]))
+        #expect(model.launchArguments(for: fork, terminal: false).starts(with: ["--model", "sonnet"]))
     }
 }
 

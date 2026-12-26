@@ -3,14 +3,43 @@ import Foundation
 import Runners
 import SessionIndex
 
+/// What only Claude Code reports or needs from the app.
+@MainActor
+protocol ClaudeHost: HarnessHost {
+    /// The Session has a transcript file already, so it's resumed.
+    func transcriptExists(_ id: SessionID) -> Bool
+    func launchArguments(for id: SessionID, terminal: Bool) -> [String]
+    func learnCommands(from info: SystemInit)
+    func learnContextWindows(_ windows: [String: Int])
+    func learnPlanLimits(_ info: JSONValue, for id: SessionID)
+    func syntheticText(_ text: String)
+    func notLoggedIn(_ id: SessionID)
+    func notePermissionMode(_ mode: String, for id: SessionID)
+    func noteTurnEndedForMCP(_ id: SessionID) async
+    func readMCPStatusAtStart(_ id: SessionID) async
+    func turnRemoteControlBackOn(_ runtime: SessionRuntime) async
+}
+
+extension AppModel: ClaudeHost {
+    func learnCommands(from info: SystemInit) { commands.learn(from: info) }
+
+    /// Remote Control lasts as long as the process: a restart (rewind, MCP change, back from the terminal, a crash) turns it
+    /// back on.
+    func turnRemoteControlBackOn(_ runtime: SessionRuntime) async {
+        if remoteWanted.contains(runtime.sessionID) { await enableRemoteControl(runtime) }
+    }
+}
+
 /// Claude Code's side of what differs between harnesses (ADR 0222): its modes, plan mode included, its models per Account and its
 /// efforts. A pick applies to the running process over the control channel, else at the next start as a flag (ADR 0103).
 @MainActor @Observable
 final class ClaudeDriver: HarnessDriver {
     let features: HarnessFeatures = [.slashCommands, .terminal, .remoteControl, .restoresFiles, .changesModeDuringTurn, .cacheTimer,
-                                     .mcpSettings, .knowsOtherProcesses]
+                                     .mcpSettings, .knowsOtherProcesses, .contextReport, .recordsBranch]
 
-    @ObservationIgnored unowned var host: (any HarnessHost)!
+    @ObservationIgnored unowned var host: (any ClaudeHost)!
+    /// Tests run Sessions on an in-memory process instead of the CLI.
+    @ObservationIgnored var launcher: (any HeadlessLaunching)?
     @ObservationIgnored private let defaults: UserDefaults
     /// New Sessions that got the last picks already.
     @ObservationIgnored private var begun: Set<SessionID> = []
@@ -86,6 +115,56 @@ final class ClaudeDriver: HarnessDriver {
         guard let model = host.record(of: parent)?.model, model.hasPrefix("claude-") else { return nil }
         return model
     }
+
+    // MARK: Running
+
+    func checkInstalled(_ services: RunnerServices) throws {
+        guard launcher != nil || services.executable != nil else { throw LaunchError.claudeNotFound }
+    }
+
+    func prepareStart(of id: SessionID, services: RunnerServices) throws -> HarnessStart {
+        let last = host.runtimes[id]?.claude, runner: HeadlessRunner
+        if let last { runner = last } else if let launcher { runner = HeadlessRunner(launcher: launcher, lock: services.locks) } else {
+            guard let executable = services.executable else { throw LaunchError.claudeNotFound }
+            runner = HeadlessRunner(
+                launcher: SupervisedHeadlessLauncher(
+                    supervisor: services.supervisor, executable: executable,
+                    environment: services.environment.values, accountEnvironment: host.account(of: id).config.environment),
+                lock: services.locks)
+        }
+        runner.launchArguments = { [weak host] in host?.launchArguments(for: $0, terminal: false) ?? [] }
+        runner.appTools = { [weak host] in host?.appTools(for: $0) ?? AppToolRegistry(servers: []) }
+        // The runner keeps a rewind's launch until a prompt is sent.
+        return HarnessStart(runner: runner, launch: host.pendingRewinds[id].map { .rewind(id, at: $0.anchor) } ?? nextLaunch(of: id, after: runner))
+    }
+
+    /// Resumed once it has a file (the terminal may have made it), else what was tried last, else a new Session or a fork.
+    func nextLaunch(of id: SessionID, after runner: (any SessionRunner)?) -> SessionLaunch {
+        if host.transcriptExists(id) { return .resume(id) }
+        let last: SessionLaunch? = (runner as? HeadlessRunner)?.nextLaunch ?? (runner as? EmbeddedTerminalRunner)?.nextLaunch
+        return last ?? host.pendingForks[id].map { .fork(id, from: $0.from, at: $0.at) } ?? .new(id)
+    }
+
+    func connect(_ runtime: SessionRuntime, of id: SessionID) {
+        runtime.onInit = { [weak host] in host?.learnCommands(from: $0) }
+        runtime.onSyntheticText = { [weak host] in host?.syntheticText($0) }
+        runtime.onNotLoggedIn = { [weak host] in host?.notLoggedIn(id) }
+        runtime.onRateLimit = { [weak host] in host?.learnPlanLimits($0, for: id) }
+        runtime.onPermissionMode = { [weak host] in host?.notePermissionMode($0, for: id) }
+    }
+
+    func started(_ runtime: SessionRuntime, of id: SessionID) async {
+        await host.turnRemoteControlBackOn(runtime)
+        Task { [weak host] in await host?.readMCPStatusAtStart(id) }
+        Task { await readModelCatalogAtStart(id) }
+    }
+
+    func turnEnded(_ id: SessionID, _ result: TurnResult) {
+        host.learnContextWindows(result.contextWindows)
+        Task { [weak host] in await host?.noteTurnEndedForMCP(id) }
+    }
+
+    func rename(_ id: SessionID, to title: String) async { try? await host.runtimes[id]?.claude?.renameSession(title) }
 
     // MARK: What an agent may pick for a child
 

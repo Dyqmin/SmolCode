@@ -1,4 +1,5 @@
 import AppCore
+import Runners
 import SessionIndex
 
 /// What a harness has that another may not. Known without a process, so the UI can adapt before one runs; what a running
@@ -23,6 +24,10 @@ struct HarnessFeatures: OptionSet, Sendable, Hashable {
     /// It's certain when another process runs a Session, so the composer can close for it. Without it that's only
     /// guessed (read-model.md), and sending says it.
     static let knowsOtherProcesses = Self(rawValue: 1 << 7)
+    /// It can break down what fills the context.
+    static let contextReport = Self(rawValue: 1 << 8)
+    /// Its files name the branch it works on. Without it the app notes the branch itself, as pull requests are found by it.
+    static let recordsBranch = Self(rawValue: 1 << 9)
 }
 
 /// What a Session takes over from the one it's made from.
@@ -32,6 +37,12 @@ enum HarnessInheritance {
     case sideChat
     /// A nested Session, with what was picked for it; nil: the parent's.
     case nested(model: String?, effort: String?, mode: SessionMode?)
+}
+
+/// What starting a Session's process takes.
+struct HarnessStart {
+    var runner: any ChatRunner
+    var launch: SessionLaunch
 }
 
 /// Everything that differs between harnesses, one implementation each (ADR 0222). No default implementations: a new harness
@@ -46,6 +57,19 @@ protocol HarnessDriver: AnyObject {
     /// The first prompt is on its way: what the draft held becomes the Session's.
     func commit(_ draft: NewSessionDraft, of id: SessionID)
     func inherit(from parent: SessionID, to id: SessionID, as use: HarnessInheritance)
+
+    // Running (`AppModel.ensureRuntime`)
+    /// Throws when it isn't installed, before anything of a draft is settled.
+    func checkInstalled(_ services: RunnerServices) throws
+    /// The Runner (the Session's last one, if it had one) and how it starts now: new, resumed, forked or rewound.
+    func prepareStart(of id: SessionID, services: RunnerServices) throws -> HarnessStart
+    /// Listens to what only this harness reports. Before the process starts.
+    func connect(_ runtime: SessionRuntime, of id: SessionID)
+    /// The process runs.
+    func started(_ runtime: SessionRuntime, of id: SessionID) async throws
+    func turnEnded(_ id: SessionID, _ result: TurnResult)
+    /// Names the running Session in the harness itself.
+    func rename(_ id: SessionID, to title: String) async
 
     // The permission mode
     /// In the menu's order.
@@ -86,6 +110,8 @@ protocol HarnessDriver: AnyObject {
 protocol HarnessHost: AnyObject {
     var drafts: [SessionID: NewSessionDraft] { get set }
     var runtimes: [SessionID: SessionRuntime] { get }
+    var pendingForks: [SessionID: (from: SessionID, at: String?)] { get }
+    var pendingRewinds: [SessionID: AppModel.PendingRewind] { get }
     var selectedSessionID: SessionID? { get }
     var selectedSession: SessionRecord? { get }
     /// The error banner.
@@ -93,6 +119,8 @@ protocol HarnessHost: AnyObject {
     /// What the index knows about a Session.
     func record(of id: SessionID) -> SessionRecord?
     func account(of id: SessionID) -> AccountRecord
+    /// The tools the app serves to the Session's process.
+    func appTools(for id: SessionID) -> AppToolRegistry
 }
 
 extension AppModel: HarnessHost {

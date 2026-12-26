@@ -45,7 +45,7 @@ struct NestedSessionsTests {
         let model = try AppModel(paths: AppPaths(claudeProjects: support.appending(path: "projects"), support: support),
                                  inMemoryIndex: true, defaults: MemoryDefaults())
         let launcher = ManyLauncher()
-        model.headlessLauncher = launcher
+        model.claude.launcher = launcher
         let ws = try model.createWorkspace(name: "W", repos: [])
         model.switchWorkspace(ws.id!)
         let parent = model.startNewSession(folder: folder)

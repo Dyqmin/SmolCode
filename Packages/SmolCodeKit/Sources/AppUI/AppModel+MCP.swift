@@ -153,7 +153,7 @@ extension AppModel {
     func pullRequestReport(_ id: SessionID, url: String? = nil) async -> String {
         // The PR may be from the command just before this call: its line is written, but maybe not indexed yet.
         _ = try? await indexer.consume(id)
-        noteCodexBranch(id)
+        if !has(.recordsBranch, id) { noteBranch(of: id) }
         await pullRequests.refreshNow(id)
         let items = pullRequests.bySession[id.rawValue] ?? []
         let problem = items.lazy.compactMap { self.pullRequests.problems[$0.host] }.first
