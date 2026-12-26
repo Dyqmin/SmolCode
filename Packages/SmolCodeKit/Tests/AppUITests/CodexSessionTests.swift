@@ -91,7 +91,7 @@ struct CodexSessionTests {
         #expect(model.isCodex(id))
         #expect(model.codexSessions[id]?.threadID == thread)
         #expect(model.transcript?.sessionID == id)
-        #expect(model.canFork(id) && !model.canRewind(id) && !model.canUseRemoteControl(id) && model.canStartSideChat)
+        #expect(model.canFork(id) && model.canRewind(id) && !model.canUseRemoteControl(id) && model.canStartSideChat)
         #expect(model.mcpFolder(id) == nil)
         await #expect(throws: LaunchError.self) { try await model.ensureRuntime(id) }
     }
@@ -113,6 +113,76 @@ struct CodexSessionTests {
         await model.indexInBackground()
         model.select(id)
         return (model, codex, id, root)
+    }
+
+    private func row(_ text: String, _ model: AppModel) throws -> TranscriptRow {
+        let t = try #require(model.transcript)
+        return try #require(t.rows.first { t.promptText(of: $0) == text })
+    }
+    private func texts(_ model: AppModel) -> [String] { model.transcript.map { t in t.rows.compactMap(t.promptText(of:)) } ?? [] }
+    private func wait(_ done: () -> Bool) async throws {
+        for _ in 0..<400 where !done() { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(done())
+    }
+
+    /// Nothing runs until the next prompt; that takes the turns away, and the transcript goes on in the new file (ADR 0221).
+    @Test func aRewindWaitsForTheNextPromptAndMovesToTheNewFile() async throws {
+        let (model, codex, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        await model.transcript?.refresh()
+        let old = try #require(model.transcript?.fileURL)
+        model.requestRewind(id, before: try row("Two", model))
+        try await wait { model.rewindRequest != nil }
+        let request = try #require(model.rewindRequest)
+        #expect(request.anchor == "t2" && !request.canRestoreCode)
+        await model.confirmRewind(request, restoreCode: false)
+        #expect(texts(model) == ["One"] && codex.sessions.isEmpty && model.composerPrefill == "Two")
+        model.undoRewind(id)
+        #expect(texts(model) == ["One", "Two", "Three"])
+        await model.confirmRewind(request, restoreCode: false)
+
+        // The file Codex makes goes on after the first turn (the meta line, two items and the turn's end).
+        let end = try String(contentsOf: old, encoding: .utf8).split(separator: "\n").prefix(4).reduce(0) { $0 + $1.utf8.count + 1 }
+        let new = old.deletingLastPathComponent().appending(path: "rollout-2026-12-26T11-00-00-\(id.rawValue)_01a2b2ff-4836-7410-99df-429e538d9977.jsonl")
+        try (#"{"timestamp":"2026-12-26T11:00:00.000Z","type":"session_meta","payload":{"id":"\#(id.rawValue)","cwd":"\#(root.path)","source":"vscode","history_base":{"thread_id":"\#(id.rawValue)","end_byte_offset":\#(end)}}}"# + "\n")
+            .write(to: new, atomically: true, encoding: .utf8)
+        codex.revertedFile.withLock { $0 = new }
+        await model.send("Two, but better")
+        #expect(codex.sent(id, "thread/revert") == [["threadId": .string("thread-\(id.rawValue)"), "beforeTurnId": "t2"]])
+        #expect(codex.prompts(id) == ["Two, but better"] && model.pendingRewinds[id] == nil)
+        #expect(model.transcript?.fileURL.lastPathComponent == new.lastPathComponent && texts(model) == ["One"])
+        // The index still names the old file for a moment.
+        model.noteCodex(try #require(try model.store.session(id)))
+        #expect(model.transcriptURL(of: id)?.lastPathComponent == new.lastPathComponent)
+        await model.services.pool.shutdownAll()
+    }
+
+    /// Not the first message: side chats and forks are found by it.
+    @Test func anEditedMessageReplacesItsTurn() async throws {
+        let (model, codex, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        await model.transcript?.refresh()
+        await model.edit(id, prompt: try row("One", model), text: "Uno")
+        #expect(codex.sessions.isEmpty && model.pendingRewinds[id] == nil)
+        await model.edit(id, prompt: try row("Two", model), text: "Zwei")
+        #expect(codex.sent(id, "thread/revert").first?["beforeTurnId"] == "t2" && codex.prompts(id) == ["Zwei"])
+        #expect(model.processStatus == nil)
+        await model.services.pool.shutdownAll()
+    }
+
+    /// Codex takes whole turns away, so what was sent during one can't be rewound to: said before the editor opens.
+    @Test func aMessageSentDuringATurnCantBeRewoundTo() async throws {
+        let (model, codex, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        await model.transcript?.refresh()
+        var opened = false
+        model.startEdit(id, prompt: try row("Three", model)) { opened = true }
+        try await wait { model.processStatus?.contains("whole turns") == true }
+        #expect(!opened)
+        await model.edit(id, prompt: try row("Three", model), text: "Drei")
+        #expect(codex.sessions.isEmpty && model.pendingRewinds[id] == nil)
+        model.startEdit(id, prompt: try row("Two", model)) { opened = true }
+        try await wait { opened }
     }
 
     @Test func aForkKeepsWholeTurnsAndStartsWithItsFirstPrompt() async throws {

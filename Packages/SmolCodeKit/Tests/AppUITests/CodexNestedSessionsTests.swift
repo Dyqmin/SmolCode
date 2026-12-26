@@ -11,12 +11,15 @@ import Testing
 /// One in-memory `codex app-server` per launch. It answers what a start and a turn ask; the test ends the turns.
 final class FakeCodex: CodexLaunching {
     private let all = Mutex<[(SessionID, InMemoryConnection)]>([])
+    /// The file a revert moves the thread to.
+    let revertedFile = Mutex<URL?>(nil)
     var sessions: [SessionID] { all.withLock { $0.map(\.0) } }
     func connection(_ id: SessionID) -> InMemoryConnection? { all.withLock { $0.last { $0.0 == id }?.1 } }
 
     func launch(session: SessionID, cwd: URL) async throws -> any HeadlessConnection {
         let c = InMemoryConnection()
         all.withLock { $0.append((session, c)) }
+        let revertedFile = revertedFile.withLock { $0?.path ?? "" }
         Task.detached {
             var answered = 0, turns = 0
             while !Task.isCancelled {
@@ -26,6 +29,7 @@ final class FakeCodex: CodexLaunching {
                     let result: String? = switch j["method"]?.stringValue {
                     case "initialize": "{}"
                     case "thread/start", "thread/resume", "thread/fork": #"{"thread":{"id":"thread-\#(session.rawValue)"}}"#
+                    case "thread/revert": #"{"thread":{"id":"thread-\#(session.rawValue)","path":"\#(revertedFile)"}}"#
                     case "turn/start": #"{"turn":{"id":"turn-\#(turns)"}}"#
                     case "thread/name/set": "{}"
                     case "model/list": #"{"data":[]}"#

@@ -116,11 +116,19 @@ public struct CodexRollout: Sendable, Equatable {
     public static func inheritedLength(of url: URL) -> ByteOffset { segments(of: url).last?.start ?? 0 }
 
     /// Where a place is in the conversation of `url`: the last byte before it, so it's in the row it comes after. Nil when the
-    /// conversation doesn't have it (it went on from an earlier point, or is another one).
+    /// conversation doesn't have it (it went on from an earlier point, or is another one). A place its own thread had until a
+    /// rewind is where the rewind cut (ADR 0221).
     static func offset(of place: Base, in url: URL) -> ByteOffset? {
-        guard place.end > 0, let segment = segments(of: url).first(where: { fileID(of: $0.url) == place.file }) else { return nil }
-        let offset = segment.start + place.end - 1
-        return segment.end.map { offset < $0 } ?? true ? offset : nil
+        guard place.end > 0 else { return nil }
+        if let segment = segments(of: url).first(where: { fileID(of: $0.url) == place.file }) {
+            let offset = segment.start + place.end - 1
+            guard let end = segment.end, offset >= end else { return offset }
+            return threadID(of: segment.url) == threadID(of: url) ? end - 1 : nil
+        }
+        // A file the thread left: it was cut no later than where that file went on from.
+        guard let left = find(place.file, near: url), threadID(of: left) == threadID(of: url), let base = read(left)?.base,
+              CodexRollout.fileID(of: left) > base.file else { return nil }
+        return offset(of: base, in: url)
     }
 
     /// The rollout file with this ID, in the same Codex home: beside `url`, else anywhere in its sessions, archived ones too.

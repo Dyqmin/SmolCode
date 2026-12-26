@@ -217,13 +217,12 @@ extension AppModel {
     /// Finds where each side chat branched in the selected Session's file (off the main actor). Branch points
     /// that aren't in this file (a side chat of another fork of the family) get no marker.
     func locateBranches() {
-        guard let parent = selectedSessionID, let path = (try? store.session(parent))??.path else { return }
+        guard let parent = selectedSessionID, let url = transcriptURL(of: parent) else { return }
         let wanted = Set(sideChatsOfFamily.compactMap(\.sideChatBranchUuid)).subtracting(sideChatBranchOffsets.keys)
         guard !wanted.isEmpty else { return }
-        let url = URL(fileURLWithPath: path)
         Task {
             let found = await Task.detached(priority: .utility) { SideChatMarker.offsets(of: wanted, in: url) }.value
-            guard self.selectedSessionID == parent else { return }
+            guard self.selectedSessionID == parent, self.transcriptURL(of: parent) == url else { return }
             self.sideChatBranchOffsets.merge(found) { $1 }
             self.loadSideTranscript()
         }

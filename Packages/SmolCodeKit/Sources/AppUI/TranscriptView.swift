@@ -76,6 +76,7 @@ extension TranscriptContent {
             rewind: { row in model.requestRewind(id, before: row) },
             sendEdit: { row, text in Task { await model.edit(id, prompt: row, text: text) } },
             canRewind: model.canRewind(id),
+            startEdit: { model.startEdit(id, prompt: $0, open: $1) },
             stopShell: { model.stopShell($0) },
             removeShell: { model.removeShell($0) },
             rerunShell: { model.rerunShell($0) },
@@ -456,9 +457,11 @@ struct TranscriptTable: NSViewRepresentable {
                     copy: { Self.copy(text()) },
                     fork: { [intents] in intents.fork(t.anchor(before: index), text(), t.promptImages(of: r)) },
                     rewind: canRewind ? { [intents] in intents.rewind(r) } : nil,
-                    edit: canRewind ? { [weak self] in
-                        t.editText = text()
-                        self?.toggle(r, animated: false) { $0.editing = r.id }
+                    edit: canRewind ? { [weak self, intents] in
+                        intents.startEdit(r) {
+                            t.editText = text()
+                            self?.toggle(r, animated: false) { $0.editing = r.id }
+                        }
                     } : nil,
                     cancelEdit: { [weak self] in self?.toggle(r, animated: false) { $0.editing = nil } },
                     sendEdit: { [weak self, intents] in
@@ -1159,6 +1162,8 @@ struct TranscriptIntents {
     var sendEdit: (TranscriptRow, String) -> Void = { _, _ in }
     /// Rewind and Edit need the Session idle and headless.
     var canRewind = false
+    /// Calls back to open the editor, unless the message can't be edited.
+    var startEdit: (TranscriptRow, @escaping () -> Void) -> Void = { $1() }
     /// `!` commands (ADR 0068).
     var stopShell: (UUID) -> Void = { _ in }
     var removeShell: (UUID) -> Void = { _ in }
@@ -1237,7 +1242,8 @@ struct RewindConfirmation: ViewModifier {
             } message: { r in
                 Text(r.canRestoreCode
                      ? "The conversation after it is set aside and the message goes back into the text box. “Code” also undoes the file changes Claude made since."
-                     : "The conversation after it is set aside and the message goes back into the text box. Files stay as they are: this Session saved no checkpoint for that message.")
+                     : "The conversation after it is set aside and the message goes back into the text box. Files stay as they are: "
+                        + (model.isCodex(r.session) ? "Codex doesn’t undo file changes." : "this Session saved no checkpoint for that message."))
             }
             .overlay(alignment: .bottom) {
                 if let id = model.selectedSessionID, model.pendingRewinds[id] != nil {

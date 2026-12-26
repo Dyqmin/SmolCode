@@ -9,6 +9,7 @@ public struct CodexTurns: Sendable, Equatable {
         public var lastLine: String?
         /// Codex wrote its end. False for a running turn, and for one its process died in.
         public var hasEnded = false
+        fileprivate var firstPrompt = 0
         fileprivate var lastPrompt = 0
     }
 
@@ -27,6 +28,12 @@ public struct CodexTurns: Sendable, Equatable {
         return (turn, turn.lastPrompt > place.line)
     }
 
+    /// The turn this message began; nil for one sent while a turn ran. A rewind takes whole turns away (ADR 0221).
+    public func turn(begunBy id: String) -> Turn? {
+        guard let place = places[id], turns[place.turn].firstPrompt == place.line else { return nil }
+        return turns[place.turn]
+    }
+
     mutating func append(_ payload: JSONValue) {
         guard let id = payload["turn_id"]?.stringValue else { return }
         let index: Int
@@ -42,7 +49,10 @@ public struct CodexTurns: Sendable, Equatable {
             places[line] = (index, place)
             // A command that outlived its turn is written among a later one's lines.
             if index == turns.count - 1 { turns[index].lastLine = line }
-            if item["type"]?.stringValue == "UserMessage" { turns[index].lastPrompt = place }
+            if item["type"]?.stringValue == "UserMessage" {
+                if turns[index].firstPrompt == 0 { turns[index].firstPrompt = place }
+                turns[index].lastPrompt = place
+            }
         default: break
         }
     }

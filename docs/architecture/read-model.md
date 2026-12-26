@@ -36,7 +36,8 @@ File format facts: [cli-facts](cli-facts.md).
   line drops the rows after its parent (`TranscriptOutlineBuilder`, ADR 0059). It keeps a hash of each line's
   uuid → offset. The index and prompt search still see the old branch's prompts.
 - **Pending rewind.** Until the rewound Session's next prompt lands, `TranscriptModel` hides the rows starting
-  in a byte range (from the rewound prompt to what was read); lines appended later show.
+  in a byte range (from the rewound prompt to what was read); lines appended later show. A Codex Session's go on in a new file: its model
+  replaces this one once it's read (`showCodexFile`, ADR 0221).
 
 ## Codex files
 
@@ -56,7 +57,9 @@ offset, and `FileStat.size`, counts from the start of the first. A missing file 
 
 - `session.harness` says which agent runs a Session, `session.threadId` is Codex's ID for it. A Session started here keeps the app's
   ID: `harness_thread` pairs the two before the file appears. Any other goes by its thread ID.
-- A thread's latest file is its Session. When a revert makes a new one, the row is read anew from there.
+- A thread's latest file is its Session. When a revert makes a new one, the row is read anew from there. Until then the app goes by the file
+  Codex named (`CodexSession.file`), as the row still has the old one.
+- A side chat asked in a turn that a rewind took away is placed at the cut (`CodexRollout.offset(of:in:)`).
 - Hidden like Automated runs: `codex exec`, subagents, Codex's reviewer (`CodexRollout.isAutomated`, from the file's first line; until
   that line is written the file waits). Archived threads aren't listed: Codex moves them out of `sessions`.
 - Title: the name given in Codex (`session_index.jsonl`), else the first prompt, read as soon as it lands.

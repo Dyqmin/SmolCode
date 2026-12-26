@@ -62,7 +62,9 @@ Both have the same composer (ADR 0214); Codex's modes, models and efforts are in
 A Codex fork (ADR 0218) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `AppModel.forkCodex`
 picks the turn from `CodexTurns` when the fork is made (`CodexSession.forkTurn`).
 A side chat (ADR 0220) is the same launch without a last turn, so it can be asked in the middle of one; `AppModel.runtimeToSend` starts either harness's.
-Not built yet (roadmap): commands, rewind.
+A rewind (ADR 0221) launches as `.rewind` with the first turn to take away: `thread/resume`, then `thread/revert`, whose answer names the new file.
+`AppModel.codexRewindTurn` finds the turn, and refuses a message that didn't begin one (`CodexTurns.turn(begunBy:)`).
+Not built yet (roadmap): commands.
 Known gap: a command that outlives its turn (codex-facts) can't be stopped from the app once the turn is over.
 
 ## Strategies

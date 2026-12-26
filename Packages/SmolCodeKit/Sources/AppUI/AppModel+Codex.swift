@@ -57,12 +57,20 @@ extension AppModel {
     /// An indexed Codex Session is about to be shown.
     func noteCodex(_ record: SessionRecord) {
         guard record.harness == .codex else { return }
-        codexSessions[record.sessionID, default: CodexSession()].file = record.url
+        codexSessions[record.sessionID, default: CodexSession()].file = codexFile(of: record)
         codexSessions[record.sessionID]?.threadID = record.threadId
         // Its nested Sessions show in its transcript, with their models (ADR 0216).
         for child in nested.children(of: record.sessionID).compactMap(\.child) where codexSessions[child] == nil {
             if let record = (try? store.session(child)) ?? nil { noteCodex(record) }
         }
+    }
+
+    /// An indexed Codex Session's file. After a rewind here the index names the old one for a moment: a thread's latest file has
+    /// the highest ID.
+    func codexFile(of record: SessionRecord) -> URL {
+        guard let known = codexSessions[record.sessionID]?.file, CodexRollout.fileID(of: known) > CodexRollout.fileID(of: record.url),
+              FileManager.default.fileExists(atPath: known.path) else { return record.url }
+        return known
     }
 
     /// The Session whose transcript this file is; nil: not a transcript.
@@ -72,17 +80,45 @@ extension AppModel {
         return SessionID(url.deletingPathExtension().lastPathComponent)
     }
 
-    /// Shows a Codex Session's file: a new one's once Codex made it, or the one it moved to.
-    func showCodexFile(_ file: URL, of id: SessionID) {
+    /// Shows a Codex Session's file: a new one's once Codex made it, or the one a rewind moved it to. It's read first, so the
+    /// conversation doesn't blink out.
+    func showCodexFile(_ file: URL, of id: SessionID) async {
+        if let swap = codexFileSwap, swap.file == file { return await swap.task.value }
         // A fork's preview is replaced once its own file is read (`replaceForkPreview`).
         guard let t = transcript, t.sessionID == id, t.preview == nil, t.fileURL.resolvingSymlinksInPath() != file.resolvingSymlinksInPath() else { return }
-        t.stopWatching()
-        let next = TranscriptModel(sessionID: id, fileURL: file)
-        next.forkOrigin = t.forkOrigin
-        next.forkParentTitle = t.forkParentTitle
-        transcript = next
-        Task { await next.refresh() }
-        next.startWatching()
+        let task = Task {
+            let next = TranscriptModel(sessionID: id, fileURL: file)
+            next.forkOrigin = t.forkOrigin
+            next.forkParentTitle = t.forkParentTitle
+            await next.refresh()
+            guard transcript === t else { return }
+            t.stopWatching()
+            next.keepOpened(from: t)
+            transcript = next
+            next.startWatching()
+            Task { await next.refresh() }  // what came between
+            // Side chats asked after a rewind's cut go under the last row that's left, as with Claude's.
+            let cut = CodexRollout.inheritedLength(of: file)
+            guard cut > 0 else { return }
+            sideChatBranchOffsets = sideChatBranchOffsets.mapValues { min($0, cut - 1) }
+            for (side, s) in startingSideChats where s.parent == id { startingSideChats[side]?.anchorRow = s.anchorRow.map { min($0, cut - 1) } }
+        }
+        codexFileSwap = (file, task)
+        await task.value
+        if codexFileSwap?.file == file { codexFileSwap = nil }
+    }
+
+    // MARK: Rewinding (ADR 0221)
+
+    /// The turn a rewind to before `message` takes away first. Codex can't cut a turn in two, so nil, with the reason shown,
+    /// for a message sent while one ran.
+    func codexRewindTurn(_ message: String, in file: URL) async -> String? {
+        let turns = await Task.detached(priority: .userInitiated) { try? TranscriptFileReader(fileURL: file).codexTurns() }.value ?? CodexTurns()
+        if let turn = turns.turn(begunBy: message) { return turn.id }
+        processStatus = turns.turn(ofLine: message) == nil
+            ? "Couldn't rewind: the message's turn is unknown."
+            : "Couldn't rewind to here: Codex rewinds whole turns, and you sent this message during one. Rewind to the message that started it."
+        return nil
     }
 
     // MARK: Forking (ADR 0218)
@@ -124,7 +160,7 @@ extension AppModel {
     }
 
     private func codexLaunch(_ id: SessionID, _ codex: CodexSession) throws -> SessionLaunch {
-        if codex.threadID != nil { return .resume(id) }
+        if codex.threadID != nil { return pendingRewinds[id].map { .rewind(id, at: $0.anchor) } ?? .resume(id) }
         guard let parent = pendingForks[id]?.from else { return .new(id) }
         guard let thread = try codexSessions[parent]?.threadID ?? store.session(parent)?.threadId else {
             throw CodexError(method: "thread/fork", message: "the Session it's a fork of is unknown")
@@ -201,6 +237,7 @@ extension AppModel {
         }
         runtimes[id] = runtime
         try await services.pool.start(runner, codexLaunch(id, codex), cwd: folder)
+        pendingRewinds[id] = nil  // before the new file shows: what it hides is a place in the old one
         if let thread = runner.threadID, thread != codex.threadID {
             // Before the file appears, so the index files it under this Session.
             try store.noteThread(thread, of: id, harness: .codex)
@@ -209,7 +246,7 @@ extension AppModel {
         }
         if let file = runner.transcript {
             codexSessions[id]?.file = file
-            showCodexFile(file, of: id)
+            await showCodexFile(file, of: id)
             if sideTranscript?.sessionID == id { loadSideTranscript() }
         }
         Task { [weak self] in

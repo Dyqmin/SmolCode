@@ -101,7 +101,6 @@ public final class CodexRunner: ChatRunner {
     public func start(_ launch: SessionLaunch, cwd: URL) async throws {
         let session = launch.sessionID
         guard connection == nil else { throw RunnerError.alreadyRunning(session) }
-        if case .rewind = launch { throw RunnerError.notImplemented }
         switch try lock.acquire(session) {
         case .acquired(let l): lease = l
         case .viewOnly(let reason): throw RunnerError.sessionLocked(session, reason)
@@ -151,6 +150,10 @@ public final class CodexRunner: ChatRunner {
             guard let id = answer["thread"]?["id"]?.stringValue else { throw CodexError(method: method, message: "no thread ID") }
             threadID = id
             transcript = answer["thread"]?["path"]?.stringValue.map { URL(fileURLWithPath: $0) }
+            if case .rewind(_, let turn) = launch {  // the thread goes on in a new file
+                let reverted = try await request("thread/revert", ["threadId": .string(id), "beforeTurnId": .string(turn)])
+                transcript = reverted["thread"]?["path"]?.stringValue.map { URL(fileURLWithPath: $0) } ?? transcript
+            }
         } catch {
             await shutdown()
             throw error

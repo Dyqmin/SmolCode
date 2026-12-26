@@ -35,6 +35,13 @@ version it was checked against.
 - **`thread/revert` moves the thread to a new file**, `rollout-<time>-<thread id>_<another id>.jsonl`, whose `history_base` names the
   first file: the old file up to that byte comes first. The old files stay. `thread/delete` removes them all, but refuses while a fork
   still points at one.
+  - `beforeTurnId` and every later turn go. `history_base` names the file that has the last turn kept, so a second revert, or one of a turn a fork
+    inherited, may point past the file before it. Before the first turn it's null.
+  - The answer has the new path. The file is there at once, with settings lines and no prompt. The name and the App tools stay.
+  - It works right after `thread/resume` in a new process. An unknown turn, or one already gone: "turn not found". While another process has the
+    thread, the resume fails ("already has an active writer").
+  - **On a running turn it doesn't fail: it interrupts the turn** and takes it away.
+  - Forks made from a removed turn, with and without `lastTurnId`, still had it and went on.
 - **Compaction** stays in the file: a `compacted` line, then a `ContextCompaction` item with only an ID.
 - **Reasoning** items were always empty (`summary_text: []`), and nothing streamed, also with `summary: "detailed"` (three models).
 - **A subagent has a file of its own.** Its first `session_meta` has `source: {"subagent": {"thread_spawn": …}}`,

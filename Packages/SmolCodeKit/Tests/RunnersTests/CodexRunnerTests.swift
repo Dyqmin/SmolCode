@@ -7,7 +7,8 @@ import Testing
 @MainActor
 struct CodexRunnerTests {
     final class Launcher: CodexLaunching {
-        let connection = InMemoryConnection()
+        let connection: InMemoryConnection
+        init(_ connection: InMemoryConnection = InMemoryConnection()) { self.connection = connection }
         func launch(session: SessionID, cwd: URL) async throws -> any HeadlessConnection { connection }
     }
 
@@ -67,6 +68,20 @@ struct CodexRunnerTests {
             #expect(request["params"]?["approvalsReviewer"] == "user")
         }
         #expect(sent("turn/start")[0]["params"]?["sandboxPolicy"]?["networkAccess"] == false)
+    }
+
+    /// A rewind resumes the thread, then takes the turns away; it goes on in the file Codex names (ADR 0221).
+    @Test func aRewindRevertsTheResumedThread() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "codex-\(UUID().uuidString)")
+        let lock = FileSessionLock(locksDirectory: dir, registry: LiveSessionRegistry(directory: dir.appending(path: "none")))
+        let runner = CodexRunner(launcher: Launcher(connection), lock: lock, threadID: "T", closeGrace: .milliseconds(50))
+        let starting = Task { try await runner.start(.rewind(SessionID("s"), at: "U2"), cwd: URL(fileURLWithPath: "/tmp")) }
+        try await answer("initialize", 0, #""result":{}"#)
+        try await answer("thread/resume", 0, #""result":{"thread":{"id":"T","path":"/x/rollout-1-T.jsonl"}}"#)
+        try await answer("thread/revert", 0, #""result":{"thread":{"id":"T","path":"/x/rollout-2-T_F.jsonl"}}"#)
+        try await starting.value
+        #expect(sent("thread/revert")[0]["params"] == ["threadId": "T", "beforeTurnId": "U2"])
+        #expect(runner.transcript?.lastPathComponent == "rollout-2-T_F.jsonl" && runner.nextLaunch == .resume(SessionID("s")))
     }
 
     /// A fork is made by its parent's thread and the last turn it keeps; from then on it's a thread of its own (ADR 0218).

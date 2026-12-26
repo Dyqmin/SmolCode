@@ -181,6 +181,21 @@ struct CodexIndexTests {
         #expect(SideChatMarker.offsets(of: [place], in: early).isEmpty)
     }
 
+    /// Its marker stays, where the rewind cut, so the side chat can still be opened (ADR 0221).
+    @Test func aSideChatOfARewoundTurnIsPlacedAtTheCut() throws {
+        let start = Self.meta(Self.a) + Self.prompt("p1", "One"), more = start + Self.prompt("p2", "Two")
+        let old = try write(Self.a, more)
+        let new = try write(Self.a, file: Self.a2, Self.meta(Self.a, base(Self.a, start.utf8.count)) + Self.prompt("p3", "Three"))
+        let cut = ByteOffset(start.utf8.count - 1)
+        let removed = "\(Self.a):\(more.utf8.count)"
+        #expect(SideChatMarker.offsets(of: [removed], in: old)[removed] == ByteOffset(more.utf8.count - 1))
+        #expect(SideChatMarker.offsets(of: [removed], in: new)[removed] == cut)
+        // Rewound again to before that: a place in the file it left leads to the same cut.
+        let last = "01a2b230-6e24-7391-aec2-3fd42553ac64", left = "\(Self.a2):400"
+        let newest = try write(Self.a, file: last, Self.meta(Self.a, base(Self.a, start.utf8.count)))
+        #expect(SideChatMarker.offsets(of: [left], in: newest)[left] == cut)
+    }
+
     @Test func aRevertMovesTheSessionToItsNewFile() async throws {
         let start = Self.meta(Self.a) + Self.prompt("p1", "One")
         let old = try write(Self.a, start + Self.prompt("p2", "Dropped"))

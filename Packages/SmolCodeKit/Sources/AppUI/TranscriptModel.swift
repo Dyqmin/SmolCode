@@ -410,6 +410,14 @@ final class TranscriptModel {
         publish()
     }
 
+    /// The rows both have stay as the user left them: `other` is the same conversation, up to a rewind.
+    func keepOpened(from other: TranscriptModel) {
+        let kept = Set(other.rows.map(\.id))
+        expanded = expanded.subtracting(kept).union(other.expanded.intersection(kept))
+        toggledSteps.merge(other.toggledSteps.filter { kept.contains($0.key) }) { $1 }
+        visualHeights.merge(other.visualHeights.filter { kept.contains($0.key) }) { $1 }
+    }
+
     /// Shows the hidden rows again (the rewind was undone).
     func unhide() {
         hiddenRange = nil

@@ -504,7 +504,7 @@ public final class AppModel {
                 self.observeSideChats(root: record?.rootUuid)
                 if let record, record.harness == .codex, record.id == self.selectedSessionID?.rawValue {
                     self.noteCodex(record)
-                    self.showCodexFile(record.url, of: record.sessionID)
+                    if let file = self.codexSessions[record.sessionID]?.file { Task { await self.showCodexFile(file, of: record.sessionID) } }
                 }
                 if let record, let transcript = self.transcript, transcript.sessionID.rawValue == record.id {
                     if transcript.preview != nil {
@@ -569,7 +569,7 @@ public final class AppModel {
             }
             return
         }
-        let url = URL(fileURLWithPath: record.path)
+        let url = record.harness == .codex ? codexFile(of: record) : record.url
         let t = TranscriptModel(sessionID: id, fileURL: url)
         if record.rootUuid != nil, !record.isSideChat, let origin = try? store.forkOrigin(of: id) {
             t.forkOrigin = origin
@@ -584,7 +584,8 @@ public final class AppModel {
 
     /// A Session's transcript file: the index's path, else where a new Session's will be.
     func transcriptURL(of id: SessionID) -> URL? {
-        if let path = (try? store.session(id))??.path { return URL(fileURLWithPath: path) }
+        if let record = (try? store.session(id)) ?? nil { return record.harness == .codex ? codexFile(of: record) : record.url }
+        if let file = codexSessions[id]?.file { return file }
         return newSessions[id].map { transcriptURL(cwd: $0, id: id) }
     }
 
@@ -830,14 +831,15 @@ public final class AppModel {
     // MARK: Rewind and edit (ADR 0059)
 
     /// A rewind waiting for its prompt: the next launch continues from `anchor` (`--resume-session-at`), and
-    /// the transcript hides `hidden` until the CLI writes the new branch.
+    /// the transcript hides `hidden` until the CLI writes the new branch. For Codex `anchor` is the first turn to take away
+    /// (`thread/revert`), and `hidden` lasts until its new file is shown (ADR 0221).
     struct PendingRewind: Equatable {
         var anchor: String
         var hidden: Range<ByteOffset>
         var promptText: String
     }
 
-    private(set) var pendingRewinds: [SessionID: PendingRewind] = [:]
+    var pendingRewinds: [SessionID: PendingRewind] = [:]
 
     /// The rewind the user is asked to confirm.
     struct RewindRequest: Identifiable {
@@ -859,22 +861,41 @@ public final class AppModel {
     func canRewind(_ id: SessionID) -> Bool {
         // The database read last: the transcript asks on every update while a reply streams in, when a running turn
         // already says no.
-        guard runtimes[id]?.isTurnActive != true, terminals[id]?.isProcessRunning != true, !isCodex(id) else { return false }
+        guard runtimes[id]?.isTurnActive != true, terminals[id]?.isProcessRunning != true else { return false }
+        if isCodex(id) { return codexSessions[id]?.file != nil }
         return jsonlExists(id)
+    }
+
+    /// Where a rewind to before `row` (a prompt) continues from. Nil when it can't, with the reason shown.
+    private func rewindAnchor(_ id: SessionID, before row: TranscriptRow) async -> String? {
+        let refusal = "Couldn't rewind: wait for the turn to finish, and switch back from the terminal."
+        guard canRewind(id), let t = transcript, t.sessionID == id, let index = t.rows.firstIndex(of: row), index > 0 else {
+            processStatus = refusal
+            return nil
+        }
+        if isCodex(id) {
+            guard case .prompt(let message?, _) = row else { processStatus = "Couldn't rewind: the message's turn is unknown."; return nil }
+            return await codexRewindTurn(message, in: t.fileURL)
+        }
+        guard let anchor = t.anchor(before: index) else { processStatus = refusal; return nil }
+        return anchor
+    }
+
+    /// Opens the editor, unless the message can't be rewound to: better said before the user types.
+    func startEdit(_ id: SessionID, prompt row: TranscriptRow, open: @escaping () -> Void) {
+        guard isCodex(id) else { return open() }
+        Task { if await rewindAnchor(id, before: row) != nil { open() } }
     }
 
     /// Asks before rewinding to before `row` (a prompt).
     func requestRewind(_ id: SessionID, before row: TranscriptRow) {
-        guard canRewind(id), let t = transcript, t.sessionID == id, let index = t.rows.firstIndex(of: row),
-              let anchor = t.anchor(before: index), let text = t.promptText(of: row) else {
-            processStatus = "Couldn't rewind: wait for the turn to finish, and switch back from the terminal."
-            return
-        }
+        guard let t = transcript, t.sessionID == id, let text = t.promptText(of: row) else { return }
         let uuid: String? = if case .prompt(let u, _) = row { u } else { nil }
         let url = t.fileURL
         let images = t.promptImages(of: row)
         Task {
-            let restorable = await Task.detached { uuid.map { FileRewind.hasCheckpoint(transcript: url, promptUUID: $0) } ?? false }.value
+            guard let anchor = await rewindAnchor(id, before: row) else { return }
+            let restorable = isCodex(id) ? false : await Task.detached { uuid.map { FileRewind.hasCheckpoint(transcript: url, promptUUID: $0) } ?? false }.value
             rewindRequest = RewindRequest(session: id, row: row, promptUUID: uuid, anchor: anchor, text: text, images: images,
                                           canRestoreCode: restorable)
         }
@@ -909,7 +930,7 @@ public final class AppModel {
                 return false
             }
         }
-        if processStatus?.hasPrefix("Couldn't restore code") == true { processStatus = nil }
+        if processStatus?.hasPrefix("Couldn't restore code") == true || processStatus?.hasPrefix("Couldn't rewind") == true { processStatus = nil }
         restartForRemoteControl(r.session)
         let hidden = transcript?.sessionID == r.session ? transcript!.rangeHidden(from: r.row) : r.row.firstOffset..<(r.row.firstOffset + 1)
         pendingRewinds[r.session] = PendingRewind(anchor: r.anchor, hidden: hidden, promptText: r.text)
@@ -931,7 +952,7 @@ public final class AppModel {
     /// Sends an edited message: rewinds the conversation (not the code) to before it, then sends the new text with
     /// the message's images (ADR 0182). An image that can't be read stops it before anything is rewound.
     func edit(_ id: SessionID, prompt row: TranscriptRow, text: String) async {
-        guard let t = transcript, t.sessionID == id, let index = t.rows.firstIndex(of: row), let anchor = t.anchor(before: index) else { return }
+        guard let t = transcript, t.sessionID == id, let anchor = await rewindAnchor(id, before: row) else { return }
         let shown = t.promptImages(of: row)
         let images = shown.isEmpty ? [] : await ShownImage.originals(of: shown)
         guard images.count == shown.count else {
@@ -1097,6 +1118,8 @@ public final class AppModel {
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var headlessLauncher: (any HeadlessLaunching)?
     @ObservationIgnored var codexLauncher: (any CodexLaunching)?
+    /// The file being read to replace the shown transcript (`showCodexFile`).
+    @ObservationIgnored var codexFileSwap: (file: URL, task: Task<Void, Never>)?
 
     func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {
         if let rt = runtimes[id], rt.runner.isProcessRunning { return rt }

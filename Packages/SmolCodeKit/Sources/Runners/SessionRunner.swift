@@ -51,6 +51,7 @@ public enum SessionLaunch: Sendable, Hashable {
     case fork(SessionID, from: SessionID, at: String?)
     /// The same Session, continued from an earlier message (`--resume <id> --resume-session-at <uuid>`): a
     /// rewind or an edit (ADR 0059). The CLI appends a new branch; the old lines stay in the file.
+    /// For Codex, `at` is the first turn to take away (`thread/revert`, ADR 0221).
     case rewind(SessionID, at: String)
 
     /// A new Session with a fresh lowercase UUID (the form the CLI uses).

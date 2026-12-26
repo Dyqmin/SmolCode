@@ -158,6 +158,7 @@ Continuing a Session from before one of your messages: the conversation after it
 file as an old branch and isn't shown), and optionally the files Claude changed since are restored. **Edit**
 is a Rewind (conversation only) that sends the changed message at once. The same Session continues; a Fork
 makes a new one. Code: `SessionLaunch.rewind`, `FileRewind`, `PendingRewind`. ADR 0059.
+A Codex Session is rewound by whole turns, its files stay as they are, and the thread goes on in a new file (ADR 0221).
 
 ## Harness
 
