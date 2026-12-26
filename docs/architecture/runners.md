@@ -64,7 +64,7 @@ the turn's end) and takes answers. A reply's ID is the one its lines have in the
 the index once), which are set up on this Mac, whose transcript a file is, and watching all their files. A new harness is registered there. Shared code
 in AppUI never names a harness; `HarnessLeakTests` fails otherwise, and counts what's left of Claude Code's own features outside its driver.
 What a harness has that another may not is in its driver's `HarnessFeatures` (`HarnessDriver`): the terminal, Remote Control,
-restoring files, a mode change during a turn, the cache timer, MCP settings, knowing of other processes. Shared code asks `AppModel.has(_:_:)`,
+restoring files, a mode change during a turn, the cache timer, the context breakdown, MCP settings, knowing of other processes. Shared code asks `AppModel.has(_:_:)`,
 never which harness it is. `StrategyCapabilities` are what a Runner can do; these are known without one.
 
 Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt, in the model menu (`ModelMenu`).

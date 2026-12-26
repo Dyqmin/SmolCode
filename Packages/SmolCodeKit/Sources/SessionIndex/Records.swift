@@ -70,6 +70,9 @@ public struct SessionRecord: Codable, Sendable, Equatable, FetchableRecord, Pers
     /// Which agent runs it (ADR 0213), and that agent's own ID for the conversation when it isn't the Session's (Codex).
     public var harness: Harness = .claudeCode
     public var threadId: String?
+    /// What fills the context and its window, when the transcript says both (Codex). Else they come from `lastUsageJSON`.
+    public var contextTokens: Int?
+    public var contextWindow: Int?
 
     public var sessionID: SessionID { SessionID(id) }
     public var branchList: [String] { (branches ?? "").split(separator: "\n").map(String.init) }

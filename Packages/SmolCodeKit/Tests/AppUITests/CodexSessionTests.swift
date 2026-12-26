@@ -47,6 +47,21 @@ struct CodexSessionTests {
         #expect(model.harnesses.codex.sessions[id] == nil)
     }
 
+    /// The window is the file's own, never assumed, and there's no breakdown to click for.
+    @Test func theContextBarReadsTheFile() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let thread = CodexIndexSample.thread, id = SessionID(thread)
+        let lines = [#"{"timestamp":"2026-12-26T10:00:00.000Z","type":"session_meta","payload":{"id":"\#(thread)","cwd":"\#(root.path)","source":"vscode"}}"#,
+                     #"{"timestamp":"2026-12-26T10:00:01.000Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":90000,"total_tokens":95000},"model_context_window":475000}}}"#]
+        try (lines.joined(separator: "\n") + "\n").write(to: root.appending(path: "codex/sessions/2026/12/26/rollout-2026-12-26T10-00-00-\(thread).jsonl"), atomically: true, encoding: .utf8)
+        await model.indexInBackground()
+        model.select(id)
+        for _ in 0..<100 where model.contextUsage == nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.contextUsage == ContextUsage(tokens: 95_000, window: 475_000))
+        #expect(!model.has(.contextReport, id) && model.selectedCacheWarmth == nil)
+    }
+
     /// What Codex lacks is left out or refused in words, and comes back when the draft's agent changes (ADR 0222).
     @Test func whatAHarnessLacksIsLeftOut() async throws {
         let (model, root) = try makeModel()

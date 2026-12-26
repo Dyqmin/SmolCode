@@ -380,7 +380,8 @@ struct EntryDecoder {
             promptSource: raw.promptSource, lastPrompt: raw.lastPrompt, relocatedCwd: raw.relocatedCwd,
             blocks: heads, originKind: raw.originKind, opensSideChat: opensSideChat,
             permissionMode: raw.permissionMode, effort: raw.effort, pullRequest: raw.pullRequest,
-            isQueuedPrompt: raw.isQueuedPrompt, isFiller: raw.message?.isFiller ?? false)
+            isQueuedPrompt: raw.isQueuedPrompt, isFiller: raw.message?.isFiller ?? false,
+            tokensBeforeCompaction: raw.compactMetadata?.preTokens)
     }
 }
 

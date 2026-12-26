@@ -1636,17 +1636,21 @@ extension AppModel {
         }
     }
 
-    /// The selected Session's context use, from the index (last usage, model) and the open transcript's
-    /// compaction rows. Nil before the first reply.
+    /// The selected Session's context use, from the index (what the transcript says fills it, else the last usage and
+    /// the model) and the open transcript's compaction rows. Nil before the first reply.
     var contextUsage: ContextUsage? {
         _ = contextWindowsVersion
-        guard let record = selectedSession, let json = record.lastUsageJSON,
-              let usage = try? JSONDecoder().decode(Usage.self, from: Data(json.utf8)) else { return nil }
-        let tokens = ContextUsage.tokens(of: usage)
-        let (window, assumed) = ContextWindows.window(for: record.model, learned: learnedContextWindows, tokens: tokens)
+        guard let record = selectedSession else { return nil }
         let compactions = transcript?.rows.compactMap { row -> Int? in
             if case .compaction(_, _, let pre) = row { return pre } else { return nil }
         } ?? []
+        if let tokens = record.contextTokens, let window = record.contextWindow {
+            return ContextUsage(tokens: tokens, window: window, compactions: compactions)
+        }
+        guard let json = record.lastUsageJSON,
+              let usage = try? JSONDecoder().decode(Usage.self, from: Data(json.utf8)) else { return nil }
+        let tokens = ContextUsage.tokens(of: usage)
+        let (window, assumed) = ContextWindows.window(for: record.model, learned: learnedContextWindows, tokens: tokens)
         return ContextUsage(tokens: tokens, window: window, windowIsAssumed: assumed,
                             compactions: compactions)
     }

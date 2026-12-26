@@ -222,6 +222,38 @@ struct CodexIndexTests {
         #expect(try store.session(SessionID(Self.a))?.path == new.path)
     }
 
+    /// The context's fill and window are the last count's, in a fork and after a revert the last one that's kept.
+    @Test func theContextIsTheLastCounts() async throws {
+        func count(_ tokens: Int, _ window: Int) -> String {
+            Self.line("event_msg", #"{"type":"token_count","info":{"last_token_usage":{"input_tokens":0,"total_tokens":\#(tokens)},"model_context_window":\#(window)}}"#)
+        }
+        func context(_ id: String) async throws -> [Int?] {
+            try await indexer.scan()
+            try await indexer.consumeDirty()
+            let r = try #require(try store.session(SessionID(id)))
+            // Not Claude's usage: no Cache ring.
+            #expect(r.lastResponseAt == nil && r.lastUsageJSON == nil)
+            return [r.contextTokens, r.contextWindow]
+        }
+        let empty = Self.meta(Self.a) + Self.prompt("p1", "One")
+        let old = try write(Self.a, empty)
+        #expect(try await context(Self.a) == [nil, nil])
+        let start = empty + count(12_461, 258_400)
+        // Another model's window, then a review, which counts nothing.
+        let all = start + Self.prompt("p2", "Two") + count(16_801, 475_000)
+            + Self.line("event_msg", #"{"type":"task_started","turn_id":"inner","model_context_window":100000}"#)
+        let handle = try FileHandle(forWritingTo: old)
+        try handle.write(contentsOf: Data(all.utf8))
+        try handle.close()
+        #expect(try await context(Self.a) == [16_801, 475_000])
+        try write(Self.b, Self.meta(Self.b, base(Self.a, start.utf8.count)))
+        #expect(try await context(Self.b) == [12_461, 258_400])
+        try write(Self.a, file: Self.a2, Self.meta(Self.a, base(Self.a, start.utf8.count)))
+        #expect(try await context(Self.a) == [12_461, 258_400])
+        try write(Self.a, file: "01a2b230-6e24-7391-aec2-3fd42553ac64", Self.meta(Self.a, base(Self.a, empty.utf8.count)))
+        #expect(try await context(Self.a) == [nil, nil])
+    }
+
     @Test func theFirstPromptBecomesTheTitleWhenItsLineLands() async throws {
         let start = Self.meta(Self.a)
         let url = try write(Self.a, start)

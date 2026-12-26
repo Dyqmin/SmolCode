@@ -88,8 +88,16 @@ struct CodexDecoder {
             var m = meta("user")
             m.promptText = "[Request interrupted by user]"
             return Parsed(metadata: [m], entry: .userPrompt(m, text: m.promptText!))
+        case "token_count":
+            var m = meta("codex:" + type)
+            // The whole last call. Its parts won't do: after a compaction only the total is filled, with Codex's estimate.
+            if let info = payload["info"], let tokens = info["last_token_usage"]?["total_tokens"]?.doubleValue, tokens > 0,
+               let window = info["model_context_window"]?.doubleValue, window > 0 {
+                m.contextFill = ContextFill(tokens: Int(tokens), window: Int(window))
+            }
+            return Parsed(metadata: [m], entry: .event(m))
         default:
-            return quiet()  // task_started, task_complete, token_count, thread_settings_applied, …
+            return quiet()  // task_started, task_complete, thread_settings_applied, …
         }
     }
 

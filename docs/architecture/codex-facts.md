@@ -43,6 +43,17 @@ version it was checked against.
   - **On a running turn it doesn't fail: it interrupts the turn** and takes it away.
   - Forks made from a removed turn, with and without `lastTurnId`, still had it and went on.
 - **Compaction** stays in the file: a `compacted` line, then a `ContextCompaction` item with only an ID.
+- **What fills the context** (0.180.0, live and in the file): after each model call an `event_msg` / `token_count` with `info`
+  (null when there's nothing to say): `last_token_usage`, `total_token_usage` and `model_context_window`.
+  - `last_token_usage.total_tokens` is what fills it now: the last call's input (the cached part included) and output. `total_token_usage` adds up every
+    call of the thread, 269k in one that held 25k.
+  - `model_context_window` is 95% of the model's `context_window` in `models_cache.json` (`effective_context_window_percent`): 475,000 of
+    500,000, 258,400 of 272,000. It changes with the first reply of another model.
+  - **A compaction writes `compacted`, then a count, then its item.** That count's parts are 0 and only `total_tokens` is filled, with Codex's estimate of what's
+    left: 14.9k, where the next call had 12.5k.
+  - Codex compacted by itself between 244k and 246k of 258.4k (a local mock model), which fits 90% of the 272k.
+  - A fork, a revert and a resume write no count, and a review writes none in the Session's file.
+  - Nothing in the generated types breaks it down, as Claude Code's `/context` does.
 - **Reasoning** items were always empty (`summary_text: []`), and nothing streamed, also with `summary: "detailed"` (three models).
 - **A subagent has a file of its own.** Its first `session_meta` has `source: {"subagent": {"thread_spawn": …}}`,
   `thread_source: "subagent"` and `parent_thread_id`. A second `session_meta`, the parent's, follows, so only the first one counts.
@@ -167,7 +178,8 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
 - `model/list` (paged by `nextCursor`): `model`, `displayName`, `isDefault`, `supportedReasoningEfforts`, `defaultReasoningEffort`,
   `inputModalities`. Efforts differ by model, up to `ultra` and `persistent`. `isDefault` isn't what a thread gets when the config names a model:
   `config/read` has that (`model`, `model_reasoning_effort`).
-- `thread/tokenUsage/updated` (with the context window) and `account/rateLimits/updated` cover usage.
+- `thread/tokenUsage/updated` has the same numbers as the file's `token_count` ("Transcript files"), and comes once more, with the last count, after a resume and at a
+  fork's first turn. `account/rateLimits/updated` has the 5-hour and weekly limits.
 
 From another app's Codex adapter, handled in `CodexRunner`, most of it not seen here: `turn/started` and `turn/completed` can come before
 the answer to `turn/start`; an interrupt for a turn that is over gets no answer; subagents run on their own `threadId` over the

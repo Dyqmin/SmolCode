@@ -98,6 +98,10 @@ public struct EntryMetadata: Sendable, Equatable {
     public var isQueuedPrompt = false
     /// The CLI's "No response requested.", written when a Session goes on after a turn that was cut: no row.
     public var isFiller = false
+    /// What fills the context after this line, for a harness whose file says it (Codex).
+    public var contextFill: ContextFill? = nil
+    /// Tokens in context before the compaction this line marks, when the line has it itself.
+    public var tokensBeforeCompaction: Int? = nil
 
     /// A prompt the user typed: a `user` entry that's not meta, not a tool result, not a compact summary,
     /// and not a message the CLI injected (a background task finishing, a subagent's hand-back, a plugin).

@@ -60,6 +60,7 @@ struct TranscriptOutlineTests {
     @Test func compactionMarkerAndCollapsedSummary() throws {
         let rows = try outline(url("compaction", "repoA"))
         let compactionIndex = try #require(rows.firstIndex { if case .compaction = $0 { true } else { false } })
+        if case .compaction(_, _, let before) = rows[compactionIndex] { #expect(before == 216_474) }
         guard case .compactSummary = rows[compactionIndex + 1] else { Issue.record("summary must follow the marker"); return }
     }
 

@@ -332,6 +332,17 @@ public final class SessionIndexStore: Sendable {
             // ADR 0217: the PRs Codex Sessions opened, in lines read before without them (caught up like v20's).
             try db.execute(sql: "UPDATE session SET prOffset = 0 WHERE harness = 'codex'")
         }
+        m.registerMigration("v27-context-fill") { db in
+            try db.alter(table: "session") { t in
+                t.add(column: "contextTokens", .integer)
+                t.add(column: "contextWindow", .integer)
+            }
+            // In Codex's lines read before without it: they're read again, so what was read from them goes first.
+            let codex = "SELECT id FROM session WHERE harness = 'codex'"
+            try db.execute(sql: "DELETE FROM prompt WHERE sessionId IN (\(codex))")
+            try db.execute(sql: "DELETE FROM unsupported_entry WHERE sessionId IN (\(codex))")
+            try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL WHERE harness = 'codex'")
+        }
         return m
     }
 }

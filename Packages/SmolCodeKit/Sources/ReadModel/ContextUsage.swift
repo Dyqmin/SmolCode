@@ -1,13 +1,13 @@
 import Foundation
 
 /// How full a Session's context is: the tokens the last main-thread API call sent (input + cache read +
-/// cache write) against the model's context window. Built from the JSONL alone; no process (principle 1).
+/// cache write), or what the transcript says fills it (`ContextFill`), against the model's context window. Built from the JSONL alone; no process (principle 1).
 public struct ContextUsage: Sendable, Equatable {
     public var tokens: Int
     public var window: Int
     /// True when the window came from the built-in table's fallback, not from the model id or a stream result.
     public var windowIsAssumed: Bool
-    /// Token counts at which the conversation was compacted (`compact_boundary` `preTokens`), oldest first.
+    /// Token counts at which the conversation was compacted, oldest first.
     public var compactions: [Int]
 
     public init(tokens: Int, window: Int, windowIsAssumed: Bool = false, compactions: [Int] = []) {
@@ -23,6 +23,12 @@ public struct ContextUsage: Sendable, Equatable {
     public static func tokens(of usage: Usage) -> Int {
         usage.inputTokens + usage.cacheReadInputTokens + usage.cacheCreationInputTokens
     }
+}
+
+/// The tokens in context and the window they have to fit, as the transcript itself records them.
+public struct ContextFill: Sendable, Equatable {
+    public var tokens: Int
+    public var window: Int
 }
 
 /// Context window per model. The JSONL doesn't record it (cli-facts, "Usage, cache and context"): a model id

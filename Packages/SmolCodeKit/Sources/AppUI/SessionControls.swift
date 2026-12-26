@@ -241,34 +241,44 @@ private struct ModeMenu: View {
     }
 }
 
-/// "Context ▬▬── 31% (1M)" on the right under the field; a click opens the breakdown (ADR 0058).
+/// "Context ▬▬── 31% (1M)" on the right under the field; a click opens the breakdown (ADR 0058), if the harness has one.
 struct ContextBar: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
 
     var body: some View {
-        if let usage = model.contextUsage {
-            Button { Task { await model.showContextReport() } } label: {
-                HStack(spacing: theme.spacing.s + theme.spacing.xxs) {
-                    Text("Context")
-                    UsageBar(fraction: usage.fraction,
-                             marks: usage.compactions.map { Double($0) / Double(max(usage.window, 1)) }, width: 72)
-                    HStack(spacing: theme.spacing.xs) {
-                        Text(usage.fraction.formatted(.percent.precision(.fractionLength(0)))).fontWeight(.medium)
-                            .foregroundStyle(.primary)
-                        Text("(\(ContextMeterBar.compact(usage.window).uppercased()))")
-                    }
-                    .monospacedDigit()
-                }
-                .font(.ui(size: theme.type.uiSmall))
-                .foregroundStyle(.textTertiary)
-                .padding(.horizontal, theme.spacing.s)
-                .frame(height: theme.controls.bar - 6)  // raw: as tall as the pills
-                .contentShape(Rectangle())
+        if let usage = model.contextUsage, let id = model.selectedSessionID {
+            let label = "Context used: \(Int((usage.fraction * 100).rounded())) percent"
+            if model.has(.contextReport, id) {
+                Button { Task { await model.showContextReport() } } label: { bar(usage) }
+                    .buttonStyle(.plain)
+                    .help(ContextMeterBar.help(usage) + ". Click for the breakdown.")
+                    .accessibilityLabel(label)
+            } else {
+                bar(usage)
+                    .help(ContextMeterBar.help(usage))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(label)
             }
-            .buttonStyle(.plain)
-            .help(ContextMeterBar.help(usage) + ". Click for the breakdown.")
-            .accessibilityLabel("Context used: \(Int((usage.fraction * 100).rounded())) percent")
         }
+    }
+
+    private func bar(_ usage: ContextUsage) -> some View {
+        HStack(spacing: theme.spacing.s + theme.spacing.xxs) {
+            Text("Context")
+            UsageBar(fraction: usage.fraction,
+                     marks: usage.compactions.map { Double($0) / Double(max(usage.window, 1)) }, width: 72)
+            HStack(spacing: theme.spacing.xs) {
+                Text(usage.fraction.formatted(.percent.precision(.fractionLength(0)))).fontWeight(.medium)
+                    .foregroundStyle(.primary)
+                Text("(\(ContextMeterBar.compact(usage.window).uppercased()))")
+            }
+            .monospacedDigit()
+        }
+        .font(.ui(size: theme.type.uiSmall))
+        .foregroundStyle(.textTertiary)
+        .padding(.horizontal, theme.spacing.s)
+        .frame(height: theme.controls.bar - 6)  // raw: as tall as the pills
+        .contentShape(Rectangle())
     }
 }

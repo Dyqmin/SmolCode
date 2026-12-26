@@ -141,7 +141,8 @@ no Workspace leads to them.
 
 `v24-harness` (ADR 0213) adds `session.harness`, `session.threadId` and `harness_thread` ("Codex files" above).
 `v25-codex-models` (ADR 0214) re-reads Codex Sessions for their model and effort. `v26-codex-pull-requests` (ADR 0217) sets their
-`prOffset` back to 0.
+`prOffset` back to 0. `v27-context-fill` adds
+`session.contextTokens` and `session.contextWindow`, and re-reads Codex Sessions for them.
 
 The index is derived and safe to delete, except for the Workspace tables, `harness_thread` and `lastSeenOffset`, which only
 exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.
@@ -417,6 +418,8 @@ Code: `ContextUsage`, `ContextWindows` (ReadModel), `ContextMeterView` (AppUI, c
 the Context row of the Usage card (`UsageRowsView`, ADR 0057) beside the transcript: "Context 1M" with the
 share used; a click opens the `/context` breakdown (ADR 0058).
 
+- A transcript that says both numbers itself (Codex's `token_count`, codex-facts) is taken at its word: `EntryMetadata.contextFill`, stored in
+  `session.contextTokens` and `contextWindow`. Its count includes the last reply. The next two points are for Claude Code, whose JSONL doesn't.
 - Tokens in context = `input_tokens + cache_read_input_tokens + cache_creation_input_tokens` of the last
   main-thread assistant line (stored in `session.lastUsageJSON`). Sidechain lines and `<synthetic>` lines
   (zero usage) are skipped by the indexer.
@@ -424,7 +427,9 @@ share used; a click opens the `/context` breakdown (ADR 0058).
   (`model_usage_since_last_result[model].contextWindow`, kept in the app's defaults by model id); else the
   observed windows of known models (opus-5-5, haiku-5-5: 1M); else 200k, marked "assumed". A context above
   the window found means 1M, also "assumed".
-- Markers: a tick at each `compact_boundary`'s `preTokens`. The bar turns orange from 85%.
+- Markers: a tick at each compaction's tokens before it, on its outline row: `compact_boundary`'s `preTokens`, or Codex's last count before the
+  `compacted` line. The bar is amber from 60% and red from 85% (`UsageLevel`).
+- The bar under the field opens the breakdown only where the harness has one (`HarnessFeatures.contextReport`); else it's plain text with a tooltip.
 - It changes only when a reply lands in the JSONL; it has no animation of its own.
 
 ## Usage, plan usage and the environment card (ADR 0103; were Session details, ADR 0091)

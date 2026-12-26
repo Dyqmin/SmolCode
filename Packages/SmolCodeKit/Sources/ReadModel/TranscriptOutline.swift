@@ -144,6 +144,10 @@ public struct TranscriptOutlineBuilder: Sendable {
     private var latestTaskList: Int?
     /// Between a Codex fork's first line and its first own turn (ADR 0219).
     private var forkStarts = false
+    /// The last count of what fills the context (Codex), and the one a compaction began at: Codex counts again before
+    /// the line that marks it.
+    private var contextTokens: Int?
+    private var tokensBeforeCompaction: Int?
     /// The pull requests the CLI linked to the Session (`pr-link` lines), first seen first (ADR 0153).
     public private(set) var pullRequests: [PullRequestRef] = []
 
@@ -171,7 +175,10 @@ public struct TranscriptOutlineBuilder: Sendable {
             tip = uuid
         }
         if m.type == "codex:session_meta" { forkStarts = !rows.isEmpty } else if m.type == "codex:turn_context" { forkStarts = false }
+        if let fill = m.contextFill { contextTokens = fill.tokens }
         switch m.type {
+        case "codex:compacted":
+            tokensBeforeCompaction = contextTokens
         case "user":
             if m.isToolResult {
                 for head in m.blocks where head.type == "tool_result" {
@@ -215,7 +222,8 @@ public struct TranscriptOutlineBuilder: Sendable {
             if let pr = m.pullRequest, !pullRequests.contains(pr) { pullRequests.append(pr) }
         case "system" where m.subtype == "compact_boundary":
             closeRun()
-            rows.append(.compaction(offset: m.offset, trigger: nil, preTokens: nil))
+            rows.append(.compaction(offset: m.offset, trigger: nil, preTokens: m.tokensBeforeCompaction ?? tokensBeforeCompaction))
+            tokensBeforeCompaction = nil
         default:
             break
         }

@@ -167,6 +167,31 @@ struct CodexTranscriptTests {
     }
 
     private static let thread = "01a2b2ff-0000-7000-8000-000000000001"
+    static func count(input: Int, total: Int, window: Int = 258_400) -> String {
+        line("event_msg", #"{"type":"token_count","info":{"total_token_usage":{"input_tokens":900000,"total_tokens":900000},"last_token_usage":{"input_tokens":\#(input),"output_tokens":5,"total_tokens":\#(total)},"model_context_window":\#(window)}}"#)
+    }
+
+    @Test func aCountSaysWhatFillsTheContext() throws {
+        let read = try reader([Self.count(input: 12_456, total: 12_461), Self.line("event_msg", #"{"type":"token_count","info":null}"#),
+                               Self.count(input: 0, total: 14_872, window: 475_000)]).readMetadata()
+        #expect(read.items.map(\.contextFill) == [ContextFill(tokens: 12_461, window: 258_400), nil, ContextFill(tokens: 14_872, window: 475_000)])
+        #expect(read.unsupported.isEmpty)
+    }
+
+    /// Codex counts again, its estimate of what's left, before the line that marks the compaction.
+    @Test func aCompactionKnowsTheTokensBeforeIt() throws {
+        func compaction(_ id: String, left: Int) -> [String] {
+            [Self.line("compacted", #"{"message":""}"#), Self.line("turn_context", "{}"), Self.count(input: 0, total: left),
+             Self.item(#"{"type":"ContextCompaction","id":"\#(id)"}"#)]
+        }
+        let lines = [Self.prompt, Self.count(input: 240_000, total: 246_000)] + compaction("c1", left: 14_872)
+            + [Self.count(input: 12_518, total: 12_523)] + compaction("c2", left: 9_000)
+        let before = try rows(reader(lines)).compactMap { row -> Int? in
+            if case .compaction(_, _, let tokens) = row { tokens } else { nil }
+        }
+        #expect(before == [246_000, 12_523])
+    }
+
     private static func event(_ thread: String, _ turn: String, _ item: String) -> String {
         line("event_msg", #"{"type":"item_completed","thread_id":"\#(thread)","turn_id":"\#(turn)","item":\#(item)}"#)
     }

@@ -783,9 +783,9 @@ final class TranscriptModel {
                 if let card = NextSteps.card(input: input, result: result) { return .nextStep(card) }
             }
             return .missing
-        case .compaction(let o, _, _):
-            guard case .system(_, let s)? = entry(o) else { return .compaction(trigger: nil, preTokens: nil) }
-            return .compaction(trigger: s.compact?.trigger, preTokens: s.compact?.preTokens)
+        case .compaction(let o, _, let before):
+            guard case .system(_, let s)? = entry(o) else { return .compaction(trigger: nil, preTokens: before) }
+            return .compaction(trigger: s.compact?.trigger, preTokens: s.compact?.preTokens ?? before)
         case .compactSummary(let o):
             guard case .userPrompt(_, let text)? = entry(o) else { return .missing }
             return .compactSummary(text: text)
