@@ -1,9 +1,9 @@
 ---
 number: 0223
 title: One registry knows the harnesses, and a driver asks the app through a read-only context and tells it things as events
-status: proposed
+status: accepted
 date: 2026-12-26
-decided-by: Claude (requested by @Dyqmin)
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/runners.md, docs/architecture/overview.md, docs/product/roadmap.md]
 ---
 ## Context

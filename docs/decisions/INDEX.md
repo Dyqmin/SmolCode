@@ -223,4 +223,4 @@
 - [0220](0220-side-chats-for-codex.md) — Codex Sessions have side chats, forked as far as the conversation is — accepted
 - [0221](0221-codex-sessions-can-be-rewound-by-whole-turns.md) — Rewind and Edit work in Codex Sessions, by whole turns, when the next prompt is sent — accepted
 - [0222](0222-one-driver-per-harness.md) — What differs between harnesses is behind one driver per harness, and shared code never asks which one it has — accepted
-- [0223](0223-a-registry-of-harnesses-and-events-from-drivers.md) — One registry knows the harnesses, and a driver asks the app through a read-only context and tells it things as events — proposed
+- [0223](0223-a-registry-of-harnesses-and-events-from-drivers.md) — One registry knows the harnesses, and a driver asks the app through a read-only context and tells it things as events — accepted
