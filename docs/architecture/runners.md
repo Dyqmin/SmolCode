@@ -57,6 +57,9 @@ the turn's end) and takes answers. A reply's ID is the one its lines have in the
   App tools (ADR 0215): `AppToolRegistry.codexTools` goes with `thread/start` only, as Codex keeps a thread's tools for good; `callAppTool`
   answers `item/tool/call` from the registry of this start (`AppModel.appTools(for:)`, the same as Claude's), and refuses a subagent's call or one to a tool that is off now.
 
+Which harness a Session has is known in one place, `AppModel.harness(of:)` (`SessionHarness`, ADR 0222): set when a Session is made here
+(`setHarness`), else read from the index once. The `isCodex` checks left in AppUI move into one driver per harness, step by step; don't add more.
+
 Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt, in the model menu (`ModelMenu`).
 Both have the same composer (ADR 0214); Codex's modes, models and efforts are in `CodexControls`; `SessionControls` and `ModelMenu` show either.
 A Codex fork (ADR 0218) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `AppModel.forkCodex`

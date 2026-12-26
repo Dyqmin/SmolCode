@@ -19,29 +19,21 @@ struct CodexSession {
 }
 
 extension AppModel {
-    /// Cheap enough for views, and enough for the selected Session and those run here. For any other: `harness(of:)`.
-    func isCodex(_ id: SessionID?) -> Bool { id.map { codexSessions[$0] != nil } ?? false }
-
-    func harness(of id: SessionID) -> Harness {
-        if isCodex(id) { return .codex }
-        return (try? store.session(id))??.harness ?? .claudeCode
-    }
-
-    /// "Claude" or "Codex", for texts about the Session's agent.
-    func agentName(_ id: SessionID?) -> String { (isCodex(id) ? Harness.codex : .claudeCode).agentName }
+    /// A check that hasn't moved into a driver yet (ADR 0222). Don't add more.
+    func isCodex(_ id: SessionID?) -> Bool { id.map { harness(of: $0) == .codex } ?? false }
 
     // MARK: Opening
 
     /// The agent a new Session runs with, until its first prompt. Remembered for the next one, like the mode (ADR 0156).
     func setDraftHarness(_ harness: Harness, for id: SessionID) {
         guard drafts[id] != nil, harness != self.harness(of: id) else { return }
-        if harness == .codex { beginCodexDraft(id) } else { codexSessions[id] = nil }
+        if harness == .codex { beginCodexDraft(id) } else { setHarness(harness, of: id) }
         defaults.set(harness.rawValue, forKey: "newSessionHarness")
     }
 
     /// A new Session with Codex starts with what was picked last for Codex (ADR 0156, 0214).
     func beginCodexDraft(_ id: SessionID) {
-        codexSessions[id] = CodexSession()
+        setHarness(.codex, of: id)
         if codexPicks[id] == nil { codexPicks[id] = newCodexPicks }
     }
 
@@ -59,10 +51,6 @@ extension AppModel {
         guard record.harness == .codex else { return }
         codexSessions[record.sessionID, default: CodexSession()].file = codexFile(of: record)
         codexSessions[record.sessionID]?.threadID = record.threadId
-        // Its nested Sessions show in its transcript, with their models (ADR 0216).
-        for child in nested.children(of: record.sessionID).compactMap(\.child) where codexSessions[child] == nil {
-            if let record = (try? store.session(child)) ?? nil { noteCodex(record) }
-        }
     }
 
     /// An indexed Codex Session's file. After a rewind here the index names the old one for a moment: a thread's latest file has
@@ -147,7 +135,8 @@ extension AppModel {
             kept = last
         }
         let id = SessionLaunch.newSession().sessionID
-        codexSessions[id] = CodexSession(forkTurn: kept.id)
+        setHarness(.codex, of: id)
+        codexSessions[id]?.forkTurn = kept.id
         codexPicks[id] = codexPicksToInherit(from: parent)
         openFork(id, of: parent, at: kept.lastLine, cwd: cwd)
         fillComposer(draft, images)
@@ -198,8 +187,6 @@ extension AppModel {
     /// The Session's running process, whichever its harness: for what the app itself sends (nested Sessions).
     func runtimeToSend(_ id: SessionID) async throws -> SessionRuntime {
         guard harness(of: id) == .codex else { return try await ensureRuntime(id) }
-        // Not opened since the app started: only the index knows it.
-        if !isCodex(id), let record = try store.session(id) { noteCodex(record) }
         return try await codexRuntime(id)
     }
 
@@ -216,6 +203,8 @@ extension AppModel {
         }
         try await checkOutDraft(id)
         commitDraft(id)
+        // Not opened since the app started: only the index knows its thread.
+        if codexSessions[id] == nil, let record = try store.session(id) { noteCodex(record) }
         guard let codex = codexSessions[id], let folder = cwd(of: id) else {
             throw CodexError(method: "session_meta", message: "the Session's folder is unknown")
         }

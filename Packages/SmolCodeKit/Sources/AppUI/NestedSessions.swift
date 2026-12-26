@@ -480,8 +480,8 @@ extension AppModel {
         if let section = (try? store.assignment(of: parent)) ?? nil { moveSession(child, toSection: section.sectionId) }
         try? store.renameSession(child, to: r.title)
         // Its parent's harness, and nothing of this counts as the last pick (ADR 0216).
+        setHarness(harness(of: parent), of: child)
         if harness(of: parent) == .codex {
-            codexSessions[child] = CodexSession()
             codexPicks[child] = CodexPicks(mode: r.mode.flatMap(SessionMode.init(rawValue:)) ?? codexMode(parent),
                                            model: r.model ?? codexModelToSend(parent), effort: r.effort ?? codexEffort(parent)?.id)
             return

@@ -134,13 +134,13 @@ extension AppModel {
         let id = SessionLaunch.newSession().sessionID
         newSessions[id] = cwd
         pendingForks[id] = (parent, nil)
+        setHarness(harness(of: parent), of: id)
         sideChatParents[id] = parent
         // The Session's permission mode, as the desktop app's side chats have it (cli-facts): a fork process
         // starts in the CLI's default otherwise. Plan becomes the mode it left: the side chat answers on the
         // side, and approving a plan belongs to the Session.
         if isCodex(parent) {
             // Without a last turn: as far as the conversation is, in the middle of a turn too (ADR 0220).
-            codexSessions[id] = CodexSession()
             let settings = codexTurnSettings(parent)
             codexPicks[id] = CodexPicks(mode: codexMode(parent), model: settings.model, effort: settings.effort)
         } else {

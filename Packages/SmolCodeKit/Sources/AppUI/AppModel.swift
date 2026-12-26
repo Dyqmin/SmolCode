@@ -174,7 +174,11 @@ public final class AppModel {
     }
     public private(set) var selectedSession: SessionRecord?
     public private(set) var selectedSessionID: SessionID?
-    /// Codex Sessions opened or started since launch (`AppModel+Codex`), and the ones started here by Codex's ID for them.
+    /// The harness of each Session made here since launch: a draft's can still change, so views follow it (`SessionHarness`).
+    var newHarnesses: [SessionID: Harness] = [:]
+    /// Indexed Sessions' harnesses, read once: views ask on every render.
+    @ObservationIgnored var storedHarnesses: [SessionID: Harness] = [:]
+    /// What Codex adds to a Session opened or started since launch (`AppModel+Codex`), and the ones started here by Codex's ID for them.
     var codexSessions: [SessionID: CodexSession] = [:]
     @ObservationIgnored var codexThreads: [String: SessionID] = [:]
     /// Mode, model and effort picked for Codex Sessions, kept across restarts (ADR 0214).
@@ -633,7 +637,7 @@ public final class AppModel {
     func startNewSession(folder: URL?, section: Int64? = nil) -> SessionID {
         let id = SessionLaunch.newSession().sessionID
         sessionAccounts[id] = workspaceAccount.id
-        if newSessionHarness == .codex { beginCodexDraft(id) }
+        if newSessionHarness == .codex { beginCodexDraft(id) } else { setHarness(.claudeCode, of: id) }
         drafts[id] = NewSessionDraft(folder: folder, sectionID: section, model: newSessionModel,
                                      repo: folder.flatMap(GitRepo.find(containing:)))
         // The effort and mode picked last start the new Session too (ADR 0156).
@@ -789,13 +793,14 @@ public final class AppModel {
         if draft != nil, message == nil {
             let id = startNewSession(folder: cwd, section: (try? store.assignment(of: parent))??.sectionId)
             // The parent's agent, whichever was picked last for new Sessions.
-            codexSessions[id] = codex ? CodexSession() : nil
+            setHarness(harness(of: parent), of: id)
             if codex { codexPicks[id] = codexPicksToInherit(from: parent) } else if let model = modelToInherit(from: parent) { drafts[id]?.model = model }
         } else if codex {
             Task { await forkCodex(parent, at: message, draft: draft, images: images) }
             return
         } else {
             let id = SessionLaunch.newSession().sessionID
+            setHarness(harness(of: parent), of: id)
             inheritModel(from: parent, to: id)
             openFork(id, of: parent, at: message, cwd: cwd)
         }

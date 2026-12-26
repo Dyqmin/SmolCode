@@ -34,6 +34,19 @@ struct CodexSessionTests {
         #expect(model.isCodex(first) && !model.canPickHarness(first))
     }
 
+    /// Indexed, but neither opened nor started since launch.
+    @Test func anUnopenedSessionsHarnessComesFromTheIndex() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let thread = CodexIndexSample.thread, id = SessionID(thread)
+        #expect(model.harness(of: id) == .claudeCode)  // unknown, and not remembered
+        let meta = #"{"timestamp":"2026-12-26T10:00:00.000Z","type":"session_meta","payload":{"id":"\#(thread)","cwd":"\#(root.path)","source":"vscode"}}"# + "\n"
+        try meta.write(to: root.appending(path: "codex/sessions/2026/12/26/rollout-2026-12-26T10-00-00-\(thread).jsonl"), atomically: true, encoding: .utf8)
+        await model.indexInBackground()
+        #expect(model.harness(of: id) == .codex && model.isCodex(id) && model.agentName(id) == "Codex")
+        #expect(model.codexSessions[id] == nil)
+    }
+
     @Test func codexPicksAreItsOwnAndBypassStaysInItsSession() async throws {
         let (model, root) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }
