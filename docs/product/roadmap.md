@@ -155,14 +155,24 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
 - Multi-agent dispatch: nested Sessions, first version done (ADR 0205, 2026-12-24). A child's
   questions and approvals in the parent, and messaging children: done (ADR 0206, 2026-12-24). Hand-off and starting one as a fork: done
   (ADR 0211, 2026-12-24). Later: plan steps, shared notes. "Don't ask again" on the offer: done (ADR 0210, 2026-12-24).
-- **Codex trial** (idea, 2026-12-24): can a second harness fit? A small throwaway test through Codex's app-server (JSON
-  over stdio, ADR 0076): run one Session, show its transcript, answer one approval. Nothing is checked yet. What it should
-  tell us:
+- **Codex trial** (started 2026-12-26, branch `codex-trial`): can a second harness fit? A small throwaway test through Codex's
+  app-server (JSON over stdio, ADR 0076): run one Session, show its transcript, answer one approval. Facts:
+  [codex-facts](../architecture/codex-facts.md). Step 1, done: a rollout file opens read-only in the transcript (View › Open
+  Codex Transcript…). Step 2, next: a Codex Runner with one prompt, streaming and one approval. The ADR comes after the trial.
+  A harness needs two adapters, one for the live process and one for its files. What the trial should tell us:
   - what a second Runner and transcript reader cost, and where the app uses `HeadlessRunner` directly instead of `SessionRunner`;
   - how models, effort and permission modes map;
   - whether App tools (nested Sessions, Next step) can reach it through a small local MCP server, and its tool timeouts;
   - the agent's name in the UI: "Claude" is written into the texts ("Message from Claude in …"); it would come from the
     Session's harness.
+- **ACP agents** (idea, 2026-12-26, after Codex): one adapter for agents that speak the
+  [Agent Client Protocol](https://agentclientprotocol.com) (Gemini CLI, Copilot CLI, Cursor, OpenCode and others). Not for
+  Claude Code or Codex: their ACP servers are extra programs around the CLIs the app drives directly.
+  - Prepared already: `ToolKind` has ACP's values.
+  - To decide first: history. ACP doesn't say where an agent keeps its sessions; `session/load` (optional) replays one through a
+    running agent, which breaks "viewing spawns zero processes". The way out is that the app records the updates it receives in
+    its own file and reads that. It would then own that history, which needs an ADR.
+  - Wait for v2: it has breaking changes and is a preview, and fork and rewind are still being designed.
 - The mod runtime (JavaScriptCore, capability manifest), the shared WKWebView panel, the agent contract
 - Native config editors: `/mcp`, `/hooks`, `/agents`, `/permissions`, `/memory` (`/mcp` done 2026-12-08 with MCP
   status, sign-in and plugin / claude.ai servers, ADRs 0129, 0130)

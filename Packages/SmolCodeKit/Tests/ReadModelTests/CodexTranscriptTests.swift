@@ -1,0 +1,92 @@
+import AppCore
+import Foundation
+@testable import ReadModel
+import Testing
+
+/// Codex rollout lines (synthetic, in the shape codex-cli 0.180.0 writes) through the same outline as Claude Code's.
+struct CodexTranscriptTests {
+    static func line(_ type: String, _ payload: String) -> String {
+        #"{"timestamp":"2026-12-26T10:00:00.000Z","type":"\#(type)","payload":\#(payload)}"#
+    }
+    static func item(_ json: String) -> String {
+        line("event_msg", #"{"type":"item_completed","thread_id":"t","turn_id":"u","item":\#(json)}"#)
+    }
+    static func command(_ id: String, _ script: String, parsed: String, status: String = "completed", output: String = "") -> String {
+        item(#"{"type":"CommandExecution","id":"\#(id)","command":["/bin/zsh","-lc","\#(script)"],"parsed_cmd":\#(parsed),"status":"\#(status)","aggregated_output":"\#(output)","exit_code":0}"#)
+    }
+    static let prompt = item(#"{"type":"UserMessage","id":"p1","content":[{"type":"text","text":"Add a line"}]}"#)
+    static let reply = item(#"{"type":"AgentMessage","id":"m1","content":[{"type":"Text","text":"Done."}],"phase":"final_answer"}"#)
+    static let patch = item(#"{"type":"FileChange","id":"f1","status":"completed","stdout":"Success","stderr":"","changes":{"/r/b.txt":{"type":"update","unified_diff":"@@ -1,3 +1,3 @@\n alpha\n-beta\n+BETA\n gamma\n","move_path":null},"/r/a.py":{"type":"add","content":"print(1)\n"}}}"#)
+
+    func reader(_ lines: [String]) throws -> TranscriptFileReader {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "codex-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appending(path: "rollout-2026-12-26T10-00-00-t.jsonl")
+        try Data((lines.joined(separator: "\n") + "\n").utf8).write(to: url)
+        return TranscriptFileReader(fileURL: url)
+    }
+
+    func rows(_ reader: TranscriptFileReader) throws -> [TranscriptRow] {
+        var b = TranscriptOutlineBuilder(includeUnsupported: true)
+        try reader.extendOutline(&b)
+        return b.rows
+    }
+
+    @Test func aTurnBecomesPromptStepsAndReply() throws {
+        let r = try reader([
+            Self.line("session_meta", #"{"id":"t","cwd":"/r"}"#),
+            Self.line("response_item", #"{"type":"message","role":"developer"}"#),
+            Self.prompt,
+            Self.command("c1", "cat a.txt", parsed: #"[{"type":"read","cmd":"cat a.txt","name":"a.txt","path":"a.txt"}]"#),
+            Self.command("c2", "wc -l a.txt", parsed: #"[{"type":"unknown","cmd":"wc -l a.txt"}]"#, output: "3 a.txt"),
+            Self.reply,
+        ])
+        let rows = try rows(r)
+        #expect(rows.count == 3)
+        guard case .prompt = rows[0], case .toolRun(let steps, _) = rows[1], case .assistantMessage(let id, _) = rows[2] else {
+            Issue.record("unexpected rows \(rows)"); return
+        }
+        #expect(id == "m1")
+        #expect(steps.map(\.toolKind) == [.read, .execute])
+        #expect(steps.allSatisfy { $0.resultOffset == $0.callOffset })
+        #expect(ToolRunSummary.text(for: steps) == "Read a file, ran a command")
+    }
+
+    /// The call and its result are one line: each side is read on its own.
+    @Test func oneLineHoldsTheCallAndItsResult() throws {
+        let r = try reader([Self.command("c", "wc -l a.txt", parsed: "[]", status: "failed", output: "denied")])
+        guard case .toolRun(let steps, _) = try rows(r)[0], case .assistant(_, let blocks)? = try r.entry(at: steps[0].callOffset),
+              case .toolResults(_, let results)? = try r.resultEntry(at: steps[0].resultOffset!) else { Issue.record("no call or result"); return }
+        #expect(blocks == [.toolUse(id: "c", name: "Shell", input: ["command": "wc -l a.txt"])])
+        #expect(results == [ToolResult(toolUseID: "c", text: "denied", isError: true)])
+        #expect(steps[0].isError)
+    }
+
+    @Test func aPatchReadsAsOneChangePerFile() throws {
+        let changes = try FileChanges.read(try reader([Self.patch]))
+        #expect(changes.map(\.path) == ["/r/a.py", "/r/b.txt"])
+        #expect(changes.map(\.added) == [1, 1])
+        #expect(changes.map(\.removed) == [0, 1])
+    }
+
+    @Test func aStoppedTurnAndAnUnknownItemShow() throws {
+        let rows = try rows(try reader([
+            Self.item(#"{"type":"SomethingNew","id":"x"}"#),
+            Self.line("event_msg", #"{"type":"turn_aborted","reason":"interrupted"}"#),
+        ]))
+        guard case .toolRun(let steps, _) = rows[0], case .stopped = rows[1] else { Issue.record("unexpected rows \(rows)"); return }
+        #expect(steps[0].name == "SomethingNew")
+    }
+
+    @Test func anUnknownLineIsUnsupportedNotAnError() throws {
+        guard case .unsupported(_, let type)? = try rows(try reader([Self.line("new_kind", "{}")])).first else {
+            Issue.record("expected an unsupported row"); return
+        }
+        #expect(type == "new_kind")
+    }
+
+    @Test func theFileNameSaysTheFormat() {
+        #expect(TranscriptFormat.of(URL(fileURLWithPath: "/x/rollout-2026-12-26T10-00-00-t.jsonl")) == .codex)
+        #expect(TranscriptFormat.of(URL(fileURLWithPath: "/x/0b3f.jsonl")) == .claudeCode)
+    }
+}

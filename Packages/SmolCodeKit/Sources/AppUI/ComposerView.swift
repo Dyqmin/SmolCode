@@ -70,7 +70,13 @@ struct ComposerView: View {
                             .id(asked.request.requestID)
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
                     }
-                    if viewOnly {
+                    if model.isCodex(id) {
+                        Label("Codex transcript, read-only.", systemImage: "eye")
+                            .font(.ui(.callout)).foregroundStyle(.textSecondary)
+                            .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .floatingGlass(theme)
+                    } else if viewOnly {
                         Label("Running in another terminal. This Session is view-only here until it stops.", systemImage: "eye")
                             .font(.ui(.callout)).foregroundStyle(.textSecondary)
                             .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)

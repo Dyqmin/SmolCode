@@ -646,6 +646,7 @@ final class TranscriptModel {
 
     nonisolated static func decode(_ row: TranscriptRow, reader: TranscriptFileReader) -> RowContent {
         func entry(_ o: ByteOffset) -> TranscriptEntry? { try? reader.entry(at: o) }
+        func resultEntry(_ o: ByteOffset) -> TranscriptEntry? { try? reader.resultEntry(at: o) }
         switch row {
         case .shell(let offsets):
             let text = offsets.compactMap { o -> String? in
@@ -717,7 +718,7 @@ final class TranscriptModel {
                 }
                 var result: String?
                 var images: [ShownImage] = []
-                if let r = step.resultOffset, case .toolResults(_, let results)? = entry(r) {
+                if let r = step.resultOffset, case .toolResults(_, let results)? = resultEntry(r) {
                     let match = results.first { $0.toolUseID == step.toolUseID } ?? results.first
                     result = match?.text
                     if let match, match.imageCount > 0 {
@@ -750,7 +751,7 @@ final class TranscriptModel {
                 }
             }
             var answers: [String: String] = [:]
-            if !step.isError, let r = step.resultOffset, case .toolResults(_, let results)? = entry(r),
+            if !step.isError, let r = step.resultOffset, case .toolResults(_, let results)? = resultEntry(r),
                let result = results.first(where: { $0.toolUseID == step.toolUseID }) {
                 answers = result.answers ?? Questions.answers(in: result.text, questions: questions)
             }
@@ -765,7 +766,7 @@ final class TranscriptModel {
         case .nextStep(let step):
             guard case .assistant(_, let blocks)? = entry(step.callOffset) else { return .missing }
             var result: ToolResult?
-            if let r = step.resultOffset, case .toolResults(_, let results)? = entry(r) {
+            if let r = step.resultOffset, case .toolResults(_, let results)? = resultEntry(r) {
                 result = results.first { $0.toolUseID == step.toolUseID }
             }
             for case .toolUse(let id, _, let input) in blocks where id == step.toolUseID {

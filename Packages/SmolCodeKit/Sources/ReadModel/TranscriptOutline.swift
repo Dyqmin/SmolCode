@@ -13,6 +13,8 @@ public struct ToolStep: Sendable, Equatable {
     }
     public var kind: Kind = .tool
     public var name: String
+    /// What the call does, whatever the harness calls it.
+    public var toolKind: ToolKind
     public var toolUseID: String?
     /// Offset of the assistant line holding the `tool_use` block.
     public var callOffset: ByteOffset
@@ -20,10 +22,11 @@ public struct ToolStep: Sendable, Equatable {
     public var resultOffset: ByteOffset?
     public var isError: Bool
 
-    public init(kind: Kind = .tool, name: String, toolUseID: String? = nil, callOffset: ByteOffset, resultOffset: ByteOffset? = nil,
-                isError: Bool = false) {
+    public init(kind: Kind = .tool, name: String, toolKind: ToolKind? = nil, toolUseID: String? = nil, callOffset: ByteOffset,
+                resultOffset: ByteOffset? = nil, isError: Bool = false) {
         self.kind = kind
         self.name = name
+        self.toolKind = toolKind ?? .ofClaudeTool(name)
         self.toolUseID = toolUseID
         self.callOffset = callOffset
         self.resultOffset = resultOffset
@@ -281,7 +284,7 @@ public struct TranscriptOutlineBuilder: Sendable {
                 appendTaskListCall(TaskListCall(name: head.toolName ?? "", toolUseID: head.toolUseID, callOffset: m.offset))
                 continue
             }
-            let step = ToolStep(name: head.toolName ?? "tool", toolUseID: head.toolUseID, callOffset: m.offset,
+            let step = ToolStep(name: head.toolName ?? "tool", toolKind: head.toolKind, toolUseID: head.toolUseID, callOffset: m.offset,
                                 resultOffset: nil, isError: false)
             let (run, index) = appendStep(step)
             if let id = head.toolUseID { pendingResults[id] = (run, index) }
@@ -538,11 +541,6 @@ public enum ToolRunSummary {
             case .tool:
                 if isHidden(s.name) { continue }
                 switch s.name {
-                case "Read": add("read")
-                case "Edit", "MultiEdit", "Write", "NotebookEdit": add("edited")
-                case "Bash": add("ran")
-                case "Grep", "Glob": add("searched")
-                case "WebFetch": add("fetched")
                 case "WebSearch": add("websearch")
                 case "Task", "Agent": add("agent")
                 case "Skill": add("skill")
@@ -550,7 +548,16 @@ public enum ToolRunSummary {
                 case AppToolNames.messageSession: add("message")
                 case AppToolNames.dismissTask: add("dismiss")
                 case AppToolNames.getStatus: add("pullRequest")
-                default: add(s.name)
+                default:
+                    switch s.toolKind {
+                    case .read: add("read")
+                    case .edit: add("edited")
+                    case .delete: add("deleted")
+                    case .execute: add("ran")
+                    case .search: add("searched")
+                    case .fetch: add("fetched")
+                    case .move, .think, .switchMode, .other: add(s.name)
+                    }
                 }
             }
         }
@@ -560,6 +567,7 @@ public enum ToolRunSummary {
             let phrase: String = switch key {
             case "read": "read " + n(c, "a file", "files")
             case "edited": c == 1 && oneEdit != nil ? oneEdit! : "edited " + n(c, "a file", "files")
+            case "deleted": "deleted " + n(c, "a file", "files")
             case "ran": "ran " + n(c, "a command", "commands")
             case "searched": c == 1 ? "searched the code" : "searched the code \(c) times"
             case "fetched": "fetched " + n(c, "a page", "pages")

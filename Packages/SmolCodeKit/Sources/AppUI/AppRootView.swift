@@ -229,7 +229,7 @@ public struct AppCommands: Commands {
                 Task { model.showsTerminal ? await model.closeTerminal() : await model.openInTerminal() }
             }
             .keyboardShortcut("j", modifiers: .command)
-            .disabled(model?.selectedSessionID == nil)
+            .disabled(model?.selectedSessionID == nil || model?.isCodex(model?.selectedSessionID) == true)
             Button("Stop Turn") { Task { await model?.interrupt() } }
                 .keyboardShortcut(".", modifiers: .command)
                 .disabled(model?.selectedRuntime?.isTurnActive != true)
@@ -294,6 +294,7 @@ public struct AppCommands: Commands {
             Button(model?.showDebug == true ? "Hide Debug" : "Show Debug") { model?.showDebug.toggle() }
                 .keyboardShortcut("i", modifiers: [.command, .option])
                 .disabled(model == nil)
+            Button("Open Codex Transcript…") { model?.chooseCodexTranscript() }.disabled(model == nil)
         }
     }
 }

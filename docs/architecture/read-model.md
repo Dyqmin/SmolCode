@@ -38,6 +38,18 @@ File format facts: [cli-facts](cli-facts.md).
 - **Pending rewind.** Until the rewound Session's next prompt lands, `TranscriptModel` hides the rows starting
   in a byte range (from the rewound prompt to what was read); lines appended later show.
 
+## Codex files (trial)
+
+`TranscriptFileReader` picks the format from the file name (`TranscriptFormat`): `rollout-…` is Codex. `CodexDecoder` turns its
+lines into the same `EntryMetadata` and `TranscriptEntry`, so the outline, the rows and the changes work as they are
+([codex-facts](codex-facts.md)). Two things differ:
+
+- A call and its result are one line: two metadata entries at one offset. `entry(at:)` reads the call, `resultEntry(at:)` the
+  result (for Claude Code, the result's own line).
+- What a step does is its `ToolKind`, which Codex's lines give and Claude Code's tool names map to.
+
+Such a transcript isn't indexed: it opens by hand, read-only. A fork's file shows only its own part.
+
 ## Offsets
 
 Per Session the index stores:

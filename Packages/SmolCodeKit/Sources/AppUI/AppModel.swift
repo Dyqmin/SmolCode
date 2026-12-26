@@ -425,6 +425,7 @@ public final class AppModel {
         } else if ownsProcesses {
             Task { processStatus = await services.reapAndAudit() }
         }
+        if let path = defaults.string(forKey: "openCodexTranscript") { openCodexTranscript(URL(fileURLWithPath: path)) }
         // Debugging and memory tests: `-openSession <id>` opens a Session at launch.
         if let id = defaults.string(forKey: "openSession") { select(SessionID(id)) }
         ResizeBench.startIfAsked()
@@ -501,7 +502,7 @@ public final class AppModel {
         selectedSessionID = id
         shellTerminalSelectionChanged(from: left)
         // A fork from a message needs headless (`--resume-session-at` is `-p` only), so it opens in the composer.
-        toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.at == nil) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
+        toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.at == nil && !isCodex($0)) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
                        in: "mainSurface")
         if let id { markReviewed(id) }
         transcript?.stopWatching()
@@ -510,6 +511,13 @@ public final class AppModel {
         observeSelection()
         sideChatSelectionChanged()
         guard let id else { return }
+        if let url = codexTranscripts[id] {
+            let t = TranscriptModel(sessionID: id, fileURL: url)
+            transcript = t
+            Task { await t.refresh() }
+            t.startWatching()
+            return
+        }
         guard let record = try? store.session(id) else {
             if let fork = pendingForks[id], let parentURL = transcriptURL(of: fork.from) {
                 // A fork before its first prompt shows the conversation it starts with: its parent's (ADR 0176).
@@ -536,6 +544,30 @@ public final class AppModel {
         Task { await t.refresh() }
         t.startWatching()
         Task { _ = try? await indexer.consume(id) }
+    }
+
+    /// Codex transcripts opened by hand, read-only (the Codex trial): not in the index, and nothing can be sent to them.
+    private(set) var codexTranscripts: [SessionID: URL] = [:]
+
+    func isCodex(_ id: SessionID?) -> Bool { id.map { codexTranscripts[$0] != nil } ?? false }
+
+    /// Shows a Codex rollout file.
+    func openCodexTranscript(_ url: URL) {
+        guard TranscriptFormat.of(url) == .codex else {
+            processStatus = "Not a Codex transcript: \(url.lastPathComponent)"
+            return
+        }
+        let id = SessionID(url.deletingPathExtension().lastPathComponent)
+        codexTranscripts[id] = url
+        select(id)
+    }
+
+    func chooseCodexTranscript() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose a Codex transcript (rollout-….jsonl)"
+        panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".codex/sessions")
+        panel.showsHiddenFiles = true
+        if panel.runModal() == .OK, let url = panel.url { openCodexTranscript(url) }
     }
 
     /// A Session's transcript file: the index's path, else where a new Session's will be.
@@ -738,6 +770,7 @@ public final class AppModel {
     /// draft and no `message` (your first message) there's nothing to keep, so it's a new Session in the same
     /// folder. Nothing runs until the first prompt is sent.
     func forkSession(_ parent: SessionID, at message: String? = nil, draft: String? = nil, images: [ShownImage] = []) {
+        guard !isCodex(parent) else { processStatus = "Couldn't fork: Codex transcripts are read-only."; return }
         guard let cwd = cwd(of: parent) else { processStatus = "Couldn't fork: the Session's folder is unknown."; return }
         if draft != nil, message == nil {
             let id = startNewSession(folder: cwd, section: (try? store.assignment(of: parent))??.sectionId)
@@ -928,7 +961,7 @@ public final class AppModel {
 
     /// Sends a prompt from the composer: starts (or resumes) the headless process if needed.
     func send(_ prompt: String, images: [PromptImage] = []) async {
-        guard let id = selectedSessionID else { return }
+        guard let id = selectedSessionID, !isCodex(id) else { return }
         let promptRows = transcript?.rows.filter(\.isPromptLike).count ?? 0
         let shown = transcript, startsTurn = runtimes[id]?.isTurnActive != true
         if runtimes[id]?.runner.isProcessRunning != true {
@@ -1008,7 +1041,7 @@ public final class AppModel {
 
     /// Terminal fallback: switches the Session to the terminal (between turns) and runs `line` there.
     func runInTerminal(_ line: String) async {
-        guard let id = selectedSessionID else { return }
+        guard let id = selectedSessionID, !isCodex(id) else { return }
         if runtimes[id]?.isTurnActive == true {
             processStatus = "Couldn't run \(line): wait for the turn to finish, or stop it."
             return

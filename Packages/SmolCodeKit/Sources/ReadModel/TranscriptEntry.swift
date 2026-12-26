@@ -142,6 +142,8 @@ public struct BlockHead: Sendable, Equatable {
     public var type: String
     public var toolName: String?
     public var toolUseID: String?
+    /// What the tool does, when the transcript says so (Codex); nil: known from its name (`ToolKind.ofClaudeTool`).
+    public var toolKind: ToolKind? = nil
     public var isError: Bool
     /// A `thinking` block without text: the CLI leaves it out by default (cli-facts.md, "Thinking has no text").
     public var isEmptyThinking = false
