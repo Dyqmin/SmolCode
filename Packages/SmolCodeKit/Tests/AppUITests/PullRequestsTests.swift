@@ -113,6 +113,18 @@ struct PullRequestsModelTests {
         #expect(items.first?.status?.title == "Feature X")
     }
 
+    /// Indexed just before the call: nothing has told the model about it yet (ADR 0217).
+    @Test func aRefreshSeesALinkIndexedJustBefore() async throws {
+        let store = try SessionIndexStore()
+        try addSession(store, "s1")
+        try await store.db.write { db in
+            try db.execute(sql: "INSERT INTO session_pr VALUES ('s1', 'https://github.com/acme/webapp/pull/7702', 'acme/webapp', 7702, 'link', ?)", arguments: [Date()])
+        }
+        let model = PullRequestsModel(store: store, client: client([FakePR(repo: "acme/webapp", number: 7702, title: "New")]))
+        await model.refreshNow(SessionID("s1"))
+        #expect(model.bySession["s1"]?.first?.status?.title == "New")
+    }
+
     @Test func getStatusAnswersLikeTheDesktopApp() throws {
         let open = PullRequestStatus(
             id: PullRequestID(host: "github.com", repository: "acme/webapp", number: 12), title: "Feature X", state: .open,

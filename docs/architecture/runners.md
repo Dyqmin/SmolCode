@@ -55,11 +55,11 @@ the turn's end) and takes answers. A reply's ID is the one its lines have in the
   gets an answer; the kinds without a card yet are refused, and the user is told.
   An MCP tool call asks through an elicitation and gets the approval card; its answer has another shape (`mcpCall`).
   App tools (ADR 0215): `AppToolRegistry.codexTools` goes with `thread/start` only, as Codex keeps a thread's tools for good; `callAppTool`
-  answers `item/tool/call` from the registry of this start (`AppModel.codexAppTools`: `wrap_up` and the nested Session tools), and refuses a subagent's call or one to a tool that is off now.
+  answers `item/tool/call` from the registry of this start (`AppModel.appTools(for:)`, the same as Claude's), and refuses a subagent's call or one to a tool that is off now.
 
 Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt, in the model menu (`ModelMenu`).
 Both have the same composer (ADR 0214); Codex's modes, models and efforts are in `CodexControls`; `SessionControls` and `ModelMenu` show either.
-Not built yet (roadmap): commands, `get_status`, forks, rewind.
+Not built yet (roadmap): commands, forks, rewind.
 Known gap: a command that outlives its turn (codex-facts) can't be stopped from the app once the turn is over.
 
 ## Strategies
@@ -321,10 +321,10 @@ servers hosted by the app"); no process or port of their own.
 
 - **`get_status`** (ADRs 0178, 0181, the desktop app's `ccd_pr` `get_status`; its rules in cli-facts, "`ccd_pr` in
   detail"): `AppTool.getStatus(_:)` with an optional `url` (one of the Session's PRs), `automatic`, not always loaded. Its answer
-  (`AppModel.pullRequestReport`) refreshes the Session's PRs and branches first (`PullRequestsModel.refreshNow`,
+  (`AppModel.pullRequestReport`) indexes the transcript's new lines, then refreshes the Session's PRs and branches (`PullRequestsModel.refreshNow`,
   read-model.md "Pull requests"), then returns `PullRequestReport.text`: the desktop app's JSON shape without the
   CI monitor (`bound`, `pr`, `checks`, `reviewDecision`, mergeability, `unresolvedReviewThreads`, `mergeQueue`,
-  `otherBoundPrs`; the bound PR is the one `url` names, else the newest open one). Not yet: `bind_pr`, `set_monitor`, another Session's PRs.
+  `otherBoundPrs`; the bound PR is the one `url` names, else the newest open one). Codex has it too (ADR 0217). Not yet: `bind_pr`, `set_monitor`, another Session's PRs.
 
 - **Nested Sessions** (ADR 0205, the desktop app's `ccd_session` `start_session`; its rules in cli-facts, "`ccd_session`
   `start_session` in detail"): `NestedSessionTools` (Runners) has the texts, `NestedSessionsModel` and the `AppModel`

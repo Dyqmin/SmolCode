@@ -101,6 +101,7 @@ struct CodexNestedSessionsTests {
         let (model, codex, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
         #expect(codex.tools(parent)[AppToolNames.server("session")] == ["start_session", "dismiss_task", "message_session"])
+        #expect(codex.tools(parent)[AppToolNames.server("pr")] == ["get_status"])
 
         let answer = await model.startSessionCall(parent, call(brief(["effort": "ultra", "context": "fork", "model": "small"])))
         #expect(!answer.isError, "\(answer.text)")

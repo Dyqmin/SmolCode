@@ -148,7 +148,10 @@ struct CodexDecoder {
             // Stopped, or refused by the user, is no failure: the rows know both by the text Claude Code writes.
             let stopped = failed && item["exit_code"]?.doubleValue == -1
             let refused = status == "declined"
-            return tool(result: stopped ? Interruption.stoppedResult : refused ? Interruption.rejectionPrefix : item["aggregated_output"]?.stringValue ?? "", failed: failed)
+            let output = item["aggregated_output"]?.stringValue ?? ""
+            var parsed = tool(result: stopped ? Interruption.stoppedResult : refused ? Interruption.rejectionPrefix : output, failed: failed)
+            if !failed { parsed.metadata[0].pullRequest = PullRequests.created(by: CodexItem.script(item["command"] ?? .null), output: output) }
+            return parsed
         case "FileChange":
             let calls = CodexItem.calls(item)
             return calls.isEmpty ? nil : tool(calls, result: (failed ? item["stderr"] : item["stdout"])?.stringValue ?? "", failed: failed)

@@ -1,6 +1,7 @@
 import AppCore
 import AppKit
 import Foundation
+import Git
 import Layouts
 import ReadModel
 import Runners
@@ -135,10 +136,11 @@ extension AppModel {
         let runner = runtimes[id]?.runner as? CodexRunner ?? CodexRunner(
             launcher: launcher, lock: services.locks, threadID: codex.threadID)
         runner.turnSettings = { [weak self] in self?.codexTurnSettings(id) ?? CodexTurnSettings() }
-        runner.appTools = { [weak self] in self?.codexAppTools(for: id) ?? AppToolRegistry(servers: []) }
+        runner.appTools = { [weak self] in self?.appTools(for: id) ?? AppToolRegistry(servers: []) }
         let runtime = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: folder, runner: runner)
         runtime.onTranscriptWritten = { [weak self] in self?.codexWrote(id) }
         runtime.onResult = { [weak self] result in
+            self?.noteCodexBranch(id)
             self?.pullRequests.turnEnded(id)
             self?.nestedTurnEnded(id, result)
             Task { await self?.settleNested() }
@@ -164,6 +166,13 @@ extension AppModel {
             self?.storeCodexCatalog(catalog)
         }
         return runtime
+    }
+
+    /// Codex's file names only the branch its thread started on, so the one checked out while it works is noted here: its
+    /// pull requests are found by it (ADR 0217).
+    func noteCodexBranch(_ id: SessionID) {
+        guard isCodex(id), let branch = cwd(of: id).flatMap(GitRepo.find(containing:))?.currentBranch else { return }
+        try? store.noteBranch(branch, of: id)
     }
 
     /// Codex finished an item. A new Session's file appears with its first one, so the watcher starts here.

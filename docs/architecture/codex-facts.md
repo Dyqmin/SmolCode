@@ -49,6 +49,8 @@ version it was checked against.
 
 Not checked: files without paginated history, and a subagent's `CollabAgentToolCall` items.
 
+- **Git:** only `session_meta` has it (`git`: `branch`, `commit_hash`, `repository_url`), from the thread's start. `turn_context` has none, so a branch
+  made later isn't in the file, and no line links a pull request.
 - **`turn_context`** comes once per turn: `model`, `effort`, `approval_policy`, `approvals_reviewer`, `sandbox_policy`.
 - **Images** in a `UserMessage`: `{"type": "image", "image_url": "data:…"}` holds the bytes, `{"type": "local_image", "path"}` only the path.
 
@@ -101,6 +103,9 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   - A subagent has the tools as well; its call comes with its own `threadId`.
   - `wrap_up` (ADR 0215), with Claude's description, on the default model and `gpt-6-luna` at low effort: called once in each turn that did work, before the
     final message, and not for "What is 2+2?". Luna once repeated the card's question in its text.
+  - `get_status` (ADR 0217), with Claude's description: asked whether its PR's CI passes, the default model and `gpt-6-luna` at low effort each called
+    it once, without a `url` and without running `gh`, and answered from it (read-only thread, a made-up answer).
+- **`ephemeral: true`** in `thread/start`: the thread has no path, so there's nothing to delete. Good for probes.
 - Permissions are two settings: `approvalPolicy` and `sandbox`. Model and effort can change per turn.
 - **Images** in `turn/start`'s `input`: `{"type": "image", "url": "data:image/png;base64,…"}` or `{"type": "localImage", "path"}`. Both worked.
 - **Settings per turn:** `model`, `effort`, `approvalPolicy`, `approvalsReviewer` and `sandboxPolicy` in `turn/start` hold for that turn and

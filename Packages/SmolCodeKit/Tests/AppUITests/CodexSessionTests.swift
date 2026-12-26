@@ -94,6 +94,21 @@ struct CodexSessionTests {
         #expect(model.mcpFolder(id) == nil)
         await #expect(throws: LaunchError.self) { try await model.ensureRuntime(id) }
     }
+
+    /// Codex's file doesn't say which branch it works on, so `get_status` looks (ADR 0217). No `origin`: GitHub isn't asked.
+    @Test func getStatusNotesTheBranchCheckedOut() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let repo = root.appending(path: "repo"), thread = CodexIndexSample.thread, id = SessionID(thread)
+        try FileManager.default.createDirectory(at: repo.appending(path: ".git"), withIntermediateDirectories: true)
+        try "ref: refs/heads/feature/x\n".write(to: repo.appending(path: ".git/HEAD"), atomically: true, encoding: .utf8)
+        try CodexIndexSample.text.replacing("/Users/test/repo", with: repo.path)
+            .write(to: root.appending(path: "codex/sessions/2026/12/26/rollout-2026-12-26T10-00-00-\(thread).jsonl"), atomically: true, encoding: .utf8)
+        await model.indexInBackground()
+        model.select(id)
+        #expect(await model.pullRequestReport(id).contains("\"bound\" : false"))
+        #expect(try model.store.session(id)?.branchList == ["feature/x"])
+    }
 }
 
 enum CodexIndexSample {

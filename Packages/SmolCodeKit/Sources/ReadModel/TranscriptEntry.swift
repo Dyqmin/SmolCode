@@ -91,7 +91,7 @@ public struct EntryMetadata: Sendable, Equatable {
     public var permissionMode: String? = nil
     /// The reasoning effort an `assistant` line ran at (ADR 0103).
     public var effort: String? = nil
-    /// A `pr-link` line's pull request (ADR 0153).
+    /// A `pr-link` line's pull request (ADR 0153), or the one a Codex command opened (ADR 0217).
     public var pullRequest: PullRequestRef? = nil
     /// The user sent it while a turn ran, and Claude got it in the middle of that turn (cli-facts, "Messages sent during a
     /// turn"). A prompt in every way, except that it never starts a new branch.

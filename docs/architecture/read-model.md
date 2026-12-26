@@ -137,7 +137,8 @@ no Workspace leads to them.
 "Pull requests" below); rows read before it catch up from `prOffset`, without a re-read of anything else.
 
 `v24-harness` (ADR 0213) adds `session.harness`, `session.threadId` and `harness_thread` ("Codex files" above).
-`v25-codex-models` (ADR 0214) re-reads Codex Sessions for their model and effort.
+`v25-codex-models` (ADR 0214) re-reads Codex Sessions for their model and effort. `v26-codex-pull-requests` (ADR 0217) sets their
+`prOffset` back to 0.
 
 The index is derived and safe to delete, except for the Workspace tables, `harness_thread` and `lastSeenOffset`, which only
 exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.
@@ -482,6 +483,9 @@ before it returns, so its caller sees the new answers.
   read; `consumeDirty` also picks rows with `prOffset < readOffset` and reads from there, applying nothing else to
   lines before `readOffset`. A rewritten file drops its `link` rows. `SessionIndexStore.sessionPullRequests` leaves
   out a `link` an older member of the fork family has at the same `seenAt` (a CLI fork's copy).
+- **Codex** (ADR 0217) has no `pr-link` lines: `CodexDecoder` reads a `link` from a successful `gh pr create`
+  (`PullRequests.created`). Its file names only the thread's first branch, so `AppModel.noteCodexBranch` adds the one checked out in the
+  Session's folder at a turn's end and in `get_status` (`SessionIndexStore.noteBranch`).
 - **From GitHub:** `PullRequestsModel` (AppUI) asks the Git module's `GitHubClient` and stores the answers in
   `pull_request` (url, state, fetchedAt, the `PullRequestStatus` JSON). An unchanged answer only moves `fetchedAt`,
   which the Sessions' query doesn't read, so its observation doesn't run again. PRs found by a branch become

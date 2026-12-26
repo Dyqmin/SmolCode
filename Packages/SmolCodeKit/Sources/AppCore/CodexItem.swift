@@ -62,7 +62,7 @@ public enum CodexItem {
 
     /// The script the model wrote, without the shell around it (`/bin/zsh -lc '<script>'`): an argument list on disk, one
     /// quoted string live. A string that isn't plainly that is shown whole.
-    static func script(_ command: JSONValue) -> String {
+    public static func script(_ command: JSONValue) -> String {
         if let argv = command.arrayValue?.compactMap(\.stringValue) {
             return argv.count == 3 && argv[1] == "-lc" ? argv[2] : argv.joined(separator: " ")
         }

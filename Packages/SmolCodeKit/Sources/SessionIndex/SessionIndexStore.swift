@@ -328,6 +328,10 @@ public final class SessionIndexStore: Sendable {
             // ADR 0214: Codex Sessions' model and effort, in lines read before without them.
             try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL WHERE harness = 'codex'")
         }
+        m.registerMigration("v26-codex-pull-requests") { db in
+            // ADR 0217: the PRs Codex Sessions opened, in lines read before without them (caught up like v20's).
+            try db.execute(sql: "UPDATE session SET prOffset = 0 WHERE harness = 'codex'")
+        }
         return m
     }
 }

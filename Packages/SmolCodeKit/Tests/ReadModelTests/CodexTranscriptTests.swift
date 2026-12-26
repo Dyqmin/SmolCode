@@ -85,6 +85,20 @@ struct CodexTranscriptTests {
         #expect(try stop("failed", exit: 1) == nil)
     }
 
+    /// `gh pr create` is how a Codex Session's own PR is known (ADR 0217).
+    @Test func aCreatedPullRequestIsRead() throws {
+        func pr(_ script: String, _ output: String, status: String = "completed") throws -> String? {
+            try reader([Self.command("c", script, parsed: "[]", status: status, output: output)]).readMetadata().items.compactMap(\.pullRequest?.url).first
+        }
+        let url = "https://github.com/acme/webapp/pull/12"
+        let pushed = #"remote: https://github.com/acme/webapp/pull/new/x\n"#
+        #expect(try pr("git push -u origin x && gh pr create --fill", pushed + url + #"\n"#) == url)
+        #expect(try pr("gh -R acme/webapp pr create --fill", url) == url)
+        #expect(try pr("gh pr create --fill", url, status: "failed") == nil)
+        #expect(try pr("gh pr view 12", url) == nil)
+        #expect(try pr("gh pr create --dry-run", "Would have created " + url) == nil)
+    }
+
     /// The live item and its line spell the same things differently, and must read the same.
     @Test func liveAndWrittenItemsReadTheSame() throws {
         func calls(_ json: String) throws -> [CodexItem.Call] { CodexItem.calls(try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))) }

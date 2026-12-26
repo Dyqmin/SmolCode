@@ -174,6 +174,8 @@ final class PullRequestsModel {
     private func run(_ r: Request) async {
         let now = Date()
         if r.all { lastRefresh = now }
+        // A named Session's PR may have been indexed a moment ago, before the observation told.
+        if !r.sessions.isEmpty, let rows = try? await store.db.read({ try SessionIndexStore.sessionPullRequests($0) }) { apply(rows) }
         let cached = (try? store.cachedPullRequestStates()) ?? [:]
 
         // Statuses: open or never answered; on a full refresh, not those answered in the last minutes.

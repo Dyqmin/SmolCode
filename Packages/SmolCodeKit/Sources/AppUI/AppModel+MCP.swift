@@ -142,10 +142,7 @@ extension AppModel {
 
     private var offersNextStep: Bool { defaults.object(forKey: Self.nextStepToolKey) as? Bool ?? true }
 
-    /// The App tools a Codex Session is served (ADR 0215).
-    func codexAppTools(for id: SessionID) -> AppToolRegistry { .standard(nextStep: offersNextStep, nestedSessions: nestedTools(for: id)) }
-
-    /// The App tools a headless spawn of this Session is served now.
+    /// The App tools this Session is served from its process's next start, Codex's too (ADR 0215).
     func appTools(for id: SessionID) -> AppToolRegistry {
         .standard(nextStep: offersNextStep,
                   pullRequestStatus: { [weak self] url in await self?.pullRequestReport(id, url: url) ?? "{}" },
@@ -154,6 +151,9 @@ extension AppModel {
 
     /// `get_status`'s answer (ADRs 0178, 0181): the Session's PRs, asked about now; `url` names one of them.
     func pullRequestReport(_ id: SessionID, url: String? = nil) async -> String {
+        // The PR may be from the command just before this call: its line is written, but maybe not indexed yet.
+        _ = try? await indexer.consume(id)
+        noteCodexBranch(id)
         await pullRequests.refreshNow(id)
         let items = pullRequests.bySession[id.rawValue] ?? []
         let problem = items.lazy.compactMap { self.pullRequests.problems[$0.host] }.first

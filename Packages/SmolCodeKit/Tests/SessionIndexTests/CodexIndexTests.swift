@@ -49,6 +49,26 @@ struct CodexIndexTests {
         #expect(r.nextStepBlocked == success)
     }
 
+    /// A PR opened with `gh pr create` is the Session's own, not a fork's of it, also in lines read before ADR 0217.
+    @Test func aCreatedPullRequestIsTheSessions() async throws {
+        let start = Self.meta(Self.a) + Self.prompt("p", "Open a PR") + Self.line("event_msg", #"{"type":"item_completed","thread_id":"\#(Self.a)","item":{"type":"CommandExecution","id":"c","command":["/bin/zsh","-lc","gh pr create --fill"],"parsed_cmd":[],"status":"completed","aggregated_output":"https://github.com/acme/webapp/pull/12\n","exit_code":0}}"#)
+        try write(Self.a, start)
+        try write(Self.b, Self.meta(Self.b, base(Self.a, start.utf8.count)) + Self.prompt("q", "Go on"))
+        try await indexer.scan()
+        try await indexer.consumeDirty()
+        #expect(try store.pullRequests(of: SessionID(Self.a)).map(\.number) == [12])
+        #expect(try store.pullRequests(of: SessionID(Self.a)).first?.source == "link")
+        #expect(try store.pullRequests(of: SessionID(Self.b)).isEmpty)
+
+        try store.noteBranch("feature/x", of: SessionID(Self.a))
+        try store.noteBranch("feature/x", of: SessionID(Self.a))
+        // What the migration leaves behind is caught up, and the noted branch stays.
+        try await store.db.write { try $0.execute(sql: "DELETE FROM session_pr; UPDATE session SET prOffset = 0") }
+        try await indexer.consumeDirty()
+        #expect(try store.pullRequests(of: SessionID(Self.a)).map(\.number) == [12])
+        #expect(try store.session(SessionID(Self.a))?.branchList == ["main", "feature/x"])
+    }
+
     @Test func theUsersSessionsAreListedAndAutomatedOnesHidden() async throws {
         try write(Self.a, Self.meta(Self.a) + Self.prompt("p", "Fix it"))
         let hidden = [#""source":"exec""#, #""source":{"subagent":{"other":"guardian"}}"#,

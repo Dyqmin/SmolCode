@@ -37,5 +37,13 @@ public enum PullRequests {
         return nil
     }
 
+    /// The pull request a shell command opened: `gh pr create` prints its URL on a line of its own. Codex has no
+    /// `pr-link` lines (ADR 0217).
+    static func created(by script: String, output: String) -> PullRequestRef? {
+        guard script.contains("pr create"), script.contains(/\bgh\b[^\n;|&]*\bpr\s+create\b/) else { return nil }
+        return output.split(whereSeparator: \.isNewline).lazy.map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.contains(" ") }.compactMap { ref($0) }.first
+    }
+
     public static func ref(_ string: String) -> PullRequestRef? { URL(string: string).flatMap(ref) }
 }

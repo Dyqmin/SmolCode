@@ -107,6 +107,16 @@ extension SessionIndexStore {
         }
     }
 
+    /// Adds a branch a Session was on that its file doesn't name (Codex, ADR 0217).
+    public func noteBranch(_ branch: String, of id: SessionID) throws {
+        let known = try db.read { try String.fetchOne($0, sql: "SELECT branches FROM session WHERE id = ?", arguments: [id.rawValue]) }
+        guard !(known ?? "").split(separator: "\n").contains(Substring(branch)) else { return }
+        try db.write { db in
+            try db.execute(sql: "UPDATE session SET branches = COALESCE(branches || char(10), '') || ? WHERE id = ?",
+                           arguments: [branch, id.rawValue])
+        }
+    }
+
     /// Adds PRs found by a Session's branches. One the Session already has keeps its source; a Session gone since
     /// is skipped.
     public func bindBranchPullRequests(_ rows: [SessionPullRequestRecord]) throws {
