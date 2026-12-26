@@ -612,8 +612,11 @@ private struct PromptAccessibilityActions: ViewModifier {
             content
                 .accessibilityAction(named: "Copy message") { actions.copy() }
                 .accessibilityAction(named: "Fork from before this message") { actions.fork() }
-                .accessibilityAction(named: "Rewind to before this message") { actions.rewind?() }
-                .accessibilityAction(named: "Edit message") { actions.edit?() }
+                // Only where they do something, like their buttons: not on the first message, nor with Codex.
+                .accessibilityActions {
+                    if let rewind = actions.rewind { Button("Rewind to before this message", action: rewind) }
+                    if let edit = actions.edit { Button("Edit message", action: edit) }
+                }
         } else {
             content
         }
