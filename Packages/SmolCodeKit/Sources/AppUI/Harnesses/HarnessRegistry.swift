@@ -77,9 +77,9 @@ final class HarnessRegistry {
 
     // MARK: Files
 
-    /// The Session whose transcript this file is; nil: not a transcript. Claude Code's are named by their ID alone, so it's asked last.
+    /// The Session whose transcript this file is; nil: not a transcript.
     func sessionID(ofFile url: URL) -> SessionID? {
-        Harness.allCases.reversed().map(driver).first { $0.owns(url) }?.sessionID(ofFile: url)
+        Harness.allCases.map(driver).first { $0.owns(url) }?.sessionID(ofFile: url)
     }
 
     /// Calls `changed` with the transcripts that changed, whichever harness wrote them. Spawns nothing.

@@ -77,7 +77,7 @@ final class CodexDriver: HarnessDriver {
 
     // MARK: Its files and threads
 
-    func owns(_ file: URL) -> Bool { CodexRollout.threadID(of: file) != nil || file.lastPathComponent == "session_index.jsonl" }
+    func owns(_ file: URL) -> Bool { home.map { file.isInside($0) } ?? false }
     func sessionID(ofFile file: URL) -> SessionID? { CodexRollout.threadID(of: file).map { threads[$0] ?? SessionID($0) } }
 
     func startWatching(_ changed: @escaping ProjectsWatcher.Handler) {

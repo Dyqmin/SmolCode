@@ -54,18 +54,30 @@ struct HarnessContractTests {
         #expect(driver.pickedModel(child) == "m1" && driver.mode(of: child) == .auto)
     }
 
+    /// By the folder it's in, so no harness can claim another's file, whatever it's called.
     @Test func eachTranscriptBelongsToOneHarness() throws {
         let (model, root) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }
         let harnesses = model.harnesses, thread = "01a2b2ff-0000-7000-8000-000000000001"
-        let rollout = root.appending(path: "rollout-2026-12-26T10-00-00-\(thread).jsonl")
-        #expect(harnesses.sessionID(ofFile: root.appending(path: "abc.jsonl")) == SessionID("abc"))
+        let claude = root.appending(path: "projects/folder"), codex = root.appending(path: "codex")
+        let rollout = codex.appending(path: "sessions/2026/12/26/rollout-2026-12-26T10-00-00-\(thread).jsonl")
+        #expect(harnesses.sessionID(ofFile: claude.appending(path: "abc.jsonl")) == SessionID("abc"))
         #expect(harnesses.sessionID(ofFile: rollout) == SessionID(thread))
         harnesses.codex.threads[thread] = SessionID("ours")
         #expect(harnesses.sessionID(ofFile: rollout) == SessionID("ours"))
-        // Codex's list of names, and what isn't a transcript.
-        #expect(harnesses.sessionID(ofFile: root.appending(path: "session_index.jsonl")) == nil)
-        #expect(harnesses.sessionID(ofFile: root.appending(path: "notes.txt")) == nil)
+        // The watcher's name for it: the real path, not the one through /var.
+        try FileManager.default.createDirectory(at: rollout.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: rollout)
+        let real = URL(fileURLWithPath: try #require(realpath(rollout.path, nil).map { p in defer { free(p) }; return String(cString: p) }))
+        #expect(real.path != rollout.path && harnesses.sessionID(ofFile: real) == SessionID("ours"))
+        // What isn't a transcript, and files of neither.
+        for file in [codex.appending(path: "session_index.jsonl"), codex.appending(path: "abc.jsonl"), claude.appending(path: "notes.txt"),
+                     root.appending(path: "abc.jsonl"), root.appending(path: "projects-old/abc.jsonl")] {
+            #expect(harnesses.sessionID(ofFile: file) == nil, "\(file.lastPathComponent)")
+        }
+        for file in [claude.appending(path: "abc.jsonl"), rollout, codex.appending(path: "abc.jsonl")] {
+            #expect(Harness.allCases.filter { harnesses.driver($0).owns(file) }.count == 1)
+        }
     }
 
     @Test func aHarnessThatIsntSetUpAnyMoreIsntOffered() throws {

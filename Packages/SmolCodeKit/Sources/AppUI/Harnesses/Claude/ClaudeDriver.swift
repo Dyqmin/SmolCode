@@ -55,9 +55,10 @@ final class ClaudeDriver: HarnessDriver {
 
     // MARK: Its files
 
-    /// Every other harness has names of its own.
-    func owns(_ file: URL) -> Bool { file.pathExtension == "jsonl" }
-    func sessionID(ofFile file: URL) -> SessionID? { SessionID(file.deletingPathExtension().lastPathComponent) }
+    func owns(_ file: URL) -> Bool { projects.contains { file.isInside($0) } }
+    func sessionID(ofFile file: URL) -> SessionID? {
+        file.pathExtension == "jsonl" ? SessionID(file.deletingPathExtension().lastPathComponent) : nil
+    }
 
     func note(_ record: SessionRecord) {}
     func transcriptFile(of id: SessionID, record: SessionRecord?) -> URL? { record?.url }

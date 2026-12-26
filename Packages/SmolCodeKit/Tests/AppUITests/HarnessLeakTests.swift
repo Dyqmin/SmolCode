@@ -5,19 +5,24 @@ import Testing
 /// can answer, `HarnessDriver` lacks a question.
 struct HarnessLeakTests {
     /// A harness by name, or one of its types. A path (`".codex"`) isn't one.
-    private static let harness = #"isCodex|isClaude|(?<!["/\w~])\.(codex|claudeCode)\b|\b(Claude|Codex)Driver\b|\bCodex(Session|Runner|Rollout|Turns|Catalog|Launching)\b"#
+    private static let harness = try! NSRegularExpression(pattern: #"isCodex|isClaude|(?<!["/\w~])\.(codex|claudeCode)\b|\b(Claude|Codex)Driver\b|\bCodex(Session|Runner|Rollout|Turns|Catalog|Launching)\b"#)
     /// Claude Code's driver or Runner, reached around the protocol.
-    private static let claude = #"harnesses\.claude\b|\.claude\?|\bHeadlessRunner\b"#
+    private static let claude = try! NSRegularExpression(pattern: #"harnesses\.claude\b|\.claude\?|\bHeadlessRunner\b"#)
     /// Claude Code's own features that aren't a part of its driver yet (ADR 0223, "Not yet"): plan mode, the terminal, Remote Control, MCP, the
     /// context report, Accounts. Lines per file. Only ever lower these.
     private static let left = ["AppModel.swift": 5, "AppModel+MCP.swift": 1, "Accounts.swift": 1, "PlanMode.swift": 4, "NativeReports.swift": 1,
                                "SessionRuntime.swift": 1]
 
-    private static func matches(_ pattern: String, _ line: String) -> Bool { line.range(of: pattern, options: .regularExpression) != nil }
+    private static let comment = try! NSRegularExpression(pattern: #"(^|\s)//.*"#)
+
+    private static func matches(_ pattern: NSRegularExpression, _ line: String) -> Bool {
+        pattern.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
+    }
 
     /// The line without its comment and without names, which may be shown anywhere.
     private static func code(_ line: String) -> String {
-        line.replacing(#/(^|\s)//.*/#, with: "").replacingOccurrences(of: "Harness.claudeCode.agentName", with: "")
+        comment.stringByReplacingMatches(in: line, range: NSRange(line.startIndex..., in: line), withTemplate: "")
+            .replacingOccurrences(of: "Harness.claudeCode.agentName", with: "")
     }
 
     @Test func sharedCodeNamesNoHarness() throws {

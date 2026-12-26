@@ -228,7 +228,7 @@ extension AppModel {
         let url: URL
         if let record = (try? store.session(id)) ?? nil {
             driver.note(record)
-            url = record.url
+            url = driver.transcriptFile(of: id, record: record) ?? record.url
         } else if let file = driver.transcriptFile(of: id, record: nil) {
             url = file
         } else if let cwd = newSessions[id] {

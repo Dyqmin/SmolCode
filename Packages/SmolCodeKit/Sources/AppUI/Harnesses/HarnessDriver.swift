@@ -78,6 +78,14 @@ struct HarnessStarted {
     var file: URL?
 }
 
+extension URL {
+    /// Whether it's in `folder`, at any depth. The file watcher names files by their real path, which a folder's may not be.
+    func isInside(_ folder: URL) -> Bool {
+        func holds(_ file: URL, _ folder: URL) -> Bool { file.path.hasPrefix(folder.path.hasSuffix("/") ? folder.path : folder.path + "/") }
+        return holds(standardizedFileURL, folder.standardizedFileURL) || holds(resolvingSymlinksInPath(), folder.resolvingSymlinksInPath())
+    }
+}
+
 /// Everything that differs between harnesses, one implementation each (ADR 0222). No default implementations: a new harness
 /// has to answer every question here before it compiles.
 @MainActor
@@ -87,7 +95,7 @@ protocol HarnessDriver: AnyObject {
     var isAvailable: Bool { get }
 
     // Its files
-    /// The file is one of this harness's, by its name.
+    /// The file is in this harness's own folders, whatever it is. Never by its name: two harnesses may name theirs alike.
     func owns(_ file: URL) -> Bool
     /// The Session whose transcript one of its files is; nil: not a transcript.
     func sessionID(ofFile file: URL) -> SessionID?
