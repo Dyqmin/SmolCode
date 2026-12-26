@@ -161,8 +161,8 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
      chosen when a Session starts.
   2. Done 2026-12-26: the real composer (ADR 0214): model, effort, images, modes, the card for MCP tool calls, the harness's name in UI
      texts.
-  3. App tools through `dynamicTools` (no MCP server). Done 2026-12-26: the Next step card (ADR 0215, proposed) and nested Sessions
-     (ADR 0216, proposed), without forks and hand-off. Left: `get_status`. A thread keeps the tools it started with, so each reaches only new Codex Sessions.
+  3. App tools through `dynamicTools` (no MCP server). Done 2026-12-26: the Next step card (ADR 0215) and nested Sessions
+     (ADR 0216), without forks and hand-off. Left: `get_status`. A thread keeps the tools it started with, so each reaches only new Codex Sessions.
   4. Later: forks, rewind, the other requests refused today (more permissions, typed input, other MCP input, "always" for an MCP tool), Codex's own commands and skills, the context bar, stopping a command that
      outlives its turn, accounts, plan usage, MCP settings, `.jsonl.zst` files (off in Codex 0.180.0).
 - **ACP agents** (idea, 2026-12-26, after Codex): one adapter for agents that speak the

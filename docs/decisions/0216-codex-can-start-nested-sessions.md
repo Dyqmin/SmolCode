@@ -1,9 +1,9 @@
 ---
 number: 0216
 title: Codex can start nested Sessions too, which run with Codex; without forks and hand-off
-status: proposed
+status: accepted
 date: 2026-12-26
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/codex-facts.md, docs/product/roadmap.md, docs/product/glossary.md]
 ---
 ## Decision
