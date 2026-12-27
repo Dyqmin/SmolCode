@@ -113,6 +113,21 @@ struct DraftStoreTests {
         #expect(made.count == 1)
     }
 
+    /// "Open Folder…" isn't modal, so another folder can be chosen while git makes the worktree, or right after.
+    @Test(arguments: [true, false]) func aWorktreeOfAnotherFolderIsNotTheSessions(whileItIsMade: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let drafts = make(try SessionIndexStore()), repo = try makeRepo(), other = root.appending(path: "other")
+        let checkout = DraftCheckoutCoordinator(drafts: drafts, foldersInUse: { _ in [] }, worktreeMade: { _ in
+            if whileItIsMade { _ = drafts.setFolder(other, for: id, in: nil) }
+        })
+        drafts.begin(id, folder: repo)
+        drafts.setBranch("feature", worktree: true, for: id)
+        try await checkout.checkOut(id)
+        if !whileItIsMade { _ = drafts.setFolder(other, for: id, in: nil) }
+        #expect(drafts[id]?.folder == other && drafts[id]?.worktreePath == nil)
+        #expect(drafts.commit(id, in: nil)?.cwd == other)
+    }
+
     @Test func aFolderInUseKeepsItsBranch() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let drafts = make(try SessionIndexStore()), repo = try makeRepo()

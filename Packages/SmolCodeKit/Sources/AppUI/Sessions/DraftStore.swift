@@ -46,6 +46,7 @@ final class DraftStore {
         draft.repo = folder.flatMap(GitRepo.find(containing:))
         draft.branch = nil
         draft.worktree = false
+        draft.worktreePath = nil
         drafts[id] = draft
         newSessions[id] = folder
         remember(folder, in: workspace)
@@ -66,8 +67,10 @@ final class DraftStore {
         if drafts[id]?.worktree == true { drafts[id]?.task = text }
     }
 
-    /// The draft's worktree is there: it's the Session's cwd, and no retry makes another.
-    func worktreeMade(at path: URL, for id: SessionID) {
+    /// The worktree made from `folder` is there: it's the Session's cwd, and no retry makes another. Not when another folder was chosen
+    /// meanwhile: the Session works in that one.
+    func worktreeMade(at path: URL, from folder: URL, for id: SessionID) {
+        guard drafts[id]?.folder == folder else { return }
         drafts[id]?.worktreePath = path
     }
 

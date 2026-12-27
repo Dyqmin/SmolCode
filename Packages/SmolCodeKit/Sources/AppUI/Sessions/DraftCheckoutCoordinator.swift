@@ -30,7 +30,7 @@ final class DraftCheckoutCoordinator {
             do {
                 let path = try await repo.addWorktree(named: name, newBranch: "\(AppIdentity.name.lowercased())/\(name)", from: base)
                 worktreeMade(path)
-                drafts.worktreeMade(at: path, for: id)
+                drafts.worktreeMade(at: path, from: folder, for: id)
             } catch {
                 throw DraftCheckoutError.git("Couldn't make a worktree from \(base)", error)
             }
