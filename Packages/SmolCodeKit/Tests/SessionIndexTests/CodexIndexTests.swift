@@ -436,7 +436,8 @@ struct CodexIndexTests {
         let watcher: CodexWatcher
         private var reports: AsyncStream<Set<String>>.Iterator
 
-        init(_ test: CodexIndexTests, _ thread: String, meta: String? = nil, _ text: String, settle: TimeInterval = 0.05) throws {
+        /// `text` is made once the lock is there: a turn stamped earlier would be older than its lock, and so a dead process's.
+        init(_ test: CodexIndexTests, _ thread: String, meta: String? = nil, _ text: @autoclosure () -> String, settle: TimeInterval = 0.05) throws {
             self.thread = thread
             url = try test.write(thread, (meta ?? CodexIndexTests.meta(thread)))
             let locks = test.home.appending(path: "thread-writer-locks")
@@ -448,7 +449,7 @@ struct CodexIndexTests {
             process.executableURL = URL(fileURLWithPath: "/bin/sleep")
             process.arguments = ["60"]
             try process.run()
-            try file.write(contentsOf: Data(text.utf8))
+            try file.write(contentsOf: Data(text().utf8))
             let (stream, continuation) = AsyncStream.makeStream(of: Set<String>.self)
             reports = stream.makeAsyncIterator()
             let pid = process.processIdentifier
