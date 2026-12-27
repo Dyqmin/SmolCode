@@ -1,0 +1,213 @@
+import AppCore
+import AppKit
+import Foundation
+import Observation
+import Runners
+import SessionIndex
+@preconcurrency import UserNotifications
+
+/// What the Attention state is read from, beside the parts `AttentionStore` holds. Asked each time, never copied: whoever reads a state inside
+/// `withObservationTracking`, or in a view's body, observes the values behind these.
+struct AttentionSignals {
+    /// Headless Runners by Session.
+    var runtimes: @MainActor () -> [SessionID: SessionRuntime]
+    /// What programs in the app's terminals say; nil until one was opened.
+    var terminalCenter: @MainActor () -> TerminalAttentionCenter?
+    /// The Sessions with a terminal of the app's.
+    var terminals: @MainActor () -> Set<SessionID>
+    /// Its first prompt is on its way to a process that's still starting.
+    var isStarting: @MainActor (SessionID) -> Bool
+    /// Its goal is paused until the user does something.
+    var goalNeedsUser: @MainActor (SessionID) -> Bool
+    /// Side chat → the Session it belongs to.
+    var sideChatParents: @MainActor () -> [SessionID: SessionID]
+    var selected: @MainActor () -> SessionID?
+    /// The user is in the app. Not observable.
+    var appIsActive: @MainActor () -> Bool = { NSApp?.isActive == true }
+}
+
+/// Which Sessions need the user, work or are done (principles.md, "Attention"; ADR 0016), and what follows from it: the sidebar's order, the
+/// Dock badge, sounds and notifications.
+@MainActor @Observable
+final class AttentionStore {
+    /// The Sessions that need you, as of the last `update`. Views that only show this read it, not the signals behind it,
+    /// so they don't re-render on every change of those.
+    private(set) var needsYou: Set<SessionID> = []
+    private(set) var sortGeneration = 0
+
+    @ObservationIgnored let soundPlayer = AttentionSoundPlayer()
+    @ObservationIgnored private var soundTracker = AttentionSoundTracker()
+    /// Positions are frozen once seen: nothing reorders while you look. A Session moves only when its
+    /// Attention state group changes, or when you re-sort on request.
+    @ObservationIgnored private var frozenOrder: [String: Int] = [:]
+    @ObservationIgnored private var topOrder = 0
+
+    @ObservationIgnored private let store: SessionIndexStore
+    @ObservationIgnored private let workspaces: WorkspaceStore
+    @ObservationIgnored private let activity: ActivityMonitor
+    @ObservationIgnored private let nested: NestedSessionsModel
+    @ObservationIgnored private let signals: AttentionSignals
+
+    init(store: SessionIndexStore, workspaces: WorkspaceStore, activity: ActivityMonitor, nested: NestedSessionsModel, signals: AttentionSignals) {
+        self.store = store
+        self.workspaces = workspaces
+        self.activity = activity
+        self.nested = nested
+        self.signals = signals
+    }
+
+    // MARK: State
+
+    /// The Session's Attention state from every signal: headless requests and turns, terminal program status
+    /// (OSC 7501), and JSONL / registry activity for Sessions running elsewhere.
+    func state(of id: SessionID) -> AttentionState {
+        let rt = signals.runtimes()[id]
+        let terminal = signals.terminalCenter()?.state(of: id) ?? .idle
+        if waitsMidTurn(id) { return .needsYou }
+        // A process run here says exactly when its turn ends; the CLI keeps appending to the JSONL for a few
+        // seconds after, which the file signals would take for work (and then for a finish).
+        let ownProcess = rt?.runner.isProcessRunning == true
+        if rt?.isTurnActive == true || signals.isStarting(id) || terminal == .working || (!ownProcess && activity.isWorking(id)) { return .working }
+        // Its goal waits for the user (ADR 0226), until they looked.
+        if signals.goalNeedsUser(id), rt?.unreviewed == true { return .needsYou }
+        // The last turn stopped on a question only the user can answer (`wrap_up` with `blocked`, ADR 0144).
+        if workspaces.sidebar.blocked.contains(id.rawValue) || asksAfterTurn(id) { return .needsYou }
+        let done = rt?.unreviewed == true || terminal == .doneUnreviewed || (!ownProcess && activity.finished.contains(id))
+        // What the user is looking at in the key window counts as reviewed.
+        if done, !(id == signals.selected() && signals.appIsActive()) { return .doneUnreviewed }
+        return .idle
+    }
+
+    /// A turn is still going: it runs, or it waits for an approval or a question mid-turn. Not a turn that ended
+    /// blocked on the user's answer (ADR 0144): that one needs you too, but it's over, so its Next step card shows.
+    func isTurnLive(_ id: SessionID) -> Bool {
+        waitsMidTurn(id) || state(of: id) == .working
+    }
+
+    /// Something in a running turn waits for the user: an approval or question, here or in a side chat.
+    private func waitsMidTurn(_ id: SessionID) -> Bool {
+        let runtimes = signals.runtimes()
+        if runtimes[id]?.waitsMidTurn == true || signals.terminalCenter()?.state(of: id) == .needsYou { return true }
+        if nested.openOffer(of: id) != nil { return true }  // "New session / Do it here" (ADR 0205)
+        // A side chat run here asks for approval through its Session (ADR 0074): it isn't in the sidebar.
+        return signals.sideChatParents().contains { $0.value == id && runtimes[$0.key]?.waitsMidTurn == true }
+    }
+
+    /// The agent's question outlived its turn, here or in a side chat.
+    private func asksAfterTurn(_ id: SessionID) -> Bool {
+        let runtimes = signals.runtimes()
+        return runtimes[id]?.question != nil || signals.sideChatParents().contains { $0.value == id && runtimes[$0.key]?.question != nil }
+    }
+
+    /// Sessions that may have a non-idle state (everything else is idle by construction).
+    var candidates: Set<SessionID> {
+        Set(signals.runtimes().keys).union(signals.terminalCenter()?.attention.keys.map { $0 } ?? []).union(activity.live.keys)
+            .union(activity.writing).union(activity.reported.values.joined()).union(activity.finished)
+            .union(workspaces.sidebar.blocked.map(SessionID.init))
+    }
+
+    /// Clears "done, not reviewed" from every signal (only what changed is written).
+    func markReviewed(_ id: SessionID) {
+        let center = signals.terminalCenter(), rt = signals.runtimes()[id]
+        if center?.state(of: id) == .doneUnreviewed { center?.markReviewed(id) }
+        if rt?.unreviewed == true { rt?.unreviewed = false }
+        activity.markReviewed(id)
+    }
+
+    // MARK: Who needs you
+
+    /// Sessions needing you outside the current Workspace (shown on the switcher).
+    var needsYouElsewhere: Int {
+        let here = Set(workspaces.sidebar.sections.flatMap { $0.sessions.map(\.sessionID) })
+        return needsYou.subtracting(here).count
+    }
+
+    /// Workspaces holding a Session that needs you.
+    var workspacesNeedingYou: Set<Int64> {
+        Set(needsYou.compactMap { try? store.assignment(of: $0)?.workspaceId })
+    }
+
+    /// The next Session that needs you after the selected one, in sidebar order, wrapping around.
+    var nextNeedingYou: SessionID? {
+        let order = workspaces.sidebar.sections.flatMap { ordered($0.sessions) }.map(\.sessionID)
+        let needing = needsYou
+        guard !needing.isEmpty else { return nil }
+        let ordered = order.filter(needing.contains) + needing.filter { !order.contains($0) }.sorted { $0.rawValue < $1.rawValue }
+        let start = signals.selected().flatMap { ordered.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+        return ordered[start % ordered.count]
+    }
+
+    // MARK: Stable ordering
+
+    func ordered(_ sessions: [SessionSummary]) -> [SessionSummary] {
+        // First sight: the Sessions not seen yet go above every one seen so far, among themselves in the query
+        // order (newest activity first). At launch that is the whole list, so the newest is on top.
+        let unseen = sessions.filter { frozenOrder[$0.id] == nil }
+        let base = frozenOrder.isEmpty ? 0 : topOrder - unseen.count
+        for (i, s) in unseen.enumerated() { frozenOrder[s.id] = base + i }
+        if !unseen.isEmpty { topOrder = min(topOrder, base) }
+        func rank(_ s: SessionSummary) -> Int {
+            switch state(of: s.sessionID) { case .needsYou: 0; case .working: 1; case .doneUnreviewed: 2; case .idle: 3 }
+        }
+        let indexed = sessions.enumerated().map { ($0.element, $0.offset) }
+        return indexed.sorted { a, b in
+            let ra = rank(a.0), rb = rank(b.0)
+            if ra != rb { return ra < rb }
+            let fa = frozenOrder[a.0.id]!, fb = frozenOrder[b.0.id]!
+            return fa != fb ? fa < fb : a.1 < b.1
+        }.map(\.0)
+    }
+
+    /// "Sort by recent activity": re-freeze positions from the index order.
+    func resort() {
+        frozenOrder = [:]
+        topOrder = 0
+        var i = 0
+        for s in workspaces.sidebar.sections.flatMap(\.sessions) { frozenOrder[s.id] = i; i += 1 }
+        sortGeneration += 1
+    }
+
+    // MARK: Badge, sounds and notifications
+
+    /// Runs `update` now and whenever a signal it reads changes. Whoever starts it also calls `update` when the app becomes active or not.
+    func start() {
+        withObservationTracking { update() } onChange: { [weak self] in
+            Task { @MainActor in self?.start() }
+        }
+    }
+
+    func update() {
+        let needing = candidates.filter { state(of: $0) == .needsYou }
+        let badge = needing.isEmpty ? nil : "\(needing.count)"
+        if let tile = NSApp?.dockTile, tile.badgeLabel != badge { tile.badgeLabel = badge }
+        let fresh = needing.subtracting(needsYou)
+        if needing != needsYou { needsYou = needing }
+        // Notify only when the user isn't already looking at that Session.
+        for id in fresh where !(signals.appIsActive() && id == signals.selected()) { notify(id) }
+        // Sounds only for Sessions this app runs (ADR 0069): one running in another terminal finishes there,
+        // where the user is watching it.
+        let ours = Set(signals.runtimes().keys).union(signals.terminals())
+        let done = Set(candidates.filter { ours.contains($0) && state(of: $0) == .doneUnreviewed })
+        let looking = signals.appIsActive() ? signals.selected() : nil
+        if let sound = soundTracker.update(needing: needing.intersection(ours), done: done, looking: looking),
+           Bundle.main.bundleIdentifier != nil {  // unit tests run without an app bundle
+            soundPlayer.play(sound)
+        }
+        // A turn that ends while you look at its Session is reviewed: it mustn't turn "done" once you look away.
+        if let looking { markReviewed(looking) }
+    }
+
+    private func notify(_ id: SessionID) {
+        guard Bundle.main.bundleIdentifier != nil else { return }  // unit tests run without an app bundle
+        let center = UNUserNotificationCenter.current()
+        let title = workspaces.sidebar.names[id.rawValue] ?? (try? store.session(id))?.flatMap { $0.title ?? $0.firstPrompt } ?? "A Session"
+        center.requestAuthorization(options: [.alert, .badge]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Needs you"
+            content.body = String(title.prefix(120))
+            content.threadIdentifier = id.rawValue
+            center.add(UNNotificationRequest(identifier: "needs-you-\(id.rawValue)", content: content, trigger: nil))
+        }
+    }
+}

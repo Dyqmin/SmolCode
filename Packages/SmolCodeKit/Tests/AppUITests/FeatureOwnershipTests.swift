@@ -4,7 +4,7 @@ import Testing
 /// Features own their state (ADR 0232): a store or a coordinator says what it needs, never the whole app, and `AppModel` gains no new part.
 struct FeatureOwnershipTests {
     /// Files that extend `AppModel`. Only ever lower it: new state goes in a store, new work in its feature's own type.
-    private static let extensions = 25
+    private static let extensions = 23
 
     private static func code(_ file: URL) throws -> [String] {
         try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n").map { $0.components(separatedBy: "//").first ?? "" }

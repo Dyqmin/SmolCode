@@ -232,11 +232,10 @@ struct WorkspaceCard: View {
     @State private var hovering = false
 
     var body: some View {
-        @Bindable var model = model
-        let ws = model.currentWorkspace
-        Button { model.showWorkspaceSwitcher.toggle() } label: {
+        let ws = model.workspaces.current
+        Button { model.workspaces.showSwitcher.toggle() } label: {
             HStack(spacing: theme.spacing.s) {
-                WorkspaceTile(name: ws?.name ?? "+", index: model.workspaceIndex(ws?.id), size: theme.spacing.l)
+                WorkspaceTile(name: ws?.name ?? "+", index: model.workspaces.index(of: ws?.id), size: theme.spacing.l)
                 HStack(spacing: theme.spacing.xs) {
                     Text(ws?.name ?? "No Workspace").font(.ui(size: theme.type.ui, weight: .semibold))
                         .foregroundStyle(.primary).lineLimit(1).layoutPriority(1)
@@ -250,16 +249,16 @@ struct WorkspaceCard: View {
                         .foregroundStyle(.textSecondary)
                 }
                 Spacer(minLength: theme.spacing.xs)
-                if model.needsYouElsewhere > 0 {
+                if model.attention.needsYouElsewhere > 0 {
                     AttentionDot(state: .needsYou, size: 7)  // raw: a small dot at the row's end
-                        .help("\(model.needsYouElsewhere) need you in other Workspaces")
+                        .help("\(model.attention.needsYouElsewhere) need you in other Workspaces")
                 }
             }
             // With the sidebar's own margin this puts the tile in line with the Section names and Session titles.
             .padding(.horizontal, theme.spacing.s)
             .frame(height: theme.controls.bar)
             .background(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
-                .fill(Color.primary.opacity(model.showWorkspaceSwitcher ? Wash.on : hovering ? Wash.hover : 0)))
+                .fill(Color.primary.opacity(model.workspaces.showSwitcher ? Wash.on : hovering ? Wash.hover : 0)))
             .contentShape(RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -267,8 +266,8 @@ struct WorkspaceCard: View {
         .help("Switch Workspace (⇧⌘O)")
         .accessibilityLabel("Workspace \(ws?.name ?? "none")")
         .accessibilityHint("Opens the Workspace menu")
-        .popover(isPresented: $model.showWorkspaceSwitcher, arrowEdge: .bottom) {
-            WorkspaceMenu { model.showWorkspaceSwitcher = false }.themedPresentation(theme)
+        .popover(isPresented: Bindable(model.workspaces).showSwitcher, arrowEdge: .bottom) {
+            WorkspaceMenu { model.workspaces.showSwitcher = false }.themedPresentation(theme)
         }
     }
 }
@@ -307,21 +306,21 @@ struct WorkspaceMenu: View {
     let close: () -> Void
 
     var body: some View {
-        let attention = model.workspacesNeedingYou
+        let attention = model.attention.workspacesNeedingYou
         VStack(alignment: .leading, spacing: theme.spacing.xxs) {
-            ForEach(Array(model.sidebar.workspaces.enumerated()), id: \.element.id) { i, ws in
-                MenuRow(selected: ws.id == model.currentWorkspaceID) {
+            ForEach(Array(model.workspaces.sidebar.workspaces.enumerated()), id: \.element.id) { i, ws in
+                MenuRow(selected: ws.id == model.workspaces.currentID) {
                     close()
-                    if let id = ws.id { model.switchWorkspace(id) }
+                    if let id = ws.id { model.workspaces.switchTo(id) }
                 } label: {
                     WorkspaceTile(name: ws.name, index: i, size: theme.controls.icon + theme.spacing.xs + 2)
                     Text(ws.name).lineLimit(1).layoutPriority(1)
                     Spacer(minLength: theme.spacing.s)
-                    Text(model.summary(of: ws)).font(.ui(size: theme.type.uiSmall)).monospacedDigit()
+                    Text(model.workspaces.summary(of: ws, accounts: model.accountNames(of: ws))).font(.ui(size: theme.type.uiSmall)).monospacedDigit()
                         .foregroundStyle(.textTertiary).lineLimit(1)
                     // One place for both marks, so the sizes line up.
                     Group {
-                        if ws.id == model.currentWorkspaceID {
+                        if ws.id == model.workspaces.currentID {
                             ChosenMark()
                         } else if let id = ws.id, attention.contains(id) {
                             AttentionDot(state: .needsYou, size: 7).help("A Session here needs you")  // raw: menu dot
@@ -331,15 +330,15 @@ struct WorkspaceMenu: View {
                 }
                 .help(i < 9 ? "Switch with ⌃\(i + 1)" : "")
                 .contextMenu {
-                    Button("Edit “\(ws.name)”…") { close(); if let id = ws.id { model.workspaceEditor = .edit(id) } }
+                    Button("Edit “\(ws.name)”…") { close(); if let id = ws.id { model.workspaces.editor = .edit(id) } }
                 }
             }
-            if !model.sidebar.workspaces.isEmpty { Hairline().padding(.vertical, theme.spacing.xs).padding(.horizontal, theme.spacing.xs) }
-            MenuRow { close(); model.workspaceEditor = .create } label: {
+            if !model.workspaces.sidebar.workspaces.isEmpty { Hairline().padding(.vertical, theme.spacing.xs).padding(.horizontal, theme.spacing.xs) }
+            MenuRow { close(); model.workspaces.editor = .create } label: {
                 Text("New Workspace…").foregroundStyle(.textSecondary)
             }
-            if !model.sidebar.workspaces.isEmpty {
-                MenuRow { close(); model.showWorkspaceManager = true } label: {
+            if !model.workspaces.sidebar.workspaces.isEmpty {
+                MenuRow { close(); model.workspaces.showManager = true } label: {
                     Text("Manage Workspaces…").foregroundStyle(.textSecondary)
                 }
             }
@@ -361,12 +360,12 @@ struct WorkspaceManager: View {
             Text("Workspaces").font(.ui(.headline))
             ScrollView {
                 VStack(spacing: theme.spacing.xxs) {
-                    ForEach(Array(model.sidebar.workspaces.enumerated()), id: \.element.id) { i, ws in
+                    ForEach(Array(model.workspaces.sidebar.workspaces.enumerated()), id: \.element.id) { i, ws in
                         MenuRow { if let id = ws.id { editor = .edit(id) } } label: {
                             WorkspaceTile(name: ws.name, index: i, size: theme.controls.icon + theme.spacing.xs + 2)
                             Text(ws.name).lineLimit(1).layoutPriority(1)
                             Spacer(minLength: theme.spacing.s)
-                            Text(model.summary(of: ws)).font(.ui(size: theme.type.uiSmall)).monospacedDigit()
+                            Text(model.workspaces.summary(of: ws, accounts: model.accountNames(of: ws))).font(.ui(size: theme.type.uiSmall)).monospacedDigit()
                                 .foregroundStyle(.textTertiary).lineLimit(1)
                             Image(systemName: "chevron.right").font(.ui(size: theme.type.uiCaption, weight: .semibold))
                                 .foregroundStyle(.textTertiary)
@@ -408,33 +407,5 @@ struct MenuRow<Label: View>: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-extension AppModel {
-    /// "3 folders · 12 Sessions" for the Workspace menu, then its Account unless it's the Default Account (ADR 0109).
-    func summary(of ws: WorkspaceRecord) -> String {
-        let folders = ws.id.flatMap { sidebar.folderCounts[$0] } ?? 0
-        let sessions = ws.id.flatMap { sidebar.sessionCounts[$0] } ?? 0
-        let names = accountNames(of: ws)
-        let suffix = names.isEmpty ? "" : " · " + names
-        if folders == 0 && sessions == 0 { return "No folders yet" + suffix }
-        return "\(folders) folder\(folders == 1 ? "" : "s") · \(sessions) Session\(sessions == 1 ? "" : "s")" + suffix
-    }
-
-    /// The position of a Workspace in the menu (its ⌃ number − 1, and its tile color).
-    func workspaceIndex(_ id: Int64?) -> Int {
-        sidebar.workspaces.firstIndex { $0.id == id } ?? 0
-    }
-
-    /// Workspaces holding a Session that needs you.
-    var workspacesNeedingYou: Set<Int64> {
-        Set(needsYou.compactMap { try? store.assignment(of: $0)?.workspaceId })
-    }
-
-    /// ⌃1…⌃9: the Workspace at that position.
-    func switchToWorkspace(at index: Int) {
-        guard sidebar.workspaces.indices.contains(index), let id = sidebar.workspaces[index].id else { return }
-        switchWorkspace(id)
     }
 }

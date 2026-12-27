@@ -102,7 +102,7 @@ final class SessionSearchModel {
         sessions = (try? app.store.db.read { try SessionIndexStore.searchableSessions($0) }) ?? []
         let all = (try? app.store.db.read { try SessionIndexStore.allSections($0) }) ?? []
         sections = Dictionary(all.compactMap { s in s.id.map { ($0, s) } }, uniquingKeysWith: { a, _ in a })
-        workspaceNames = Dictionary(app.sidebar.workspaces.compactMap { w in w.id.map { ($0, w.name) } }, uniquingKeysWith: { a, _ in a })
+        workspaceNames = Dictionary(app.workspaces.sidebar.workspaces.compactMap { w in w.id.map { ($0, w.name) } }, uniquingKeysWith: { a, _ in a })
         for family in ForkFamilies.group(sessions.map(\.summary)) {
             for fork in family.forks { originalOf[fork.id] = family.session }
         }
@@ -113,7 +113,7 @@ final class SessionSearchModel {
 
     private var inScope: [SearchableSession] {
         switch scope {
-        case .workspace: sessions.filter { $0.workspaceId != nil && $0.workspaceId == app.currentWorkspaceID }
+        case .workspace: sessions.filter { $0.workspaceId != nil && $0.workspaceId == app.workspaces.currentID }
         case .unsorted: sessions.filter { $0.workspaceId == nil }
         case .all: sessions
         }
@@ -145,7 +145,7 @@ final class SessionSearchModel {
 
     /// The current Workspace's Sections, for "Add to".
     var targetSections: [SectionRecord] {
-        sections.values.filter { $0.workspaceId == app.currentWorkspaceID }.sorted { $0.sortOrder < $1.sortOrder }
+        sections.values.filter { $0.workspaceId == app.workspaces.currentID }.sorted { $0.sortOrder < $1.sortOrder }
     }
 
     /// Where importing a Session files it by default: the same rule as a new Session's first prompt
@@ -185,7 +185,7 @@ final class SessionSearchModel {
         case .section(let section): add(s, to: section)
         case .newFolderSection: addFolder(of: s)
         case .noFolder:
-            guard let ws = app.currentWorkspaceID,
+            guard let ws = app.workspaces.currentID,
                   let section = try? app.store.customSection(named: AppModel.noFolderSectionName, in: ws) else { return }
             add(s, to: section)
         }
@@ -194,8 +194,8 @@ final class SessionSearchModel {
     /// Opens the Session; one in another Workspace switches the sidebar to that Workspace first. An Unsorted
     /// one is imported into this Workspace first, so it's in the sidebar like every open Session (ADR 0050).
     func open(_ s: SearchableSession) {
-        if s.workspaceId == nil, app.currentWorkspaceID != nil { importDefault(s); return }
-        if let ws = s.workspaceId, ws != app.currentWorkspaceID { app.switchWorkspace(ws) }
+        if s.workspaceId == nil, app.workspaces.currentID != nil { importDefault(s); return }
+        if let ws = s.workspaceId, ws != app.workspaces.currentID { app.workspaces.switchTo(ws) }
         app.select(s.summary.sessionID)
         app.sessionSearch = nil
     }
@@ -203,14 +203,14 @@ final class SessionSearchModel {
     /// Import: a manual move into one of this Workspace's Sections, then open it.
     func add(_ s: SearchableSession, to section: SectionRecord) {
         guard let id = section.id else { return }
-        app.moveSession(s.summary.sessionID, toSection: id)
+        app.workspaces.moveSession(s.summary.sessionID, toSection: id)
         open(SearchableSession(summary: s.summary, workspaceId: section.workspaceId, sectionId: id))
     }
 
     /// Import into a new Section for the Session's folder: the folder becomes a repo of this Workspace (ADR
     /// 0049: its other Sessions stay Unsorted).
     func addFolder(of s: SearchableSession) {
-        guard let cwd = s.summary.cwd.map(PathNormalizer.normalize), let ws = app.currentWorkspaceID else { return }
+        guard let cwd = s.summary.cwd.map(PathNormalizer.normalize), let ws = app.workspaces.currentID else { return }
         try? app.store.addRepo(cwd, to: ws)
         if let section = (try? app.store.sections(of: ws))?.first(where: { $0.repoPath == cwd }) {
             add(s, to: section)
@@ -273,7 +273,7 @@ struct SessionSearchView: View {
 
     private var scopeLabel: String {
         switch search.scope {
-        case .workspace: model.currentWorkspace?.name ?? SessionSearchScope.workspace.title
+        case .workspace: model.workspaces.current?.name ?? SessionSearchScope.workspace.title
         case .unsorted: "Unsorted (\(search.unsortedCount))"
         case .all: SessionSearchScope.all.title
         }
@@ -286,7 +286,7 @@ struct SessionSearchView: View {
                     ForEach(search.results) { r in
                         ResultRow(result: r, location: search.scope == .all ? search.location(r.session) : nil,
                                   forkOf: search.originalOf[r.id], highlighted: r.id == search.highlighted,
-                                  query: search.query, state: model.attention(of: r.session.summary.sessionID))
+                                  query: search.query, state: model.attention.state(of: r.session.summary.sessionID))
                             .id(r.id)
                             .onTapGesture(count: 2) { search.open(r.session) }
                             .simultaneousGesture(TapGesture().onEnded { search.highlighted = r.id })
@@ -381,12 +381,12 @@ private struct SessionPreview: View {
                 VStack(alignment: .leading, spacing: theme.spacing.s) {
                     HStack(spacing: theme.spacing.m) {
                         Text(s.summary.displayName).font(.ui(size: theme.type.title, weight: .semibold)).lineLimit(1)
-                        StatusPill(state: search.app.attention(of: s.summary.sessionID))
+                        StatusPill(state: search.app.attention.state(of: s.summary.sessionID))
                     }
                     Text(details(s)).font(.uiMono(size: theme.type.uiCaption)).foregroundStyle(.textSecondary).lineLimit(2)
                 }
                 Spacer(minLength: theme.spacing.m)
-                if s.workspaceId == nil, search.app.currentWorkspaceID != nil {
+                if s.workspaceId == nil, search.app.workspaces.currentID != nil {
                     addMenu(s)
                 } else {
                     Button { search.open(s) } label: {
@@ -436,7 +436,7 @@ private struct SessionPreview: View {
     }
 
     @ViewBuilder private func addMenu(_ s: SearchableSession) -> some View {
-        if search.app.currentWorkspaceID != nil {
+        if search.app.workspaces.currentID != nil {
             let target = search.importTarget(for: s)
             Menu {
                 ForEach(search.targetSections) { section in

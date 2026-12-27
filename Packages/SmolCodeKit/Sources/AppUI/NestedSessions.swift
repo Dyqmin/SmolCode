@@ -463,7 +463,7 @@ extension AppModel {
             newSessions[child] = folder
         }
         sessionAccounts[child] = account(of: parent).id
-        if let section = (try? store.assignment(of: parent)) ?? nil { moveSession(child, toSection: section.sectionId) }
+        if let section = (try? store.assignment(of: parent)) ?? nil { workspaces.moveSession(child, toSection: section.sectionId) }
         try? store.renameSession(child, to: r.title)
         // Its parent's harness, and nothing of this counts as the last pick (ADR 0216).
         harnesses.set(harness(of: parent), of: child)
@@ -608,7 +608,7 @@ extension AppModel {
     /// (they're dropped then); a busy child or a full pool keeps them for later.
     private func deliverMessages(to child: SessionID) async -> String? {
         let messages = nested.notes(for: child)
-        guard let first = messages.first, !isTurnLive(child), runtimes[child]?.runner.currentState != .running,
+        guard let first = messages.first, !attention.isTurnLive(child), runtimes[child]?.runner.currentState != .running,
               terminals[child]?.isProcessRunning != true,
               runtimes[child]?.runner.isProcessRunning == true || !activity.isRunning(child),
               nested.delivering.insert(child).inserted else { return nil }
@@ -659,8 +659,8 @@ extension AppModel {
         // A goal at work takes them as it goes: it may not rest for hours (ADR 0226).
         (goals[parent]?.state == .running && runtimes[parent]?.runner.currentState == .running
             || nested.noteTurns[parent, default: 0] < NestedSessionsModel.noteTurnLimit
-            && !isTurnLive(parent) && runtimes[parent]?.runner.currentState != .running)
-            && attention(of: parent) != .needsYou  // a question to the user isn't buried under a new turn
+            && !attention.isTurnLive(parent) && runtimes[parent]?.runner.currentState != .running)
+            && attention.state(of: parent) != .needsYou  // a question to the user isn't buried under a new turn
             && runtimes[parent]?.stoppedByUser != true && runtimes[parent]?.lastResult?.isError != true
             && terminals[parent]?.isProcessRunning != true
             && (runtimes[parent]?.runner.isProcessRunning == true || !activity.isRunning(parent))
@@ -681,7 +681,7 @@ extension AppModel {
         let children = nested.children(of: parent)
         guard !children.isEmpty else { return "No nested sessions now." }
         return "Nested sessions now:\n" + children.map { r in
-            "- \(Self.link(r)), name \(r.name): \(r.child.map { attention(of: $0) == .needsYou ? "waits for the user" : isTurnLive($0) ? "working" : "idle" } ?? "idle")"
+            "- \(Self.link(r)), name \(r.name): \(r.child.map { attention.state(of: $0) == .needsYou ? "waits for the user" : attention.isTurnLive($0) ? "working" : "idle" } ?? "idle")"
         }.joined(separator: "\n")
     }
 
@@ -707,8 +707,8 @@ extension AppModel {
     }
 
     func nestedStatus(_ child: SessionID) -> NestedStatus {
-        let state = attention(of: child), rt = runtimes[child]
-        let summary = sidebar.sections.lazy.flatMap(\.sessions).first { $0.id == child.rawValue }
+        let state = attention.state(of: child), rt = runtimes[child]
+        let summary = workspaces.sidebar.sections.lazy.flatMap(\.sessions).first { $0.id == child.rawValue }
         if state == .needsYou { return NestedStatus(state: state, line: "Needs input", needsInput: true) }
         if state == .working { return NestedStatus(state: state, line: rt?.currentStep ?? "Working") }
         if let failure = rt?.failure { return NestedStatus(state: state, line: failure) }
@@ -719,7 +719,7 @@ extension AppModel {
 
     /// The Session families of a sidebar Section: forks and nested Sessions under the one they came from.
     func families(_ sessions: [SessionSummary]) -> [SessionFamily] {
-        ForkFamilies.group(ordered(sessions), parents: nested.parents)
+        ForkFamilies.group(attention.ordered(sessions), parents: nested.parents)
     }
 
     /// `[title](#session-<id>)` in a reply opens that Session.

@@ -19,10 +19,10 @@ struct SidebarOrderTests {
         let model = try AppModel(paths: AppPaths(claudeProjects: support.appending(path: "projects"), support: support),
                                  inMemoryIndex: true, defaults: MemoryDefaults())
         // The index lists newest activity first.
-        #expect(model.ordered([s("c"), s("b"), s("a")]).map(\.id) == ["c", "b", "a"])
+        #expect(model.attention.ordered([s("c"), s("b"), s("a")]).map(\.id) == ["c", "b", "a"])
         // A new Session goes on top; one that gets newer activity keeps its place.
-        #expect(model.ordered([s("d"), s("a"), s("c"), s("b")]).map(\.id) == ["d", "c", "b", "a"])
+        #expect(model.attention.ordered([s("d"), s("a"), s("c"), s("b")]).map(\.id) == ["d", "c", "b", "a"])
         // Two arriving at once keep their own order, above the rest.
-        #expect(model.ordered([s("f"), s("e"), s("d"), s("c"), s("b"), s("a")]).map(\.id) == ["f", "e", "d", "c", "b", "a"])
+        #expect(model.attention.ordered([s("f"), s("e"), s("d"), s("c"), s("b"), s("a")]).map(\.id) == ["f", "e", "d", "c", "b", "a"])
     }
 }

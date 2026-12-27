@@ -46,8 +46,8 @@ struct NestedSessionsTests {
                                  inMemoryIndex: true, defaults: MemoryDefaults())
         let launcher = ManyLauncher()
         model.harnesses.claude.launcher = launcher
-        let ws = try model.createWorkspace(name: "W", repos: [])
-        model.switchWorkspace(ws.id!)
+        let ws = try model.workspaces.create(name: "W", repos: [])
+        model.workspaces.switchTo(ws.id!)
         let parent = model.startNewSession(folder: folder)
         await model.send("Fix the parser")
         try #require(launcher.sessions == [parent])
@@ -109,7 +109,7 @@ struct NestedSessionsTests {
         let r = try #require(model.nested.record(toolUse: "t1"))
         #expect(answer.text.contains(r.id) && launcher.sessions == [parent])
         endTurn(launcher, parent)
-        try await eventually("idle") { !model.isTurnLive(parent) }
+        try await eventually("idle") { !model.attention.isTurnLive(parent) }
 
         model.dismissSuggestion(r.id)
         await model.settleNested()
@@ -133,13 +133,13 @@ struct NestedSessionsTests {
         }
         let first = offer("o1")
         try await eventually("the card") { model.nested.openOffer(of: parent) != nil }
-        #expect(model.attention(of: parent) == .needsYou)
+        #expect(model.attention.state(of: parent) == .needsYou)
         let r = try #require(model.nested.record(toolUse: "o1"))
         #expect(NestedCard(r, toolUse: "o1", offerOpen: true, parentWorks: true).look == .offer)
         model.setNestedOptions(NestedOptions(worktree: false, model: "haiku", effort: "low", mode: .plan), of: r.id)
         model.answerOffer(r.id, .newSession)
         #expect(await first.value.text.contains(r.id))
-        #expect(model.attention(of: parent) == .working)
+        #expect(model.attention.state(of: parent) == .working)
 
         // The brief comes with the second call, on the options the user chose.
         #expect(await model.startSessionCall(parent, call(["proposal_id": .string(r.id)], "o2")).isError)
@@ -330,7 +330,7 @@ struct NestedSessionsTests {
         _ = await model.startSessionCall(parent, call(brief("user_asked", "Parser docs", ["name": "docs"])))
         let child = try #require(model.nested.record(toolUse: "t1")?.child)
         endTurn(launcher, parent)
-        try await eventually("the parent idles") { !model.isTurnLive(parent) }
+        try await eventually("the parent idles") { !model.attention.isTurnLive(parent) }
         return (model, launcher, parent, child, support)
     }
 
@@ -342,7 +342,7 @@ struct NestedSessionsTests {
         try await eventually("the request") { model.nestedRequest(of: parent) != nil }
         let asked = try #require(model.nestedRequest(of: parent))
         #expect(asked.child == child && asked.title == "Parser docs")
-        #expect(model.attention(of: child) == .needsYou && model.attention(of: parent) != .needsYou)  // counted once
+        #expect(model.attention.state(of: child) == .needsYou && model.attention.state(of: parent) != .needsYou)  // counted once
         #expect(model.nestedRequest(of: child) == nil)
         await asked.runtime.respond(asked.request, .allow(asked.request))
         #expect(model.nestedRequest(of: parent) == nil)
@@ -376,7 +376,7 @@ struct NestedSessionsTests {
 
         // Idle: it goes at once, by link too.
         endTurn(launcher, parent)
-        try await eventually("the parent idles") { !model.isTurnLive(parent) }
+        try await eventually("the parent idles") { !model.attention.isTurnLive(parent) }
         #expect(await message("[Parser docs](#session-\(child.rawValue))", "One more thing.").text.hasPrefix("Sent"))
         #expect(launcher.prompts(child).count == 3 && model.nested.notes.isEmpty)
         await model.services.pool.shutdownAll()

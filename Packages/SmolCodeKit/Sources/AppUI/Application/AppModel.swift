@@ -3,7 +3,6 @@ import AppKit
 import CommandSystem
 import Darwin
 import Foundation
-@preconcurrency import UserNotifications
 import Git
 import GRDB
 import Layouts
@@ -31,16 +30,30 @@ public final class AppModel {
     /// Plan limits, context windows and the usage reports.
     let usage: UsageStore
 
-    public private(set) var sidebar = SidebarSnapshot()
+    /// The sidebar's Workspaces, Sections and Sessions, and every change to them.
+    @ObservationIgnored private(set) lazy var workspaces = WorkspaceStore(
+        store: store, defaults: defaults, motion: motion,
+        pool: { [weak self] in self?._servicesIfCreated?.pool },
+        sidebarChanged: { [weak self] in self?.sidebarChanged($0) },
+        readFailed: { [weak self] in self?.lastIndexError = String(describing: $0) })
+    /// Which Sessions need the user, the sidebar's order, the badge, sounds and notifications.
+    @ObservationIgnored private(set) lazy var attention = AttentionStore(
+        store: store, workspaces: workspaces, activity: activity, nested: nested,
+        signals: AttentionSignals(
+            runtimes: { [weak self] in self?.runtimes ?? [:] },
+            terminalCenter: { [weak self] in self?._terminalCenter },
+            terminals: { [weak self] in self.map { Set($0.terminals.keys) } ?? [] },
+            isStarting: { [weak self] in self?.startingPrompts[$0] != nil },
+            goalNeedsUser: { [weak self] in if case .paused(_, needsUser: true)? = self?.goals[$0]?.state { true } else { false } },
+            sideChatParents: { [weak self] in self?.sideChatParents ?? [:] },
+            selected: { [weak self] in self?.selectedSessionID }))
     /// Session search, when open, and which Sessions it starts with (ADR 0046).
     var sessionSearch: SessionSearchScope?
     /// The Find in Files dialog, over a folder (ADR 0118).
     var findInFilesRequest: FindInFilesRequest?
-    /// Fork families the user collapsed in the sidebar (expanded is the default, ADR 0039).
-    public private(set) var forksCollapsed: Set<SessionID> = []
     /// `!` commands: they run, then go with a prompt.
     @ObservationIgnored private(set) lazy var shellCommands = ShellCommandStore(
-        defaults: defaults, services: { [weak self] in self?.services }, onLongCommandEnd: { [weak self] in self?.soundPlayer.play(.finished) })
+        defaults: defaults, services: { [weak self] in self?.services }, onLongCommandEnd: { [weak self] in self?.attention.soundPlayer.play(.finished) })
     /// Diff comments per Session, until they go with a prompt (ADR 0071). Kept in memory only.
     /// Comments on a proposed plan, per Session, until it's answered (ADR 0072).
     var planReviews: [SessionID: PlanReview] = [:]
@@ -83,22 +96,6 @@ public final class AppModel {
     @ObservationIgnored var sideChatRoot: String?
     @ObservationIgnored var sideRecordObservation: AnyDatabaseCancellable?
 
-    public func setForksExpanded(_ original: SessionID, _ expanded: Bool) {
-        if expanded { forksCollapsed.remove(original) } else { forksCollapsed.insert(original) }
-    }
-    /// Sidebar Sections the user collapsed (expanded is the default). In the app's defaults.
-    public private(set) var sectionsCollapsed: Set<Int64> = []
-
-    /// Dragging a Section to another place in the sidebar (ADR 0209).
-    @ObservationIgnored lazy var sectionReorder = SectionReorder(motion: motion)
-
-    /// Where the pointer was, and when, at the last click that showed or hid sidebar rows (`sidebarRowsJustToggled`).
-    @ObservationIgnored var sidebarToggle: (pointer: NSPoint, at: Date)?
-
-    public func setSectionExpanded(_ section: Int64, _ expanded: Bool) {
-        if expanded { sectionsCollapsed.remove(section) } else { sectionsCollapsed.insert(section) }
-        defaults.set(Array(sectionsCollapsed), forKey: "sectionsCollapsed")
-    }
     public private(set) var selectedSession: SessionRecord?
     public private(set) var selectedSessionID: SessionID?
     /// The open transcript (nil when nothing is selected).
@@ -222,30 +219,12 @@ public final class AppModel {
         get { toggles.panel(.debugPanel).open }
         set { toggles.panel(.debugPanel).open = newValue }
     }
-    /// The Workspace switcher popover (⇧⌘O).
-    var showWorkspaceSwitcher = false
-
-    /// Closes the Workspace menu if it's open. True if it closed it (Esc layering: the composer's Esc must not stop
-    /// a turn while a popover is in front).
-    func closeChromePopover() -> Bool {
-        guard showWorkspaceSwitcher else { return false }
-        showWorkspaceSwitcher = false
-        return true
-    }
-
     /// The goals (ADR 0226), and whether the selected Session's is open under the field.
     @ObservationIgnored private(set) lazy var goals = GoalsModel(defaults: defaults)
     var showGoal = false
-    /// The Workspace editor sheet (create or edit), opened from the switcher or the sidebar.
-    var workspaceEditor: WorkspaceEditor.Mode?
-    /// The Manage Workspaces sheet (ADR 0208).
-    var showWorkspaceManager = false
     /// The Session whose Rename dialog is open, and the name in its field.
     var renamingSession: SessionID?
     var renameText = ""
-    /// Idle `claude` processes of the Workspace just left, offered for stopping (M2 step 30). Nothing stops
-    /// without the user's yes.
-    var leftBehind: LeftBehind?
     /// Process services, created on first use: launching and browsing spawn nothing (principle 1).
     @ObservationIgnored private var _services: RunnerServices?
     var _servicesIfCreated: RunnerServices? { _services }
@@ -260,9 +239,6 @@ public final class AppModel {
         return s
     }
 
-    /// When each Workspace was last switched to (Picker ranking).
-    @ObservationIgnored private(set) var workspaceRecency: [String: Date] = [:]
-    @ObservationIgnored private var sidebarObservation: AnyDatabaseCancellable?
     @ObservationIgnored private var selectionObservation: AnyDatabaseCancellable?
     /// Where the app's own settings live: `.standard` in the app, a fresh store in tests, so picks saved by one
     /// run or test never leak into another.
@@ -291,22 +267,16 @@ public final class AppModel {
         nested = NestedSessionsModel(store: store)
         usage = UsageStore(defaults: defaults)
         layouts = LayoutStore(folder: paths.layouts)
-        if let saved = defaults.dictionary(forKey: "workspaceRecency") as? [String: Date] { workspaceRecency = saved }
-        sectionsCollapsed = Set((defaults.array(forKey: "sectionsCollapsed") as? [Int64]) ?? [])
         mcpToolPolicyStore = defaults.dictionary(forKey: "mcpToolPolicies") as? [String: String] ?? [:]
         mcpFolderSelections = defaults.dictionary(forKey: "mcpFolderSelections") as? [String: String] ?? [:]
         harnesses.attach(to: self)
         if !inMemoryIndex { loadMCPStatuses() }
     }
 
-    public var currentWorkspaceID: Int64? { sidebar.workspaceId }
-    public var currentWorkspace: WorkspaceRecord? { sidebar.workspaces.first { $0.id == sidebar.workspaceId } }
-
     /// Starts observing the index, the file watcher and background indexing. Spawns no process.
     public func start() {
         AppModel.current = self
-        let saved = defaults.object(forKey: "selectedWorkspaceId") as? Int64
-        observeSidebar(workspaceId: saved)
+        workspaces.start()
         layouts.startWatching()
         let indexer = indexer
         let store = store
@@ -320,21 +290,21 @@ public final class AppModel {
         activity.sessionID = { [weak self] in self?.harnesses.sessionID(workingIn: $0) }
         activity.setRegistryFolders(harnesses.liveSessionFolders)
         activity.start()
-        startAttentionSignals()
+        attention.start()
         pullRequests.shellPATH = { [weak self] in self?._servicesIfCreated?.environment.values["PATH"] }
         pullRequests.start()
         activationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.recheckPendingLogins()
-                self?.updateAttentionSignals()
+                self?.attention.update()
                 self?.pullRequests.appBecameActive()
             }
         }
         // Whether the app is active isn't observable.
         resignObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateAttentionSignals() }
+            MainActor.assumeIsolated { self?.attention.update() }
         }
         watchTranscripts()
         Task { await indexInBackground() }
@@ -366,23 +336,13 @@ public final class AppModel {
 
     // MARK: Observation
 
-    /// The first snapshot is read at once (`.immediate`, ADR 0167), so the window's first frame and a Workspace switch show
-    /// the right sidebar: read asynchronously, it came a frame later, after the no-Workspace hint, and the sidebar was
-    /// built twice. Later changes arrive asynchronously.
-    private func observeSidebar(workspaceId: Int64?) {
-        let observation = ValueObservation.tracking { db in try SessionIndexStore.sidebar(db, workspaceId: workspaceId) }
-            .removeDuplicates()
-        sidebarObservation = observation.start(in: store.db, scheduling: .immediate) { [weak self] error in
-            self?.lastIndexError = String(describing: error)
-        } onChange: { [weak self] snapshot in
-            guard let self else { return }
-            sidebar = snapshot
-            storedCwd = [:]
-            storedAccounts = [:]
-            accountsChanged(snapshot.accounts)
-            let repos = snapshot.sections.compactMap(\.record.repoPath).map { URL(fileURLWithPath: $0) }
-            harnesses.readCommands(repos: repos) { self.workspaceAccount($0) }
-        }
+    /// The sidebar was read again: what's kept from the index is stale, and Accounts or repos may have changed.
+    private func sidebarChanged(_ snapshot: SidebarSnapshot) {
+        storedCwd = [:]
+        storedAccounts = [:]
+        accountsChanged(snapshot.accounts)
+        let repos = snapshot.sections.compactMap(\.record.repoPath).map { URL(fileURLWithPath: $0) }
+        harnesses.readCommands(repos: repos) { self.workspaceAccount($0) }
     }
 
     private func observeSelection() {
@@ -445,7 +405,7 @@ public final class AppModel {
         // A fork from a message needs headless (`--resume-session-at` is `-p` only), so it opens in the composer.
         toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.point.lastLine == nil && hasTerminal($0)) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
                        in: "mainSurface")
-        if let id { markReviewed(id) }
+        if let id { attention.markReviewed(id) }
         transcript?.stopWatching()
         transcript = nil
         changes = nil
@@ -509,7 +469,7 @@ public final class AppModel {
 
     /// The "Forked from" line's link (ADR 0176): opens the parent, in its Workspace.
     func openForkParent(_ parent: SessionID) {
-        if let ws = (try? store.assignment(of: parent))??.workspaceId, ws != currentWorkspaceID { switchWorkspace(ws) }
+        if let ws = (try? store.assignment(of: parent))??.workspaceId, ws != workspaces.currentID { workspaces.switchTo(ws) }
         select(parent)
     }
 
@@ -543,7 +503,7 @@ public final class AppModel {
 
     /// The top bar's + and ⌘N: preselects the folder picked last in this Workspace (ADR 0185).
     func newSessionFromTopBar() {
-        startNewSession(folder: preselectedFolder(in: currentWorkspaceID))
+        startNewSession(folder: preselectedFolder(in: workspaces.currentID))
     }
 
     /// A Section's +: the Section's remembered folder, else its repo; the Session files into that Section.
@@ -590,18 +550,18 @@ public final class AppModel {
         }
         rememberPick(draft.folder)
         if let folder = draft.folder { rememberFolder(folder) }
-        guard let ws = currentWorkspaceID else { return }
+        guard let ws = workspaces.currentID else { return }
         if let section = draft.sectionID {
-            moveSession(id, toSection: section)
+            workspaces.moveSession(id, toSection: section)
             try? store.setDefaultFolder(draft.folder.map { PathNormalizer.normalize($0.path) }, ofSection: section)
         } else if let folder = draft.folder {
             let path = PathNormalizer.normalize(folder.path)
             if (try? store.sections(of: ws).first(where: { $0.repoPath == path })) == nil { try? store.addRepo(path, to: ws) }
             if let section = try? store.sections(of: ws).first(where: { $0.repoPath == path }), let sid = section.id {
-                moveSession(id, toSection: sid)
+                workspaces.moveSession(id, toSection: sid)
             }
         } else if let section = try? store.customSection(named: Self.noFolderSectionName, in: ws), let sid = section.id {
-            moveSession(id, toSection: sid)
+            workspaces.moveSession(id, toSection: sid)
         }
     }
 
@@ -610,7 +570,7 @@ public final class AppModel {
     private func fileFork(_ id: SessionID) {
         guard forksToFile.remove(id) != nil, let parent = pendingForks[id]?.from,
               let section = (try? store.assignment(of: parent)) ?? nil else { return }
-        moveSession(id, toSection: section.sectionId)
+        workspaces.moveSession(id, toSection: section.sectionId)
     }
 
     static let noFolderSectionName = "No folder"
@@ -619,10 +579,10 @@ public final class AppModel {
     /// prompt if missing) or No folder.
     func draftSectionName(_ id: SessionID) -> String? {
         guard let draft = drafts[id] else { return nil }
-        if let sid = draft.sectionID { return sidebar.sections.first { $0.id == sid }?.record.name }
+        if let sid = draft.sectionID { return workspaces.sidebar.sections.first { $0.id == sid }?.record.name }
         guard let folder = draft.folder else { return Self.noFolderSectionName }
         let path = PathNormalizer.normalize(folder.path)
-        return sidebar.sections.first { $0.record.repoPath == path }?.record.name ?? folder.lastPathComponent
+        return workspaces.sidebar.sections.first { $0.record.repoPath == path }?.record.name ?? folder.lastPathComponent
     }
 
     /// A No-folder Session's folder: ours (`Scratch/`) or the desktop app's (cli-facts, "Desktop No folder").
@@ -649,7 +609,7 @@ public final class AppModel {
 
     private func rememberPick(_ folder: URL?) {
         defaults.set(folder?.path ?? "", forKey: "lastPickedFolder")
-        guard let ws = currentWorkspaceID else { return }
+        guard let ws = workspaces.currentID else { return }
         defaults.set(lastPickedFolders.merging(["\(ws)": folder?.path ?? ""]) { $1 }, forKey: "lastPickedFolders")
     }
 
@@ -664,16 +624,10 @@ public final class AppModel {
     /// recent Sessions. Scratch folders of No-folder Sessions are left out.
     func folderChoices() -> [String] {
         var seen = Set<String>()
-        let workspaceRepos = currentWorkspaceID.flatMap { try? store.repos(of: $0) } ?? []
+        let workspaceRepos = workspaces.currentID.flatMap { try? store.repos(of: $0) } ?? []
         let recent = (try? store.recentFolders(limit: 20, excluding: paths.scratch.path)) ?? []
         return ((defaults.stringArray(forKey: "recentFolders") ?? []) + workspaceRepos + recent)
             .filter { !$0.hasPrefix(paths.scratch.path) && seen.insert($0).inserted }
-    }
-
-    /// Takes a Session out of the current Workspace (it goes back to Unsorted, ADR 0047, 0049).
-    func removeFromWorkspace(_ id: SessionID) {
-        guard let ws = currentWorkspaceID else { return }
-        try? store.removeSession(id, fromWorkspace: ws)
     }
 
     /// Starts a fork of `parent` in the composer (ADR 0039). `message` (a line's uuid) forks from there,
@@ -857,11 +811,11 @@ public final class AppModel {
 
     /// A Session's name for UI copy: the one given in the app (ADR 0187), else its title, else its first prompt.
     func title(of id: SessionID) -> String {
-        sidebar.names[id.rawValue] ?? (try? store.session(id))??.displayName ?? "Session"
+        workspaces.sidebar.names[id.rawValue] ?? (try? store.session(id))??.displayName ?? "Session"
     }
 
     /// The open Session's name; nil before its first prompt.
-    var selectedSessionName: String? { selectedSession.map { sidebar.names[$0.id] ?? $0.displayName } }
+    var selectedSessionName: String? { selectedSession.map { workspaces.sidebar.names[$0.id] ?? $0.displayName } }
 
     /// Opens the Rename dialog with the Session's name filled in.
     func startRenaming(_ id: SessionID) {
@@ -1216,159 +1170,12 @@ public final class AppModel {
 
     // MARK: Attention (principles.md, "Attention"; ADR 0016)
 
-    /// The Session's Attention state from every signal: headless requests and turns, terminal program status
-    /// (OSC 7501), and JSONL / registry activity for Sessions running elsewhere.
-    func attention(of id: SessionID) -> AttentionState {
-        let rt = runtimes[id]
-        let terminal = _terminalCenter?.state(of: id) ?? .idle
-        if waitsMidTurn(id) { return .needsYou }
-        // A process run here says exactly when its turn ends; the CLI keeps appending to the JSONL for a few
-        // seconds after, which the file signals would take for work (and then for a finish).
-        let ownProcess = rt?.runner.isProcessRunning == true
-        if rt?.isTurnActive == true || startingPrompts[id] != nil || terminal == .working || (!ownProcess && activity.isWorking(id)) { return .working }
-        // Its goal waits for the user (ADR 0226), until they looked.
-        if case .paused(_, needsUser: true)? = goals[id]?.state, rt?.unreviewed == true { return .needsYou }
-        // The last turn stopped on a question only the user can answer (`wrap_up` with `blocked`, ADR 0144).
-        if sidebar.blocked.contains(id.rawValue) || asksAfterTurn(id) { return .needsYou }
-        let done = rt?.unreviewed == true || terminal == .doneUnreviewed || (!ownProcess && activity.finished.contains(id))
-        // What the user is looking at in the key window counts as reviewed.
-        if done, !(id == selectedSessionID && NSApp?.isActive == true) { return .doneUnreviewed }
-        return .idle
-    }
-
-    /// A turn is still going: it runs, or it waits for an approval or a question mid-turn. Not a turn that ended
-    /// blocked on the user's answer (ADR 0144): that one needs you too, but it's over, so its Next step card shows.
-    func isTurnLive(_ id: SessionID) -> Bool {
-        waitsMidTurn(id) || attention(of: id) == .working
-    }
-
-    /// Something in a running turn waits for the user: an approval or question, here or in a side chat.
-    private func waitsMidTurn(_ id: SessionID) -> Bool {
-        if runtimes[id]?.waitsMidTurn == true || _terminalCenter?.state(of: id) == .needsYou { return true }
-        if nested.openOffer(of: id) != nil { return true }  // "New session / Do it here" (ADR 0205)
-        // A side chat run here asks for approval through its Session (ADR 0074): it isn't in the sidebar.
-        return sideChatParents.contains { $0.value == id && runtimes[$0.key]?.waitsMidTurn == true }
-    }
-
-    /// The agent's question outlived its turn, here or in a side chat.
-    private func asksAfterTurn(_ id: SessionID) -> Bool {
-        runtimes[id]?.question != nil || sideChatParents.contains { $0.value == id && runtimes[$0.key]?.question != nil }
-    }
-
-    /// Sessions that may have a non-idle state (everything else is idle by construction).
-    var attentionCandidates: Set<SessionID> {
-        Set(runtimes.keys).union(_terminalCenter?.attention.keys.map { $0 } ?? []).union(activity.live.keys)
-            .union(activity.writing).union(activity.reported.values.joined()).union(activity.finished).union(sidebar.blocked.map(SessionID.init))
-    }
-
-    /// Sessions needing you outside the current Workspace (shown on the switcher).
-    var needsYouElsewhere: Int {
-        let here = Set(sidebar.sections.flatMap { $0.sessions.map(\.sessionID) })
-        return needsYou.subtracting(here).count
-    }
+    /// A turn is still going (`AttentionStore.isTurnLive`), for the harnesses' drivers.
+    func isTurnLive(_ id: SessionID) -> Bool { attention.isTurnLive(id) }
 
     /// Jumps to the next Session that needs you (⌘J), in sidebar order, wrapping around.
     func selectNextNeedsYou() {
-        let order = sidebar.sections.flatMap { ordered($0.sessions) }.map(\.sessionID)
-        let needing = needsYou
-        guard !needing.isEmpty else { return }
-        let ordered = order.filter(needing.contains) + needing.filter { !order.contains($0) }.sorted { $0.rawValue < $1.rawValue }
-        let start = selectedSessionID.flatMap { ordered.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
-        select(ordered[start % ordered.count])
-    }
-
-    // MARK: Stable ordering
-
-    /// Positions are frozen once seen: nothing reorders while you look. A Session moves only when its
-    /// Attention state group changes, or when you re-sort on request.
-    @ObservationIgnored private var frozenOrder: [String: Int] = [:]
-    @ObservationIgnored private var topOrder = 0
-    private(set) var sortGeneration = 0
-
-    func ordered(_ sessions: [SessionSummary]) -> [SessionSummary] {
-        // First sight: the Sessions not seen yet go above every one seen so far, among themselves in the query
-        // order (newest activity first). At launch that is the whole list, so the newest is on top.
-        let unseen = sessions.filter { frozenOrder[$0.id] == nil }
-        let base = frozenOrder.isEmpty ? 0 : topOrder - unseen.count
-        for (i, s) in unseen.enumerated() { frozenOrder[s.id] = base + i }
-        if !unseen.isEmpty { topOrder = min(topOrder, base) }
-        func rank(_ s: SessionSummary) -> Int {
-            switch attention(of: s.sessionID) { case .needsYou: 0; case .working: 1; case .doneUnreviewed: 2; case .idle: 3 }
-        }
-        let indexed = sessions.enumerated().map { ($0.element, $0.offset) }
-        return indexed.sorted { a, b in
-            let ra = rank(a.0), rb = rank(b.0)
-            if ra != rb { return ra < rb }
-            let fa = frozenOrder[a.0.id]!, fb = frozenOrder[b.0.id]!
-            return fa != fb ? fa < fb : a.1 < b.1
-        }.map(\.0)
-    }
-
-    /// "Sort by recent activity": re-freeze positions from the index order.
-    func resort() {
-        frozenOrder = [:]
-        topOrder = 0
-        var i = 0
-        for s in sidebar.sections.flatMap(\.sessions) { frozenOrder[s.id] = i; i += 1 }
-        sortGeneration += 1
-    }
-
-    // MARK: Badge and notification (needs you only)
-
-    /// The Sessions that need you, as of the last `updateAttentionSignals`. Views that only show this read it, not
-    /// the signals behind it, so they don't re-render on every change of those.
-    private(set) var needsYou: Set<SessionID> = []
-    @ObservationIgnored private var soundTracker = AttentionSoundTracker()
-    @ObservationIgnored lazy var soundPlayer = AttentionSoundPlayer()
-
-    /// Runs `updateAttentionSignals` now and whenever a signal it reads changes (`start` also runs it when the app
-    /// becomes active or not).
-    func startAttentionSignals() {
-        withObservationTracking { updateAttentionSignals() } onChange: { [weak self] in
-            Task { @MainActor in self?.startAttentionSignals() }
-        }
-    }
-
-    func updateAttentionSignals() {
-        let needing = attentionCandidates.filter { attention(of: $0) == .needsYou }
-        let badge = needing.isEmpty ? nil : "\(needing.count)"
-        if let tile = NSApp?.dockTile, tile.badgeLabel != badge { tile.badgeLabel = badge }
-        let fresh = needing.subtracting(needsYou)
-        if needing != needsYou { needsYou = needing }
-        // Notify only when the user isn't already looking at that Session.
-        for id in fresh where !(NSApp?.isActive == true && id == selectedSessionID) { notify(id) }
-        // Sounds only for Sessions this app runs (ADR 0069): one running in another terminal finishes there,
-        // where the user is watching it.
-        let ours = Set(runtimes.keys).union(terminals.keys)
-        let done = Set(attentionCandidates.filter { ours.contains($0) && attention(of: $0) == .doneUnreviewed })
-        let looking = NSApp?.isActive == true ? selectedSessionID : nil
-        if let sound = soundTracker.update(needing: needing.intersection(ours), done: done, looking: looking),
-           Bundle.main.bundleIdentifier != nil {  // unit tests run without an app bundle
-            soundPlayer.play(sound)
-        }
-        // A turn that ends while you look at its Session is reviewed: it mustn't turn "done" once you look away.
-        if let looking { markReviewed(looking) }
-    }
-
-    /// Clears "done, not reviewed" from every signal (only what changed is written).
-    func markReviewed(_ id: SessionID) {
-        if _terminalCenter?.state(of: id) == .doneUnreviewed { _terminalCenter?.markReviewed(id) }
-        if runtimes[id]?.unreviewed == true { runtimes[id]?.unreviewed = false }
-        activity.markReviewed(id)
-    }
-
-    private func notify(_ id: SessionID) {
-        guard Bundle.main.bundleIdentifier != nil else { return }  // unit tests run without an app bundle
-        let center = UNUserNotificationCenter.current()
-        let title = sidebar.names[id.rawValue] ?? (try? store.session(id))?.flatMap { $0.title ?? $0.firstPrompt } ?? "A Session"
-        center.requestAuthorization(options: [.alert, .badge]) { granted, _ in
-            guard granted else { return }
-            let content = UNMutableNotificationContent()
-            content.title = "Needs you"
-            content.body = String(title.prefix(120))
-            content.threadIdentifier = id.rawValue
-            center.add(UNNotificationRequest(identifier: "needs-you-\(id.rawValue)", content: content, trigger: nil))
-        }
+        if let next = attention.nextNeedingYou { select(next) }
     }
 
     /// The user has seen the Session up to `offset` (the end, scrolled to the bottom while the window is key).
@@ -1377,95 +1184,6 @@ public final class AppModel {
         try? store.markSeen(id, upTo: offset)
     }
 
-    public func switchWorkspace(_ id: Int64) {
-        let old = currentWorkspaceID
-        workspaceRecency[String(id)] = Date()
-        defaults.set(workspaceRecency, forKey: "workspaceRecency")
-        defaults.set(id, forKey: "selectedWorkspaceId")
-        observeSidebar(workspaceId: id)
-        // Against the Workspace now shown: an id that no longer exists shows the first one, a failed read the old one.
-        if let old, old != currentWorkspaceID { offerToStopIdle(leaving: old) }
-    }
-
-    @discardableResult
-    public func createWorkspace(name: String, repos: [String], accounts: [Int64] = [],
-                                membership: MembershipRule = .chosen) throws -> WorkspaceRecord {
-        var ws = try store.createWorkspace(name: name, repos: repos)
-        if membership != .chosen {
-            try store.setMembership(membership, of: ws.id!)
-            ws.membership = membership.id
-        }
-        for account in accounts { try store.setWorkspaceAccount(ws.id!, to: account) }
-        switchWorkspace(ws.id!)
-        return ws
-    }
-
-    public func updateWorkspace(_ id: Int64, name: String, repos: [String], accounts: [Int64] = [],
-                                membership: MembershipRule? = nil) throws {
-        try store.renameWorkspace(id, to: name)
-        if let membership { try store.setMembership(membership, of: id) }
-        for account in accounts { try store.setWorkspaceAccount(id, to: account) }
-        let current = Set(try store.repos(of: id))
-        let wanted = Set(repos.map(PathNormalizer.normalize))
-        for removed in current.subtracting(wanted) { try store.removeRepo(removed, from: id) }
-        for added in wanted.subtracting(current) { try store.addRepo(added, to: id) }
-    }
-
-    public func deleteWorkspace(_ id: Int64) throws {
-        try store.deleteWorkspace(id)
-        if currentWorkspaceID == id { observeSidebar(workspaceId: nil) }
-    }
-
-    public func moveSession(_ id: SessionID, toSection section: Int64) {
-        try? store.moveSession(id, toSection: section)
-    }
-
-    /// Moves a Section to another one's place. The sidebar shows it at once; the store's own update says the same.
-    func moveSection(_ id: Int64, toPlaceOf target: Int64) {
-        guard let from = sidebar.sections.firstIndex(where: { $0.id == id }),
-              let to = sidebar.sections.firstIndex(where: { $0.id == target }), from != to else { return }
-        sidebar.sections.insert(sidebar.sections.remove(at: from), at: to)
-        try? store.moveSection(id, toPlaceOf: target)
-    }
-
-    /// One place up or down (VoiceOver's way to move a Section).
-    func stepSection(_ id: Int64, by step: Int) {
-        guard let from = sidebar.sections.firstIndex(where: { $0.id == id }),
-              sidebar.sections.indices.contains(from + step) else { return }
-        moveSection(id, toPlaceOf: sidebar.sections[from + step].id)
-    }
-
-    /// Sessions dropped on a Section (drag and drop in the sidebar): manual moves.
-    func drop(_ ids: [String], onto section: Int64) -> Bool {
-        for id in ids { moveSession(SessionID(id), toSection: section) }
-        return !ids.isEmpty
-    }
-
-    func createSection(named name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, let ws = currentWorkspaceID else { return }
-        _ = try? store.createSection(named: trimmed, in: ws)
-    }
-
-    func renameSection(_ id: Int64, to name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
-        try? store.renameSection(id, to: trimmed)
-    }
-
-    func deleteSection(_ id: Int64) { try? store.deleteSection(id) }
-
-    /// Entries for the Workspace switcher (the first Picker use).
-    func workspacePickerEntries() -> [PickerEntry] {
-        sidebar.workspaces.map { ws in
-            let repos = (try? store.repos(of: ws.id!)) ?? []
-            return PickerEntry(id: String(ws.id!), title: ws.name,
-                               subtitle: repos.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: ", "),
-                               detail: "\(sidebar.sessionCounts[ws.id!] ?? 0)",
-                               symbol: "square.stack.3d.up",
-                               keywords: repos.joined(separator: " "), chosen: ws.id == sidebar.workspaceId)
-        } + [PickerEntry(id: "new", title: "New Workspace…", symbol: "plus")]
-    }
 }
 
 // MARK: Quitting
@@ -1574,7 +1292,7 @@ extension AppModel {
         guard let selected = selectedSessionID else { return nil }
         // A fork that hasn't started yet sits in its parent's Section (ADR 0039).
         let id = pendingForks[selected]?.from ?? selected
-        return sidebar.sections.first { $0.sessions.contains { $0.sessionID == id } }
+        return workspaces.sidebar.sections.first { $0.sessions.contains { $0.sessionID == id } }
     }
 }
 
@@ -1599,44 +1317,6 @@ extension AppModel {
                                keywords: hit.text)
         }
     }
-}
-
-// MARK: Leaving a Workspace (M2 step 30)
-
-struct LeftBehind: Equatable {
-    var workspaceName: String
-    var sessions: [SessionID]
-}
-
-extension AppModel {
-    /// Idle Runners (process alive, no turn in progress) whose Sessions belong to `workspace`.
-    func idleRunners(in workspace: Int64) -> [SessionID] {
-        guard let services = _servicesIfCreated else { return [] }
-        return services.pool.runners.compactMap { id, runner in
-            guard runner.currentState == .idle, !runner.hasRunningCommands, (try? store.assignment(of: id))?.workspaceId == workspace else { return nil }
-            return id
-        }.sorted { $0.rawValue < $1.rawValue }
-    }
-
-    func offerToStopIdle(leaving workspace: Int64) {
-        let idle = idleRunners(in: workspace)
-        guard !idle.isEmpty else { leftBehind = nil; return }
-        let name = (try? store.workspaces())?.first { $0.id == workspace }?.name ?? "the last Workspace"
-        motion.animate { leftBehind = LeftBehind(workspaceName: name, sessions: idle) }
-    }
-
-    /// The user said yes: shut those Runners down (only ones still idle; a turn may have started since).
-    func stopLeftBehind() async {
-        guard let offer = leftBehind, let services = _servicesIfCreated else { return }
-        motion.animate { leftBehind = nil }
-        for id in offer.sessions {
-            guard let runner = services.pool.runner(for: id), runner.currentState == .idle, !runner.hasRunningCommands else { continue }
-            await runner.shutdown()
-            services.pool.remove(id)
-        }
-    }
-
-    func keepLeftBehind() { motion.animate { leftBehind = nil } }
 }
 
 // MARK: Remote Control (ADR 0064)

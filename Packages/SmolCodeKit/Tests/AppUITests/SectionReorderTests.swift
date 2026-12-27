@@ -15,7 +15,7 @@ struct SectionReorderTests {
     @MainActor private final class Stage {
         let model: AppModel
         let window: NSWindow
-        var ids: [Int64] { model.sidebar.sections.map(\.id) }
+        var ids: [Int64] { model.workspaces.sidebar.sections.map(\.id) }
 
         init() async throws {
             let support = FileManager.default.temporaryDirectory.appending(path: "reorder-\(UUID().uuidString)")
@@ -25,7 +25,7 @@ struct SectionReorderTests {
             window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 280, height: 700), styleMask: [.borderless],
                               backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
-            model.switchWorkspace(ws)
+            model.workspaces.switchTo(ws)
             try await wait { self.ids.count == 4 }
             window.contentView = NSHostingView(rootView: SessionListView().environment(model))
             window.orderBack(nil)
@@ -40,7 +40,7 @@ struct SectionReorderTests {
 
         /// A header's top edge, from the window's top.
         func top(of id: Int64) -> CGFloat? {
-            guard let view = model.sectionReorder.headers[id]?.view, view.window === window else { return nil }
+            guard let view = model.workspaces.sectionReorder.headers[id]?.view, view.window === window else { return nil }
             return 700 - view.convert(view.bounds, to: nil).maxY
         }
 
@@ -65,7 +65,7 @@ struct SectionReorderTests {
     @Test func aSectionDraggedByItsHeaderLandsWhereTheOthersMadeRoom() async throws {
         let stage = try await Stage()
         defer { stage.window.close() }
-        let ids = stage.ids, reorder = stage.model.sectionReorder
+        let ids = stage.ids, reorder = stage.model.workspaces.sectionReorder
         // Every Section is open (empty ones say so in a row), so they're further apart than folded ones.
         let place = try #require(stage.top(of: ids[2]))
         let end = try await stage.drag(ids[2], by: -80)
@@ -80,7 +80,7 @@ struct SectionReorderTests {
         stage.mouse(.leftMouseUp, y: end)
         try await stage.wait { !reorder.isActive }
         #expect(stage.ids == [ids[2], ids[0], ids[1], ids[3]])
-        #expect(try stage.model.store.sections(of: stage.model.currentWorkspaceID!).map(\.id) == stage.ids)
+        #expect(try stage.model.store.sections(of: stage.model.workspaces.currentID!).map(\.id) == stage.ids)
         #expect(reorder.folded.isEmpty && reorder.inset == 0)
     }
 
@@ -91,7 +91,7 @@ struct SectionReorderTests {
         let y = try #require(stage.top(of: id)) + 16
         stage.mouse(.leftMouseDown, y: y)
         stage.mouse(.leftMouseUp, y: y)
-        try await stage.wait { stage.model.sectionsCollapsed.contains(id) }
-        #expect(!stage.model.sectionReorder.isActive)
+        try await stage.wait { stage.model.workspaces.sectionsCollapsed.contains(id) }
+        #expect(!stage.model.workspaces.sectionReorder.isActive)
     }
 }

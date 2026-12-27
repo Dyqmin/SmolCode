@@ -142,8 +142,8 @@ struct AppInstall {
         let model = try AppModel(paths: paths)
         await model.indexInBackground()
         let first = try XCTUnwrap(try model.store.workspaces().first?.id)
-        model.switchWorkspace(first)
-        try await until { model.sidebar.workspaceId == first && !model.sidebar.sections.isEmpty }
+        model.workspaces.switchTo(first)
+        try await until { model.workspaces.sidebar.workspaceId == first && !model.workspaces.sidebar.sections.isEmpty }
         return model
     }
 }

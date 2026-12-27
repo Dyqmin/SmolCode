@@ -355,7 +355,7 @@ struct ComposerView: View {
         case .enter: submit(); return true
         case .escape:
             // Layered: an open jump-bar popover closes first; only then does Esc stop the turn.
-            if model.closeChromePopover() { return true }
+            if model.workspaces.closeSwitcher() { return true }
             if floating != nil { draft.floatingOpen = false; return true }  // ⌘. stops the turn
             if let offer = openOffer { model.answerOffer(offer, .here); return true }
             Task { await model.interrupt() }; return true

@@ -103,9 +103,9 @@ final class MemoryScenarioHost: XCTestCase {
                 let model = try AppModel(paths: install.paths)
                 await model.indexInBackground()
                 await self.phase("indexed")
-                for (ws, repos) in MemoryFixtures.workspaces { try model.createWorkspace(name: ws, repos: repos) }
+                for (ws, repos) in MemoryFixtures.workspaces { try model.workspaces.create(name: ws, repos: repos) }
                 try model.store.importEveryFolderSession()
-                try await until { !model.sidebar.sections.isEmpty }
+                try await until { !model.workspaces.sidebar.sections.isEmpty }
                 await self.phase("launched")
             case "huge-transcript":
                 let model = try await install.launch()

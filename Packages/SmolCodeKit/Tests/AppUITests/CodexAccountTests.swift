@@ -20,7 +20,7 @@ struct CodexAccountTests {
                                  inMemoryIndex: true, defaults: MemoryDefaults())
         let codex = FakeCodex()
         model.harnesses.codex.launcher = codex
-        return (model, codex, try model.createWorkspace(name: "W", repos: []).id!)
+        return (model, codex, try model.workspaces.create(name: "W", repos: []).id!)
     }
     private func eventually(_ what: String, _ condition: () -> Bool) async throws {
         for _ in 0..<400 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
@@ -29,7 +29,7 @@ struct CodexAccountTests {
     /// A Workspace on a second Codex Account, and a new Codex Session in it.
     private func onWork(_ model: AppModel, _ ws: Int64) async throws -> (AccountRecord, SessionID) {
         let account = try model.addAccount(.codex, name: "Work", folder: work.path)
-        try model.updateWorkspace(ws, name: "W", repos: [], accounts: [account.id!])
+        try model.workspaces.update(ws, name: "W", repos: [], accounts: [account.id!])
         try await eventually("the Workspace has it") { model.workspaceAccount(.codex) == account }
         let id = model.startNewSession(folder: root.appending(path: "repo"))
         model.setDraftHarness(.codex, for: id)
@@ -43,7 +43,7 @@ struct CodexAccountTests {
         #expect(model.account(of: id) == account && model.harnesses.codex.home(of: id)?.path == work.path)
         #expect(model.driver(of: id).environment(of: account) == ["CODEX_HOME": work.path])
         #expect(model.planUsageTitle(model.planUsageKey) == "Plan usage · Codex · Work")
-        #expect(model.accountNames(of: try #require(model.currentWorkspace)) == "Work")
+        #expect(model.accountNames(of: try #require(model.workspaces.current)) == "Work")
         // Claude Code's in the same Workspace is still the default one.
         model.setDraftHarness(.claudeCode, for: id)
         #expect(model.account(of: id) == model.workspaceAccount(.claudeCode) && model.account(of: id).isDefault)

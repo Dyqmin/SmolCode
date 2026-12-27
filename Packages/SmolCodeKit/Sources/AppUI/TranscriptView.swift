@@ -34,7 +34,7 @@ private struct TranscriptContent: View {
             }
             .onAppear { runtime?.reconcile(with: transcript.rows) }
             // A running turn shows its Task list and its running step (ADR 0105), wherever it runs.
-            .onChange(of: model.isTurnLive(transcript.sessionID), initial: true) { _, live in
+            .onChange(of: model.attention.isTurnLive(transcript.sessionID), initial: true) { _, live in
                 transcript.turnLive = live
             }
             .onChange(of: transcript.editText) { transcript.editingHeightChanged += 1 }
@@ -51,14 +51,14 @@ private struct TranscriptContent: View {
             .id(ObjectIdentifier(transcript))
             // Runs under the floating composer and banners (the scroll view insets its content), never under the
             // Session's bar: ignoring the safe area here would extend it up to the window's top edge.
-        } else if model.sidebar.workspaces.isEmpty {
+        } else if model.workspaces.sidebar.workspaces.isEmpty {
             // The first launch: the one step that fills the sidebar.
             ContentUnavailableView {
                 Label("Create your first Workspace", systemImage: "square.stack.3d.up")
             } description: {
                 Text("Group your repos into a Workspace to sort Sessions automatically.")
             } actions: {
-                Button("New Workspace…") { model.workspaceEditor = .create }.buttonStyle(.washProminent)
+                Button("New Workspace…") { model.workspaces.editor = .create }.buttonStyle(.washProminent)
             }
         } else {
             ContentUnavailableView("Select a Session", systemImage: "sidebar.left")
@@ -115,7 +115,7 @@ extension TranscriptContent {
             // The calls a nested fork copied are its parent's: no live cards here, and no row of itself (ADR 0211).
             guard parent == nil, let r = model.nested.record(toolUse: call.toolUse) else { continue }
             nested[call.row] = NestedCard(r, toolUse: call.toolUse, offerOpen: model.nested.openOffers.contains(r.id),
-                                          parentWorks: r.state == .open && model.isTurnLive(t.sessionID))
+                                          parentWorks: r.state == .open && model.attention.isTurnLive(t.sessionID))
         }
         // The brief is a nested Session's first row, or a nested fork's first own one.
         let started = parent.flatMap { parent in

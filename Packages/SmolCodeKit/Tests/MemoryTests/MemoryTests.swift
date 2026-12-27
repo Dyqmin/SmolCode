@@ -12,7 +12,7 @@ import XCTest
 /// `MEMORY <scenario>:` line with the numbers; `measure` blocks add `XCTMemoryMetric` results.
 @MainActor
 final class MemoryTests: XCTestCase {
-    /// `switchWorkspace` writes these to `UserDefaults.standard` (the test runner's domain): restored after.
+    /// Switching Workspaces writes these to `UserDefaults.standard` (the test runner's domain): restored after.
     private static let defaultsKeys = ["workspaceRecency", "selectedWorkspaceId"]
     private var savedDefaults: [String: Any] = [:]
 
@@ -183,8 +183,8 @@ final class MemoryTests: XCTestCase {
         var model: AppModel?
         var ids: [Int64] = []
         func switchOnce(_ m: AppModel, _ id: Int64) async throws {
-            m.switchWorkspace(id)
-            try await until { m.sidebar.workspaceId == id }
+            m.workspaces.switchTo(id)
+            try await until { m.workspaces.sidebar.workspaceId == id }
         }
         runMain {
             let install = try AppInstall(data)

@@ -520,7 +520,7 @@ article says `claude -p` still draws from subscription limits; the evidence is i
   resumes headless. Both Runners use the same lock and pool. A launching state shows while the TUI starts.
 - Setting **"Use the terminal by default"** (Settings window, app UserDefaults): selecting a Session shows
   the terminal surface; the process is spawned on demand with "Open in Terminal".
-- `AppModel.attention(of:)` merges every signal: headless pending requests (needs you), headless turns
+- `AttentionStore.state(of:)` merges every signal: headless pending requests (needs you), headless turns
   (working), terminal program status (`TerminalAttentionCenter`), and registry/JSONL activity for Sessions running
   elsewhere (working, then done-not-reviewed when it stops). Selecting a Session marks it reviewed.
 - Stable order: sidebar rows sort by Attention group (needs you, working, done, idle), then by a frozen

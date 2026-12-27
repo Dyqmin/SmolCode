@@ -188,7 +188,7 @@ Code: `WorkspaceCard`, `WorkspaceMenu`, `WorkspaceTile`, `WorkspaceManager` (App
 
 ## Leaving a Workspace (M2 step 30)
 
-Code: `AppModel.offerToStopIdle(leaving:)`, `LeftBehindBanner` (AppUI).
+Code: `WorkspaceStore.offerToStopIdle(leaving:)`, `LeftBehindBanner` (AppUI).
 
 When the user switches Workspace and the one they left still has idle Runners (process alive, no turn in
 progress), a floating banner says how many and offers **Stop Them** or **Keep**. Nothing stops without the

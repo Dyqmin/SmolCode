@@ -27,8 +27,8 @@ struct NewSessionTests {
     @Test func topBarSessionWithAFolderGetsTheFoldersSectionAndIsPreselectedNextTime() async throws {
         let (model, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
-        let ws = try model.createWorkspace(name: "W", repos: [])
-        model.switchWorkspace(ws.id!)
+        let ws = try model.workspaces.create(name: "W", repos: [])
+        model.workspaces.switchTo(ws.id!)
         let folder = support.appending(path: "client-app")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
@@ -53,15 +53,15 @@ struct NewSessionTests {
         let (model, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
         let paths = ["shop", "api", "blog"].map { support.appending(path: $0).path }
-        let shop = try model.createWorkspace(name: "Shop", repos: Array(paths[0...1]))
-        let blog = try model.createWorkspace(name: "Blog", repos: [paths[2]])
-        let empty = try model.createWorkspace(name: "Empty", repos: [])
+        let shop = try model.workspaces.create(name: "Shop", repos: Array(paths[0...1]))
+        let blog = try model.workspaces.create(name: "Blog", repos: [paths[2]])
+        let empty = try model.workspaces.create(name: "Empty", repos: [])
         func preselected(in ws: WorkspaceRecord) -> String? {
             model.preselectedFolder(in: ws.id!).map { PathNormalizer.normalize($0.path) }
         }
         #expect(preselected(in: shop) == PathNormalizer.normalize(paths[0]))  // nothing picked: its first folder
 
-        model.switchWorkspace(shop.id!)
+        model.workspaces.switchTo(shop.id!)
         model.newSessionFromTopBar()
         model.setDraftFolder(URL(fileURLWithPath: paths[1]), for: try #require(model.selectedSessionID))
         #expect(preselected(in: shop) == PathNormalizer.normalize(paths[1]))
@@ -69,7 +69,7 @@ struct NewSessionTests {
         #expect(preselected(in: empty) == nil)
 
         // No folder is a pick too, and stays in its Workspace.
-        model.switchWorkspace(blog.id!)
+        model.workspaces.switchTo(blog.id!)
         model.newSessionFromTopBar()
         model.setDraftFolder(nil, for: try #require(model.selectedSessionID))
         #expect(preselected(in: blog) == nil)
@@ -98,7 +98,7 @@ struct NewSessionTests {
         let id = SessionID(Fixtures.manifest.sessions["basic"]!)
         model.select(id)
         for _ in 0..<200 where model.selectedSession == nil { try await Task.sleep(for: .milliseconds(10)) }
-        _ = try model.createWorkspace(name: "Client X", repos: [])  // the sidebar's data is watched from here on
+        _ = try model.workspaces.create(name: "Client X", repos: [])  // the sidebar's data is watched from here on
         let original = try #require(model.selectedSessionName)
 
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
@@ -135,8 +135,8 @@ struct NewSessionTests {
     @Test func noFolderGetsAScratchFolderAndTheNoFolderSection() async throws {
         let (model, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
-        let ws = try model.createWorkspace(name: "W", repos: [])
-        model.switchWorkspace(ws.id!)
+        let ws = try model.workspaces.create(name: "W", repos: [])
+        model.workspaces.switchTo(ws.id!)
         model.startNewSession(folder: nil)
         let id = try #require(model.selectedSessionID)
         model.commitDraft(id)
@@ -150,8 +150,8 @@ struct NewSessionTests {
     @Test func aSectionsPlusUsesAndRemembersItsFolder() async throws {
         let (model, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
-        let ws = try model.createWorkspace(name: "W", repos: [])
-        model.switchWorkspace(ws.id!)
+        let ws = try model.workspaces.create(name: "W", repos: [])
+        model.workspaces.switchTo(ws.id!)
         let custom = try model.store.createSection(named: "Ideas", in: ws.id!)
         let folder = support.appending(path: "proto")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -173,8 +173,8 @@ struct NewSessionTests {
         let (model, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
         let m = Fixtures.manifest
-        let ws = try model.createWorkspace(name: "W", repos: [m.cwds["repoA"]!])
-        model.switchWorkspace(ws.id!)
+        let ws = try model.workspaces.create(name: "W", repos: [m.cwds["repoA"]!])
+        model.workspaces.switchTo(ws.id!)
         let search = SessionSearchModel(app: model, scope: .unsorted)
         func session(_ cwd: String) -> SearchableSession {
             SearchableSession(summary: SessionSummary(id: UUID().uuidString, title: "t", firstPrompt: nil, cwd: cwd, lastActivityAt: nil,
@@ -203,8 +203,8 @@ struct NewSessionTests {
         let (model, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
         let m = Fixtures.manifest
-        let ws = try model.createWorkspace(name: "W", repos: [m.cwds["repoA"]!])
-        model.switchWorkspace(ws.id!)
+        let ws = try model.workspaces.create(name: "W", repos: [m.cwds["repoA"]!])
+        model.workspaces.switchTo(ws.id!)
         let search = SessionSearchModel(app: model, scope: .unsorted)
         let basic = try #require(search.sessions.first { $0.summary.sessionID == SessionID(m.sessions["basic"]!) })
         #expect(basic.workspaceId == nil)
@@ -220,11 +220,11 @@ struct NewSessionTests {
         let (model, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
         let m = Fixtures.manifest
-        let ws = try model.createWorkspace(name: "W", repos: [])
-        model.switchWorkspace(ws.id!)
+        let ws = try model.workspaces.create(name: "W", repos: [])
+        model.workspaces.switchTo(ws.id!)
         let review = try model.store.createSection(named: "Review", in: ws.id!)
         let parent = SessionID(m.sessions["basic"]!)
-        model.moveSession(parent, toSection: review.id!)
+        model.workspaces.moveSession(parent, toSection: review.id!)
 
         await model.fork(parent)
         let fork = try #require(model.selectedSessionID)
@@ -232,7 +232,7 @@ struct NewSessionTests {
         model.commitDraft(fork)
         #expect(assignment(model, fork).section?.id == review.id)
         // A later move by the user isn't undone by the next launch.
-        model.removeFromWorkspace(fork)
+        model.workspaces.removeSession(fork)
         model.commitDraft(fork)
         #expect(try model.store.assignment(of: fork) == nil)
     }
@@ -279,9 +279,9 @@ struct EscLayeringTests {
         defer { try? FileManager.default.removeItem(at: support) }
         let model = try AppModel(paths: AppPaths(claudeProjects: support.appending(path: "projects"), support: support),
                                  inMemoryIndex: true, defaults: MemoryDefaults())
-        #expect(!model.closeChromePopover())
-        model.showWorkspaceSwitcher = true
-        #expect(model.closeChromePopover())
-        #expect(!model.showWorkspaceSwitcher)
+        #expect(!model.workspaces.closeSwitcher())
+        model.workspaces.showSwitcher = true
+        #expect(model.workspaces.closeSwitcher())
+        #expect(!model.workspaces.showSwitcher)
     }
 }

@@ -61,10 +61,10 @@ struct CodexSessionTests {
         #expect(model.harnesses.sessionID(workingIn: file) == nil)  // its writes alone aren't work
         model.watchTranscripts()
         while !model.activity.isWorking(id) { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(model.attention(of: id) == .working && model.attentionCandidates.contains(id))
+        #expect(model.attention.state(of: id) == .working && model.attention.candidates.contains(id))
         kill(holder.processIdentifier, SIGKILL)
         while model.activity.isWorking(id) { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(model.attention(of: id) == .doneUnreviewed)
+        #expect(model.attention.state(of: id) == .doneUnreviewed)
     }
 
     /// Indexed, but neither opened nor started since launch.
@@ -377,7 +377,7 @@ struct CodexSessionTests {
         let rt = try #require(model.runtimes[id])
         ask("q1")
         try await wait { rt.question != nil }
-        #expect(model.attention(of: id) == .needsYou && model.isTurnLive(id))
+        #expect(model.attention.state(of: id) == .needsYou && model.attention.isTurnLive(id))
         var question = try #require(rt.waiting)
         await model.respond(question, .answer(question, answers: ["Color?": "Red"]), in: rt)
         #expect(rt.question == nil && codex.sent(id, "turn/steer").first?["input"]?.arrayValue?.last?["text"] == "Red")
@@ -386,7 +386,7 @@ struct CodexSessionTests {
         try await wait { rt.question != nil }
         codex.endTurn(id)
         try await wait { !rt.isTurnActive }
-        #expect(model.attention(of: id) == .needsYou && !model.isTurnLive(id))
+        #expect(model.attention.state(of: id) == .needsYou && !model.attention.isTurnLive(id))
         question = try #require(rt.waiting)
         await model.respond(question, .answer(question, answers: ["Color?": "Red"]), in: rt)
         #expect(rt.question == nil && codex.prompts(id) == ["Go", "Red"])
@@ -494,7 +494,7 @@ struct CodexSessionTests {
         for name in ["one", "two", "three"] { item("started", name) }
         codex.endTurn(id)
         try await wait { model.runtimes[id]?.runningCommands.count == 3 }
-        #expect(model.runtimes[id]?.runner.hasRunningCommands == true && model.attention(of: id) != .working)
+        #expect(model.runtimes[id]?.runner.hasRunningCommands == true && model.attention.state(of: id) != .working)
         item("completed", "one", #","exitCode":1"#)
         try await wait { model.runtimes[id]?.runningCommands.map(\.id) == ["two", "three"] }
 
@@ -563,7 +563,7 @@ struct CodexSessionTests {
         #expect(model.runtimes[id]?.pendingPrompt == "/goal All tests pass")
         for turn in ["g1", "g2"] { goalTurn(codex, id, turn) }
         try await wait { model.goals[id]?.turns == 2 }
-        #expect(model.goals[id]?.state == .running && model.attention(of: id) == .working)
+        #expect(model.goals[id]?.state == .running && model.attention.state(of: id) == .working)
         // A message joins the work.
         goalTurn(codex, id, "g3", ends: false)
         try await wait { model.goals[id]?.turns == 3 }

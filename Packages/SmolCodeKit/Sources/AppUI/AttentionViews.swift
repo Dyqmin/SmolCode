@@ -165,7 +165,7 @@ struct SessionHeaderView: View {
         let id = model.selectedSessionID
         let record = model.selectedSession
         VStack(spacing: theme.spacing.s) {
-            if let offer = model.leftBehind {
+            if let offer = model.workspaces.leftBehind {
                 LeftBehindBanner(offer: offer)
             }
             if let id, !model.environmentCredentialsDismissed, let warning = model.environmentLoginWarning(model.harness(of: id)) {
@@ -188,7 +188,7 @@ struct SessionHeaderView: View {
         }
         .frame(maxWidth: .infinity)
         // The window title stays set (Window menu, Mission Control); the top bar shows the jump bar instead.
-        .navigationTitle(id == nil ? (model.currentWorkspace?.name ?? AppIdentity.name) : (model.selectedSessionName ?? "New Session"))
+        .navigationTitle(id == nil ? (model.workspaces.current?.name ?? AppIdentity.name) : (model.selectedSessionName ?? "New Session"))
     }
 
 }
@@ -289,8 +289,8 @@ struct LeftBehindBanner: View {
                  : "\(offer.sessions.count) Sessions from \(offer.workspaceName) are still running, idle.")
                 .font(.ui(.callout))
             Spacer(minLength: 8)
-            Button("Keep") { model.keepLeftBehind() }.buttonStyle(.wash)
-            Button("Stop Them") { Task { await model.stopLeftBehind() } }.buttonStyle(.washProminent)
+            Button("Keep") { model.workspaces.keepLeftBehind() }.buttonStyle(.wash)
+            Button("Stop Them") { Task { await model.workspaces.stopLeftBehind() } }.buttonStyle(.washProminent)
         }
         .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
         .raisedPanel(theme)

@@ -100,8 +100,8 @@ struct CodexNestedSessionsTests {
         model.harnesses.codex.store(CodexCatalog(models: [offered("big"), offered("small")], configModel: "small", configEffort: "low"))
         let codex = FakeCodex()
         model.harnesses.codex.launcher = codex
-        let ws = try model.createWorkspace(name: "W", repos: [])
-        model.switchWorkspace(ws.id!)
+        let ws = try model.workspaces.create(name: "W", repos: [])
+        model.workspaces.switchTo(ws.id!)
         let parent = model.startNewSession(folder: folder)
         model.setDraftHarness(.codex, for: parent)
         model.harnesses.codex.pick(for: parent) { $0 = CodexPicks(mode: .auto, model: "big", effort: "medium") }
@@ -158,7 +158,7 @@ struct CodexNestedSessionsTests {
         let waiting = Task { await model.startSessionCall(parent, call(["initiation": "offer", "title": "Parser docs"])) }
         try await eventually("the card") { model.nested.openOffer(of: parent) != nil }
         func offers() -> [NestedCard] { model.withOpenOffer(model.runtime(for: parent)?.liveRows(openRun: false) ?? []).compactMap { if case .offer(let card) = $0 { card } else { nil } } }
-        #expect(offers().map(\.look) == [.offer] && model.attention(of: parent) == .needsYou)
+        #expect(offers().map(\.look) == [.offer] && model.attention.state(of: parent) == .needsYou)
         model.answerOffer(try #require(offers().first).record.id, .here)
         #expect(await waiting.value.text.contains("Do it here"))
         #expect(offers().isEmpty)
@@ -222,7 +222,7 @@ struct CodexNestedSessionsTests {
         defer { try? FileManager.default.removeItem(at: support) }
         _ = await model.startSessionCall(parent, call(brief(["initiation": "own_initiative"])))
         codex.endTurn(parent)
-        try await eventually("idle") { !model.isTurnLive(parent) }
+        try await eventually("idle") { !model.attention.isTurnLive(parent) }
         model.dismissSuggestion(try #require(model.nested.record(toolUse: "t1")).id)
         await model.send("What's left?")
         let last = try #require(codex.prompts(parent).last)

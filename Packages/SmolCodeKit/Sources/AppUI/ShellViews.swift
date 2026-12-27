@@ -16,18 +16,18 @@ struct SessionListView: View {
     var body: some View {
         @Bindable var model = model
         VStack(spacing: 0) {
-        if !model.sidebar.workspaces.isEmpty {
+        if !model.workspaces.sidebar.workspaces.isEmpty {
             WorkspaceCard().padding(.horizontal, theme.spacing.s).padding(.top, theme.spacing.s).padding(.bottom, theme.spacing.xs)
         }
         // Selection is drawn by the rows in the app's accent (ADR 0065): the List's own highlight always uses the
         // system accent and ignores `.tint`. Clicks select; the arrow keys move through the visible rows.
         List {
-            ForEach(model.shownSections) { section in
+            ForEach(model.workspaces.shownSections) { section in
                 // An ordinary row, not a `Section` header: the List gives a header's cell its own gap and margins and
                 // clips what reaches past them, so its highlight couldn't match the rows'.
-                SectionHeader(section: section.record, followsRows: model.followsOpenSection(section.id))
-                    .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
-                if model.showsRows(of: section.id) {
+                SectionHeader(section: section.record, followsRows: model.workspaces.followsOpenSection(section.id))
+                    .dropDestination(for: String.self) { ids, _ in model.workspaces.drop(ids, onto: section.id) }
+                if model.workspaces.showsRows(of: section.id) {
                     // Rows are identified by `sessionID`, the selection's type: List ignores a `.tag` whose
                     // type differs from the ForEach identity, and clicks then select nothing (macOS 27.2).
                     ForEach(model.families(section.sessions), id: \.session.sessionID) { family in
@@ -36,14 +36,14 @@ struct SessionListView: View {
                     if section.sessions.isEmpty {
                         Text(section.record.kind == .custom ? "Drag Sessions here" : "No Sessions yet")
                             .font(.ui(.caption)).foregroundStyle(theme.textColor(.tertiary))
-                            .dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: section.id) }
+                            .dropDestination(for: String.self) { ids, _ in model.workspaces.drop(ids, onto: section.id) }
                     }
                 }
             }
             // With nothing selected the main area offers this (`TranscriptView`): one button at a time.
-            if model.sidebar.workspaces.isEmpty, model.selectedSessionID != nil {
+            if model.workspaces.sidebar.workspaces.isEmpty, model.selectedSessionID != nil {
                 Section {
-                    Button("New Workspace…") { model.workspaceEditor = .create }.buttonStyle(.wash)
+                    Button("New Workspace…") { model.workspaces.editor = .create }.buttonStyle(.wash)
                         .padding(.vertical, theme.spacing.xs)
                 }
             }
@@ -54,7 +54,7 @@ struct SessionListView: View {
         .themedText(theme)
         .onMoveCommand { direction in
             guard direction == .up || direction == .down else { return }
-            let ids = model.visibleSidebarSessionIDs
+            let ids = visibleSessionIDs
             guard !ids.isEmpty else { return }
             let current = model.selectedSessionID.flatMap { ids.firstIndex(of: $0) }
             let next = current.map { direction == .up ? max($0 - 1, 0) : min($0 + 1, ids.count - 1) }
@@ -62,18 +62,18 @@ struct SessionListView: View {
             model.select(ids[next])
         }
         // While a Section is dragged (ADR 0209) the folded list moves, and the lifted header floats over it.
-        .padding(.top, model.sectionReorder.inset)
-        .background(ViewAnchor { model.sectionReorder.area = $0 })
+        .padding(.top, model.workspaces.sectionReorder.inset)
+        .background(ViewAnchor { model.workspaces.sectionReorder.area = $0 })
         .clipped()
         .overlay(alignment: .top) { LiftedSectionHeader() }
-        .onAppear { model.connectSectionReorder() }
-        .onChange(of: model.currentWorkspaceID) { model.sectionReorder.reset() }
+        .onAppear { connectSectionReorder() }
+        .onChange(of: model.workspaces.currentID) { model.workspaces.sectionReorder.reset() }
         // A fresh list per Workspace: reusing the outline's rows across a switch left headers and rows at
         // stale positions and indents.
-        .id(model.currentWorkspaceID)
+        .id(model.workspaces.currentID)
         .scrollContentBackground(theme.surface == .ink ? .hidden : .automatic)
         .overlay {
-            if model.indexing && model.sidebar.unsortedCount == 0 && model.sidebar.sections.isEmpty {
+            if model.indexing && model.workspaces.sidebar.unsortedCount == 0 && model.workspaces.sidebar.sections.isEmpty {
                 ProgressView("Indexing…")
             }
         }
@@ -81,6 +81,36 @@ struct SessionListView: View {
         }
         // Ink: the sidebar is its own shade, a step above the window (ADR 0065).
         .background { if theme.surface == .ink { theme.palette.color(\.sidebar).ignoresSafeArea() } }
+    }
+
+    private func connectSectionReorder() {
+        let workspaces = model.workspaces, reorder = workspaces.sectionReorder
+        reorder.current = { [weak workspaces] in workspaces?.sidebar.sections.map(\.id) ?? [] }
+        reorder.commit = { [weak workspaces] id, target in workspaces?.moveSection(id, toPlaceOf: target) }
+        reorder.willReopen = { [weak workspaces] in workspaces?.noteRowToggle() }
+        reorder.row = { [weak model] id in
+            guard let model, let index = model.workspaces.sidebar.sections.firstIndex(where: { $0.id == id }) else { return nil }
+            return model.workspaces.sidebar.sections[..<index].reduce(0) { $0 + 1 + Self.rowCount(of: $1, in: model) }
+        }
+    }
+
+    /// The list rows under a Section's header.
+    private static func rowCount(of section: SidebarSnapshot.Section, in model: AppModel) -> Int {
+        guard !model.workspaces.sectionsCollapsed.contains(section.id) else { return 0 }
+        guard !section.sessions.isEmpty else { return 1 }  // an empty one says so in a row
+        return model.families(section.sessions).reduce(0) {
+            $0 + 1 + (model.workspaces.forksExpanded($1, selected: model.selectedSessionID) ? $1.members.count : 0)
+        }
+    }
+
+    /// The Sessions the sidebar shows, top to bottom (for the arrow keys).
+    private var visibleSessionIDs: [SessionID] {
+        model.workspaces.sidebar.sections.filter { !model.workspaces.sectionsCollapsed.contains($0.id) }.flatMap { section in
+            model.families(section.sessions).flatMap { family in
+                [family.session.sessionID]
+                    + (model.workspaces.forksExpanded(family, selected: model.selectedSessionID) ? family.members.map(\.sessionID) : [])
+            }
+        }
     }
 }
 
@@ -94,11 +124,11 @@ struct FamilyRows: View {
     var sectionID: Int64?
 
     var body: some View {
-        let expanded = model.forksExpanded(family)
+        let expanded = model.workspaces.forksExpanded(family, selected: model.selectedSessionID)
         row(SessionRow(session: family.session, forkCount: family.forks.count, childCount: family.children.count,
                        forksExpanded: expanded) {
-            model.noteSidebarToggle()
-            model.setForksExpanded(family.session.sessionID, !expanded)
+            model.workspaces.noteRowToggle()
+            model.workspaces.setForksExpanded(family.session.sessionID, !expanded)
         }, family.session)
         if expanded {
             ForEach(family.forks, id: \.sessionID) { row(SessionRow(session: $0, isFork: true), $0) }
@@ -108,71 +138,9 @@ struct FamilyRows: View {
 
     @ViewBuilder private func row(_ r: SessionRow, _ s: SessionSummary) -> some View {
         if let sectionID {
-            r.draggable(s.id).dropDestination(for: String.self) { ids, _ in model.drop(ids, onto: sectionID) }
+            r.draggable(s.id).dropDestination(for: String.self) { ids, _ in model.workspaces.drop(ids, onto: sectionID) }
         } else {
             r.draggable(s.id)
-        }
-    }
-}
-
-extension AppModel {
-    /// A collapsed family opens while one of its forks is selected.
-    func forksExpanded(_ family: SessionFamily) -> Bool {
-        !forksCollapsed.contains(family.session.sessionID) || family.members.contains { $0.sessionID == selectedSessionID }
-    }
-
-    /// The Sections in the order the sidebar shows: while one is dragged, with it where it would land.
-    var shownSections: [SidebarSnapshot.Section] {
-        guard sectionReorder.isActive else { return sidebar.sections }
-        let shown = sectionReorder.order.compactMap { id in sidebar.sections.first { $0.id == id } }
-        return shown.count == sidebar.sections.count ? shown : sidebar.sections
-    }
-
-    /// Not collapsed, nor folded while a Section is dragged.
-    func showsRows(of section: Int64) -> Bool {
-        !sectionsCollapsed.contains(section) && !sectionReorder.folded.contains(section)
-    }
-
-    /// Whether the Section above this one shows its rows.
-    func followsOpenSection(_ id: Int64) -> Bool {
-        let sections = shownSections
-        guard let i = sections.firstIndex(where: { $0.id == id }), i > 0 else { return false }
-        return showsRows(of: sections[i - 1].id)
-    }
-
-    func connectSectionReorder() {
-        sectionReorder.current = { [weak self] in self?.sidebar.sections.map(\.id) ?? [] }
-        sectionReorder.commit = { [weak self] id, target in self?.moveSection(id, toPlaceOf: target) }
-        sectionReorder.willReopen = { [weak self] in self?.noteSidebarToggle() }
-        sectionReorder.row = { [weak self] id in
-            guard let self, let index = sidebar.sections.firstIndex(where: { $0.id == id }) else { return nil }
-            return sidebar.sections[..<index].reduce(0) { $0 + 1 + self.rowCount(of: $1) }
-        }
-    }
-
-    /// The list rows under a Section's header.
-    private func rowCount(of section: SidebarSnapshot.Section) -> Int {
-        guard !sectionsCollapsed.contains(section.id) else { return 0 }
-        guard !section.sessions.isEmpty else { return 1 }  // an empty one says so in a row
-        return families(section.sessions).reduce(0) { $0 + 1 + (forksExpanded($1) ? $1.members.count : 0) }
-    }
-
-    /// Call before a click shows or hides sidebar rows.
-    func noteSidebarToggle() { sidebarToggle = (NSEvent.mouseLocation, Date()) }
-
-    /// Rows were just shown or hidden and the pointer hasn't moved since. After a second it no longer matters: rows
-    /// that scroll under a still pointer are hovered.
-    var sidebarRowsJustToggled: Bool {
-        guard let sidebarToggle else { return false }
-        return sidebarToggle.pointer == NSEvent.mouseLocation && Date().timeIntervalSince(sidebarToggle.at) < 1
-    }
-
-    /// The Sessions the sidebar shows, top to bottom (for the arrow keys).
-    var visibleSidebarSessionIDs: [SessionID] {
-        sidebar.sections.filter { !sectionsCollapsed.contains($0.id) }.flatMap { section in
-            families(section.sessions).flatMap { family in
-                [family.session.sessionID] + (forksExpanded(family) ? family.members.map(\.sessionID) : [])
-            }
         }
     }
 }
@@ -182,7 +150,7 @@ private struct LiftedSectionHeader: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if let id = model.sectionReorder.lifted, let section = model.sidebar.sections.first(where: { $0.id == id }) {
+        if let id = model.workspaces.sectionReorder.lifted, let section = model.workspaces.sidebar.sections.first(where: { $0.id == id }) {
             Card(name: section.record.name)
         }
     }
@@ -195,7 +163,7 @@ private struct LiftedSectionHeader: View {
 
         var body: some View {
             // Its fill and shadow are gone when it lands, and the row in the list takes over unnoticed.
-            let raised = up && !model.sectionReorder.landing
+            let raised = up && !model.workspaces.sectionReorder.landing
             let shape = RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
             SectionName(name: name, expanded: false)
                 .foregroundStyle(theme.textColor(.primary))
@@ -207,7 +175,7 @@ private struct LiftedSectionHeader: View {
                         .opacity(raised ? 1 : 0)
                 }
                 .padding(.horizontal, theme.spacing.s)
-                .offset(y: model.sectionReorder.top)
+                .offset(y: model.workspaces.sectionReorder.top)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 .onAppear { withAnimation(.easeOut(duration: 0.12)) { up = true } }
@@ -262,7 +230,7 @@ struct SessionRow: View {
     @State private var hovering = false
 
     var body: some View {
-        let state = model.attention(of: session.sessionID)
+        let state = model.attention.state(of: session.sessionID)
         let selected = model.selectedSessionID == session.sessionID
         let prs = model.pullRequests.bySession[session.id] ?? []
         SessionRowLabel(title: session.displayName, harness: session.harness, lastActivity: session.lastActivityAt, state: state,
@@ -280,7 +248,7 @@ struct SessionRow: View {
         // Rows that appear slide past the pointer that opened them, which counts as a hover and never ends: only a
         // pointer that moved since counts. Continuous, so its next move is seen even if it's still "inside".
         .onContinuousHover { phase in
-            let over = if case .active = phase { !model.sidebarRowsJustToggled } else { false }
+            let over = if case .active = phase { !model.workspaces.rowsJustToggled } else { false }
             if hovering != over { hovering = over }
         }
         .help(Self.tooltip(state: state, session: session))
@@ -303,16 +271,16 @@ struct SessionRow: View {
             FolderActions(folder: model.cwd(of: session.sessionID))
             Divider()
             Menu("Move to") {
-                ForEach(model.sidebar.sections) { section in
-                    Button(section.record.name) { model.moveSession(session.sessionID, toSection: section.id) }
+                ForEach(model.workspaces.sidebar.sections) { section in
+                    Button(section.record.name) { model.workspaces.moveSession(session.sessionID, toSection: section.id) }
                 }
             }
-            if let ws = model.currentWorkspace {
-                Button("Remove from “\(ws.name)”") { model.removeFromWorkspace(session.sessionID) }
+            if let ws = model.workspaces.current {
+                Button("Remove from “\(ws.name)”") { model.workspaces.removeSession(session.sessionID) }
                     .help("It goes back to Unsorted; Import Session… brings it back")
             }
             Divider()
-            Button("Re-sort by Recent Activity") { model.resort() }
+            Button("Re-sort by Recent Activity") { model.attention.resort() }
         }
     }
 }
@@ -397,17 +365,17 @@ struct WorkspaceSwitcher: View {
             if let picker { PickerView(model: picker, onClose: close).frame(width: 380, height: 320) }
         }
         .onAppear {
-            picker = PickerModel(placeholder: "Switch to Workspace", source: { model.workspacePickerEntries() },
-                                 recency: { model.workspaceRecency }) { entry in
+            picker = PickerModel(placeholder: "Switch to Workspace", source: { model.workspaces.pickerEntries() },
+                                 recency: { model.workspaces.recency }) { entry in
                 close()
-                if entry.id == "new" { edit(.create) } else if let id = Int64(entry.id) { model.switchWorkspace(id) }
+                if entry.id == "new" { edit(.create) } else if let id = Int64(entry.id) { model.workspaces.switchTo(id) }
             }
         }
         .contextMenu {
-            if let ws = model.currentWorkspace { Button("Edit “\(ws.name)”…") { close(); edit(.edit(ws.id!)) } }
+            if let ws = model.workspaces.current { Button("Edit “\(ws.name)”…") { close(); edit(.edit(ws.id!)) } }
         }
         .safeAreaInset(edge: .bottom) {
-            if let ws = model.currentWorkspace {
+            if let ws = model.workspaces.current {
                 HStack {
                     Button("Edit “\(ws.name)”…") { close(); edit(.edit(ws.id!)) }.buttonStyle(.link)
                     Spacer()
@@ -424,7 +392,7 @@ struct SessionRenameAlert: ViewModifier {
 
     func body(content: Content) -> some View {
         let id = model.renamingSession
-        let renamed = id.map { model.sidebar.names[$0.rawValue] != nil } ?? false
+        let renamed = id.map { model.workspaces.sidebar.names[$0.rawValue] != nil } ?? false
         content
             .alert("Rename Session", isPresented: Binding { model.renamingSession != nil } set: { if !$0 { model.renamingSession = nil } },
                    presenting: id) { id in
@@ -521,9 +489,9 @@ struct WorkspaceEditor: View {
     private func load() {
         suggestions = (try? model.store.suggestedRepos()) ?? []
         if case .edit(let id) = mode {
-            let ws = model.sidebar.workspaces.first { $0.id == id }
+            let ws = model.workspaces.sidebar.workspaces.first { $0.id == id }
             name = ws?.name ?? ""
-            accountIds = model.sidebar.workspaceAccounts[id] ?? [:]
+            accountIds = model.workspaces.sidebar.workspaceAccounts[id] ?? [:]
             showsOtherApps = ws?.membershipRule == .folders
             repos = (try? model.store.repos(of: id)) ?? []
         }
@@ -549,17 +517,17 @@ struct WorkspaceEditor: View {
     }
 
     /// The Workspace's name as saved, not as being typed.
-    private func savedName(_ id: Int64) -> String { model.sidebar.workspaces.first { $0.id == id }?.name ?? name }
+    private func savedName(_ id: Int64) -> String { model.workspaces.sidebar.workspaces.first { $0.id == id }?.name ?? name }
 
     private func deleteMessage(_ id: Int64) -> String {
-        let count = model.sidebar.sessionCounts[id] ?? 0
+        let count = model.workspaces.sidebar.sessionCounts[id] ?? 0
         guard count > 0 else { return "Its Sections are deleted. It has no Sessions." }
         return "Its Sections are deleted, and its \(count == 1 ? "Session leaves" : "\(count) Sessions leave") it. No Session is deleted from disk; Import Session… brings them into another Workspace."
     }
 
     private func delete(_ id: Int64) {
         do {
-            try model.deleteWorkspace(id)
+            try model.workspaces.delete(id)
             dismiss()
         } catch {
             self.error = "Couldn't delete the Workspace: \(error.localizedDescription)"
@@ -570,8 +538,8 @@ struct WorkspaceEditor: View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         do {
             switch mode {
-            case .create: try model.createWorkspace(name: trimmed, repos: repos, accounts: accounts, membership: membership)
-            case .edit(let id): try model.updateWorkspace(id, name: trimmed, repos: repos, accounts: accounts, membership: membership)
+            case .create: try model.workspaces.create(name: trimmed, repos: repos, accounts: accounts, membership: membership)
+            case .edit(let id): try model.workspaces.update(id, name: trimmed, repos: repos, accounts: accounts, membership: membership)
             }
             dismiss()
         } catch {
@@ -735,12 +703,12 @@ struct SectionHeader: View {
     @State private var hovering = false
 
     private var sessionCount: Int {
-        model.sidebar.sections.first { $0.id == section.id }?.sessions.count ?? 0
+        model.workspaces.sidebar.sections.first { $0.id == section.id }?.sessions.count ?? 0
     }
 
     private func toggle() {
-        model.noteSidebarToggle()
-        model.setSectionExpanded(section.id ?? -1, model.sectionsCollapsed.contains(section.id ?? -1))
+        model.workspaces.noteRowToggle()
+        model.workspaces.setSectionExpanded(section.id ?? -1, model.workspaces.sectionsCollapsed.contains(section.id ?? -1))
     }
 
     private var plusHelp: String {
@@ -749,8 +717,8 @@ struct SectionHeader: View {
     }
 
     var body: some View {
-        let expanded = model.showsRows(of: section.id ?? -1)
-        let hovering = hovering && !model.sectionReorder.isActive
+        let expanded = model.workspaces.showsRows(of: section.id ?? -1)
+        let hovering = hovering && !model.workspaces.sectionReorder.isActive
         HStack(spacing: 0) {
             // A click anywhere but on the + collapses the Section, like the desktop app's folder headers (ADR 0108).
             SectionName(name: section.name, expanded: expanded)
@@ -760,8 +728,8 @@ struct SectionHeader: View {
             .onTapGesture(perform: toggle)
             .accessibilityElement(children: .ignore)
             .accessibilityAction(.default, toggle)
-            .accessibilityAction(named: "Move Up") { model.stepSection(section.id ?? -1, by: -1) }
-            .accessibilityAction(named: "Move Down") { model.stepSection(section.id ?? -1, by: 1) }
+            .accessibilityAction(named: "Move Up") { model.workspaces.stepSection(section.id ?? -1, by: -1) }
+            .accessibilityAction(named: "Move Down") { model.workspaces.stepSection(section.id ?? -1, by: 1) }
             .help(expanded ? "Collapse “\(section.name)”" : "Expand “\(section.name)”")
             .accessibilityLabel(section.name)
             .accessibilityAddTraits([.isHeader, .isButton])
@@ -782,8 +750,8 @@ struct SectionHeader: View {
         .contentShape(Rectangle())
         .onHover { self.hovering = $0 }
         // The press that drags the Section is found by this view's frame; its place stays empty while it's lifted.
-        .background(ViewAnchor { model.sectionReorder.register(section.id ?? -1, $0) })
-        .opacity(model.sectionReorder.lifted == section.id ? 0 : 1)
+        .background(ViewAnchor { model.workspaces.sectionReorder.register(section.id ?? -1, $0) })
+        .opacity(model.workspaces.sectionReorder.lifted == section.id ? 0 : 1)
         .padding(.horizontal, -theme.spacing.s)
         // The gaps around the 32 pt: 15 pt under rows, 4 pt under another header (like the desktop app), 2 pt above the
         // first row. The List adds 4 pt above and below a row, and a row's fill starts 1 pt inside it.
@@ -796,19 +764,19 @@ struct SectionHeader: View {
             Button("Delete “\(section.name)”…", role: .destructive) { deleting = true }
         }
         .confirmationDialog("Delete “\(section.name)”?", isPresented: $deleting) {
-            Button("Delete Section", role: .destructive) { model.deleteSection(section.id!) }
+            Button("Delete Section", role: .destructive) { model.workspaces.deleteSection(section.id!) }
         } message: {
             Text(sessionCount == 0 ? "The Section is empty."
                  : "Its \(sessionCount == 1 ? "Session leaves" : "\(sessionCount) Sessions leave") this Workspace. Nothing is deleted from disk; Import Session… brings them back.")
         }
         .alert("New Section", isPresented: $creating) {
             TextField("Name", text: $name)
-            Button("Create") { model.createSection(named: name) }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Create") { model.workspaces.createSection(named: name) }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             Button("Cancel", role: .cancel) {}
         } message: { Text("Drag Sessions into it. They stay there until you move them or delete the Section.") }
         .alert("Rename Section", isPresented: $renaming) {
             TextField("Name", text: $name)
-            Button("Rename") { model.renameSection(section.id!, to: name) }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Rename") { model.workspaces.renameSection(section.id!, to: name) }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             Button("Cancel", role: .cancel) {}
         }
     }

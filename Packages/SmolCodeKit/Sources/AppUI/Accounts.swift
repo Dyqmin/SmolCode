@@ -19,7 +19,7 @@ enum AccountStatusCheck: Equatable {
 
 /// Accounts (ADRs 0109, 0228): which login and folder of its harness a Session runs and is read under.
 extension AppModel {
-    var accounts: [AccountRecord] { sidebar.accounts }
+    var accounts: [AccountRecord] { workspaces.sidebar.accounts }
 
     func accounts(of harness: Harness) -> [AccountRecord] {
         let own = accounts.filter { $0.harness == harness }
@@ -33,7 +33,7 @@ extension AppModel {
 
     /// The Account a Workspace (the current one) starts new Sessions of a harness under.
     func workspaceAccount(_ harness: Harness, in workspace: Int64? = nil) -> AccountRecord {
-        account(AccountKey(harness, account: (workspace ?? currentWorkspaceID).flatMap { sidebar.workspaceAccounts[$0]?[harness] }))
+        account(AccountKey(harness, account: (workspace ?? workspaces.currentID).flatMap { workspaces.sidebar.workspaceAccounts[$0]?[harness] }))
     }
 
     /// "Work, Client": a Workspace's Accounts that aren't the default ones.
@@ -133,7 +133,7 @@ extension AppModel {
 
     /// Workspaces using an Account, for the remove confirmation.
     func workspaces(using accountId: Int64) -> [WorkspaceRecord] {
-        sidebar.workspaces.filter { $0.id.flatMap { sidebar.workspaceAccounts[$0] }?.values.contains(accountId) == true }
+        workspaces.sidebar.workspaces.filter { $0.id.flatMap { workspaces.sidebar.workspaceAccounts[$0] }?.values.contains(accountId) == true }
     }
 
     // MARK: Login

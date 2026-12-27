@@ -39,8 +39,8 @@ struct NewSessionBranchTests {
     @Test func aWorktreeLeavesTheFolderAloneAndBecomesTheCwd() async throws {
         let (model, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
-        let ws = try model.createWorkspace(name: "W", repos: [])
-        model.switchWorkspace(ws.id!)
+        let ws = try model.workspaces.create(name: "W", repos: [])
+        model.workspaces.switchTo(ws.id!)
         let repo = try makeRepo(in: support)
         model.startNewSession(folder: repo)
         let id = try #require(model.selectedSessionID)

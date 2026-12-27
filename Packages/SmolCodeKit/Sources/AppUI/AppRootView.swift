@@ -49,8 +49,8 @@ public struct AppRootView: View {
                         .themedPresentation(theme)
                     }
                     // Here, not on the sidebar: it opens with the sidebar hidden too.
-                    .sheet(item: $model.workspaceEditor) { mode in WorkspaceEditor(mode: mode).environment(model).themedPresentation(theme) }
-                    .sheet(isPresented: $model.showWorkspaceManager) { WorkspaceManager().environment(model).themedPresentation(theme) }
+                    .sheet(item: Bindable(model.workspaces).editor) { mode in WorkspaceEditor(mode: mode).environment(model).themedPresentation(theme) }
+                    .sheet(isPresented: Bindable(model.workspaces).showManager) { WorkspaceManager().environment(model).themedPresentation(theme) }
                     .modifier(SessionRenameAlert(model: model))
                     .sheet(isPresented: $model.showModelPicker) { ModelPickerSheet().environment(model).themedPresentation(theme) }
                     .sheet(isPresented: $model.showWorktrees) { WorktreesSheet().environment(model).themedPresentation(theme) }
@@ -203,23 +203,23 @@ public struct AppCommands: Commands {
                 .disabled(model == nil)
         }
         CommandGroup(after: .newItem) {
-            Button("Switch Workspace…") { model?.showWorkspaceSwitcher = true }
+            Button("Switch Workspace…") { model?.workspaces.showSwitcher = true }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(model == nil)
             Button("Import Session…") { model?.sessionSearch = .unsorted }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
-                .disabled(model?.currentWorkspaceID == nil)
+                .disabled(model?.workspaces.currentID == nil)
         }
         CommandMenu("Go") {
             Button("Find Session…") { model?.sessionSearch = .workspace }
                 .keyboardShortcut("k", modifiers: .command).disabled(model == nil)
             Button("Next Session That Needs You") { model?.selectNextNeedsYou() }
                 .keyboardShortcut("j", modifiers: [.command, .shift])
-                .disabled(model?.needsYou.isEmpty ?? true)
+                .disabled(model?.attention.needsYou.isEmpty ?? true)
             Divider()
             // ⌃1…⌃9: the Workspaces in the Workspace menu's order (ADR 0090).
-            ForEach(Array((model?.sidebar.workspaces ?? []).prefix(9).enumerated()), id: \.offset) { i, ws in
-                Button(ws.name) { model?.switchToWorkspace(at: i) }
+            ForEach(Array((model?.workspaces.sidebar.workspaces ?? []).prefix(9).enumerated()), id: \.offset) { i, ws in
+                Button(ws.name) { model?.workspaces.switchTo(index: i) }
                     .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .control)
             }
         }
@@ -276,7 +276,7 @@ public struct AppCommands: Commands {
             FolderActions(folder: model?.selectedSessionFolder)
             Divider()
             Button("Worktrees…") { model?.showWorktrees = true }.disabled(model == nil)
-            Button("Re-sort by Recent Activity") { model?.resort() }
+            Button("Re-sort by Recent Activity") { model?.attention.resort() }
         }
         CommandGroup(before: .sidebar) {
             Button(model?.toggles.sidebarVisible == false ? "Show Sidebar" : "Hide Sidebar") { model?.toggles.sidebarVisible.toggle() }

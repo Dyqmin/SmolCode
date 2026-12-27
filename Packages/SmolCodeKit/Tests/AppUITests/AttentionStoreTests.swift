@@ -1,0 +1,114 @@
+import AppCore
+import Foundation
+import Layouts
+import Observation
+import Runners
+@testable import SessionIndex
+import TestFixtures
+import Testing
+@testable import AppUI
+
+/// Attention is read through closures (`AttentionSignals`): it still has to follow what's behind them (ADR 0232).
+@MainActor
+struct AttentionStoreTests {
+    @Observable @MainActor final class Signals {
+        var runtimes: [SessionID: SessionRuntime] = [:]
+        var starting: Set<SessionID> = []
+        var goals: Set<SessionID> = []
+        var selected: SessionID?
+        @ObservationIgnored var active = false
+    }
+
+    private static let id = SessionID("11111111-2222-3333-4444-555555555555")
+
+    private func runtime(_ id: SessionID = id) -> SessionRuntime {
+        let dir = FileManager.default.temporaryDirectory
+        let lock = FileSessionLock(locksDirectory: dir, registry: LiveSessionRegistry(directory: dir.appending(path: "none")))
+        return SessionRuntime(sessionID: id, cwd: dir, runner: HeadlessRunner(launcher: InMemoryLauncher(), lock: lock))
+    }
+
+    private func make(_ s: Signals) throws -> AttentionStore {
+        let index = try SessionIndexStore()
+        let workspaces = WorkspaceStore(store: index, defaults: MemoryDefaults(), motion: MotionSettings(), pool: { nil },
+                                        sidebarChanged: { _ in }, readFailed: { Issue.record($0) })
+        return AttentionStore(store: index, workspaces: workspaces, activity: ActivityMonitor(), nested: NestedSessionsModel(store: index),
+                              signals: AttentionSignals(runtimes: { s.runtimes }, terminalCenter: { nil }, terminals: { [] },
+                                                        isStarting: { s.starting.contains($0) }, goalNeedsUser: { s.goals.contains($0) },
+                                                        sideChatParents: { [:] }, selected: { s.selected }, appIsActive: { s.active }))
+    }
+
+    private func eventually(_ what: Comment, _ done: () -> Bool) async throws {
+        for _ in 0..<400 where !done() { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(done(), what)
+    }
+
+    @Test func whoNeedsYouFollowsEverySignalChangeAfterChange() async throws {
+        let s = Signals(), store = try make(s), rt = runtime()
+        store.start()
+        #expect(store.needsYou.isEmpty)
+        rt.unreviewed = true
+        s.runtimes[Self.id] = rt
+        try await eventually("a finished turn") { store.state(of: Self.id) == .doneUnreviewed }
+        s.goals.insert(Self.id)
+        try await eventually("a goal that waits") { store.needsYou == [Self.id] }
+        #expect(store.needsYouElsewhere == 1 && store.nextNeedingYou == Self.id)
+        s.starting.insert(Self.id)
+        try await eventually("a prompt on its way") { store.needsYou.isEmpty }
+        s.starting = []
+        try await eventually("it waits again") { store.needsYou == [Self.id] }
+        rt.unreviewed = false  // behind the closure's value, not the closure's own
+        try await eventually("looked at") { store.needsYou.isEmpty }
+    }
+
+    /// Views read `needsYou` so as not to be drawn again with every change of what's behind it.
+    @Test func whoNeedsYouStaysQuietWhileItIsTheSame() throws {
+        let s = Signals(), store = try make(s), changed = Flag()
+        store.update()
+        withObservationTracking { _ = (store.needsYou, store.needsYouElsewhere) } onChange: { changed.set() }
+        s.runtimes[Self.id] = runtime()
+        s.selected = Self.id
+        s.starting.insert(Self.id)
+        store.update()
+        #expect(store.state(of: Self.id) == .working && !changed.isSet)
+    }
+
+    @Test func aTurnThatEndsWhileYouLookIsReviewed() throws {
+        let s = Signals(), store = try make(s), rt = runtime()
+        rt.unreviewed = true
+        s.runtimes[Self.id] = rt
+        s.selected = Self.id
+        store.update()
+        #expect(rt.unreviewed && store.state(of: Self.id) == .doneUnreviewed)  // the app is in the background
+        s.active = true
+        #expect(store.state(of: Self.id) == .idle)
+        store.update()
+        #expect(!rt.unreviewed)
+    }
+
+    /// What the app passes in: reading a state observes each signal of its own.
+    @Test func theAppsSignalsAreObserved() throws {
+        let support = FileManager.default.temporaryDirectory.appending(path: "attention-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: support) }
+        let model = try AppModel(paths: AppPaths(claudeProjects: support.appending(path: "projects"), support: support),
+                                 inMemoryIndex: true, defaults: MemoryDefaults())
+        let id = Self.id, chat = SessionID("chat"), rt = runtime()
+        func observes(_ change: () -> Void) -> Bool {
+            let changed = Flag()
+            withObservationTracking { _ = model.attention.state(of: id) } onChange: { changed.set() }
+            change()
+            return changed.isSet
+        }
+        #expect(observes { model.runtimes[id] = rt })
+        #expect(observes { model.startingPrompts[id] = .init(text: "x", images: []) })
+        #expect(model.attention.isTurnLive(id) && model.isTurnLive(id))
+        #expect(observes { model.startingPrompts[id] = nil })
+        #expect(observes { model.sideChatParents[chat] = id })
+        #expect(observes { rt.unreviewed = true })
+        #expect(model.attention.state(of: id) == .doneUnreviewed)
+        #expect(observes { model.startNewSession(folder: nil) })  // the selection
+        #expect(observes { model.goals[id] = SessionGoal(objective: "x", state: .paused(reason: nil, needsUser: true)) })
+        #expect(model.attention.state(of: id) == .needsYou)
+        rt.unreviewed = false
+        #expect(observes { _ = try? model.workspaces.create(name: "W", repos: []) })  // the sidebar's blocked Sessions
+    }
+}

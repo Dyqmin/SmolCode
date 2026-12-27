@@ -106,7 +106,7 @@ struct TopBar: View {
     }
 
     private var title: String {
-        guard model.selectedSessionID != nil else { return model.currentWorkspace?.name ?? AppIdentity.name }
+        guard model.selectedSessionID != nil else { return model.workspaces.current?.name ?? AppIdentity.name }
         // A fork before its first prompt, named like the desktop app's (ADR 0176).
         if model.selectedSession == nil, let t = model.transcript, t.preview != nil { return "\(t.forkParentTitle) (fork)" }
         return model.selectedSessionName ?? "New Session"
