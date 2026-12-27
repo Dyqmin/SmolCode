@@ -33,7 +33,7 @@ public enum BuiltInCommands {
         "goal": .intent(.goal),
         "context": .nativeView(.context),
         "usage": .nativeView(.usage),
-        // Status, sign-in and the server list, natively (ADRs 0129, 0130); the TUI's /mcp needs no terminal.
+        // Status, sign-in and the server list, natively (ADRs 0130, 0135); the TUI's /mcp needs no terminal.
         "mcp": .nativeView(.mcp),
         "compact": .prompt("/compact"),
     ]

@@ -123,14 +123,10 @@
 - [0126](0126-code-appearance.md) — The code views have their own appearance, inheriting the app's by default — accepted
 - [0127](0127-sparkle-updates-self-signed-identity.md) — Updates through Sparkle 2 from GitHub Releases; releases signed with a stable self-signed identity — accepted
 - [0128](0128-membership-rules-show-sessions-from-other-apps.md) — A Workspace's membership rule; "Show Sessions from other apps" adds the Sessions in its folders, per Workspace — accepted
-- [0129](0129-mcp-status-sign-in-every-server-switchable.md) — MCP status and sign-in over the control channel; every server switchable per Session by deny rules — superseded by 0131
+- [0129](0129-mcp-status-sign-in-every-server-switchable.md) — MCP status and sign-in over the control channel; every server switchable per Session by deny rules — superseded by 0135
 - [0130](0130-mcp-editor-through-claude-mcp.md) — The native MCP editor changes servers only through `claude mcp`; the app still never writes the CLI's config — accepted
-- [0131](0131-mcp-popover-only-usable-servers.md) — The MCP popover lists only servers Claude can use; servers needing a sign-in are off and are connected in the MCP Servers sheet — accepted
-- [0132](0132-mcp-server-pages-disconnect-tool-permissions.md) — MCP server pages with Disconnect and per-tool permissions, kept by the app and passed as flags — accepted
-- [0133](0133-connectors-folder-defaults-composer-button.md) — Connectors — per-Session switches with an explicit folder default, a composer button, a card row, and a saved status — superseded by 0134
-- [0134](0134-connectors-only-in-the-session-card.md) — Connectors are switched only from the Session card's Connectors row; no composer button — accepted
-- [0135](0135-connector-switches-per-folder.md) — Connector switches are per folder, shared by every Session in it; no per-Session choice and no folder default — accepted
-- [0136](0136-connectors-chip-in-the-session-card.md) — Connectors are a chip in the Environment card like the folder and branch, and the card's icons share one column — accepted
+- [0133](0133-connectors-folder-defaults-composer-button.md) — Connectors — per-Session switches with an explicit folder default, a composer button, a card row, and a saved status — superseded by 0135
+- [0135](0135-connectors.md) — Connectors are switched per folder from the environment card's chip, connected and given tool permissions in their sheet, and nothing is written to the CLI's config — accepted
 - [0137](0137-panel-gaps-8pt-with-16pt-grab-areas.md) — The gaps between panels are 8 pt everywhere, each centered on its resize edge with a 16 pt grab area — superseded by 0190
 - [0138](0138-streaming-text-paced-and-faded-in.md) — Streaming text is paced and fades in on the spring, run by Core Animation under a mask — accepted
 - [0139](0139-file-type-icons-from-the-jetbrains-set.md) — File-type icons from the JetBrains New UI set, and tree rows selected like Session rows — accepted

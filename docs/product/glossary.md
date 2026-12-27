@@ -265,14 +265,14 @@ opening an Unsorted one imports it into a Section. Code: `SessionSearchView`, `S
 
 A source of tools the agent can use in a Session: an MCP server from the harness's config (`~/.claude.json`, `.mcp.json`; for Codex `config.toml`),
 from a plugin, or a claude.ai connector. Each harness has its own. Switched on or off **per folder** (every Session in it shares the state) from the Environment card's
-**Connectors** chip (ADRs 0134–0136). Managed
+**Connectors** chip (ADR 0135). Managed
 (connect, disconnect, add, remove, tool permissions) in the Connectors sheet (`/mcp`). In code the types keep the
-CLI's name: `MCPServer`, `MCPSelection`, `MCPServerStatus`, `HarnessConnectors`. ADRs 0129–0136, 0229.
+CLI's name: `MCPServer`, `MCPSelection`, `MCPServerStatus`, `HarnessConnectors`. ADRs 0130, 0135, 0229.
 
 ## Environment card
 
 The card at the content's top-trailing corner that says where a Session runs: the environment (this Mac,
-"Local"; SSH hosts later), its branch, its Changes, and its Connectors (ADR 0133). Off until ⌘I or
+"Local"; SSH hosts later), its branch, its Changes, and its Connectors (ADR 0135). Off until ⌘I or
 its button in the Session's bar shows it. A new Session always has it, in the center of its screen, with the folder and branch
 pickers (ADR 0199). Code: `EnvironmentCard`, `SessionEnvironment`. ADR 0103 (with Usage and Plan
 usage, it replaced Session details, ADR 0091).

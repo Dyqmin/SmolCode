@@ -510,7 +510,7 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
    the line. Not driven there: the ⌥⌘ toggles and the ↑↓/↵/esc keys (no keystrokes into the scratch app); a
    regex error and a missing `rg` are covered by unit tests only.
 
-## MCP status, sign-in and the editor (ADRs 0129, 0130, 2026-12-08)
+## MCP status, sign-in and the editor (ADRs 0130, 0135, 2026-12-08)
 
 1. **`claude -p` reports (CLI 2.1.339, cli-facts "MCP status, sign-in and switches headless"):**
    - In a headless Session the model can't sign in to an MCP server ("this session is non-interactive"). The app
@@ -533,10 +533,10 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 5. **Design choices to look at:** the claude.ai connectors group can be long (27 rows here; the list scrolls
    after about ten). No mark on the MCP button for servers needing sign-in, since most connectors stay
    `needs-auth` on purpose.
-6. **2026-12-09, ADR 0131 (your call):** the popover now lists only usable servers, with readable names and no
+6. **2026-12-09, ADR 0135 (your call):** the popover now lists only usable servers, with readable names and no
    Sign In; servers needing a sign-in or failed are denied at spawn; the sheet has Active / Not active with
    Connect. Not seen live yet.
-7. **2026-12-09, ADR 0132:** the ⋯ menu (Refresh Tools List, Disconnect, Remove…), server pages with per-tool
+7. **2026-12-09, ADR 0135:** the ⋯ menu (Refresh Tools List, Disconnect, Remove…), server pages with per-tool
    Needs approval / Always allow / Blocked. **Disconnecting a claude.ai connector can't be done by the CLI**
    (`mcp_clear_auth` refuses them), so it opens claude.ai's connector settings, like the TUI. "Atlassian MCP" is a
    second, never-connected Atlassian connector on your claude.ai account (`/v2/mcp`). To check: Always allow on a
@@ -544,7 +544,7 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 8. **2026-12-09, ADR 0133:** Connectors button beside the composer's + (top-bar one removed), titled popover with
    Refresh and "Use for New Sessions in <folder>", a Connectors row in the Session card, the status saved and
    shared across the Account's folders, read at Session start. No check at launch (principle 1). Not seen live.
-9. **2026-12-09, ADR 0134 (your call):** the composer button is gone again; the card's Connectors row is the one
+9. **2026-12-09, ADR 0135 (your call):** the composer button is gone again; the card's Connectors row is the one
    place, holding what the popover had. Not seen live.
 10. **2026-12-09, ADR 0135 (your call):** switches are per folder, shared by every Session in it; the folder default
     and "Use for new Sessions" are gone. Earlier per-Session choices aren't read any more (every folder starts all on).

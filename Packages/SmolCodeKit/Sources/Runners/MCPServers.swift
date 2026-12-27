@@ -227,7 +227,7 @@ public struct MCPTool: Sendable, Equatable, Identifiable, Codable {
     public static func rule(server: String, tool: String) -> String { MCPServer.toolPattern(server) + "__" + tool }
 }
 
-/// When Claude may use an MCP tool, chosen in the MCP Servers sheet (ADR 0132). The app keeps it and passes it
+/// When Claude may use an MCP tool, chosen in the MCP Servers sheet (ADR 0135). The app keeps it and passes it
 /// at every spawn; nothing is written to Claude Code's settings.
 public enum MCPToolPolicy: String, Sendable, Codable, CaseIterable {
     /// No flag: Claude Code's own settings and the Session's mode decide (in Manual, it asks).
@@ -269,7 +269,7 @@ public struct MCPAuthStart: Sendable, Equatable {
     }
 }
 
-/// Which Connectors a folder's Sessions run with (ADRs 0129, 0135). `all` adds no flags: the CLI loads what it
+/// Which Connectors a folder's Sessions run with (ADR 0135). `all` adds no flags: the CLI loads what it
 /// would anyway, plugin servers and claude.ai connectors included.
 public enum MCPSelection: Sendable, Equatable, Codable {
     case all

@@ -179,7 +179,7 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
   - Wait for v2: it has breaking changes and is a preview, and fork and rewind are still being designed.
 - The mod runtime (JavaScriptCore, capability manifest), the shared WKWebView panel, the agent contract
 - Native config editors: `/mcp`, `/hooks`, `/agents`, `/permissions`, `/memory` (`/mcp` done 2026-12-08 with MCP
-  status, sign-in and plugin / claude.ai servers, ADRs 0129, 0130)
+  status, sign-in and plugin / claude.ai servers, ADRs 0130, 0135)
 - CLI shortcut mirroring (Shift+Tab, ↑ recall) as remappable bindings
 - **Repo dashboard** (idea, 2026-12-24): a page opened by clicking a repo's Section in the sidebar, one place to see
   and manage what belongs to that folder. No reminders or badges for it. First contents:

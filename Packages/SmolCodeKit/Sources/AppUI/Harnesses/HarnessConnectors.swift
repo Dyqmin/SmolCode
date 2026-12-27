@@ -55,7 +55,7 @@ struct ConnectorPlace {
 /// How a sign-in ended that the browser was opened for.
 enum ConnectorSignInEnd { case signedIn, failed(String) }
 
-/// A process that can be asked about a folder's servers: a Session's own, or a helper started for a click (ADR 0129).
+/// A process that can be asked about a folder's servers: a Session's own, or a helper started for a click (ADR 0135).
 @MainActor
 protocol ConnectorControl: AnyObject {
     func status() async throws -> [MCPServerStatus]

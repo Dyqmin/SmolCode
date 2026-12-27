@@ -3,7 +3,7 @@ import Foundation
 import Processes
 
 /// Something that answers stream-json control requests: a Session's running `HeadlessRunner`, or an
-/// `MCPHelperProcess` started on a click (ADR 0129).
+/// `MCPHelperProcess` started on a click (ADR 0135).
 @MainActor
 public protocol MCPControlling: AnyObject {
     func request(_ subtype: String, _ fields: [String: JSONValue], timeout: Duration) async throws -> JSONValue
@@ -49,7 +49,7 @@ extension MCPControlling {
 }
 
 /// A short-lived `claude -p` that answers MCP control requests for a folder when no Session process runs
-/// there (ADR 0129). Started only by a click (Check, Sign in), never by viewing (principle 1); it sends no
+/// there (ADR 0135). Started only by a click (Check, Sign in), never by viewing (principle 1); it sends no
 /// prompt, so there is no model call and nothing is saved (`--no-session-persistence`). Spawned through the
 /// supervisor (Marker, Ledger, process group) with the Account's environment.
 @MainActor

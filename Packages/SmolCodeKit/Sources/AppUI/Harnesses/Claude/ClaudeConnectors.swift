@@ -3,7 +3,7 @@ import Foundation
 import Runners
 import SessionIndex
 
-/// Claude Code's MCP servers (ADRs 0129–0135): read from its config files, asked about over the control channel, switched by flags at each
+/// Claude Code's MCP servers (ADRs 0130, 0135): read from its config files, asked about over the control channel, switched by flags at each
 /// spawn, changed through `claude mcp`.
 @MainActor
 final class ClaudeConnectors: HarnessConnectors {
@@ -66,8 +66,8 @@ final class ClaudeConnectors: HarnessConnectors {
         return "Couldn't start the sign-in: " + text
     }
 
-    /// The flags for the next spawn: the folder's switches (ADR 0135), servers known to need a sign-in or to have failed (ADR 0131), and the
-    /// per-tool permissions (ADR 0132).
+    /// The flags for the next spawn: the folder's switches, servers known to need a sign-in or to have failed, and the
+    /// per-tool permissions (ADR 0135).
     static func arguments(_ choice: ConnectorChoice, appTools: AppToolRegistry) -> [String] {
         let selection = choice.selection
         var strict = selection.strictArguments

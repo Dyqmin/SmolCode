@@ -5,7 +5,7 @@ import SwiftUI
 /// Opens the MCP servers editor for a Session.
 struct MCPEditorRequest: Identifiable, Equatable { let id: SessionID }
 
-/// The Connectors sheet (`/mcp`, the Connectors popover's Manage…; ADRs 0130–0133), laid out like the desktop
+/// The Connectors sheet (`/mcp`, the Connectors popover's Manage…; ADRs 0130, 0135), laid out like the desktop
 /// app's connectors page: Active and Not active, a ⋯ menu per server (Refresh Tools List, Disconnect, Remove…),
 /// and a page per server with its tools and when the agent may use each. Adding, removing and signing out are done
 /// by the harness, so it writes its own config and the app never does (principle 2).
@@ -208,7 +208,7 @@ struct MCPEditorSheet: View {
         return parts.joined(separator: " · ")
     }
 
-    /// Connect (ADR 0129, in the sheet since ADR 0131): the sign-in page opens in the browser.
+    /// Connect (ADR 0135): the sign-in page opens in the browser.
     @ViewBuilder private func signIn(_ row: MCPRow) -> some View {
         switch place.flatMap({ model.connectors.signIn(row.name, at: $0) })?.phase {
         case .starting?:

@@ -18,7 +18,7 @@ private final class HeldCodex: CodexLaunching {
     }
 }
 
-/// Per-folder switches (ADR 0135) and the shared, saved status (ADR 0133) of Connectors. No process is started.
+/// Per-folder switches and the shared, saved status of Connectors (ADR 0135). No process is started.
 @MainActor
 struct ConnectorDefaultsTests {
     private func model() throws -> (AppModel, URL, () -> Void) {

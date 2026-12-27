@@ -2,7 +2,7 @@ import AppCore
 import Foundation
 import Runners
 
-/// What the app last heard from `mcp_status` (ADRs 0129, 0133). Kept per folder and Account, saved to disk.
+/// What the app last heard from `mcp_status` (ADR 0135). Kept per folder and Account, saved to disk.
 struct MCPStatusSnapshot: Equatable, Codable {
     var at: Date
     var servers: [MCPServerStatus]
@@ -19,7 +19,7 @@ struct MCPStatusArchive: Codable {
     var accounts: [String: MCPStatusSnapshot] = [:]
 }
 
-/// A sign-in to one server (ADR 0129).
+/// A sign-in to one server (ADR 0135).
 struct MCPSignIn: Equatable {
     enum Phase: Equatable {
         case starting

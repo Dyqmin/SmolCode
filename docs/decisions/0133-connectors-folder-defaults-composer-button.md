@@ -1,7 +1,7 @@
 ---
 number: 0133
 title: Connectors — per-Session switches with an explicit folder default, a composer button, a card row, and a saved status
-status: superseded by 0134
+status: superseded by 0135
 date: 2026-12-09
 decided-by: Claude, accepted by "@Dyqmin"
 affects: [docs/product/glossary.md, docs/product/visual-design.md, docs/architecture/runners.md, docs/product/review-notes.md]
@@ -9,7 +9,7 @@ affects: [docs/product/glossary.md, docs/product/visual-design.md, docs/architec
 ## Decision
 
 Dominik chose option 4 of four (per Session only; sticky last change; per folder; per Session with an explicit
-folder default), kept tool permissions per Account (ADR 0132), and asked for a more visible entry point, a row in
+folder default), kept tool permissions per Account (ADR 0135), and asked for a more visible entry point, a row in
 the Session card, and a way to not have to remember Check.
 
 - **Name.** In the UI the MCP servers a Session can use are **Connectors** (glossary), like the desktop app,
@@ -33,7 +33,7 @@ the Session card, and a way to not have to remember Check.
   - its **Account-wide part** (claude.ai connectors, plugin servers) is shared by every folder of the Account:
     the newer of the folder's and the Account's wins;
   - it's **read from a Session's Claude once it starts** (after its servers settle), besides after turns
-    (ADR 0131). Nothing is spawned for it.
+    (ADR 0135). Nothing is spawned for it.
   Refresh is for the very first time and after connecting something elsewhere.
 - **No check at launch.** Starting a `claude` per folder at launch would spawn processes nobody asked for
   (principle 1, ADR 0003) at ~150 MB each; the saved, shared status gives the same result.

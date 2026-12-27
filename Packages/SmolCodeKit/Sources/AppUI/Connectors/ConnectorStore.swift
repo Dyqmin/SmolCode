@@ -4,7 +4,7 @@ import Foundation
 import Observation
 import Runners
 
-/// The Connectors (MCP servers; ADRs 0093, 0129–0136, 0229): each folder's last status, switches and sign-ins, the tools' permissions, and the
+/// The Connectors (MCP servers; ADRs 0093, 0130, 0135, 0229): each folder's last status, switches and sign-ins, the tools' permissions, and the
 /// helper processes a click started. It knows a Session only as a `ConnectorPlace`; which one is shown is the caller's to say.
 @MainActor @Observable
 final class ConnectorStore {
@@ -23,15 +23,15 @@ final class ConnectorStore {
 
     /// Bumped when a folder's switches or a harness's config change (the toolbar menu re-reads them).
     private(set) var version = 0
-    /// The last status seen per folder and Account (`ConnectorPlace.key`), with when (ADR 0129). Never the config.
+    /// The last status seen per folder and Account (`ConnectorPlace.key`), with when (ADR 0135). Never the config.
     private(set) var statuses: [String: MCPStatusSnapshot] = [:]
-    /// The Account-wide part of the last status (claude.ai connectors, plugin servers), by Account (ADR 0133).
+    /// The Account-wide part of the last status (claude.ai connectors, plugin servers), by Account (ADR 0135).
     private(set) var accountStatuses: [String: MCPStatusSnapshot] = [:]
     /// Folders whose status is being checked.
     private(set) var checking: Set<String> = []
     /// Sign-ins in progress or failed, by folder and Account + server name.
     private(set) var signIns: [String: MCPSignIn] = [:]
-    /// Per-tool permissions (ADR 0132), `"<account>|<server>|<tool>"` → `MCPToolPolicy` raw value. App-owned (defaults key
+    /// Per-tool permissions (ADR 0135), `"<account>|<server>|<tool>"` → `MCPToolPolicy` raw value. App-owned (defaults key
     /// `mcpToolPolicies`); applied at each start, never written to a harness's config.
     private(set) var policies: [String: String]
     /// Each folder's switches (ADR 0135): its key → `MCPSelection` JSON; absent means all on.
@@ -66,7 +66,7 @@ final class ConnectorStore {
     // MARK: Status
 
     /// The status shown for a Session: its folder's last status, with the Account's shared part (claude.ai
-    /// connectors, plugin servers) from whichever folder answered more recently (ADR 0133).
+    /// connectors, plugin servers) from whichever folder answered more recently (ADR 0135).
     func status(at place: ConnectorPlace) -> MCPStatusSnapshot? {
         let folder = statuses[place.key]
         let shared = accountStatuses[place.accountKey]
@@ -102,14 +102,14 @@ final class ConnectorStore {
     }
 
     /// The Session's connectors its agent can use (config, plugin, claude.ai), and how many more are off because they
-    /// need a sign-in, failed or weren't loaded (ADR 0131).
+    /// need a sign-in, failed or weren't loaded (ADR 0135).
     func visible(at place: ConnectorPlace) -> (rows: [MCPRow], hidden: Int) {
         let all = rows(at: place)
         let rows = all.filter { !$0.isUnavailable }
         return (rows, all.count - rows.count)
     }
 
-    /// "6 connectors", "4 of 6 connectors" for the Session card's chip (ADR 0136).
+    /// "6 connectors", "4 of 6 connectors" for the Session card's chip (ADR 0135).
     func summary(at place: ConnectorPlace) -> String {
         let rows = visible(at: place).rows
         let selection = selection(at: place)
@@ -137,7 +137,7 @@ final class ConnectorStore {
 
     // MARK: Choices
 
-    /// What the next start of a Session there applies: the folder's switches (ADR 0135) and the tools' permissions (ADR 0132).
+    /// What the next start of a Session there applies: the folder's switches and the tools' permissions (ADR 0135).
     func choice(at place: ConnectorPlace) -> ConnectorChoice {
         ConnectorChoice(selection: selection(at: place), tools: policies(of: place.accountKey), known: status(at: place)?.servers ?? [])
     }
@@ -185,7 +185,7 @@ final class ConnectorStore {
         _ = await needs.stopIdleProcess(place.session)
     }
 
-    // MARK: Asking a process (ADR 0129)
+    // MARK: Asking a process (ADR 0135)
 
     /// The Session's running process, else a helper already started for the folder, else (only when `start`) a new helper. Viewing never
     /// starts one (principle 1). `helper`: never the Session's own. Nil too once the app is quitting.
@@ -288,7 +288,7 @@ final class ConnectorStore {
         for start in starting { _ = await start.result }  // stops its own
     }
 
-    // MARK: Sign-in (ADR 0129)
+    // MARK: Sign-in (ADR 0135)
 
     private func slot(_ name: String, _ place: ConnectorPlace) -> String { place.key + "\n" + name }
 

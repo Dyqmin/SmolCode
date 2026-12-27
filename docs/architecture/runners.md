@@ -281,28 +281,28 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
 - The `system/init` event tells us which slash commands work headless (see [commands](commands.md)).
 - In headless mode, "show terminal" means switching Strategy (stop headless, take the lock, start interactive
   `claude --resume <id>`), with a launching state.
-- Connectors (MCP servers; M2 step 31, ADRs 0129–0136): each Runner has a `launchArguments` provider, asked on
+- Connectors (MCP servers; M2 step 31, ADRs 0130, 0135): each Runner has a `launchArguments` provider, asked on
   every start. The app answers with its folder's `MCPSelection` (`mcpFolderSelections`, ADR 0135): `all` adds
   nothing; `none` adds `--mcp-config '{"mcpServers":{}}' --strict-mcp-config` (`strictArguments`); `excluding`
   denies the switched-off servers' tools (below). `MCPDiscovery` reads the config files' servers (user, local,
   project scope, minus rejected ones; read-only). The per-Session `only([names])` with an inline config (ADR 0093)
   is gone; its `session_mcp` table isn't read.
-- MCP status, sign-in and every server switchable (ADR 0129): the popover switches make
+- MCP status, sign-in and every server switchable (ADR 0135): the popover switches make
   `excluding([names])`, which adds one `--disallowedTools=mcp__<server>,…` argument (deny rules; works for plugin
   servers and claude.ai connectors, writes nothing). `mcp_toggle` is never sent (it persists). Status
   (`mcp_status`) and sign-in (`mcp_authenticate`, then `mcp_reconnect` for claude.ai) go through `MCPControlling`:
   the Session's running `HeadlessRunner`, else an `MCPHelperProcess` (a prompt-less `claude -p` stream-json with
   `--no-session-persistence`) started only by a click on Check or Sign In and stopped once nothing waits on it,
-  and on quit. The last status is kept in memory per folder and Account (`ConnectorStore.statuses`).
-- ADR 0131: the popover lists only usable servers (no sign-in there); servers the last status shows `needs-auth`
+  and on quit. The last status is kept per folder and Account (`ConnectorStore.statuses`), and saved (below).
+- The popover lists only usable servers (no sign-in there); servers the last status shows `needs-auth`
   or `failed` are added to the deny list at every spawn (`ClaudeConnectors.arguments`), and the status is re-read
   from the running process after turns (`ConnectorStore.turnEnded(at:)`, at most once a minute). Connect lives in the MCP
   Servers sheet (Active / Not active).
-- ADR 0132: per-tool permissions (`MCPToolPolicy`, app defaults `mcpToolPolicies`) join the spawn flags through
+- Per-tool permissions (`MCPToolPolicy`, app defaults `mcpToolPolicies`) join the spawn flags through
   `MCPLaunchRules` (one `--disallowedTools=` and one `--allowedTools=` argument). The sheet's ⋯ menu does
   Refresh Tools List (`mcp_reconnect`) and Disconnect (claude.ai: opens claude.ai's connector settings; others:
   `claude mcp logout`).
-- ADR 0135 (replacing ADR 0133's folder defaults): `ConnectorStore.selection(at:)` is the folder's state (`mcpFolderSelections`,
+- Switches and status: `ConnectorStore.selection(at:)` is the folder's state (`mcpFolderSelections`,
   per folder and Account; absent = all), shared by every Session there; `select(_:at:)` restarts the folder's
   idle headless processes. `session_mcp` is no longer read. Statuses are saved (`mcp-status.json`, `MCPStatusArchive`), loaded at
   launch, and their Account-wide part (`accountStatuses`: claude.ai and plugin servers) fills every folder of

@@ -3,7 +3,7 @@ import Layouts
 import Runners
 import SwiftUI
 
-/// The switches, one per usable connector, in the Connectors chip's popover (ADRs 0133–0136).
+/// The switches, one per usable connector, in the Connectors chip's popover (ADR 0135).
 struct ConnectorSwitches: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -31,7 +31,7 @@ struct ConnectorSwitches: View {
     }
 }
 
-/// Refresh: the status from the Session's running process, or from a short helper (ADR 0129). Formerly "Check".
+/// Refresh: the status from the Session's running process, or from a short helper (ADR 0135). Formerly "Check".
 struct ConnectorsRefreshButton: View {
     @Environment(AppModel.self) private var model
     let id: SessionID
@@ -108,7 +108,7 @@ struct MCPRow: Identifiable, Equatable {
     }
 }
 
-/// The Connectors chip's popover in the Session card (ADRs 0134–0136): the folder's switches, then Refresh and
+/// The Connectors chip's popover in the Session card (ADR 0135): the folder's switches, then Refresh and
 /// Manage…, and what's off and why. The only place Connectors are switched (with the sheet, `/mcp`).
 struct ConnectorsPanel: View {
     @Environment(AppModel.self) private var model

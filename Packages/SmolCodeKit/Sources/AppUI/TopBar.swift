@@ -498,7 +498,7 @@ struct CardRowButtonStyle: ButtonStyle {
 }
 
 /// The Environment card's Connectors chip, like the folder and branch chips: "6 connectors ⌄", opening the
-/// folder's switches (ADRs 0134, 0135).
+/// folder's switches (ADR 0135).
 struct ConnectorsChip: View {
     @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model

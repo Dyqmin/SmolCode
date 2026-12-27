@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import Runners
 
-/// ADRs 0129 (status, sign-in, every server switchable) and 0130 (the editor through `claude mcp`).
+/// ADR 0135 (status, sign-in, every server switchable) and 0130 (the editor through `claude mcp`).
 struct MCPStatusTests {
     @Test func toolPatternNormalizesLikeTheCLI() {
         #expect(MCPServer.toolPattern("claude.ai Atlassian") == "mcp__claude_ai_Atlassian")

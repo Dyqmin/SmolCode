@@ -183,8 +183,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   `l`): this Mac's name with a "Local" pill, a hairline, the branch in monospace (a "worktree" pill when it is
   one), a Changes row with `+N −M` in the diff colors that opens the Changes tab's Session list (ADR 0196), and a Connectors chip ("6
   connectors ⌄", like the folder and branch chips) whose popover holds the folder's switches, Refresh and Manage…;
-  the only place they're switched (ADRs 0134–0136). Every row's icon sits in one fixed-width column at the same inset
-  (`CardIcon`, `CardRowButtonStyle`, ADR 0136). A new Session
+  the only place they're switched. Every row's icon sits in one fixed-width column at the same inset
+  (`CardIcon`, `CardRowButtonStyle`, ADR 0135). A new Session
   shows it whatever the button says, in the center under "What are we working on?", with the folder and branch pickers. The transcript and composer column stays centered in the panel
   and moves left only as far as it must to clear the card, while the transcript's scroll view keeps the
   panel's full width, its scroller at the panel's edge and its full height. The card sits `spacing.m` from the panel's top and trailing

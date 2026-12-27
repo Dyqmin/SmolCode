@@ -8,7 +8,7 @@ affects: [docs/architecture/runners.md, docs/architecture/codex-facts.md, docs/a
 ---
 ## Context
 
-Connectors (ADRs 0129–0136) ran Claude Code's own code from shared code, so Codex Sessions had none (ADR 0223, "Not yet"). Codex has MCP servers too, but no
+Connectors (ADRs 0130, 0135) ran Claude Code's own code from shared code, so Codex Sessions had none (ADR 0223, "Not yet"). Codex has MCP servers too, but no
 flags for them, no tool that needs denying when a sign-in is missing, and a TOML config the app doesn't read.
 
 ## Decision

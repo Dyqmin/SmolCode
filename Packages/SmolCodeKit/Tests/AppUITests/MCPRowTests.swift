@@ -3,7 +3,7 @@ import Runners
 import Testing
 @testable import AppUI
 
-/// The popover and the MCP Servers sheet (ADR 0131).
+/// The popover and the MCP Servers sheet (ADR 0135).
 struct MCPRowTests {
     @Test func configFirstThenByNameAndUnavailableMarked() {
         let config = [MCPServer(name: "zeta", scope: .local, config: ["command": "z"])]
