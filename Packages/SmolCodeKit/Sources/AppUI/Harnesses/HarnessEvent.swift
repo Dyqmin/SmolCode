@@ -11,8 +11,8 @@ enum HarnessEvent: Sendable {
     case modeReported(SessionID, String)
     case contextWindowsLearned([String: Int])
     case planLimitsLearned(SessionID, PlanLimits)
-    /// A reply that no model wrote, such as a local command's.
-    case localReply(String)
+    /// A reply in the Session that no model wrote, such as a local command's.
+    case localReply(SessionID, String)
     case loginRequired(SessionID)
     /// How the Session's Account is logged in, as its process says.
     case loginLearned(SessionID, AccountAuthStatus)
@@ -63,9 +63,9 @@ extension AppModel: HarnessContext {
         switch event {
         case .transcriptWritten(let id): transcriptWritten(id)
         case .modeReported(let id, let mode): notePermissionMode(mode, for: id)
-        case .contextWindowsLearned(let windows): learnContextWindows(windows)
-        case .planLimitsLearned(let id, let limits): learnPlanLimits(limits, for: id)
-        case .localReply(let text): syntheticText(text)
+        case .contextWindowsLearned(let windows): usage.learn(contextWindows: windows)
+        case .planLimitsLearned(let id, let limits): usage.learn(limits, of: driver(of: id).accountKey(of: id))
+        case .localReply(let id, let text): usage.received(localReply: text, from: id)
         case .loginRequired(let id): notLoggedIn(id)
         case .loginLearned(let id, let status): loginLearned(status, for: id)
         case .failed(let problem): processStatus = problem

@@ -447,10 +447,10 @@ Code: `CacheTimerButton`, `UsagePopover`, `EnvironmentCard` (AppUI, `TopBar.swif
   (`CacheClock.Schedule`): a ring step (1/12, like the sidebar's Cache ring), the minute, and each second of the
   last minute; a cold cache shows "–" and costs nothing. A finite `TimelineSchedule` must end on a far-future entry
   (`.distantFuture`): SwiftUI never delivers the last entry and polls for it every frame.
-- Plan usage (the sidebar's bottom): a line per window of the plan, one reading per login (`AppModel.planLimits` by `AccountKey`, saved as
+- Plan usage (the sidebar's bottom): a line per window of the plan, one reading per login (`UsageStore.limits` by `AccountKey`, saved as
   `planLimitsByAccount`). The card shows the login the selected Session runs under, else the one a new Session would (`planUsageKey`, ADR 0227).
   - Readings come from any of the login's Sessions (`RunnerEvent.planLimits`: Claude Code's `rate_limit_event`, Codex's update after each model call
-    and a read at its start), the text of a `/usage` the user ran, or the refresh button in the hover card (`PlanUsageDetails`, ADR 0207), shown only
+    and a read at its start), the text of a `/usage` the user ran (`UsageStore.ask`: for the login it was asked for, ADR 0232), or the refresh button in the hover card (`PlanUsageDetails`, ADR 0207), shown only
     while the reading is stale (`HarnessDriver.readPlanLimits`: a one-off `claude -p /usage`, or Codex's own request; no model call).
   - The newest wins (`PlanLimits.following`). A partial one keeps the windows it doesn't name; one of another `owner` replaces everything.
   - A window whose reset has passed shows "—". The pace mark is `1 − (resetsAt − now) / length`.

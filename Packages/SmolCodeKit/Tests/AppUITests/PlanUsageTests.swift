@@ -26,14 +26,14 @@ struct PlanUsageTests {
         let model = try makeModel(defaults)
         let id = model.startNewSession(folder: nil)
         model.setDraftHarness(.claudeCode, for: id)
-        model.learnPlanLimits(reading(0.1), for: id)
+        model.handle(.planLimitsLearned(id, reading(0.1)))
         #expect(model.planUsageTitle(model.planUsageKey) == "Plan usage · Claude Code")
         model.setDraftHarness(.codex, for: id)
-        #expect(model.planLimits[model.planUsageKey] == nil)
-        model.learnPlanLimits(reading(0.7), for: id)
+        #expect(model.usage.limits[model.planUsageKey] == nil)
+        model.handle(.planLimitsLearned(id, reading(0.7)))
         #expect(model.planUsageTitle(model.planUsageKey) == "Plan usage · Codex")
-        #expect(model.planLimits[model.planUsageKey]?.windows[0].utilization == 0.7)
-        #expect(model.planLimits[AccountKey(.claudeCode)]?.windows[0].utilization == 0.1)
+        #expect(model.usage.limits[model.planUsageKey]?.windows[0].utilization == 0.7)
+        #expect(model.usage.limits[AccountKey(.claudeCode)]?.windows[0].utilization == 0.1)
         // Nothing selected: the harness picked last.
         let next = try makeModel(defaults)
         #expect(next.selectedSessionID == nil)
@@ -46,9 +46,9 @@ struct PlanUsageTests {
         let old = try JSONEncoder().encode(reading(0.3))
         defaults.set(["1": old, "4": old], forKey: "planLimitsByAccount")
         let model = try makeModel(defaults)
-        #expect(Set(model.planLimits.keys) == [AccountKey(.claudeCode), AccountKey(.claudeCode, account: 4)])
-        model.setPlanLimits(reading(0.5), of: AccountKey(.codex))
-        #expect(try makeModel(defaults).planLimits.count == 3)
+        #expect(Set(model.usage.limits.keys) == [AccountKey(.claudeCode), AccountKey(.claudeCode, account: 4)])
+        model.usage.learn(reading(0.5), of: AccountKey(.codex))
+        #expect(try makeModel(defaults).usage.limits.count == 3)
     }
 
     @Test func theLimitClosestToItsEndIsWarnedAbout() {

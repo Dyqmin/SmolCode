@@ -86,10 +86,10 @@ struct CodexAccountTests {
         defer { try? FileManager.default.removeItem(at: root) }
         codex.answers.withLock { $0["getAuthStatus"] = #"{"authMethod":"apikey","authToken":null,"requiresOpenaiAuth":true}"# }
         let (_, id) = try await onWork(model, ws)
-        model.setPlanLimits(PlanLimits(windows: [.init(length: 18000, utilization: 0.4, resetsAt: nil)], observedAt: Date()), of: model.planUsageKey)
+        model.usage.learn(PlanLimits(windows: [.init(length: 18000, utilization: 0.4, resetsAt: nil)], observedAt: Date()), of: model.planUsageKey)
         await model.send("Hi")
         try await eventually("it's known") { model.hasNoPlan(model.planUsageKey) }
-        #expect(model.planLimits[model.planUsageKey] == nil && model.notLoggedInAccount == nil && !model.hasNoPlan(AccountKey(.codex)))
+        #expect(model.usage.limits[model.planUsageKey] == nil && model.notLoggedInAccount == nil && !model.hasNoPlan(AccountKey(.codex)))
         codex.endTurn(id)
         await model.services.pool.shutdownAll()
     }

@@ -28,6 +28,8 @@ public final class AppModel {
     let pullRequests: PullRequestsModel
     /// Sessions Claude started from others (ADR 0205).
     let nested: NestedSessionsModel
+    /// Plan limits, context windows and the usage reports.
+    let usage: UsageStore
 
     public private(set) var sidebar = SidebarSnapshot()
     /// Session search, when open, and which Sessions it starts with (ADR 0046).
@@ -135,11 +137,6 @@ public final class AppModel {
     func forgetFailedStart() {
         if processStatus?.hasPrefix("Couldn't start") == true || processStatus?.hasPrefix("Couldn't run") == true { processStatus = nil }
     }
-    /// Bumped when a context window is learned, so the context meter re-reads the table.
-    var contextWindowsVersion = 0
-    /// Each login's latest limits, kept across launches.
-    private(set) var planLimits: [AccountKey: PlanLimits] = [:]
-    @ObservationIgnored private var savedPlanLimits: [AccountKey: PlanLimits] = [:]
     /// The Account each Session not yet in the index runs under (drafts, new Sessions, forks; ADR 0109).
     var sessionAccounts: [SessionID: Int64] = [:]
     /// Login and provider variables in the app's environment, read once at launch (it can't change while the
@@ -197,8 +194,6 @@ public final class AppModel {
         _dictation = d
         return d
     }
-    /// A `/usage` check is running (the status strip's limit rows show "…").
-    var refreshingPlanLimits = false
     /// The selected Session's changed files: read when it's selected, after each turn, and while the Changes tab
     /// shows them (ADR 0145).
     var changes: [FileChange]? {
@@ -233,10 +228,6 @@ public final class AppModel {
     var remoteWanted: Set<SessionID> = []
     /// Their claude.ai links, from the `remote_control` reply.
     var remoteLinks: [SessionID: URL] = [:]
-    /// A native view for a built-in (`/context`, `/usage`), shown as a sheet.
-    var nativeReport: NativeReport?
-    /// Set while `/usage` waits for the CLI's synthetic reply.
-    @ObservationIgnored var awaitingUsage = false
     /// Another copy of the app holds the instance lock. This copy never reaps or audits.
     public private(set) var otherInstanceRunning = false
     @ObservationIgnored private var instanceLock: InstanceLock?
@@ -316,14 +307,13 @@ public final class AppModel {
         indexer = SessionIndexer(store: store, projectsRoots: harnesses.indexedFolders.projects, codexHomes: harnesses.indexedFolders.codexHomes)
         pullRequests = PullRequestsModel(store: store)
         nested = NestedSessionsModel(store: store)
+        usage = UsageStore(defaults: defaults)
         layouts = LayoutStore(folder: paths.layouts)
         if let saved = defaults.dictionary(forKey: "workspaceRecency") as? [String: Date] { workspaceRecency = saved }
         shellHistory = defaults.stringArray(forKey: "shellHistory") ?? []
         sectionsCollapsed = Set((defaults.array(forKey: "sectionsCollapsed") as? [Int64]) ?? [])
         mcpToolPolicyStore = defaults.dictionary(forKey: "mcpToolPolicies") as? [String: String] ?? [:]
         mcpFolderSelections = defaults.dictionary(forKey: "mcpFolderSelections") as? [String: String] ?? [:]
-        planLimits = Self.storedPlanLimits(in: defaults)
-        savedPlanLimits = planLimits
         harnesses.attach(to: self)
         if !inMemoryIndex { loadMCPStatuses() }
     }
@@ -923,12 +913,14 @@ public final class AppModel {
     }
     var startingPrompts: [SessionID: StartingPrompt] = [:]
 
-    /// Sends a prompt from the composer: starts (or resumes) the Session's process if needed.
-    func send(_ prompt: String, images: [PromptImage] = []) async { await start(prompt, images: images, nil) }
+    /// Sends a prompt from the composer: starts (or resumes) the Session's process if needed. False: it didn't go out.
+    @discardableResult
+    func send(_ prompt: String, images: [PromptImage] = []) async -> Bool { await start(prompt, images: images, nil) }
 
-    /// Sends `prompt`, or starts `operation`, which `prompt` is the command for.
-    private func start(_ prompt: String, images: [PromptImage] = [], _ operation: (AgentOperation, instructions: String)?) async {
-        guard let id = selectedSessionID else { return }
+    /// Sends `prompt`, or starts `operation`, which `prompt` is the command for. False: it didn't go out.
+    @discardableResult
+    private func start(_ prompt: String, images: [PromptImage] = [], _ operation: (AgentOperation, instructions: String)?) async -> Bool {
+        guard let id = selectedSessionID else { return false }
         /// The Session's transcript; starting can replace it (a draft's folder, a fork, Codex's file).
         var shown: TranscriptModel? { transcript?.sessionID == id ? transcript : nil }
         let startsTurn = runtimes[id]?.isTurnActive != true
@@ -947,7 +939,7 @@ public final class AppModel {
                 await rt.perform(operation, instructions: instructions, target: target, shownAs: hasLine ? prompt : nil,
                                  promptRows: shown?.rows.count(where: \.isPromptLike) ?? 0)
                 if rt.failure != nil { shown?.notePromptSent(false) }
-                return
+                return rt.failure == nil
             }
             // What nested Sessions did meanwhile goes along, hidden (ADR 0205).
             let (withNotes, notes) = addingNotes(to: prompt, for: id)
@@ -956,14 +948,16 @@ public final class AppModel {
             if startsTurn { shown?.notePromptSent() }
             await rt.send(text, images: images, shownAs: prompt, promptRows: shown?.rows.count(where: \.isPromptLike) ?? 0)
             if rt.failure == nil { nested.remove(notes); commandNotesDelivered(commandNotes, to: id) } else if startsTurn { shown?.notePromptSent(false) }
+            return rt.failure == nil
         } catch {
             startingPrompts[id] = nil
             shown?.notePromptSent(false)
             processStatus = error is DraftCheckoutError ? "\(error)" : "Couldn't start \(agentName(id)): \(error)"
             // Nothing was sent: it goes back to the composer, unless the user is somewhere else by now.
-            guard selectedSessionID == id else { return }
+            guard selectedSessionID == id else { return false }
             composerPrefill = prompt
             attachImages(images)
+            return false
         }
     }
 
@@ -974,7 +968,7 @@ public final class AppModel {
         rt.closeQuestion()
         guard let answer = request.answerMessage(decision) else { return }
         let id = rt.sessionID
-        if id == selectedSessionID { return await send(answer) }
+        if id == selectedSessionID { await send(answer); return }
         if sideChatParents[id] != nil { return await sendToSideChat(id, answer) }
         do { await (try ensureRuntime(id)).send(answer, promptRows: 0) } catch {
             processStatus = "Couldn't answer \(title(of: id)): \(error)"
@@ -1107,7 +1101,7 @@ public final class AppModel {
             Task { await self?.settleNested() }
         }
         rt.onSettled = { [weak self] exited in
-            if exited { self?.nestedProcessEnded(id) }
+            if exited { self?.nestedProcessEnded(id); self?.usage.stopWaiting(for: id) }
             Task { await self?.settleNested() }
             Task { await self?.startWaitingGoal(id) }
         }
@@ -1499,19 +1493,6 @@ extension AppModel {
 // MARK: Context meter
 
 extension AppModel {
-    /// Context windows learned from headless results, by model id (cli-facts: the JSONL lacks them).
-    var learnedContextWindows: [String: Int] {
-        (defaults.dictionary(forKey: "contextWindows") as? [String: Int]) ?? [:]
-    }
-
-    func learnContextWindows(_ windows: [String: Int]) {
-        guard !windows.isEmpty else { return }
-        var all = learnedContextWindows
-        for (model, window) in windows where window > 0 { all[model] = window }
-        defaults.set(all, forKey: "contextWindows")
-        contextWindowsVersion += 1
-    }
-
     /// The selected Session's prompt-cache estimate (the status strip's Cache row).
     var selectedCacheWarmth: CacheWarmth? {
         guard let r = selectedSession else { return nil }
@@ -1524,54 +1505,11 @@ extension AppModel {
         selectedSessionID.map { driver(of: $0).accountKey(of: $0) } ?? workspaceAccount(harnesses.lastPicked).key
     }
 
-    func learnPlanLimits(_ limits: PlanLimits, for id: SessionID) { setPlanLimits(limits, of: driver(of: id).accountKey(of: id)) }
-
-    /// The latest reading of a login's limits (ADR 0052, 0109), from any of its Sessions' turns, a `/usage` the user typed, or a refresh.
-    func setPlanLimits(_ limits: PlanLimits, of key: AccountKey) {
-        let last = planLimits[key], new = limits.following(last)
-        guard new != last else { return }
-        planLimits[key] = new
-        // They can come with every model call; between these, only their age changes.
-        let saved = savedPlanLimits[key]
-        guard saved?.windows != new.windows || saved?.owner != new.owner || new.observedAt.timeIntervalSince(saved?.observedAt ?? .distantPast) > 60 else { return }
-        savePlanLimits()
-    }
-
-    /// Another login, or one without a plan.
-    func forgetPlanLimits(of key: AccountKey) {
-        guard planLimits.removeValue(forKey: key) != nil else { return }
-        savePlanLimits()
-    }
-
-    private func savePlanLimits() {
-        savedPlanLimits = planLimits
-        let stored = Dictionary(uniqueKeysWithValues: planLimits.compactMap { key, value in (try? JSONEncoder().encode(value)).map { (key.text, $0) } })
-        defaults.set(stored, forKey: "planLimitsByAccount")
-    }
-
-    /// Before there were two harnesses the keys were Claude Code's Account IDs, and before Accounts there was one value.
-    static func storedPlanLimits(in d: UserDefaults) -> [AccountKey: PlanLimits] {
-        var result: [AccountKey: PlanLimits] = [:]
-        for (text, value) in d.dictionary(forKey: "planLimitsByAccount") ?? [:] {
-            let old = Int64(text).map { AccountKey(Harness.accountsBeforeCodex, account: $0 == 1 ? nil : $0) }
-            guard let key = AccountKey(text: text) ?? old, let data = value as? Data,
-                  let limits = try? JSONDecoder().decode(PlanLimits.self, from: data) else { continue }
-            result[key] = limits
-        }
-        if result.isEmpty, let old = d.data(forKey: "planLimits").flatMap({ try? JSONDecoder().decode(PlanLimits.self, from: $0) }) {
-            result[AccountKey(Harness.accountsBeforeCodex)] = old
-        }
-        return result
-    }
-
     /// The refresh button: asks the harness, without a model call and without saving a Session.
     func refreshPlanLimits() async {
-        guard !refreshingPlanLimits else { return }
-        refreshingPlanLimits = true
-        defer { refreshingPlanLimits = false }
         let key = planUsageKey
         do {
-            setPlanLimits(try await harnesses.driver(key.harness).readPlanLimits(key, services: await readyServices()), of: key)
+            try await usage.refresh(key) { try await harnesses.driver(key.harness).readPlanLimits(key, services: await readyServices()) }
         } catch {
             processStatus = "Couldn't read the plan limits: \((error as? HarnessRefusal)?.reason ?? "\(error)")"
         }
@@ -1580,7 +1518,6 @@ extension AppModel {
     /// The selected Session's context use, from the index (what the transcript says fills it, else the last usage and
     /// the model) and the open transcript's compaction rows. Nil before the first reply.
     var contextUsage: ContextUsage? {
-        _ = contextWindowsVersion
         guard let record = selectedSession else { return nil }
         let compactions = transcript?.rows.compactMap { row -> Int? in
             if case .compaction(_, _, let pre) = row { return pre } else { return nil }
@@ -1591,7 +1528,7 @@ extension AppModel {
         guard let json = record.lastUsageJSON,
               let usage = try? JSONDecoder().decode(Usage.self, from: Data(json.utf8)) else { return nil }
         let tokens = ContextUsage.tokens(of: usage)
-        let (window, assumed) = ContextWindows.window(for: record.model, learned: learnedContextWindows, tokens: tokens)
+        let (window, assumed) = ContextWindows.window(for: record.model, learned: self.usage.contextWindows, tokens: tokens)
         return ContextUsage(tokens: tokens, window: window, windowIsAssumed: assumed,
                             compactions: compactions)
     }
@@ -1784,12 +1721,6 @@ extension AppModel {
 
 // MARK: Native built-ins (M2 step 32)
 
-enum NativeReport: Identifiable {
-    case context(JSONValue)
-    case usage(String)
-    var id: String { switch self { case .context: "context"; case .usage: "usage" } }
-}
-
 extension AppModel {
     /// `/context`: the CLI's own breakdown (`get_context_usage`). Starts the Session's process if needed.
     func showContextReport() async {
@@ -1798,7 +1729,7 @@ extension AppModel {
         do {
             let rt = try await ensureRuntime(id)
             guard let report = try await rt.claude?.contextUsage() else { return }
-            nativeReport = .context(report)
+            usage.report = .context(report)
         } catch {
             processStatus = "Couldn't read the context: \(error)"
         }
@@ -1806,16 +1737,9 @@ extension AppModel {
 
     /// `/usage`: sent headless; the CLI answers with a synthetic message (no API call), shown natively.
     func showUsageReport() async {
-        guard selectedSessionID != nil else { return }
-        awaitingUsage = true
-        await send("/usage")
-    }
-
-    func syntheticText(_ text: String) {
-        guard awaitingUsage else { return }
-        awaitingUsage = false
-        if let limits = PlanLimits(usageText: text) { setPlanLimits(limits, of: planUsageKey) }
-        nativeReport = .usage(text)
+        guard let id = selectedSessionID else { return }
+        usage.ask(id, of: driver(of: id).accountKey(of: id))
+        if await !send("/usage") { usage.stopWaiting(for: id) }
     }
 }
 

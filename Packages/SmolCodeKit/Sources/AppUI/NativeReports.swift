@@ -2,6 +2,13 @@ import AppCore
 import Layouts
 import SwiftUI
 
+/// A built-in's answer, shown as a native view (M2 step 32).
+enum NativeReport: Identifiable {
+    case context(JSONValue)
+    case usage(String)
+    var id: String { switch self { case .context: "context"; case .usage: "usage" } }
+}
+
 /// `/context` as a native view: the CLI's own breakdown (`get_context_usage`) as a bar and a table.
 struct ContextReportView: View {
     @Environment(\.theme) private var theme

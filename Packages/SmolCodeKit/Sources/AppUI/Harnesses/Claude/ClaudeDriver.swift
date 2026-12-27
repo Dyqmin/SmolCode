@@ -269,7 +269,7 @@ final class ClaudeDriver: HarnessDriver {
 
     func connect(_ runtime: SessionRuntime, of id: SessionID) {
         runtime.onInit = { [weak self] in self?.learnCommands(from: $0) }
-        runtime.onSyntheticText = { [weak context] in context?.handle(.localReply($0)) }
+        runtime.onSyntheticText = { [weak context] in context?.handle(.localReply(id, $0)) }
         runtime.onNotLoggedIn = { [weak context] in context?.handle(.loginRequired(id)) }
         runtime.onPlanLimits = { [weak context] in context?.handle(.planLimitsLearned(id, $0)) }
         runtime.onPermissionMode = { [weak context] in context?.handle(.modeReported(id, $0)) }

@@ -165,7 +165,7 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
      (ADR 0216) and `get_status` (ADR 0217). A thread keeps the tools it started with, so each reaches only new Codex Sessions.
   4. Forks (ADR 0218). Hand-off and `context: "fork"` (ADR 0219). Side chats (ADR 0220). Rewind and Edit (ADR 0221).
   5. Done 2026-12-26: one driver per harness in place of the checks in AppUI (ADRs 0222, 0223). Left, as they're touched: what a harness may have (plan mode, restoring files, the terminal, …) as
-     optional parts of its driver.
+     optional parts of its driver. `AppModel` itself is split into stores and coordinators, step by step (ADR 0232), before more is ported to Codex.
   6. Done 2026-12-26: Codex's questions, MCP forms and links, more access, "Always Allow" for an MCP tool (ADR 0224); its skills, `/compact` and `/review`, also against a branch or of a commit; the context bar. Commands that outlive their turn (ADR 0225). `/goal`, for Claude Code too (ADR 0226, 2026-12-27); later for goals: in nested Sessions, keeping the Mac awake, pausing one when all slots are taken. Connectors (ADR 0229); later for them: ChatGPT's apps, editing an entry, taking back "Always Allow". Plan usage by the selected Session (ADR 0227) and an Account per harness (ADR 0228), 2026-12-27; later for Accounts: device code, typing in an API key, logging out, moving Sessions between them. Later: `.jsonl.zst` files (off in Codex 0.180.0).
 - **ACP agents** (idea, 2026-12-26, after Codex): one adapter for agents that speak the
   [Agent Client Protocol](https://agentclientprotocol.com) (Gemini CLI, Copilot CLI, Cursor, OpenCode and others). Not for

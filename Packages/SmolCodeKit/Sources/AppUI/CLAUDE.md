@@ -5,6 +5,9 @@ App shell, components, view models, Picker, Chip. Read [overview](../../../../do
 [principles](../../../../docs/product/principles.md) first. UI is built from the Layout file via the Component registry, not a
 hard-coded hierarchy. Adapt to `StrategyCapabilities`, never to concrete Runner types.
 
+Where code goes (ADR 0232): state in its feature's store (`Usage/UsageStore`), work across several in a coordinator, both without `AppModel`; no new
+`extension AppModel` file. Async work takes its Session ID, and login, when it starts, never from the selection when it ends.
+
 What differs between harnesses goes in `Harnesses/` (runners.md, "Harnesses behind the composer"; ADRs 0222, 0223): ask `driver(of:)` or
 `has(_:_:)`, never which harness it is.
 

@@ -14,7 +14,7 @@ struct PlanUsageCard: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            let key = model.planUsageKey, reading = model.planLimits[key]
+            let key = model.planUsageKey, reading = model.usage.limits[key]
             let limits = LimitReading.all(reading, now: context.date), stale = Self.isStale(reading, now: context.date), title = model.planUsageTitle(key)
             Grid(alignment: .leading, horizontalSpacing: theme.spacing.s, verticalSpacing: theme.spacing.s) {
                 if model.hasNoPlan(key) {
@@ -175,7 +175,7 @@ struct PlanUsageDetails: View {
                     Text(age == "now" ? "Updated just now" : "Updated \(age)")
                         .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textTertiary)
                 }
-                if model.refreshingPlanLimits {
+                if model.usage.isRefreshing {
                     ProgressView().controlSize(.mini)
                 } else if stale {
                     IconButton(systemImage: "arrow.clockwise",
@@ -227,11 +227,11 @@ extension AppModel {
     }
 
     /// The limit the Session's plan is about to reach.
-    func planWarning(for id: SessionID) -> LimitReading? { LimitReading.warning(planLimits[driver(of: id).accountKey(of: id)], now: Date()) }
+    func planWarning(for id: SessionID) -> LimitReading? { LimitReading.warning(usage.limits[driver(of: id).accountKey(of: id)], now: Date()) }
 
     /// When a plan that has run out can be used again: once every used-up window has reset. With the day, as it's read later too.
     func planResetText(for id: SessionID) -> String? {
-        let used = planLimits[driver(of: id).accountKey(of: id)]?.windows.filter { $0.utilization >= 0.995 } ?? []
+        let used = usage.limits[driver(of: id).accountKey(of: id)]?.windows.filter { $0.utilization >= 0.995 } ?? []
         guard let reset = used.compactMap(\.resetsAt).max(), reset > Date() else { return nil }
         return reset.formatted(.dateTime.weekday(.abbreviated).hour().minute())
     }

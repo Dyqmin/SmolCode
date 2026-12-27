@@ -165,7 +165,7 @@ extension AppModel {
 
     private func noteLogin(_ status: AccountAuthStatus, of account: AccountRecord) {
         if let id = account.id { accountStatus[id] = .status(status, at: Date()) }
-        if status.isAPIKey { forgetPlanLimits(of: account.key) }
+        if status.isAPIKey { usage.forget(account.key) }
         if status.loggedIn, notLoggedInAccount?.key == account.key { notLoggedInAccount = nil }
     }
 
@@ -223,7 +223,7 @@ extension AppModel {
             return
         }
         // Another login may have other limits; and a running process keeps the one it started with (codex-facts, "Accounts").
-        forgetPlanLimits(of: account.key)
+        usage.forget(account.key)
         for id in runtimes.keys where driver(of: id).accountKey(of: id) == account.key {
             if await !stopIdleProcess(of: id) { outdatedProcesses.insert(id) }
         }

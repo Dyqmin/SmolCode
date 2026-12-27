@@ -232,3 +232,4 @@
 - [0229](0229-connectors-are-an-optional-part-of-a-driver.md) — Connectors are an optional part of a harness's driver; Codex gets its switches with each thread's start and writes its own config — accepted
 - [0230](0230-a-running-goal-hears-at-once-how-commands-ended.md) — A running goal hears at once how commands it left running ended, in the turn that runs — accepted
 - [0231](0231-a-codex-session-elsewhere-works-while-its-turn-is-open.md) — A Codex Session run elsewhere works while its turn is open and a process has its thread — accepted
+- [0232](0232-features-own-their-state.md) — Features own their state in stores and coordinators, and what only some harnesses have is an optional part of the driver — accepted

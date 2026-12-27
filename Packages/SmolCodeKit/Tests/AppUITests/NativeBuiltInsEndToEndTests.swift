@@ -19,7 +19,7 @@ struct NativeBuiltInsEndToEndTests {
         let id = try #require(model.selectedSessionID)
 
         await model.showContextReport()
-        guard case .context(let report)? = model.nativeReport else {
+        guard case .context(let report)? = model.usage.report else {
             Issue.record("no context report: \(model.processStatus ?? "")"); return
         }
         print("E2E context total=\(report["totalTokens"]?.doubleValue ?? -1) max=\(report["maxTokens"]?.doubleValue ?? -1)")

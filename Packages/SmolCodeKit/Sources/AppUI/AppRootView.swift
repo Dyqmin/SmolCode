@@ -39,7 +39,7 @@ public struct AppRootView: View {
                     .ignoresSafeArea(.container, edges: .top)
                     .overlay(alignment: .topLeading) { WindowControls().ignoresSafeArea() }
                     .overlay(alignment: .topTrailing) { SidePaneToggle().ignoresSafeArea() }
-                    .sheet(item: $model.nativeReport) { report in
+                    .sheet(item: Bindable(model.usage).report) { report in
                         Group {
                             switch report {
                             case .context(let json): ContextReportView(report: json)
