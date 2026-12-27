@@ -66,16 +66,16 @@ struct TerminalSwitchEndToEndTests {
         let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults())
         model.newSession(in: cwd)
         let id = try #require(model.selectedSessionID)
-        await model.openInTerminal()
-        let runner = try #require(model.terminal(for: id))
+        await model.terminals.open(id)
+        let runner = try #require(model.terminals[id])
         #expect(runner.isProcessRunning)
-        #expect(model.showsTerminal)
+        #expect(model.terminals.isShown)
         try await Task.sleep(for: .seconds(2))
         let marked = try await model.services.supervisor.audit { _ in false }  // scope excludes all: just list
         _ = marked
-        await model.closeTerminal()
+        await model.terminals.close(id)
         #expect(!runner.isProcessRunning)
-        #expect(!model.showsTerminal)
+        #expect(!model.terminals.isShown)
         let leftovers = try await model.services.supervisor.audit { $0 == id }
         #expect(leftovers.isEmpty)
         print("E2E-TERM state=\(runner.currentState)")

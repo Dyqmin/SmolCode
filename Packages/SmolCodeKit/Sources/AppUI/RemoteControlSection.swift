@@ -12,9 +12,9 @@ struct RemoteControlSection: View {
     @State private var showQR = false
 
     var body: some View {
-        let on = model.remoteWanted.contains(id)
+        let on = model.remoteControl.wanted.contains(id)
         VStack(alignment: .leading, spacing: theme.spacing.s) {
-            Toggle(isOn: Binding(get: { on }, set: { new in Task { await model.setRemoteControl(new, for: id) } })) {
+            Toggle(isOn: Binding(get: { on }, set: { new in Task { await model.remoteControl.set(new, for: id) } })) {
                 Label {
                     Text("Remote Control")
                 } icon: {
@@ -30,7 +30,7 @@ struct RemoteControlSection: View {
                     Text(status).font(.ui(size: theme.type.uiSmall)).foregroundStyle(.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let link = model.remoteLinks[id] {
+                if let link = model.remoteControl.links[id] {
                     HStack(spacing: theme.spacing.s) {
                         Button("Open") { NSWorkspace.shared.open(link) }.buttonStyle(.wash)
                         Button("Copy Link") {
@@ -53,13 +53,13 @@ struct RemoteControlSection: View {
     private var bridge: BridgeState? { model.runtime(for: id)?.bridge }
 
     private var status: String {
-        if model.terminal(for: id)?.isProcessRunning == true { return "On in the terminal (it shows its own link)" }
+        if model.terminals[id]?.isProcessRunning == true { return "On in the terminal (it shows its own link)" }
         guard model.runtime(for: id)?.runner.isProcessRunning == true else { return "Starting…" }
         switch bridge?.state {
         case "ready"?, "connected"?: return "On: continue on claude.ai or in the Claude app"
         case "failed"?: return "Disconnected" + (bridge?.detail.map { ": \($0)" } ?? "")
         case let other?: return other.prefix(1).uppercased() + other.dropFirst() + "…"
-        case nil: return model.remoteLinks[id] == nil ? "Connecting…" : "On"
+        case nil: return model.remoteControl.links[id] == nil ? "Connecting…" : "On"
         }
     }
 
@@ -67,7 +67,7 @@ struct RemoteControlSection: View {
         switch bridge?.state {
         case "ready"?, "connected"?: .green
         case "failed"?: .red
-        default: model.terminal(for: id)?.isProcessRunning == true ? .green : .orange
+        default: model.terminals[id]?.isProcessRunning == true ? .green : .orange
         }
     }
 }

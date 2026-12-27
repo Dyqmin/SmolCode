@@ -71,7 +71,7 @@ call a reply of its own: calls in a row are drawn as one live row (`InFlightMess
 the index once), which are set up on this Mac, whose transcript a file is, and watching all their files. A new harness is registered there. Shared code
 in AppUI never names a harness; `HarnessLeakTests` fails otherwise, and counts what's left of Claude Code's own features outside its driver.
 What a harness has that another may not and has to do something for is an optional part of its driver
-(`HarnessParts`, ADR 0232): `contextReport`, `remoteControl`, `terminal`, `fileRestore`, and `connectors`. Being there makes it available. How it only differs is in
+(`HarnessParts`, ADR 0232): `contextReport`, `remoteControl`, `terminal`, `fileRestore`, `planMode`, and `connectors`. Being there makes it available. How it only differs is in
 `HarnessFeatures`: a mode change during a turn, the cache timer, knowing of other processes. Shared code asks for the part or
 `AppModel.has(_:_:)`, never which harness it is. To give a harness one of these: implement the part's protocol, return it from the driver, and offer its
 command; `HarnessContractTests` checks that both are there. `StrategyCapabilities` are what a Runner can do; these are known without one.
@@ -465,7 +465,7 @@ twice, a case the desktop app's text already covered.
   `remoteControl` part (`HarnessRemoteControl`).
 - `control_cancel_request` decodes to `HeadlessEvent.controlCancel`: the request (an approval answered on
   claude.ai or the phone) leaves `pendingRequests`, and the card goes away.
-- `AppModel.remoteWanted` keeps it on across restarts: `AppModel.processStarted` re-enables it after any start, and the
+- `RemoteControlCoordinator.wanted` keeps it on across restarts: its `processStarted` re-enables it after any start, and the
   app restarts an idle process it stopped itself (rewind, MCP change). The terminal Strategy gets
   `--remote-control` while it's on.
 

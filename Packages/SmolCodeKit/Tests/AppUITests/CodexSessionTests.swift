@@ -103,7 +103,7 @@ struct CodexSessionTests {
         #expect(model.hasTerminal(id) && model.has(.changesModeDuringTurn, id) && model.driver(of: id).fileRestore != nil && model.connectorFolder(of: id) != nil)
         model.setDraftHarness(.codex, for: id)
         #expect(!model.hasTerminal(id) && !model.has(.changesModeDuringTurn, id) && model.connectorFolder(of: id) != nil)
-        await model.openInTerminal()
+        await model.terminals.open(id)
         #expect(model.processStatus == "Couldn't open the terminal: not available for Codex yet." && model.drafts[id] != nil)
         #expect(!model.hasTerminal(nil) && model.commands(of: nil) == nil)
         model.setDraftHarness(.claudeCode, for: id)
@@ -194,7 +194,7 @@ struct CodexSessionTests {
         #expect(model.harness(of: id) == .codex)
         #expect(model.harnesses.codex.sessions[id]?.threadID == thread)
         #expect(model.transcript?.sessionID == id)
-        #expect(model.canFork(id) && model.rewinds.canRewind(id) && !model.canUseRemoteControl(id) && model.sideChats.canStart)
+        #expect(model.canFork(id) && model.rewinds.canRewind(id) && !model.remoteControl.isAvailable(id) && model.sideChats.canStart)
         #expect(model.connectorFolder(of: id) != nil)
         // Whoever starts it, it's Codex that runs, on the thread the index knows.
         let codex = FakeCodex(), claude = InMemoryLauncher()

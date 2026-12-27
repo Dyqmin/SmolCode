@@ -50,9 +50,9 @@ struct ComposerView: View {
     private var acts: Bool { floating != nil || !draft.floatingOpen }
 
     var body: some View {
-        if let id = model.selectedSessionID, !(model.showsTerminal && model.terminal(for: id)?.isProcessRunning == true) {
+        if let id = model.selectedSessionID, !(model.terminals.isShown && model.terminals[id]?.isProcessRunning == true) {
             let runtime = model.runtime(for: id)
-            let viewOnly = runtime == nil && model.activity.isRunning(id) && model.terminal(for: id) == nil
+            let viewOnly = runtime == nil && model.activity.isRunning(id) && model.terminals[id] == nil
                 && model.has(.knowsOtherProcesses, id)  // else sending says when another process has it open
             GlassEffectContainer(spacing: theme.spacing.s) {
                 VStack(alignment: .leading, spacing: theme.spacing.s) {
@@ -1040,8 +1040,8 @@ private struct OpenPlanLink: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if let id = model.selectedSessionID, model.isPlanMode(id), model.pendingPlanRequest != nil, !model.showsPlan {
-            Button(action: model.showPlan) { Label("Open plan", systemImage: "list.bullet.clipboard") }
+        if let id = model.selectedSessionID, model.plans.isPlanMode(id), model.plans.pending(in: model.selectedSessionID) != nil, !model.plans.isShown {
+            Button(action: model.plans.show) { Label("Open plan", systemImage: "list.bullet.clipboard") }
                 .buttonStyle(.plain).font(.ui(.caption)).foregroundStyle(Color(nsColor: .linkColor))
                 .accessibilityAddTraits(.isLink)
                 .padding(.horizontal, theme.spacing.s)
@@ -1107,9 +1107,9 @@ private struct PendingApprovalCard: View {
                          reason: runtime.inFlight.last(where: { !$0.text.isEmpty })?.text ?? request.description,
                          respond: { decision in Task { await model.prompts.respond(request, decision, in: runtime) } },
                          plan: request.isPlanApproval && from == nil ? PlanCardActions(
-                            open: { model.showPlan() },
-                            commentCount: { model.planComments(request.requestID).count },
-                            decide: { decision in Task { await model.decide(decision, on: request) } }) : nil,
+                            open: { model.plans.show() },
+                            commentCount: { model.plans.comments(on: request.requestID, in: runtime.sessionID).count },
+                            decide: { decision in Task { await model.plans.decide(decision, on: request, in: runtime.sessionID) } }) : nil,
                          from: from)
             .background(shape.fill(theme.surface == .ink ? theme.palette.color(\.content) : Color(nsColor: .textBackgroundColor)))
             .shadow(color: .black.opacity(theme.isDarkInk ? 0.4 : 0.12), radius: 16, y: 6)

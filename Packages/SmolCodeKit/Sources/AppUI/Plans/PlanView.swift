@@ -1,3 +1,4 @@
+import AppCore
 import AppKit
 import Layouts
 import Runners
@@ -12,39 +13,39 @@ struct PlanView: View {
 
     var body: some View {
         Group {
-            if let request = model.pendingPlanRequest {
-                content(request)
+            if let id = model.selectedSessionID, let request = model.plans.pending(in: id) {
+                content(request, in: id)
             } else {
                 ContentUnavailableView {
                     Label("No plan waiting", systemImage: "list.bullet.clipboard")
                 } description: {
                     Text("Use /plan to have Claude plan before changing anything.")
                 } actions: {
-                    Button("Back to Transcript", action: model.closePlan).buttonStyle(.wash)
+                    Button("Back to Transcript", action: model.plans.hide).buttonStyle(.wash)
                 }
             }
         }
     }
 
-    private func content(_ request: ToolPermissionRequest) -> some View {
-        let comments = model.planComments(request.requestID)
+    private func content(_ request: ToolPermissionRequest, in id: SessionID) -> some View {
+        let comments = model.plans.comments(on: request.requestID, in: id)
         return VStack(alignment: .leading, spacing: theme.spacing.m) {
             HStack(spacing: theme.spacing.s) {
                 Label("Plan", systemImage: "list.bullet.clipboard").font(.ui(.headline))
                 Spacer()
-                Button("Back to Transcript", action: model.closePlan).buttonStyle(.wash).keyboardShortcut(.cancelAction)
+                Button("Back to Transcript", action: model.plans.hide).buttonStyle(.wash).keyboardShortcut(.cancelAction)
             }
             Label("Select any text to leave a comment for Claude", systemImage: "text.bubble")
                 .font(.ui(.caption)).foregroundStyle(.textSecondary)
             PlanTextView(markdown: request.planText, comments: comments, fontSize: theme.type.prose) { comment in
-                model.addPlanComment(comment, to: request)
+                model.plans.add(comment, to: request, in: id)
             }
             .id(request.requestID)
             if !comments.isEmpty {
-                PlanCommentList(comments: comments) { model.removePlanComment($0) }
+                PlanCommentList(comments: comments) { model.plans.removeComment($0, in: id) }
             }
             PlanDecisionBar(commentCount: comments.count) { decision in
-                Task { await model.decide(decision, on: request) }
+                Task { await model.plans.decide(decision, on: request, in: id) }
             }
         }
         .frame(maxWidth: 860, alignment: .leading)

@@ -49,7 +49,7 @@ Each builds and leaves the app working:
    Done 2026-12-27: what waits in the composer (`ComposerStore`), `!` commands (`ShellCommandStore`: they run processes), Connectors
    (`ConnectorStore`), Accounts (`AccountStore`), side chats
    (`SideChatStore`), goals (`GoalCoordinator`), nested Sessions
-   (`NestedSessionCoordinator`).
+   (`NestedSessionCoordinator`), the terminal, Remote Control, plan mode (the driver's `planMode`), plain shells, worktrees.
 
 ## Alternatives considered
 

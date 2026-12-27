@@ -70,3 +70,10 @@ extension ClaudeDriver: HarnessFileRestore {
         }
     }
 }
+
+extension ClaudeDriver: HarnessPlanMode {
+    /// The mode change rides on the answer, so it lands after the CLI's own switch to `default`.
+    func acceptance(of request: ToolPermissionRequest, then mode: String) -> PermissionDecision {
+        .allowAndUpdate(updatedInput: request.input, permissions: [["type": "setMode", "mode": .string(mode), "destination": "session"]])
+    }
+}

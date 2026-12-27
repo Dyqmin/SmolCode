@@ -97,9 +97,9 @@ struct HarnessContractTests {
             #expect(model.processStatus == "Couldn't read the context: not available for \(harness.agentName) yet." && model.runtimes.isEmpty)
         }
         if driver.terminal == nil {
-            #expect(model.terminalLaunchArguments(for: id).isEmpty)
-            await model.openInTerminal()
-            #expect(model.processStatus?.hasPrefix("Couldn't open the terminal") == true && model.terminals.isEmpty && model.isDraft(id))
+            #expect(model.terminals.launchArguments(for: id).isEmpty)
+            await model.terminals.open(id)
+            #expect(model.processStatus?.hasPrefix("Couldn't open the terminal") == true && model.terminals.runners.isEmpty && model.isDraft(id))
         }
     }
 

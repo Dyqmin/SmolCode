@@ -146,7 +146,7 @@ struct NestedSessionsTests {
         let started = await model.nestedWork.startSessionCall(parent, call(["proposal_id": .string(r.id), "prompt": "Add it.", "background": .string(background)], "o2"))
         #expect(!started.isError, "\(started.text)")
         let child = try #require(model.nested.record(toolUse: "o2")?.child)
-        #expect(model.harnesses.claude.sessionModel(child) == "haiku" && model.harnesses.claude.sessionEffort(child) == .low && model.isPlanMode(child))
+        #expect(model.harnesses.claude.sessionModel(child) == "haiku" && model.harnesses.claude.sessionEffort(child) == .low && model.plans.isPlanMode(child))
         let now = try #require(model.nested.records[r.id])
         #expect(NestedCard(now, toolUse: "o1", offerOpen: false, parentWorks: true).look == .line("New session"))
         #expect(NestedCard(now, toolUse: "o2", offerOpen: false, parentWorks: true).look == .child)

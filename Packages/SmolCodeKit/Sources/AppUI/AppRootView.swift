@@ -224,26 +224,26 @@ public struct AppCommands: Commands {
             }
         }
         CommandMenu("Session") {
-            Button(model?.showsTerminal == true ? "Back to Native Composer" : "Open in Terminal") {
-                guard let model else { return }
-                Task { model.showsTerminal ? await model.closeTerminal() : await model.openInTerminal() }
+            Button(model?.terminals.isShown == true ? "Back to Native Composer" : "Open in Terminal") {
+                guard let model, let id = model.selectedSessionID else { return }
+                Task { await model.terminals.toggle(id) }
             }
             .keyboardShortcut("j", modifiers: .command)
             .disabled(model.map { $0.hasTerminal($0.selectedSessionID) } != true)
             Button("Stop Turn") { Task { await model?.interrupt() } }
                 .keyboardShortcut(".", modifiers: .command)
                 .disabled(model?.selectedRuntime?.isTurnActive != true)
-            Button(model.map { m in m.selectedSessionID.map { m.remoteWanted.contains($0) } ?? false } == true
+            Button(model.map { m in m.selectedSessionID.map { m.remoteControl.wanted.contains($0) } ?? false } == true
                    ? "Turn Off Remote Control" : "Turn On Remote Control") {
                 guard let model, let id = model.selectedSessionID else { return }
-                Task { await model.setRemoteControl(!model.remoteWanted.contains(id), for: id) }
+                Task { await model.remoteControl.set(!model.remoteControl.wanted.contains(id), for: id) }
             }
-            .disabled(!(model?.canUseRemoteControl(model?.selectedSessionID) ?? false))
+            .disabled(!(model?.remoteControl.isAvailable(model?.selectedSessionID) ?? false))
             // The card beside the transcript hides in narrow windows; the link stays reachable here.
             Button("Open Remote Control Link") {
-                if let id = model?.selectedSessionID, let url = model?.remoteLinks[id] { NSWorkspace.shared.open(url) }
+                if let id = model?.selectedSessionID, let url = model?.remoteControl.links[id] { NSWorkspace.shared.open(url) }
             }
-            .disabled(model?.selectedSessionID.flatMap { model?.remoteLinks[$0] } == nil)
+            .disabled(model?.selectedSessionID.flatMap { model?.remoteControl.links[$0] } == nil)
             Button("Rename Session…") { if let id = model?.selectedSessionID { model?.startRenaming(id) } }
                 .disabled(model?.selectedSession == nil)
             Button("Fork Session") { if let id = model?.selectedSessionID { Task { await model?.forks.fork(id) } } }
@@ -254,10 +254,10 @@ public struct AppCommands: Commands {
             Button(model?.changesPanelOpen == true ? "Hide Changes" : "Show Changes") { model?.toggleChangesPanel() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(model?.selectedSessionFolder == nil)
-            Button(model?.shellTerminalShown == true ? "Hide Terminal" : "Show Terminal") { model?.toggleShellTerminal() }
+            Button(model?.shells.isShown == true ? "Hide Terminal" : "Show Terminal") { model?.shells.toggle() }
                 .keyboardShortcut("t", modifiers: [.command, .shift])
-                .disabled(model?.canOpenShellTerminal != true)
-            Button("New Terminal") { model?.newShellTerminal() }
+                .disabled(model?.shells.canOpen != true)
+            Button("New Terminal") { model?.shells.new() }
                 .disabled(model?.selectedSessionFolder == nil)
             Button("Find in Files…") { model?.findInFiles() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])

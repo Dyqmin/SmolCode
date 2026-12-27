@@ -37,7 +37,7 @@ public final class AppModel {
     @ObservationIgnored private(set) lazy var draftCheckout = DraftCheckoutCoordinator(
         drafts: drafts,
         foldersInUse: { [weak self] in self?.foldersInUse(except: $0) ?? [] },
-        worktreeMade: { [weak self] in self?.rememberWorktree($0) })
+        worktreeMade: { [weak self] in self?.worktrees.remember($0) })
 
     /// The sidebar's Workspaces, Sections and Sessions, and every change to them.
     @ObservationIgnored private(set) lazy var workspaces = WorkspaceStore(
@@ -50,8 +50,8 @@ public final class AppModel {
         store: store, workspaces: workspaces, activity: activity, nested: nested,
         signals: AttentionSignals(
             runtimes: { [weak self] in self?.runtimes ?? [:] },
-            terminalCenter: { [weak self] in self?._terminalCenter },
-            terminals: { [weak self] in self.map { Set($0.terminals.keys) } ?? [] },
+            terminalCenter: { [weak self] in self?.terminals.center },
+            terminals: { [weak self] in self.map { Set($0.terminals.runners.keys) } ?? [] },
             isStarting: { [weak self] in self?.prompts.starting[$0] != nil },
             goalNeedsUser: { [weak self] in if case .paused(_, needsUser: true)? = self?.goals[$0]?.state { true } else { false } },
             sideChatParents: { [weak self] in self?.sideChats.parents ?? [:] },
@@ -72,9 +72,6 @@ public final class AppModel {
     /// `!` commands: they run, then go with a prompt.
     @ObservationIgnored private(set) lazy var shellCommands = ShellCommandStore(
         defaults: defaults, services: { [weak self] in self?.services }, onLongCommandEnd: { [weak self] in self?.attention.soundPlayer.play(.finished) })
-    /// Diff comments per Session, until they go with a prompt (ADR 0071). Kept in memory only.
-    /// Comments on a proposed plan, per Session, until it's answered (ADR 0072).
-    var planReviews: [SessionID: PlanReview] = [:]
     /// Whether the side pane shows its Files tab (ADRs 0112, 0194), and the files' data while the tab exists.
     var filesPanelOpen: Bool { toggles.sidePane.isShown(.filesPanel) }
     let files = FilesModel()
@@ -87,13 +84,6 @@ public final class AppModel {
     let changedFiles = FilesModel(kind: .changes)
 
     func toggleChangesPanel() { toggles.sidePane.toggle(.changes) }
-
-    /// The side pane's plain shells, by Session (ADR 0197).
-    var shellTerminals: [SessionID: ShellTerminals] = [:]
-    /// Its × was clicked while a program runs in it: asks first.
-    var terminalToClose: ShellTerminal?
-    /// The pane's last tab was closed and was this terminal: it stays in the bar while the pane slides out.
-    @ObservationIgnored var closingShellTerminal: (session: SessionID, terminal: SessionID)?
 
     /// Side chats (ADR 0074).
     @ObservationIgnored private(set) lazy var sideChats = SideChatStore(
@@ -136,7 +126,7 @@ public final class AppModel {
                      rewindTaken: { [weak self] in self?.rewinds.taken($0) },
                      transcriptMoved: { [weak self] in await self?.transcriptMoved(to: $0, of: $1) },
                      started: { [weak self] in await self?.processStarted($0) },
-                     stoppedIdle: { [weak self] in self?.restartForRemoteControl($0) },
+                     stoppedIdle: { [weak self] in self?.remoteControl.processStopped($0) },
                      show: { [weak self] in self?.processStatus = $0 }))
     var runtimes: [SessionID: SessionRuntime] { processes.runtimes }
     /// Sending what the user writes.
@@ -158,7 +148,7 @@ public final class AppModel {
     @ObservationIgnored private(set) lazy var goalWork: GoalCoordinator = .init(
         goals: goals, store: store, harnesses: harnesses, processes: processes, prompts: prompts, composer: composer, nested: nested, commandNotes: commandNotes,
         needs: .init(transcript: { [weak self] in self?.openTranscript(of: $0) },
-                     runsInTerminal: { [weak self] in self?.terminals[$0]?.isProcessRunning == true },
+                     runsInTerminal: { [weak self] in self?.terminals.isRunning($0) == true },
                      isClosing: { [weak self] in self?.services.pool.isClosing ?? true },
                      planResetText: { [weak self] in self?.planResetText(for: $0) },
                      show: { [weak self] in self?.processStatus = $0 }))
@@ -173,7 +163,37 @@ public final class AppModel {
                      title: { [weak self] in self?.title(of: $0) ?? "" },
                      services: { [weak self] in await self?.readyServices() },
                      pool: { [unowned self] in services.pool },
-                     runsInTerminal: { [weak self] in self?.terminals[$0]?.isProcessRunning == true }))
+                     runsInTerminal: { [weak self] in self?.terminals.isRunning($0) == true }))
+    /// The harnesses' TUIs, in the embedded terminal.
+    @ObservationIgnored private(set) lazy var terminals: TerminalCoordinator = .init(
+        harnesses: harnesses, processes: processes, draftCheckout: draftCheckout, rewinds: rewinds, defaults: defaults, toggles: toggles, motion: motion,
+        needs: .init(selected: { [weak self] in self?.selectedSessionID },
+                     services: { [weak self] in await self?.readyServices() },
+                     commitDraft: { [weak self] in self?.commitDraft($0) },
+                     folder: { [weak self] in self?.cwd(of: $0) },
+                     wantsRemoteControl: { [weak self] in self?.remoteControl.wanted.contains($0) == true },
+                     show: { [weak self] in self?.processStatus = $0 }))
+    /// Following Sessions from the phone or the web.
+    @ObservationIgnored private(set) lazy var remoteControl: RemoteControlCoordinator = .init(
+        harnesses: harnesses, processes: processes,
+        needs: .init(services: { [unowned self] in services },
+                     isDraft: { [weak self] in self?.isDraft($0) == true },
+                     runsInTerminal: { [weak self] in self?.terminals.isRunning($0) == true },
+                     show: { [weak self] in self?.processStatus = $0 }))
+    /// Plan mode and proposed plans.
+    @ObservationIgnored private(set) lazy var plans: PlanCoordinator = .init(
+        harnesses: harnesses, processes: processes, prompts: prompts, shellCommands: shellCommands, toggles: toggles, motion: motion,
+        needs: .init(selected: { [weak self] in self?.selectedSessionID }, runsInTerminal: { [weak self] in self?.terminals.isRunning($0) == true }))
+    /// The side pane's plain shells.
+    @ObservationIgnored private(set) lazy var shells: ShellTerminalStore = .init(
+        harnesses: harnesses, accounts: accounts, pane: toggles.sidePane,
+        needs: .init(selected: { [weak self] in self?.selectedSessionID }, folder: { [weak self] in self?.cwd(of: $0) },
+                     isDraft: { [weak self] in self?.isDraft($0) == true }, services: { [unowned self] in services }))
+    /// The worktrees made for new Sessions.
+    @ObservationIgnored private(set) lazy var worktrees: WorktreeCoordinator = .init(
+        store: store, defaults: defaults, folder: paths.worktrees, drafts: drafts, workspaces: workspaces,
+        needs: .init(isRunning: { [weak self] in self?.isRunning($0) == true },
+                     hasTerminal: { [weak self] in self?.shells.isOpen(in: $0) == true }))
     /// Forks before their first prompt.
     @ObservationIgnored private(set) lazy var forks: ForkCoordinator = .init(
         store: store, harnesses: harnesses, drafts: drafts, workspaces: workspaces, composer: composer,
@@ -190,8 +210,8 @@ public final class AppModel {
                      transcript: { [weak self] in self?.openTranscript(of: $0) },
                      folder: { [weak self] in self?.cwd(of: $0) },
                      services: { [weak self] in await self?.readyServices() },
-                     runsInTerminal: { [weak self] in self?.terminals[$0]?.isProcessRunning == true },
-                     processStopped: { [weak self] in self?.restartForRemoteControl($0) },
+                     runsInTerminal: { [weak self] in self?.terminals.isRunning($0) == true },
+                     processStopped: { [weak self] in self?.remoteControl.processStopped($0) },
                      send: { [weak self] in await self?.sendEdited($0, images: $1, in: $2) },
                      message: { [weak self] in self?.processStatus },
                      show: { [weak self] in self?.processStatus = $0 }))
@@ -231,10 +251,6 @@ public final class AppModel {
     var showModelPicker = false
     /// The Worktrees sheet (Session ▸ Worktrees…, ADR 0061).
     var showWorktrees = false
-    /// Sessions with Remote Control on (ADR 0064): kept across process restarts until turned off.
-    var remoteWanted: Set<SessionID> = []
-    /// Their claude.ai links, from the `remote_control` reply.
-    var remoteLinks: [SessionID: URL] = [:]
     /// Another copy of the app holds the instance lock. This copy never reaps or audits.
     public private(set) var otherInstanceRunning = false
     @ObservationIgnored private var instanceLock: InstanceLock?
@@ -314,7 +330,7 @@ public final class AppModel {
             // A Runner touches `lastActivity` when its process exits.
             let recent = ContinuousClock.now - .seconds(ActivityMonitor.ownExitGrace)
             return Set(runtimes.filter { $0.value.runner.isProcessRunning || $0.value.runner.lastActivity > recent }.map(\.key)
-                + terminals.filter { $0.value.isProcessRunning || $0.value.lastActivity > recent }.map(\.key))
+                + terminals.runners.filter { $0.value.isProcessRunning || $0.value.lastActivity > recent }.map(\.key))
         }
         activity.sessionID = { [weak self] in self?.harnesses.sessionID(workingIn: $0) }
         activity.setRegistryFolders(harnesses.liveSessionFolders)
@@ -451,9 +467,9 @@ public final class AppModel {
         selectedSessionID = id
         let record = id.flatMap { try? store.session($0) }
         if let id, let record { driver(of: id).note(record) }
-        shellTerminalSelectionChanged(from: left)
+        shells.selectionChanged(from: left)
         // A fork from a message needs headless (`--resume-session-at` is `-p` only), so it opens in the composer.
-        toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.point.lastLine == nil && hasTerminal($0)) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
+        toggles.select(id.map { (terminals.isDefault && pendingForks[$0]?.point.lastLine == nil && hasTerminal($0)) || terminals.isRunning($0) ? 1 : 0 } ?? 0,
                        in: "mainSurface")
         if let id { attention.markReviewed(id) }
         transcript?.stopWatching()
@@ -687,13 +703,13 @@ public final class AppModel {
         switch entry.handler {
         case .prompt(let word): await send(SlashCommandRules.serialize(word, args: args))
         case .operation(let operation): if let id = selectedSessionID { await prompts.perform(operation, line, args: args, in: id, isDraft: isDraft(id)) }
-        case .terminalFallback: await runInTerminal(line)
+        case .terminalFallback: if let id = selectedSessionID { await terminals.run(line, in: id) }
         case .intent(.switchModel):
             if args.isEmpty { showModelPicker = true } else { await switchModel(to: args) }
         case .nativeView(.context): await showContextReport()
         case .nativeView(.usage): await showUsageReport()
         case .nativeView(.mcp): connectors.editor = selectedSessionID.map(MCPEditorRequest.init)
-        case .intent(.planMode): await planCommand(args: args)
+        case .intent(.planMode): if let id = selectedSessionID { await plans.command(args, in: id) }
         case .intent(.sideChat): if let id = selectedSessionID { await sideChats.btw(args, in: id) }
         case .intent(.goal): if let id = selectedSessionID { await goalWork.command(args, in: id) }
         case .intent, .nativeView: processStatus = "Couldn't run /\(entry.name): not available yet."
@@ -710,8 +726,8 @@ public final class AppModel {
                 return
             }
             let token = text.dropFirst().prefix { !$0.isWhitespace }
-            if hasTerminal(selectedSessionID), !token.isEmpty, !token.contains("/") {
-                await runInTerminal(text)
+            if let id = selectedSessionID, hasTerminal(id), !token.isEmpty, !token.contains("/") {
+                await terminals.run(text, in: id)
                 return
             }
         }
@@ -735,24 +751,6 @@ public final class AppModel {
     /// The folder a Session's `!` commands run in: its own, or the one chosen for a new Session.
     func shellFolder(_ id: SessionID) -> String? {
         selectedSession.flatMap { $0.sessionID == id ? $0.cwd : nil } ?? drafts[id]?.folder?.path ?? drafts.newSessions[id]?.path
-    }
-
-    /// Terminal fallback: switches the Session to the terminal (between turns) and runs `line` there.
-    func runInTerminal(_ line: String) async {
-        guard let id = selectedSessionID, hasTerminal(id) else { return }
-        if runtimes[id]?.isTurnActive == true {
-            processStatus = "Couldn't run \(line): wait for the turn to finish, or stop it."
-            return
-        }
-        if let runner = terminals[id], runner.isProcessRunning {
-            motion.animate { toggles.select(1, in: "mainSurface") }
-            do { try await runner.send(line) } catch { processStatus = "Couldn't run \(line) in the terminal: \(error)" }
-            return
-        }
-        // One that can't be made is `openInTerminal`'s to report.
-        _ = try? terminalRunner(for: id, await readyServices())
-        terminals[id]?.initialPrompt = line
-        await openInTerminal()
     }
 
     /// The file being read to replace the shown transcript (`showMovedTranscript`).
@@ -793,7 +791,7 @@ public final class AppModel {
     /// Remote Control lasts as long as the process: a restart (rewind, MCP change, back from the terminal, a crash) turns it back on.
     private func processStarted(_ rt: SessionRuntime) async {
         let id = rt.sessionID
-        if remoteWanted.contains(id) { await enableRemoteControl(rt) }
+        await remoteControl.processStarted(rt)
         guard driver(of: id).connectors != nil else { return }
         Task { [weak self] in
             guard let self, let place = connectorPlace(of: id) else { return }
@@ -822,91 +820,14 @@ public final class AppModel {
         return c
     }
 
+    /// A process of ours runs it, headless or in a terminal.
+    func isRunning(_ id: SessionID) -> Bool { runtimes[id]?.runner.isProcessRunning == true || terminals.isRunning(id) }
+
     /// Where the other Sessions with a process run, headless or in a terminal.
     private func foldersInUse(except id: SessionID) -> [URL] {
         let running = runtimes.filter { $0.value.runner.isProcessRunning }.map(\.key)
-            + terminals.filter { $0.value.isProcessRunning }.map(\.key)
+            + terminals.runners.filter { $0.value.isProcessRunning }.map(\.key)
         return running.filter { $0 != id }.compactMap(cwd(of:))
-    }
-
-    // MARK: Terminal Strategy (ADR 0027: the backup; switching happens between turns)
-
-    /// Terminal Runners by Session. Each owns its terminal view, so scrollback survives toggling.
-    private(set) var terminals: [SessionID: EmbeddedTerminalRunner] = [:]
-    /// The Session whose terminal is starting (the launching state).
-    private(set) var launchingTerminal: SessionID?
-    /// Attention states of terminal Sessions, from their program status (OSC 7501, ADR 0164). Nil until first use.
-    @ObservationIgnored private var _terminalCenter: TerminalAttentionCenter?
-    var terminalCenter: TerminalAttentionCenter {
-        if let c = _terminalCenter { return c }
-        let c = TerminalAttentionCenter()
-        _terminalCenter = c
-        return c
-    }
-
-    /// Terminal is the default Strategy for every Session (the billing safeguard, ADR 0027).
-    var terminalByDefault: Bool {
-        get { access(keyPath: \.terminalByDefault); return defaults.bool(forKey: "terminalByDefault") }
-        set { withMutation(keyPath: \.terminalByDefault) { defaults.set(newValue, forKey: "terminalByDefault") } }
-    }
-
-    func terminal(for id: SessionID?) -> EmbeddedTerminalRunner? { id.flatMap { terminals[$0] } }
-
-    /// Whether the selected Session shows its terminal (the `mainSurface` toggle's second child).
-    var showsTerminal: Bool { toggles.selected("mainSurface") == 1 }
-
-    /// The Session's terminal, made if it has none.
-    private func terminalRunner(for id: SessionID, _ services: RunnerServices) throws -> EmbeddedTerminalRunner {
-        if let runner = terminals[id] { return runner }
-        guard let part = driver(of: id).terminal else { throw HarnessRefusal(reason: "it has no terminal") }
-        let runner = try part.makeTerminal(for: id, services: services, attention: terminalCenter)
-        runner.launchArguments = { [weak self] in self?.terminalLaunchArguments(for: $0) ?? [] }
-        terminals[id] = runner
-        return runner
-    }
-
-    /// "Open in terminal": stops the headless process (between turns only) and runs the TUI on the same Session.
-    func openInTerminal() async {
-        if let id = selectedSessionID {
-            guard hasTerminal(id) else { processStatus = "Couldn't open the terminal: not available for \(agentName(id)) yet."; return }
-            guard !processes.isStarting(id) else { processStatus = "Couldn't switch: the Session is starting. Try again in a moment."; return }
-            do { try await draftCheckout.checkOut(id) } catch { processStatus = "\(error)"; return }
-            commitDraft(id)
-        }
-        guard let id = selectedSessionID, let cwd = cwd(of: id) else { return }
-        if let rt = runtimes[id], rt.isTurnActive {
-            processStatus = "Couldn't switch: a turn is running. Stop it or wait for it to finish."
-            return
-        }
-        let services = await readyServices()
-        let runner: EmbeddedTerminalRunner
-        do { runner = try terminalRunner(for: id, services) } catch { processStatus = "Couldn't start \(agentName(id)): \(error)"; return }
-        // The terminal can't continue from an earlier message (`--resume-session-at` is `-p` only).
-        rewinds.undo(id)
-        motion.animate { toggles.select(1, in: "mainSurface") }
-        if runner.isProcessRunning { return }
-        launchingTerminal = id
-        defer { launchingTerminal = nil }
-        if let rt = runtimes[id], rt.runner.isProcessRunning {
-            await rt.runner.shutdown()
-            services.pool.remove(id)
-        }
-        guard let launch = driver(of: id).terminal?.nextLaunch(of: id, after: runner) else { return }
-        do {
-            try await services.pool.start(runner, launch, cwd: cwd)
-        } catch {
-            processStatus = "Couldn't start the terminal: \(error)"
-        }
-    }
-
-    /// Back to the native composer: stops the TUI; the next prompt resumes headless.
-    func closeTerminal() async {
-        guard let id = selectedSessionID else { return }
-        motion.animate { toggles.select(0, in: "mainSurface") }
-        if let runner = terminals[id], runner.isProcessRunning {
-            await runner.shutdown()
-            services.pool.remove(id)
-        }
     }
 
     // MARK: Attention (principles.md, "Attention"; ADR 0016)
@@ -936,7 +857,7 @@ extension AppModel {
         guard let services = _servicesIfCreated else { return }
         await connectors.stopHelpers()
         for id in runtimes.keys { commandNotes.processEnds(runtimes[id]) }
-        async let terminals: Void = closeAllShellTerminals()
+        async let terminals: Void = shells.closeAll()
         await services.pool.shutdownAll()
         await terminals
     }
@@ -1057,65 +978,6 @@ extension AppModel {
                                detail: [allProjects ? project : nil, hit.timestamp.map { RelativeTime.short($0) }].compactMap { $0 }.joined(separator: " · "),
                                keywords: hit.text)
         }
-    }
-}
-
-// MARK: Remote Control (ADR 0064)
-
-extension AppModel {
-    /// Whether the Session can turn Remote Control on: its harness has it, it has a conversation (not a draft) and adapts to the
-    /// Strategy's capabilities (headless has `.remoteControl`; the terminal gets `--remote-control`).
-    func canUseRemoteControl(_ id: SessionID?) -> Bool {
-        guard let id, drafts[id] == nil, driver(of: id).remoteControl != nil, services.executable != nil else { return false }
-        return true
-    }
-
-    /// Turns Remote Control on or off. On starts the Session's process if needed and keeps it alive while idle;
-    /// the link appears in the Session card.
-    func setRemoteControl(_ on: Bool, for id: SessionID) async {
-        if on {
-            remoteWanted.insert(id)
-            if let rt = runtimes[id], rt.runner.isProcessRunning {
-                await enableRemoteControl(rt)
-            } else if terminals[id]?.isProcessRunning != true {
-                do { _ = try await processes.start(id) } catch {
-                    remoteWanted.remove(id)
-                    processStatus = "Couldn't turn on Remote Control: \(error)"
-                }
-            }
-            // A running terminal picks it up at its next start (`--remote-control`).
-        } else {
-            remoteWanted.remove(id)
-            remoteLinks[id] = nil
-            services.pool.pinned.remove(id)
-            if let rt = runtimes[id], rt.runner.isProcessRunning {
-                do { _ = try await driver(of: id).remoteControl?.setRemoteControl(false, in: rt) } catch {
-                    processStatus = "Couldn't turn off Remote Control: \(error)"
-                }
-            }
-        }
-    }
-
-    func enableRemoteControl(_ rt: SessionRuntime) async {
-        let id = rt.sessionID
-        guard let part = driver(of: id).remoteControl, rt.capabilities.contains(.remoteControl) else { return }
-        do {
-            remoteLinks[id] = try await part.setRemoteControl(true, in: rt)
-            services.pool.pinned.insert(id)
-        } catch {
-            processStatus = "Couldn't turn on Remote Control: \(error)"
-        }
-    }
-
-    /// After the app stopped an idle process for its own reasons, Remote Control comes back right away.
-    func restartForRemoteControl(_ id: SessionID) {
-        guard remoteWanted.contains(id), terminals[id]?.isProcessRunning != true else { return }
-        Task { _ = try? await processes.start(id) }
-    }
-
-    /// The terminal's flags, with Remote Control's while it's on.
-    func terminalLaunchArguments(for id: SessionID) -> [String] {
-        driver(of: id).terminal?.terminalArguments(for: id, remoteControl: remoteWanted.contains(id)) ?? []
     }
 }
 

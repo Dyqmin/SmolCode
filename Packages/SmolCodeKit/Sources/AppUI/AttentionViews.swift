@@ -200,7 +200,7 @@ struct TerminalPane: View {
 
     var body: some View {
         if let id = model.selectedSessionID {
-            if let runner = model.terminal(for: id), runner.isProcessRunning || model.launchingTerminal == id {
+            if let runner = model.terminals[id], runner.isProcessRunning || model.terminals.launching == id {
                 // Inset in the content panel, on the window's shade with a hairline edge (ADR 0096).
                 let shape = RoundedRectangle(cornerRadius: theme.radius.large - theme.spacing.xxs, style: .continuous)
                 TerminalSurface(runner: runner)
@@ -209,7 +209,7 @@ struct TerminalPane: View {
                     .clipShape(shape)
                     .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1).allowsHitTesting(false))
                     .padding(.horizontal, theme.spacing.m).padding(.bottom, theme.spacing.m)
-            } else if model.launchingTerminal == id {
+            } else if model.terminals.launching == id {
                 ProgressView("Starting the terminal…")
             } else {
                 ContentUnavailableView {
@@ -217,7 +217,7 @@ struct TerminalPane: View {
                 } description: {
                     Text("Runs the interactive claude for this Session. Built-ins like /doctor work here.")
                 } actions: {
-                    Button("Open in Terminal") { Task { await model.openInTerminal() } }
+                    Button("Open in Terminal") { Task { await model.terminals.open(id) } }
                 }
             }
         }

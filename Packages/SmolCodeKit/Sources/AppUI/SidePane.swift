@@ -33,7 +33,7 @@ import SwiftUI
         SidePaneTab(id: .sideChat, title: "Side chat", symbol: SideChatSymbol.name, shortcut: "⌘;",
                     unavailable: { _ in nil }) { _ in AnyView(SideChatPanel()) },
         SidePaneTab(id: .shellTerminal, title: "Terminal", symbol: "terminal", shortcut: "⇧⌘T",
-                    unavailable: { $0.canOpenShellTerminal ? nil : "This Session has no folder." }) { _ in
+                    unavailable: { $0.shells.canOpen ? nil : "This Session has no folder." }) { _ in
             AnyView(ContentPanel { ShellTerminalPanel() }.codeThemed())
         },
     ]
@@ -50,10 +50,10 @@ import SwiftUI
     /// Its tabs in the bar: one, but for side chats (named by their question) and terminals one each.
     func barTabs(_ model: AppModel) -> [BarTab] {
         let pane = model.toggles.sidePane, shown = pane.selected == id
-        if id == .shellTerminal, let terminals = model.selectedShellTerminals, !terminals.list.isEmpty {
+        if id == .shellTerminal, let terminals = model.shells.selected, !terminals.list.isEmpty {
             return terminals.list.map { terminal in
                 BarTab(id: terminal.id, title: terminals.title(of: terminal.id), selected: shown && terminals.active == terminal.id,
-                       select: { model.showShellTerminal(terminal.id) }, close: { model.askToCloseShellTerminal(terminal) })
+                       select: { model.shells.show(terminal.id) }, close: { model.shells.askToClose(terminal) })
             }
         }
         guard id == .sideChat, let parent = model.selectedSessionID else {
@@ -100,8 +100,8 @@ struct SidePane: View {
                     if model.toggles.sidePane.isOpen { model.composer.requestFocus() }
                 } else if model.sideChats.isPanelOpen {
                     model.sideChats.requestFocus()
-                } else if model.shellTerminalShown {
-                    model.selectedShellTerminals?.shown?.focus()
+                } else if model.shells.isShown {
+                    model.shells.selected?.shown?.focus()
                 } else {
                     NSApp.keyWindow?.makeFirstResponder(nil)
                 }
@@ -224,7 +224,7 @@ private struct SidePaneMenu: View {
                 }
                 .disabled(tab.unavailable(model) != nil)
             }
-            MenuRow { close(); model.newShellTerminal() } label: {
+            MenuRow { close(); model.shells.new() } label: {
                 icon("terminal")
                 Text("New terminal")
             }

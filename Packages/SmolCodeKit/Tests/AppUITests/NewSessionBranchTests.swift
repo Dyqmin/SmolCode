@@ -108,14 +108,14 @@ struct NewSessionBranchTests {
         try await model.draftCheckout.checkOut(id)
         model.commitDraft(id)
 
-        let rows = await model.worktreeRows()
+        let rows = await model.worktrees.rows()
         #expect(rows.count == 1)
         let row = try #require(rows.first)
         #expect(row.session == id && !row.running && row.changedFiles == 0 && row.unmergedCommits == 0)
         #expect(model.worktree(at: row.worktree.path.path)?.branch == row.worktree.branch)
 
-        #expect(try await model.removeWorktree(row, force: false) == nil)  // nothing lost: branch deleted too
-        #expect(await model.worktreeRows().isEmpty)
+        #expect(try await model.worktrees.remove(row, force: false) == nil)  // nothing lost: branch deleted too
+        #expect(await model.worktrees.rows().isEmpty)
     }
 
     /// Worktrees made in the app's support folder before ADR 0204 stay listed beside the new ones; ones other apps made
@@ -132,7 +132,7 @@ struct NewSessionBranchTests {
         model.drafts.setBranch("main", worktree: true, for: id)
         try await model.draftCheckout.checkOut(id)
         let made = try #require(model.drafts[id]?.worktreePath)
-        #expect(await model.worktreeRows().map(\.worktree.path.lastPathComponent) == [old.lastPathComponent, made.lastPathComponent])
+        #expect(await model.worktrees.rows().map(\.worktree.path.lastPathComponent) == [old.lastPathComponent, made.lastPathComponent])
         #expect(model.worktree(at: repo.path + "/.claude/worktrees/other/src")?.branch == "claude/other")
         #expect(model.worktree(at: repo.path) == nil)
     }

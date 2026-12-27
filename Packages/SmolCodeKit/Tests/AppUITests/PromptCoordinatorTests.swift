@@ -19,7 +19,7 @@ struct PromptCoordinatorTests {
         _ = try await model.processes.start(id)
 
         // The mode has to be changed in the running process first, which takes a moment.
-        let plan = Task { await model.planCommand(args: "Rework the parser") }
+        let plan = Task { await model.plans.command("Rework the parser", in: id) }
         func request() -> JSONValue? {
             for line in launcher.connection(id)?.written ?? [] {
                 guard let json = try? JSONDecoder().decode(JSONValue.self, from: Data(line.utf8)) else { continue }

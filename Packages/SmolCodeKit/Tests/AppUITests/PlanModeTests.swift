@@ -19,12 +19,12 @@ struct PlanModeTests {
         let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults())
         model.newSession(in: FileManager.default.temporaryDirectory)
         let id = try #require(model.selectedSessionID)
-        #expect(!model.isPlanMode(id))
-        await model.planCommand(args: "")
-        #expect(model.isPlanMode(id))
+        #expect(!model.plans.isPlanMode(id))
+        await model.plans.command("", in: id)
+        #expect(model.plans.isPlanMode(id))
         #expect(model.harnesses.claude.modeAndEffortArguments(for: id) == ["--allow-dangerously-skip-permissions", "--permission-mode", "plan"])
-        model.notePermissionMode("default", for: id)  // e.g. accepted from the phone
-        #expect(!model.isPlanMode(id) && model.harnesses.claude.modeAndEffortArguments(for: id) == ["--allow-dangerously-skip-permissions"])
+        model.harnesses.claude.modeReported("default", of: id)  // e.g. accepted from the phone
+        #expect(!model.plans.isPlanMode(id) && model.harnesses.claude.modeAndEffortArguments(for: id) == ["--allow-dangerously-skip-permissions"])
     }
 
     /// The mode and effort picked under the composer before the process starts become flags (ADR 0103); Manual
@@ -89,11 +89,11 @@ struct PlanModeTests {
         model.newSession(in: FileManager.default.temporaryDirectory)
         let id = try #require(model.selectedSessionID)
         await model.setMode(.manual, for: id)
-        let manual = model.terminalLaunchArguments(for: id)
+        let manual = model.terminals.launchArguments(for: id)
         #expect(!manual.contains("--allow-dangerously-skip-permissions"))
         #expect(manual.contains(["--permission-mode", "manual"]))
         await model.setMode(.bypass, for: id)
-        let bypass = model.terminalLaunchArguments(for: id)
+        let bypass = model.terminals.launchArguments(for: id)
         #expect(bypass.contains("--allow-dangerously-skip-permissions"))
         #expect(bypass.contains(["--permission-mode", "bypassPermissions"]))
         // Headless keeps the option on every start: it switches to Bypass over the control channel.

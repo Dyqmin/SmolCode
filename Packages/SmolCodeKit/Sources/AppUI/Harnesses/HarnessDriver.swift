@@ -91,6 +91,7 @@ protocol HarnessDriver: AnyObject {
     var remoteControl: (any HarnessRemoteControl)? { get }
     var terminal: (any HarnessTerminal)? { get }
     var fileRestore: (any HarnessFileRestore)? { get }
+    var planMode: (any HarnessPlanMode)? { get }
 
     // Its Accounts (ADRs 0109, 0228): each a folder of the harness's, with a login and Sessions of its own
     /// Its own among these, the default one first. True: the folders it reads are others now.

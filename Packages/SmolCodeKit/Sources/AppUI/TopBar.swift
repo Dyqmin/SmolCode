@@ -129,18 +129,18 @@ private struct TerminalButton: View {
     let id: SessionID
 
     var body: some View {
-        if model.launchingTerminal == id {
+        if model.terminals.launching == id {
             ProgressView().controlSize(.small).frame(width: theme.controls.bar, height: theme.controls.bar)
         } else {
             Button {
-                Task { model.showsTerminal ? await model.closeTerminal() : await model.openInTerminal() }
+                Task { await model.terminals.toggle(id) }
             } label: {
-                Label(model.showsTerminal ? "Back to Native" : "Terminal", systemImage: "apple.terminal")
+                Label(model.terminals.isShown ? "Back to Native" : "Terminal", systemImage: "apple.terminal")
             }
-            .labelStyle(.iconOnly).buttonStyle(.chrome(on: model.showsTerminal))
-            .help(model.showsTerminal ? "Stop the terminal and continue in the native composer (⌘J)"
+            .labelStyle(.iconOnly).buttonStyle(.chrome(on: model.terminals.isShown))
+            .help(model.terminals.isShown ? "Stop the terminal and continue in the native composer (⌘J)"
                   : "Continue this Session in the terminal (⌘J). Switching happens between turns.")
-            .disabled(!model.showsTerminal && model.runtime(for: id)?.isTurnActive == true)
+            .disabled(!model.terminals.isShown && model.runtime(for: id)?.isTurnActive == true)
         }
     }
 }
@@ -294,7 +294,7 @@ struct UsagePopover: View {
                 }
             }
             .help("An estimate from the time since the last reply and the cache's lifetime.")
-            if let id = model.selectedSessionID, model.canUseRemoteControl(id) {
+            if let id = model.selectedSessionID, model.remoteControl.isAvailable(id) {
                 Hairline()
                 RemoteControlSection(id: id)
             }
@@ -334,7 +334,7 @@ extension AppModel {
     /// Whether the selected Session's environment card can be shown or hidden. A new Session always has it, in the
     /// center of its screen; the Claude terminal never does.
     var canToggleEnvironment: Bool {
-        selectedSessionID.map { drafts[$0] == nil && !showsTerminal } ?? false
+        selectedSessionID.map { drafts[$0] == nil && !terminals.isShown } ?? false
     }
 }
 

@@ -30,12 +30,12 @@ import Testing
     @Test func theShortcutStartsShowsAndHidesOne() throws {
         try withModel { model, folder in
             model.startNewSession(folder: folder)
-            model.toggleShellTerminal()
-            #expect(model.shellTerminalShown && model.selectedShellTerminals?.list.count == 1)
-            model.toggleShellTerminal()
-            #expect(!model.toggles.sidePane.isOpen && model.selectedShellTerminals?.list.count == 1)
-            model.toggleShellTerminal()
-            #expect(model.shellTerminalShown && model.selectedShellTerminals?.list.count == 1)
+            model.shells.toggle()
+            #expect(model.shells.isShown && model.shells.selected?.list.count == 1)
+            model.shells.toggle()
+            #expect(!model.toggles.sidePane.isOpen && model.shells.selected?.list.count == 1)
+            model.shells.toggle()
+            #expect(model.shells.isShown && model.shells.selected?.list.count == 1)
         }
     }
 
@@ -43,12 +43,12 @@ import Testing
         try withModel { model, folder in
             model.startNewSession(folder: folder)
             model.toggles.sidePane.show(.filesPanel)
-            model.newShellTerminal(); model.newShellTerminal()
-            let list = try #require(model.selectedShellTerminals?.list)
-            model.closeShellTerminal(list[1])
-            #expect(model.shellTerminalShown && model.selectedShellTerminals?.active == list[0].id)
-            model.closeShellTerminal(list[0])
-            #expect(model.selectedShellTerminals == nil && model.toggles.sidePane.tabs == [.filesPanel])
+            model.shells.new(); model.shells.new()
+            let list = try #require(model.shells.selected?.list)
+            model.shells.close(list[1])
+            #expect(model.shells.isShown && model.shells.selected?.active == list[0].id)
+            model.shells.close(list[0])
+            #expect(model.shells.selected == nil && model.toggles.sidePane.tabs == [.filesPanel])
         }
     }
 
@@ -56,9 +56,9 @@ import Testing
         try withModel { model, folder in
             let a = model.startNewSession(folder: folder)
             model.commitDraft(a)
-            model.newShellTerminal()
+            model.shells.new()
             let b = model.startNewSession(folder: folder)
-            #expect(model.shellTerminalShown && model.shellTerminals[b] == nil)
+            #expect(model.shells.isShown && model.shells.bySession[b] == nil)
             model.toggles.sidePane.close(.shellTerminal)
             #expect(!model.toggles.sidePane.isOpen)
             model.select(a)
@@ -69,10 +69,10 @@ import Testing
     @Test func aNewSessionLeftBeforeItsFirstPromptEndsItsTerminals() throws {
         try withModel { model, folder in
             let a = model.startNewSession(folder: folder)
-            model.newShellTerminal()
-            #expect(model.shellTerminalOpen(in: folder))
+            model.shells.new()
+            #expect(model.shells.isOpen(in: folder))
             model.startNewSession(folder: folder)
-            #expect(model.shellTerminals[a] == nil && !model.shellTerminalOpen(in: folder))
+            #expect(model.shells.bySession[a] == nil && !model.shells.isOpen(in: folder))
         }
     }
 }

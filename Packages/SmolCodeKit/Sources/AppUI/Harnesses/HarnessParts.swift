@@ -37,3 +37,15 @@ protocol HarnessFileRestore: AnyObject {
     /// Brings them back in the Session's folder. Its own process mustn't run. Throws a sentence for the user (`HarnessRefusal`) or an error.
     func restoreFiles(of id: SessionID, to prompt: String, in folder: URL, services: RunnerServices) async throws
 }
+
+/// It can plan first, and proposes the plan for approval (ADR 0072).
+@MainActor
+protocol HarnessPlanMode: AnyObject {
+    func isPlanMode(_ id: SessionID) -> Bool
+    /// In the running process, else at the next start.
+    func setPlanMode(_ on: Bool, for id: SessionID) async
+    /// A plan was accepted: the Session leaves the mode by itself.
+    func planEnded(_ id: SessionID)
+    /// The answer that accepts a plan and goes on in this mode, by the harness's name for it.
+    func acceptance(of request: ToolPermissionRequest, then mode: String) -> PermissionDecision
+}

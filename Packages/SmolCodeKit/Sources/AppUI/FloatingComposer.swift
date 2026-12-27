@@ -9,8 +9,8 @@ extension AppModel {
         let pane = toggles.sidePane
         guard pane.isOpen, pane.cover.wanted, let tab = pane.selected.flatMap(SidePaneTab.with), tab.floatsComposer,
               let id = selectedSessionID else { return false }
-        let terminal = terminal(for: id)
-        if showsTerminal, terminal?.isProcessRunning == true { return false }
+        let terminal = terminals[id]
+        if terminals.isShown, terminal?.isProcessRunning == true { return false }
         return !(runtime(for: id) == nil && terminal == nil && activity.isRunning(id))  // running in another terminal
     }
 

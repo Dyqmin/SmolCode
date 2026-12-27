@@ -132,7 +132,7 @@ from the Layout file.
   drops. Work that only matters while a tab shows checks `isShown` (Changes' git runs and rereading, ADR 0196).
   `SidePaneTab.barTabs` says how a tab looks in the bar: `sideChat` is one tab to `SidePaneState` (one view, showing the
   active side chat) but draws one per open side chat, from `SideChatStore.tabs` (`SideChatTabs`, by Session).
-  `shellTerminal` does the same for terminals (ADR 0197): `AppModel.shellTerminals` (`ShellTerminals`, by Session) holds
+  `shellTerminal` does the same for terminals (ADR 0197): `ShellTerminalStore` (`ShellTerminals`, by Session) holds
   them, `ShellTerminalPanel` shows the active one, and `SidePaneState.keep` puts the tab back in the bar, without showing it,
   for a Session whose shells still run.
   To add a tab: an entry in `SidePaneTab.all` and a menu item.

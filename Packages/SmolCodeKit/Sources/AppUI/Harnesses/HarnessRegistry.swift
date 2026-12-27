@@ -146,12 +146,12 @@ extension AppModel {
     /// The Sessions of this app running in a folder and Account, the place's own included.
     func connectorSessions(at place: ConnectorPlace) -> [SessionID] {
         let key = place.key
-        return Set(runtimes.keys).union(terminals.keys).union([place.session]).filter { connectorPlace(of: $0)?.key == key }
+        return Set(runtimes.keys).union(terminals.runners.keys).union([place.session]).filter { connectorPlace(of: $0)?.key == key }
     }
 
     /// Whether a change of the Connectors waits for a start: some Session in the folder has a process running (a turn, an open terminal).
     func connectorChangeIsPending(at place: ConnectorPlace) -> Bool {
-        connectorSessions(at: place).contains { runtimes[$0]?.runner.isProcessRunning == true || terminals[$0]?.isProcessRunning == true }
+        connectorSessions(at: place).contains { isRunning($0) }
     }
 
     /// Has the Session's harness change its own config. Returns its error, or nil. Where changes are listed at once, an added server is asked

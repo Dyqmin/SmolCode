@@ -45,16 +45,16 @@ struct NativeBuiltInsEndToEndTests {
         model.newSession(in: cwd)
         let id = try #require(model.selectedSessionID)
 
-        await model.planCommand(args: "")
-        #expect(model.isPlanMode(id))
+        await model.plans.command("", in: id)
+        #expect(model.plans.isPlanMode(id))
         #expect(model.harnesses.claude.launchArguments(for: id, terminal: false).contains("plan"))
         await model.showContextReport()  // starts the process in plan mode
-        await model.planCommand(args: "")
+        await model.plans.command("", in: id)
         #expect(model.processStatus == nil, "\(model.processStatus ?? "")")
         try await Task.sleep(for: .milliseconds(500))
         #expect(model.runtime(for: id)?.permissionMode == "default")
-        #expect(!model.isPlanMode(id))
-        await model.planCommand(args: "")
+        #expect(!model.plans.isPlanMode(id))
+        await model.plans.command("", in: id)
         try await Task.sleep(for: .milliseconds(500))
         #expect(model.runtime(for: id)?.permissionMode == "plan")
 

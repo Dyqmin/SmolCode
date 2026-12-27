@@ -20,6 +20,7 @@ final class ClaudeDriver: HarnessDriver {
     var contextReport: (any HarnessContextReport)? { self }
     var remoteControl: (any HarnessRemoteControl)? { self }
     var fileRestore: (any HarnessFileRestore)? { self }
+    var planMode: (any HarnessPlanMode)? { self }
     var terminal: (any HarnessTerminal)? { self }
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var launcher: (any HeadlessLaunching)?
@@ -276,7 +277,7 @@ final class ClaudeDriver: HarnessDriver {
         runtime.onSyntheticText = { [weak context] in context?.handle(.localReply(id, $0)) }
         runtime.onNotLoggedIn = { [weak context] in context?.handle(.loginRequired(id)) }
         runtime.onPlanLimits = { [weak context] in context?.handle(.planLimitsLearned(id, $0)) }
-        runtime.onPermissionMode = { [weak context] in context?.handle(.modeReported(id, $0)) }
+        runtime.onPermissionMode = { [weak self] in self?.modeReported($0, of: id) }
     }
 
     func started(_ runtime: SessionRuntime, of id: SessionID) async -> HarnessStarted {
@@ -395,6 +396,7 @@ final class ClaudeDriver: HarnessDriver {
 
     /// Leaving plan by any path (an accepted plan, the phone) ends the wish to start in it.
     func planEnded(_ id: SessionID) { planModeWanted.remove(id) }
+    func modeReported(_ mode: String, of id: SessionID) { if mode != "plan" { planEnded(id) } }
 
     private func running(_ id: SessionID) -> SessionRuntime? { context.runtimes[id].flatMap { $0.runner.isProcessRunning ? $0 : nil } }
     private func runningMode(_ id: SessionID) -> String? { running(id)?.permissionMode }
