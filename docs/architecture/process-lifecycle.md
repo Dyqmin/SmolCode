@@ -79,6 +79,9 @@ exit (`SupervisedTerminalLauncher.hangUpGrace`) before step 1.
 **Quitting the app:** `AppLifecycleDelegate.applicationShouldTerminate` holds the quit
 (`.terminateLater`) while `RunnerPool.shutdownAll()` shuts every Runner down in parallel, for at most 4 s.
 From then on the pool starts nothing (`RunnerPoolError.closing`), and a process that was on its way is stopped as soon as it's there.
+A file restore that runs (`FileRewind`, not a Runner's process) isn't stopped but waited for (`SessionLifecycle.rewindsEnded`), as stopping it leaves the
+files half restored; none starts any more. It usually takes well under a second (cli-facts, "Rewind"). One that needs longer than the 4 s goes on without the app.
+Its rewind of the conversation is lost with the app: the files are as they were, the conversation is whole.
 Anything still alive after that is the reaper's job on the next launch. Nothing waits when nothing was
 spawned.
 

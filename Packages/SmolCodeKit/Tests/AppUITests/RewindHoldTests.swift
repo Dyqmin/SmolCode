@@ -147,4 +147,44 @@ struct RewindHoldTests {
         #expect(headless.sessions == [id] && model.remoteControl.wanted.contains(id))
         await end()
     }
+
+    // MARK: Quitting
+
+    /// Stopped halfway, it leaves some files as they were and others restored, or cut off (cli-facts, "Rewind").
+    @Test(.timeLimit(.minutes(1))) func quittingWaitsForTheFiles() async throws {
+        let rewind = try await rewinding()
+        var hasQuit = false
+        let quit = Task {
+            await model.prepareToQuit()
+            hasQuit = true
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!hasQuit)
+        restorer.held = false
+        await quit.value
+        #expect(await rewind.value)
+        await end()
+    }
+
+    /// The app allows it only so long (`AppLifecycleDelegate.limit`).
+    @Test(.timeLimit(.minutes(1))) func quittingStopsWaitingAtItsLimit() async throws {
+        let rewind = try await rewinding()
+        let quit = Task { await model.prepareToQuit() }
+        try await Task.sleep(for: .milliseconds(50))
+        quit.cancel()
+        await quit.value
+        #expect(model.lifecycle.phase(of: id) == .rewinding)
+        restorer.held = false
+        _ = await rewind.value
+        await end()
+    }
+
+    @Test(.timeLimit(.minutes(1))) func noRestoreStartsWhileQuitting() async throws {
+        _ = try await model.processes.start(id)
+        let request = try rewindRequest()
+        await model.prepareToQuit()
+        #expect(await !model.rewinds.confirm(request, restoreCode: true))
+        #expect(!restorer.began && model.pendingRewinds[id] == nil)
+        await end()
+    }
 }

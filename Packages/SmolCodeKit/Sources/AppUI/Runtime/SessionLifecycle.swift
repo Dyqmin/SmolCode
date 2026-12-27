@@ -95,6 +95,11 @@ final class SessionLifecycle {
         try await rewind.value
     }
 
+    /// Waits for the rewinds under way. Its caller sets the limit: cancelled, it stops waiting, and they go on.
+    func rewindsEnded() async {
+        while !rewinds.isEmpty, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+
     func refusesRewind(_ id: SessionID) -> Refusal? {
         switch phase(of: id) {
         case .stopped, .running(.headless), .stopping(.headless): nil

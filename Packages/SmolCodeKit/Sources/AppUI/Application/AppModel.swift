@@ -707,6 +707,8 @@ extension AppModel {
         async let helpers: Void = connectors.stopHelpers()
         async let terminals: Void = shells.closeAll()
         await services.pool.shutdownAll()
+        // Never stopped halfway: that leaves some files restored, others not, and one cut off (cli-facts, "Rewind").
+        await lifecycle.rewindsEnded()
         await terminals
         await helpers
     }

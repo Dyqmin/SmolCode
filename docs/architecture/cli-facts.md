@@ -1163,6 +1163,9 @@ scratch folder (approved by @Dyqmin, purged afterwards; `claude purge` also remo
 - **Probe sequence** ✅: three turns (ONE; Write `notes.txt` + TWO; THREE) → `--rewind-files <prompt 2>`
   restored `notes.txt` → `--resume --resume-session-at <ONE reply>` "list the words so far" answered `ONE`,
   appended to the same file (old branch kept), and our outline showed only the new branch.
+- **A restore isn't atomic** ✅ (CLI 2.1.358, 2026-12-27, a made-up Session in an isolated config folder, no model call): it writes the files one after
+  another, in place. SIGTERM ends it at once (exit 143): of 3,000 files 68 were restored and the rest not; with 40 MB files one was cut off in the middle.
+  Running it again restores everything. It takes 0.1 s for 3 files, 0.2 s for 200 and 1.2 s for 3,000 (40 kB each), 0.1 s of that before the first change.
 
 ## Goals (`/goal`) ✅ (CLI 2.1.358, 2026-12-27, headless, Haiku)
 
