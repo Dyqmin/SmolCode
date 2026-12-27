@@ -240,7 +240,7 @@ struct WorkspaceCard: View {
                     Text(ws?.name ?? "No Workspace").font(.ui(size: theme.type.ui, weight: .semibold))
                         .foregroundStyle(.primary).lineLimit(1).layoutPriority(1)
                     // The login a Session will use is always in sight (ADR 0109).
-                    if let names = ws.map(model.accountNames(of:)), !names.isEmpty {
+                    if let names = ws.map(model.accounts.names(of:)), !names.isEmpty {
                         Text(names).font(.ui(size: theme.type.uiSmall))
                             .foregroundStyle(.textTertiary).lineLimit(1)
                     }
@@ -316,7 +316,7 @@ struct WorkspaceMenu: View {
                     WorkspaceTile(name: ws.name, index: i, size: theme.controls.icon + theme.spacing.xs + 2)
                     Text(ws.name).lineLimit(1).layoutPriority(1)
                     Spacer(minLength: theme.spacing.s)
-                    Text(model.workspaces.summary(of: ws, accounts: model.accountNames(of: ws))).font(.ui(size: theme.type.uiSmall)).monospacedDigit()
+                    Text(model.workspaces.summary(of: ws, accounts: model.accounts.names(of: ws))).font(.ui(size: theme.type.uiSmall)).monospacedDigit()
                         .foregroundStyle(.textTertiary).lineLimit(1)
                     // One place for both marks, so the sizes line up.
                     Group {
@@ -365,7 +365,7 @@ struct WorkspaceManager: View {
                             WorkspaceTile(name: ws.name, index: i, size: theme.controls.icon + theme.spacing.xs + 2)
                             Text(ws.name).lineLimit(1).layoutPriority(1)
                             Spacer(minLength: theme.spacing.s)
-                            Text(model.workspaces.summary(of: ws, accounts: model.accountNames(of: ws))).font(.ui(size: theme.type.uiSmall)).monospacedDigit()
+                            Text(model.workspaces.summary(of: ws, accounts: model.accounts.names(of: ws))).font(.ui(size: theme.type.uiSmall)).monospacedDigit()
                                 .foregroundStyle(.textTertiary).lineLimit(1)
                             Image(systemName: "chevron.right").font(.ui(size: theme.type.uiCaption, weight: .semibold))
                                 .foregroundStyle(.textTertiary)

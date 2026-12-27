@@ -41,10 +41,10 @@ extension AppModel {
         }
         // A Session runs under the Account that holds its transcript (ADR 0109); said when that isn't the
         // Workspace's, so a run under another login is never a surprise.
-        let account = account(of: id)
-        if account.key != workspaceAccount(account.harness).key {
+        let account = accounts.account(of: id)
+        if account.key != accounts.workspaceAccount(account.harness).key {
             facts.append(SessionFact(icon: "person.crop.circle", text: account.name,
-                                     help: "Runs under \(account.name) (\(folderText(of: account))), not this Workspace's Account"))
+                                     help: "Runs under \(account.name) (\(accounts.folderText(of: account))), not this Workspace's Account"))
         }
         return facts
     }

@@ -498,7 +498,7 @@ struct WorkspaceEditor: View {
     }
 
     /// One for each harness: a default one takes the choice back.
-    private var accounts: [Int64] { Harness.allCases.compactMap { model.account(AccountKey($0, account: accountIds[$0])).id } }
+    private var accounts: [Int64] { Harness.allCases.compactMap { model.accounts.account(AccountKey($0, account: accountIds[$0])).id } }
 
     private var membership: MembershipRule { showsOtherApps ? .folders : .chosen }
 

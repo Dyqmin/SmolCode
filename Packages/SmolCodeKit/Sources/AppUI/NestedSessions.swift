@@ -459,7 +459,7 @@ extension AppModel {
         } else {
             drafts.place(child, in: folder)
         }
-        sessionAccounts[child] = account(of: parent).id
+        accounts.inherit(from: parent, to: child)
         if let section = (try? store.assignment(of: parent)) ?? nil { workspaces.moveSession(child, toSection: section.sectionId) }
         try? store.renameSession(child, to: r.title)
         // Its parent's harness, and nothing of this counts as the last pick (ADR 0216).

@@ -66,16 +66,16 @@ the environment, the login. The rest of this section is Claude Code's; **Codex's
 
 - The folder is `CODEX_HOME`, always set for the child. It must exist, as Codex doesn't start without it; one that is another Account's under another spelling
   is refused, since Codex goes by the real path.
-- **Log In…** starts a `CodexHelper`, opens Codex's page in the browser and waits for `account/login/completed`; Cancel ends it. One at a time
-  (`AppModel.browserLogin`). A running process keeps the login it started with, so the Account's idle ones are stopped, and one at work starts again before
-  its next message (`outdatedProcesses`).
+- **Log In…** starts a `CodexHelper`, opens Codex's page in the browser and waits for `account/login/completed`; Cancel ends it. One at a time, the last
+  one clicked (`AccountStore.browserLogin`). A running process keeps the login it started with, so the Account's idle ones are stopped, and one at work starts again before
+  its next message (`AccountStore.outdatedProcesses`).
 - **Status** comes with every Session's start and with Check (`CodexLogin.status`). Without a login, or when a turn is refused with 401, the same banner shows as for Claude Code.
   With an API key the row says so, and Plan usage says there are no limits.
 - `CODEX_ACCESS_TOKEN` in the app's environment wins over every Codex Account, and the banner says so. `OPENAI_API_KEY` and `CODEX_API_KEY` don't.
 
 Code: `AccountRecord`, `SessionIndexStore.addAccount` / `removeAccount` / `setWorkspaceAccount` (SessionIndex),
-`ClaudeConfigFolder` (AppCore), `AccountAuth` (Runners), `Accounts.swift` (AppUI: `AppModel.account(of:)`,
-`AccountPicker`, `NotLoggedInBanner`).
+`ClaudeConfigFolder` (AppCore), `AccountAuth` (Runners), `AccountStore` (AppUI: `account(of:)`),
+`AccountPicker`, `NotLoggedInBanner`.
 
 - An Account is a name and a CLI config folder, passed to every `claude` the app spawns for it as
   `CLAUDE_CONFIG_DIR`. The **Default Account** (no folder) leaves the variable unset, so the CLI uses
@@ -85,10 +85,10 @@ Code: `AccountRecord`, `SessionIndexStore.addAccount` / `removeAccount` / `setWo
   can match the terminal's `CLAUDE_CONFIG_DIR` exactly; Choose… only fills it in. Each folder belongs to at
   most one Account.
 - **Which Account a Session uses:** the one whose folder holds its file (`HarnessDriver.account(owning:)`). Drafts, new Sessions and
-  forks take the Account they were started under (`sessionAccounts`, for the harness picked; forks and side chats, their parent's).
+  forks take the Account they were started under (`AccountStore.begin`, for the harness picked; forks and side chats, their parent's).
   The Workspace's Account only picks the Account of new Sessions. When a Session's Account isn't its
   Workspace's, the Session card says so (a person icon and the Account's name).
-- The Workspace card shows the names of its Accounts that aren't default ones after the Workspace's (`accountNames`); so does each row's
+- The Workspace card shows the names of its Accounts that aren't default ones after the Workspace's (`AccountStore.names(of:)`); so does each row's
   summary in the Workspace menu.
 - **Editing:** the Workspace editor's Account row, one per harness set up on this Mac: the picker, New Account… (name and a folder from the system
   open panel, which can create it; the app writes nothing into it), and for the selected Account its folder,

@@ -53,6 +53,12 @@ protocol HarnessContext: AnyObject {
 extension AppModel: HarnessContext {
     func isDraft(_ id: SessionID) -> Bool { drafts[id] != nil }
     var checksFolder: URL { paths.support.appending(path: "UsageCheck") }
+    func account(of id: SessionID) -> AccountRecord { accounts.account(of: id) }
+    func account(_ key: AccountKey) -> AccountRecord { accounts.account(key) }
+
+    /// The CLI's config file for MCP servers: `~/.claude.json` for the Default Account (or beside the launch
+    /// override's projects folder), `<folder>/.claude.json` otherwise.
+    func claudeJSON(of account: AccountRecord) -> URL { account.isDefault ? paths.claudeJSON : account.config.claudeJSON }
 
     func record(of id: SessionID) -> SessionRecord? {
         if let shown = selectedSession, shown.id == id.rawValue { return shown }
@@ -66,8 +72,8 @@ extension AppModel: HarnessContext {
         case .contextWindowsLearned(let windows): usage.learn(contextWindows: windows)
         case .planLimitsLearned(let id, let limits): usage.learn(limits, of: driver(of: id).accountKey(of: id))
         case .localReply(let id, let text): usage.received(localReply: text, from: id)
-        case .loginRequired(let id): notLoggedIn(id)
-        case .loginLearned(let id, let status): loginLearned(status, for: id)
+        case .loginRequired(let id): accounts.loginRequired(by: id)
+        case .loginLearned(let id, let status): accounts.learn(status, from: id)
         case .failed(let problem): processStatus = problem
         }
     }
@@ -75,7 +81,7 @@ extension AppModel: HarnessContext {
     func connectorChoice(for id: SessionID) -> ConnectorChoice {
         if let place = connectorPlace(of: id) { return connectors.choice(at: place) }
         // Without a folder there are still the Account's permissions.
-        return ConnectorChoice(tools: driver(of: id).connectors.map { connectors.policies(of: $0.storageKey(of: account(of: id))) } ?? [:])
+        return ConnectorChoice(tools: driver(of: id).connectors.map { connectors.policies(of: $0.storageKey(of: accounts.account(of: id))) } ?? [:])
     }
 
     // MARK: App tools (ADR 0142)

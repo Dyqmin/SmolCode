@@ -140,7 +140,7 @@ extension AppModel {
     /// Whose Connectors a Session has now. Work that waits takes it when it starts.
     func connectorPlace(of id: SessionID) -> ConnectorPlace? {
         guard let connectors = driver(of: id).connectors, let folder = connectorFolder(of: id) else { return nil }
-        return ConnectorPlace(session: id, folder: folder, account: account(of: id), connectors: connectors)
+        return ConnectorPlace(session: id, folder: folder, account: accounts.account(of: id), connectors: connectors)
     }
 
     /// The Sessions of this app running in a folder and Account, the place's own included.
@@ -173,7 +173,7 @@ extension AppModel {
     func setDraftHarness(_ harness: Harness, for id: SessionID) {
         guard drafts[id] != nil, harness != self.harness(of: id) else { return }
         harnesses.begin(id, with: harness)
-        sessionAccounts[id] = workspaceAccount(harness).id
+        accounts.begin(id, with: harness)
         harnesses.lastPicked = harness
     }
 }

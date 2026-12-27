@@ -17,7 +17,7 @@ struct PlanUsageCard: View {
             let key = model.planUsageKey, reading = model.usage.limits[key]
             let limits = LimitReading.all(reading, now: context.date), stale = Self.isStale(reading, now: context.date), title = model.planUsageTitle(key)
             Grid(alignment: .leading, horizontalSpacing: theme.spacing.s, verticalSpacing: theme.spacing.s) {
-                if model.hasNoPlan(key) {
+                if model.accounts.hasNoPlan(key) {
                     Text("No plan limits with an API key").font(.ui(size: theme.type.uiSmall)).foregroundStyle(.textSecondary)
                 } else {
                     ForEach(limits) { LimitLine(limit: $0, stale: stale) }
@@ -186,10 +186,10 @@ struct PlanUsageDetails: View {
                 }
             }
             .frame(height: theme.controls.icon)  // the same height with or without the button
-            if model.hasNoPlan(key) {
+            if model.accounts.hasNoPlan(key) {
                 Text("This login pays by use, so it has no limits to show.").font(.ui(size: theme.type.uiSmall)).foregroundStyle(.textSecondary)
             }
-            ForEach(model.hasNoPlan(key) ? [] : limits) { limit in
+            ForEach(model.accounts.hasNoPlan(key) ? [] : limits) { limit in
                 let level = UsageLevel(limit.used ?? 0)
                 VStack(alignment: .leading, spacing: theme.spacing.xs + theme.spacing.xxs) {
                     HStack {
@@ -223,7 +223,7 @@ extension AppModel {
     /// "Plan usage · Codex · Work": the harness once there are two, and the Account if it isn't the default.
     func planUsageTitle(_ key: AccountKey) -> String {
         let harness = harnesses.available.count > 1 ? key.harness.name : nil
-        return ["Plan usage", harness, key.account.map { _ in account(key).name }].compactMap { $0 }.joined(separator: " · ")
+        return ["Plan usage", harness, key.account.map { _ in accounts.account(key).name }].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// The limit the Session's plan is about to reach.

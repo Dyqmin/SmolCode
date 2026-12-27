@@ -56,6 +56,15 @@ public final class AppModel {
             goalNeedsUser: { [weak self] in if case .paused(_, needsUser: true)? = self?.goals[$0]?.state { true } else { false } },
             sideChatParents: { [weak self] in self?.sideChatParents ?? [:] },
             selected: { [weak self] in self?.selectedSessionID }))
+    /// Whose login each Session runs under, how each Account is logged in, and logging in.
+    @ObservationIgnored private(set) lazy var accounts = AccountStore(
+        store: store, workspaces: workspaces, harnesses: harnesses, usage: usage,
+        needs: .init(
+            services: { [weak self] in await self?.readyServices() },
+            forkParent: { [weak self] in self?.pendingForks[$0]?.from },
+            sessions: { [weak self] in self.map { Array($0.runtimes.keys) } ?? [] },
+            stopIdleProcess: { [weak self] in await self?.stopIdleProcess(of: $0) ?? true },
+            show: { [weak self] in self?.processStatus = $0 }))
     /// Session search, when open, and which Sessions it starts with (ADR 0046).
     var sessionSearch: SessionSearchScope?
     /// The Find in Files dialog, over a folder (ADR 0118).
@@ -136,32 +145,8 @@ public final class AppModel {
     func forgetFailedStart() {
         if processStatus?.hasPrefix("Couldn't start") == true || processStatus?.hasPrefix("Couldn't run") == true { processStatus = nil }
     }
-    /// The Account each Session not yet in the index runs under (drafts, new Sessions, forks; ADR 0109).
-    var sessionAccounts: [SessionID: Int64] = [:]
-    /// Login and provider variables in the app's environment, read once at launch (it can't change while the
-    /// app runs). They reach every child and override every Account's stored login (ADR 0109).
-    @ObservationIgnored let launchEnvironment = ProcessInfo.processInfo.environment
-    /// The banner about them was closed.
-    var environmentCredentialsDismissed = false
-    /// Opens a login page; tests take it instead.
-    @ObservationIgnored var openLoginPage: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
-    /// Accounts whose Log In… opened Terminal and haven't been seen logged in since: re-checked when the app
-    /// becomes active again (the app can't see the login finish).
-    var pendingLogins: Set<Int64> = []
-    /// The login that goes on in the browser; one at a time, as the harness's own page needs a port.
-    var browserLogin: BrowserLogin?
-    struct BrowserLogin {
-        var account: AccountRecord
-        var cancel: @MainActor () async -> Void
-    }
-    /// Sessions whose process still has an old login, as it was at work: it starts again before the next message.
-    @ObservationIgnored var outdatedProcesses: Set<SessionID> = []
     @ObservationIgnored var activationObserver: NSObjectProtocol?
     @ObservationIgnored var resignObserver: NSObjectProtocol?
-    /// The Account a turn just found logged out, for the Log In banner (ADR 0109).
-    var notLoggedInAccount: AccountRecord?
-    /// Each Account's login as its harness last told it, while the app runs (ADR 0109).
-    var accountStatus: [Int64: AccountStatusCheck] = [:]
     /// What's typed in the composer, and what waits there to go with the next message.
     @ObservationIgnored private(set) lazy var composer = ComposerStore(onError: { [weak self] in self?.processStatus = $0 })
     /// Text quoted for a side chat question, waiting in the side chat field, per Session (ADR 0110).
@@ -284,7 +269,7 @@ public final class AppModel {
         activationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.recheckPendingLogins()
+                self?.accounts.recheckPendingLogins()
                 self?.attention.update()
                 self?.pullRequests.appBecameActive()
             }
@@ -327,10 +312,31 @@ public final class AppModel {
     /// The sidebar was read again: what's kept from the index is stale, and Accounts or repos may have changed.
     private func sidebarChanged(_ snapshot: SidebarSnapshot) {
         storedCwd = [:]
-        storedAccounts = [:]
+        accounts.forgetStored()
         accountsChanged(snapshot.accounts)
         let repos = snapshot.sections.compactMap(\.record.repoPath).map { URL(fileURLWithPath: $0) }
-        harnesses.readCommands(repos: repos) { self.workspaceAccount($0) }
+        harnesses.readCommands(repos: repos) { self.accounts.workspaceAccount($0) }
+    }
+
+    /// The Accounts changed: read and watch their folders. Spawns nothing.
+    private func accountsChanged(_ accounts: [AccountRecord]) {
+        guard harnesses.setAccounts(accounts) else { return }
+        activity.setRegistryFolders(harnesses.liveSessionFolders)
+        _servicesIfCreated?.locks.registry.directories = harnesses.liveSessionFolders
+        let indexer = indexer, folders = harnesses.indexedFolders
+        Task {
+            await indexer.setFolders(projects: folders.projects, codexHomes: folders.codexHomes)
+            await indexInBackground()
+        }
+    }
+
+    /// Follows every harness's transcripts as they change.
+    func watchTranscripts() {
+        let indexer = indexer
+        harnesses.startWatching { [weak self] urls in
+            Task { @MainActor in self?.activity.transcriptsChanged(urls) }
+            Task { _ = try? await indexer.filesChanged(urls, open: await self?.selectedSessionID) }
+        } working: { [weak self] in self?.activity.setReported($1, of: $0) }
     }
 
     private func observeSelection() {
@@ -469,6 +475,11 @@ public final class AppModel {
         return projects.appending(path: encoded).appending(path: "\(id.rawValue).jsonl")
     }
 
+    /// The same under the Session's Account.
+    func transcriptURL(cwd: URL, id: SessionID) -> URL {
+        Self.transcriptURL(projects: harnesses.claude.projects(of: accounts.account(of: id)), cwd: cwd, id: id)
+    }
+
     /// Starts a new Session in `cwd`. Nothing runs until the first prompt is sent.
     func newSession(in cwd: URL) {
         startNewSession(folder: cwd)
@@ -483,7 +494,7 @@ public final class AppModel {
         let id = SessionLaunch.newSession().sessionID
         drafts.begin(id, folder: folder, section: section)
         harnesses.begin(id, with: harnesses.lastPicked)
-        sessionAccounts[id] = workspaceAccount(harness(of: id)).id
+        accounts.begin(id, with: harness(of: id))
         select(id)
         return id
     }
@@ -677,7 +688,7 @@ public final class AppModel {
             guard let executable = services.executable else { processStatus = "Couldn't restore code: \(LaunchError.claudeNotFound)"; return false }
             do {
                 try await FileRewind.run(session: r.session, promptUUID: uuid, cwd: cwd, supervisor: services.supervisor, executable: executable,
-                                         environment: services.environment.values, accountEnvironment: account(of: r.session).config.environment)
+                                         environment: services.environment.values, accountEnvironment: accounts.account(of: r.session).config.environment)
             } catch FileRewind.Failure.refused(let message) {
                 processStatus = "Couldn't restore code: \(message)"
                 return false
@@ -934,9 +945,9 @@ public final class AppModel {
 
     /// The Session's running process, started if needed: the one way to start any harness's (ADR 0222).
     func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {
-        if outdatedProcesses.contains(id), await stopIdleProcess(of: id) { outdatedProcesses.remove(id) }
+        if accounts.outdatedProcesses.contains(id), await stopIdleProcess(of: id) { accounts.outdatedProcessEnded(id) }
         if let rt = runtimes[id], rt.runner.isProcessRunning { return rt }
-        outdatedProcesses.remove(id)
+        accounts.outdatedProcessEnded(id)
         let driver = driver(of: id), services = await readyServices()
         try driver.checkInstalled(services)
         try await draftCheckout.checkOut(id)
@@ -995,8 +1006,6 @@ public final class AppModel {
     /// Sessions' folders as the index has them, read once: views ask on every render (the composer, the top bar, every
     /// prompt's file mentions as it's measured), and each ask was a database read. Cleared with each sidebar snapshot.
     @ObservationIgnored private var storedCwd: [SessionID: URL?] = [:]
-    /// Indexed Sessions' Accounts, kept as long, for the same reason.
-    @ObservationIgnored var storedAccounts: [SessionID: AccountKey] = [:]
 
     func cwd(of id: SessionID) -> URL? {
         if let c = drafts.newSessions[id] { return c }
@@ -1138,7 +1147,7 @@ extension AppModel {
 
     /// Whose plan the card shows: the selected Session's, else the one a new Session would use (ADR 0227).
     var planUsageKey: AccountKey {
-        selectedSessionID.map { driver(of: $0).accountKey(of: $0) } ?? workspaceAccount(harnesses.lastPicked).key
+        selectedSessionID.map { driver(of: $0).accountKey(of: $0) } ?? accounts.workspaceAccount(harnesses.lastPicked).key
     }
 
     /// The refresh button: asks the harness, without a model call and without saving a Session.

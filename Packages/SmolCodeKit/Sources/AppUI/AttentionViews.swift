@@ -168,10 +168,10 @@ struct SessionHeaderView: View {
             if let offer = model.workspaces.leftBehind {
                 LeftBehindBanner(offer: offer)
             }
-            if let id, !model.environmentCredentialsDismissed, let warning = model.environmentLoginWarning(model.harness(of: id)) {
+            if let id, !model.accounts.environmentWarningDismissed, let warning = model.accounts.environmentWarning(model.harness(of: id)) {
                 EnvironmentLoginBanner(text: warning)
             }
-            if id != nil, let account = model.notLoggedInAccount {
+            if id != nil, let account = model.accounts.notLoggedIn {
                 NotLoggedInBanner(account: account)
             }
             if id != nil, let note = model.processStatus, note.hasPrefix("Couldn't") {
@@ -239,7 +239,7 @@ struct EnvironmentLoginBanner: View {
                 .labelStyle(TintedIconLabelStyle(tint: .orange))
                 .font(.ui(.callout))
                 .fixedSize(horizontal: false, vertical: true)
-            DismissButton { model.environmentCredentialsDismissed = true }
+            DismissButton { model.accounts.dismissEnvironmentWarning() }
         }
         .padding(.leading, theme.spacing.ml).padding(.trailing, theme.spacing.s).padding(.vertical, theme.spacing.s)
         .raisedPanel(theme)
@@ -257,15 +257,15 @@ struct NotLoggedInBanner: View {
     var body: some View {
         HStack(spacing: theme.spacing.m) {
             Image(systemName: "person.crop.circle.badge.exclamationmark").foregroundStyle(.textSecondary)
-            if model.browserLogin?.account == account {
+            if model.accounts.browserLogin?.account == account {
                 Text("Finish logging in to \(account.harness.name) in your browser.").font(.ui(.callout))
                 Spacer(minLength: 8)
-                Button("Cancel") { model.cancelBrowserLogin() }.buttonStyle(.wash)
+                Button("Cancel") { model.accounts.cancelBrowserLogin() }.buttonStyle(.wash)
             } else {
                 Text("Not logged in to \(account.isDefault ? account.harness.name : "\(account.name) (\(account.harness.name))").").font(.ui(.callout))
                 Spacer(minLength: 8)
-                Button("Later") { model.notLoggedInAccount = nil }.buttonStyle(.wash)
-                Button("Log In…") { model.logIn(account) }.buttonStyle(.washProminent)
+                Button("Later") { model.accounts.dismissNotLoggedIn() }.buttonStyle(.wash)
+                Button("Log In…") { model.accounts.logIn(to: account) }.buttonStyle(.washProminent)
             }
         }
         .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)

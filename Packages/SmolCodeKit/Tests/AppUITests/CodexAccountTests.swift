@@ -28,9 +28,9 @@ struct CodexAccountTests {
     }
     /// A Workspace on a second Codex Account, and a new Codex Session in it.
     private func onWork(_ model: AppModel, _ ws: Int64) async throws -> (AccountRecord, SessionID) {
-        let account = try model.addAccount(.codex, name: "Work", folder: work.path)
+        let account = try model.accounts.add(.codex, name: "Work", folder: work.path)
         try model.workspaces.update(ws, name: "W", repos: [], accounts: [account.id!])
-        try await eventually("the Workspace has it") { model.workspaceAccount(.codex) == account }
+        try await eventually("the Workspace has it") { model.accounts.workspaceAccount(.codex) == account }
         let id = model.startNewSession(folder: root.appending(path: "repo"))
         model.setDraftHarness(.codex, for: id)
         return (account, id)
@@ -40,13 +40,13 @@ struct CodexAccountTests {
         let (model, _, ws) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }
         let (account, id) = try await onWork(model, ws)
-        #expect(model.account(of: id) == account && model.harnesses.codex.home(of: id)?.path == work.path)
+        #expect(model.accounts.account(of: id) == account && model.harnesses.codex.home(of: id)?.path == work.path)
         #expect(model.driver(of: id).environment(of: account) == ["CODEX_HOME": work.path])
         #expect(model.planUsageTitle(model.planUsageKey) == "Plan usage · Codex · Work")
-        #expect(model.accountNames(of: try #require(model.workspaces.current)) == "Work")
+        #expect(model.accounts.names(of: try #require(model.workspaces.current)) == "Work")
         // Claude Code's in the same Workspace is still the default one.
         model.setDraftHarness(.claudeCode, for: id)
-        #expect(model.account(of: id) == model.workspaceAccount(.claudeCode) && model.account(of: id).isDefault)
+        #expect(model.accounts.account(of: id) == model.accounts.workspaceAccount(.claudeCode) && model.accounts.account(of: id).isDefault)
         #expect(!model.sessionFacts.contains { $0.icon == "person.crop.circle" })
     }
 
@@ -65,8 +65,8 @@ struct CodexAccountTests {
     @Test func aFolderThatIsntThereOrIsTakenIsRefused() throws {
         let (model, _, _) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }
-        #expect(throws: AccountFormError.self) { try model.addAccount(.codex, name: "X", folder: root.appending(path: "nowhere").path) }
-        #expect(throws: AccountFormError.self) { try model.addAccount(.codex, name: "X", folder: root.appending(path: "codex").path) }
+        #expect(throws: AccountFormError.self) { try model.accounts.add(.codex, name: "X", folder: root.appending(path: "nowhere").path) }
+        #expect(throws: AccountFormError.self) { try model.accounts.add(.codex, name: "X", folder: root.appending(path: "codex").path) }
     }
 
     /// A new folder's config names no model; the models are each Account's own.
@@ -88,8 +88,8 @@ struct CodexAccountTests {
         let (_, id) = try await onWork(model, ws)
         model.usage.learn(PlanLimits(windows: [.init(length: 18000, utilization: 0.4, resetsAt: nil)], observedAt: Date()), of: model.planUsageKey)
         await model.send("Hi")
-        try await eventually("it's known") { model.hasNoPlan(model.planUsageKey) }
-        #expect(model.usage.limits[model.planUsageKey] == nil && model.notLoggedInAccount == nil && !model.hasNoPlan(AccountKey(.codex)))
+        try await eventually("it's known") { model.accounts.hasNoPlan(model.planUsageKey) }
+        #expect(model.usage.limits[model.planUsageKey] == nil && model.accounts.notLoggedIn == nil && !model.accounts.hasNoPlan(AccountKey(.codex)))
         codex.endTurn(id)
         await model.services.pool.shutdownAll()
     }
@@ -100,7 +100,7 @@ struct CodexAccountTests {
         codex.answers.withLock { $0["getAuthStatus"] = #"{"authMethod":null,"authToken":null,"requiresOpenaiAuth":true}"# }
         let (account, id) = try await onWork(model, ws)
         await model.send("Hi")
-        try await eventually("the banner") { model.notLoggedInAccount == account }
+        try await eventually("the banner") { model.accounts.notLoggedIn == account }
         codex.endTurn(id)
         await model.services.pool.shutdownAll()
     }
@@ -116,24 +116,24 @@ struct CodexAccountTests {
             $0["account/read"] = #"{"account":{"type":"chatgpt","email":"a@example.com","planType":"plus","workspaceName":null}}"#
         }
         var pages: [URL] = []
-        model.openLoginPage = { pages.append($0) }
+        model.accounts.openPage = { pages.append($0) }
         let (account, id) = try await onWork(model, ws)
         await model.send("Hi")
         try await eventually("its turn runs") { model.runtimes[id]?.isTurnActive == true }
 
-        model.logIn(account)
-        try await eventually("the page") { pages.count == 1 && model.browserLogin?.account == account }
+        model.accounts.logIn(to: account)
+        try await eventually("the page") { pages.count == 1 && model.accounts.browserLogin?.account == account }
         let helper = try #require(codex.sessions.last)
         #expect(helper != id)
         codex.connection(helper)?.emit(#"{"method":"account/login/completed","params":{"loginId":"L","success":true,"error":null}}"#)
-        try await eventually("logged in") { model.browserLogin == nil && model.outdatedProcesses == [id] }
-        try await eventually("its status") { if case .status(let s, _)? = model.accountStatus[account.id!] { s.email == "a@example.com" } else { false } }
+        try await eventually("logged in") { model.accounts.browserLogin == nil && model.accounts.outdatedProcesses == [id] }
+        try await eventually("its status") { if case .status(let s, _)? = model.accounts.statuses[account.id!] { s.email == "a@example.com" } else { false } }
         #expect(codex.connection(helper)?.terminated == true && model.runtimes[id]?.isTurnActive == true)
 
         codex.endTurn(id)
         try await eventually("idle") { model.runtimes[id]?.isTurnActive == false }
         await model.send("Again")
-        #expect(codex.sessions.filter { $0 == id }.count == 2 && model.outdatedProcesses.isEmpty)
+        #expect(codex.sessions.filter { $0 == id }.count == 2 && model.accounts.outdatedProcesses.isEmpty)
         codex.endTurn(id)
         await model.services.pool.shutdownAll()
     }
@@ -145,15 +145,15 @@ struct CodexAccountTests {
             $0["account/login/start"] = #"{"type":"chatgpt","loginId":"L","authUrl":"https://auth.example.com/x"}"#
             $0["account/login/cancel"] = #"{"status":"canceled"}"#
         }
-        model.openLoginPage = { _ in }
+        model.accounts.openPage = { _ in }
         let (account, _) = try await onWork(model, ws)
-        model.logIn(account)
-        try await eventually("it runs") { model.browserLogin != nil }
-        model.cancelBrowserLogin()
+        model.accounts.logIn(to: account)
+        try await eventually("it runs") { model.accounts.browserLogin != nil }
+        model.accounts.cancelBrowserLogin()
         let helper = try #require(codex.sessions.last)
         try await eventually("cancelled") { !codex.sent(helper, "account/login/cancel").isEmpty }
         codex.connection(helper)?.emit(#"{"method":"account/login/completed","params":{"loginId":"L","success":false,"error":"Login was not completed"}}"#)
-        try await eventually("over") { model.browserLogin == nil && codex.connection(helper)?.terminated == true }
+        try await eventually("over") { model.accounts.browserLogin == nil && codex.connection(helper)?.terminated == true }
         #expect(model.processStatus == nil)
     }
 }
