@@ -35,4 +35,34 @@ struct PromptCoordinatorTests {
         #expect(launcher.prompts(id) == ["Rework the parser"] && launcher.sessions == [id] && model.drafts[other] != nil)
         await model.services.pool.shutdownAll()
     }
+
+    /// The start fails once the user is in another Session: the prompt waits for them where it was written, and takes nothing they typed since.
+    @Test(.timeLimit(.minutes(1))) func aRefusedPromptWaitsInItsSession() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "prompts-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let model = try AppModel(paths: AppPaths(claudeProjects: root.appending(path: "projects"), support: root), inMemoryIndex: true, defaults: MemoryDefaults())
+        let terminals = FakeTerminals()
+        model.harnesses.claude.launcher = ManyLauncher()
+        model.harnesses.claude.terminalLauncher = terminals
+        let id = model.startNewSession(folder: root), other = model.startNewSession(folder: root)
+        model.select(id)
+        await model.terminals.open(id)
+        model.select(other)
+        #expect(await !model.prompts.send("Fix the login", to: id))
+        #expect(await !model.prompts.send("And the logout", to: id))
+        #expect(model.composer.prefill == nil)
+        model.composer.draft.text = "Typed meanwhile"
+        model.select(id)
+        #expect(model.composer.prefill == "Fix the login\n\nAnd the logout\n\nTyped meanwhile")
+        // Once.
+        model.composer.prefill = nil
+        model.select(other)
+        model.select(id)
+        #expect(model.composer.prefill == nil)
+        // Also in the Session that's shown.
+        #expect(await !model.prompts.send("Again", to: id))
+        #expect(model.composer.prefill == "Again\n\nTyped meanwhile")
+        await model.services.pool.shutdownAll()
+    }
 }

@@ -110,10 +110,7 @@ final class PromptCoordinator {
             starting[id] = nil
             shown?.notePromptSent(false)
             needs.show(error is DraftCheckoutError ? "\(error)" : "Couldn't start \(harnesses.harness(of: id).agentName): \(error)")
-            // Nothing was sent: it goes back to the composer, unless the user is somewhere else by now.
-            guard needs.selected() == id else { return false }
-            composer.prefill = prompt
-            composer.attach(images, for: id)
+            composer.giveBack(prompt, images, to: id, shown: needs.selected())
             return false
         }
     }
@@ -153,6 +150,7 @@ final class PromptCoordinator {
         if await needs.askSideChat(answer, id) { return }
         do { await (try processes.start(id)).send(answer, promptRows: 0) } catch {
             needs.show("Couldn't answer \(needs.title(id)): \(error)")
+            composer.giveBack(answer, to: id, shown: needs.selected())
         }
     }
 }

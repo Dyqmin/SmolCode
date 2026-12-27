@@ -25,6 +25,8 @@ final class ComposerStore {
     private var excerpts: [SessionID: [CodeExcerpt]] = [:]
     /// Images pasted, dropped or picked (ADR 0170).
     private var images: [SessionID: [ShownImage]] = [:]
+    /// Prompts that couldn't be sent, until their Session is shown again.
+    @ObservationIgnored private var unsent: [SessionID: String] = [:]
 
     @ObservationIgnored private let onError: (String) -> Void
 
@@ -128,6 +130,24 @@ final class ComposerStore {
 
     private static func prompts(_ shown: [ShownImage]) -> [PromptImage] {
         shown.compactMap { if case .image(let image) = $0.source { image } else { nil } }
+    }
+
+    // MARK: What couldn't be sent
+
+    /// A prompt that didn't go out comes back to its Session: into the field if that one is shown, else once it is.
+    func giveBack(_ prompt: String, _ images: [PromptImage] = [], to id: SessionID, shown: SessionID?) {
+        attach(images, for: id)
+        unsent[id] = [unsent[id], prompt].compactMap { $0 }.joined(separator: "\n\n")
+        if shown == id { self.shown(id) }
+    }
+
+    /// The Session is shown: what couldn't be sent goes in front of what's typed, which stays.
+    func shown(_ id: SessionID) {
+        guard let prompt = unsent.removeValue(forKey: id) else { return }
+        let command = draft.chip.map { "/" + $0.name + " " } ?? (draft.shellMode ? "!" : "")
+        let typed = prefill ?? command + draft.text
+        (draft.chip, draft.shellMode) = (nil, false)
+        prefill = typed.allSatisfy(\.isWhitespace) ? prompt : prompt + "\n\n" + typed
     }
 
     // MARK: Sending

@@ -482,6 +482,7 @@ public final class AppModel {
         observeSelection()
         sideChats.selectionChanged()
         guard let id else { return }
+        defer { composer.shown(id) }
         guard let record else {
             if let fork = pendingForks[id], let parentURL = transcriptURL(of: fork.from) {
                 // A fork before its first prompt shows the conversation it starts with: its parent's (ADR 0176).

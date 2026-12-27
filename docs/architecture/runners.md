@@ -87,7 +87,8 @@ keeps them (`remember`) only once the index has the ID. If that can't be written
 There's one start at a time per Session: whoever asks meanwhile waits for the same one, so nobody sends before that's done (ADR 0232). The terminal
 starts through the same `SessionLifecycle` (ADR 0233; "Strategy switching" below).
 `HarnessContractTests` checks what shared code relies on, for every harness.
-A prompt that couldn't be sent goes back to the composer.
+A prompt that couldn't be sent goes back to the composer of its Session (`ComposerStore.giveBack`), in front of what's typed; if another Session is
+shown by then, once its own is selected.
 A question without a result to wait for (`SessionRuntime.question`) shows the same card as one that blocks. It outlives its turn and the process: the
 answer is an ordinary message (`PromptCoordinator.respond`), into the running turn or as the next prompt. Answering, Skip, any other message or a stop closes it. Until
 then the Session needs the user. After a restart it's only the text in the transcript.
