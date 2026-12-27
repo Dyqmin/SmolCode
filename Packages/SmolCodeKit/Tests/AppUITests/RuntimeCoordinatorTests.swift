@@ -250,7 +250,13 @@ struct RuntimeCoordinatorTests {
         try git.letGo()
         #expect(try await start.value.cwd == new)
         #expect(try TestRepo.branch(of: old) == "a" && String(contentsOf: old.appending(path: "a.txt"), encoding: .utf8) == "mine\n")
-        #expect(model.processStatus == "Couldn't switch client-app back to main: it has uncommitted changes. It stays on a.")
+        // It started, and other problems come and go: this stays until it's closed.
+        let notice = "client-app remains on a. Couldn't switch back to main because it has uncommitted changes."
+        model.forgetFailedStart()
+        model.processStatus = "Couldn't do something else"
+        #expect(model.draftCheckout.notices == [notice])
+        model.draftCheckout.dismiss(notice)
+        #expect(model.draftCheckout.notices.isEmpty)
         await model.services.pool.shutdownAll()
     }
 

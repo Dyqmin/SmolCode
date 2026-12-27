@@ -102,7 +102,7 @@ struct DraftStoreTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let drafts = make(try SessionIndexStore()), repo = try makeRepo()
         var made: [URL] = []
-        let checkout = DraftCheckoutCoordinator(drafts: drafts, foldersInUse: { _ in [] }, worktreeMade: { made.append($0) }, show: { _ in })
+        let checkout = DraftCheckoutCoordinator(drafts: drafts, foldersInUse: { _ in [] }, worktreeMade: { made.append($0) })
         drafts.begin(id, folder: repo)
         drafts.setBranch("feature", worktree: true, for: id)
         try await checkout.checkOut(id)
@@ -119,7 +119,7 @@ struct DraftStoreTests {
         let drafts = make(try SessionIndexStore()), repo = try makeRepo(), other = root.appending(path: "other")
         let checkout = DraftCheckoutCoordinator(drafts: drafts, foldersInUse: { _ in [] }, worktreeMade: { _ in
             if whileItIsMade { _ = drafts.setFolder(other, for: id, in: nil) }
-        }, show: { _ in })
+        })
         drafts.begin(id, folder: repo)
         drafts.setBranch("feature", worktree: true, for: id)
         try await checkout.checkOut(id)
@@ -132,7 +132,7 @@ struct DraftStoreTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let drafts = make(try SessionIndexStore()), repo = try makeRepo()
         var inUse = [repo.appending(path: "Sources")], asked: [SessionID] = []
-        let checkout = DraftCheckoutCoordinator(drafts: drafts, foldersInUse: { asked.append($0); return inUse }, worktreeMade: { _ in }, show: { _ in })
+        let checkout = DraftCheckoutCoordinator(drafts: drafts, foldersInUse: { asked.append($0); return inUse }, worktreeMade: { _ in })
         drafts.begin(id, folder: repo)
         drafts.setBranch("feature", worktree: false, for: id)
         let refusal = await #expect(throws: DraftCheckoutError.self) { try await checkout.checkOut(id) }

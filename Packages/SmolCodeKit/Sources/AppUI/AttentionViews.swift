@@ -174,16 +174,11 @@ struct SessionHeaderView: View {
             if id != nil, let account = model.accounts.notLoggedIn {
                 NotLoggedInBanner(account: account)
             }
+            ForEach(model.draftCheckout.notices, id: \.self) { notice in
+                banner(notice, .orange) { model.draftCheckout.dismiss(notice) }
+            }
             if id != nil, let note = model.processStatus, note.hasPrefix("Couldn't") {
-                HStack(spacing: theme.spacing.m) {
-                    Label(note, systemImage: "exclamationmark.triangle.fill")
-                        .labelStyle(TintedIconLabelStyle(tint: .red))
-                        .font(.ui(.callout))
-                    DismissButton { model.dismissProcessStatus() }
-                }
-                .padding(.leading, theme.spacing.ml).padding(.trailing, theme.spacing.s).padding(.vertical, theme.spacing.s)
-                    .raisedPanel(theme)
-                    .padding(.top, theme.spacing.s)
+                banner(note, .red) { model.dismissProcessStatus() }
             }
         }
         .frame(maxWidth: .infinity)
@@ -191,6 +186,17 @@ struct SessionHeaderView: View {
         .navigationTitle(id == nil ? (model.workspaces.current?.name ?? AppIdentity.name) : (model.selectedSessionName ?? "New Session"))
     }
 
+    private func banner(_ text: String, _ tint: Color, dismiss: @escaping () -> Void) -> some View {
+        HStack(spacing: theme.spacing.m) {
+            Label(text, systemImage: "exclamationmark.triangle.fill")
+                .labelStyle(TintedIconLabelStyle(tint: tint))
+                .font(.ui(.callout))
+            DismissButton(action: dismiss)
+        }
+        .padding(.leading, theme.spacing.ml).padding(.trailing, theme.spacing.s).padding(.vertical, theme.spacing.s)
+        .raisedPanel(theme)
+        .padding(.top, theme.spacing.s)
+    }
 }
 
 /// The terminal surface: the Runner-owned SwiftTerm view, or a way to start one (spawned on demand).

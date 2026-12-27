@@ -46,10 +46,13 @@ session_exclusion(sessionId, workspaceId)          -- removed from a Workspace i
   its own shows and starts with the last picks. The branch applies at the first prompt
   (`DraftCheckoutCoordinator.checkOut`, before `commitDraft`): `git switch` in the folder (refused with tracked changes or
   while another of our Sessions runs or starts in the repo, which each start holds from its checkout until it's over; the prompt returns to the composer. If the folder or branch is changed
-  while git works, the last choice counts and the folder that was left gets its branch back, unless it has changes or another Session by then: it stays as it is, and the app says so), or with **New
+  while git works, the last choice counts and the folder that was left gets its branch back), or with **New
   worktree** a `git worktree add` in the repo's `.claude/worktrees/<name>` on a new branch `appname/<name>` (ADR 0204:
   `RepoWorktrees.name`, from the first prompt's words and the Session's ID; `GitRepo.excludeWorktrees` first adds the folder
   to `info/exclude`). The worktree is the cwd; the Session files under the repo's Section.
+- The app gives a folder its branch back only while the switch is surely its own to undo. Once the folder has uncommitted changes, or another Session
+  runs or starts in it, the app leaves it: **a folder that stays on the new branch then is intended, not a bug.** It never forces, stashes or tries
+  again. A banner says so (`DraftCheckoutCoordinator.notices`) and stays until it's closed, whatever starts or fails meanwhile.
 - Worktrees (ADR 0061): Session ▸ Worktrees… lists the worktrees the app made (`AppWorktree.list`: the
   paths in the defaults' `madeWorktrees`, and the support folder's `Worktrees/`, used before ADR 0204), each with its Session (by cwd), changed files and branch-only commits (git runs when the sheet
   opens). Remove runs `git worktree remove` (with `--force` after asking when files changed), then

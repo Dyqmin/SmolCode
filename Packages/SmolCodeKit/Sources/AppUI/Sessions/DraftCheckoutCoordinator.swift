@@ -1,26 +1,28 @@
 import AppCore
 import Foundation
 import Git
+import Observation
 
 /// Applies a new Session's branch choice before its first launch (ADR 0060). Apart from `DraftStore`: it runs `git`, and has to know where
 /// other Sessions run.
-@MainActor
+@MainActor @Observable
 final class DraftCheckoutCoordinator {
-    private let drafts: DraftStore
-    /// The folders of the other Sessions of ours that have a process (headless or terminal).
-    private let foldersInUse: (_ except: SessionID) -> [URL]
-    /// The folders of the starts under way: they have no process yet, or not for sure.
-    private var starting: [SessionID: URL] = [:]
-    /// For the worktrees list, as soon as one exists.
-    private let worktreeMade: (URL) -> Void
-    /// The app's status line.
-    private let show: (String) -> Void
+    /// Folders that stayed on a branch their Session doesn't use (`putBack`), in words for the user. Apart from the errors, which the next one
+    /// replaces and a start clears: nothing else tells of these, so each stays until it's closed.
+    private(set) var notices: [String] = []
 
-    init(drafts: DraftStore, foldersInUse: @escaping (_ except: SessionID) -> [URL], worktreeMade: @escaping (URL) -> Void, show: @escaping (String) -> Void) {
+    @ObservationIgnored private let drafts: DraftStore
+    /// The folders of the other Sessions of ours that have a process (headless or terminal).
+    @ObservationIgnored private let foldersInUse: (_ except: SessionID) -> [URL]
+    /// The folders of the starts under way: they have no process yet, or not for sure.
+    @ObservationIgnored private var starting: [SessionID: URL] = [:]
+    /// For the worktrees list, as soon as one exists.
+    @ObservationIgnored private let worktreeMade: (URL) -> Void
+
+    init(drafts: DraftStore, foldersInUse: @escaping (_ except: SessionID) -> [URL], worktreeMade: @escaping (URL) -> Void) {
         self.drafts = drafts
         self.foldersInUse = foldersInUse
         self.worktreeMade = worktreeMade
-        self.show = show
     }
 
     /// A worktree in the repo's `.claude/worktrees` (ADR 0204) on a new branch made from the chosen one (the folder untouched), or
@@ -80,17 +82,24 @@ final class DraftCheckoutCoordinator {
         return false
     }
 
-    /// Undoes a switch whose folder the Session doesn't work in after all. Never over changes made since, or under another Session: then
-    /// the folder stays as it is and the user is told.
+    /// Undoes a switch whose folder the Session doesn't work in after all, but only while that's surely the app's own change to undo. Once the
+    /// user or another Session has touched the checkout it's theirs: it stays on the branch, which is no bug, and the user is told. Not forced,
+    /// not tried again (workspaces.md).
     private func putBack(_ repo: GitRepo, _ name: String, on original: (branch: String?, commit: String?), from branch: String, for id: SessionID) async {
         guard repo.currentBranch == branch, let back = original.branch ?? original.commit else { return }  // it was never switched, or again since
-        func stays(_ why: String) { show("Couldn't switch \(name) back to \(original.branch ?? String(back.prefix(8))): \(why). It stays on \(branch).") }
+        func stays(_ why: String) {
+            let notice = "\(name) remains on \(branch). Couldn't switch back to \(original.branch ?? String(back.prefix(8))) \(why)."
+            dismiss(notice)
+            notices.append(notice)
+        }
         do {
-            if try await repo.hasTrackedChanges() { return stays("it has uncommitted changes") }
-            if isInUse(repo.root, except: id) { return stays("another Session is running or starting in it") }
+            if try await repo.hasTrackedChanges() { return stays("because it has uncommitted changes") }
+            if isInUse(repo.root, except: id) { return stays("because another Session is using this folder") }
             if original.branch != nil { try await repo.switchBranch(back) } else { try await repo.detach(at: back) }
-        } catch { stays("\(error)") }
+        } catch { stays("because git refused: \(error)") }
     }
+
+    func dismiss(_ notice: String) { notices.removeAll { $0 == notice } }
 
     /// The start is over, whatever became of it: a process that runs is known by itself.
     func startEnded(_ id: SessionID) { starting[id] = nil }

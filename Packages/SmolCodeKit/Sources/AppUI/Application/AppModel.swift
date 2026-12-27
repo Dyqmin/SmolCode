@@ -37,8 +37,7 @@ public final class AppModel {
     @ObservationIgnored private(set) lazy var draftCheckout = DraftCheckoutCoordinator(
         drafts: drafts,
         foldersInUse: { [weak self] in self?.foldersInUse(except: $0) ?? [] },
-        worktreeMade: { [weak self] in self?.worktrees.remember($0) },
-        show: { [weak self] in self?.processStatus = $0 })
+        worktreeMade: { [weak self] in self?.worktrees.remember($0) })
 
     /// The sidebar's Workspaces, Sections and Sessions, and every change to them.
     @ObservationIgnored private(set) lazy var workspaces = WorkspaceStore(
