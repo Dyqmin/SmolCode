@@ -15,8 +15,6 @@ struct SessionGoal: Codable, Equatable {
         case paused(reason: String?, needsUser: Bool)
         case met
     }
-    static let defaultLimit: TimeInterval = 2 * 3600
-
     var objective: String
     var state = State.waiting
     /// It ran before: starting it again goes on with the same goal.
@@ -24,8 +22,8 @@ struct SessionGoal: Codable, Equatable {
     /// Working time in seconds, without what it waited for the user, and how much of it since it was last started.
     var worked: TimeInterval = 0
     var workedThisTime: TimeInterval = 0
-    /// Pauses after working this long since it was last started; nil: no limit.
-    var limit: TimeInterval? = defaultLimit
+    /// Pauses after working this long since it was last started; nil: no limit, unless the user picks one.
+    var limit: TimeInterval?
     var turns = 0
 
     var isOpen: Bool { state == .waiting || state == .running }
@@ -366,9 +364,9 @@ private struct GoalPanel: View {
                     Spacer(minLength: theme.spacing.m)
                     if goal.state != .met {
                         Picker("Limit", selection: Binding(get: { goal.limit }, set: { model.limitGoal(id, to: $0) })) {
-                            ForEach(Self.limits, id: \.self) { Text("Pauses after \(GoalText.duration($0))").tag(TimeInterval?.some($0)) }
-                            Divider()
                             Text("No limit").tag(TimeInterval?.none)
+                            Divider()
+                            ForEach(Self.limits, id: \.self) { Text("Pauses after \(GoalText.duration($0))").tag(TimeInterval?.some($0)) }
                         }
                         .labelsHidden().fixedSize()
                     }

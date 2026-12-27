@@ -549,6 +549,7 @@ struct CodexSessionTests {
         await model.sendTyped("First this")
         await model.sendTyped("/goal G")
         #expect(model.goals[id]?.state == .waiting && codex.sent(id, "thread/goal/set").isEmpty)
+        #expect(model.goals[id]?.limit == nil)  // only when the user picks one
         model.limitGoal(id, to: 0.05)
         codex.endTurn(id)
         try await wait { codex.sent(id, "thread/goal/set").last?["status"] == "paused" }

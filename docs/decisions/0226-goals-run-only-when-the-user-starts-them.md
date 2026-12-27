@@ -20,8 +20,8 @@ how a goal ended.
   and one of the running Sessions' slots. "Needs you" only for approvals, questions and a goal that's blocked.
 - **The app owns the goal:** objective, state, reason, working time, limit, how it ended. A driver only sets it and halts it. Claude Code has no pause, so
   there it's `/goal clear`, and resuming sets the goal again.
-- **It pauses after 2 hours of work,** which can be changed or turned off, and after three turns in a row without a tool call. Waiting for the user and sleep
-  don't count. 2 hours is a guess.
+- **No time limit unless the user picks one** in the popover; then it pauses after that much work, without what it waited for the user or slept. It always pauses
+  after three turns in a row without a tool call. A goal that goes in circles but runs commands ends only at the plan's usage limit.
 - **One pill under the field** ("Goal · 42 min") with everything in its popover. In the transcript: the command once, a line per turn, and how it ended. It says
   "reports the goal met", as nobody else checked.
 - **Not in nested Sessions yet.** Their reports join their parent's running goal. A fork has no goal. A rewind leaves it paused.
@@ -29,6 +29,7 @@ how a goal ended.
 ## Alternatives considered
 
 - **Stop ends only the turn,** as the harnesses have it: "stop, then ask why" would set the goal off again.
+- **A limit of 2 hours by default** (built first, dropped the same day): a guess, neither harness has one, and a goal left alone overnight would be found paused.
 - **A token budget** (Codex has one): Claude Code has none, Codex's count leaves out cached input, and people know how long they'll be away, not how many tokens that is.
 - **Asking now and then whether to go on:** defeats a goal left alone.
 - **Showing each turn's end** as any other: a mark every few seconds.
