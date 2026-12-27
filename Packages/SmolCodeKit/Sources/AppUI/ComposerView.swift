@@ -66,7 +66,7 @@ struct ComposerView: View {
                         PendingApprovalCard(runtime: runtime, request: request)
                             .id(request.requestID)
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
-                    } else if let asked = model.nestedRequest(of: id) {
+                    } else if let asked = model.nestedWork.nestedRequest(of: id) {
                         PendingApprovalCard(runtime: asked.runtime, request: asked.request,
                                             from: (asked.title, { model.openForkParent(asked.child) }))
                             .id(asked.request.requestID)
@@ -115,7 +115,7 @@ struct ComposerView: View {
             }
             .modifier(ComposerPlace(floating: floating != nil))
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: pickerOpen)
-            .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: runtime?.waiting?.requestID ?? model.nestedRequest(of: id)?.request.requestID)
+            .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: runtime?.waiting?.requestID ?? model.nestedWork.nestedRequest(of: id)?.request.requestID)
             // Covered by the maximized side pane, its shortcuts (⌘↩, an approval's) are off.
             .disabled(floating == nil && model.toggles.sidePane.cover.settled)
             .onChange(of: text) { _, new in if acts { textChanged(new) } }
@@ -357,7 +357,7 @@ struct ComposerView: View {
             // Layered: an open jump-bar popover closes first; only then does Esc stop the turn.
             if model.workspaces.closeSwitcher() { return true }
             if floating != nil { draft.floatingOpen = false; return true }  // ⌘. stops the turn
-            if let offer = openOffer { model.answerOffer(offer, .here); return true }
+            if let offer = openOffer { model.nestedWork.answerOffer(offer, .here); return true }
             Task { await model.interrupt() }; return true
         case .backspaceOnEmpty:
             if shellMode { model.motion.animate { shellMode = false }; return true }
@@ -410,7 +410,7 @@ struct ComposerView: View {
     private func send(orAnswer: Bool) -> Bool {
         let args = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if orAnswer, chip == nil, !shellMode, args.isEmpty, nothingToSendAlone, let offer = openOffer {
-            model.answerOffer(offer, .newSession)
+            model.nestedWork.answerOffer(offer, .newSession)
             return true
         }
         if orAnswer, chip == nil, !shellMode, args.isEmpty, nothingToSendAlone, let answer = nextStepAnswer {

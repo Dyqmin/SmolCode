@@ -160,6 +160,9 @@ final class AttentionStore {
         }.map(\.0)
     }
 
+    /// The Session families of a sidebar Section: forks and nested Sessions under the one they came from.
+    func families(_ sessions: [SessionSummary]) -> [SessionFamily] { ForkFamilies.group(ordered(sessions), parents: nested.parents) }
+
     /// "Sort by recent activity": re-freeze positions from the index order.
     func resort() {
         frozenOrder = [:]

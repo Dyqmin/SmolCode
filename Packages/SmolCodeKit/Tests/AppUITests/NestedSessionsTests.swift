@@ -73,7 +73,7 @@ struct NestedSessionsTests {
     @Test func aSessionTheUserAskedForStartsAndReportsBack() async throws {
         let (model, launcher, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
-        let answer = await model.startSessionCall(parent, call(brief("user_asked", "Parser docs")))
+        let answer = await model.nestedWork.startSessionCall(parent, call(brief("user_asked", "Parser docs")))
         #expect(!answer.isError)
         let r = try #require(model.nested.record(toolUse: "t1"))
         let child = try #require(r.child)
@@ -84,7 +84,7 @@ struct NestedSessionsTests {
         let sent = try #require(launcher.prompts(child).first)
         #expect(sent.hasPrefix("<system-reminder>") && sent.contains("Write the docs of `parse()`."))
         #expect(model.runtime(for: child)?.pendingPrompt?.hasPrefix("Background (from") == true)  // without the app's rules
-        #expect(model.nestedTools(for: child) == nil && model.nestedTools(for: parent) != nil)  // one level
+        #expect(model.nestedWork.tools(for: child) == nil && model.nestedWork.tools(for: parent) != nil)  // one level
         // Also in the process it starts with.
         let server = AppToolNames.server("session")
         #expect(launcher.arguments(parent).contains { $0.contains(server) } && !launcher.arguments(child).contains { $0.contains(server) })
@@ -105,14 +105,14 @@ struct NestedSessionsTests {
     @Test func aDismissalWaitsForTheUsersNextMessage() async throws {
         let (model, launcher, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
-        let answer = await model.startSessionCall(parent, call(brief("own_initiative", "Parser docs")))
+        let answer = await model.nestedWork.startSessionCall(parent, call(brief("own_initiative", "Parser docs")))
         let r = try #require(model.nested.record(toolUse: "t1"))
         #expect(answer.text.contains(r.id) && launcher.sessions == [parent])
         endTurn(launcher, parent)
         try await eventually("idle") { !model.attention.isTurnLive(parent) }
 
-        model.dismissSuggestion(r.id)
-        await model.settleNested()
+        model.nestedWork.dismissSuggestion(r.id)
+        await model.nestedWork.settle()
         #expect(launcher.prompts(parent).count == 1)
         await model.send("/compact")  // a command goes alone
         #expect(launcher.prompts(parent).last == "/compact")
@@ -120,8 +120,8 @@ struct NestedSessionsTests {
         let last = try #require(launcher.prompts(parent).last)
         #expect(last.contains("dismissed your suggestion \"Parser docs\"") && last.hasSuffix("What's left?"))
         #expect(model.nested.notes.isEmpty)
-        #expect(await model.startSessionCall(parent, call(["proposal_id": .string(r.id)], "t2")).isError)
-        #expect(await model.dismissTaskCall(parent, call(["task_id": .string(r.id)])).text == "The card was already gone.")
+        #expect(await model.nestedWork.startSessionCall(parent, call(["proposal_id": .string(r.id)], "t2")).isError)
+        #expect(await model.nestedWork.dismissTaskCall(parent, call(["task_id": .string(r.id)])).text == "The card was already gone.")
         await model.services.pool.shutdownAll()
     }
 
@@ -129,21 +129,21 @@ struct NestedSessionsTests {
         let (model, launcher, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
         func offer(_ id: String) -> Task<(text: String, isError: Bool), Never> {
-            Task { await model.startSessionCall(parent, call(["initiation": "offer", "title": "License"], id)) }
+            Task { await model.nestedWork.startSessionCall(parent, call(["initiation": "offer", "title": "License"], id)) }
         }
         let first = offer("o1")
         try await eventually("the card") { model.nested.openOffer(of: parent) != nil }
         #expect(model.attention.state(of: parent) == .needsYou)
         let r = try #require(model.nested.record(toolUse: "o1"))
         #expect(NestedCard(r, toolUse: "o1", offerOpen: true, parentWorks: true).look == .offer)
-        model.setNestedOptions(NestedOptions(worktree: false, model: "haiku", effort: "low", mode: .plan), of: r.id)
-        model.answerOffer(r.id, .newSession)
+        model.nestedWork.setNestedOptions(NestedOptions(worktree: false, model: "haiku", effort: "low", mode: .plan), of: r.id)
+        model.nestedWork.answerOffer(r.id, .newSession)
         #expect(await first.value.text.contains(r.id))
         #expect(model.attention.state(of: parent) == .working)
 
         // The brief comes with the second call, on the options the user chose.
-        #expect(await model.startSessionCall(parent, call(["proposal_id": .string(r.id)], "o2")).isError)
-        let started = await model.startSessionCall(parent, call(["proposal_id": .string(r.id), "prompt": "Add it.", "background": .string(background)], "o2"))
+        #expect(await model.nestedWork.startSessionCall(parent, call(["proposal_id": .string(r.id)], "o2")).isError)
+        let started = await model.nestedWork.startSessionCall(parent, call(["proposal_id": .string(r.id), "prompt": "Add it.", "background": .string(background)], "o2"))
         #expect(!started.isError, "\(started.text)")
         let child = try #require(model.nested.record(toolUse: "o2")?.child)
         #expect(model.harnesses.claude.sessionModel(child) == "haiku" && model.harnesses.claude.sessionEffort(child) == .low && model.isPlanMode(child))
@@ -153,7 +153,7 @@ struct NestedSessionsTests {
 
         let here = offer("o3")
         try await eventually("the second card") { model.nested.openOffer(of: parent) != nil }
-        model.answerOffer(try #require(model.nested.openOffer(of: parent)).id, .here)
+        model.nestedWork.answerOffer(try #require(model.nested.openOffer(of: parent)).id, .here)
         #expect(await here.value.text.contains("Do the task in this session"))
 
         let stopped = offer("o4")
@@ -168,18 +168,18 @@ struct NestedSessionsTests {
         let (model, launcher, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
         func offer(_ id: String) -> Task<(text: String, isError: Bool), Never> {
-            Task { await model.startSessionCall(parent, call(["initiation": "offer", "title": "License"], id)) }
+            Task { await model.nestedWork.startSessionCall(parent, call(["initiation": "offer", "title": "License"], id)) }
         }
         let first = offer("o1")
         try await eventually("the card") { model.nested.openOffer(of: parent) != nil }
-        model.alwaysAnswerOffers(try #require(model.nested.openOffer(of: parent)).id, .newSession)
+        model.nestedWork.alwaysAnswerOffers(try #require(model.nested.openOffer(of: parent)).id, .newSession)
         #expect(await first.value.text.contains("chose New session"))
 
         // No card: straight to the brief, which starts it.
         #expect(await offer("o2").value.text.hasPrefix("No card was shown"))
         let r = try #require(model.nested.record(toolUse: "o2"))
         #expect(r.state == .accepted && model.nested.openOffers.isEmpty && launcher.sessions == [parent])
-        #expect(await !model.startSessionCall(parent, call(["proposal_id": .string(r.id), "prompt": "Add it.", "background": .string(background)], "o3")).isError)
+        #expect(await !model.nestedWork.startSessionCall(parent, call(["proposal_id": .string(r.id), "prompt": "Add it.", "background": .string(background)], "o3")).isError)
         #expect(launcher.sessions.count == 2)
 
         model.defaults.set(NestedOfferPolicy.here.rawValue, forKey: NestedOfferPolicy.key)
@@ -187,7 +187,7 @@ struct NestedSessionsTests {
         #expect(model.nested.record(toolUse: "o4")?.state == .here)
 
         // Claude's own ideas still show their card.
-        _ = await model.startSessionCall(parent, call(brief("own_initiative", "Parser docs"), "s1"))
+        _ = await model.nestedWork.startSessionCall(parent, call(brief("own_initiative", "Parser docs"), "s1"))
         #expect(model.nested.record(toolUse: "s1")?.state == .open)
         await model.services.pool.shutdownAll()
     }
@@ -197,8 +197,8 @@ struct NestedSessionsTests {
     @Test func aTaskInProgressMovesToAFork() async throws {
         let (model, launcher, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
-        #expect(await model.handOffCall(parent, call(["title": "Parser fix"])).isError)
-        let answer = await model.handOffCall(parent, call(handOff))
+        #expect(await model.nestedWork.handOffCall(parent, call(["title": "Parser fix"])).isError)
+        let answer = await model.nestedWork.handOffCall(parent, call(handOff))
         #expect(!answer.isError && answer.text.hasPrefix("Moved: [Parser fix](#session-"), "\(answer.text)")
         let r = try #require(model.nested.record(toolUse: "t1"))
         let child = try #require(r.child)
@@ -226,7 +226,7 @@ struct NestedSessionsTests {
              #"{"type":"assistant","uuid":"u3","message":{"role":"assistant","content":[{"type":"text","text":"The answer"}]}}"#]
             .joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
         model.services.pool.policy.maxRunning = 1
-        let answer = await model.handOffCall(parent, call(handOff, "t9"))
+        let answer = await model.nestedWork.handOffCall(parent, call(handOff, "t9"))
         #expect(!answer.isError && answer.text.contains("not running yet"))
         #expect(launcher.sessions == [parent])
         endTurn(launcher, parent)
@@ -239,7 +239,7 @@ struct NestedSessionsTests {
     @Test func aForkNeedsNoBackgroundAndKeepsTheModel() async throws {
         let (model, launcher, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
-        let answer = await model.startSessionCall(parent, call(["initiation": "user_asked", "title": "Docs", "prompt": "Write them.",
+        let answer = await model.nestedWork.startSessionCall(parent, call(["initiation": "user_asked", "title": "Docs", "prompt": "Write them.",
                                                                "context": "fork", "model": "haiku", "effort": "low"]))
         #expect(!answer.isError, "\(answer.text)")
         let r = try #require(model.nested.record(toolUse: "t1"))
@@ -253,8 +253,8 @@ struct NestedSessionsTests {
         let (model, launcher, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
         model.services.pool.policy.maxRunning = 2
-        #expect(await !model.startSessionCall(parent, call(brief("user_asked", "One"), "a")).isError)
-        let second = await model.startSessionCall(parent, call(brief("user_asked", "Two"), "b"))
+        #expect(await !model.nestedWork.startSessionCall(parent, call(brief("user_asked", "One"), "a")).isError)
+        let second = await model.nestedWork.startSessionCall(parent, call(brief("user_asked", "Two"), "b"))
         #expect(second.text.hasPrefix("Not running yet"))
         #expect(model.nested.record(toolUse: "b")?.state == .waiting && launcher.sessions.count == 2)
         endTurn(launcher, try #require(model.nested.record(toolUse: "a")?.child))
@@ -263,7 +263,7 @@ struct NestedSessionsTests {
         // The first one's report waits for the second: nobody wakes the parent while a child works.
         endTurn(launcher, parent)
         try await eventually("the parent's turn is over") { model.runtime(for: parent)?.isTurnActive == false }
-        await model.settleNested()
+        await model.nestedWork.settle()
         #expect(launcher.prompts(parent).count == 1)
         await model.services.pool.shutdownAll()
     }
@@ -271,13 +271,13 @@ struct NestedSessionsTests {
     @Test func aStoppedChildWakesNobody() async throws {
         let (model, launcher, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
-        _ = await model.startSessionCall(parent, call(brief("user_asked", "Docs")))
+        _ = await model.nestedWork.startSessionCall(parent, call(brief("user_asked", "Docs")))
         let child = try #require(model.nested.record(toolUse: "t1")?.child)
         endTurn(launcher, parent)
         await model.runtime(for: child)?.interrupt()
         endTurn(launcher, child, "")
         try await eventually("a note") { model.nested.notes.count == 1 }
-        await model.settleNested()
+        await model.nestedWork.settle()
         #expect(model.nested.notes.first?.text.contains("stopped by the user") == true)
         #expect(launcher.prompts(parent).count == 1)
         await model.services.pool.shutdownAll()
@@ -287,24 +287,24 @@ struct NestedSessionsTests {
         let (model, launcher, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
         model.harnesses.claude.modeWanted[parent] = .acceptEdits
-        #expect(await model.startSessionCall(parent, call(["initiation": "user_asked", "title": "X", "background": .string(background)])).isError)
-        #expect(await model.startSessionCall(parent, call(["initiation": "user_asked", "title": "X", "prompt": "Y", "background": "short"])).isError)
-        #expect(await model.startSessionCall(parent, call(brief("user_asked", "X", ["permission_mode": "bypassPermissions"]))).text.contains("looser"))
+        #expect(await model.nestedWork.startSessionCall(parent, call(["initiation": "user_asked", "title": "X", "background": .string(background)])).isError)
+        #expect(await model.nestedWork.startSessionCall(parent, call(["initiation": "user_asked", "title": "X", "prompt": "Y", "background": "short"])).isError)
+        #expect(await model.nestedWork.startSessionCall(parent, call(brief("user_asked", "X", ["permission_mode": "bypassPermissions"]))).text.contains("looser"))
         // Not a git repository: it can't start in a worktree, and the card stays with the reason.
-        let failed = await model.startSessionCall(parent, call(brief("user_asked", "X", ["use_worktree": true]), "w"))
+        let failed = await model.nestedWork.startSessionCall(parent, call(brief("user_asked", "X", ["use_worktree": true]), "w"))
         #expect(failed.isError)
         #expect(model.nested.record(toolUse: "w")?.state == .open && model.nested.record(toolUse: "w")?.problem != nil)
-        for i in 0..<3 { #expect(await !model.startSessionCall(parent, call(brief("own_initiative", "S\(i)"), "s\(i)")).isError) }
-        #expect(await model.startSessionCall(parent, call(brief("own_initiative", "S3"), "s3")).text.hasPrefix("Not shown"))
+        for i in 0..<3 { #expect(await !model.nestedWork.startSessionCall(parent, call(brief("own_initiative", "S\(i)"), "s\(i)")).isError) }
+        #expect(await model.nestedWork.startSessionCall(parent, call(brief("own_initiative", "S3"), "s3")).text.hasPrefix("Not shown"))
         #expect(launcher.sessions == [parent])
         await model.services.pool.shutdownAll()
     }
 
     @Test func claudePicksOnlyACheaperModel() {
-        #expect(AppModel.modelRank("claude-haiku-5-5") < AppModel.modelRank("opus"))
-        #expect(AppModel.modelRank("something-new") > AppModel.modelRank("claude-opus-5-6"))
-        #expect(AppModel.handle("Añadir docs, and then the many tests") == "anadir-docs-and-then-the")
-        #expect(AppModel.handle("…") == "session")
+        #expect(NestedSessionCoordinator.modelRank("claude-haiku-5-5") < NestedSessionCoordinator.modelRank("opus"))
+        #expect(NestedSessionCoordinator.modelRank("something-new") > NestedSessionCoordinator.modelRank("claude-opus-5-6"))
+        #expect(NestedSessionCoordinator.handle("Añadir docs, and then the many tests") == "anadir-docs-and-then-the")
+        #expect(NestedSessionCoordinator.handle("…") == "session")
     }
 
     @Test func cardsSurviveARestartAndOffersDoNot() throws {
@@ -327,7 +327,7 @@ struct NestedSessionsTests {
     /// A parent whose turn is over, and its child at work.
     private func makeFamily() async throws -> (AppModel, ManyLauncher, SessionID, SessionID, URL) {
         let (model, launcher, parent, support) = try await makeModel()
-        _ = await model.startSessionCall(parent, call(brief("user_asked", "Parser docs", ["name": "docs"])))
+        _ = await model.nestedWork.startSessionCall(parent, call(brief("user_asked", "Parser docs", ["name": "docs"])))
         let child = try #require(model.nested.record(toolUse: "t1")?.child)
         endTurn(launcher, parent)
         try await eventually("the parent idles") { !model.attention.isTurnLive(parent) }
@@ -337,15 +337,15 @@ struct NestedSessionsTests {
     @Test func aChildsRequestCanBeAnsweredInItsParent() async throws {
         let (model, launcher, parent, child, support) = try await makeFamily()
         defer { try? FileManager.default.removeItem(at: support) }
-        #expect(model.nestedRequest(of: parent) == nil)
+        #expect(model.nestedWork.nestedRequest(of: parent) == nil)
         launcher.connection(child)?.emit(#"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"make docs"},"tool_use_id":"b1"}}"#)
-        try await eventually("the request") { model.nestedRequest(of: parent) != nil }
-        let asked = try #require(model.nestedRequest(of: parent))
+        try await eventually("the request") { model.nestedWork.nestedRequest(of: parent) != nil }
+        let asked = try #require(model.nestedWork.nestedRequest(of: parent))
         #expect(asked.child == child && asked.title == "Parser docs")
         #expect(model.attention.state(of: child) == .needsYou && model.attention.state(of: parent) != .needsYou)  // counted once
-        #expect(model.nestedRequest(of: child) == nil)
+        #expect(model.nestedWork.nestedRequest(of: child) == nil)
         await asked.runtime.respond(asked.request, .allow(asked.request))
-        #expect(model.nestedRequest(of: parent) == nil)
+        #expect(model.nestedWork.nestedRequest(of: parent) == nil)
         #expect(launcher.connection(child)?.written.last?.contains("\"behavior\":\"allow\"") == true)
         #expect(launcher.prompts(parent).count == 1)
         await model.services.pool.shutdownAll()
@@ -355,7 +355,7 @@ struct NestedSessionsTests {
         let (model, launcher, parent, child, support) = try await makeFamily()
         defer { try? FileManager.default.removeItem(at: support) }
         func message(_ to: String, _ text: String) async -> (text: String, isError: Bool) {
-            await model.messageSessionCall(parent, call(["session": .string(to), "message": .string(text)], "m"))
+            await model.nestedWork.messageSessionCall(parent, call(["session": .string(to), "message": .string(text)], "m"))
         }
         #expect(await message("nobody", "Hi").isError)
         #expect(await message("docs", " ").isError)

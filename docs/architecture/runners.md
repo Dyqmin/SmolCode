@@ -408,12 +408,12 @@ servers hosted by the app"); no process or port of their own.
   `otherBoundPrs`; the bound PR is the one `url` names, else the newest open one). Codex has it too (ADR 0217). Not yet: `bind_pr`, `set_monitor`, another Session's PRs.
 
 - **Nested Sessions** (ADR 0205, the desktop app's `ccd_session` `start_session`; its rules in cli-facts, "`ccd_session`
-  `start_session` in detail"): `NestedSessionTools` (Runners) has the texts, `NestedSessionsModel` and the `AppModel`
-  extension beside it (AppUI, `NestedSessions.swift`) the behavior.
+  `start_session` in detail"): `NestedSessionTools` (Runners) has the texts, `NestedSessionsModel` (AppUI, `Nested/`) the records,
+  `NestedSessionCoordinator` the behavior.
   - Records (`NestedSessionRecord`: kind, state, options, parent, child, the calls' `tool_use` IDs) and notes the parent's
     Claude hasn't had yet (`NestedNoteRecord`) live in the index database.
   - `startNested` checks for a free slot first, then makes the worktree, sets the folder, Section, Account, name and
-    controls, starts the process and sends the brief. No slot: `waiting`, tried again after any turn ends (`settleNested`).
+    controls, starts the process and sends the brief. No slot: `waiting`, tried again after any turn ends (`settle`).
     Any other failure: the card is open again with the reason.
   - An `offer`'s handler waits on `NestedSessionsModel.answer(to:)`: the card, ⌘↩ / Esc in an empty composer, or
     cancellation answers it.
@@ -423,15 +423,15 @@ servers hosted by the app"); no process or port of their own.
     `fork`. `startNested` then has `ForkCoordinator` cut the child from its parent, so it launches as `.fork` like the user's own; its brief is
     the task alone (`NestedBrief` with an empty background). A moved task that had to wait for a slot is cut at the call that
     moved it (`HarnessDriver.forkPoint(atCall:in:)`). One that can't start leaves no card: Claude is told to go on with it here.
-  - `nestedTurnEnded` writes the note; `deliverNotes` continues an idle parent (`canContinue` has the conditions);
+  - `turnEnded` writes the note; `deliverNotes` continues an idle parent (`canContinue` has the conditions);
     `addingNotes` puts the rest in front of the user's next message as a system reminder. A `/command` goes alone.
   - `messageSessionCall` stores the follow-up as a note addressed to the child; `deliverMessages` sends an idle child all of
-    them as one turn (ADR 0206). `settleNested` serves children before parents, so a parent isn't continued while a child is.
+    them as one turn (ADR 0206). `settle` serves children before parents, so a parent isn't continued while a child is.
   - `nestedRequest(of:)` is the child's request the parent's composer shows (`PendingApprovalCard`, `from`); the answer goes to
     the child's own `SessionRuntime`.
   - Codex (ADR 0216): `NestedSessionTools.harness` picks the texts and leaves out `model`. Its forks (ADR 0219) have no last turn while the call is
     open, else the turn that moved the task (`setForkPoint`). A child has its parent's harness;
-    `RuntimeCoordinator.start` starts either's process. An open offer is a tail row (`AppModel.withOpenOffer`), as Codex's file has the call only once
+    `RuntimeCoordinator.start` starts either's process. An open offer is a tail row (`withOpenOffer`), as Codex's file has the call only once
     it's answered. Tests: `CodexNestedSessionsTests` (in-memory `app-server`, `CodexDriver.launcher`).
   - Not given to side chats (`SideChatStore.isSideChat`) or to nested Sessions, also not while one starts (`startingChildren`). The Settings switch is `nestedSessions`.
   - Tests: `NestedSessionsTests` (whole flows on in-memory processes, `ClaudeDriver.launcher`),

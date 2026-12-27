@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 public struct AppSettingsView: View {
     @AppStorage("terminalByDefault") private var terminalByDefault = false
     @AppStorage(AppModel.nextStepToolKey) private var nextStepTool = true
-    @AppStorage(AppModel.nestedSessionsKey) private var nestedSessions = true
+    @AppStorage(NestedSessionCoordinator.nestedSessionsKey) private var nestedSessions = true
     @AppStorage(NestedOfferPolicy.key) private var nestedOffers = NestedOfferPolicy.ask
     @AppStorage(AppearanceMode.key) private var appearance: AppearanceMode = .dark
     @AppStorage(ThemeStore.selectionKey) private var presetID = ThemeStore.defaultPresetID

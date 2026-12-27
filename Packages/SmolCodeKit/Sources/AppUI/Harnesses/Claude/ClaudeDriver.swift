@@ -315,7 +315,7 @@ final class ClaudeDriver: HarnessDriver {
     func childName(of mode: SessionMode) -> String { mode.cli }
 
     func childModel(_ asked: String, of parent: SessionID) -> String? {
-        AppModel.modelRank(asked) <= AppModel.modelRank(childModelCeiling(parent)) ? asked : nil
+        NestedSessionCoordinator.modelRank(asked) <= NestedSessionCoordinator.modelRank(childModelCeiling(parent)) ? asked : nil
     }
 
     func childEffort(_ asked: String, of parent: SessionID) -> String? {

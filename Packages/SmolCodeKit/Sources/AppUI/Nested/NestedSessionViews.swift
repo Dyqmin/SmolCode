@@ -86,11 +86,11 @@ private struct NestedOfferCard: View {
                 NestedOptionsButton(record: record, model: model)
                 NestedDontAskButton(id: record.id, model: model)
                 Spacer(minLength: theme.spacing.s)
-                Button { model?.answerOffer(record.id, .here) } label: {
+                Button { model?.nestedWork.answerOffer(record.id, .here) } label: {
                     HStack(spacing: theme.spacing.s) { Text("Do it here"); KeyCap("Esc") }
                 }
                 .buttonStyle(.wash).help("\(record.agentName(model)) does it in this Session (Esc with an empty message field)")
-                Button { model?.answerOffer(record.id, .newSession) } label: {
+                Button { model?.nestedWork.answerOffer(record.id, .newSession) } label: {
                     HStack(spacing: theme.spacing.s) {
                         Text("New Session")
                         HStack(spacing: theme.spacing.xxs) { KeyCap("⌘", onFill: true); KeyCap("↩", onFill: true) }
@@ -135,9 +135,9 @@ private struct NestedSuggestionCard: View {
             HStack(spacing: theme.spacing.s) {
                 NestedOptionsButton(record: r, model: model)
                 Spacer(minLength: theme.spacing.s)
-                Button("Do it here") { run { await $0.doSuggestionHere(r.id) } }
+                Button("Do it here") { run { await $0.nestedWork.doSuggestionHere(r.id) } }
                     .buttonStyle(.wash).help("Asks \(r.agentName(model)) to do it in this Session")
-                Button("Start Session") { run { await $0.startSuggestion(r.id) } }
+                Button("Start Session") { run { await $0.nestedWork.startSuggestion(r.id) } }
                     .buttonStyle(.washProminent).help("Starts it now; this Session goes on")
             }
             .disabled(clicked || model == nil)
@@ -145,7 +145,7 @@ private struct NestedSuggestionCard: View {
         }
         .nestedCard(theme)
         .overlay(alignment: .topTrailing) {
-            Button { model?.dismissSuggestion(r.id) } label: {
+            Button { model?.nestedWork.dismissSuggestion(r.id) } label: {
                 Image(systemName: "xmark").font(.ui(size: theme.type.uiCaption, weight: .semibold))
             }
             .buttonStyle(.washCircle).disabled(clicked)
@@ -182,7 +182,7 @@ private struct NestedChildRow: View {
 
     var body: some View {
         let child = record.state == .started ? record.child : nil
-        let status = child.flatMap { model?.nestedStatus($0) } ?? NestedStatus(state: .idle, line: "Waiting to start")
+        let status = child.flatMap { model?.nestedWork.nestedStatus($0) } ?? NestedStatus(state: .idle, line: "Waiting to start")
         Button { if let child { model?.openForkParent(child) } } label: {
             HStack(spacing: theme.spacing.m) {
                 VStack(alignment: .leading, spacing: theme.spacing.xxs) {
@@ -198,7 +198,7 @@ private struct NestedChildRow: View {
                 if child != nil {
                     Image(systemName: "chevron.right").font(.ui(.caption2).weight(.semibold)).foregroundStyle(.textTertiary)
                 } else {
-                    Button { model?.dismissSuggestion(record.id) } label: { Image(systemName: "xmark").font(.ui(size: theme.type.uiCaption, weight: .semibold)) }
+                    Button { model?.nestedWork.dismissSuggestion(record.id) } label: { Image(systemName: "xmark").font(.ui(size: theme.type.uiCaption, weight: .semibold)) }
                         .buttonStyle(.washCircle).help("Don’t start it").accessibilityLabel("Don’t start it")
                 }
             }
@@ -252,7 +252,7 @@ private struct NestedDontAskButton: View {
                 ForEach([NestedOfferPolicy.newSession, .here]) { policy in
                     MenuRow(selected: false) {
                         open = false
-                        model?.alwaysAnswerOffers(id, policy)
+                        model?.nestedWork.alwaysAnswerOffers(id, policy)
                     } label: {
                         Text(policy.title)
                         Spacer(minLength: theme.spacing.s)
@@ -276,7 +276,7 @@ private struct NestedOptionsForm: View {
 
     var body: some View {
         if let r = model.nested.records[id] {
-            let options = Binding(get: { model.nestedOptions(r) }, set: { model.setNestedOptions($0, of: id) })
+            let options = Binding(get: { model.nestedWork.nestedOptions(r) }, set: { model.nestedWork.setNestedOptions($0, of: id) })
             let folder = model.cwd(of: r.parent), hasRepo = folder.flatMap(GitRepo.find(containing:)) != nil
             let driver = model.driver(of: r.parent), models = driver.childModels(of: r.parent)
             Form {

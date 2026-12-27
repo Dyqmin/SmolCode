@@ -146,7 +146,7 @@ public final class AppModel {
                      transcript: { [weak self] in self?.openTranscript(of: $0) },
                      folder: { [weak self] in self?.cwd(of: $0) },
                      title: { [weak self] in self?.title(of: $0) ?? "" },
-                     addingNestedNotes: { [weak self] in self?.addingNotes(to: $0, for: $1) ?? ($0, []) },
+                     addingNestedNotes: { [weak self] in self?.nestedWork.adding(to: $0, for: $1) ?? ($0, []) },
                      askSideChat: { [weak self] prompt, id in
                          guard let self, sideChats.parents[id] != nil else { return false }
                          await sideChats.send(prompt, to: id)
@@ -162,6 +162,18 @@ public final class AppModel {
                      isClosing: { [weak self] in self?.services.pool.isClosing ?? true },
                      planResetText: { [weak self] in self?.planResetText(for: $0) },
                      show: { [weak self] in self?.processStatus = $0 }))
+    /// Starting nested Sessions, and what they and their parents tell each other.
+    @ObservationIgnored private(set) lazy var nestedWork: NestedSessionCoordinator = .init(
+        nested: nested, store: store, defaults: defaults, harnesses: harnesses, accounts: accounts, workspaces: workspaces, attention: attention,
+        activity: activity, drafts: drafts, draftCheckout: draftCheckout, forks: forks, processes: processes, prompts: prompts, goals: goals, sideChats: sideChats,
+        needs: .init(selected: { [weak self] in self?.selectedSessionID },
+                     transcript: { [weak self] in self?.openTranscript(of: $0) },
+                     transcriptFile: { [weak self] in self?.transcriptURL(of: $0) },
+                     folder: { [weak self] in self?.cwd(of: $0) },
+                     title: { [weak self] in self?.title(of: $0) ?? "" },
+                     services: { [weak self] in await self?.readyServices() },
+                     pool: { [unowned self] in services.pool },
+                     runsInTerminal: { [weak self] in self?.terminals[$0]?.isProcessRunning == true }))
     /// Forks before their first prompt.
     @ObservationIgnored private(set) lazy var forks: ForkCoordinator = .init(
         store: store, harnesses: harnesses, drafts: drafts, workspaces: workspaces, composer: composer,
@@ -512,6 +524,14 @@ public final class AppModel {
         select(parent)
     }
 
+    /// `[title](#session-<id>)` in a reply opens that Session.
+    func openSessionLink(_ url: URL) -> Bool {
+        guard url.scheme == nil, let id = url.fragment.flatMap({ $0.hasPrefix("session-") ? SessionID(String($0.dropFirst(8))) : nil }),
+              nested.parents[id.rawValue] != nil || (try? store.session(id)) != nil else { return false }
+        openForkParent(id)
+        return true
+    }
+
     // MARK: Running (headless, ADR 0027)
 
     /// The JSONL path the CLI will use: `<projects>/<cwd with non-alphanumerics as "-">/<id>.jsonl` (cli-facts).
@@ -749,12 +769,12 @@ public final class AppModel {
                 if driver.connectors != nil { Task { if let place = self.connectorPlace(of: id) { await self.connectors.turnEnded(at: place) } } }
             }
             self?.pullRequests.turnEnded(id)
-            self?.nestedTurnEnded(id, result)
-            Task { await self?.settleNested() }
+            self?.nestedWork.turnEnded(id, result)
+            Task { await self?.nestedWork.settle() }
         }
         rt.onSettled = { [weak self] exited in
-            if exited { self?.nestedProcessEnded(id); self?.usage.stopWaiting(for: id) }
-            Task { await self?.settleNested() }
+            if exited { self?.nestedWork.processEnded(id); self?.usage.stopWaiting(for: id) }
+            Task { await self?.nestedWork.settle() }
             Task { await self?.goalWork.startWaiting(id) }
         }
         rt.onGoal = { [weak self] in self?.goalWork.changed($0, in: id) }
@@ -766,7 +786,7 @@ public final class AppModel {
             self?.commandNotes.add([CommandNotes.line(command, end)], for: id)
             Task { await self?.goalWork.tellOfCommands(id) }
             // Its Session may have been all that kept a nested one waiting for a slot.
-            Task { await self?.settleNested() }
+            Task { await self?.nestedWork.settle() }
         }
     }
 

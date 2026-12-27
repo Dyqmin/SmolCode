@@ -128,7 +128,7 @@ struct CodexNestedSessionsTests {
         #expect(codex.tools(parent)[AppToolNames.server("session")] == ["start_session", "hand_off_to_session", "dismiss_task", "message_session"])
         #expect(codex.tools(parent)[AppToolNames.server("pr")] == ["get_status"])
 
-        let answer = await model.startSessionCall(parent, call(brief(["effort": "ultra", "model": "small"])))
+        let answer = await model.nestedWork.startSessionCall(parent, call(brief(["effort": "ultra", "model": "small"])))
         #expect(!answer.isError, "\(answer.text)")
         let r = try #require(model.nested.record(toolUse: "t1")), child = try #require(r.child)
         #expect(model.harness(of: child) == .codex && codex.sessions == [parent, child])
@@ -149,7 +149,7 @@ struct CodexNestedSessionsTests {
         try await eventually("the note is delivered") { model.nested.notes.isEmpty }
 
         // A follow-up reaches the child as Codex's words.
-        #expect(await !model.messageSessionCall(parent, call(["session": .string(r.name), "message": "Use Swift 6."], "t2")).isError)
+        #expect(await !model.nestedWork.messageSessionCall(parent, call(["session": .string(r.name), "message": "Use Swift 6."], "t2")).isError)
         #expect(codex.prompts(child).last?.contains("written by Codex") == true)
         await model.services.pool.shutdownAll()
     }
@@ -158,11 +158,11 @@ struct CodexNestedSessionsTests {
     @Test func anOpenOfferIsALiveRow() async throws {
         let (model, _, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
-        let waiting = Task { await model.startSessionCall(parent, call(["initiation": "offer", "title": "Parser docs"])) }
+        let waiting = Task { await model.nestedWork.startSessionCall(parent, call(["initiation": "offer", "title": "Parser docs"])) }
         try await eventually("the card") { model.nested.openOffer(of: parent) != nil }
-        func offers() -> [NestedCard] { model.withOpenOffer(model.runtime(for: parent)?.liveRows(openRun: false) ?? []).compactMap { if case .offer(let card) = $0 { card } else { nil } } }
+        func offers() -> [NestedCard] { model.nestedWork.withOpenOffer(model.runtime(for: parent)?.liveRows(openRun: false) ?? [], of: model.transcript).compactMap { if case .offer(let card) = $0 { card } else { nil } } }
         #expect(offers().map(\.look) == [.offer] && model.attention.state(of: parent) == .needsYou)
-        model.answerOffer(try #require(offers().first).record.id, .here)
+        model.nestedWork.answerOffer(try #require(offers().first).record.id, .here)
         #expect(await waiting.value.text.contains("Do it here"))
         #expect(offers().isEmpty)
         await model.services.pool.shutdownAll()
@@ -172,7 +172,7 @@ struct CodexNestedSessionsTests {
     @Test func aTaskInProgressMovesToAFork() async throws {
         let (model, codex, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
-        let answer = await model.handOffCall(parent, call(["title": "Parser fix", "remaining_plan": "Fix `parse()`, then run the tests."]))
+        let answer = await model.nestedWork.handOffCall(parent, call(["title": "Parser fix", "remaining_plan": "Fix `parse()`, then run the tests."]))
         #expect(!answer.isError && answer.text.hasPrefix("Moved: [Parser fix](#session-"), "\(answer.text)")
         let child = try #require(model.nested.record(toolUse: "t1")?.child)
         let fork = try #require(codex.sent(child, "thread/fork").first)
@@ -191,7 +191,7 @@ struct CodexNestedSessionsTests {
     @Test func aForkNeedsNoBackgroundAndKeepsTheEffort() async throws {
         let (model, codex, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
-        let answer = await model.startSessionCall(parent, call(["initiation": "user_asked", "title": "Docs", "prompt": "Write them.", "context": "fork", "effort": "low"]))
+        let answer = await model.nestedWork.startSessionCall(parent, call(["initiation": "user_asked", "title": "Docs", "prompt": "Write them.", "context": "fork", "effort": "low"]))
         #expect(!answer.isError, "\(answer.text)")
         let r = try #require(model.nested.record(toolUse: "t1")), child = try #require(r.child)
         #expect(r.fork && r.effort == nil && codex.sent(child, "thread/fork").count == 1 && codex.sent(child, "thread/start").isEmpty)
@@ -211,7 +211,7 @@ struct CodexNestedSessionsTests {
         try model.store.noteThread("01a2b230-4836-7410-99df-429e538d9977", of: parent, harness: .codex)
         try await model.indexer.filesChanged([file])
         model.services.pool.policy.maxRunning = 1
-        let answer = await model.handOffCall(parent, call(["title": "Parser fix", "remaining_plan": "Fix it."], "t9"))
+        let answer = await model.nestedWork.handOffCall(parent, call(["title": "Parser fix", "remaining_plan": "Fix it."], "t9"))
         #expect(!answer.isError && answer.text.contains("not running yet"))
         codex.endTurn(parent)
         try await eventually("it starts") { model.nested.record(toolUse: "t9")?.state == .started }
@@ -223,10 +223,10 @@ struct CodexNestedSessionsTests {
     @Test func aDismissalGoesWithTheNextMessageUnseen() async throws {
         let (model, codex, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
-        _ = await model.startSessionCall(parent, call(brief(["initiation": "own_initiative"])))
+        _ = await model.nestedWork.startSessionCall(parent, call(brief(["initiation": "own_initiative"])))
         codex.endTurn(parent)
         try await eventually("idle") { !model.attention.isTurnLive(parent) }
-        model.dismissSuggestion(try #require(model.nested.record(toolUse: "t1")).id)
+        model.nestedWork.dismissSuggestion(try #require(model.nested.record(toolUse: "t1")).id)
         await model.send("What's left?")
         let last = try #require(codex.prompts(parent).last)
         #expect(last.contains("dismissed your suggestion") && last.hasSuffix("What's left?"))

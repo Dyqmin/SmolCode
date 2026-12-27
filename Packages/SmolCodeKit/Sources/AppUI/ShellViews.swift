@@ -30,7 +30,7 @@ struct SessionListView: View {
                 if model.workspaces.showsRows(of: section.id) {
                     // Rows are identified by `sessionID`, the selection's type: List ignores a `.tag` whose
                     // type differs from the ForEach identity, and clicks then select nothing (macOS 27.2).
-                    ForEach(model.families(section.sessions), id: \.session.sessionID) { family in
+                    ForEach(model.attention.families(section.sessions), id: \.session.sessionID) { family in
                         FamilyRows(family: family, sectionID: section.id)
                     }
                     if section.sessions.isEmpty {
@@ -98,7 +98,7 @@ struct SessionListView: View {
     private static func rowCount(of section: SidebarSnapshot.Section, in model: AppModel) -> Int {
         guard !model.workspaces.sectionsCollapsed.contains(section.id) else { return 0 }
         guard !section.sessions.isEmpty else { return 1 }  // an empty one says so in a row
-        return model.families(section.sessions).reduce(0) {
+        return model.attention.families(section.sessions).reduce(0) {
             $0 + 1 + (model.workspaces.forksExpanded($1, selected: model.selectedSessionID) ? $1.members.count : 0)
         }
     }
@@ -106,7 +106,7 @@ struct SessionListView: View {
     /// The Sessions the sidebar shows, top to bottom (for the arrow keys).
     private var visibleSessionIDs: [SessionID] {
         model.workspaces.sidebar.sections.filter { !model.workspaces.sectionsCollapsed.contains($0.id) }.flatMap { section in
-            model.families(section.sessions).flatMap { family in
+            model.attention.families(section.sessions).flatMap { family in
                 [family.session.sessionID]
                     + (model.workspaces.forksExpanded(family, selected: model.selectedSessionID) ? family.members.map(\.sessionID) : [])
             }

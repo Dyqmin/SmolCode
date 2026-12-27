@@ -95,7 +95,7 @@ extension AppModel: HarnessContext {
     func appTools(for id: SessionID) -> AppToolRegistry {
         .standard(nextStep: offersNextStep,
                   pullRequestStatus: { [weak self] url in await self?.pullRequestReport(id, url: url) ?? "{}" },
-                  nestedSessions: nestedTools(for: id))
+                  nestedSessions: nestedWork.tools(for: id))
     }
 
     /// `get_status`'s answer (ADRs 0178, 0181): the Session's PRs, asked about now; `url` names one of them.

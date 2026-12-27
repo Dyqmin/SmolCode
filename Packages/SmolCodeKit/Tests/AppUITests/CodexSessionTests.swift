@@ -387,7 +387,7 @@ struct CodexSessionTests {
         model.harnesses.codex.pick(for: parent) { $0.mode = .auto; $0.model = "big"; $0.effort = "high" }
         await model.sideChats.ask("Why?", from: SideChatDraft(parent: parent, chat: nil))
         let side = try #require(codex.sessions.first)
-        #expect(side != parent && model.selectedSessionID == parent && model.sideChats.isSideChat(side) && model.nestedTools(for: side) == nil)
+        #expect(side != parent && model.selectedSessionID == parent && model.sideChats.isSideChat(side) && model.nestedWork.tools(for: side) == nil)
         let fork = try #require(codex.sent(side, "thread/fork").first)
         #expect(fork["threadId"]?.stringValue == parent.rawValue && fork["lastTurnId"] == nil)
         let turn = try #require(codex.sent(side, "turn/start").first)

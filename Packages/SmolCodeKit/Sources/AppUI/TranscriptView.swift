@@ -136,7 +136,7 @@ extension TranscriptContent {
         guard let runtime else { return (starting.map { [$0] } ?? []) + shell }
         let openRun = { if case .toolRun? = model.transcript?.rows.last { true } else { false } }()
         // Approvals sit above the composer, not in the transcript (ADR 0092): answering doesn't move the text.
-        return model.withOpenOffer(runtime.liveRows(openRun: openRun, starting: starting)) + shell
+        return model.nestedWork.withOpenOffer(runtime.liveRows(openRun: openRun, starting: starting), of: model.transcript) + shell
     }
 
     /// `!` commands waiting for the next prompt (ADR 0068).

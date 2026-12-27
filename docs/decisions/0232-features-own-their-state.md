@@ -48,7 +48,8 @@ Each builds and leaves the app working:
 8. The remaining `AppModel` extensions. Plan mode and restoring files become parts of the driver when they're touched.
    Done 2026-12-27: what waits in the composer (`ComposerStore`), `!` commands (`ShellCommandStore`: they run processes), Connectors
    (`ConnectorStore`), Accounts (`AccountStore`), side chats
-   (`SideChatStore`), goals (`GoalCoordinator`).
+   (`SideChatStore`), goals (`GoalCoordinator`), nested Sessions
+   (`NestedSessionCoordinator`).
 
 ## Alternatives considered
 
