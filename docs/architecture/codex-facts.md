@@ -219,6 +219,7 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   - `account/rateLimits/updated` comes after every model call, not in between. It has no account ID. It's documented as sparse: null isn't "none".
   - With the mock: headers for another model's limit gave an update for that `limitId` only; without limit headers one came with every window null.
   - `resetsAt` of the same window moves by a second between updates.
+  - A window nobody has used yet: 0, with `resetsAt` a full window from now, moving with the clock. Seen once: both windows went to that before their reset was due.
   - Without a login, or with an API key, the read is an error; updates come with every window null.
   - At the limit (mock only): an update with 100 and `rateLimitReachedType`, `error` with `codexErrorInfo: "usageLimitExceeded"`, a `failed` turn, and a goal
     `usageLimited`. Not seen for real, nor what happens on an account with credits.
