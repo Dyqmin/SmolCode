@@ -203,6 +203,40 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
 - `thread/tokenUsage/updated` has the same numbers as the file's `token_count` ("Transcript files"), and comes once more, with the last count, after a resume and at a
   fork's first turn. `account/rateLimits/updated` has the 5-hour and weekly limits.
 
+### MCP servers
+
+Checked with 0.180.0 on 2026-12-27: isolated `CODEX_HOME`s, a mock model and servers of our own, no account.
+
+- **Where they come from:** `[mcp_servers.<name>]` in the user's `config.toml`; the same in a repo's `.codex/config.toml`, only in a trusted folder; plugins. A repo's
+  file can also change a user's server (`enabled = false`). A user's server wins over a plugin's of the same name.
+- **`config/read {cwd, includeLayers: true}`** takes a few milliseconds and starts no server. `config.mcp_servers` is what counts in the folder; `layers` has each file's own
+  part and version, a repo's in an untrusted folder with a `disabledReason`. It has secrets, and it doesn't list plugins' servers.
+- **`mcpServerStatus/list` starts servers.** Without a `threadId`: all of them, each time, and never a repo's. With one: failed ones are tried again, and one that isn't
+  running yet gets a short-lived copy. `detail: "full"` (the default) starts a second copy of each; so does asking before the thread's servers are up
+  (`mcpServer/startupStatus/updated`: `starting`, then `ready` or `failed`).
+- `runtimeStatus`: `notStarted` is normal, as Codex remembers the tools and starts the server with the first call. `authStatus` isn't a state: a connected server can be
+  `notLoggedIn`.
+- **A thread's own `config`** in `thread/start`, `thread/resume` and `thread/fork` merges with the files: `{"mcp_servers": {"a": {"enabled": false}, "b": {"disabled_tools": [...],
+  "tools": {"t": {"approval_mode": "approve"}}}}}`; plugins' under `{"plugins": {"<plugin>@<marketplace>": {"mcp_servers": …}}}`.
+  - It isn't kept with the thread, and a loaded thread ignores a new one.
+  - **A server Codex doesn't know makes the start fail** ("invalid transport in `mcp_servers.x`"), also one from a repo that isn't trusted yet. An unknown plugin does no harm.
+  - `disabled_tools` replaces the file's list.
+  - With `required = true`, a server that fails makes the start fail.
+- **Trust:** `thread/start` with `workspace-write` or `danger-full-access` trusts the folder and loads its servers at once. `thread/fork` and an ephemeral, `read-only` thread don't.
+  A new thread without a turn can't be resumed ("no rollout found"), and leaves no file.
+- **When a tool asks** (`on-request`, reviewer `user`): without a mode, or `auto`, only tools that aren't marked read-only; `writes` the same, but without offering "always"; `prompt`
+  always; `approve` never. With `never` nothing asks. Not seen: `approve` with the reviewer `auto_review`.
+- **`config/mcpServer/reload`** takes changed files and sign-ins into loaded threads; a call that runs goes on. It fails when a thread has a `config` for a server that's gone, and the
+  thread goes on as it was.
+- **`config/value/write {keyPath, value, mergeStrategy: "replace", expectedVersion}`** writes only the user's file and keeps the rest of it, but a comment right above a removed entry goes
+  with it. `value: null` removes; a `null` inside a value is an error. Errors: `configVersionConflict`, `configValidationError`, `configLayerReadonly`.
+  Removing a server that a repo's file only changes breaks every start in that folder.
+- **Signing in:** `mcpServer/oauth/login {name, threadId, timeoutSecs}` answers `{authorizationUrl, loginId}` and opens no browser; a repo's server needs the `threadId`. Codex takes the callback on
+  a port of its own, so the process has to stay until `mcpServer/oauthLogin/completed {loginId, success, error}`. Another process sees it after a reload.
+- `codex mcp logout -- <name>` exits 0 also when there was nothing to remove. `codex mcp add` replaces a server of the same name without asking.
+- Sign-ins are kept by `mcp_oauth_credentials_store` (`auto`, `file`, `keyring`). In the Keychain the entry's key has the server's name and address but not `CODEX_HOME` (read in the source at
+  `rust-v0.180.0`, not tried), so two homes share it.
+
 From another app's Codex adapter, handled in `CodexRunner`, most of it not seen here: `turn/started` and `turn/completed` can come before
 the answer to `turn/start`; an interrupt for a turn that is over gets no answer; subagents run on their own `threadId` over the
 same connection and go on after an interrupt; `error` with `willRetry` isn't the end of the turn; steering a turn that just ended

@@ -69,7 +69,7 @@ struct CodexSessionTests {
         let id = model.startNewSession(folder: root)
         #expect(model.has([.terminal, .restoresFiles, .changesModeDuringTurn], id) && model.mcpFolder(id) != nil)
         model.setDraftHarness(.codex, for: id)
-        #expect(!model.has(.terminal, id) && !model.has(.changesModeDuringTurn, id) && model.mcpFolder(id) == nil)
+        #expect(!model.has(.terminal, id) && !model.has(.changesModeDuringTurn, id) && model.mcpFolder(id) != nil)
         await model.openInTerminal()
         #expect(model.processStatus == "Couldn't open the terminal: not available for Codex yet." && model.drafts[id] != nil)
         #expect(!model.has(.terminal, nil) && model.commands(of: nil) == nil)
@@ -162,7 +162,7 @@ struct CodexSessionTests {
         #expect(model.harnesses.codex.sessions[id]?.threadID == thread)
         #expect(model.transcript?.sessionID == id)
         #expect(model.canFork(id) && model.canRewind(id) && !model.canUseRemoteControl(id) && model.canStartSideChat)
-        #expect(model.mcpFolder(id) == nil)
+        #expect(model.mcpFolder(id) != nil)
         // Whoever starts it, it's Codex that runs, on the thread the index knows.
         let codex = FakeCodex(), claude = InMemoryLauncher()
         model.harnesses.codex.launcher = codex
@@ -426,7 +426,7 @@ struct CodexSessionTests {
         #expect(names().contains("doctor") && !names().contains("greet"))
         model.setDraftHarness(.codex, for: id)
         try await wait { names().contains("greet") }
-        #expect(names() == ["btw", "compact", "goal", "greet", "model", "review"] && codex.sessions.isEmpty)
+        #expect(names() == ["btw", "compact", "goal", "greet", "mcp", "model", "review"] && codex.sessions.isEmpty)
     }
 
     /// A branch or a commit only when git knows it; anything else is what the words say.

@@ -227,3 +227,4 @@
 - [0224](0224-mcp-servers-can-ask-the-user.md) — An MCP server can ask the user, with a form or a link, and "Always Allow" is offered whichever harness keeps the rule — accepted
 - [0225](0225-commands-that-outlive-their-turn.md) — Commands that outlive their turn are listed under the composer, keep their Session's process alive, and the agent hears how they ended — accepted
 - [0226](0226-goals-run-only-when-the-user-starts-them.md) — A goal is one long turn that only the user starts, and whatever halts it leaves it paused — accepted
+- [0229](0229-connectors-are-an-optional-part-of-a-driver.md) — Connectors are an optional part of a harness's driver; Codex gets its switches with each thread's start and writes its own config — proposed

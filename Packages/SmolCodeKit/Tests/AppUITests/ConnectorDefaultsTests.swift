@@ -88,4 +88,69 @@ struct ConnectorDefaultsTests {
         #expect(ClaudeConnectors.arguments(ConnectorChoice(selection: .none, known: model.connectorChoice(for: id).known), appTools: AppToolRegistry(servers: []))
             == MCPSelection.none.strictArguments)
     }
+
+    /// The same folder and server names, but nothing of one harness reaches the other (ADR 0229).
+    @Test func eachHarnessKeepsItsOwn() async throws {
+        let (model, folder, cleanup) = try model()
+        defer { cleanup() }
+        model.newSession(in: folder)
+        let claude = try #require(model.selectedSessionID)
+        model.newSession(in: folder)
+        let codex = try #require(model.selectedSessionID)
+        model.setDraftHarness(.codex, for: codex)
+        #expect(model.mcpKey(codex) == "codex:default:" + folder.standardizedFileURL.path)
+        await model.setMCPSelection(.excluding(["db"]), for: codex)
+        await model.setMCPToolPolicy(.block, server: "db", tools: ["drop|all"], for: codex)
+        model.recordMCPStatus([MCPServerStatus(name: "plug", state: .connected, origin: .plugin, pluginID: "demo@market")], for: codex)
+        #expect(model.mcpSelection(for: claude) == .all && model.mcpToolPolicy("db", "drop|all", for: claude) == .ask && model.mcpStatus(for: claude) == nil)
+        #expect(CodexConnectors.rules(model.connectorChoice(for: codex))
+            == CodexConnectorRules(selection: .excluding(["db"]), tools: ["db": ["drop|all": .block]], plugins: ["plug": "demo@market"]))
+        model.mcpStatuses = [:]
+        model.mcpAccountStatuses = [:]
+        model.loadMCPStatuses()
+        #expect(model.mcpStatus(for: codex)?.servers.first?.pluginID == "demo@market")
+    }
+
+    /// A running thread doesn't say what it was told to leave out; without it, it couldn't be allowed again.
+    @Test func whatACodexThreadLeavesOutStaysAsItWasSeen() async throws {
+        let (model, folder, cleanup) = try model()
+        defer { cleanup() }
+        model.newSession(in: folder)
+        let id = try #require(model.selectedSessionID)
+        model.setDraftHarness(.codex, for: id)
+        let read = MCPTool(name: "read", readOnly: true), send = MCPTool(name: "send", description: "Sends")
+        model.recordMCPStatus([MCPServerStatus(name: "db", state: .connected, origin: .config, tools: [read]),
+                               MCPServerStatus(name: "mail", state: .connected, origin: .config, tools: [read, send])], for: id)
+        await model.setMCPSelection(.excluding(["db"]), for: id)
+        await model.setMCPToolPolicy(.block, server: "mail", tools: ["send", "unseen"], for: id)
+        model.recordMCPStatus([MCPServerStatus(name: "db", state: .disabled, origin: .config),
+                               MCPServerStatus(name: "mail", state: .connected, origin: .config, tools: [read])], for: id)
+        let status = try #require(model.mcpStatus(for: id))
+        #expect(status.status("db")?.state == .connected && status.status("db")?.tools == [read])
+        #expect(status.status("mail")?.tools == [read, send, MCPTool(name: "unseen")])
+        // Disabled in Codex's own config, not here.
+        await model.setMCPSelection(.all, for: id)
+        model.recordMCPStatus([MCPServerStatus(name: "db", state: .disabled, origin: .config)], for: id)
+        #expect(model.mcpStatus(for: id)?.status("db")?.state == .disabled)
+    }
+
+    /// Looking starts nothing, and a start gets the folder's choices.
+    @Test func aCodexSessionStartsWithItsFoldersChoices() async throws {
+        let (model, folder, cleanup) = try model()
+        defer { cleanup() }
+        let codex = FakeCodex()
+        model.harnesses.codex.launcher = codex
+        model.newSession(in: folder)
+        let id = try #require(model.selectedSessionID)
+        model.setDraftHarness(.codex, for: id)
+        await model.refreshMCPStatusIfRunning(id)
+        _ = (model.connectorRows(for: id), model.connectorSummary(for: id), model.connectorState(MCPRow(name: "db"), for: id))
+        #expect(codex.sessions.isEmpty)
+
+        model.recordMCPStatus([MCPServerStatus(name: "db", state: .connected, origin: .config, scope: "user"),
+                               MCPServerStatus(name: "plug", state: .connected, origin: .plugin, pluginID: "p@m")], for: id)
+        await model.setMCPSelection(.excluding(["db"]), for: id)
+        let runner = try #require(try await model.ensureRuntime(id).runner as? CodexRunner)
+        #expect(runner.connectorRules() == CodexConnectorRules(selection: .excluding(["db"]), plugins: ["plug": "p@m"]))
+    }
 }

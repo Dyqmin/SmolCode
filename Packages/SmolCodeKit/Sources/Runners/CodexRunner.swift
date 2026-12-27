@@ -25,6 +25,9 @@ public final class CodexRunner: ChatRunner {
     /// What the next turn runs with, asked at each start and turn.
     public var turnSettings: @MainActor () -> CodexTurnSettings = { CodexTurnSettings() }
 
+    /// What the app applies to the thread's MCP servers, asked at every start (ADR 0229).
+    public var connectorRules: () -> CodexConnectorRules = { CodexConnectorRules() }
+    var connectorStartup = CodexConnectorStartup()
     /// The App tools, asked at each start (ADR 0215). Codex keeps a thread's tools as they were when it began; a call to
     /// one that isn't served any more is refused.
     public var appTools: @MainActor () -> AppToolRegistry = { AppToolRegistry(servers: []) }
@@ -161,6 +164,7 @@ public final class CodexRunner: ChatRunner {
         forgetTurn()
         (commands, shownCommands, otherTurns, finishedTurns) = ([:], [], [:], [])
         servedTools = appTools()
+        connectorStartup = CodexConnectorStartup()
         generation += 1
         let generation = generation
         setState(.idle)
@@ -188,7 +192,7 @@ public final class CodexRunner: ChatRunner {
                 method = "thread/start"
                 if !servedTools.codexTools.isEmpty { fields["dynamicTools"] = .array(servedTools.codexTools) }
             }
-            let answer = try await request(method, fields)
+            let answer = try await openThread(method, fields, in: cwd)
             guard let id = answer["thread"]?["id"]?.stringValue else { throw CodexError(method: method, message: "no thread ID") }
             threadID = id
             transcript = answer["thread"]?["path"]?.stringValue.map { URL(fileURLWithPath: $0) }
@@ -812,7 +816,7 @@ public final class CodexRunner: ChatRunner {
         try await rpc.write(message)
     }
 
-    private func request(_ method: String, _ params: [String: JSONValue], timeout: Duration = .seconds(30)) async throws -> JSONValue {
+    func request(_ method: String, _ params: [String: JSONValue], timeout: Duration = .seconds(30)) async throws -> JSONValue {
         guard let rpc else { throw RunnerError.notRunning(nil) }
         lastActivity = .now
         return try await rpc.request(method, params, timeout: timeout)
@@ -874,6 +878,7 @@ public final class CodexRunner: ChatRunner {
             eventContinuation.yield(.reply(id: id, .thinking(0, delta, narrates: false)))
         case "item/commandExecution/outputDelta": commandWrote(params)
         case "skills/changed": skillsChanged()
+        case "mcpServer/startupStatus/updated": connectorStartup.note(params)
         case "serverRequest/resolved":
             if let id = params["requestId"] { withdraw(Self.key(id)) }
         case "error":

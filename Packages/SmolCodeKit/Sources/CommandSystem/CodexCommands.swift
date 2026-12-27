@@ -9,6 +9,7 @@ public enum CodexCommands {
         CommandEntry(name: "btw", summary: "Ask something on the side", source: .builtIn, handler: .intent(.sideChat)),
         CommandEntry(name: "goal", summary: "Work towards a goal until it's met", argumentHint: "what should be true when it's done; nothing: show the goal",
                      source: .builtIn, handler: .intent(.goal)),
+        CommandEntry(name: "mcp", summary: "Manage MCP servers", source: .builtIn, handler: .nativeView(.mcp)),
         CommandEntry(name: "compact", summary: "Summarize and compact the conversation", source: .builtIn, handler: .operation(.compact)),
         CommandEntry(name: "review", summary: "Review the uncommitted changes, a branch, a commit, or what you describe",
                      argumentHint: "against <branch>, commit <sha>, or in words; nothing: the uncommitted changes", source: .builtIn, handler: .operation(.review)),
