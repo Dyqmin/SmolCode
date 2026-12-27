@@ -134,7 +134,7 @@ extension AppModel {
 
     /// The folder whose Connectors a Session has. Nil when it has none, or its harness's aren't set up here.
     func connectorFolder(of id: SessionID) -> URL? {
-        driver(of: id).connectors == nil ? nil : newSessions[id] ?? drafts[id]?.folder ?? runtimes[id]?.cwd ?? (try? store.session(id)?.cwd).flatMap { $0 }.map { URL(fileURLWithPath: $0) }
+        driver(of: id).connectors == nil ? nil : drafts.newSessions[id] ?? drafts[id]?.folder ?? runtimes[id]?.cwd ?? (try? store.session(id)?.cwd).flatMap { $0 }.map { URL(fileURLWithPath: $0) }
     }
 
     /// Whose Connectors a Session has now. Work that waits takes it when it starts.

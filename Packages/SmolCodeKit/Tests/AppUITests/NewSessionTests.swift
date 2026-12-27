@@ -57,7 +57,7 @@ struct NewSessionTests {
         let blog = try model.workspaces.create(name: "Blog", repos: [paths[2]])
         let empty = try model.workspaces.create(name: "Empty", repos: [])
         func preselected(in ws: WorkspaceRecord) -> String? {
-            model.preselectedFolder(in: ws.id!).map { PathNormalizer.normalize($0.path) }
+            model.drafts.preselectedFolder(in: ws.id!).map { PathNormalizer.normalize($0.path) }
         }
         #expect(preselected(in: shop) == PathNormalizer.normalize(paths[0]))  // nothing picked: its first folder
 
@@ -140,11 +140,11 @@ struct NewSessionTests {
         model.startNewSession(folder: nil)
         let id = try #require(model.selectedSessionID)
         model.commitDraft(id)
-        #expect(assignment(model, id).section?.name == AppModel.noFolderSectionName)
-        let scratch = try #require(model.newSessions[id])
+        #expect(assignment(model, id).section?.name == DraftStore.noFolderSectionName)
+        let scratch = try #require(model.drafts.newSessions[id])
         #expect(scratch.path.hasPrefix(model.paths.scratch.path))
         #expect(FileManager.default.fileExists(atPath: scratch.path))
-        #expect(!model.folderChoices().contains { $0.hasPrefix(model.paths.scratch.path) })
+        #expect(!model.drafts.folderChoices(in: model.workspaces.currentID).contains { $0.hasPrefix(model.paths.scratch.path) })
     }
 
     @Test func aSectionsPlusUsesAndRemembersItsFolder() async throws {

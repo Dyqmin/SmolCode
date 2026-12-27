@@ -19,19 +19,19 @@ extension AppModel {
         guard let id = selectedSessionID else { return [] }
         var facts: [SessionFact] = []
         let record = selectedSession
-        let folder = record?.cwd ?? drafts[id]?.folder?.path ?? newSessions[id]?.path
+        let folder = record?.cwd ?? drafts[id]?.folder?.path ?? drafts.newSessions[id]?.path
         if let folder {
-            let scratch = isScratchFolder(folder)
+            let scratch = drafts.isScratchFolder(folder)
             if let worktree = worktree(at: folder) {
                 facts.append(SessionFact(icon: "square.split.bottomrightquarter",
                                          text: "\(worktree.mainRepo?.lastPathComponent ?? "Worktree") (worktree)",
                                          help: (folder as NSString).abbreviatingWithTildeInPath))
             } else {
-                facts.append(SessionFact(icon: "folder", text: scratch ? Self.noFolderSectionName : URL(fileURLWithPath: folder).lastPathComponent,
+                facts.append(SessionFact(icon: "folder", text: scratch ? DraftStore.noFolderSectionName : URL(fileURLWithPath: folder).lastPathComponent,
                                          help: (folder as NSString).abbreviatingWithTildeInPath))
             }
         } else if drafts[id] != nil {
-            facts.append(SessionFact(icon: "folder", text: Self.noFolderSectionName, help: "Starts in a scratch folder of its own"))
+            facts.append(SessionFact(icon: "folder", text: DraftStore.noFolderSectionName, help: "Starts in a scratch folder of its own"))
         }
         if let branch = record?.gitBranch, !branch.isEmpty, branch != "HEAD" {
             facts.append(SessionFact(icon: "arrow.triangle.branch", text: branch, help: "Git branch at the last reply"))

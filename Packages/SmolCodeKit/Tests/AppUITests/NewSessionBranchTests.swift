@@ -46,10 +46,10 @@ struct NewSessionBranchTests {
         let id = try #require(model.selectedSessionID)
         #expect(model.drafts[id]?.repo?.currentBranch == "main")
 
-        model.setDraftBranch("feature", worktree: true, for: id)
-        try await model.checkOutDraft(id)
+        model.drafts.setBranch("feature", worktree: true, for: id)
+        try await model.draftCheckout.checkOut(id)
         model.commitDraft(id)
-        let cwd = try #require(model.newSessions[id])
+        let cwd = try #require(model.drafts.newSessions[id])
         // In the repo, named after the branch (nothing was typed), and git doesn't see it (ADR 0204).
         #expect(cwd.deletingLastPathComponent().path == repo.appending(path: ".claude/worktrees").path)
         #expect(cwd.lastPathComponent == "feature-" + id.rawValue.prefix(6).lowercased())
@@ -70,14 +70,14 @@ struct NewSessionBranchTests {
         let repo = try makeRepo(in: support)
         model.startNewSession(folder: repo)
         let id = try #require(model.selectedSessionID)
-        model.setDraftBranch("feature", worktree: false, for: id)
+        model.drafts.setBranch("feature", worktree: false, for: id)
 
         try "two\n".write(to: repo.appending(path: "a.txt"), atomically: true, encoding: .utf8)
-        await #expect(throws: DraftCheckoutError.self) { try await model.checkOutDraft(id) }
+        await #expect(throws: DraftCheckoutError.self) { try await model.draftCheckout.checkOut(id) }
         #expect(model.drafts[id] != nil)  // still a draft: nothing launched or filed
 
         try git(repo, ["checkout", "--", "a.txt"])
-        try await model.checkOutDraft(id)
+        try await model.draftCheckout.checkOut(id)
         #expect(model.drafts[id]?.repo?.currentBranch == "feature")
     }
 
@@ -104,8 +104,8 @@ struct NewSessionBranchTests {
         let repo = try makeRepo(in: support)
         model.startNewSession(folder: repo)
         let id = try #require(model.selectedSessionID)
-        model.setDraftBranch("main", worktree: true, for: id)
-        try await model.checkOutDraft(id)
+        model.drafts.setBranch("main", worktree: true, for: id)
+        try await model.draftCheckout.checkOut(id)
         model.commitDraft(id)
 
         let rows = await model.worktreeRows()
@@ -129,8 +129,8 @@ struct NewSessionBranchTests {
         try git(repo, ["worktree", "add", "-q", "-b", "claude/other", repo.path + "/.claude/worktrees/other", "main"])
         model.startNewSession(folder: repo)
         let id = try #require(model.selectedSessionID)
-        model.setDraftBranch("main", worktree: true, for: id)
-        try await model.checkOutDraft(id)
+        model.drafts.setBranch("main", worktree: true, for: id)
+        try await model.draftCheckout.checkOut(id)
         let made = try #require(model.drafts[id]?.worktreePath)
         #expect(await model.worktreeRows().map(\.worktree.path.lastPathComponent) == [old.lastPathComponent, made.lastPathComponent])
         #expect(model.worktree(at: repo.path + "/.claude/worktrees/other/src")?.branch == "claude/other")

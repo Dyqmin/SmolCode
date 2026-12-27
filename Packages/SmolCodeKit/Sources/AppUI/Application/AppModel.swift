@@ -31,6 +31,13 @@ public final class AppModel {
     let usage: UsageStore
     /// The Connectors' statuses, switches, permissions and sign-ins (ADR 0229).
     let connectors: ConnectorStore
+    /// New Sessions before their first prompt, and the folders of those without a transcript yet.
+    let drafts: DraftStore
+    /// A new Session's branch or worktree, made at its first prompt.
+    @ObservationIgnored private(set) lazy var draftCheckout = DraftCheckoutCoordinator(
+        drafts: drafts,
+        foldersInUse: { [weak self] in self?.foldersInUse(except: $0) ?? [] },
+        worktreeMade: { [weak self] in self?.rememberWorktree($0) })
 
     /// The sidebar's Workspaces, Sections and Sessions, and every change to them.
     @ObservationIgnored private(set) lazy var workspaces = WorkspaceStore(
@@ -116,10 +123,6 @@ public final class AppModel {
 
     /// Headless Runners by Session (only Sessions with a process, or one about to start).
     var runtimes: [SessionID: SessionRuntime] = [:]
-    /// New Sessions chosen in the UI that have no JSONL yet: their cwd.
-    var newSessions: [SessionID: URL] = [:]
-    /// New Sessions before their first prompt: folder and Section can still change (ADR 0047).
-    var drafts: [SessionID: NewSessionDraft] = [:]
     /// New Sessions that start as a fork (ADR 0039): the parent and, for "Fork from Here", the message to cut
     /// after. The fork is created by the first prompt, like any new Session.
     var pendingForks: [SessionID: PendingFork] = [:]
@@ -249,6 +252,7 @@ public final class AppModel {
         pullRequests = PullRequestsModel(store: store)
         nested = NestedSessionsModel(store: store)
         usage = UsageStore(defaults: defaults)
+        drafts = DraftStore(store: store, defaults: defaults, scratch: paths.scratch)
         connectors = ConnectorStore(defaults: defaults, support: paths.support, readsStatuses: !inMemoryIndex)
         layouts = LayoutStore(folder: paths.layouts)
         harnesses.attach(to: self)
@@ -403,7 +407,7 @@ public final class AppModel {
                 t.forkParentTitle = title(of: fork.from)
                 transcript = t
                 Task { await t.refresh() }
-            } else if newSessions[id] != nil || drafts[id] != nil {  // a new Session: its JSONL appears with the first prompt
+            } else if drafts.newSessions[id] != nil || drafts[id] != nil {  // a new Session: its JSONL appears with the first prompt
                 let file = driver(of: id).transcriptFile(of: id, record: nil)
                 transcript = TranscriptModel(sessionID: id, fileURL: file ?? draftTranscriptURL(id))
                 if file != nil, let transcript { Task { await transcript.refresh() } }  // not in the index yet
@@ -428,7 +432,7 @@ public final class AppModel {
 
     /// A Session's transcript file: the index's path, else where a new Session's will be.
     func transcriptURL(of id: SessionID) -> URL? {
-        driver(of: id).transcriptFile(of: id, record: (try? store.session(id)) ?? nil) ?? newSessions[id].map { transcriptURL(cwd: $0, id: id) }
+        driver(of: id).transcriptFile(of: id, record: (try? store.session(id)) ?? nil) ?? drafts.newSessions[id].map { transcriptURL(cwd: $0, id: id) }
     }
 
     /// The fork's first prompt made its file (ADR 0176): its own transcript replaces the parent's preview once it's
@@ -477,17 +481,16 @@ public final class AppModel {
     @discardableResult
     func startNewSession(folder: URL?, section: Int64? = nil) -> SessionID {
         let id = SessionLaunch.newSession().sessionID
-        drafts[id] = NewSessionDraft(folder: folder, sectionID: section, repo: folder.flatMap(GitRepo.find(containing:)))
+        drafts.begin(id, folder: folder, section: section)
         harnesses.begin(id, with: harnesses.lastPicked)
         sessionAccounts[id] = workspaceAccount(harness(of: id)).id
-        if let folder { newSessions[id] = folder }
         select(id)
         return id
     }
 
     /// The top bar's + and ⌘N: preselects the folder picked last in this Workspace (ADR 0185).
     func newSessionFromTopBar() {
-        startNewSession(folder: preselectedFolder(in: workspaces.currentID))
+        startNewSession(folder: drafts.preselectedFolder(in: workspaces.currentID))
     }
 
     /// A Section's +: the Section's remembered folder, else its repo; the Session files into that Section.
@@ -497,20 +500,13 @@ public final class AppModel {
 
     /// Changes a draft's folder (the composer's folder chip). The transcript path follows the folder.
     func setDraftFolder(_ folder: URL?, for id: SessionID) {
-        guard drafts[id] != nil else { return }
-        drafts[id]?.folder = folder
-        drafts[id]?.repo = folder.flatMap(GitRepo.find(containing:))
-        drafts[id]?.branch = nil
-        drafts[id]?.worktree = false
-        newSessions[id] = folder
-        rememberPick(folder)
-        if let folder { rememberFolder(folder) }
+        guard drafts.setFolder(folder, for: id, in: workspaces.currentID) else { return }
         if selectedSessionID == id { transcript = TranscriptModel(sessionID: id, fileURL: draftTranscriptURL(id)) }
     }
 
     /// Where a draft's transcript will appear (a path that doesn't exist yet for No folder).
     private func draftTranscriptURL(_ id: SessionID) -> URL {
-        newSessions[id].map { transcriptURL(cwd: $0, id: id) }
+        drafts.newSessions[id].map { transcriptURL(cwd: $0, id: id) }
             ?? paths.support.appending(path: "Drafts/\(id.rawValue).jsonl")
     }
 
@@ -519,21 +515,11 @@ public final class AppModel {
     /// the folder's Section (created when missing), else into "No folder".
     func commitDraft(_ id: SessionID) {
         fileFork(id)
-        guard let draft = drafts.removeValue(forKey: id) else { return }
-        let cwd: URL
-        if let folder = draft.folder {
-            cwd = draft.worktreePath ?? folder
-        } else {
-            cwd = paths.scratch.appending(path: "\(Date().formatted(.iso8601.year().month().day()))-\(id.rawValue.prefix(8))")
-            try? FileManager.default.createDirectory(at: cwd, withIntermediateDirectories: true)
-        }
-        newSessions[id] = cwd
+        guard let (draft, cwd) = drafts.commit(id, in: workspaces.currentID) else { return }
         driver(of: id).commit(id)
         if selectedSessionID == id, draft.folder == nil || draft.worktreePath != nil {
             transcript = TranscriptModel(sessionID: id, fileURL: transcriptURL(cwd: cwd, id: id))
         }
-        rememberPick(draft.folder)
-        if let folder = draft.folder { rememberFolder(folder) }
         guard let ws = workspaces.currentID else { return }
         if let section = draft.sectionID {
             workspaces.moveSession(id, toSection: section)
@@ -544,7 +530,7 @@ public final class AppModel {
             if let section = try? store.sections(of: ws).first(where: { $0.repoPath == path }), let sid = section.id {
                 workspaces.moveSession(id, toSection: sid)
             }
-        } else if let section = try? store.customSection(named: Self.noFolderSectionName, in: ws), let sid = section.id {
+        } else if let section = try? store.customSection(named: DraftStore.noFolderSectionName, in: ws), let sid = section.id {
             workspaces.moveSession(id, toSection: sid)
         }
     }
@@ -555,63 +541,6 @@ public final class AppModel {
         guard forksToFile.remove(id) != nil, let parent = pendingForks[id]?.from,
               let section = (try? store.assignment(of: parent)) ?? nil else { return }
         workspaces.moveSession(id, toSection: section.sectionId)
-    }
-
-    static let noFolderSectionName = "No folder"
-
-    /// Where a draft will be filed, for the jump bar: its Section, the folder's Section (made at the first
-    /// prompt if missing) or No folder.
-    func draftSectionName(_ id: SessionID) -> String? {
-        guard let draft = drafts[id] else { return nil }
-        if let sid = draft.sectionID { return workspaces.sidebar.sections.first { $0.id == sid }?.record.name }
-        guard let folder = draft.folder else { return Self.noFolderSectionName }
-        let path = PathNormalizer.normalize(folder.path)
-        return workspaces.sidebar.sections.first { $0.record.repoPath == path }?.record.name ?? folder.lastPathComponent
-    }
-
-    /// A No-folder Session's folder: ours (`Scratch/`) or the desktop app's (cli-facts, "Desktop No folder").
-    func isScratchFolder(_ path: String) -> Bool {
-        path.hasPrefix(paths.scratch.path + "/") || path.contains("/Application Support/Claude/scratch-workspaces/")
-    }
-
-    /// The folder the top bar's + preselects in a Workspace (nil: No folder; ADR 0185): the one picked last there. With
-    /// no pick yet, the one picked last anywhere if it's one of the Workspace's folders, else its first Section's.
-    func preselectedFolder(in workspace: Int64?) -> URL? {
-        func url(_ path: String) -> URL? { path.isEmpty ? nil : URL(fileURLWithPath: path) }
-        let anywhere = defaults.string(forKey: "lastPickedFolder") ?? ""
-        guard let ws = workspace else { return url(anywhere) }
-        if let picked = lastPickedFolders["\(ws)"] { return url(picked) }
-        let folders = ((try? store.sections(of: ws)) ?? []).compactMap(\.repoPath)
-        if !anywhere.isEmpty, folders.contains(PathNormalizer.normalize(anywhere)) { return url(anywhere) }
-        return folders.first.flatMap(url)
-    }
-
-    /// By Workspace ID; an empty path is No folder.
-    private var lastPickedFolders: [String: String] {
-        defaults.dictionary(forKey: "lastPickedFolders") as? [String: String] ?? [:]
-    }
-
-    private func rememberPick(_ folder: URL?) {
-        defaults.set(folder?.path ?? "", forKey: "lastPickedFolder")
-        guard let ws = workspaces.currentID else { return }
-        defaults.set(lastPickedFolders.merging(["\(ws)": folder?.path ?? ""]) { $1 }, forKey: "lastPickedFolders")
-    }
-
-    private func rememberFolder(_ folder: URL) {
-        var list = defaults.stringArray(forKey: "recentFolders") ?? []
-        list.removeAll { $0 == folder.path }
-        list.insert(folder.path, at: 0)
-        defaults.set(Array(list.prefix(12)), forKey: "recentFolders")
-    }
-
-    /// Folders for the composer's folder chip: picked recently, then the Workspace's repos, then folders of
-    /// recent Sessions. Scratch folders of No-folder Sessions are left out.
-    func folderChoices() -> [String] {
-        var seen = Set<String>()
-        let workspaceRepos = workspaces.currentID.flatMap { try? store.repos(of: $0) } ?? []
-        let recent = (try? store.recentFolders(limit: 20, excluding: paths.scratch.path)) ?? []
-        return ((defaults.stringArray(forKey: "recentFolders") ?? []) + workspaceRepos + recent)
-            .filter { !$0.hasPrefix(paths.scratch.path) && seen.insert($0).inserted }
     }
 
     /// Starts a fork of `parent` in the composer (ADR 0039). `message` (a line's uuid) forks from there,
@@ -639,7 +568,7 @@ public final class AppModel {
             id = SessionLaunch.newSession().sessionID
             harnesses.set(harness(of: parent), of: id)
             driver(of: id).inherit(from: parent, to: id, as: .fork)
-            newSessions[id] = cwd
+            drafts.place(id, in: cwd)
             pendingForks[id] = PendingFork(from: parent, point: point)
             forksToFile.insert(id)
             select(id)
@@ -817,7 +746,7 @@ public final class AppModel {
         guard let id else { return false }
         // The selected Session's row is observed already: the menu bar asks on every update.
         if selectedSession?.id == id.rawValue { return true }
-        return (try? store.session(id)) != nil || (newSessions[id] != nil && transcriptExists(id))
+        return (try? store.session(id)) != nil || (drafts.newSessions[id] != nil && transcriptExists(id))
     }
 
     func runtime(for id: SessionID?) -> SessionRuntime? { id.flatMap { runtimes[$0] } }
@@ -948,7 +877,7 @@ public final class AppModel {
     /// Sends text that may start with `/name`: a known fallback command goes to the terminal; an unknown
     /// `/word` (no further slash, so not a path) goes to the terminal too (commands.md); anything else is a prompt.
     func sendTyped(_ text: String) async {
-        if let id = selectedSessionID, drafts[id]?.worktree == true { drafts[id]?.task = text }
+        if let id = selectedSessionID { drafts.setTask(text, for: id) }
         if text.hasPrefix("/"), let commands = commands(of: selectedSessionID) {
             if let (entry, args) = SlashCommandRules.split(text, commands) {
                 await run(entry, args: args)
@@ -979,7 +908,7 @@ public final class AppModel {
 
     /// The folder a Session's `!` commands run in: its own, or the one chosen for a new Session.
     func shellFolder(_ id: SessionID) -> String? {
-        selectedSession.flatMap { $0.sessionID == id ? $0.cwd : nil } ?? drafts[id]?.folder?.path ?? newSessions[id]?.path
+        selectedSession.flatMap { $0.sessionID == id ? $0.cwd : nil } ?? drafts[id]?.folder?.path ?? drafts.newSessions[id]?.path
     }
 
     /// Terminal fallback: switches the Session to the terminal (between turns) and runs `line` there.
@@ -1010,7 +939,7 @@ public final class AppModel {
         outdatedProcesses.remove(id)
         let driver = driver(of: id), services = await readyServices()
         try driver.checkInstalled(services)
-        try await checkOutDraft(id)
+        try await draftCheckout.checkOut(id)
         commitDraft(id)
         guard let cwd = cwd(of: id) else { throw LaunchError.unknownCwd }
         let start = try driver.prepareStart(of: id, services: services)
@@ -1057,7 +986,7 @@ public final class AppModel {
 
     func transcriptExists(_ id: SessionID) -> Bool {
         if (try? store.session(id)) != nil { return true }
-        guard let cwd = newSessions[id] else { return false }
+        guard let cwd = drafts.newSessions[id] else { return false }
         return FileManager.default.fileExists(atPath: transcriptURL(cwd: cwd, id: id).path)
     }
 
@@ -1070,12 +999,19 @@ public final class AppModel {
     @ObservationIgnored var storedAccounts: [SessionID: AccountKey] = [:]
 
     func cwd(of id: SessionID) -> URL? {
-        if let c = newSessions[id] { return c }
+        if let c = drafts.newSessions[id] { return c }
         if let c = runtimes[id]?.cwd { return c }
         if let cached = storedCwd[id] { return cached }
         let c = (try? store.session(id)?.cwd).flatMap { $0 }.map { URL(fileURLWithPath: $0) }
         storedCwd[id] = .some(c)  // a Session the index has no folder for is remembered too
         return c
+    }
+
+    /// Where the other Sessions with a process run, headless or in a terminal.
+    private func foldersInUse(except id: SessionID) -> [URL] {
+        let running = runtimes.filter { $0.value.runner.isProcessRunning }.map(\.key)
+            + terminals.filter { $0.value.isProcessRunning }.map(\.key)
+        return running.filter { $0 != id }.compactMap(cwd(of:))
     }
 
     // MARK: Terminal Strategy (ADR 0027: the backup; switching happens between turns)
@@ -1118,7 +1054,7 @@ public final class AppModel {
     func openInTerminal() async {
         if let id = selectedSessionID {
             guard hasTerminal(id) else { processStatus = "Couldn't open the terminal: not available for \(agentName(id)) yet."; return }
-            do { try await checkOutDraft(id) } catch { processStatus = "\(error)"; return }
+            do { try await draftCheckout.checkOut(id) } catch { processStatus = "\(error)"; return }
             commitDraft(id)
         }
         guard let id = selectedSessionID, let cwd = cwd(of: id) else { return }
@@ -1398,61 +1334,5 @@ extension AppModel {
         guard let id = selectedSessionID else { return }
         usage.ask(id, of: driver(of: id).accountKey(of: id))
         if await !send("/usage") { usage.stopWaiting(for: id) }
-    }
-}
-
-// MARK: A new Session's branch (ADR 0060)
-
-extension AppModel {
-    /// Picks the branch (nil: keep what's checked out) and whether it gets its own worktree. Applied at the
-    /// first prompt (`checkOutDraft`).
-    func setDraftBranch(_ branch: String?, worktree: Bool, for id: SessionID) {
-        guard let draft = drafts[id] else { return }
-        drafts[id]?.branch = branch == draft.repo?.currentBranch && !worktree ? nil : branch
-        drafts[id]?.worktree = worktree
-    }
-
-    /// Applies a draft's branch choice before its first launch: a worktree in the repo's `.claude/worktrees` (ADR 0204) on
-    /// a new branch made from the chosen one (the folder untouched), or `git switch` in the folder, refused with uncommitted changes or
-    /// while another Session of ours runs there. Throws before anything is launched or filed.
-    func checkOutDraft(_ id: SessionID) async throws {
-        guard let draft = drafts[id], draft.worktreePath == nil, let folder = draft.folder, let repo = draft.repo else { return }
-        let current = repo.currentBranch
-        if draft.worktree {
-            guard let base = draft.branch ?? current else { throw DraftCheckoutError.detached }
-            let name = RepoWorktrees.name(for: draft.task, fallback: base, suffix: String(id.rawValue.prefix(6)).lowercased())
-            do {
-                let path = try await repo.addWorktree(named: name, newBranch: "\(AppIdentity.name.lowercased())/\(name)", from: base)
-                rememberWorktree(path)
-                drafts[id]?.worktreePath = path
-            } catch {
-                throw DraftCheckoutError.git("Couldn't make a worktree from \(base)", error)
-            }
-            return
-        }
-        guard let branch = draft.branch, branch != current else { return }
-        let name = folder.lastPathComponent
-        if sessionRunning(in: repo.root, except: id) { throw DraftCheckoutError.busy(branch: branch, folder: name) }
-        do {
-            if try await repo.hasTrackedChanges() { throw DraftCheckoutError.uncommitted(branch: branch, folder: name) }
-            try await repo.switchBranch(branch)
-        } catch let error as DraftCheckoutError {
-            throw error
-        } catch {
-            throw DraftCheckoutError.git("Couldn't switch \(name) to \(branch)", error)
-        }
-    }
-
-    /// Whether one of our Sessions has a process in the checkout at `root` (headless or terminal). One in a worktree
-    /// inside it doesn't count: it has its own branch.
-    private func sessionRunning(in root: URL, except id: SessionID) -> Bool {
-        let prefix = root.standardizedFileURL.path
-        let running = runtimes.filter { $0.value.runner.isProcessRunning }.map(\.key)
-            + terminals.filter { $0.value.isProcessRunning }.map(\.key)
-        return running.contains { other in
-            guard other != id, let path = cwd(of: other)?.standardizedFileURL.path else { return false }
-            guard path == prefix || path.hasPrefix(prefix + "/") else { return false }
-            return !RepoWorktrees.contains(String(path.dropFirst(prefix.count + 1)))
-        }
     }
 }

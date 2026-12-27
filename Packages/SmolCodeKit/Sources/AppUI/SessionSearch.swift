@@ -158,8 +158,8 @@ final class SessionSearchModel {
     }
 
     func importTarget(for s: SearchableSession) -> ImportTarget {
-        guard let cwd = s.summary.cwd.map(PathNormalizer.normalize), !app.isScratchFolder(cwd) else {
-            if let existing = targetSections.first(where: { $0.kind == .custom && $0.name == AppModel.noFolderSectionName }) {
+        guard let cwd = s.summary.cwd.map(PathNormalizer.normalize), !app.drafts.isScratchFolder(cwd) else {
+            if let existing = targetSections.first(where: { $0.kind == .custom && $0.name == DraftStore.noFolderSectionName }) {
                 return .section(existing)
             }
             return .noFolder
@@ -175,7 +175,7 @@ final class SessionSearchModel {
         switch target {
         case .section(let section): "Open in “\(section.name)”"
         case .newFolderSection(let path): "Open in New Section “\(URL(fileURLWithPath: path).lastPathComponent)”"
-        case .noFolder: "Open in “\(AppModel.noFolderSectionName)”"
+        case .noFolder: "Open in “\(DraftStore.noFolderSectionName)”"
         }
     }
 
@@ -186,7 +186,7 @@ final class SessionSearchModel {
         case .newFolderSection: addFolder(of: s)
         case .noFolder:
             guard let ws = app.workspaces.currentID,
-                  let section = try? app.store.customSection(named: AppModel.noFolderSectionName, in: ws) else { return }
+                  let section = try? app.store.customSection(named: DraftStore.noFolderSectionName, in: ws) else { return }
             add(s, to: section)
         }
     }
@@ -442,7 +442,7 @@ private struct SessionPreview: View {
                 ForEach(search.targetSections) { section in
                     Button("Open in “\(section.name)”") { search.add(s, to: section) }
                 }
-                if case .newFolderSection = target {} else if let cwd = s.summary.cwd, !search.app.isScratchFolder(cwd) {
+                if case .newFolderSection = target {} else if let cwd = s.summary.cwd, !search.app.drafts.isScratchFolder(cwd) {
                     Divider()
                     Button("Open in New Section “\(URL(fileURLWithPath: cwd).lastPathComponent)”") { search.addFolder(of: s) }
                         .help("The folder gets its own Section in this Workspace; its other Sessions stay out")

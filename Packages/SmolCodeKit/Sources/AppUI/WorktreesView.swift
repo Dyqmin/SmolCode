@@ -42,7 +42,7 @@ extension AppModel {
             let path = PathNormalizer.normalize(w.path.path)
             let record = records.first { $0.cwd.map(PathNormalizer.normalize) == path }
             let id = record.map { SessionID($0.id) }
-                ?? newSessions.first { PathNormalizer.normalize($0.value.path) == path }?.key
+                ?? drafts.newSessions.first { PathNormalizer.normalize($0.value.path) == path }?.key
             let running = id.map { runtimes[$0]?.runner.isProcessRunning == true || terminals[$0]?.isProcessRunning == true } ?? false
             rows.append(WorktreeRow(worktree: w, session: id, sessionTitle: record.flatMap { workspaces.sidebar.names[$0.id] ?? $0.title ?? $0.firstPrompt },
                                     running: running, changedFiles: await w.changedFiles(),

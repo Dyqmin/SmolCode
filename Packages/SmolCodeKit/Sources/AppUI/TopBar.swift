@@ -325,7 +325,7 @@ extension AppModel {
     /// The selected Session's folder name, for the top bar's "folder / title".
     var selectedFolderName: String? {
         guard let id = selectedSessionID else { return nil }
-        let folder = selectedSession?.cwd ?? drafts[id]?.folder?.path ?? newSessions[id]?.path
+        let folder = selectedSession?.cwd ?? drafts[id]?.folder?.path ?? drafts.newSessions[id]?.path
         return folder.map { URL(fileURLWithPath: $0).lastPathComponent }
     }
 }

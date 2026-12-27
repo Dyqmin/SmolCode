@@ -750,7 +750,7 @@ private struct FolderPicker: View {
         let current = model.drafts[id]?.folder?.path
         var list = [PickerEntry(id: Self.noFolder, title: "No folder", subtitle: "A scratch folder of its own",
                                 symbol: "folder.badge.questionmark", chosen: current == nil)]
-        list += model.folderChoices().map { path in
+        list += model.drafts.folderChoices(in: model.workspaces.currentID).map { path in
             PickerEntry(id: path, title: URL(fileURLWithPath: path).lastPathComponent,
                         subtitle: (path as NSString).abbreviatingWithTildeInPath,
                         symbol: "folder", keywords: path, chosen: path == current)
@@ -809,7 +809,7 @@ private struct BranchPicker: View {
             .padding(.horizontal, theme.spacing.ml).padding(.top, theme.spacing.m).padding(.bottom, theme.spacing.xs)
             .onChange(of: worktree) { _, on in
                 let draft = model.drafts[id]
-                model.setDraftBranch(draft?.branch ?? draft?.repo?.currentBranch, worktree: on, for: id)
+                model.drafts.setBranch(draft?.branch ?? draft?.repo?.currentBranch, worktree: on, for: id)
                 picker?.refresh()
             }
             if let failure {
@@ -829,7 +829,7 @@ private struct BranchPicker: View {
                 let branches = try await repo.branches()
                 picker = PickerModel(placeholder: "Search branches", source: { entries(branches) }, recency: { [:] }) { entry in
                     close()
-                    model.setDraftBranch(entry.id, worktree: model.drafts[id]?.worktree ?? false, for: id)
+                    model.drafts.setBranch(entry.id, worktree: model.drafts[id]?.worktree ?? false, for: id)
                 }
             } catch {
                 failure = "Couldn't list branches: \(error)"

@@ -445,22 +445,19 @@ extension AppModel {
 
     /// The child's folder, Section, name and controls, all before its first prompt. A retry keeps what was made.
     private func prepareNested(_ r: NestedSessionRecord, as child: SessionID) async throws {
-        guard newSessions[child] == nil else { return }
+        guard drafts.newSessions[child] == nil else { return }
         let parent = r.parent
         guard let folder = cwd(of: parent) else { throw NestedStartError(description: "the session's folder is unknown") }
         if r.worktree {
             guard let repo = GitRepo.find(containing: folder) else {
                 throw NestedStartError(description: "\(folder.lastPathComponent) isn't a git repository, so it can't have a worktree")
             }
-            var draft = NewSessionDraft(folder: folder, repo: repo)
-            draft.worktree = true
-            draft.task = r.title
-            drafts[child] = draft
-            defer { drafts[child] = nil }
-            try await checkOutDraft(child)
-            newSessions[child] = drafts[child]?.worktreePath ?? folder
+            drafts.beginWorktree(child, of: folder, in: repo, task: r.title)
+            defer { drafts.discard(child) }
+            try await draftCheckout.checkOut(child)
+            drafts.place(child, in: drafts[child]?.worktreePath ?? folder)
         } else {
-            newSessions[child] = folder
+            drafts.place(child, in: folder)
         }
         sessionAccounts[child] = account(of: parent).id
         if let section = (try? store.assignment(of: parent)) ?? nil { workspaces.moveSession(child, toSection: section.sectionId) }

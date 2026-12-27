@@ -132,7 +132,7 @@ extension AppModel {
         }
         // A fork of the Session as it is now, under an ID chosen here; not filed in a Section (ADR 0074).
         let id = SessionLaunch.newSession().sessionID
-        newSessions[id] = cwd
+        drafts.place(id, in: cwd)
         pendingForks[id] = PendingFork(from: parent)
         harnesses.set(harness(of: parent), of: id)
         sideChatParents[id] = parent
@@ -234,7 +234,7 @@ extension AppModel {
             url = driver.transcriptFile(of: id, record: record) ?? record.url
         } else if let file = driver.transcriptFile(of: id, record: nil) {
             url = file
-        } else if let cwd = newSessions[id] {
+        } else if let cwd = drafts.newSessions[id] {
             url = transcriptURL(cwd: cwd, id: id)
         } else {
             sideTranscript = nil
