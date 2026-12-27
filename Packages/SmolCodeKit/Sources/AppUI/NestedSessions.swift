@@ -327,7 +327,8 @@ extension AppModel {
         case .waiting:
             return ("""
                 Moved, but not running yet: \(services.pool.policy.maxRunning) sessions are busy. "\(r.title)" goes on by itself \
-                when one of them is done. Stop that task here and leave its files alone. Answer the user's new message now.
+                when one of them is done. Stop that task here and leave its files alone. Answer the user's new message now, \
+                without a recap, then end your turn: its report comes as a new message, only after that.
                 """, false)
         default:
             // No card: Claude goes on with the task here, so nobody should start it a second time.
