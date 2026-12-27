@@ -14,6 +14,7 @@ final class ClaudeConnectors: HarnessConnectors {
         readingIsFree: true, signsInWithHelper: false, listsChangesAtOnce: false, addScopes: [.local, .project, .user], removeScopes: [.local, .project, .user],
         transports: [.stdio, .http, .sse], projectFile: ".mcp.json", defaultPolicy: ("Needs approval", "hand.raised"),
         policyNote: "Choose when Claude may use these tools in Sessions started from this app. Rules in Claude Code's own settings still apply, and Bypass mode asks for nothing.",
+        beforeStatus: "Only connectors in this folder's config are known until Refresh or the first message.",
         notLoaded: "rejected or waiting for approval in its settings",
         intro: { "The MCP servers and claude.ai connectors Claude Code loads in \($0). Adding, removing and signing out are done by Claude Code (claude mcp) and apply to every Session that starts afterwards, here and in the terminal." })
 

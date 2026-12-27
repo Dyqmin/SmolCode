@@ -139,7 +139,7 @@ struct ConnectorsPanel: View {
         let (rows, hidden) = model.visibleConnectors(for: id)
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
             if rows.isEmpty {
-                Text(snapshot == nil ? "Only connectors in this folder's config are known until Refresh or the first message."
+                Text(snapshot == nil ? model.connectors(of: id)?.traits.beforeStatus ?? ""
                                      : "No connectors \(model.agentName(id)) can use here.")
                     .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

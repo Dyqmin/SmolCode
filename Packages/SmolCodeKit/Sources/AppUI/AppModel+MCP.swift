@@ -233,13 +233,13 @@ extension AppModel {
     func checkMCPStatus(_ id: SessionID) async {
         guard let key = mcpKey(id), !mcpChecking.contains(key) else { return }
         mcpChecking.insert(key)
-        defer { mcpChecking.remove(key) }
         do {
-            guard let controller = try await mcpController(id, start: true) else { return }
+            guard let controller = try await mcpController(id, start: true) else { mcpChecking.remove(key); return }
             recordMCPStatus(try await controller.settledStatus(), for: id)
         } catch {
             processStatus = "Couldn't check the MCP servers: \(error)"
         }
+        mcpChecking.remove(key)  // or the helper would count as still in use
         await releaseMCPHelperIfDone(key)
     }
 
@@ -341,14 +341,14 @@ extension AppModel {
     func refreshMCPServer(_ name: String, for id: SessionID) async {
         guard let key = mcpKey(id) else { return }
         mcpChecking.insert(key)
-        defer { mcpChecking.remove(key) }
         do {
-            guard let controller = try await mcpController(id, start: true) else { return }
+            guard let controller = try await mcpController(id, start: true) else { mcpChecking.remove(key); return }
             try await controller.reconnect(name)
             recordMCPStatus(try await controller.settledStatus(), for: id)
         } catch {
             processStatus = "Couldn't refresh \(name): \(error)"
         }
+        mcpChecking.remove(key)
         await releaseMCPHelperIfDone(key)
     }
 

@@ -439,8 +439,11 @@ final class CodexDriver: HarnessDriver {
     /// The one picked here, else the one its last turn ran with. Nil: Codex's config decides.
     private func modelToSend(_ id: SessionID) -> String? { picks[id]?.model ?? record(id)?.model }
 
-    /// The model it runs with, as far as it's known.
-    private func model(of id: SessionID) -> String? { modelToSend(id) ?? catalog(of: id)?.configModel }
+    /// The model it runs with, as far as it's known. A folder whose config names none gets Codex's own default.
+    private func model(of id: SessionID) -> String? {
+        let catalog = catalog(of: id)
+        return modelToSend(id) ?? catalog?.configModel ?? catalog?.models.first(where: \.isDefault)?.id
+    }
 
     private func record(_ id: SessionID) -> SessionRecord? { context.isDraft(id) ? nil : context.record(of: id) }
 

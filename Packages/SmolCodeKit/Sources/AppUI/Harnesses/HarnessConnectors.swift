@@ -29,6 +29,8 @@ struct ConnectorTraits {
     /// The tool permission that leaves the decision to the harness.
     var defaultPolicy: (title: String, symbol: String)
     var policyNote: String
+    /// What's known before the first status.
+    var beforeStatus: String
     /// Why a server from the config may be missing in a status.
     var notLoaded: String
     /// The sheet's first lines, for a folder.

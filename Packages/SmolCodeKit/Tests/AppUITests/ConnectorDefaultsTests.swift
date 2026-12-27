@@ -134,6 +134,20 @@ struct ConnectorDefaultsTests {
         #expect(model.mcpStatus(for: id)?.status("db")?.state == .disabled)
     }
 
+    /// Refresh without a running Session starts a process, and ends it.
+    @Test func aRefreshLeavesNoProcessBehind() async throws {
+        let (model, folder, cleanup) = try model()
+        defer { cleanup() }
+        let codex = FakeCodex()
+        model.harnesses.codex.launcher = codex
+        model.newSession(in: folder)
+        let id = try #require(model.selectedSessionID)
+        model.setDraftHarness(.codex, for: id)
+        await model.checkMCPStatus(id)
+        #expect(codex.sessions.count == 1 && codex.sessions.first.flatMap { codex.connection($0) }?.terminated == true)
+        #expect(model.mcpStatus(for: id) != nil && model.mcpHelpers.isEmpty && model.mcpChecking.isEmpty)
+    }
+
     /// Looking starts nothing; an added server reaches the running Session, and one that can't take a change restarts.
     @Test func aCodexServerIsAddedWhileASessionRuns() async throws {
         let (model, folder, cleanup) = try model()

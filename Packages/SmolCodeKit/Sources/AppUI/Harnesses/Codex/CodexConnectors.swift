@@ -16,6 +16,7 @@ final class CodexConnectors: HarnessConnectors {
         readingIsFree: false, signsInWithHelper: true, listsChangesAtOnce: true, addScopes: [.user], removeScopes: [.user], transports: [.stdio, .http],
         projectFile: ".codex/config.toml", defaultPolicy: ("Default", "gearshape"),
         policyNote: "Choose when Codex may use these tools in Sessions started from this app. Default leaves it to Codex and its config: tools that only read run without asking. Bypass mode asks for nothing, but blocked tools stay blocked.",
+        beforeStatus: "Codex’s connectors aren’t known until Refresh or the first message.",
         notLoaded: "it trusts a repo's servers once a Session has started here",
         intro: { "The MCP servers Codex loads in \($0). Adding, removing and signing out are done by Codex, in its own config.toml, and apply to every Session, here and in the terminal. The switches and the tools' permissions apply only here." })
 

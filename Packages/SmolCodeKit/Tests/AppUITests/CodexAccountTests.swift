@@ -69,6 +69,18 @@ struct CodexAccountTests {
         #expect(throws: AccountFormError.self) { try model.addAccount(.codex, name: "X", folder: root.appending(path: "codex").path) }
     }
 
+    /// A new folder's config names no model; the models are each Account's own.
+    @Test func aNewFolderShowsCodexsDefaultModel() async throws {
+        let (model, _, ws) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (account, id) = try await onWork(model, ws)
+        #expect(model.currentModelName(id) == "Model")
+        model.harnesses.codex.store(CodexCatalog(models: [.init(id: "a", name: "A", summary: "", efforts: [], defaultEffort: nil),
+                                                          .init(id: "b", name: "B", summary: "", isDefault: true, efforts: [], defaultEffort: nil)]), of: account.key)
+        #expect(model.currentModelName(id) == "B" && model.harnesses.codex.turnSettings(id).model == nil)
+        #expect(model.harnesses.codex.catalogs[AccountKey(.codex)] == nil)
+    }
+
     @Test func anAPIKeyHasNoPlanLimits() async throws {
         let (model, codex, ws) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }
