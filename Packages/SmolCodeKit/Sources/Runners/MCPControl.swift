@@ -115,8 +115,8 @@ public final class MCPHelperProcess: MCPControlling {
     }
 }
 
-/// `claude mcp add-json / remove / logout`: the native MCP editor's writes, done by the CLI on its own config
-/// (ADR 0130). The app never edits `~/.claude.json` or `.mcp.json` itself (principle 2).
+/// What the native MCP editor changes, done by the harness on its own config (ADR 0130); the app never edits a config itself
+/// (principle 2). `arguments` is Claude Code's way: `claude mcp add-json / remove / logout`.
 public enum MCPConfigCommand: Sendable, Equatable {
     case add(name: String, config: JSONValue, scope: MCPServer.Scope)
     case remove(name: String, scope: MCPServer.Scope)
@@ -124,6 +124,7 @@ public enum MCPConfigCommand: Sendable, Equatable {
 
     public struct Failure: Error, Equatable, CustomStringConvertible {
         public var message: String
+        public init(message: String) { self.message = message }
         public var description: String { message }
     }
 
@@ -143,8 +144,15 @@ public enum MCPConfigCommand: Sendable, Equatable {
     public func run(supervisor: ProcessSupervisor, executable: URL, cwd: URL,
                     environment: [String: String] = ProcessInfo.processInfo.environment,
                     accountEnvironment: [String: String] = [:], timeout: Duration = .seconds(30)) async throws -> String {
+        try await Self.run(arguments, supervisor: supervisor, executable: executable, cwd: cwd, environment: environment,
+                           addedEnvironment: accountEnvironment, timeout: timeout)
+    }
+
+    /// Runs a CLI's own config command and returns what it printed. Throws with its own words.
+    static func run(_ arguments: [String], supervisor: ProcessSupervisor, executable: URL, cwd: URL, environment: [String: String],
+                    addedEnvironment: [String: String], timeout: Duration = .seconds(30)) async throws -> String {
         let request = SpawnRequest(executable: executable, arguments: arguments, environment: environment,
-                                   addedEnvironment: accountEnvironment, workingDirectory: cwd,
+                                   addedEnvironment: addedEnvironment, workingDirectory: cwd,
                                    session: SessionID(UUID().uuidString.lowercased()), io: .pipes(stdin: .nullDevice))
         let process = try await supervisor.start(request)
         let connection = ProcessHeadlessConnection(process: process, supervisor: supervisor)
@@ -156,7 +164,7 @@ public enum MCPConfigCommand: Sendable, Equatable {
         let text = out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         guard exit.status == .exited(code: 0) else {
             let why = exit.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw Failure(message: why.isEmpty ? (text.isEmpty ? "claude mcp failed" : text) : why)
+            throw Failure(message: why.isEmpty ? (text.isEmpty ? "\(executable.lastPathComponent) mcp failed" : text) : why)
         }
         return text
     }

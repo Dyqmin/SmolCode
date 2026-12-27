@@ -4,12 +4,17 @@ import Runners
 import SwiftUI
 
 extension AppModel {
-    /// The Session's connectors Claude can use (config, plugin, claude.ai), and how many more are off because they
+    /// The Session's connectors its agent can use (config, plugin, claude.ai), and how many more are off because they
     /// need a sign-in, failed or weren't loaded (ADR 0131).
     func visibleConnectors(for id: SessionID) -> (rows: [MCPRow], hidden: Int) {
-        let all = MCPRow.rows(config: mcpServers(for: id), status: mcpStatus(for: id))
+        let all = connectorRows(for: id)
         let rows = all.filter { !$0.isUnavailable }
         return (rows, all.count - rows.count)
+    }
+
+    /// Every server known for the Session's folder.
+    func connectorRows(for id: SessionID) -> [MCPRow] {
+        MCPRow.rows(config: mcpServers(for: id), status: mcpStatus(for: id), projectFile: connectors(of: id)?.traits.projectFile ?? "")
     }
 
     /// "6 connectors", "4 of 6 connectors" for the Session card's chip (ADR 0136).
@@ -50,7 +55,7 @@ struct ConnectorSwitches: View {
     }
 }
 
-/// Refresh: the status from the Session's running Claude, or from a short helper (ADR 0129). Formerly "Check".
+/// Refresh: the status from the Session's running process, or from a short helper (ADR 0129). Formerly "Check".
 struct ConnectorsRefreshButton: View {
     @Environment(AppModel.self) private var model
     let id: SessionID
@@ -61,8 +66,8 @@ struct ConnectorsRefreshButton: View {
         } else {
             Button("Refresh") { Task { await model.checkMCPStatus(id) } }
                 .buttonStyle(.wash)
-                .help(model.mcpChangeIsPending(id) ? "Ask the Session's running Claude which connectors work"
-                                                  : "Start Claude briefly to see which connectors work (no message is sent)")
+                .help(model.mcpChangeIsPending(id) ? "Ask the Session's running \(model.agentName(id)) which connectors work"
+                                                  : "Start \(model.agentName(id)) briefly to see which connectors work (no message is sent)")
         }
     }
 }
@@ -73,16 +78,19 @@ struct MCPRow: Identifiable, Equatable {
     /// The config server's definition, if it's in a config file.
     var config: MCPServer?
     var status: MCPServerStatus?
+    /// The file of a repo's own servers, by its harness.
+    var projectFile = ".mcp.json"
     var id: String { name }
 
     var title: String { status?.displayName ?? name }
 
     /// Where it comes from, the way the desktop app says it.
     var kind: String {
-        if let config {
-            return switch config.scope {
+        // Without its config read, the status still says which file it's from.
+        if let scope = config?.scope ?? (status?.origin == .config ? status?.scope.flatMap(MCPServer.Scope.init) : nil) {
+            return switch scope {
             case .local: "Local server"
-            case .project: "Project server (.mcp.json)"
+            case .project: "Project server (\(projectFile))"
             case .user: "User server"
             }
         }
@@ -99,21 +107,21 @@ struct MCPRow: Identifiable, Equatable {
         return status?.host
     }
 
-    /// Whether a status was checked; a config server missing from it wasn't loaded by Claude Code.
+    /// Whether a status was checked; a config server missing from it wasn't loaded.
     var checked = false
 
     /// Unavailable per the last status: needs a sign-in, failed, or (a config server) not loaded at all.
     var isUnavailable: Bool { status?.isUnavailable == true || notLoaded }
 
-    /// A config server the checked status doesn't list: Claude Code didn't load it (for example rejected in a
+    /// A config server the checked status doesn't list: the harness didn't load it (for example rejected in a
     /// settings file we didn't read, or waiting for approval).
     var notLoaded: Bool { checked && config != nil && status == nil }
 
     /// Config servers first (as configured), then the rest by name.
-    static func rows(config: [MCPServer], status: MCPStatusSnapshot?) -> [MCPRow] {
-        let configured = config.map { MCPRow(name: $0.name, config: $0, status: status?.status($0.name), checked: status?.coversFolder == true) }
+    static func rows(config: [MCPServer], status: MCPStatusSnapshot?, projectFile: String = ".mcp.json") -> [MCPRow] {
+        let configured = config.map { MCPRow(name: $0.name, config: $0, status: status?.status($0.name), projectFile: projectFile, checked: status?.coversFolder == true) }
         let others = (status?.servers ?? []).filter { s in !config.contains { $0.name == s.name } }
-            .map { MCPRow(name: $0.name, config: nil, status: $0) }
+            .map { MCPRow(name: $0.name, config: nil, status: $0, projectFile: projectFile) }
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         return configured + others
     }
@@ -132,7 +140,7 @@ struct ConnectorsPanel: View {
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
             if rows.isEmpty {
                 Text(snapshot == nil ? "Only connectors in this folder's config are known until Refresh or the first message."
-                                     : "No connectors Claude can use here.")
+                                     : "No connectors \(model.agentName(id)) can use here.")
                     .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, theme.spacing.s)
@@ -158,7 +166,7 @@ struct ConnectorsPanel: View {
         var parts: [String] = []
         if let snapshot { parts.append("Status from " + snapshot.at.formatted(.relative(presentation: .named)) + ".") }
         let folder = model.mcpFolder(id)?.lastPathComponent ?? "this folder"
-        parts.append("Switches apply to every Session in \(folder)" + (model.mcpChangeIsPending(id) ? ", when Claude next starts." : "."))
+        parts.append("Switches apply to every Session in \(folder)" + (model.mcpChangeIsPending(id) ? ", when \(model.agentName(id)) next starts." : "."))
         if hidden > 0 {
             parts.append(hidden == 1 ? "1 more needs a sign-in or failed: see Manage…"
                                      : "\(hidden) more need a sign-in or failed: see Manage…")

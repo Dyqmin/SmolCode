@@ -1,4 +1,5 @@
 import AppCore
+import Foundation
 import Runners
 import SessionIndex
 
@@ -36,8 +37,10 @@ protocol HarnessContext: AnyObject {
     func account(of id: SessionID) -> AccountRecord
     /// The tools the app serves to the Session's process.
     func appTools(for id: SessionID) -> AppToolRegistry
-    /// The flags of the Session's choice of MCP servers.
-    func mcpArguments(for id: SessionID, appTools: AppToolRegistry) -> [String]
+    /// What was chosen for the Connectors the Session runs with.
+    func connectorChoice(for id: SessionID) -> ConnectorChoice
+    /// Claude Code's config file for the Session's Account.
+    func claudeJSON(of id: SessionID) -> URL
 
     func handle(_ event: HarnessEvent)
 }

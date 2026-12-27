@@ -68,4 +68,24 @@ struct ConnectorDefaultsTests {
         model.loadMCPStatuses()
         #expect(model.mcpStatus(for: a)?.servers.count == 2)
     }
+
+    /// Claude's switches, permissions and statuses are found again under the keys they were stored with (ADR 0229).
+    @Test func claudesStoredKeysStayAsTheyWere() async throws {
+        let (model, folder, cleanup) = try model()
+        defer { cleanup() }
+        model.newSession(in: folder)
+        let id = try #require(model.selectedSessionID)
+        let key = "1:" + folder.standardizedFileURL.path
+        #expect(model.mcpKey(id) == key)
+        await model.setMCPSelection(.excluding(["db"]), for: id)
+        await model.setMCPToolPolicy(.block, server: "claude.ai Slack", tools: ["send"], for: id)
+        await model.setMCPToolPolicy(.allow, server: "db", tools: ["read"], for: id)
+        model.recordMCPStatus([MCPServerStatus(name: "broken", state: .failed, origin: .plugin)], for: id)
+        #expect(Array(model.mcpFolderSelections.keys) == [key] && Array(model.mcpStatuses.keys) == [key] && Array(model.mcpAccountStatuses.keys) == ["1"])
+        #expect(model.mcpToolPolicyStore == ["1|claude.ai Slack|send": "block", "1|db|read": "allow"])
+        #expect(ClaudeConnectors.arguments(model.connectorChoice(for: id), appTools: AppToolRegistry(servers: [])) == [
+            "--disallowedTools=mcp__db,mcp__broken,mcp__claude_ai_Slack__send", "--allowedTools=mcp__db__read"])
+        #expect(ClaudeConnectors.arguments(ConnectorChoice(selection: .none, known: model.connectorChoice(for: id).known), appTools: AppToolRegistry(servers: []))
+            == MCPSelection.none.strictArguments)
+    }
 }

@@ -515,7 +515,7 @@ struct ConnectorsChip: View {
             }
         }
         .buttonStyle(CardRowButtonStyle())
-        .help("Connectors: the tools Claude can use in this folder's Sessions")
+        .help("Connectors: the tools \(model.agentName(id)) can use in this folder's Sessions")
         .accessibilityLabel("Connectors: \(summary)")
         .popover(isPresented: $open, arrowEdge: .bottom) {
             ConnectorsPanel(id: id)

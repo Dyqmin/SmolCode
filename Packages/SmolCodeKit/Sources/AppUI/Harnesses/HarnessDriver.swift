@@ -20,8 +20,6 @@ struct HarnessFeatures: OptionSet, Sendable, Hashable {
     static let changesModeDuringTurn = Self(rawValue: 1 << 4)
     /// How long the prompt cache lasts is known, so its timer is shown.
     static let cacheTimer = Self(rawValue: 1 << 5)
-    /// Its MCP servers are set up in the app.
-    static let mcpSettings = Self(rawValue: 1 << 6)
     /// It's certain when another process runs a Session, so the composer can close for it. Without it that's only
     /// guessed (read-model.md), and sending says it.
     static let knowsOtherProcesses = Self(rawValue: 1 << 7)
@@ -92,6 +90,8 @@ protocol HarnessDriver: AnyObject {
     var features: HarnessFeatures { get }
     /// It's set up on this Mac, so new Sessions can use it.
     var isAvailable: Bool { get }
+    /// Its MCP servers, set up in the app; nil: not here (ADR 0229).
+    var connectors: (any HarnessConnectors)? { get }
 
     // Its files
     /// The file is in this harness's own folders, whatever it is. Never by its name: two harnesses may name theirs alike.

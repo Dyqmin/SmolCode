@@ -30,6 +30,7 @@ final class CodexDriver: HarnessDriver {
     var isAvailable: Bool { home.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
 
     @ObservationIgnored unowned var context: (any HarnessContext)!
+    var connectors: (any HarnessConnectors)? { nil }
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var launcher: (any CodexLaunching)?
     @ObservationIgnored private let defaults: UserDefaults

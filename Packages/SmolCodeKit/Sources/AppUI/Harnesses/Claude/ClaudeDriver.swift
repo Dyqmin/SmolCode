@@ -10,11 +10,13 @@ import SessionIndex
 @MainActor @Observable
 final class ClaudeDriver: HarnessDriver {
     let features: HarnessFeatures = [.terminal, .remoteControl, .restoresFiles, .changesModeDuringTurn, .cacheTimer,
-                                     .mcpSettings, .knowsOtherProcesses, .contextReport, .recordsBranch, .rewindsToAnyMessage, .writesCallsAtOnce]
+                                     .knowsOtherProcesses, .contextReport, .recordsBranch, .rewindsToAnyMessage, .writesCallsAtOnce]
 
     let isAvailable = true
 
-    @ObservationIgnored unowned var context: (any HarnessContext)!
+    @ObservationIgnored unowned var context: (any HarnessContext)! { didSet { mcp.context = context } }
+    @ObservationIgnored private let mcp = ClaudeConnectors()
+    var connectors: (any HarnessConnectors)? { mcp }
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var launcher: (any HeadlessLaunching)?
     @ObservationIgnored private let defaults: UserDefaults
@@ -488,7 +490,7 @@ final class ClaudeDriver: HarnessDriver {
     func launchArguments(for id: SessionID, terminal: Bool) -> [String] {
         (sessionModel(id).map { ["--model", $0] } ?? [])
             + (terminal ? terminalModeAndEffortArguments(for: id) : modeAndEffortArguments(for: id))
-            + context.mcpArguments(for: id, appTools: terminal ? AppToolRegistry(servers: []) : context.appTools(for: id))
+            + ClaudeConnectors.arguments(context.connectorChoice(for: id), appTools: terminal ? AppToolRegistry(servers: []) : context.appTools(for: id))
     }
 
     /// `--permission-mode`, `--effort` and the bypass option for each spawn (ADRs 0072, 0103). Bypass can only
