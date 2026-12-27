@@ -170,6 +170,41 @@ struct AccountStoreTests {
         #expect(app.store.outdatedProcesses.isEmpty)
     }
 
+    /// Log In… twice before the first has its page: only the last one's opens, and the other's process ends.
+    @Test func theLastOfTwoLoginsAtOnceIsTheOne() async throws {
+        let app = try App()
+        app.answerLogins()
+        let work = try app.onWork()
+        app.store.logIn(to: app.store.account(AccountKey(.codex)))
+        app.store.logIn(to: work)
+        try await eventually("both asked") { app.codex.sessions.filter { !app.codex.sent($0, "account/login/start").isEmpty }.count == 2 }
+        try await eventually("one is cancelled") { app.codex.sessions.filter { !app.codex.sent($0, "account/login/cancel").isEmpty }.count == 1 }
+        let given = try #require(app.codex.sessions.first { !app.codex.sent($0, "account/login/cancel").isEmpty })
+        app.endLogin(given, success: false)
+        try await eventually("its process ends") { app.codex.connection(given)?.terminated == true }
+        try await eventually("the page") { !app.pages.isEmpty }
+        #expect(app.pages.count == 1 && app.store.browserLogin?.account == work && app.message == nil)
+    }
+
+    /// The first login's end, told late, isn't the second's: it can still be cancelled.
+    @Test func aLoginBegunAgainOutlivesTheFirstsEnd() async throws {
+        let app = try App()
+        app.answerLogins()
+        let work = try app.onWork()
+        app.store.logIn(to: work)
+        try await eventually("a page") { app.pages.count == 1 }
+        app.store.logIn(to: work)
+        try await eventually("another") { app.pages.count == 2 }
+        let (first, second) = (app.codex.sessions[0], app.codex.sessions[1])
+        app.endLogin(first, success: false)
+        try await eventually("the first ends") { app.codex.connection(first)?.terminated == true }
+        #expect(app.store.browserLogin?.account == work && app.message == nil)
+        app.store.cancelBrowserLogin()
+        try await eventually("cancelled") { !app.codex.sent(second, "account/login/cancel").isEmpty }
+        app.endLogin(second, success: false)
+        try await eventually("over") { app.store.browserLogin == nil }
+    }
+
     @Test func aLoginInTheEnvironmentIsSaid() throws {
         let app = try App(environment: ["CODEX_ACCESS_TOKEN": "x"])
         #expect(app.store.environmentWarning(.codex)?.contains("CODEX_ACCESS_TOKEN") == true && app.store.environmentWarning(.claudeCode) == nil)

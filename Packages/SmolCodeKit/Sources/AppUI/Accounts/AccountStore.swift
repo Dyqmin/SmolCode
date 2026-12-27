@@ -37,6 +37,8 @@ final class AccountStore {
     }
 
     struct BrowserLogin {
+        /// Which Log In… it's from: the same Account's can begin again before this one's end is told.
+        var number: Int
         var account: AccountRecord
         var cancel: @MainActor () async -> Void
     }
@@ -59,6 +61,8 @@ final class AccountStore {
     @ObservationIgnored private var stored: [SessionID: AccountKey] = [:]
     /// Sessions whose process still has an old login, as it was at work: it starts again before the next message.
     @ObservationIgnored private(set) var outdatedProcesses: Set<SessionID> = []
+    /// Counts Log In… clicks; the last one is the one that goes on.
+    @ObservationIgnored private var lastLogin = 0
     /// Opens a login page, and a login's script in Terminal; tests take them instead.
     @ObservationIgnored var openPage: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     @ObservationIgnored var openScript: @MainActor (URL) -> Void = {
@@ -242,6 +246,8 @@ final class AccountStore {
     /// The harness's own login, in front of the user: in Terminal, or on its page in the browser. Waits for the shell's
     /// PATH first, so a CLI installed by nvm or fnm is found (ADR 0171).
     func logIn(to account: AccountRecord) {
+        lastLogin += 1
+        let number = lastLogin
         Task {
             await browserLogin?.cancel()
             guard let services = await needs.services() else { return }
@@ -255,7 +261,12 @@ final class AccountStore {
                         pendingLogins.insert(id)
                     }
                 case .browser(let page, let ended, let cancel):
-                    await finishBrowserLogin(account, page: page, ended: ended, cancel: cancel)
+                    guard number == lastLogin else {  // another began while this one got its page
+                        await cancel()
+                        _ = await ended()
+                        return
+                    }
+                    await finishBrowserLogin(number, account, page: page, ended: ended, cancel: cancel)
                 }
             } catch {
                 needs.show("Couldn't log in: \((error as? HarnessRefusal)?.reason ?? "\(error)")")
@@ -263,13 +274,14 @@ final class AccountStore {
         }
     }
 
-    private func finishBrowserLogin(_ account: AccountRecord, page: URL, ended: @MainActor () async -> String?, cancel: @escaping @MainActor () async -> Void) async {
+    private func finishBrowserLogin(_ number: Int, _ account: AccountRecord, page: URL, ended: @MainActor () async -> String?,
+                                    cancel: @escaping @MainActor () async -> Void) async {
         var cancelled = false
-        let login = BrowserLogin(account: account, cancel: { cancelled = true; await cancel() })
+        let login = BrowserLogin(number: number, account: account, cancel: { cancelled = true; await cancel() })
         browserLogin = login
         openPage(page)
         let problem = await ended()
-        if browserLogin?.account == account { browserLogin = nil }
+        if browserLogin?.number == number { browserLogin = nil }
         if let problem {
             if !cancelled { needs.show("Couldn't log in: \(problem)") }
             return
