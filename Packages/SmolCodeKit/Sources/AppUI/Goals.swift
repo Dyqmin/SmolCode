@@ -230,7 +230,7 @@ extension AppModel {
         case .stopped: given
         case .blocked: "\(agentName(id)) needs something from you to go on"
         case .noProgress: "several turns in a row did nothing but talk"
-        case .usageLimit: "the plan’s usage limit was reached"
+        case .usageLimit: "the plan’s usage limit was reached" + (planResetText(for: id).map { "; it resets \($0)" } ?? "")
         case .failed(let why): why.map { "it failed: \($0)" } ?? "a turn failed"
         case .processEnded: services.pool.isClosing ? GoalsModel.closed : "\(agentName(id))’s process ended"
         }
@@ -313,7 +313,16 @@ struct GoalButton: View {
                 HStack(spacing: theme.spacing.xs + theme.spacing.xxs) {
                     Image(systemName: "target")
                     if goal.state == .running {
-                        TimelineView(.everyMinute) { _ in Text("Goal · \(GoalText.short(model.goals.worked(id)))").monospacedDigit() }
+                        TimelineView(.everyMinute) { _ in
+                            HStack(spacing: theme.spacing.xs) {
+                                Text("Goal · \(GoalText.short(model.goals.worked(id)))")
+                                if let limit = model.planWarning(for: id) {
+                                    Text("· \(limit.short) \(limit.share)").foregroundStyle(UsageLevel.critical.fill)
+                                        .accessibilityLabel("\(limit.name) \(limit.share) used")
+                                }
+                            }
+                            .monospacedDigit()
+                        }
                     } else {
                         Text(Self.label(goal.state))
                     }
@@ -356,6 +365,10 @@ private struct GoalPanel: View {
                 }
                 if case .paused(let reason?, _) = goal.state {
                     Text("Paused because \(reason).").foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true)
+                }
+                if goal.isOpen, let limit = model.planWarning(for: id) {
+                    Text("\(limit.name): \(limit.share) used. \(limit.reset). The goal pauses if it runs out.")
+                        .foregroundStyle(UsageLevel.critical.fill).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
                     TimelineView(.everyMinute) { _ in

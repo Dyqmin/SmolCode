@@ -90,7 +90,7 @@ Code: `AccountRecord`, `SessionIndexStore.addAccount` / `removeAccount` / `setWo
   process): when one is set, a dismissible banner over the Session and the Account row say it overrides every
   Account. A status check reporting an environment method says the same.
 - Per Account: transcripts, the live-session registry (session lock, working state), `.claude.json` (MCP
-  servers), user-scope commands, skills and plugins, and Plan usage.
+  servers), user-scope commands, skills and plugins, and Plan usage (of the selected Session's Account, ADR 0227).
 
 ## Membership (ADR 0049)
 

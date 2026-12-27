@@ -6,6 +6,9 @@ public enum Harness: String, Sendable, Codable, CaseIterable, Identifiable {
 
     public var id: String { rawValue }
 
+    /// Whose Accounts those without a harness are: they were stored before there was a second one.
+    public static let accountsBeforeCodex = Harness.claudeCode
+
     /// Its name in the UI.
     public var name: String {
         switch self {

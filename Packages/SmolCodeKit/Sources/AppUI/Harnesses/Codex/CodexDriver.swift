@@ -197,6 +197,17 @@ final class CodexDriver: HarnessDriver {
     func checkInstalled(_ services: RunnerServices) throws { _ = try launcher(services, home: home) }
 
     func accountKey(of id: SessionID) -> AccountKey { AccountKey(.codex) }
+    var newSessionAccountKey: AccountKey { AccountKey(.codex) }
+
+    /// Asks a process that runs under the same login, else a helper.
+    func readPlanLimits(_ key: AccountKey, services: RunnerServices) async throws -> PlanLimits {
+        let running = context.runtimes.lazy.filter { self.accountKey(of: $0.key) == key }.compactMap { $0.value.runner as? CodexRunner }.first(where: \.isProcessRunning)
+        let limits = if let running { try await running.planLimits() } else {
+            PlanLimits(codexRead: try await CodexHelper.ask(launcher(services, home: home), PlanLimits.codexRequest.method, PlanLimits.codexRequest.params, cwd: context.checksFolder))
+        }
+        guard let limits else { throw HarnessRefusal(reason: "Codex reports no limits for this login") }
+        return limits
+    }
 
     /// Its folder, for whatever is asked or started for the Session.
     func home(of id: SessionID) -> URL? { home }
@@ -231,6 +242,7 @@ final class CodexDriver: HarnessDriver {
     }
 
     func connect(_ runtime: SessionRuntime, of id: SessionID) {
+        runtime.onPlanLimits = { [weak context] in context?.handle(.planLimitsLearned(id, $0)) }
         runtime.onTranscriptWritten = { [weak context] in context?.handle(.transcriptWritten(id)) }
     }
 
@@ -252,6 +264,10 @@ final class CodexDriver: HarnessDriver {
         Task { [weak self] in
             guard let catalog = try? await runner.catalog() else { return }
             self?.store(catalog)
+        }
+        // Its updates come with model calls only, and may leave things out: this is what they add to.
+        Task { [weak context] in
+            if let limits = try? await runner.planLimits() { context?.handle(.planLimitsLearned(id, limits)) }
         }
         return started
     }

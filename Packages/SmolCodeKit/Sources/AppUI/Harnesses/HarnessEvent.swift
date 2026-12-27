@@ -1,4 +1,5 @@
 import AppCore
+import Foundation
 import Runners
 import SessionIndex
 
@@ -9,7 +10,7 @@ enum HarnessEvent: Sendable {
     /// The agent changed the Session's mode, by the CLI's name for it.
     case modeReported(SessionID, String)
     case contextWindowsLearned([String: Int])
-    case planLimitsLearned(SessionID, JSONValue)
+    case planLimitsLearned(SessionID, PlanLimits)
     /// A reply that no model wrote, such as a local command's.
     case localReply(String)
     case loginRequired(SessionID)
@@ -34,6 +35,11 @@ protocol HarnessContext: AnyObject {
     /// The Session has a transcript file already, so it's resumed.
     func transcriptExists(_ id: SessionID) -> Bool
     func account(of id: SessionID) -> AccountRecord
+    func account(id: Int64?) -> AccountRecord
+    /// The one new Sessions in the current Workspace start under.
+    var workspaceAccount: AccountRecord { get }
+    /// The app's own folder for one-off processes that belong to no Session.
+    var checksFolder: URL { get }
     /// The tools the app serves to the Session's process.
     func appTools(for id: SessionID) -> AppToolRegistry
     /// The flags of the Session's choice of MCP servers.
@@ -44,6 +50,7 @@ protocol HarnessContext: AnyObject {
 
 extension AppModel: HarnessContext {
     func isDraft(_ id: SessionID) -> Bool { drafts[id] != nil }
+    var checksFolder: URL { paths.support.appending(path: "UsageCheck") }
 
     func record(of id: SessionID) -> SessionRecord? {
         if let shown = selectedSession, shown.id == id.rawValue { return shown }
@@ -55,7 +62,7 @@ extension AppModel: HarnessContext {
         case .transcriptWritten(let id): transcriptWritten(id)
         case .modeReported(let id, let mode): notePermissionMode(mode, for: id)
         case .contextWindowsLearned(let windows): learnContextWindows(windows)
-        case .planLimitsLearned(let id, let info): learnPlanLimits(info, for: id)
+        case .planLimitsLearned(let id, let limits): learnPlanLimits(limits, for: id)
         case .localReply(let text): syntheticText(text)
         case .loginRequired(let id): notLoggedIn(id)
         case .failed(let problem): processStatus = problem

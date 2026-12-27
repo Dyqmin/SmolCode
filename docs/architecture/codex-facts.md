@@ -201,7 +201,17 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   `inputModalities`. Efforts differ by model, up to `ultra` and `persistent`. `isDefault` isn't what a thread gets when the config names a model:
   `config/read` has that (`model`, `model_reasoning_effort`).
 - `thread/tokenUsage/updated` has the same numbers as the file's `token_count` ("Transcript files"), and comes once more, with the last count, after a resume and at a
-  fork's first turn. `account/rateLimits/updated` has the 5-hour and weekly limits.
+  fork's first turn. `account/rateLimits/updated` has the plan's limits ("Plan limits").
+- **Plan limits** (2026-12-27, 0.180.0, a Plus plan). `account/rateLimits/read` answers without a thread or a model call, in 0.3 s (a new process: 0.4 s):
+  `rateLimits` with `primary` and `secondary` (`usedPercent` 0–100, `windowDurationMins` 300 and 10080, `resetsAt` in seconds), `credits`, `planType`, and beside it
+  `accountId`. Any of them can be null.
+  - `account/rateLimits/updated` comes after every model call, not in between. It has no account ID. It's documented as sparse: null isn't "none".
+  - With the mock: headers for another model's limit gave an update for that `limitId` only; without limit headers one came with every window null.
+  - `resetsAt` of the same window moves by a second between updates.
+  - Without a login, or with an API key, the read is an error; updates come with every window null.
+  - At the limit (mock only): an update with 100 and `rateLimitReachedType`, `error` with `codexErrorInfo: "usageLimitExceeded"`, a `failed` turn, and a goal
+    `usageLimited`. Not seen for real, nor what happens on an account with credits.
+  - The file's `token_count.rate_limits` has them in snake case, with the plan but no account; the app doesn't read them.
 
 From another app's Codex adapter, handled in `CodexRunner`, most of it not seen here: `turn/started` and `turn/completed` can come before
 the answer to `turn/start`; an interrupt for a turn that is over gets no answer; subagents run on their own `threadId` over the

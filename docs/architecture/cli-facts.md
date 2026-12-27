@@ -388,6 +388,8 @@ Checked 2026-11-27 against 2.1.332 (`claude -p --model haiku --no-session-persis
   used · resets Nov 28 at 2am (Europe/Warsaw)` (the five-hour window), `Current week (all models): …`, a
   line per limited model (`Current week (Fable): …`), then usage tips with their own percentages. Percentages
   are whole numbers (ADR 0052).
+- **Not known:** what a turn, or a `/goal`, ends with when the plan's limit is reached. The app has no case for it: a goal would show as failed with
+  the CLI's error, not as paused at the usage limit, as Codex's does (2026-12-27).
 
 ## Billing probe (inconclusive) ❔
 

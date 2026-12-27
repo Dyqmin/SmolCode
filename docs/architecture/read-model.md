@@ -444,11 +444,14 @@ Code: `CacheTimerButton`, `UsagePopover`, `EnvironmentCard` (AppUI, `TopBar.swif
   (`CacheClock.Schedule`): a ring step (1/12, like the sidebar's Cache ring), the minute, and each second of the
   last minute; a cold cache shows "–" and costs nothing. A finite `TimelineSchedule` must end on a far-future entry
   (`.distantFuture`): SwiftUI never delivers the last entry and polls for it every frame.
-- Plan usage (the sidebar's bottom): 5-hour and weekly limits, one reading per Account (ADR 0052, 0109;
-  `AppModel.planLimitsByAccount`, saved as `planLimitsByAccount`; the card shows the current Workspace's
-  Account), the newest of: a headless `rate_limit_event` from any of the Account's Sessions, the text of a
-  `/usage` the user ran, or the refresh button in the card's hover card (`PlanUsageDetails`, ADR 0207), shown only while the reading is stale (`UsageCheck`: a one-off `claude -p /usage`, no API call). A
-  window whose reset has passed shows "—". The pace mark is `1 − (resetsAt − now) / length` (5 h, 7 days).
+- Plan usage (the sidebar's bottom): a line per window of the plan, one reading per login (`AppModel.planLimits` by `AccountKey`, saved as
+  `planLimitsByAccount`). The card shows the login the selected Session runs under, else the one a new Session would (`planUsageKey`, ADR 0227).
+  - Readings come from any of the login's Sessions (`RunnerEvent.planLimits`: Claude Code's `rate_limit_event`, Codex's update after each model call
+    and a read at its start), the text of a `/usage` the user ran, or the refresh button in the hover card (`PlanUsageDetails`, ADR 0207), shown only
+    while the reading is stale (`HarnessDriver.readPlanLimits`: a one-off `claude -p /usage`, or Codex's own request; no model call).
+  - The newest wins (`PlanLimits.following`). A partial one keeps the windows it doesn't name; one of another `owner` replaces everything.
+  - A window whose reset has passed shows "—". The pace mark is `1 − (resetsAt − now) / length`.
+  - From 85% a running goal's pill names the limit closest to its end (`LimitReading.warning`).
 - The environment card's branch is `session.gitBranch` (the first prompt's; before it, the draft's branch picker); "worktree" when the cwd is one of
   the app's worktrees.
 - Mode and effort under the field, while no process runs: `session.permissionMode` (the latest main-thread

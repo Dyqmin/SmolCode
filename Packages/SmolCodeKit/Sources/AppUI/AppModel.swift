@@ -194,8 +194,9 @@ public final class AppModel {
     }
     /// Bumped when a context window is learned, so the context meter re-reads the table.
     var contextWindowsVersion = 0
-    /// The plans' latest limits per Account (ADR 0109), from any headless turn; kept across launches.
-    var planLimitsByAccount: [Int64: PlanLimits] = [:]
+    /// Each login's latest limits, kept across launches.
+    private(set) var planLimits: [AccountKey: PlanLimits] = [:]
+    @ObservationIgnored private var savedPlanLimits: [AccountKey: PlanLimits] = [:]
     /// The Account each Session not yet in the index runs under (drafts, new Sessions, forks; ADR 0109).
     var sessionAccounts: [SessionID: Int64] = [:]
     /// Login and provider variables in the app's environment, read once at launch (it can't change while the
@@ -370,7 +371,8 @@ public final class AppModel {
         sectionsCollapsed = Set((defaults.array(forKey: "sectionsCollapsed") as? [Int64]) ?? [])
         mcpToolPolicyStore = defaults.dictionary(forKey: "mcpToolPolicies") as? [String: String] ?? [:]
         mcpFolderSelections = defaults.dictionary(forKey: "mcpFolderSelections") as? [String: String] ?? [:]
-        planLimitsByAccount = Self.storedPlanLimits(in: defaults)
+        planLimits = Self.storedPlanLimits(in: defaults)
+        savedPlanLimits = planLimits
         harnesses.attach(to: self)
         if !inMemoryIndex { loadMCPStatuses() }
     }
@@ -1611,57 +1613,51 @@ extension AppModel {
                                 usage: r.lastUsageJSON.flatMap { try? JSONDecoder().decode(Usage.self, from: Data($0.utf8)) })
     }
 
-    func learnPlanLimits(_ info: JSONValue, for id: SessionID) {
-        guard let limits = PlanLimits(rateLimitInfo: info) else { return }
-        setPlanLimits(limits, account: account(of: id).id ?? AccountRecord.defaultID)
+    /// Whose plan the card shows: the selected Session's, else the one a new Session would use (ADR 0227).
+    var planUsageKey: AccountKey {
+        selectedSessionID.map { driver(of: $0).accountKey(of: $0) } ?? harnesses.driver(harnesses.lastPicked).newSessionAccountKey
     }
 
-    /// The current Workspace's Account's plan limits (Plan usage).
-    var planLimits: PlanLimits? { planLimitsByAccount[workspaceAccount.id ?? AccountRecord.defaultID] }
+    func learnPlanLimits(_ limits: PlanLimits, for id: SessionID) { setPlanLimits(limits, of: driver(of: id).accountKey(of: id)) }
 
-    /// The plan-limit state of one Account (ADR 0052, 0109): the newest reading wins, from any of its Sessions'
-    /// turns, a `/usage` the user typed, or a refresh click.
-    func setPlanLimits(_ limits: PlanLimits, account: Int64) {
-        if let current = planLimitsByAccount[account], current.observedAt > limits.observedAt { return }
-        planLimitsByAccount[account] = limits
-        let stored = Dictionary(uniqueKeysWithValues: planLimitsByAccount.compactMap { key, value in
-            (try? JSONEncoder().encode(value)).map { (String(key), $0) } })
+    /// The latest reading of a login's limits (ADR 0052, 0109), from any of its Sessions' turns, a `/usage` the user typed, or a refresh.
+    func setPlanLimits(_ limits: PlanLimits, of key: AccountKey) {
+        let last = planLimits[key], new = limits.following(last)
+        guard new != last else { return }
+        planLimits[key] = new
+        // They can come with every model call; between these, only their age changes.
+        let saved = savedPlanLimits[key]
+        guard saved?.windows != new.windows || saved?.owner != new.owner || new.observedAt.timeIntervalSince(saved?.observedAt ?? .distantPast) > 60 else { return }
+        savedPlanLimits = planLimits
+        let stored = Dictionary(uniqueKeysWithValues: planLimits.compactMap { key, value in (try? JSONEncoder().encode(value)).map { (key.text, $0) } })
         defaults.set(stored, forKey: "planLimitsByAccount")
     }
 
-    /// Plan limits per Account; the single value of older versions was the Default Account's.
-    static func storedPlanLimits(in d: UserDefaults) -> [Int64: PlanLimits] {
-        var result: [Int64: PlanLimits] = [:]
-        for (key, value) in d.dictionary(forKey: "planLimitsByAccount") ?? [:] {
-            if let id = Int64(key), let data = value as? Data, let limits = try? JSONDecoder().decode(PlanLimits.self, from: data) {
-                result[id] = limits
-            }
+    /// Before there were two harnesses the keys were Claude Code's Account IDs, and before Accounts there was one value.
+    static func storedPlanLimits(in d: UserDefaults) -> [AccountKey: PlanLimits] {
+        var result: [AccountKey: PlanLimits] = [:]
+        for (text, value) in d.dictionary(forKey: "planLimitsByAccount") ?? [:] {
+            let old = Int64(text).map { AccountKey(Harness.accountsBeforeCodex, account: $0 == AccountRecord.defaultID ? nil : $0) }
+            guard let key = AccountKey(text: text) ?? old, let data = value as? Data,
+                  let limits = try? JSONDecoder().decode(PlanLimits.self, from: data) else { continue }
+            result[key] = limits
         }
         if result.isEmpty, let old = d.data(forKey: "planLimits").flatMap({ try? JSONDecoder().decode(PlanLimits.self, from: $0) }) {
-            result[AccountRecord.defaultID] = old
+            result[AccountKey(Harness.accountsBeforeCodex)] = old
         }
         return result
     }
 
-    /// Clicking a limit row: a one-off `claude -p /usage` (no API call, no Session saved).
+    /// The refresh button: asks the harness, without a model call and without saving a Session.
     func refreshPlanLimits() async {
         guard !refreshingPlanLimits else { return }
         refreshingPlanLimits = true
         defer { refreshingPlanLimits = false }
-        let services = await readyServices()
-        guard let executable = services.executable else { return }
+        let key = planUsageKey
         do {
-            let account = workspaceAccount
-            let text = try await UsageCheck.run(supervisor: services.supervisor, executable: executable,
-                                                cwd: paths.support.appending(path: "UsageCheck"),
-                                                environment: services.environment.values, accountEnvironment: account.config.environment)
-            if let limits = PlanLimits(usageText: text) {
-                setPlanLimits(limits, account: account.id ?? AccountRecord.defaultID)
-            } else {
-                processStatus = "Couldn't read the plan limits: /usage answered in an unknown format."
-            }
+            setPlanLimits(try await harnesses.driver(key.harness).readPlanLimits(key, services: await readyServices()), of: key)
         } catch {
-            processStatus = "Couldn't read the plan limits: \(error)"
+            processStatus = "Couldn't read the plan limits: \((error as? HarnessRefusal)?.reason ?? "\(error)")"
         }
     }
 
@@ -1902,9 +1898,7 @@ extension AppModel {
     func syntheticText(_ text: String) {
         guard awaitingUsage else { return }
         awaitingUsage = false
-        if let limits = PlanLimits(usageText: text) {
-            setPlanLimits(limits, account: selectedSessionID.map { account(of: $0).id ?? AccountRecord.defaultID } ?? AccountRecord.defaultID)
-        }
+        if let limits = PlanLimits(usageText: text) { setPlanLimits(limits, of: planUsageKey) }
         nativeReport = .usage(text)
     }
 }

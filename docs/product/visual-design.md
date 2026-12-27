@@ -217,7 +217,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   says it. At the bottom the **Plan usage** card (ADR 0103): radius `large` on the content shade, no title, one
   12 pt line per limit (ADR 0207): "5h" / "Week" in secondary, a `UsageBar` with a pace mark for the share of the window that has
   passed, the share used (its `UsageLevel` color from 60%; `tertiary` while the reading is stale), and "4h 23m" to the
-  reset in `tertiary`. Hover opens a hover card (ADR 0179; 352 pt wide, 16 pt padding, bottom edges level): "Plan usage" and
+  reset in `tertiary`. Hover opens a hover card (ADR 0179; 352 pt wide, 16 pt padding, bottom edges level): "Plan usage", with the
+  harness once there are two and the Account if it isn't the default, and
   "Updated 3m ago", then per limit its full name and "1% used", the bar, and "Resets 21:40 · 4h 23m left" with "12% of time
   passed". A refresh `IconButton` in its header shows only while the reading is stale (none yet, older than 15 minutes, or
   a window has reset).

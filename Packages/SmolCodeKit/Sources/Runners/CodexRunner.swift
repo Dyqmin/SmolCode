@@ -804,6 +804,11 @@ public final class CodexRunner: ChatRunner {
                             configEffort: config?["model_reasoning_effort"]?.stringValue)
     }
 
+    /// The plan's limits now, without a model call. Nil: it has none this app knows.
+    public func planLimits() async throws -> PlanLimits? {
+        PlanLimits(codexRead: try await request(PlanLimits.codexRequest.method, PlanLimits.codexRequest.params))
+    }
+
     // MARK: Messages
 
     private func write(_ message: JSONValue) async throws {
@@ -874,6 +879,8 @@ public final class CodexRunner: ChatRunner {
             eventContinuation.yield(.reply(id: id, .thinking(0, delta, narrates: false)))
         case "item/commandExecution/outputDelta": commandWrote(params)
         case "skills/changed": skillsChanged()
+        case "account/rateLimits/updated":
+            if let limits = PlanLimits(codex: params["rateLimits"] ?? .null, isPartial: true) { eventContinuation.yield(.planLimits(limits)) }
         case "serverRequest/resolved":
             if let id = params["requestId"] { withdraw(Self.key(id)) }
         case "error":

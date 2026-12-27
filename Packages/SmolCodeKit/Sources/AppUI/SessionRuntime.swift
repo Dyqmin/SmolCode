@@ -253,8 +253,8 @@ final class SessionRuntime {
     @ObservationIgnored var onTranscriptWritten: (() -> Void)?
     /// The CLI said the Account isn't logged in (ADR 0109).
     @ObservationIgnored var onNotLoggedIn: (() -> Void)?
-    /// Called with each `rate_limit_event` payload (the plan's five-hour and weekly use).
-    @ObservationIgnored var onRateLimit: ((JSONValue) -> Void)?
+    /// Called with the plan's limits each time the harness reports them.
+    @ObservationIgnored var onPlanLimits: ((PlanLimits) -> Void)?
     /// Called with each permission mode the CLI reports (ADR 0072).
     @ObservationIgnored var onPermissionMode: ((String) -> Void)?
 
@@ -505,6 +505,7 @@ final class SessionRuntime {
         case .commandEnded(let id, let end):
             if let i = runningCommands.firstIndex(where: { $0.id == id }) { onCommandEnded?(runningCommands.remove(at: i), end) }
         case .goal(let event): onGoal?(event)
+        case .planLimits(let limits): onPlanLimits?(limits)
         case .transcriptWritten:
             onTranscriptWritten?()
         case .claude(let event):
@@ -530,8 +531,6 @@ final class SessionRuntime {
             }
         case .controlRequest:
             publishHeldBack()
-        case .rateLimit(let info):
-            onRateLimit?(info)
         case .bridgeState(let b):
             bridge = b
         default:

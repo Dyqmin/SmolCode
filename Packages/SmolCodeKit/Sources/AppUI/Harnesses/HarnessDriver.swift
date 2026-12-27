@@ -134,6 +134,10 @@ protocol HarnessDriver: AnyObject {
     // Running (`AppModel.ensureRuntime`)
     /// The login the Session runs under. What the app keeps per Account is kept under it, so harnesses never mix.
     func accountKey(of id: SessionID) -> AccountKey
+    /// The one a new Session in the current Workspace would run under.
+    var newSessionAccountKey: AccountKey { get }
+    /// Reads the plan's limits because the user asked: free, and saves no Session. Throws a `HarnessRefusal` when the answer has none.
+    func readPlanLimits(_ key: AccountKey, services: RunnerServices) async throws -> PlanLimits
     /// Throws when it isn't installed, before anything of a draft is settled.
     func checkInstalled(_ services: RunnerServices) throws
     /// The Runner (the Session's last one, if it had one) and how it starts now: new, resumed, forked or rewound.

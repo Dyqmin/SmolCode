@@ -177,8 +177,20 @@ final class ClaudeDriver: HarnessDriver {
     // MARK: Running
 
     func accountKey(of id: SessionID) -> AccountKey {
-        let account = context.account(of: id)
-        return AccountKey(.claudeCode, account: account.isDefault ? nil : account.id)
+        Self.key(context.account(of: id))
+    }
+
+    var newSessionAccountKey: AccountKey { Self.key(context.workspaceAccount) }
+    private static func key(_ account: AccountRecord) -> AccountKey { AccountKey(.claudeCode, account: account.isDefault ? nil : account.id) }
+
+    /// A one-off `claude -p /usage`.
+    func readPlanLimits(_ key: AccountKey, services: RunnerServices) async throws -> PlanLimits {
+        guard let executable = services.executable else { throw LaunchError.claudeNotFound }
+        let text = try await UsageCheck.run(supervisor: services.supervisor, executable: executable, cwd: context.checksFolder,
+                                            environment: services.environment.values,
+                                            accountEnvironment: context.account(id: key.account).config.environment)
+        guard let limits = PlanLimits(usageText: text) else { throw HarnessRefusal(reason: "/usage answered in an unknown format") }
+        return limits
     }
 
     func checkInstalled(_ services: RunnerServices) throws {
@@ -212,7 +224,7 @@ final class ClaudeDriver: HarnessDriver {
         runtime.onInit = { [weak self] in self?.learnCommands(from: $0) }
         runtime.onSyntheticText = { [weak context] in context?.handle(.localReply($0)) }
         runtime.onNotLoggedIn = { [weak context] in context?.handle(.loginRequired(id)) }
-        runtime.onRateLimit = { [weak context] in context?.handle(.planLimitsLearned(id, $0)) }
+        runtime.onPlanLimits = { [weak context] in context?.handle(.planLimitsLearned(id, $0)) }
         runtime.onPermissionMode = { [weak context] in context?.handle(.modeReported(id, $0)) }
     }
 

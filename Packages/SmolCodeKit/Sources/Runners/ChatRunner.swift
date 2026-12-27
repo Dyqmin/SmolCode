@@ -53,7 +53,9 @@ public enum RunnerEvent: Sendable, Equatable {
     case goal(GoalEvent)
     /// The harness wrote to the transcript file.
     case transcriptWritten
-    /// What only Claude Code has: `system/init`, permission modes, Remote Control, plan limits, local commands.
+    /// The plan's limits as the harness reported them with a turn.
+    case planLimits(PlanLimits)
+    /// What only Claude Code has: `system/init`, permission modes, Remote Control, local commands.
     case claude(HeadlessEvent)
 }
 
@@ -152,6 +154,8 @@ struct ClaudeEventAdapter {
             return [.requestWithdrawn(id: id)]
         case .goal(let goal):
             return [.goal(goal)]
+        case .rateLimit(let info):
+            return PlanLimits(rateLimitInfo: info).map { [.planLimits($0)] } ?? []
         case .result(let r):
             thinkingDisplay = [:]
             return [.turnEnded(r)]

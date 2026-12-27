@@ -14,9 +14,10 @@ struct PlanUsageCard: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            let limits = LimitReading.all(model.planLimits, now: context.date)
+            let key = model.planUsageKey, reading = model.planLimits[key]
+            let limits = LimitReading.all(reading, now: context.date), stale = Self.isStale(reading, now: context.date), title = model.planUsageTitle(key)
             Grid(alignment: .leading, horizontalSpacing: theme.spacing.s, verticalSpacing: theme.spacing.s) {
-                ForEach(limits) { LimitLine(limit: $0, stale: Self.isStale(model.planLimits, now: context.date)) }
+                ForEach(limits) { LimitLine(limit: $0, stale: stale) }
             }
             .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.m)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -27,13 +28,13 @@ struct PlanUsageCard: View {
             .contentShape(Rectangle())
             .onHover { hover.overAnchor($0) }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Plan usage")
+            .accessibilityLabel(title)
             // The refresh button is in the hover card, which VoiceOver can't open.
             .accessibilityAction(named: "Refresh plan usage") { Task { await model.refreshPlanLimits() } }
             .padding(.horizontal, theme.spacing.s)  // inside the anchor, so the hover card starts at the sidebar's edge
             .hoverCard(isPresented: hover.shown, alignment: .bottom) {
                 // The card is a window of its own: it gets the model, theme and appearance here.
-                PlanUsageDetails(limits: limits, now: context.date)
+                PlanUsageDetails(title: title, limits: limits, readAt: reading?.observedAt, stale: stale, now: context.date)
                     .onHover { hover.overCard($0) }
                     .environment(model)
                     .environment(\.theme, theme).environment(\.colorScheme, colorScheme).themedText(theme)
@@ -48,7 +49,7 @@ struct PlanUsageCard: View {
     static func isStale(_ limits: PlanLimits?, now: Date) -> Bool {
         guard let limits else { return true }
         if now.timeIntervalSince(limits.observedAt) > staleAfter { return true }
-        return [limits.fiveHour, limits.weekly].contains { w in w?.resetsAt.map { $0 <= now } ?? false }
+        return limits.windows.contains { w in w.resetsAt.map { $0 <= now } ?? false }
     }
 }
 
@@ -72,11 +73,19 @@ struct LimitReading: Identifiable {
     var share: String { used?.formatted(.percent.precision(.fractionLength(0))) ?? "—" }
 
     static func all(_ limits: PlanLimits?, now: Date) -> [LimitReading] {
-        [LimitReading(short: "5h", name: "5-hour limit", window: limits?.fiveHour, length: 5 * 3600, now: now),
-         LimitReading(short: "Week", name: "Weekly limit", window: limits?.weekly, length: 7 * 86400, now: now)]
+        guard let limits else {
+            return [PlanLimits.Window.fiveHours, PlanLimits.Window.week].map { LimitReading(window: nil, length: $0, now: now) }
+        }
+        return limits.windows.map { LimitReading(window: $0, length: $0.length, now: now) }
     }
 
-    init(short: String, name: String, window: PlanLimits.Window?, length: TimeInterval, now: Date) {
+    /// The one closest to its end, once that's near: a goal would stop there. Nil: none is.
+    static func warning(_ limits: PlanLimits?, now: Date) -> LimitReading? {
+        all(limits, now: now).filter { UsageLevel($0.used ?? 0) == .critical }.max { ($0.used ?? 0) < ($1.used ?? 0) }
+    }
+
+    init(window: PlanLimits.Window?, length: TimeInterval, now: Date) {
+        let (short, name) = Self.names(length)
         let fresh = window.flatMap { w in (w.resetsAt.map { $0 > now } ?? true) ? w : nil }
         self.short = short
         self.name = name
@@ -88,6 +97,13 @@ struct LimitReading: Identifiable {
             else if window == nil { "Not read yet" }
             else if fresh == nil { "Reset since the last reading" }
             else { "Reset time unknown" }
+    }
+
+    /// "5h" and "5-hour limit", "Week" and "Weekly limit", "30d" and "30-day limit".
+    static func names(_ length: TimeInterval) -> (short: String, name: String) {
+        let hours = max(1, Int((length / 3600).rounded()))
+        if hours == 168 { return ("Week", "Weekly limit") }
+        return hours % 24 == 0 ? ("\(hours / 24)d", "\(hours / 24)-day limit") : ("\(hours)h", "\(hours)-hour limit")
     }
 
     /// Time to the reset, coarse: "2h 14m", "3d 4h", "12m".
@@ -133,10 +149,13 @@ private struct LimitLine: View {
     }
 }
 
-/// The hover card of Plan usage (ADR 0207): each limit in full, how old the reading is, and a refresh (a free
-/// `claude -p /usage`, ADR 0052) while it's stale.
+/// The hover card of Plan usage (ADR 0207): each limit in full, how old the reading is, and a free refresh
+/// (ADR 0052) while it's stale.
 struct PlanUsageDetails: View {
+    let title: String
     let limits: [LimitReading]
+    let readAt: Date?
+    let stale: Bool
     let now: Date
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -144,16 +163,16 @@ struct PlanUsageDetails: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.ml) {
             HStack(spacing: theme.spacing.s) {
-                Text("Plan usage").font(.ui(size: theme.type.ui, weight: .medium)).foregroundStyle(.primary)
+                Text(title).font(.ui(size: theme.type.ui, weight: .medium)).foregroundStyle(.primary).lineLimit(1)
                 Spacer()
-                if let read = model.planLimits?.observedAt {
+                if let read = readAt {
                     let age = RelativeTime.ago(read, now: max(now, read))
                     Text(age == "now" ? "Updated just now" : "Updated \(age)")
                         .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textTertiary)
                 }
                 if model.refreshingPlanLimits {
                     ProgressView().controlSize(.mini)
-                } else if PlanUsageCard.isStale(model.planLimits, now: now) {
+                } else if stale {
                     IconButton(systemImage: "arrow.clockwise",
                                help: "Refresh the plan limits (no API call)",
                                accessibilityLabel: "Refresh plan usage") {
@@ -189,5 +208,23 @@ struct PlanUsageDetails: View {
         .padding(theme.spacing.ml)
         .frame(width: 352)  // raw: as wide as the PR hover card
         .raisedPanel(theme, shadow: false)
+    }
+}
+
+extension AppModel {
+    /// "Plan usage · Codex · Work": the harness once there are two, and the Account if it isn't the default.
+    func planUsageTitle(_ key: AccountKey) -> String {
+        let harness = harnesses.available.count > 1 ? key.harness.name : nil
+        return ["Plan usage", harness, key.account.map { account(id: $0).name }].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// The limit the Session's plan is about to reach.
+    func planWarning(for id: SessionID) -> LimitReading? { LimitReading.warning(planLimits[driver(of: id).accountKey(of: id)], now: Date()) }
+
+    /// When a plan that has run out can be used again: once every used-up window has reset. With the day, as it's read later too.
+    func planResetText(for id: SessionID) -> String? {
+        let used = planLimits[driver(of: id).accountKey(of: id)]?.windows.filter { $0.utilization >= 0.995 } ?? []
+        guard let reset = used.compactMap(\.resetsAt).max(), reset > Date() else { return nil }
+        return reset.formatted(.dateTime.weekday(.abbreviated).hour().minute())
     }
 }

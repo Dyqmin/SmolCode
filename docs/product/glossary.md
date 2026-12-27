@@ -279,8 +279,9 @@ usage, it replaced Session details, ADR 0091).
 
 ## Plan usage
 
-The card at the bottom of the sidebar with the 5-hour and weekly plan limits, one line each: share used, pace, and time
-until the reset. Hovering it shows the details. Code: `PlanUsageCard`, `PlanUsageDetails`. ADRs 0103, 0108, 0207.
+The card at the bottom of the sidebar with the limits of the plan the selected Session runs on (5-hour and weekly), one line each: share used,
+pace, and time until the reset. Hovering it shows whose plan it is and the details. Code: `PlanUsageCard`, `PlanUsageDetails`. ADRs 0103, 0108, 0207,
+0227.
 
 ## Usage
 
