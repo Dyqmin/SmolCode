@@ -223,7 +223,7 @@ struct CodexSessionTests {
         let id = model.startNewSession(folder: root)
         model.setDraftHarness(harness, for: id)
         await model.send("Hello")
-        #expect(model.composer.prefill == "Hello" && model.startingPrompts[id] == nil && model.transcript?.promptSent == false)
+        #expect(model.composer.prefill == "Hello" && model.prompts.starting[id] == nil && model.transcript?.promptSent == false)
         #expect(model.processStatus?.hasPrefix("Couldn't start \(harness.agentName): ") == true)
     }
 
@@ -395,7 +395,7 @@ struct CodexSessionTests {
         try await wait { rt.question != nil }
         #expect(model.attention.state(of: id) == .needsYou && model.attention.isTurnLive(id))
         var question = try #require(rt.waiting)
-        await model.respond(question, .answer(question, answers: ["Color?": "Red"]), in: rt)
+        await model.prompts.respond(question, .answer(question, answers: ["Color?": "Red"]), in: rt)
         #expect(rt.question == nil && codex.sent(id, "turn/steer").first?["input"]?.arrayValue?.last?["text"] == "Red")
 
         ask("q2")
@@ -404,14 +404,14 @@ struct CodexSessionTests {
         try await wait { !rt.isTurnActive }
         #expect(model.attention.state(of: id) == .needsYou && !model.attention.isTurnLive(id))
         question = try #require(rt.waiting)
-        await model.respond(question, .answer(question, answers: ["Color?": "Red"]), in: rt)
+        await model.prompts.respond(question, .answer(question, answers: ["Color?": "Red"]), in: rt)
         #expect(rt.question == nil && codex.prompts(id) == ["Go", "Red"])
 
         // Skipping sends nothing; writing something else closes the card.
         ask("q3")
         try await wait { rt.question != nil }
         question = try #require(rt.waiting)
-        await model.respond(question, .allow(question), in: rt)
+        await model.prompts.respond(question, .allow(question), in: rt)
         #expect(rt.question == nil && codex.sent(id, "turn/steer").count == 1)
         ask("q4")
         try await wait { rt.question != nil }
@@ -717,7 +717,7 @@ struct CodexSessionTests {
         await model.sendTyped("/compact")
         #expect(codex.sent(id, "thread/compact/start").count == 1 && codex.prompts(id).isEmpty)
         let runtime = try #require(model.runtimes[id])
-        #expect(runtime.pendingPrompts.isEmpty && model.startingPrompts[id] == nil && runtime.failure == nil)
+        #expect(runtime.pendingPrompts.isEmpty && model.prompts.starting[id] == nil && runtime.failure == nil)
         try await wait { runtime.isTurnActive }
         #expect(model.transcript?.promptSent == true)
         codex.connection(id)?.emit(#"{"method":"turn/completed","params":{"threadId":"thread-\#(id.rawValue)","turn":{"id":"K","status":"completed"}}}"#)

@@ -71,8 +71,8 @@ call a reply of its own: calls in a row are drawn as one live row (`InFlightMess
 the index once), which are set up on this Mac, whose transcript a file is, and watching all their files. A new harness is registered there. Shared code
 in AppUI never names a harness; `HarnessLeakTests` fails otherwise, and counts what's left of Claude Code's own features outside its driver.
 What a harness has that another may not and has to do something for is an optional part of its driver
-(`HarnessParts`, ADR 0232): `contextReport`, `remoteControl`, `terminal`, and `connectors`. Being there makes it available. How it only differs is in
-`HarnessFeatures`: restoring files, a mode change during a turn, the cache timer, knowing of other processes. Shared code asks for the part or
+(`HarnessParts`, ADR 0232): `contextReport`, `remoteControl`, `terminal`, `fileRestore`, and `connectors`. Being there makes it available. How it only differs is in
+`HarnessFeatures`: a mode change during a turn, the cache timer, knowing of other processes. Shared code asks for the part or
 `AppModel.has(_:_:)`, never which harness it is. To give a harness one of these: implement the part's protocol, return it from the driver, and offer its
 command; `HarnessContractTests` checks that both are there. `StrategyCapabilities` are what a Runner can do; these are known without one.
 
@@ -80,14 +80,14 @@ Codex Sessions are in the index and the sidebar; a new Session picks its harness
 Both have the same composer (ADR 0214); each harness's modes, models, efforts and picks are in its driver
 (`ClaudeDriver`, `CodexDriver`), with what a fork, a side chat or a nested Session takes over; `SessionControls` and `ModelMenu` show either.
 A driver reads the app through `HarnessContext`, changes nothing in it, and tells it things as a `HarnessEvent` (`AppModel.handle`).
-Sending and starting are the same for both: `AppModel.send`, and `RuntimeCoordinator.start`, the one way to start a Session's process. It settles the
+Sending and starting are the same for both: `PromptCoordinator.send`, and `RuntimeCoordinator.start`, the one way to start a Session's process. It settles the
 draft, asks the driver for the Runner and the launch (`prepareStart`), and lets it listen (`connect`) and finish (`started`, `turnEnded`).
 `started` returns what the app must act on before the prompt goes out: the harness's new ID for the Session and the file it goes on in.
 There's one start at a time per Session: whoever asks meanwhile waits for the same one, so nobody sends before that's done (ADR 0232).
 `HarnessContractTests` checks what shared code relies on, for every harness.
 A prompt that couldn't be sent goes back to the composer.
 A question without a result to wait for (`SessionRuntime.question`) shows the same card as one that blocks. It outlives its turn and the process: the
-answer is an ordinary message (`AppModel.respond`), into the running turn or as the next prompt. Answering, Skip, any other message or a stop closes it. Until
+answer is an ordinary message (`PromptCoordinator.respond`), into the running turn or as the next prompt. Answering, Skip, any other message or a stop closes it. Until
 then the Session needs the user. After a restart it's only the text in the transcript.
 A Codex fork (ADR 0218) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `CodexDriver.forkPoint`
 picks the turn from `CodexTurns` when the fork is made (`PendingFork.point`).
@@ -103,7 +103,7 @@ its thread's turn ends it's `outlived`: `RunnerEvent.runningCommands` has all of
 `stopCommand` ends one; the turn's `interrupt` takes only those of its own turn. `SessionRunner.hasRunningCommands` keeps the process (`RunnerPool`). The output isn't an
 event: the open list (`RunningCommandsButton`) asks for it once a second (`commandOutput`). What became of them goes with the user's next message
 (`CommandNotes`, kept in the app's defaults), except to a nested Session from its parent. While a goal runs, they join its running turn instead
-(`tellGoalOfCommands`, ADR 0230), at the command's end or the next turn's start; `ChatRunner.tellRunningTurn` never starts one. Before the app itself stops a process it notes them (`noteCommandsEnding`).
+(`tellGoalOfCommands`, ADR 0230), at the command's end or the next turn's start; `ChatRunner.tellRunningTurn` never starts one. Before the app itself stops a process it notes them (`CommandNotesStore.processEnds`).
 Rewinding and editing a message stop them; the dialog and the editor say so. A command the app stops, with its turn or on its own, is remembered
 (`CommandNotesStore`, by `RunnerEvent.commandStopped`): Codex writes it as failed, and the transcript shows "Stopped" (`TranscriptModel.isStopped`).
 Known gap: a crash of the app leaves no notes.

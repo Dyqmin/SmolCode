@@ -416,9 +416,9 @@ extension AppModel {
             try await prepareNested(r, as: child)
             if r.fork { await setForkPoint(r, of: child, duringItsCall: duringItsCall) }
             let brief = NestedBrief(background: r.background ?? "", task: prompt).text
-            startingPrompts[child] = StartingPrompt(text: brief, images: [])
+            prompts.show(starting: .init(text: brief), in: child)
             nested.startingChildren.insert(child)
-            defer { startingPrompts[child] = nil; nested.startingChildren.remove(child) }
+            defer { prompts.show(starting: nil, in: child); nested.startingChildren.remove(child) }
             let rt = try await processes.start(child)
             // Before the prompt goes out: from here on its turn may end.
             nested.briefed.insert(child)

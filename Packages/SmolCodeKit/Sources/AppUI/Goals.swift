@@ -190,16 +190,16 @@ extension AppModel {
         let shown = goal.hasRun ? nil : "/goal " + goal.objective
         var t: TranscriptModel? { transcript?.sessionID == id ? transcript : nil }
         t?.notePromptSent()
-        if runtimes[id]?.runner.isProcessRunning != true, let shown { startingPrompts[id] = StartingPrompt(text: shown, images: []) }
+        if runtimes[id]?.runner.isProcessRunning != true, let shown { prompts.show(starting: .init(text: shown), in: id) }
         do {
             let rt = try await processes.start(id)
-            startingPrompts[id] = nil
+            prompts.show(starting: nil, in: id)
             guard goals[id]?.state == .waiting else { t?.notePromptSent(false); return }
             goals[id]?.state = .running
             goals[id]?.hasRun = true
             try await rt.pursue(goal.objective, resuming: goal.hasRun, shownAs: shown, promptRows: t?.rows.count(where: \.isPromptLike) ?? 0)
         } catch {
-            startingPrompts[id] = nil
+            prompts.show(starting: nil, in: id)
             t?.notePromptSent(false)
             goals[id]?.state = .paused(reason: "it couldn’t start", needsUser: false)
             goals[id]?.hasRun = goal.hasRun

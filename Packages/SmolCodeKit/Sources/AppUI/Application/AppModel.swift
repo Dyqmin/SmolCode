@@ -52,7 +52,7 @@ public final class AppModel {
             runtimes: { [weak self] in self?.runtimes ?? [:] },
             terminalCenter: { [weak self] in self?._terminalCenter },
             terminals: { [weak self] in self.map { Set($0.terminals.keys) } ?? [] },
-            isStarting: { [weak self] in self?.startingPrompts[$0] != nil },
+            isStarting: { [weak self] in self?.prompts.starting[$0] != nil },
             goalNeedsUser: { [weak self] in if case .paused(_, needsUser: true)? = self?.goals[$0]?.state { true } else { false } },
             sideChatParents: { [weak self] in self?.sideChats.parents ?? [:] },
             selected: { [weak self] in self?.selectedSessionID }))
@@ -101,7 +101,7 @@ public final class AppModel {
         needs: .init(selected: { [weak self] in self?.selectedSessionID },
                      canStart: { [weak self] in self?.canStartSideChat(from: $0) ?? false },
                      fork: { [weak self] in self?.makeSideChat($0, of: $1) ?? false },
-                     send: { [weak self] in await self?.sendToSideChat($0, $1, promptRows: $2) ?? false },
+                     send: { [weak self] in await self?.prompts.send($1, toSideChat: $0, promptRows: $2) ?? false },
                      rename: { [harnesses] in await harnesses.driver(of: $0).rename($0, to: $1) },
                      runtime: { [weak self] in self?.runtimes[$0] },
                      driver: { [harnesses] in harnesses.driver(of: $0) },
@@ -138,6 +138,21 @@ public final class AppModel {
                      started: { [weak self] in await self?.processStarted($0) },
                      stoppedIdle: { [weak self] in self?.restartForRemoteControl($0) }))
     var runtimes: [SessionID: SessionRuntime] { processes.runtimes }
+    /// Sending what the user writes.
+    @ObservationIgnored private(set) lazy var prompts: PromptCoordinator = .init(
+        harnesses: harnesses, processes: processes, composer: composer, nested: nested, commandNotes: commandNotes,
+        needs: .init(selected: { [weak self] in self?.selectedSessionID },
+                     transcript: { [weak self] in self?.openTranscript(of: $0) },
+                     folder: { [weak self] in self?.cwd(of: $0) },
+                     title: { [weak self] in self?.title(of: $0) ?? "" },
+                     addingNestedNotes: { [weak self] in self?.addingNotes(to: $0, for: $1) ?? ($0, []) },
+                     askSideChat: { [weak self] prompt, id in
+                         guard let self, sideChats.parents[id] != nil else { return false }
+                         await sideChats.send(prompt, to: id)
+                         return true
+                     },
+                     startWorked: { [weak self] in self?.forgetFailedStart() },
+                     show: { [weak self] in self?.processStatus = $0 }))
     /// Forks before their first prompt.
     @ObservationIgnored private(set) lazy var forks: ForkCoordinator = .init(
         store: store, harnesses: harnesses, drafts: drafts, workspaces: workspaces, composer: composer,
@@ -610,77 +625,12 @@ public final class AppModel {
 
     var selectedRuntime: SessionRuntime? { runtime(for: selectedSessionID) }
 
-    /// A prompt sent before its Session's runtime exists, shown at once while the process is prepared (the
-    /// shell's PATH, read once per launch, takes ~1 s; ADR 0171), until the runtime's own pending prompt takes over.
-    struct StartingPrompt: Equatable {
-        var text: String
-        var images: [ShownImage]
-    }
-    var startingPrompts: [SessionID: StartingPrompt] = [:]
-
-    /// Sends a prompt from the composer: starts (or resumes) the Session's process if needed. False: it didn't go out.
+    /// Sends a prompt to the selected Session. False: it didn't go out.
     @discardableResult
-    func send(_ prompt: String, images: [PromptImage] = []) async -> Bool { await start(prompt, images: images, nil) }
-
-    /// Sends `prompt`, or starts `operation`, which `prompt` is the command for. False: it didn't go out.
-    @discardableResult
-    private func start(_ prompt: String, images: [PromptImage] = [], _ operation: (AgentOperation, instructions: String)?) async -> Bool {
+    func send(_ prompt: String, images: [PromptImage] = []) async -> Bool {
         guard let id = selectedSessionID else { return false }
-        /// The Session's transcript; starting can replace it (a draft's folder, a fork, Codex's file).
-        var shown: TranscriptModel? { transcript?.sessionID == id ? transcript : nil }
-        let startsTurn = runtimes[id]?.isTurnActive != true
-        let hasLine = operation?.0 != .compact  // that leaves only its marker
-        if runtimes[id]?.runner.isProcessRunning != true {
-            shown?.notePromptSent()
-            if hasLine { startingPrompts[id] = StartingPrompt(text: prompt, images: images.compactMap(ShownImage.pending)) }
-        }
-        do {
-            let rt = try await processes.start(id)
-            forgetFailedStart()
-            startingPrompts[id] = nil  // `rt.send` shows it as its pending prompt, in the same main-actor step
-            if let (operation, instructions) = operation {
-                shown?.notePromptSent()  // cleared when the turn ends, line or not
-                let target = operation == .review ? await reviewTarget(instructions, in: id) : nil
-                await rt.perform(operation, instructions: instructions, target: target, shownAs: hasLine ? prompt : nil,
-                                 promptRows: shown?.rows.count(where: \.isPromptLike) ?? 0)
-                if rt.failure != nil { shown?.notePromptSent(false) }
-                return rt.failure == nil
-            }
-            // What nested Sessions did meanwhile goes along, hidden (ADR 0205).
-            let (withNotes, notes) = addingNotes(to: prompt, for: id)
-            let (text, told) = prompt.hasPrefix("/") ? (withNotes, 0) : commandNotes.adding(to: withNotes, for: id)
-            nested.noteTurns[id] = nil
-            if startsTurn { shown?.notePromptSent() }
-            await rt.send(text, images: images, shownAs: prompt, promptRows: shown?.rows.count(where: \.isPromptLike) ?? 0)
-            if rt.failure == nil { nested.remove(notes); commandNotes.delivered(told, to: id) } else if startsTurn { shown?.notePromptSent(false) }
-            return rt.failure == nil
-        } catch {
-            startingPrompts[id] = nil
-            shown?.notePromptSent(false)
-            processStatus = error is DraftCheckoutError ? "\(error)" : "Couldn't start \(agentName(id)): \(error)"
-            // Nothing was sent: it goes back to the composer, unless the user is somewhere else by now.
-            guard selectedSessionID == id else { return false }
-            composer.prefill = prompt
-            composer.attach(images, for: id)
-            return false
-        }
+        return await prompts.send(prompt, images: images, to: id)
     }
-
-    /// The user's decision on a request. A question the agent didn't wait for is answered with a message, which may have to
-    /// start the process again.
-    func respond(_ request: ToolPermissionRequest, _ decision: PermissionDecision, in rt: SessionRuntime) async {
-        guard rt.question?.requestID == request.requestID else { return await rt.respond(request, decision) }
-        rt.closeQuestion()
-        guard let answer = request.answerMessage(decision) else { return }
-        let id = rt.sessionID
-        if id == selectedSessionID { await send(answer); return }
-        if sideChats.parents[id] != nil { await sideChats.send(answer, to: id); return }
-        do { await (try processes.start(id)).send(answer, promptRows: 0) } catch {
-            processStatus = "Couldn't answer \(title(of: id)): \(error)"
-        }
-    }
-
-    // MARK: Side chats' processes (`SideChatStore`)
 
     /// Side chats can start from a Session whose transcript exists and that runs headless.
     private func canStartSideChat(from id: SessionID) -> Bool { canFork(id) && pendingForks[id] == nil && drafts[id] == nil }
@@ -693,43 +643,9 @@ public final class AppModel {
         return true
     }
 
-    private func sendToSideChat(_ id: SessionID, _ prompt: String, promptRows: Int) async -> Bool {
-        do {
-            let rt = try await processes.start(id)
-            forgetFailedStart()
-            let (text, notes) = commandNotes.adding(to: prompt, for: id)
-            await rt.send(text, shownAs: prompt, promptRows: promptRows)
-            if rt.failure == nil { commandNotes.delivered(notes, to: id) }
-            return rt.failure == nil
-        } catch {
-            processStatus = "Couldn't start the side chat: \(error)"
-            return false
-        }
-    }
-
     func interrupt() async {
         if let id = selectedSessionID { stoppedByUser(id) }
         await selectedRuntime?.interrupt()
-    }
-
-    /// The branch or commit a review names, if git knows it in the Session's folder. Else its words say what to review: the
-    /// harness would start on an unknown name all the same.
-    private func reviewTarget(_ words: String, in id: SessionID) async -> ReviewTarget? {
-        guard let target = ReviewTarget(words), let repo = cwd(of: id).flatMap(GitRepo.find(containing:)) else { return nil }
-        return await repo.hasCommit(target.name) ? target : nil
-    }
-
-    /// Starts an operation between turns. While one runs the command goes back to the composer: the harness would stop the turn.
-    private func perform(_ operation: AgentOperation, _ line: String, args: String) async {
-        guard let id = selectedSessionID else { return }
-        let refusal: String? = if runtimes[id]?.isTurnActive == true { "wait for the turn to finish, or stop it" }
-            else if operation == .compact, isDraft(id) { "there’s nothing to compact yet" } else { nil }
-        if let refusal {
-            processStatus = "Couldn't run \(line): \(refusal)."
-            composer.prefill = line
-            return
-        }
-        await start(line, (operation, args))
     }
 
     /// Runs a command typed in the composer: `.prompt` handlers go to the Runner as a message, in the harness's spelling
@@ -744,7 +660,7 @@ public final class AppModel {
         commands.noteUsed(entry)
         switch entry.handler {
         case .prompt(let word): await send(SlashCommandRules.serialize(word, args: args))
-        case .operation(let operation): await perform(operation, line, args: args)
+        case .operation(let operation): if let id = selectedSessionID { await prompts.perform(operation, line, args: args, in: id, isDraft: isDraft(id)) }
         case .terminalFallback: await runInTerminal(line)
         case .intent(.switchModel):
             if args.isEmpty { showModelPicker = true } else { await switchModel(to: args) }

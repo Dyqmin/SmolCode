@@ -40,7 +40,7 @@ private struct TranscriptContent: View {
             .onChange(of: transcript.editText) { transcript.editingHeightChanged += 1 }
             .modifier(RewindConfirmation())
             .overlay {
-                if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, model.startingPrompts[transcript.sessionID] == nil,
+                if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, model.prompts.starting[transcript.sessionID] == nil,
                    model.drafts[transcript.sessionID] != nil {
                     NewSessionHero(id: transcript.sessionID)
                 }
@@ -132,7 +132,7 @@ extension TranscriptContent {
     }
 
     func tail(_ runtime: SessionRuntime?) -> [TailRow] {
-        let starting = model.selectedSessionID.flatMap { model.startingPrompts[$0] }.map { TailRow.prompt($0.text, images: $0.images) }
+        let starting = model.selectedSessionID.flatMap { model.prompts.starting[$0] }.map { TailRow.prompt($0.text, images: $0.images) }
         guard let runtime else { return (starting.map { [$0] } ?? []) + shell }
         let openRun = { if case .toolRun? = model.transcript?.rows.last { true } else { false } }()
         // Approvals sit above the composer, not in the transcript (ADR 0092): answering doesn't move the text.
@@ -943,7 +943,7 @@ struct TranscriptTable: NSViewRepresentable {
                 AnyView(ApprovalCardView(request: r, agent: intents.agentName, reason: reason(for: r), respond: { [weak self] decision in
                     guard let self, let rt = self.runtime else { return }
                     let app = self.intents.app
-                    Task { if let app { await app.respond(r, decision, in: rt) } else { await rt.respond(r, decision) } }
+                    Task { if let app { await app.prompts.respond(r, decision, in: rt) } else { await rt.respond(r, decision) } }
                 }, plan: r.isPlanApproval ? PlanCardActions(
                     open: { [weak self] in self?.intents.openPlan() },
                     commentCount: { [weak self] in self?.intents.planComments(r.requestID) ?? 0 },

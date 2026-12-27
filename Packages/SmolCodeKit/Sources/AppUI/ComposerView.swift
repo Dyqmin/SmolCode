@@ -274,7 +274,7 @@ struct ComposerView: View {
         }
         // Sent, but the process isn't taking it yet (the shell's PATH, a checkout, the spawn): not idle.
         let agent = model.agentName(model.selectedSessionID)
-        if let id = model.selectedSessionID, model.startingPrompts[id] != nil { return "Starting \(agent)…" }
+        if let id = model.selectedSessionID, model.prompts.starting[id] != nil { return "Starting \(agent)…" }
         if runtime?.waitsMidTurn == true { return "\(agent) is waiting for you" }
         switch runtime?.state {
         case .running?: return "\(agent) is working… \(floating == nil ? "Esc" : "⌘.") stops"
@@ -1105,7 +1105,7 @@ private struct PendingApprovalCard: View {
         let shape = RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
         ApprovalCardView(request: request, agent: model.agentName(runtime.sessionID),
                          reason: runtime.inFlight.last(where: { !$0.text.isEmpty })?.text ?? request.description,
-                         respond: { decision in Task { await model.respond(request, decision, in: runtime) } },
+                         respond: { decision in Task { await model.prompts.respond(request, decision, in: runtime) } },
                          plan: request.isPlanApproval && from == nil ? PlanCardActions(
                             open: { model.showPlan() },
                             commentCount: { model.planComments(request.requestID).count },

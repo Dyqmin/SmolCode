@@ -107,9 +107,9 @@ struct AttentionStoreTests {
             return changed.isSet
         }
         #expect(observes { model.processes.add(rt) })
-        #expect(observes { model.startingPrompts[id] = .init(text: "x", images: []) })
+        #expect(observes { model.prompts.show(starting: .init(text: "x"), in: id) })
         #expect(model.attention.isTurnLive(id) && model.isTurnLive(id))
-        #expect(observes { model.startingPrompts[id] = nil })
+        #expect(observes { model.prompts.show(starting: nil, in: id) })
         #expect(observes { model.sideChats.started(chat, of: id, question: "?") })
         #expect(observes { rt.unreviewed = true })
         #expect(model.attention.state(of: id) == .doneUnreviewed)

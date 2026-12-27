@@ -43,7 +43,8 @@ Each builds and leaves the app working:
 5. Drafts (`DraftStore`) and their Git checkout (`DraftCheckoutCoordinator`: it runs `git` and asks where other Sessions run). Done 2026-12-27.
 6. `RuntimeCoordinator` in place of `ensureRuntime`. What must happen in order stays one sequence (ADR 0223); two starts of a Session at once
    become one. Tests for that come first. Done 2026-12-27.
-7. Prompts, forks and rewinds.
+7. Prompts, forks and rewinds (`PromptCoordinator`, `ForkCoordinator`, `RewindCoordinator`). Restoring files is a part of the driver
+   (`fileRestore`). Done 2026-12-27.
 8. The remaining `AppModel` extensions. Plan mode and restoring files become parts of the driver when they're touched.
    Done 2026-12-27: what waits in the composer (`ComposerStore`), `!` commands (`ShellCommandStore`: they run processes), Connectors
    (`ConnectorStore`), Accounts (`AccountStore`), side chats
