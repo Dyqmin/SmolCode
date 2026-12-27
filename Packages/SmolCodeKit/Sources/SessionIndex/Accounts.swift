@@ -22,7 +22,10 @@ public struct AccountRecord: Codable, Sendable, Equatable, Hashable, Identifiabl
 
     /// Every harness has one, made by a migration. It can't be removed.
     public var isDefault: Bool { configDir == nil }
-    public static func `default`(_ harness: Harness) -> AccountRecord { AccountRecord(harness: harness, name: defaultName, configDir: nil) }
+    /// As it is before the rows are read. Claude Code's has always been row 1, and what the app keeps for it is kept under that.
+    public static func `default`(_ harness: Harness) -> AccountRecord {
+        AccountRecord(id: harness == .accountsBeforeCodex ? 1 : nil, harness: harness, name: defaultName, configDir: nil)
+    }
     /// Under what the app keeps what belongs to this login.
     public var key: AccountKey { AccountKey(harness, account: isDefault ? nil : id) }
     /// Claude Code's folder.

@@ -3,12 +3,14 @@ import Runners
 import SwiftUI
 
 /// One server's page in the Connectors sheet (ADR 0132), like the desktop app's: what it is and where it runs,
-/// then its tools in two groups, interactive and read-only, each with when Claude may use it.
+/// then its tools in two groups, interactive and read-only, each with when the agent may use it.
 struct MCPServerDetail: View {
     @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
     let id: SessionID
     let row: MCPRow
+    private var harness: String { model.harness(of: id).name }
+    private var defaultPolicy: (title: String, symbol: String) { model.connectors(of: id)?.traits.defaultPolicy ?? ("Default", "gearshape") }
 
     var body: some View {
         ScrollView {
@@ -43,7 +45,7 @@ struct MCPServerDetail: View {
                 label("Status")
                 HStack(spacing: theme.spacing.xs) {
                     MCPStatusDot(state: row.status?.state)
-                    Text(row.status.map(Self.stateText) ?? (row.notLoaded ? "Not loaded by Claude Code (rejected or waiting for approval in its settings)" : "Not checked yet")).font(.ui(.callout))
+                    Text(model.connectorState(row, for: id) ?? (row.notLoaded ? "Not loaded by \(harness) (\(model.connectors(of: id)?.traits.notLoaded ?? ""))" : "Not checked yet")).font(.ui(.callout))
                 }
             }
             GridRow {
@@ -60,10 +62,10 @@ struct MCPServerDetail: View {
     }
 
     private var origin: String {
-        if let config = row.config {
-            return switch config.scope {
+        if let scope = row.config?.scope ?? (row.status?.origin == .config ? row.status?.scope.flatMap(MCPServer.Scope.init) : nil) {
+            return switch scope {
             case .local: "Your config, for this folder only"
-            case .project: "The repo's .mcp.json, shared with everyone who uses it"
+            case .project: "The repo's \(row.projectFile), shared with everyone who uses it"
             case .user: "Your config, for every folder"
             }
         }
@@ -88,7 +90,7 @@ struct MCPServerDetail: View {
                 .font(.ui(.callout)).foregroundStyle(.textSecondary)
         } else {
             VStack(alignment: .leading, spacing: theme.spacing.m) {
-                Text("Choose when Claude may use these tools in Sessions started from this app. Rules in Claude Code's own settings still apply, and Bypass mode asks for nothing.")
+                Text(model.connectors(of: id)?.traits.policyNote ?? "")
                     .font(.ui(.callout)).foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true)
                 group("Interactive tools", all.filter { !$0.readOnly })
                 group("Read-only tools", all.filter(\.readOnly))
@@ -104,7 +106,7 @@ struct MCPServerDetail: View {
                     Text(title).font(.ui(.headline))
                     Text("\(tools.count)").font(.ui(.callout)).foregroundStyle(.textTertiary)
                     Spacer()
-                    PolicyMenu(policy: policies.count == 1 ? policies.first : nil) { set($0, tools) }
+                    PolicyMenu(policy: policies.count == 1 ? policies.first : nil, ask: defaultPolicy) { set($0, tools) }
                 }
                 .padding(.bottom, theme.spacing.s)
                 VStack(spacing: 0) {
@@ -118,7 +120,7 @@ struct MCPServerDetail: View {
                             }
                             .help(tool.description ?? tool.name)
                             Spacer(minLength: theme.spacing.m)
-                            PolicyMenu(policy: model.mcpToolPolicy(row.name, tool.name, for: id)) { set($0, [tool]) }
+                            PolicyMenu(policy: model.mcpToolPolicy(row.name, tool.name, for: id), ask: defaultPolicy) { set($0, [tool]) }
                         }
                         .padding(.vertical, theme.spacing.s)
                         if tool.id != tools.last?.id { Hairline() }
@@ -135,47 +137,54 @@ struct MCPServerDetail: View {
         Task { await model.setMCPToolPolicy(policy, server: row.name, tools: tools.map(\.name), for: id) }
     }
 
-    /// What a status means, in words.
-    static func stateText(_ status: MCPServerStatus) -> String {
-        switch status.state {
+}
+
+extension AppModel {
+    /// What a server's status means, in words. Nil: it has none.
+    func connectorState(_ row: MCPRow, for id: SessionID) -> String? {
+        guard let status = row.status else { return nil }
+        let harness = harness(of: id).name
+        return switch status.state {
         case .connected: status.toolCount == 1 ? "Connected · 1 tool" : "Connected · \(status.toolCount) tools"
-        case .needsAuth where !status.canSignIn: "Needs a sign-in, but its sign-in doesn't accept Claude Code (set a client ID in its config)"
+        case .needsAuth where !status.canSignIn: "Needs a sign-in, but its sign-in doesn't accept \(harness) (set a client ID in its config)"
         case .needsAuth: status.neverConnected ? "Not connected yet" : "Needs a sign-in"
         case .failed: status.error ?? "Failed"
         case .pending: "Connecting…"
-        case .disabled: "Disabled in Claude Code's config"
+        case .disabled where !mcpSelection(for: id).includes(row.name): "Switched off in this folder"
+        case .disabled: "Disabled in \(harness)'s config"
         case .other(let raw): raw
         }
     }
 }
 
-/// Needs approval / Always allow / Blocked, like the desktop app's. `nil` shows "Mixed" (a group's tools differ).
+/// The harness's default (`ask`) / Always allow / Blocked, like the desktop app's. `nil` shows "Mixed" (a group's tools differ).
 private struct PolicyMenu: View {
     let policy: MCPToolPolicy?
+    let ask: (title: String, symbol: String)
     let choose: (MCPToolPolicy) -> Void
 
     var body: some View {
         Menu {
             ForEach(MCPToolPolicy.allCases, id: \.self) { p in
-                Button { choose(p) } label: { Label(Self.title(p), systemImage: Self.symbol(p)) }
+                Button { choose(p) } label: { Label(title(p), systemImage: symbol(p)) }
             }
         } label: {
-            Label(policy.map(Self.title) ?? "Mixed", systemImage: policy.map(Self.symbol) ?? "ellipsis.circle")
+            Label(policy.map(title) ?? "Mixed", systemImage: policy.map(symbol) ?? "ellipsis.circle")
         }
         .menuStyle(.borderlessButton).fixedSize()
     }
 
-    static func title(_ p: MCPToolPolicy) -> String {
+    private func title(_ p: MCPToolPolicy) -> String {
         switch p {
-        case .ask: "Needs approval"
+        case .ask: ask.title
         case .allow: "Always allow"
         case .block: "Blocked"
         }
     }
 
-    static func symbol(_ p: MCPToolPolicy) -> String {
+    private func symbol(_ p: MCPToolPolicy) -> String {
         switch p {
-        case .ask: "hand.raised"
+        case .ask: ask.symbol
         case .allow: "checkmark.circle"
         case .block: "nosign"
         }

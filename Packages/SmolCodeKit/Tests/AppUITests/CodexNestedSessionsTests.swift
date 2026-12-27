@@ -42,6 +42,8 @@ final class FakeCodex: CodexLaunching {
                     case "review/start": #"{"turn":{"id":"review"}}"#
                     case "skills/list": nil  // unanswered: the files' list stays
                     case "config/read": #"{"config":{}}"#
+                    case "config/value/write", "config/mcpServer/reload": "{}"
+                    case "mcpServerStatus/list": #"{"data":[]}"#
                     case let method?: answers[method]
                     default: nil
                     }

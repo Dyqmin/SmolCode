@@ -3,7 +3,7 @@ number: 0228
 title: An Account belongs to one harness, and a Workspace picks one for each
 status: proposed
 date: 2026-12-27
-decided-by: Claude, accepted by @Dyqmin
+decided-by: Claude
 affects: [docs/product/glossary.md, docs/architecture/workspaces.md, docs/architecture/read-model.md, docs/architecture/process-lifecycle.md, docs/architecture/codex-facts.md]
 ---
 ## Context

@@ -7,8 +7,8 @@ struct MCPEditorRequest: Identifiable, Equatable { let id: SessionID }
 
 /// The Connectors sheet (`/mcp`, the Connectors popover's Manage…; ADRs 0130–0133), laid out like the desktop
 /// app's connectors page: Active and Not active, a ⋯ menu per server (Refresh Tools List, Disconnect, Remove…),
-/// and a page per server with its tools and when Claude may use each. Adding, removing and signing out run
-/// `claude mcp …`, so the CLI writes its own config and the app never does (principle 2).
+/// and a page per server with its tools and when the agent may use each. Adding, removing and signing out are done
+/// by the harness, so it writes its own config and the app never does (principle 2).
 struct MCPEditorSheet: View {
     @Environment(\.theme) private var theme
     @Environment(AppModel.self) private var model
@@ -23,7 +23,7 @@ struct MCPEditorSheet: View {
     @State private var detail: String?
 
     var body: some View {
-        let rows = MCPRow.rows(config: model.mcpServers(for: id), status: model.mcpStatus(for: id))
+        let rows = model.connectorRows(for: id)
         VStack(alignment: .leading, spacing: 0) {
             if let name = detail, let row = rows.first(where: { $0.name == name }) {
                 detailHeader(row)
@@ -49,7 +49,9 @@ struct MCPEditorSheet: View {
                     Button("Add Server") { add() }.keyboardShortcut(.defaultAction).disabled(busy != nil)
                 } else {
                     if detail == nil {
-                        Button("Add Server…") { draft = MCPServerDraft(); problem = nil; adding = true }
+                        if let scope = traits?.addScopes.first {
+                            Button("Add Server…") { draft = MCPServerDraft(); draft.scope = scope; problem = nil; adding = true }
+                        }
                     }
                     Spacer()
                     Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
@@ -68,9 +70,12 @@ struct MCPEditorSheet: View {
         }
     }
 
+    private var traits: ConnectorTraits? { model.connectors(of: id)?.traits }
+    private var harness: String { model.harness(of: id).name }
+
     private var intro: String {
         let folder = model.mcpFolder(id).map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "this folder"
-        return "The MCP servers and claude.ai connectors Claude Code loads in \(folder). Adding, removing and signing out are done by Claude Code (claude mcp) and apply to every Session that starts afterwards, here and in the terminal."
+        return traits?.intro(folder) ?? ""
     }
 
     // MARK: List
@@ -106,7 +111,7 @@ struct MCPEditorSheet: View {
             Button("Refresh") { Task { await model.checkMCPStatus(id) } }
                 .buttonStyle(.link).font(.ui(.caption))
                 .help(at.map { "Status from " + $0.formatted(.relative(presentation: .named)) }
-                      ?? "Start Claude briefly to connect to the servers (no message is sent)")
+                      ?? "Start \(model.agentName(id)) briefly to connect to the servers (no message is sent)")
         }
     }
 
@@ -146,7 +151,7 @@ struct MCPEditorSheet: View {
                 Button(row.status?.origin == .claudeAI ? "Disconnect on claude.ai…" : "Disconnect") { disconnect(row) }
             }
             Button("Details") { problem = nil; detail = row.name }
-            if let server = row.config {
+            if let server = row.config, traits?.removeScopes.contains(server.scope) == true {
                 Hairline()
                 Button("Remove…", role: .destructive) { confirming = server }
             }
@@ -161,7 +166,7 @@ struct MCPEditorSheet: View {
     private func canDisconnect(_ row: MCPRow) -> Bool {
         guard let status = row.status, status.state == .connected else { return false }
         if status.origin == .claudeAI { return !(status.address?.contains("api.anthropic.com") ?? false) }
-        return status.address != nil
+        return status.signedIn ?? (status.address != nil)
     }
 
     private func detailHeader(_ row: MCPRow) -> some View {
@@ -191,10 +196,10 @@ struct MCPEditorSheet: View {
             case .waiting(_, let callback): parts.append(callback ? "waiting for the browser…" : "finish on claude.ai, then choose Done")
             case .failed(let why): parts.append(why)
             }
-        } else if let status = row.status {
-            parts.append(MCPServerDetail.stateText(status))
+        } else if let state = model.connectorState(row, for: id) {
+            parts.append(state)
         } else if row.notLoaded {
-            parts.append("not loaded by Claude Code")
+            parts.append("not loaded by \(harness)")
         }
         return parts.joined(separator: " · ")
     }
@@ -230,18 +235,22 @@ struct MCPEditorSheet: View {
 
     // MARK: Add
 
+    private func scopeName(_ scope: MCPServer.Scope) -> String {
+        switch scope {
+        case .local: "Local: this folder, only you"
+        case .project: "Project: \(traits?.projectFile ?? ""), shared"
+        case .user: "User: every folder"
+        }
+    }
+
     private var form: some View {
         Form {
             TextField("Name", text: $draft.name, prompt: Text("github"))
             Picker("Scope", selection: $draft.scope) {
-                Text("Local: this folder, only you").tag(MCPServer.Scope.local)
-                Text("Project: .mcp.json, shared").tag(MCPServer.Scope.project)
-                Text("User: every folder").tag(MCPServer.Scope.user)
+                ForEach(traits?.addScopes ?? [], id: \.self) { Text(scopeName($0)).tag($0) }
             }
             Picker("Type", selection: $draft.transport) {
-                Text("Command (stdio)").tag(MCPServerDraft.Transport.stdio)
-                Text("HTTP").tag(MCPServerDraft.Transport.http)
-                Text("SSE").tag(MCPServerDraft.Transport.sse)
+                ForEach(traits?.transports ?? [], id: \.self) { Text($0 == .stdio ? "Command (stdio)" : $0.rawValue.uppercased()).tag($0) }
             }
             .pickerStyle(.segmented)
             if draft.transport == .stdio {
@@ -251,7 +260,7 @@ struct MCPEditorSheet: View {
                     TextEditor(text: $draft.pairs).font(.ui(.body).monospaced())
                         .frame(height: theme.controls.bar * 2.5)
                 }
-                Text("One KEY=value per line. Saved in Claude Code's config as plain text.")
+                Text("One KEY=value per line. Saved in \(harness)'s config as plain text.")
                     .font(.ui(.caption)).foregroundStyle(.textSecondary)
             } else {
                 TextField("URL", text: $draft.url, prompt: Text("https://mcp.example.com/mcp"))
@@ -286,7 +295,7 @@ struct MCPEditorSheet: View {
         problem = nil
         Task {
             if let error = await model.disconnectMCP(status, for: id) {
-                problem = "Claude Code said: " + error
+                problem = "\(harness) said: " + error
             } else if status.origin == .claudeAI {
                 problem = "claude.ai connectors are disconnected on claude.ai: choose Disconnect next to \(status.displayName) there, then Refresh here."
             }
@@ -299,7 +308,7 @@ struct MCPEditorSheet: View {
         problem = nil
         Task {
             if let error = await model.runMCPConfig(command, for: id) {
-                problem = "Claude Code said: " + error
+                problem = "\(harness) said: " + error
             } else {
                 done()
             }

@@ -119,12 +119,16 @@ public struct MCPServerStatus: Sendable, Equatable, Identifiable, Codable {
     public var address: String?
     /// A claude.ai connector that was never signed in (`neverConnected`).
     public var neverConnected: Bool
+    /// Signed in with OAuth, so there's something to sign out of; nil: not said.
+    public var signedIn: Bool?
+    /// The plugin's own ID, when the server's name doesn't have it (`demo@marketplace`).
+    public var pluginID: String?
     public var id: String { name }
 
     public var host: String? { address.flatMap { URL(string: $0)?.host() } }
 
     public init(name: String, state: State, origin: Origin, scope: String? = nil, error: String? = nil,
-                errorCode: String? = nil, tools: [MCPTool] = [], address: String? = nil, neverConnected: Bool = false) {
+                errorCode: String? = nil, tools: [MCPTool] = [], address: String? = nil, neverConnected: Bool = false, signedIn: Bool? = nil, pluginID: String? = nil) {
         self.name = name
         self.state = state
         self.origin = origin
@@ -134,6 +138,8 @@ public struct MCPServerStatus: Sendable, Equatable, Identifiable, Codable {
         self.tools = tools
         self.address = address
         self.neverConnected = neverConnected
+        self.signedIn = signedIn
+        self.pluginID = pluginID
     }
 
     /// A URL with its query, fragment and user info dropped.
@@ -160,12 +166,13 @@ public struct MCPServerStatus: Sendable, Equatable, Identifiable, Codable {
     /// The plugin a plugin server comes with (`plugin:design:asana` → `Design`).
     public var pluginName: String? {
         guard origin == .plugin else { return nil }
+        if let id = pluginID?.split(separator: "@").first { return id.prefix(1).uppercased() + id.dropFirst() }
         let parts = name.split(separator: ":", maxSplits: 2)
         guard parts.count == 3 else { return nil }
         return parts[1].prefix(1).uppercased() + parts[1].dropFirst()
     }
 
-    /// A server Claude can't use now: it waits for a sign-in, or it failed. Such a server offers no tools, at most
+    /// A server the agent can't use now: it waits for a sign-in, or it failed. Such a server offers no tools, at most
     /// a sign-in stub (`authenticate`) that a headless Session can't finish.
     public var isUnavailable: Bool { state == .needsAuth || state == .failed }
 

@@ -229,3 +229,4 @@
 - [0226](0226-goals-run-only-when-the-user-starts-them.md) — A goal is one long turn that only the user starts, and whatever halts it leaves it paused — accepted
 - [0227](0227-plan-usage-follows-the-selected-session.md) — Plan usage shows the plan of the selected Session, and a goal warns near its limit — proposed
 - [0228](0228-accounts-per-harness.md) — An Account belongs to one harness, and a Workspace picks one for each — proposed
+- [0229](0229-connectors-are-an-optional-part-of-a-driver.md) — Connectors are an optional part of a harness's driver; Codex gets its switches with each thread's start and writes its own config — proposed

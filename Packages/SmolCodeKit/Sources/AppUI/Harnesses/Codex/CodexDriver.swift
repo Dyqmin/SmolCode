@@ -30,6 +30,8 @@ final class CodexDriver: HarnessDriver {
     var isAvailable: Bool { homes.contains { FileManager.default.fileExists(atPath: $0.path) } }
 
     @ObservationIgnored unowned var context: (any HarnessContext)!
+    @ObservationIgnored private lazy var mcp = CodexConnectors(driver: self)
+    var connectors: (any HarnessConnectors)? { mcp }
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var launcher: (any CodexLaunching)?
     @ObservationIgnored private let defaults: UserDefaults
@@ -296,6 +298,7 @@ final class CodexDriver: HarnessDriver {
             ?? CodexRunner(launcher: launcher(services, home: home(of: id)), lock: services.locks, threadID: sessions[id]?.threadID)
         runner.turnSettings = { [weak self] in self?.turnSettings(id) ?? CodexTurnSettings() }
         runner.appTools = { [weak context] in context?.appTools(for: id) ?? AppToolRegistry(servers: []) }
+        runner.connectorRules = { [weak context] in context.map { CodexConnectors.rules($0.connectorChoice(for: id)) } ?? CodexConnectorRules() }
         runner.skillFile = { [weak self] name in self?.commands(of: id).entries.first { $0.invocation == "$" + name }?.fileURL }
         return HarnessStart(runner: runner, launch: try launch(id))
     }

@@ -10,11 +10,13 @@ import SessionIndex
 @MainActor @Observable
 final class ClaudeDriver: HarnessDriver {
     let features: HarnessFeatures = [.terminal, .remoteControl, .restoresFiles, .changesModeDuringTurn, .cacheTimer,
-                                     .mcpSettings, .knowsOtherProcesses, .contextReport, .recordsBranch, .rewindsToAnyMessage, .writesCallsAtOnce]
+                                     .knowsOtherProcesses, .contextReport, .recordsBranch, .rewindsToAnyMessage, .writesCallsAtOnce]
 
     let isAvailable = true
 
-    @ObservationIgnored unowned var context: (any HarnessContext)!
+    @ObservationIgnored unowned var context: (any HarnessContext)! { didSet { mcp.context = context } }
+    @ObservationIgnored private let mcp = ClaudeConnectors()
+    var connectors: (any HarnessConnectors)? { mcp }
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var launcher: (any HeadlessLaunching)?
     @ObservationIgnored private let defaults: UserDefaults
@@ -505,17 +507,14 @@ final class ClaudeDriver: HarnessDriver {
         return (catalog.settingsModel == nil ? "The plan's default: " : "Your settings' model: ") + name
     }
 
-    /// The Default Account's row, before the rows are read.
-    private static let defaultAccountID: Int64 = 1
-
     /// The model list of the Session's Account, once any of its headless processes has started.
     private func modelCatalog(for id: SessionID) -> ModelCatalog? {
-        modelCatalogs[context.account(of: id).id ?? Self.defaultAccountID]
+        modelCatalogs[context.account(of: id).id ?? 1]
     }
 
     func readModelCatalogAtStart(_ id: SessionID) async {
         guard let runner = running(id)?.claude else { return }
-        let account = context.account(of: id).id ?? Self.defaultAccountID
+        let account = context.account(of: id).id ?? 1
         guard let catalog = try? await runner.modelCatalog() else { return }
         guard modelCatalogs[account] != catalog else { return }
         modelCatalogs[account] = catalog
@@ -541,7 +540,7 @@ final class ClaudeDriver: HarnessDriver {
     func launchArguments(for id: SessionID, terminal: Bool) -> [String] {
         (sessionModel(id).map { ["--model", $0] } ?? [])
             + (terminal ? terminalModeAndEffortArguments(for: id) : modeAndEffortArguments(for: id))
-            + context.mcpArguments(for: id, appTools: terminal ? AppToolRegistry(servers: []) : context.appTools(for: id))
+            + ClaudeConnectors.arguments(context.connectorChoice(for: id), appTools: terminal ? AppToolRegistry(servers: []) : context.appTools(for: id))
     }
 
     /// `--permission-mode`, `--effort` and the bypass option for each spawn (ADRs 0072, 0103). Bypass can only

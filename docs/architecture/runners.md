@@ -71,7 +71,7 @@ call a reply of its own: calls in a row are drawn as one live row (`InFlightMess
 the index once), which are set up on this Mac, whose transcript a file is, and watching all their files. A new harness is registered there. Shared code
 in AppUI never names a harness; `HarnessLeakTests` fails otherwise, and counts what's left of Claude Code's own features outside its driver.
 What a harness has that another may not is in its driver's `HarnessFeatures` (`HarnessDriver`): the terminal, Remote Control,
-restoring files, a mode change during a turn, the cache timer, the context breakdown, MCP settings, knowing of other processes. Shared code asks `AppModel.has(_:_:)`,
+restoring files, a mode change during a turn, the cache timer, the context breakdown, knowing of other processes. Shared code asks `AppModel.has(_:_:)`,
 never which harness it is. `StrategyCapabilities` are what a Runner can do; these are known without one.
 
 Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt, in the model menu (`ModelMenu`).
@@ -272,7 +272,7 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
   `--no-session-persistence`) started only by a click on Check or Sign In and stopped once nothing waits on it,
   and on quit. The last status is kept in memory per folder and Account (`AppModel.mcpStatuses`).
 - ADR 0131: the popover lists only usable servers (no sign-in there); servers the last status shows `needs-auth`
-  or `failed` are added to the deny list at every spawn (`AppModel.mcpArguments`), and the status is re-read
+  or `failed` are added to the deny list at every spawn (`ClaudeConnectors.arguments`), and the status is re-read
   from the running process after turns (`noteTurnEndedForMCP`, at most once a minute). Connect lives in the MCP
   Servers sheet (Active / Not active).
 - ADR 0132: per-tool permissions (`MCPToolPolicy`, app defaults `mcpToolPolicies`) join the spawn flags through
@@ -288,6 +288,20 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
 - The MCP editor (ADR 0130) changes servers only with `MCPConfigCommand` (`claude mcp add-json / remove /
   logout`, one supervised process per click, in the Session's folder under its Account); the app never writes the
   CLI's config.
+- ADR 0229: all of this is Claude Code's part of `HarnessConnectors` (`ClaudeConnectors`), the optional `connectors` of a driver. AppModel keeps the
+  choices (`connectorChoice(for:)`), statuses and sign-ins for every harness, under `storageKey(of:)`: Claude's Account number, else `accountKey`'s text.
+  A process that can be asked is a `ConnectorControl`. `ConnectorTraits` has what differs in the UI: scopes, transports, texts, whether asking is free.
+- Codex's part is `CodexConnectors` (AppUI) over `Runners/CodexConnectors.swift`:
+  - `CodexConnectorRules.overrides(for:)` turns the choice into the thread's `config`, against a `config/read` made in `CodexRunner.openThread`. Without rules
+    nothing is read or sent. A repo's server in a folder that isn't trusted yet is handled there too.
+  - `CodexConnectorHelper` answers Refresh and Connect. Connect always takes a helper; the Session's own process then reloads. The status waits until the
+    servers have started (`CodexConnectorStartup`), or Codex would start each twice.
+  - Opening the popover or the sheet asks nothing, and no status is read after turns. A Session's start reads one only when its folder has none.
+  - A running thread doesn't list blocked tools, nor any tool of a server that's off: `complete(_:from:choice:)` keeps them as last seen.
+  - `CodexConnectorEditor` adds and removes in the user's `config.toml` (`config/value/write`). `serversChanged` then reloads the running threads of that
+    `CODEX_HOME`; one that refuses, or runs with everything off, is stopped if idle (`stopIdleProcess`).
+  - The config's secrets stay in `CodexConnectorConfig`; what leaves it has only the names of variables and headers.
+  - `CodexConnectorsProbe` runs all this against a real Codex in a `CODEX_HOME` of its own, without a model call: `SMOLCODE_REAL_CODEX=<codex>`.
 - Tests replay the recorded fixture streams through an in-memory connection and a fake `claude` shell
   script; the real `claude` is never spawned.
 

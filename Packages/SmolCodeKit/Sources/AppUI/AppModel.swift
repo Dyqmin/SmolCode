@@ -265,7 +265,6 @@ public final class AppModel {
     private(set) var changesVersion = 0
     /// Bumped when a Session's MCP choice changes (the toolbar menu re-reads it).
     var mcpVersion = 0
-    @ObservationIgnored var mcpServerCache: [String: (at: Date, servers: [MCPServer])] = [:]
     /// The last `mcp_status` seen per folder and Account (`mcpKey`), with when (ADR 0129). Never the config.
     var mcpStatuses: [String: MCPStatusSnapshot] = [:]
     /// Folders whose status is being checked.
@@ -273,12 +272,12 @@ public final class AppModel {
     /// Sign-ins in progress or failed, by `mcpKey` + server name.
     var mcpSignIns: [String: MCPSignIn] = [:]
     /// Helper processes started by a click (Check, Sign in) for folders with no running Session process.
-    @ObservationIgnored var mcpHelpers: [String: MCPHelperProcess] = [:]
-    /// Per-tool MCP permissions (ADR 0132), `"<account>|<server>|<tool>"` → `MCPToolPolicy` raw value. App-owned
-    /// (defaults key `mcpToolPolicies`); passed as flags at each spawn, never written to Claude Code's settings.
+    @ObservationIgnored var mcpHelpers: [String: any ConnectorControl] = [:]
+    /// Per-tool MCP permissions (ADR 0132), `"<connectorAccount>|<server>|<tool>"` → `MCPToolPolicy` raw value. App-owned
+    /// (defaults key `mcpToolPolicies`); applied at each start, never written to a harness's config.
     var mcpToolPolicyStore: [String: String] = [:]
     /// The Account-wide part of the last MCP status (claude.ai connectors, plugin servers), by Account (ADR 0133).
-    var mcpAccountStatuses: [Int64: MCPStatusSnapshot] = [:]
+    var mcpAccountStatuses: [String: MCPStatusSnapshot] = [:]
     /// Each folder's Connector switches (ADR 0135): `mcpKey` → `MCPSelection` JSON; absent means all on.
     var mcpFolderSelections: [String: String] = [:]
     /// The MCP servers editor's Session (`/mcp`, the popover's Edit…; ADR 0130).
@@ -1156,7 +1155,7 @@ public final class AppModel {
             if let self {
                 // Before its pull requests are looked for: they're found by the branch (ADR 0217).
                 if !has(.recordsBranch, id) { noteBranch(of: id) }
-                if has(.mcpSettings, id) { Task { await self.noteTurnEndedForMCP(id) } }
+                if driver.connectors != nil { Task { await self.noteTurnEndedForMCP(id) } }
             }
             self?.pullRequests.turnEnded(id)
             self?.nestedTurnEnded(id, result)
@@ -1181,7 +1180,7 @@ public final class AppModel {
         // Remote Control lasts as long as the process: a restart (rewind, MCP change, back from the terminal, a crash) turns it
         // back on.
         if remoteWanted.contains(id) { await enableRemoteControl(rt) }
-        if has(.mcpSettings, id) { Task { [weak self] in await self?.readMCPStatusAtStart(id) } }
+        if driver.connectors != nil { Task { [weak self] in await self?.readMCPStatusAtStart(id) } }
         return rt
     }
 
