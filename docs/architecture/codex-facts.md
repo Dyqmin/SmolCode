@@ -113,8 +113,9 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   - The GPT-6 models tried (`gpt-6-luna`, `gpt-6.3-astra`) use `request_user_input_async`, also in Plan mode. No request: an `agentMessage` with `delivery: "async"`,
     `questions` (`title`, `options` as plain strings) and the same as text. The file has it as an `AgentMessage` with the same two fields.
     The tool returns at once. Luna ended its turn; Astra kept it open with `clock.sleep` (120 s), and a `turn/steer` with the answer woke it.
-    `gpt-6.2-sol` (low effort) waits the same way for a nested Session's report (2026-12-27, one turn): it slept 60 s at a time and never
-    ended its turn, though `start_session`'s result says not to poll. The report goes only to an idle parent, so neither came. Stopped by hand.
+    `gpt-6.2-sol` (low effort) once waited the same way for a nested Session's report (2026-12-27): it slept 60 s at a time and never
+    ended its turn, though `start_session`'s result said not to poll, and the report goes only to an idle parent. Since the result says to
+    end the turn, as the desktop app's does, the same prompt ended it in 5 of 5 runs and the report came.
   - `gpt-5.6-luna` in Plan mode (`collaborationMode` in `turn/start`) sent `item/tool/requestUserInput`: `questions` with `id`, `header`, `question`, `isOther`,
     `isSecret`, `options`. The answer is `{"answers": {"<id>": {"answers": ["…"]}}}`; the strings reach the model as they are, and a
     question may be left out. In the default mode it had no such tool, also with `default_mode_request_user_input` on.

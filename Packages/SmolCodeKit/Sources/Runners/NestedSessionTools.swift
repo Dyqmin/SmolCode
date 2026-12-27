@@ -28,6 +28,14 @@ public struct NestedSessionTools: Sendable {
                       instructions: instructions, waitsForTheUser: true)
     }
 
+    /// Ends the result of every call that leaves a session at work. The desktop app's says it too: "then end your turn — do not wait
+    /// for it". Told only not to poll, a model slept for a report that comes once the turn is over (codex-facts).
+    public static let endYourTurn = """
+        Its report comes as a new message, and only after your turn has ended: don't wait, sleep or poll for it, and don't guess \
+        its result. If the user asked for nothing else you still have to do here, say in one line at most how you'll report \
+        back, then end your turn.
+        """
+
     /// At most three suggestions a turn.
     public static let suggestionsPerTurn = 3
     /// The shortest background a child can do with.
@@ -52,7 +60,7 @@ public struct NestedSessionTools: Sendable {
         when the result says so.
         - A follow-up goes to the session that has the context (message_session), not to a new one.
         - A note is a report, not proof: check the result or the diff before you call the work done. Never guess a \
-        session's result and never poll for it. Notes also say what the user did with your cards.
+        session's result and never wait for it. Notes also say what the user did with your cards.
         - A session in its own worktree commits to its own branch; none of it is here until that is merged. Merge it only \
         when the user says so, and never push it.
         - In a turn that a <nested-sessions-event> message started, go on only with what the user already asked for; \

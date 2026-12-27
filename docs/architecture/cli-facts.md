@@ -898,7 +898,9 @@ hand-run tests in a scratch repo, desktop app on CLI 2.1.355, 2026-12-24; not po
 - **Reporting back**: when a child's turn ends the parent gets a `<system-reminder>` with the child's `wrap_up` recap and
   final message, its branch, and a "Linked sessions now" list (name, id, idle / working). Parent idle and no other
   child working: it arrives as a new user turn (no `origin`) ending in a `<side-sessions-event>`. Parent busy: it
-  arrives mid-turn as a `queued_command` attachment, and the turn goes on. Child **stopped** by the user: no wake; the
+  waits until the parent is idle (the tool's definition: "and you are idle, the app continues you"); a message the user sends meanwhile
+  takes it along, so it can be in a mid-turn `queued_command` with their text (`origin.kind: "human"`; the one case seen: child done 00:05:03,
+  report 00:05:18 with the user's message; corrected 2026-12-27). `start_session`'s result ends "then end your turn — do not wait for it". Child **stopped** by the user: no wake; the
   note ("was stopped before its turn finished") goes with the user's next message.
 - **Messaging a child**: Claude uses the CLI's `SendMessage` with the child's `local_…` id; the desktop app forwards it. A
   busy child has it queued; it then runs as a turn holding `<cross-session-message from=… from-name=…>` (`origin.kind:

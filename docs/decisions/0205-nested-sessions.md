@@ -38,7 +38,8 @@ Two App tools, `start_session` and `dismiss_task` (group `session`), ported from
 - **Claude is told when a card is dismissed.** There it isn't, and it goes on calling the card "still waiting".
 - **Same folder by default, also from a worktree.** There a worktree Session's children get their own.
 - **A failed start stays as a card with the reason.** There a worktree that can't be made silently becomes the shared folder.
-- **A report waits for the parent's running turn** instead of arriving in the middle of it.
+- **A report waits for the parent's running turn** instead of arriving in the middle of it. *Correction, 2026-12-27: this isn't a
+  difference. The desktop app waits too; the mid-turn report seen came along with a message from the user (cli-facts).*
 
 ## Left out
 

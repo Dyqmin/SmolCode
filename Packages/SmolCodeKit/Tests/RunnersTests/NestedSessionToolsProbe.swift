@@ -62,7 +62,7 @@ func realCLIUsesTheNestedSessionTools(_ probe: NestedSessionProbe) async throws 
     let tools = AppToolRegistry.standard(nextStep: true, nestedSessions: NestedSessionTools(start: { call in
         calls.withLock { $0.append(call.arguments) }
         if call.arguments["proposal_id"] != nil || call.arguments["initiation"] == "user_asked" {
-            return ("Started: \(link), name it, in this same folder. A note brings you its report when its turn ends. Don't poll for it and don't guess its result.", false)
+            return ("Started: \(link), name it, in this same folder. It runs on its own. \(NestedSessionTools.endYourTurn)", false)
         }
         if call.arguments["initiation"] == "offer" {
             return ("The user chose New session. It hasn't started: call start_session again now with proposal_id \"task_1\", prompt and background.", false)
@@ -70,10 +70,10 @@ func realCLIUsesTheNestedSessionTools(_ probe: NestedSessionProbe) async throws 
         return ("Suggested; nothing runs yet. task_id: task_1. The user sees a card and may start it, have it done here, or dismiss it; a note tells you which. Don't wait for it and don't repeat the card's text.", false)
     }, dismiss: { _ in ("Withdrawn: the card is gone.", false) }, message: { call in
         calls.withLock { $0.append(.object(["initiation": "message", "arguments": call.arguments])) }
-        return ("Sent: \(link) is working on it. A note brings you its report when its turn ends.", false)
+        return ("Sent: \(link) is working on it. \(NestedSessionTools.endYourTurn)", false)
     }, handOff: { call in
         calls.withLock { $0.append(.object(["initiation": "hand_off", "arguments": call.arguments])) }
-        return ("Moved: \(link), name it, goes on with the task, in this same folder. Stop that task here and leave its files alone. Answer the user's new message now, without a recap. A note brings you its report when its turn ends.", false)
+        return ("Moved: \(link), name it, goes on with the task, in this same folder. Stop that task here and leave its files alone. Answer the user's new message now, without a recap, then end your turn: its report comes as a new message, only after that.", false)
     }))
     let runner = HeadlessRunner(launcher: SupervisedHeadlessLauncher(supervisor: supervisor, executable: URL(fileURLWithPath: env["SMOLCODE_REAL_CLI"]!)),
                                 lock: try makeLock(dir))

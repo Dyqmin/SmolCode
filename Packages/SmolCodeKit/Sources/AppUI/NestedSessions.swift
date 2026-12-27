@@ -321,7 +321,8 @@ extension AppModel {
         case .started:
             return ("""
                 Moved: \(Self.link(r)), name \(r.name), goes on with the task, \(nestedPlace(r)). Stop that task here and leave \
-                its files alone. Answer the user's new message now, without a recap. A note brings you its report when its turn ends.
+                its files alone. Answer the user's new message now, without a recap, then end your turn: its \
+                report comes as a new message, only after that.
                 """, false)
         case .waiting:
             return ("""
@@ -369,9 +370,9 @@ extension AppModel {
         let problem = await deliverMessages(to: child)
         if let problem { return ("Not sent: \(problem)", true) }
         if nested.notes.contains(where: { $0.id == note.id }) {
-            return ("Queued: \(Self.link(r)) gets it when it can take a turn (it is busy, or every slot is). Don't send it again. A note brings you its report.", false)
+            return ("Queued: \(Self.link(r)) gets it when it can take a turn (it is busy, or every slot is). Don't send it again. \(NestedSessionTools.endYourTurn)", false)
         }
-        return ("Sent: \(Self.link(r)) is working on it. A note brings you its report when its turn ends.", false)
+        return ("Sent: \(Self.link(r)) is working on it. \(NestedSessionTools.endYourTurn)", false)
     }
 
     private func startResult(_ id: String) async -> (text: String, isError: Bool) {
@@ -380,13 +381,13 @@ extension AppModel {
         switch r.state {
         case .started:
             return ("""
-                Started: \(Self.link(r)), name \(r.name), \(nestedPlace(r)). A note brings you its report when its turn ends. \
-                Don't poll for it and don't guess its result.
+                Started: \(Self.link(r)), name \(r.name), \(nestedPlace(r)). It runs on its own. \
+                \(NestedSessionTools.endYourTurn)
                 """, false)
         case .waiting:
             return ("""
                 Not running yet: \(services.pool.policy.maxRunning) sessions are busy. "\(r.title)" starts by itself when one \
-                of them is done. Don't start it again.
+                of them is done. Don't start it again. \(NestedSessionTools.endYourTurn)
                 """, false)
         default:
             return ("""
