@@ -226,7 +226,7 @@ struct NewSessionTests {
         let parent = SessionID(m.sessions["basic"]!)
         model.workspaces.moveSession(parent, toSection: review.id!)
 
-        await model.fork(parent)
+        await model.forks.fork(parent)
         let fork = try #require(model.selectedSessionID)
         #expect(fork != parent)
         model.commitDraft(fork)
@@ -242,7 +242,7 @@ struct NewSessionTests {
         let (model, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }
         let parent = SessionID(Fixtures.manifest.sessions["basic"]!), source = try #require(model.transcriptURL(of: parent))
-        await model.fork(parent)
+        await model.forks.fork(parent)
         let fork = try #require(model.selectedSessionID)
         for _ in 0..<400 where model.transcript?.rows.isEmpty != false { try await Task.sleep(for: .milliseconds(5)) }
         let file = support.appending(path: "\(fork.rawValue).jsonl")
@@ -263,7 +263,7 @@ struct NewSessionTests {
         defer { try? FileManager.default.removeItem(at: support) }
         let parent = SessionID(Fixtures.manifest.sessions["basic"]!)
         model.harnesses.claude.storeSessionModel("sonnet", for: parent)
-        await model.fork(parent)
+        await model.forks.fork(parent)
         let fork = try #require(model.selectedSessionID)
         #expect(fork != parent && model.harnesses.claude.sessionModel(fork) == "sonnet")
         #expect(model.harnesses.claude.launchArguments(for: fork, terminal: false).starts(with: ["--model", "sonnet"]))

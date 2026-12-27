@@ -72,7 +72,8 @@ All code lives in the local Swift package `Packages/SmolCodeKit`
 | `AppUI` | App shell, components, view models, Picker, Chip; the harness drivers (`Harnesses/`, ADR 0223); in-app updates (`AppUpdater`, Sparkle, ADR 0127) | all of the above, Sparkle | [layouts](layouts.md), [commands](commands.md) |
 
 Inside `AppUI`, a feature's state is owned by a store (`WorkspaceStore`, `AttentionStore`, `AccountStore`, `DraftStore`, `UsageStore`, `ComposerStore`, `ShellCommandStore`, `ConnectorStore`,
-`SideChatStore`), work across several of them belongs to a coordinator (`RuntimeCoordinator`, `DraftCheckoutCoordinator`), and what a harness does its
+`SideChatStore`), work across several of them belongs to a coordinator (`RuntimeCoordinator`, `ForkCoordinator`, `RewindCoordinator`,
+`DraftCheckoutCoordinator`), and what a harness does its
 own way to its driver ([ADR 0232](../decisions/0232-features-own-their-state.md)). `AppModel` puts them together. A store or coordinator is given
 what it needs and never holds `AppModel` (`FeatureOwnershipTests`). Most features are still `AppModel` extensions; they move step by step, into a
 folder per feature.

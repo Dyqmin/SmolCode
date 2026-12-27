@@ -27,7 +27,7 @@ protocol HarnessContext: AnyObject {
     func isDraft(_ id: SessionID) -> Bool
     var runtimes: [SessionID: SessionRuntime] { get }
     var pendingForks: [SessionID: PendingFork] { get }
-    var pendingRewinds: [SessionID: AppModel.PendingRewind] { get }
+    var pendingRewinds: [SessionID: PendingRewind] { get }
     /// A turn runs in it, here or in another process.
     func isTurnLive(_ id: SessionID) -> Bool
     var selectedSessionID: SessionID? { get }

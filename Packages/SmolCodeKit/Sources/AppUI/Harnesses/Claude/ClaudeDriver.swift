@@ -9,7 +9,7 @@ import SessionIndex
 /// efforts. A pick applies to the running process over the control channel, else at the next start as a flag (ADR 0103).
 @MainActor @Observable
 final class ClaudeDriver: HarnessDriver {
-    let features: HarnessFeatures = [.restoresFiles, .changesModeDuringTurn, .cacheTimer, .knowsOtherProcesses, .recordsBranch,
+    let features: HarnessFeatures = [.changesModeDuringTurn, .cacheTimer, .knowsOtherProcesses, .recordsBranch,
                                      .rewindsToAnyMessage, .writesCallsAtOnce]
 
     let isAvailable = true
@@ -19,6 +19,7 @@ final class ClaudeDriver: HarnessDriver {
     var connectors: (any HarnessConnectors)? { mcp }
     var contextReport: (any HarnessContextReport)? { self }
     var remoteControl: (any HarnessRemoteControl)? { self }
+    var fileRestore: (any HarnessFileRestore)? { self }
     var terminal: (any HarnessTerminal)? { self }
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var launcher: (any HeadlessLaunching)?
@@ -227,7 +228,7 @@ final class ClaudeDriver: HarnessDriver {
     func canRewind(_ id: SessionID) -> Bool { context.transcriptExists(id) }
 
     func rewindPoint(before index: Int, in transcript: TranscriptModel) async throws -> String {
-        guard let line = transcript.anchor(before: index) else { throw HarnessRefusal(reason: AppModel.rewindRefusal) }
+        guard let line = transcript.anchor(before: index) else { throw HarnessRefusal(reason: RewindCoordinator.refusal) }
         return line
     }
 

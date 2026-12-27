@@ -139,7 +139,7 @@ struct RuntimeCoordinatorTests {
         while !model.processes.isStarting(id) { await Task.yield() }
         // As a login that ends now asks: "no" has the next message start it again.
         #expect(await !model.processes.stopIfIdle(id))
-        #expect(!model.canRewind(id))
+        #expect(!model.rewinds.canRewind(id))
         let runtime = try await start.value
         #expect(runtime.runner.isProcessRunning && codex.sessions == [id])
         #expect(await model.processes.stopIfIdle(id))

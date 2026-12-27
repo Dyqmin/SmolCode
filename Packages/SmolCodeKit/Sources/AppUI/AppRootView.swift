@@ -246,7 +246,7 @@ public struct AppCommands: Commands {
             .disabled(model?.selectedSessionID.flatMap { model?.remoteLinks[$0] } == nil)
             Button("Rename Session…") { if let id = model?.selectedSessionID { model?.startRenaming(id) } }
                 .disabled(model?.selectedSession == nil)
-            Button("Fork Session") { if let id = model?.selectedSessionID { model?.forkSession(id) } }
+            Button("Fork Session") { if let id = model?.selectedSessionID { Task { await model?.forks.fork(id) } } }
                 .disabled(!(model?.canFork(model?.selectedSessionID) ?? false))
             Button(model?.filesPanelOpen == true ? "Hide Files" : "Show Files") { model?.toggleFilesPanel() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])

@@ -75,7 +75,7 @@ struct AccountStoreTests {
         // What the drivers may ask
         var runtimes: [SessionID: SessionRuntime] = [:]
         var pendingForks: [SessionID: PendingFork] = [:]
-        var pendingRewinds: [SessionID: AppModel.PendingRewind] = [:]
+        var pendingRewinds: [SessionID: PendingRewind] = [:]
         var selectedSessionID: SessionID?
         var selectedSession: SessionRecord?
         var checksFolder: URL { root.appending(path: "UsageCheck") }

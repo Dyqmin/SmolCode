@@ -108,7 +108,7 @@ Code: `AccountRecord`, `SessionIndexStore.addAccount` / `removeAccount` / `setWo
 ## Membership (ADR 0049)
 
 A Session is in a Workspace only when it was put there: started in the app (filed at its first prompt; a
-fork made here joins its parent's Section, `AppModel.fileFork`), imported through Session search, or moved
+fork made here joins its parent's Section, `ForkCoordinator.file`), imported through Session search, or moved
 or dragged into a Section (`moveSession`). Nothing is assigned by folder: Sessions from the desktop app or
 a terminal stay Unsorted, even in a folder a Section has, unless the Workspace opts in (Membership rules, below). A repo Section's folder only steers filing (new
 Sessions and imports in that folder go there) and its +.

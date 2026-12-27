@@ -105,7 +105,7 @@ event: the open list (`RunningCommandsButton`) asks for it once a second (`comma
 (`CommandNotes`, kept in the app's defaults), except to a nested Session from its parent. While a goal runs, they join its running turn instead
 (`tellGoalOfCommands`, ADR 0230), at the command's end or the next turn's start; `ChatRunner.tellRunningTurn` never starts one. Before the app itself stops a process it notes them (`noteCommandsEnding`).
 Rewinding and editing a message stop them; the dialog and the editor say so. A command the app stops, with its turn or on its own, is remembered
-(`noteStopped`, by `RunnerEvent.commandStopped`): Codex writes it as failed, and the transcript shows "Stopped" (`TranscriptModel.isStopped`).
+(`CommandNotesStore`, by `RunnerEvent.commandStopped`): Codex writes it as failed, and the transcript shows "Stopped" (`TranscriptModel.isStopped`).
 Known gap: a crash of the app leaves no notes.
 
 ## Strategies
@@ -420,7 +420,7 @@ servers hosted by the app"); no process or port of their own.
   - "Don't ask again" (ADR 0210): `NestedOfferPolicy` (`nestedOfferPolicy` in the app's defaults, also in Settings) is read at
     each offer. Anything but `ask` answers the call at once, with no card, and the result says why.
   - Forks (ADR 0211): `hand_off_to_session` (`handOffCall`) and `start_session` with `context: "fork"` set the record's
-    `fork`. `startNested` then puts the child in `pendingForks`, so it launches as `.fork` like the user's own; its brief is
+    `fork`. `startNested` then has `ForkCoordinator` cut the child from its parent, so it launches as `.fork` like the user's own; its brief is
     the task alone (`NestedBrief` with an empty background). A moved task that had to wait for a slot is cut at the call that
     moved it (`HarnessDriver.forkPoint(atCall:in:)`). One that can't start leaves no card: Claude is told to go on with it here.
   - `nestedTurnEnded` writes the note; `deliverNotes` continues an idle parent (`canContinue` has the conditions);
@@ -537,7 +537,7 @@ article says `claude -p` still draws from subscription limits; the evidence is i
   `SpawnRequest.addedEnvironment`, which is applied after the `CLAUDE_CODE_*` scrub. Without it `-p` saves no
   file checkpoints (cli-facts, "Rewind"). They also add `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`: without it `-p` on
   current models has no task tools, so no Task list (cli-facts, "Task lists"; ADR 0104).
-- "Rewind Conversation and Code" first runs `FileRewind`: a one-off `claude -p --resume <id> --rewind-files
+- "Rewind Conversation and Code" first runs the driver's `fileRestore`, Claude Code's `FileRewind`: a one-off `claude -p --resume <id> --rewind-files
   <prompt uuid>` with stdin `/dev/null`, spawned through the supervisor (Marker, Ledger), 30 s timeout. Success
   is exit 0; otherwise the CLI's `Error: …` line is shown.
 - A pending rewind stops the Session's idle process; the next prompt starts `.rewind`. Until a prompt is sent

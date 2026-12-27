@@ -28,3 +28,12 @@ protocol HarnessTerminal: AnyObject {
     /// How the TUI starts on the Session now: new, resumed or forked.
     func nextLaunch(of id: SessionID, after runner: (any SessionRunner)?) -> SessionLaunch
 }
+
+/// It saves the files as they were at each message, and can bring them back with a rewind (ADR 0059).
+@MainActor
+protocol HarnessFileRestore: AnyObject {
+    /// Whether they were saved at this prompt.
+    func canRestoreFiles(to prompt: String, in transcript: URL) async -> Bool
+    /// Brings them back in the Session's folder. Its own process mustn't run. Throws a sentence for the user (`HarnessRefusal`) or an error.
+    func restoreFiles(of id: SessionID, to prompt: String, in folder: URL, services: RunnerServices) async throws
+}

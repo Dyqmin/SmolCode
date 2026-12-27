@@ -440,7 +440,7 @@ extension AppModel {
         if !duringItsCall, r.kind != .suggestion, let call = r.startToolUseId ?? r.toolUseId, let file = transcriptURL(of: r.parent) {
             point = await driver(of: child).forkPoint(atCall: call, in: file)
         }
-        pendingForks[child] = PendingFork(from: r.parent, point: point ?? ForkPoint())
+        forks.cut(child, from: r.parent, at: point ?? ForkPoint())
     }
 
     /// The child's folder, Section, name and controls, all before its first prompt. A retry keeps what was made.

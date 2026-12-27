@@ -53,3 +53,20 @@ extension ClaudeDriver: HarnessTerminal {
         launchArguments(for: id, terminal: true) + (remoteControl ? ["--remote-control"] : [])
     }
 }
+
+/// Its file checkpoints: a one-off `claude --rewind-files` (`FileRewind`).
+extension ClaudeDriver: HarnessFileRestore {
+    func canRestoreFiles(to prompt: String, in transcript: URL) async -> Bool {
+        await Task.detached { FileRewind.hasCheckpoint(transcript: transcript, promptUUID: prompt) }.value
+    }
+
+    func restoreFiles(of id: SessionID, to prompt: String, in folder: URL, services: RunnerServices) async throws {
+        guard let executable = services.executable else { throw LaunchError.claudeNotFound }
+        do {
+            try await FileRewind.run(session: id, promptUUID: prompt, cwd: folder, supervisor: services.supervisor, executable: executable,
+                                     environment: services.environment.values, accountEnvironment: context.account(of: id).config.environment)
+        } catch FileRewind.Failure.refused(let message) {
+            throw HarnessRefusal(reason: message)
+        }
+    }
+}

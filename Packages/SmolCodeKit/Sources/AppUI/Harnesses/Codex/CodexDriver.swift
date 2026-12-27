@@ -36,6 +36,7 @@ final class CodexDriver: HarnessDriver {
     /// Nothing in its protocol breaks the context down (codex-facts).
     var contextReport: (any HarnessContextReport)? { nil }
     var remoteControl: (any HarnessRemoteControl)? { nil }
+    var fileRestore: (any HarnessFileRestore)? { nil }
     var terminal: (any HarnessTerminal)? { nil }
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var launcher: (any CodexLaunching)?

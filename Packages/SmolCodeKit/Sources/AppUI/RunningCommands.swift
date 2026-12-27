@@ -22,7 +22,7 @@ extension AppModel {
     /// Its harness tells the agent little (codex-facts), and nothing of a command the user stopped: it hears it with the next message, or
     /// at once while it works towards a goal (ADR 0230).
     func commandEnded(_ command: RunningCommand, _ end: CommandEnd, in id: SessionID) {
-        note([CommandNotes.line(command, end)], for: id)
+        commandNotes.add([CommandNotes.line(command, end)], for: id)
         Task { await tellGoalOfCommands(id) }
         // Its Session may have been all that kept a nested one waiting for a slot.
         Task { await settleNested() }
@@ -33,51 +33,11 @@ extension AppModel {
     func tellGoalOfCommands(_ id: SessionID) async {
         guard goals[id]?.state == .running, let rt = runtimes[id], tellingGoals.insert(id).inserted else { return }
         defer { tellingGoals.remove(id) }
-        while goals[id]?.state == .running, let notes = commandNotes[id.rawValue], !notes.isEmpty {
-            guard (try? await rt.runner.tellRunningTurn(CommandNotes.reminder(notes))) == true else { return }
-            commandNotesDelivered(notes.count, to: id)
+        while goals[id]?.state == .running {
+            let notes = commandNotes.waiting(for: id)
+            guard !notes.isEmpty, (try? await rt.runner.tellRunningTurn(CommandNotes.reminder(notes))) == true else { return }
+            commandNotes.delivered(notes.count, to: id)
         }
-    }
-
-    /// Before the app stops a Session's process: what ends with it, noted now, as the Session may not be followed until the end.
-    func noteCommandsEnding(in id: SessionID) {
-        note(runtimes[id]?.takeRunningCommands().map { CommandNotes.line($0, .processEnded) } ?? [], for: id)
-    }
-
-    private func note(_ lines: [String], for id: SessionID) {
-        guard !lines.isEmpty else { return }
-        commandNotes[id.rawValue] = ((commandNotes[id.rawValue] ?? []) + lines).suffix(CommandNotes.limit)
-    }
-
-    /// The message with what became of the commands in front, hidden; `count`: how many notes that took. A `/command` has to
-    /// come first, so it goes alone.
-    func addingCommandNotes(to prompt: String, for id: SessionID) -> (text: String, count: Int) {
-        guard let notes = commandNotes[id.rawValue], !notes.isEmpty, !prompt.hasPrefix("/") else { return (prompt, 0) }
-        return (CommandNotes.reminder(notes) + prompt, notes.count)
-    }
-
-    func commandNotesDelivered(_ count: Int, to id: SessionID) {
-        guard count > 0 else { return }
-        let left = Array((commandNotes[id.rawValue] ?? []).dropFirst(count))
-        commandNotes[id.rawValue] = left.isEmpty ? nil : left
-    }
-
-    /// Codex writes a command the app had stopped as failed, with whatever exit code the signal left (codex-facts): only the app knows.
-    /// Kept over a restart, the latest ones.
-    func noteStopped(command: String, _ stopped: Bool, in id: SessionID) {
-        let key = id.rawValue + "|" + command
-        let others = stoppedCommands.filter { $0 != key }
-        defaults.set(Array((stopped ? others + [key] : others).suffix(CommandNotes.stoppedLimit)), forKey: "stoppedCommands")
-    }
-
-    func wasStopped(command: String, in id: SessionID) -> Bool { stoppedCommands.contains(id.rawValue + "|" + command) }
-
-    private var stoppedCommands: [String] { defaults.stringArray(forKey: "stoppedCommands") ?? [] }
-
-    /// Kept over a restart: quitting ends the commands too.
-    private var commandNotes: [String: [String]] {
-        get { (defaults.dictionary(forKey: "commandNotes") as? [String: [String]]) ?? [:] }
-        set { defaults.set(newValue, forKey: "commandNotes") }
     }
 }
 

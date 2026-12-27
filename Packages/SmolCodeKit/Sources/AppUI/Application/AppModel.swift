@@ -107,7 +107,7 @@ public final class AppModel {
                      driver: { [harnesses] in harnesses.driver(of: $0) },
                      transcriptFile: { [weak self] in self?.transcriptURL(of: $0) },
                      lastRow: { [weak self] in self?.transcript?.sessionID == $0 ? self?.transcript?.rows.last?.firstOffset : nil },
-                     wasStopped: { [weak self] in self?.wasStopped(command: $0, in: $1) == true },
+                     wasStopped: { [weak self] in self?.commandNotes.wasStopped(command: $0, in: $1) == true },
                      show: { [weak self] in self?.processStatus = $0 }))
 
     public private(set) var selectedSession: SessionRecord?
@@ -119,7 +119,7 @@ public final class AppModel {
             // showing when the reply lands; reconciling only from the transcript view left stale rows behind).
             guard let t = transcript else { return }
             let id = t.sessionID
-            t.isStopped = { [weak self] in self?.wasStopped(command: $0, in: id) == true }
+            t.isStopped = { [weak self] in self?.commandNotes.wasStopped(command: $0, in: id) == true }
             t.onRowsChanged = { [weak self, weak t] rows in self?.runtimes[id]?.reconcile(with: rows, lines: t?.recentMessageLines ?? [:]) }
         }
     }
@@ -133,16 +133,35 @@ public final class AppModel {
                      commitDraft: { [weak self] in self?.commitDraft($0) },
                      folder: { [weak self] in self?.cwd(of: $0) },
                      follow: { [weak self] in self?.follow($0) },
-                     rewindTaken: { [weak self] in self?.pendingRewinds[$0] = nil },
+                     rewindTaken: { [weak self] in self?.rewinds.taken($0) },
                      transcriptMoved: { [weak self] in await self?.transcriptMoved(to: $0, of: $1) },
                      started: { [weak self] in await self?.processStarted($0) },
                      stoppedIdle: { [weak self] in self?.restartForRemoteControl($0) }))
     var runtimes: [SessionID: SessionRuntime] { processes.runtimes }
-    /// New Sessions that start as a fork (ADR 0039): the parent and, for "Fork from Here", the message to cut
-    /// after. The fork is created by the first prompt, like any new Session.
-    var pendingForks: [SessionID: PendingFork] = [:]
-    /// Forks not filed yet: they join the parent's Section once, at the first prompt (ADR 0049).
-    private var forksToFile: Set<SessionID> = []
+    /// Forks before their first prompt.
+    @ObservationIgnored private(set) lazy var forks: ForkCoordinator = .init(
+        store: store, harnesses: harnesses, drafts: drafts, workspaces: workspaces, composer: composer,
+        needs: .init(folder: { [weak self] in self?.cwd(of: $0) },
+                     transcriptFile: { [weak self] in self?.transcriptURL(of: $0) },
+                     newSession: { [unowned self] in startNewSession(folder: $0, section: $1) },
+                     select: { [weak self] in self?.select($0) },
+                     show: { [weak self] in self?.processStatus = $0 }))
+    var pendingForks: [SessionID: PendingFork] { forks.pending }
+    /// Rewind and edit.
+    @ObservationIgnored private(set) lazy var rewinds: RewindCoordinator = .init(
+        harnesses: harnesses, processes: processes, composer: composer, goals: goals, commandNotes: commandNotes,
+        needs: .init(selected: { [weak self] in self?.selectedSessionID },
+                     transcript: { [weak self] in self?.openTranscript(of: $0) },
+                     folder: { [weak self] in self?.cwd(of: $0) },
+                     services: { [weak self] in await self?.readyServices() },
+                     runsInTerminal: { [weak self] in self?.terminals[$0]?.isProcessRunning == true },
+                     processStopped: { [weak self] in self?.restartForRemoteControl($0) },
+                     send: { [weak self] in await self?.sendEdited($0, images: $1, in: $2) },
+                     message: { [weak self] in self?.processStatus },
+                     show: { [weak self] in self?.processStatus = $0 }))
+    var pendingRewinds: [SessionID: PendingRewind] { rewinds.pending }
+    /// What became of commands the agent left running.
+    @ObservationIgnored private(set) lazy var commandNotes = CommandNotesStore(defaults: defaults)
     var processStatus: String?
 
     /// Closes the error banner (its ×).
@@ -527,7 +546,7 @@ public final class AppModel {
     /// folder, never under ~/.claude), and the Session is filed: into the Section it was started from, else into
     /// the folder's Section (created when missing), else into "No folder".
     func commitDraft(_ id: SessionID) {
-        fileFork(id)
+        forks.file(id)
         guard let (draft, cwd) = drafts.commit(id, in: workspaces.currentID) else { return }
         driver(of: id).commit(id)
         if selectedSessionID == id, draft.folder == nil || draft.worktreePath != nil {
@@ -548,192 +567,17 @@ public final class AppModel {
         }
     }
 
-    /// A fork made here joins its parent's Section at its first prompt (ADR 0049: only Sessions started in the
-    /// app or imported are in a Workspace).
-    private func fileFork(_ id: SessionID) {
-        guard forksToFile.remove(id) != nil, let parent = pendingForks[id]?.from,
-              let section = (try? store.assignment(of: parent)) ?? nil else { return }
-        workspaces.moveSession(id, toSection: section.sectionId)
-    }
+    /// The Session's transcript, if it's the open one.
+    func openTranscript(of id: SessionID) -> TranscriptModel? { transcript?.sessionID == id ? transcript : nil }
 
-    /// Starts a fork of `parent` in the composer (ADR 0039). `message` (a line's uuid) forks from there,
-    /// dropping what came after it. `draft` and `images` go into the composer (a fork from your message, ADR 0059); with a
-    /// draft and no `message` (your first message) there's nothing to keep, so it's a new Session in the same
-    /// folder. Nothing runs until the first prompt is sent.
-    func forkSession(_ parent: SessionID, at message: String? = nil, draft: String? = nil, images: [ShownImage] = []) {
-        Task { await fork(parent, at: message, draft: draft, images: images) }
-    }
-
-    func fork(_ parent: SessionID, at message: String? = nil, draft: String? = nil, images: [ShownImage] = []) async {
-        guard let cwd = cwd(of: parent) else { processStatus = "Couldn't fork: the Session's folder is unknown."; return }
-        let id: SessionID
-        if draft != nil, message == nil {
-            id = startNewSession(folder: cwd, section: (try? store.assignment(of: parent))??.sectionId)
-            // The parent's agent, whichever was picked last for new Sessions.
-            harnesses.begin(id, with: harness(of: parent))
-            driver(of: id).inherit(from: parent, to: id, as: .fork)
-        } else {
-            let point: ForkPoint
-            do { point = try await driver(of: parent).forkPoint(of: parent, at: message, in: transcriptURL(of: parent)) } catch {
-                processStatus = (error as? HarnessRefusal)?.reason ?? "Couldn't fork: \(error)"
-                return
-            }
-            id = SessionLaunch.newSession().sessionID
-            harnesses.set(harness(of: parent), of: id)
-            driver(of: id).inherit(from: parent, to: id, as: .fork)
-            drafts.place(id, in: cwd)
-            pendingForks[id] = PendingFork(from: parent, point: point)
-            forksToFile.insert(id)
-            select(id)
-        }
-        fillComposer(draft, images)
-    }
-
-    /// The message a fork starts from goes into the composer.
-    func fillComposer(_ draft: String?, _ images: [ShownImage]) {
-        if let draft { composer.prefill = draft }
-        if !images.isEmpty, let id = selectedSessionID { Task { await composer.bringBack(images, to: id) } }
-    }
-
-    // MARK: Rewind and edit (ADR 0059)
-
-    /// A rewind waiting for its prompt: the next launch continues from `anchor` (`--resume-session-at`), and
-    /// the transcript hides `hidden` until the CLI writes the new branch. For Codex `anchor` is the first turn to take away
-    /// (`thread/revert`), and `hidden` lasts until its new file is shown (ADR 0221).
-    struct PendingRewind: Equatable {
-        var anchor: String
-        var hidden: Range<ByteOffset>
-        var promptText: String
-    }
-
-    var pendingRewinds: [SessionID: PendingRewind] = [:]
-    /// Sessions whose goal is being told how commands ended.
-    @ObservationIgnored var tellingGoals: Set<SessionID> = []
-
-    /// The rewind the user is asked to confirm.
-    struct RewindRequest: Identifiable {
-        let id = UUID()
-        var session: SessionID
-        var row: TranscriptRow
-        var promptUUID: String?
-        var anchor: String
-        var text: String
-        var images: [ShownImage] = []
-        /// The CLI saved a file checkpoint for this message, so code can be restored too.
-        var canRestoreCode: Bool
-    }
-
-    var rewindRequest: RewindRequest?
-
-    /// Rewind and Edit need the Session idle, with its transcript, and not running in the terminal (the flag
-    /// is `-p` only).
-    func canRewind(_ id: SessionID) -> Bool {
-        // The database read last: the transcript asks on every update while a reply streams in, when a running turn
-        // already says no.
-        guard runtimes[id]?.isTurnActive != true, !processes.isStarting(id), terminals[id]?.isProcessRunning != true else { return false }
-        return driver(of: id).canRewind(id)
-    }
-
-    static let rewindRefusal = "Couldn't rewind: wait for the turn to finish, and switch back from the terminal."
-
-    /// Where a rewind to before `row` (a prompt) continues from. Nil when it can't, with the reason shown.
-    private func rewindAnchor(_ id: SessionID, before row: TranscriptRow) async -> String? {
-        guard canRewind(id), let t = transcript, t.sessionID == id, let index = t.rows.firstIndex(of: row), index > 0 else {
-            processStatus = Self.rewindRefusal
-            return nil
-        }
-        do { return try await driver(of: id).rewindPoint(before: index, in: t) } catch {
-            processStatus = (error as? HarnessRefusal)?.reason ?? "Couldn't rewind: \(error)"
-            return nil
-        }
-    }
-
-    /// Opens the editor, unless the message can't be rewound to: better said before the user types.
-    func startEdit(_ id: SessionID, prompt row: TranscriptRow, open: @escaping () -> Void) {
-        guard !has(.rewindsToAnyMessage, id) else { return open() }
-        Task { if await rewindAnchor(id, before: row) != nil { open() } }
-    }
-
-    /// Asks before rewinding to before `row` (a prompt).
-    func requestRewind(_ id: SessionID, before row: TranscriptRow) {
-        guard let t = transcript, t.sessionID == id, let text = t.promptText(of: row) else { return }
-        let uuid: String? = if case .prompt(let u, _) = row { u } else { nil }
-        let url = t.fileURL
-        let images = t.promptImages(of: row)
-        Task {
-            guard let anchor = await rewindAnchor(id, before: row) else { return }
-            let restorable = has(.restoresFiles, id)
-                ? await Task.detached { uuid.map { FileRewind.hasCheckpoint(transcript: url, promptUUID: $0) } ?? false }.value : false
-            rewindRequest = RewindRequest(session: id, row: row, promptUUID: uuid, anchor: anchor, text: text, images: images,
-                                          canRestoreCode: restorable)
-        }
-    }
-
-    /// Rewinds: optionally restores the files (`--rewind-files`), stops the idle process, hides the rest of the
-    /// conversation and puts the message back in the composer. The CLI writes nothing until the next prompt.
-    @discardableResult
-    func confirmRewind(_ r: RewindRequest, restoreCode: Bool, prefill: Bool = true) async -> Bool {
-        guard canRewind(r.session), let cwd = cwd(of: r.session) else {
-            processStatus = "Couldn't rewind: wait for the turn to finish, and switch back from the terminal."
-            return false
-        }
-        // The idle process goes first: the file rewind is a second `claude` on the same Session, and the
-        // supervisor allows one process per Session (it refused with `alreadyRunning`).
-        if let rt = runtimes[r.session], rt.runner.isProcessRunning {
-            noteCommandsEnding(in: r.session)
-            await rt.runner.shutdown()
-            services.pool.remove(r.session)
-        }
-        runtimes[r.session]?.clearInFlight()
-        if restoreCode, let uuid = r.promptUUID {
-            let services = await readyServices()
-            guard let executable = services.executable else { processStatus = "Couldn't restore code: \(LaunchError.claudeNotFound)"; return false }
-            do {
-                try await FileRewind.run(session: r.session, promptUUID: uuid, cwd: cwd, supervisor: services.supervisor, executable: executable,
-                                         environment: services.environment.values, accountEnvironment: accounts.account(of: r.session).config.environment)
-            } catch FileRewind.Failure.refused(let message) {
-                processStatus = "Couldn't restore code: \(message)"
-                return false
-            } catch {
-                processStatus = "Couldn't restore code: \(error)"
-                return false
-            }
-        }
-        if processStatus?.hasPrefix("Couldn't restore code") == true || processStatus?.hasPrefix("Couldn't rewind") == true { processStatus = nil }
-        restartForRemoteControl(r.session)
-        let hidden = transcript?.sessionID == r.session ? transcript!.rangeHidden(from: r.row) : r.row.firstOffset..<(r.row.firstOffset + 1)
-        pendingRewinds[r.session] = PendingRewind(anchor: r.anchor, hidden: hidden, promptText: r.text)
-        if transcript?.sessionID == r.session { transcript?.hide(hidden) }
-        goals.forgetOutcomes(of: r.session, from: UInt64(hidden.lowerBound))
-        if prefill {
-            composer.prefill = r.text
-            await composer.bringBack(r.images, to: r.session)
-        }
-        return true
-    }
-
-    /// Undoes a rewind that hasn't been sent: the conversation shows again and continues where it was.
-    /// (Restored files stay restored.)
-    func undoRewind(_ id: SessionID) {
-        guard pendingRewinds.removeValue(forKey: id) != nil else { return }
-        if transcript?.sessionID == id { transcript?.unhide() }
-    }
-
-    /// Sends an edited message: rewinds the conversation (not the code) to before it, then sends the new text with
-    /// the message's images (ADR 0182). An image that can't be read stops it before anything is rewound.
-    func edit(_ id: SessionID, prompt row: TranscriptRow, text: String) async {
-        guard let t = transcript, t.sessionID == id, let anchor = await rewindAnchor(id, before: row) else { return }
-        let shown = t.promptImages(of: row)
-        let images = shown.isEmpty ? [] : await ShownImage.originals(of: shown)
-        guard images.count == shown.count else {
-            processStatus = "Couldn't send the edit: an image of the message can't be read."
-            return
-        }
-        let request = RewindRequest(session: id, row: row, promptUUID: nil, anchor: anchor, text: text, canRestoreCode: false)
-        guard await confirmRewind(request, restoreCode: false, prefill: false) else { return }
+    /// An edited message may have been a goal.
+    private func sendEdited(_ text: String, images: [PromptImage], in id: SessionID) async {
         if text.hasPrefix("/goal ") { return await setGoal(String(text.dropFirst(6)).trimmingCharacters(in: .whitespacesAndNewlines), for: id) }
         await send(text, images: images)
     }
+
+    /// Sessions whose goal is being told how commands ended.
+    @ObservationIgnored var tellingGoals: Set<SessionID> = []
 
     /// A Session's name for UI copy: the one given in the app (ADR 0187), else its title, else its first prompt.
     func title(of id: SessionID) -> String {
@@ -804,11 +648,11 @@ public final class AppModel {
             }
             // What nested Sessions did meanwhile goes along, hidden (ADR 0205).
             let (withNotes, notes) = addingNotes(to: prompt, for: id)
-            let (text, commandNotes) = prompt.hasPrefix("/") ? (withNotes, 0) : addingCommandNotes(to: withNotes, for: id)
+            let (text, told) = prompt.hasPrefix("/") ? (withNotes, 0) : commandNotes.adding(to: withNotes, for: id)
             nested.noteTurns[id] = nil
             if startsTurn { shown?.notePromptSent() }
             await rt.send(text, images: images, shownAs: prompt, promptRows: shown?.rows.count(where: \.isPromptLike) ?? 0)
-            if rt.failure == nil { nested.remove(notes); commandNotesDelivered(commandNotes, to: id) } else if startsTurn { shown?.notePromptSent(false) }
+            if rt.failure == nil { nested.remove(notes); commandNotes.delivered(told, to: id) } else if startsTurn { shown?.notePromptSent(false) }
             return rt.failure == nil
         } catch {
             startingPrompts[id] = nil
@@ -843,12 +687,9 @@ public final class AppModel {
 
     private func makeSideChat(_ id: SessionID, of parent: SessionID) -> Bool {
         guard let cwd = cwd(of: parent) else { return false }
-        drafts.place(id, in: cwd)
-        pendingForks[id] = PendingFork(from: parent)
-        harnesses.set(harness(of: parent), of: id)
         // On its Session's model, in its mode, as the desktop app's side chats (cli-facts). For Codex without a last turn: as far as
         // the conversation is, in the middle of a turn too (ADR 0220).
-        driver(of: id).inherit(from: parent, to: id, as: .sideChat)
+        forks.begin(id, from: parent, in: cwd, as: .sideChat)
         return true
     }
 
@@ -856,9 +697,9 @@ public final class AppModel {
         do {
             let rt = try await processes.start(id)
             forgetFailedStart()
-            let (text, notes) = addingCommandNotes(to: prompt, for: id)
+            let (text, notes) = commandNotes.adding(to: prompt, for: id)
             await rt.send(text, shownAs: prompt, promptRows: promptRows)
-            if rt.failure == nil { commandNotesDelivered(notes, to: id) }
+            if rt.failure == nil { commandNotes.delivered(notes, to: id) }
             return rt.failure == nil
         } catch {
             processStatus = "Couldn't start the side chat: \(error)"
@@ -996,7 +837,7 @@ public final class AppModel {
         }
         rt.onGoal = { [weak self] in self?.goalChanged($0, in: id) }
         rt.onState = { [weak self] in self?.runGoalClock(id, $0 == .running) }
-        rt.onCommandStopped = { [weak self] in self?.noteStopped(command: $0, $1, in: id) }
+        rt.onCommandStopped = { [weak self] in self?.commandNotes.note(command: $0, stopped: $1, in: id) }
         rt.onCommandEnded = { [weak self] in self?.commandEnded($0, $1, in: id) }
     }
 
@@ -1092,7 +933,7 @@ public final class AppModel {
         let runner: EmbeddedTerminalRunner
         do { runner = try terminalRunner(for: id, services) } catch { processStatus = "Couldn't start \(agentName(id)): \(error)"; return }
         // The terminal can't continue from an earlier message (`--resume-session-at` is `-p` only).
-        undoRewind(id)
+        rewinds.undo(id)
         motion.animate { toggles.select(1, in: "mainSurface") }
         if runner.isProcessRunning { return }
         launchingTerminal = id
@@ -1145,7 +986,7 @@ extension AppModel {
     public func prepareToQuit() async {
         guard let services = _servicesIfCreated else { return }
         await connectors.stopHelpers()
-        for id in runtimes.keys { noteCommandsEnding(in: id) }
+        for id in runtimes.keys { commandNotes.processEnds(runtimes[id]) }
         async let terminals: Void = closeAllShellTerminals()
         await services.pool.shutdownAll()
         await terminals

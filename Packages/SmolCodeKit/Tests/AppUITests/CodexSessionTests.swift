@@ -100,7 +100,7 @@ struct CodexSessionTests {
         let (model, root) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }
         let id = model.startNewSession(folder: root)
-        #expect(model.hasTerminal(id) && model.has([.restoresFiles, .changesModeDuringTurn], id) && model.connectorFolder(of: id) != nil)
+        #expect(model.hasTerminal(id) && model.has(.changesModeDuringTurn, id) && model.driver(of: id).fileRestore != nil && model.connectorFolder(of: id) != nil)
         model.setDraftHarness(.codex, for: id)
         #expect(!model.hasTerminal(id) && !model.has(.changesModeDuringTurn, id) && model.connectorFolder(of: id) != nil)
         await model.openInTerminal()
@@ -194,7 +194,7 @@ struct CodexSessionTests {
         #expect(model.harness(of: id) == .codex)
         #expect(model.harnesses.codex.sessions[id]?.threadID == thread)
         #expect(model.transcript?.sessionID == id)
-        #expect(model.canFork(id) && model.canRewind(id) && !model.canUseRemoteControl(id) && model.sideChats.canStart)
+        #expect(model.canFork(id) && model.rewinds.canRewind(id) && !model.canUseRemoteControl(id) && model.sideChats.canStart)
         #expect(model.connectorFolder(of: id) != nil)
         // Whoever starts it, it's Codex that runs, on the thread the index knows.
         let codex = FakeCodex(), claude = InMemoryLauncher()
@@ -262,15 +262,15 @@ struct CodexSessionTests {
         defer { try? FileManager.default.removeItem(at: root) }
         await model.transcript?.refresh()
         let old = try #require(model.transcript?.fileURL)
-        model.requestRewind(id, before: try row("Two", model))
-        try await wait { model.rewindRequest != nil }
-        let request = try #require(model.rewindRequest)
+        model.rewinds.ask(id, before: try row("Two", model))
+        try await wait { model.rewinds.request != nil }
+        let request = try #require(model.rewinds.request)
         #expect(request.anchor == "t2" && !request.canRestoreCode)
-        await model.confirmRewind(request, restoreCode: false)
+        await model.rewinds.confirm(request, restoreCode: false)
         #expect(texts(model) == ["One"] && codex.sessions.isEmpty && model.composer.prefill == "Two")
-        model.undoRewind(id)
+        model.rewinds.undo(id)
         #expect(texts(model) == ["One", "Two", "Three"])
-        await model.confirmRewind(request, restoreCode: false)
+        await model.rewinds.confirm(request, restoreCode: false)
 
         // The file Codex makes goes on after the first turn (the meta line, two items and the turn's end).
         let end = try String(contentsOf: old, encoding: .utf8).split(separator: "\n").prefix(4).reduce(0) { $0 + $1.utf8.count + 1 }
@@ -293,9 +293,9 @@ struct CodexSessionTests {
         let (model, codex, id, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
         await model.transcript?.refresh()
-        await model.edit(id, prompt: try row("One", model), text: "Uno")
+        await model.rewinds.edit(id, prompt: try row("One", model), text: "Uno")
         #expect(codex.sessions.isEmpty && model.pendingRewinds[id] == nil)
-        await model.edit(id, prompt: try row("Two", model), text: "Zwei")
+        await model.rewinds.edit(id, prompt: try row("Two", model), text: "Zwei")
         #expect(codex.sent(id, "thread/revert").first?["beforeTurnId"] == "t2" && codex.prompts(id) == ["Zwei"])
         #expect(model.processStatus == nil)
         await model.services.pool.shutdownAll()
@@ -307,12 +307,12 @@ struct CodexSessionTests {
         defer { try? FileManager.default.removeItem(at: root) }
         await model.transcript?.refresh()
         var opened = false
-        model.startEdit(id, prompt: try row("Three", model)) { opened = true }
+        model.rewinds.startEdit(id, prompt: try row("Three", model)) { opened = true }
         try await wait { model.processStatus?.contains("whole turns") == true }
         #expect(!opened)
-        await model.edit(id, prompt: try row("Three", model), text: "Drei")
+        await model.rewinds.edit(id, prompt: try row("Three", model), text: "Drei")
         #expect(codex.sessions.isEmpty && model.pendingRewinds[id] == nil)
-        model.startEdit(id, prompt: try row("Two", model)) { opened = true }
+        model.rewinds.startEdit(id, prompt: try row("Two", model)) { opened = true }
         try await wait { opened }
     }
 
@@ -320,7 +320,7 @@ struct CodexSessionTests {
         let (model, codex, parent, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
         model.harnesses.codex.pick(for: parent) { $0.mode = .bypass; $0.model = "big"; $0.effort = "high" }
-        await model.fork(parent, at: "m1", draft: "Two", images: [])
+        await model.forks.fork(parent, at: "m1", draft: "Two", images: [])
         let fork = try #require(model.selectedSessionID)
         #expect(fork != parent && model.harness(of: fork) == .codex && codex.sessions.isEmpty && model.composer.prefill == "Two")
         #expect(model.transcript?.preview == .init(parent: parent, through: "m1"))
@@ -342,7 +342,7 @@ struct CodexSessionTests {
     @Test func aForkOfTheWholeSessionEndsWithItsLastTurn() async throws {
         let (model, _, parent, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
-        await model.fork(parent, at: nil)
+        await model.forks.fork(parent, at: nil)
         let fork = try #require(model.selectedSessionID)
         #expect(model.pendingForks[fork]?.point.turn == "t2" && model.transcript?.preview?.through == "m3")
     }
@@ -424,9 +424,9 @@ struct CodexSessionTests {
     @Test func aForkInsideATurnIsRefused() async throws {
         let (model, _, parent, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
-        await model.fork(parent, at: "m2")
+        await model.forks.fork(parent, at: "m2")
         #expect(model.selectedSessionID == parent && model.processStatus?.contains("between turns") == true)
-        await model.fork(parent, at: "m3")
+        await model.forks.fork(parent, at: "m3")
         #expect(model.selectedSessionID != parent)
     }
 
@@ -435,7 +435,7 @@ struct CodexSessionTests {
         let (model, _, parent, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
         #expect(model.harnesses.lastPicked == .claudeCode)
-        await model.fork(parent, draft: "One")
+        await model.forks.fork(parent, draft: "One")
         let new = try #require(model.selectedSessionID)
         #expect(new != parent && model.harness(of: new) == .codex && model.drafts[new] != nil && model.harnesses.lastPicked == .claudeCode)
     }
@@ -528,9 +528,9 @@ struct CodexSessionTests {
         // Quitting ends the rest, noted for the next launch.
         await model.prepareToQuit()
         #expect(model.runtimes[id]?.runningCommands.isEmpty == true)
-        let (text, count) = model.addingCommandNotes(to: "Back", for: id)
+        let (text, count) = model.commandNotes.adding(to: "Back", for: id)
         #expect(count == 2 && text.contains("- `npm run two` ended together with the process it belonged to.") && text.hasSuffix("Back"))
-        #expect(model.addingCommandNotes(to: "/compact", for: id).count == 0)
+        #expect(model.commandNotes.adding(to: "/compact", for: id).count == 0)
     }
 
     /// Codex writes a command the app stopped as failed, with the exit code the signal left.
@@ -541,10 +541,10 @@ struct CodexSessionTests {
         codex.connection(id)?.emit(#"{"method":"item/started","params":{"threadId":"thread-\#(id.rawValue)","item":{"type":"commandExecution","id":"c2","processId":"p2","command":"npm run dev"}}}"#)
         codex.endTurn(id)
         try await wait { model.runtimes[id]?.runningCommands.contains { $0.id == "c2" } == true }
-        #expect(!model.wasStopped(command: "c2", in: id))
+        #expect(!model.commandNotes.wasStopped(command: "c2", in: id))
         Task { await model.stopCommand("c2", in: id) }
-        try await wait { model.wasStopped(command: "c2", in: id) }
-        #expect(!model.wasStopped(command: "c2", in: SessionID("other")))
+        try await wait { model.commandNotes.wasStopped(command: "c2", in: id) }
+        #expect(!model.commandNotes.wasStopped(command: "c2", in: SessionID("other")))
 
         let file = root.appending(path: "rollout-2026-12-26T10-00-00-019a0000-0000-7000-8000-0000000000f1.jsonl")
         func item(_ id: String) -> String {
@@ -552,7 +552,7 @@ struct CodexSessionTests {
         }
         try Data((item("c2") + item("c3")).utf8).write(to: file)
         let t = TranscriptModel(sessionID: id, fileURL: file)
-        t.isStopped = { model.wasStopped(command: $0, in: id) }
+        t.isStopped = { model.commandNotes.wasStopped(command: $0, in: id) }
         await t.refresh()
         let steps = t.rows.flatMap { row -> [RowContent.StepContent] in if case .toolRun(_, let steps, _) = t.content(for: row) { steps } else { [] } }
         #expect(steps.map(\.stop) == [.stopped, nil] && steps.map(\.isError) == [false, true])
@@ -645,7 +645,7 @@ struct CodexSessionTests {
         goalTurn(codex, id, "g2", ends: false)
         try await wait { told().count == 2 }
         #expect(told()[1].contains("npm run two") && !told()[1].contains("npm run one"))
-        try await wait { model.addingCommandNotes(to: "Hi", for: id).count == 0 }  // once Codex has answered
+        try await wait { model.commandNotes.adding(to: "Hi", for: id).count == 0 }  // once Codex has answered
         #expect(codex.sent(id, "turn/start").count == 1 && told().count == 2)
         await model.services.pool.shutdownAll()
     }

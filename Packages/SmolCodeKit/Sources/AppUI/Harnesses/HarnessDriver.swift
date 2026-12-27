@@ -11,8 +11,6 @@ import SessionIndex
 struct HarnessFeatures: OptionSet, Sendable, Hashable {
     let rawValue: Int
 
-    /// A rewind can undo the agent's file changes too.
-    static let restoresFiles = Self(rawValue: 1 << 3)
     /// A mode picked while a turn runs applies to that turn; without it, from the next one.
     static let changesModeDuringTurn = Self(rawValue: 1 << 4)
     /// How long the prompt cache lasts is known, so its timer is shown.
@@ -92,6 +90,7 @@ protocol HarnessDriver: AnyObject {
     var contextReport: (any HarnessContextReport)? { get }
     var remoteControl: (any HarnessRemoteControl)? { get }
     var terminal: (any HarnessTerminal)? { get }
+    var fileRestore: (any HarnessFileRestore)? { get }
 
     // Its Accounts (ADRs 0109, 0228): each a folder of the harness's, with a login and Sessions of its own
     /// Its own among these, the default one first. True: the folders it reads are others now.
