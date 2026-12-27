@@ -74,10 +74,10 @@ final class PlanCoordinator {
         guard let rt = processes[id], rt.proposedPlan == plan, let mode = harnesses.driver(of: id).planMode else { return }
         // One nothing waits for goes at once: a second click mustn't answer it again.
         let closed = rt.closePlan()
-        let revises = if case .revise = answer { true } else { false }
         var full = answer
         if case .revise(let note) = answer { full = .revise(ReviewText.revision(comments(on: plan, in: id), note: note)) }
-        if isShown, !revises, needs.selected() == id { hide() }
+        // Revising too: there's nothing to read here until the next plan, which comes with a card of its own.
+        if isShown, needs.selected() == id { hide() }
         if let message = await mode.answer(full, to: plan, in: rt), await !prompts.answer(message, givesBack: false, in: id) {
             // It's still to be answered, with its comments.
             await mode.setPlanMode(true, for: id)

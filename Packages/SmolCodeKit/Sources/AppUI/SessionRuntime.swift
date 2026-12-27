@@ -219,6 +219,7 @@ final class SessionRuntime {
         case plan(ProposedPlan)
 
         init(_ request: ToolPermissionRequest) { self = request.plan.map(Self.plan) ?? .request(request) }
+        var isPlan: Bool { if case .plan = self { true } else { false } }
         var id: String { switch self { case .request(let r): r.requestID; case .plan(let p): p.id } }
     }
     /// The oldest one. A question goes before a plan: its answer may change the plan.

@@ -63,9 +63,12 @@ struct ComposerView: View {
                             .raisedPanel(theme)
                     }
                     if let runtime, let waiting = runtime.waiting {
-                        WaitingCard(runtime: runtime, waiting: waiting)
-                            .id(waiting.id)
-                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
+                        // The Plan view has the same buttons.
+                        if !(waiting.isPlan && model.plans.isShown) {
+                            WaitingCard(runtime: runtime, waiting: waiting)
+                                .id(waiting.id)
+                                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
+                        }
                     } else if let asked = model.nestedWork.nestedRequest(of: id) {
                         WaitingCard(runtime: asked.runtime, waiting: asked.waiting,
                                     from: (asked.title, { model.openForkParent(asked.child) }))

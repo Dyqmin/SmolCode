@@ -100,7 +100,9 @@ struct CodexPlanModeTests {
     @Test func revisingGoesOnPlanningWithTheComments() async throws {
         var plan = try await proposed()
         model.plans.add(PlanComment(quote: "hello", text: "Say hi instead", range: NSRange(location: 0, length: 5)), to: plan, in: id)
+        model.plans.show()
         await model.plans.answer(.revise("Keep it short"), to: plan, in: id)
+        #expect(!model.plans.isShown)  // nothing to read there until the next plan
         #expect(codex.prompts(id).last == "On selected text:\n> hello\nSay hi instead\n\nKeep it short")
         #expect(mode(turns().last) == "plan" && sandbox(turns().last) == "readOnly" && model.plans.pending(in: id) == nil)
         #expect(model.plans.comments(on: plan, in: id).isEmpty)

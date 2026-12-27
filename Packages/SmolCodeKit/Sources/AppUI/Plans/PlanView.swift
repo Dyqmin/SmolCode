@@ -12,6 +12,7 @@ struct PlanView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        let isWaiting = model.plans.pending(in: model.selectedSessionID) != nil
         Group {
             if let id = model.selectedSessionID, let plan = model.plans.pending(in: id) {
                 content(plan, in: id)
@@ -23,8 +24,11 @@ struct PlanView: View {
                 } actions: {
                     Button("Back to Transcript", action: model.plans.hide).buttonStyle(.wash)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)  // else the composer gets as narrow as this text
             }
         }
+        // Whatever took the plan away (a message instead of an answer, a stop): the transcript shows what comes next.
+        .onChange(of: isWaiting) { _, waits in if !waits, model.plans.isShown { model.plans.hide() } }
     }
 
     private func content(_ plan: ProposedPlan, in id: SessionID) -> some View {

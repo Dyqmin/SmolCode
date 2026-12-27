@@ -320,7 +320,8 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   Reject and Revise… as wash buttons on the leading side, Accept as a wash button and "Accept and use auto
   mode" as the one prominent button on the trailing side). The Plan view is AppKit text in the transcript's
   type sizes; commented text gets a 22% accent mark, and "Add a comment" is a native popover under the
-  selection. Plan mode shows as an accent-tinted `Plan mode` capsule above the text bar.
+  selection. While it's open the card is away, as it has the same buttons. Any answer, Revise too, goes back to the transcript, and so does
+  a plan that's gone; the next plan comes with its card. Plan mode shows as an accent-tinted `Plan mode` capsule above the text bar.
 - **Popovers** (ADR 0093): the command Picker, prompt history and MCP servers. Rows at least 40 pt, a neutral
   highlight (radius 14); commands are `/name  summary` in one line with the source as a pill; history has its
   scope as a chrome button with ⇥ beside the search field; MCP has a switch per server.
