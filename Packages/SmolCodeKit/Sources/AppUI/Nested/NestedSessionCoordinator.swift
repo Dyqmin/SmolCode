@@ -18,7 +18,8 @@ final class NestedSessionCoordinator {
         var folder: @MainActor (SessionID) -> URL?
         var title: @MainActor (SessionID) -> String
         var services: @MainActor () async -> RunnerServices?
-        var pool: @MainActor () -> RunnerPool
+        /// Nil: the app is gone.
+        var pool: @MainActor () -> RunnerPool?
         var runsInTerminal: @MainActor (SessionID) -> Bool
     }
 
@@ -217,7 +218,7 @@ final class NestedSessionCoordinator {
                 """, false)
         case .waiting:
             return ("""
-                Moved, but not running yet: \(needs.pool().policy.maxRunning) sessions are busy. "\(r.title)" goes on by itself \
+                Moved, but not running yet: \(needs.pool()?.policy.maxRunning ?? 0) sessions are busy. "\(r.title)" goes on by itself \
                 when one of them is done. Stop that task here and leave its files alone. Answer the user's new message now, \
                 without a recap, then end your turn: its report comes as a new message, only after that.
                 """, false)
@@ -278,7 +279,7 @@ final class NestedSessionCoordinator {
                 """, false)
         case .waiting:
             return ("""
-                Not running yet: \(needs.pool().policy.maxRunning) sessions are busy. "\(r.title)" starts by itself when one \
+                Not running yet: \(needs.pool()?.policy.maxRunning ?? 0) sessions are busy. "\(r.title)" starts by itself when one \
                 of them is done. Don't start it again. \(NestedSessionTools.endYourTurn)
                 """, false)
         default:
@@ -475,7 +476,7 @@ final class NestedSessionCoordinator {
 
     /// After any turn: gives free slots to waiting children, then their parents the reports they can take now.
     func settle() async {
-        guard !needs.pool().isClosing else { return }
+        guard let pool = needs.pool(), !pool.isClosing else { return }
         await startWaitingNested()
         let waiting = Set(nested.notes.filter(\.wakes).map(\.parentId)).sorted()
         // Children first: one that goes on with a message still works, so its parent's reports wait for it.

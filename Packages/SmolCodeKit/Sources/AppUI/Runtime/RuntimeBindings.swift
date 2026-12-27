@@ -42,10 +42,10 @@ final class RuntimeBindings {
             guard let self else { return }
             // Before its pull requests are looked for: they're found by the branch (ADR 0217).
             if !driver.features.contains(.recordsBranch) { needs.noteBranch(id) }
-            if driver.connectors != nil { Task { if let place = self.needs.connectorPlace(id) { await self.connectors.turnEnded(at: place) } } }
+            if driver.connectors != nil { Task { [weak self] in if let self, let place = needs.connectorPlace(id) { await connectors.turnEnded(at: place) } } }
             pullRequests.turnEnded(id)
             nestedWork.turnEnded(id, result)
-            Task { await self.nestedWork.settle() }
+            Task { [weak self] in await self?.nestedWork.settle() }
         }
         rt.onSettled = { [weak self] exited in
             if exited { self?.nestedWork.processEnded(id); self?.usage.stopWaiting(for: id) }

@@ -174,7 +174,7 @@ public final class AppModel {
                      folder: { [weak self] in self?.cwd(of: $0) },
                      title: { [weak self] in self?.title(of: $0) ?? "" },
                      services: { [weak self] in await self?.readyServices() },
-                     pool: { [unowned self] in services.pool },
+                     pool: { [weak self] in self?.services.pool },
                      runsInTerminal: { [weak self] in self?.terminals.isRunning($0) == true }))
     /// The harnesses' TUIs, in the embedded terminal.
     @ObservationIgnored private(set) lazy var terminals: TerminalCoordinator = .init(
