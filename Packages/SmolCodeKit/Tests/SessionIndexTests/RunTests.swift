@@ -43,7 +43,7 @@ struct RunStoreTests {
         let parent = m.sessions["basic"]!
         let run = try writeRun(in: copy, cwd: "/private/tmp/claude-501/-x/\(parent)/scratchpad/wt", prompt: "repeated by a run")
         let orphan = try writeRun(in: copy, cwd: "/tmp/eval-orphan", prompt: "orphan prompt")
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         try await indexer.consumeDirty()
         let store = indexer.store

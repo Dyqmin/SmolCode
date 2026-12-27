@@ -36,12 +36,12 @@ lists the switches to complete.
 
 ## 4. The index and the watchers (SessionIndex)
 
-The one place that isn't behind a protocol yet. `SessionIndexer` takes Claude Code's `projectsRoots` and `codexHomes` by name, and
-`HarnessRegistry.indexedFolders` gives it both. For a third harness make that a list of sources first (which files, whose Session, the quick look), in a
-change of its own with nothing new in it. Then add the harness.
+A `TranscriptSource`, one for each Account's folder: which files there are, and which changed ones are its own. A harness that names its files by the
+Session's ID needs no more (`ClaudeProjects`). One that picks its own IDs also says whose a file is, what its beginning tells (`FirstLook`), which of two
+files is the later one, and the names given in it (`CodexHome`). `SessionIndexer` takes the list from `HarnessRegistry.sources` and asks no harness's name.
+A watcher of its own is needed only if `ProjectsWatcher` can't tell when it works (`CodexWatcher`).
 
-**Its Default Account needs a migration of its own.** `v28-accounts-per-harness` made one per harness there was, and has run already on every installed
-copy; a new database gets the new one from it too, so the new migration inserts only if there's none.
+Its Default Account is added when the index is opened (`addMissingDefaultAccounts`); no migration.
 
 An ID the harness picks itself goes in `harness_thread` (`noteThread`); `HarnessStarted.thread` carries it there. It has to be unique within
 the harness only (ADR 0235). A Session that wasn't started here goes by that ID itself (`session.id`): if it isn't a UUID, give it a prefix there.
@@ -62,7 +62,7 @@ nothing of AppUI. Take the launcher as a protocol (`CodexLaunching`), so tests r
 
 | Part of the protocol | What to know |
 |---|---|
-| Its files | `owns` and `sessionID(ofFile:)` go by the folder, never the file's name. `writesMeanWork` is false only if it can say when a turn ends. |
+| Its files | `sources` lists every Account's, the default one's first. `owns` and `sessionID(ofFile:)` go by the folder, never the file's name. `writesMeanWork` is false only if it can say when a turn ends. |
 | Running | `checkInstalled` throws before a draft is settled. `prepareStart` reuses the Session's last Runner. `connect` listens before the start, `started` returns what must be done before the first prompt, and `remember` keeps it once the index has it. |
 | Mode, model, effort | Picks are the driver's to keep: per Session, and the last one for the next Session. Bypass never starts another one. |
 | New Sessions | `begin`, `commit` and `inherit` (a fork, a side chat, a nested Session). |
@@ -73,7 +73,7 @@ nothing of AppUI. Take the launcher as a protocol (`CodexLaunching`), so tests r
 
 A driver reads the app through `HarnessContext` and tells it things as a `HarnessEvent`. It changes nothing else.
 
-Then in `HarnessRegistry`: make the driver, attach it, and add it to `driver(_:)` and `indexedFolders`; the rest goes over `Harness.allCases`. `AppPaths`
+Then in `HarnessRegistry`: make the driver, attach it, and add it to `driver(_:)`; the rest goes over `Harness.allCases`. `AppPaths`
 has its default folder, `Resources/HarnessIcons/<raw value>.svg` its icon.
 
 ## 7. The optional parts

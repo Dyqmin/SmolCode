@@ -20,7 +20,7 @@ public struct AccountRecord: Codable, Sendable, Equatable, Hashable, Identifiabl
         self.configDir = configDir
     }
 
-    /// Every harness has one, made by a migration. It can't be removed.
+    /// Every harness has one (`addMissingDefaultAccounts`). It can't be removed.
     public var isDefault: Bool { configDir == nil }
     /// As it is before the rows are read. Claude Code's has always been row 1, and what the app keeps for it is kept under that.
     public static func `default`(_ harness: Harness) -> AccountRecord {
@@ -60,6 +60,21 @@ extension SessionIndexStore {
                 INSERT INTO workspace_account (workspaceId, harness, accountId)
                 SELECT w.id, a.harness, a.id FROM workspace w JOIN account a ON a.id = w.accountId WHERE a.configDir IS NOT NULL
                 """)
+        }
+    }
+
+    /// A harness that's new since the index was made gets its Default Account when the index is opened: the migration above has run by then.
+    func addMissingDefaultAccounts() throws {
+        func missing(_ db: Database) throws -> [Harness] {
+            let there = try String.fetchAll(db, sql: "SELECT harness FROM account WHERE configDir IS NULL")
+            return Harness.allCases.filter { !there.contains($0.rawValue) }
+        }
+        guard try !db.read(missing).isEmpty else { return }
+        try db.write { db in
+            for harness in try missing(db) {
+                var account = AccountRecord(harness: harness, name: AccountRecord.defaultName, configDir: nil)
+                try account.insert(db)
+            }
         }
     }
 

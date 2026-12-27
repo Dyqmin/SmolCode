@@ -318,7 +318,7 @@ public final class AppModel {
         let accounts = (try? store.accounts()) ?? []
         harnesses = HarnessRegistry(defaults: defaults, paths: paths, accounts: accounts,
                                     threads: (try? store.threadSessions()) ?? [:])
-        indexer = SessionIndexer(store: store, projectsRoots: harnesses.indexedFolders.projects, codexHomes: harnesses.indexedFolders.codexHomes)
+        indexer = SessionIndexer(store: store, sources: harnesses.sources)
         pullRequests = PullRequestsModel(store: store)
         nested = NestedSessionsModel(store: store)
         usage = UsageStore(defaults: defaults)
@@ -408,9 +408,9 @@ public final class AppModel {
         guard harnesses.setAccounts(accounts) else { return }
         activity.setRegistryFolders(harnesses.liveSessionFolders)
         _servicesIfCreated?.locks.registry.directories = harnesses.liveSessionFolders
-        let indexer = indexer, folders = harnesses.indexedFolders
+        let indexer = indexer, sources = harnesses.sources
         Task {
-            await indexer.setFolders(projects: folders.projects, codexHomes: folders.codexHomes)
+            await indexer.setSources(sources)
             await indexInBackground()
         }
     }

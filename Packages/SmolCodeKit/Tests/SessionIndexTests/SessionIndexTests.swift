@@ -49,7 +49,7 @@ struct SessionIndexTests {
 
     @Test func coldScanQuickIndexesEverySession() async throws {
         let copy = try ProjectsCopy()
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         let stats = try await indexer.scan()
         #expect(stats.added == topLevelTranscripts)
         let sessions = try indexer.store.sessions()
@@ -65,7 +65,7 @@ struct SessionIndexTests {
 
     @Test func warmScanOnlyStatsFiles() async throws {
         let copy = try ProjectsCopy()
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         try await indexer.consumeDirty()
         let warm = try await indexer.scan()
@@ -76,7 +76,7 @@ struct SessionIndexTests {
 
     @Test func consumeFillsPromptsAndOffsets() async throws {
         let copy = try ProjectsCopy()
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         let count = try await indexer.consumeDirty()
         #expect(count == topLevelTranscripts)
@@ -92,7 +92,7 @@ struct SessionIndexTests {
 
     @Test func lastResponseAndUsageComeFromTheMainThread() async throws {
         let copy = try ProjectsCopy()
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         let id = SessionID(m.sessions["compaction"]!)
         let full = try #require(try await indexer.consume(id))
@@ -105,7 +105,7 @@ struct SessionIndexTests {
 
     @Test func promptHistoryFiltersByProject() async throws {
         let copy = try ProjectsCopy()
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         _ = try await indexer.consumeDirty()
         let store = indexer.store
@@ -125,7 +125,7 @@ struct SessionIndexTests {
 
     @Test func titlesLatestWinsAfterFullRead() async throws {
         let copy = try ProjectsCopy()
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         let quick = try #require(try indexer.store.session(SessionID(m.sessions["basic"]!)))
         let full = try #require(try await indexer.consume(SessionID(m.sessions["basic"]!)))
@@ -135,7 +135,7 @@ struct SessionIndexTests {
 
     @Test func appendedBytesAreReadIncrementally() async throws {
         let copy = try ProjectsCopy()
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         try await indexer.consumeDirty()
         let url = copy.transcript("mixed", cwd: "repoB")
@@ -158,7 +158,7 @@ struct SessionIndexTests {
     /// write re-runs every observation of the index) until it's consumed, but a rewrite is still caught.
     @Test func aDirtySessionIsNotWrittenAgainUntilConsumed() async throws {
         let copy = try ProjectsCopy()
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         try await indexer.consumeDirty()
         let url = copy.transcript("mixed", cwd: "repoB")
@@ -185,7 +185,7 @@ struct SessionIndexTests {
     /// The open Session is read at once: one write per change, not a dirty mark and a read after it.
     @Test func theOpenSessionIsReadInOneWrite() async throws {
         let copy = try ProjectsCopy()
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         try await indexer.consumeDirty()
         let url = copy.transcript("mixed", cwd: "repoB")
@@ -213,7 +213,7 @@ struct SessionIndexTests {
     @Test func summariesReadTheLastActivityToTheMinute() async throws {
         let copy = try ProjectsCopy()
         let store = try SessionIndexStore()
-        let indexer = SessionIndexer(store: store, projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: store, sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         try await indexer.consumeDirty()
         let summaries = try await store.db.read { try SessionIndexStore.unsorted($0, limit: 50) }
@@ -227,7 +227,7 @@ struct SessionIndexTests {
     @Test func nextStepIsKeptUntilTheNextPrompt() async throws {
         let copy = try ProjectsCopy()
         let store = try SessionIndexStore()
-        let indexer = SessionIndexer(store: store, projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: store, sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         try await indexer.consumeDirty()
         let url = copy.transcript("mixed", cwd: "repoB")
@@ -263,7 +263,7 @@ struct SessionIndexTests {
         let url = folder.appending(path: "\(id).jsonl")
         try FileManager.default.copyItem(at: Fixtures.rewrite.appending(path: "before.jsonl"), to: url)
 
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         let first = try #require(try await indexer.consume(SessionID(id)))
         try indexer.store.markSeen(SessionID(id), upTo: UInt64(first.size))
@@ -287,7 +287,7 @@ struct SessionIndexTests {
 
     @Test func deletedFileIsRemoved() async throws {
         let copy = try ProjectsCopy()
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         try FileManager.default.removeItem(at: copy.transcript("errors", cwd: "repoB"))
         let stats = try await indexer.scan()
@@ -297,7 +297,7 @@ struct SessionIndexTests {
 
     @Test func unsupportedAndRelocatedAreRecorded() async throws {
         let copy = try ProjectsCopy()
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         try await indexer.consumeDirty()
         let unknown = try indexer.store.unsupportedEntries(SessionID(m.sessions["unknown"]!))
@@ -342,7 +342,7 @@ struct RealCorpusBenchmark {
         let dbPath = ProcessInfo.processInfo.environment["INDEX_REAL_CORPUS"]!
         try? FileManager.default.removeItem(atPath: dbPath)
         let projects = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/projects")
-        let indexer = SessionIndexer(store: try SessionIndexStore(path: dbPath), projectsRoot: projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(path: dbPath), sources: [ClaudeProjects(projects)])
         let clock = ContinuousClock()
         var quick = IndexStats()
         let quickTime = try await clock.measure { quick = try await indexer.scan() }

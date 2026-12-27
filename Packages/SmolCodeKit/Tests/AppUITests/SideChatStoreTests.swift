@@ -30,7 +30,7 @@ struct SideChatStoreTests {
         let pane = ToggleState(defaults: MemoryDefaults(), remembering: [.sidePane]).sidePane
         let harnesses = HarnessRegistry(defaults: MemoryDefaults(), paths: AppPaths(claudeProjects: folder, support: folder), accounts: [], threads: [:])
         private(set) lazy var store = SideChatStore(
-            store: index, indexer: SessionIndexer(store: index, projectsRoots: []), pane: pane,
+            store: index, indexer: SessionIndexer(store: index, sources: []), pane: pane,
             needs: .init(selected: { [unowned self] in selectionReads += 1; return selected }, canStart: { [unowned self] _ in canStart },
                          fork: { [unowned self] in forks[$0] = $1; return true },
                          send: { [unowned self] id, prompt, _ in

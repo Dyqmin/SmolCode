@@ -23,7 +23,7 @@ struct WorkspaceStoreTests {
 
     private func indexed() async throws -> (ProjectsCopy, SessionIndexer) {
         let copy = try ProjectsCopy()
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         try await indexer.consumeDirty()
         return (copy, indexer)

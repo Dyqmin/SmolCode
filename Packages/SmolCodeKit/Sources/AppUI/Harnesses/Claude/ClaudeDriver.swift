@@ -99,6 +99,7 @@ final class ClaudeDriver: HarnessDriver {
 
     // MARK: Its files
 
+    var sources: [any TranscriptSource] { projects.map(ClaudeProjects.init) }
     func owns(_ file: URL) -> Bool { projects.contains { file.isInside($0) } }
     func sessionID(ofFile file: URL) -> SessionID? {
         file.pathExtension == "jsonl" ? SessionID(file.deletingPathExtension().lastPathComponent) : nil

@@ -193,6 +193,7 @@ final class CodexDriver: HarnessDriver {
 
     // MARK: Its files and threads
 
+    var sources: [any TranscriptSource] { homes.map(CodexHome.init) }
     func owns(_ file: URL) -> Bool { homes.contains { file.isInside($0) } }
     func sessionID(ofFile file: URL) -> SessionID? { CodexRollout.threadID(of: file).map { threads[$0] ?? SessionID($0) } }
 

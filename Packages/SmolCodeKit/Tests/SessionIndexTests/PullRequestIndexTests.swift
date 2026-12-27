@@ -29,7 +29,7 @@ private func prLink(_ session: String, _ number: Int, at time: String) -> String
 }
 
 private func index(_ p: Projects) async throws -> SessionIndexStore {
-    let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: p.root)
+    let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(p.root)])
     try await indexer.scan()
     try await indexer.consumeDirty()
     return indexer.store
@@ -75,7 +75,7 @@ struct PullRequestIndexTests {
         let p = try Projects()
         try p.write("s1", [prompt("s1", "u1", at: "10:00:00", branch: "feature/a", text: "first"), prLink("s1", 7, at: "10:02:00"),
                            prompt("s1", "u2", at: "10:03:00", branch: "feature/a", text: "second")])
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: p.root)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(p.root)])
         try await indexer.scan()
         try await indexer.consumeDirty()
         let store = indexer.store
@@ -100,7 +100,7 @@ struct PullRequestIndexTests {
         let p = try Projects()
         let url = try p.write("s1", [prompt("s1", "u1", at: "10:00:00", branch: "feature/a"), prLink("s1", 7, at: "10:02:00"),
                                      prompt("s1", "u2", at: "10:03:00", branch: "feature/a")])
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: p.root)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(p.root)])
         try await indexer.scan()
         try await indexer.consumeDirty()
         try Data((prompt("s1", "u1", at: "10:00:00", branch: "feature/z") + "\n").utf8).write(to: url)  // shorter: a rewrite

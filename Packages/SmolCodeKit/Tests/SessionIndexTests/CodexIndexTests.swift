@@ -16,7 +16,7 @@ struct CodexIndexTests {
 
     init() throws {
         store = try SessionIndexStore()
-        indexer = SessionIndexer(store: store, projectsRoots: [], codexHomes: [home])
+        indexer = SessionIndexer(store: store, sources: [CodexHome(home)])
     }
 
     static func line(_ type: String, _ payload: String) -> String {
@@ -531,12 +531,12 @@ struct CodexIndexTests {
         let own = day.appending(path: "rollout-2026-12-26T11-00-00-\(Self.b).jsonl")
         try Data((Self.meta(Self.b) + Self.prompt("q", "Theirs")).utf8).write(to: own)
 
-        await indexer.setFolders(projects: [], codexHomes: [home, other])
+        await indexer.setSources([CodexHome(home), CodexHome(other)])
         try await indexer.scan()
         #expect(try store.session(SessionID(Self.a))?.path == first.path && store.session(SessionID(Self.b))?.path == own.path)
         try await indexer.filesChanged([copy])
         #expect(try store.session(SessionID(Self.a))?.path == first.path)
-        await indexer.setFolders(projects: [], codexHomes: [home])
+        await indexer.setSources([CodexHome(home)])
         try await indexer.scan()
         #expect(try store.session(SessionID(Self.b)) == nil)
     }

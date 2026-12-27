@@ -89,8 +89,8 @@ final class HarnessRegistry {
     /// Those a Workspace picks an Account of: set up here, or picked before.
     func withAccounts(_ picked: [Harness: Int64]) -> [Harness] { Harness.allCases.filter { driver($0).isAvailable || picked[$0] != nil } }
 
-    /// Every Account's folders, for the index.
-    var indexedFolders: (projects: [URL], codexHomes: [URL]) { (claude.projects, codex.homes) }
+    /// Every Account's transcripts, for the index.
+    var sources: [any TranscriptSource] { Harness.allCases.flatMap { driver($0).sources } }
 
     /// Where a harness lists its running processes, for the session lock and the working state.
     var liveSessionFolders: [URL] { claude.liveSessionFolders }

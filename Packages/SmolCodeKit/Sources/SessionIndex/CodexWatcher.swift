@@ -70,7 +70,7 @@ public final class CodexWatcher: @unchecked Sendable {
     public func start() {
         queue.async { [self] in
             guard watcher == nil else { return }
-            let watcher = ProjectsWatcher(roots: [home.sessions, home.names, home.locks], latency: latency) { [weak self] urls in
+            let watcher = ProjectsWatcher(roots: [home.folder, home.names, home.locks].compactMap { $0 }, latency: latency) { [weak self] urls in
                 guard let self else { return }
                 self.queue.async { self.filesChanged(urls) }
             }
@@ -107,7 +107,7 @@ public final class CodexWatcher: @unchecked Sendable {
             set(thread, working: false)
         }
         guard !locks.isEmpty else { return }
-        for file in home.currentFiles() {
+        for file in home.files() {
             guard let thread = CodexRollout.threadID(of: file), let lock = locks[thread] else { continue }
             if let known = open[thread], known.file == file {
                 guard known.lock != lock else { continue }

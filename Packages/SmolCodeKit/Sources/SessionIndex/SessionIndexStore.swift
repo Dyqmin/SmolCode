@@ -17,12 +17,14 @@ public final class SessionIndexStore: Sendable {
         config.busyMode = .timeout(5)  // a second window or instance waits instead of failing with SQLITE_BUSY
         db = try DatabasePool(path: path, configuration: config)
         try Self.migrator.migrate(db)
+        try addMissingDefaultAccounts()
     }
 
     /// In-memory store for tests.
     public init() throws {
         db = try DatabaseQueue()
         try Self.migrator.migrate(db)
+        try addMissingDefaultAccounts()
     }
 
     /// Versioned migrations. Never edit a shipped migration; add a new one.

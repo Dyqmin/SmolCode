@@ -111,6 +111,8 @@ protocol HarnessDriver: AnyObject {
     func logIn(to account: AccountRecord, services: RunnerServices) async throws -> AccountLogin
 
     // Its files
+    /// Every Account's transcripts, the default one's first, for the index.
+    var sources: [any TranscriptSource] { get }
     /// The file is in this harness's own folders, whatever it is. Never by its name: two harnesses may name theirs alike.
     func owns(_ file: URL) -> Bool
     /// The Session whose transcript one of its files is; nil: not a transcript.

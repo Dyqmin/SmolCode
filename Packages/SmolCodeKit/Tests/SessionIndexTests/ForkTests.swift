@@ -55,7 +55,7 @@ struct ForkIndexTests {
         try await Task.sleep(for: .milliseconds(20))  // the fork's file is younger
         try Data((copied + ownLine + "\n").utf8).write(to: parentURL.deletingLastPathComponent().appending(path: "\(forkID).jsonl"))
 
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         try await indexer.consumeDirty()
         let store = indexer.store
@@ -95,7 +95,7 @@ struct ForkIndexTests {
         let grandText = forkText.replacingOccurrences(of: forkID, with: grandID) + ownLine(grandID, "grand-own-1") + "\n"
         try Data(grandText.utf8).write(to: folder.appending(path: "\(grandID).jsonl"))
 
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         try await indexer.consumeDirty()
         let store = indexer.store
@@ -130,7 +130,7 @@ struct SideChatIndexTests {
     }
 
     private func index(_ copy: ProjectsCopy) async throws -> SessionIndexStore {
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoot: copy.projects)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
         try await indexer.scan()
         try await indexer.consumeDirty()
         return indexer.store

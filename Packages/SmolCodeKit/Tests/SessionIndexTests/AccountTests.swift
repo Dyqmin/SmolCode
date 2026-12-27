@@ -62,13 +62,13 @@ struct AccountTests {
         let line = #"{"parentUuid":null,"isSidechain":false,"type":"user","uuid":"u1","timestamp":"2026-12-03T10:00:00.000Z","cwd":"/tmp/work","sessionId":"\#(id)","message":{"role":"user","content":"hello"}}"#
         try Data((line + "\n").utf8).write(to: folder.appending(path: "\(id).jsonl"))
 
-        let indexer = SessionIndexer(store: try SessionIndexStore(), projectsRoots: [copy.projects, second])
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects), ClaudeProjects(second)])
         let cold = try await indexer.scan()
         #expect(try indexer.store.session(SessionID(id)) != nil)
         #expect(cold.added == (try indexer.store.sessions().count))
 
         try await indexer.filesChanged([folder.appending(path: "\(id).jsonl")])
-        await indexer.setFolders(projects: [copy.projects], codexHomes: [])
+        await indexer.setSources([ClaudeProjects(copy.projects)])
         let after = try await indexer.scan()
         #expect(after.removed == 1)
         #expect(try indexer.store.session(SessionID(id)) == nil)
@@ -87,6 +87,22 @@ struct AccountTests {
         #expect(snap.workspaceAccounts == [1: [.claudeCode: 5]])
         #expect(snap.accounts.filter { $0.harness == .claudeCode }.map(\.name) == ["Default Account", "Work"])
         #expect(snap.accounts.filter { $0.harness == .codex }.map(\.isDefault) == [true])
+    }
+
+    /// An index from before the app knew a harness: opening it adds the harness's Default Account, once, and leaves the rest.
+    @Test func aHarnessNewToTheIndexGetsItsDefaultAccount() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "accounts-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let path = folder.appending(path: "index.sqlite").path
+        do {
+            let store = try SessionIndexStore(path: path)
+            _ = try store.addAccount(.codex, name: "Work", folder: "/tmp/codex-work")
+            try store.db.write { try $0.execute(sql: "DELETE FROM account WHERE harness = 'codex' AND configDir IS NULL") }
+        }
+        let accounts = try SessionIndexStore(path: path).accounts()
+        #expect(accounts.filter { $0.harness == .codex }.map(\.name).sorted() == ["Default Account", "Work"])
+        #expect(accounts.filter(\.isDefault).map(\.harness).sorted { $0.rawValue < $1.rawValue } == Harness.allCases.sorted { $0.rawValue < $1.rawValue })
+        #expect(try SessionIndexStore(path: path).accounts() == accounts)
     }
 
     @Test func aWorkspaceHasOneAccountPerHarness() throws {

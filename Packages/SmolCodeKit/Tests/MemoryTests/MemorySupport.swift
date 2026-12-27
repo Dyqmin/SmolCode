@@ -127,7 +127,7 @@ struct AppInstall {
     /// afterwards, so the next `launch()` is a warm launch (stats only).
     func previousRun() async throws {
         let store = try SessionIndexStore(path: paths.indexDatabase.path)
-        let indexer = SessionIndexer(store: store, projectsRoot: paths.claudeProjects)
+        let indexer = SessionIndexer(store: store, sources: [ClaudeProjects(paths.claudeProjects)])
         _ = try await indexer.scan()
         _ = try await indexer.consumeDirty()
         for (name, repos) in MemoryFixtures.workspaces { try store.createWorkspace(name: name, repos: repos) }
