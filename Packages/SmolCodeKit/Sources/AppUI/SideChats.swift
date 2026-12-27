@@ -241,6 +241,7 @@ extension AppModel {
             return
         }
         let t = TranscriptModel(sessionID: id, fileURL: url)
+        t.isStopped = { [weak self] in self?.wasStopped(command: $0, in: id) == true }
         t.hiddenBefore = .max  // until its first message is found
         t.onRowsChanged = { [weak self, weak t] rows in self?.runtimes[id]?.reconcile(with: rows, lines: t?.recentMessageLines ?? [:]) }
         t.onRead = { [weak t] in

@@ -62,6 +62,18 @@ extension AppModel {
         commandNotes[id.rawValue] = left.isEmpty ? nil : left
     }
 
+    /// Codex writes a command the app had stopped as failed, with whatever exit code the signal left (codex-facts): only the app knows.
+    /// Kept over a restart, the latest ones.
+    func noteStopped(command: String, _ stopped: Bool, in id: SessionID) {
+        let key = id.rawValue + "|" + command
+        let others = stoppedCommands.filter { $0 != key }
+        defaults.set(Array((stopped ? others + [key] : others).suffix(CommandNotes.stoppedLimit)), forKey: "stoppedCommands")
+    }
+
+    func wasStopped(command: String, in id: SessionID) -> Bool { stoppedCommands.contains(id.rawValue + "|" + command) }
+
+    private var stoppedCommands: [String] { defaults.stringArray(forKey: "stoppedCommands") ?? [] }
+
     /// Kept over a restart: quitting ends the commands too.
     private var commandNotes: [String: [String]] {
         get { (defaults.dictionary(forKey: "commandNotes") as? [String: [String]]) ?? [:] }
@@ -71,6 +83,7 @@ extension AppModel {
 
 enum CommandNotes {
     static let limit = 20
+    static let stoppedLimit = 500
 
     static func line(_ command: RunningCommand, _ end: CommandEnd) -> String {
         let text = command.command.split(whereSeparator: \.isNewline).joined(separator: " ")

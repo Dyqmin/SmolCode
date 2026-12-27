@@ -233,9 +233,19 @@ extension AppModel {
     func checkMCPStatus(_ id: SessionID) async {
         guard let key = mcpKey(id), !mcpChecking.contains(key) else { return }
         mcpChecking.insert(key)
+        // What the last try said.
+        if processStatus?.hasPrefix("Couldn't refresh") == true || processStatus?.hasPrefix("Couldn't check the MCP") == true { processStatus = nil }
         do {
             guard let controller = try await mcpController(id, start: true) else { mcpChecking.remove(key); return }
-            recordMCPStatus(try await controller.settledStatus(), for: id)
+            do { recordMCPStatus(try await controller.settledStatus(), for: id) } catch where controller.needsRestart(after: error) {
+                guard await stopIdleProcess(of: id) else {
+                    processStatus = "Couldn't refresh: a server this Session was started without has been removed. Refresh again once \(agentName(id)) is done and no command runs."
+                    mcpChecking.remove(key)
+                    return
+                }
+                // The next message starts it anew. Until then a helper tells.
+                if let helper = try await mcpController(id, start: true) { recordMCPStatus(try await helper.settledStatus(), for: id) }
+            }
         } catch {
             processStatus = "Couldn't check the MCP servers: \(error)"
         }

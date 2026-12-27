@@ -51,6 +51,9 @@ public enum RunnerEvent: Sendable, Equatable {
     case runningCommands([RunningCommand])
     /// One of those is over. Comes before the list without it.
     case commandEnded(id: String, CommandEnd)
+    /// The app has a command stopped, on its own or with its turn: told before it ends, so that its line isn't taken for a failure.
+    /// `false`: it wasn't stopped after all.
+    case commandStopped(id: String, Bool)
     /// What a goal does (`ChatRunner.pursue`).
     case goal(GoalEvent)
     /// The harness wrote to the transcript file.

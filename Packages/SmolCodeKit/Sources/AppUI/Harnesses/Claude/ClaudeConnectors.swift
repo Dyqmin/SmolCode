@@ -98,6 +98,7 @@ private final class ClaudeConnectorControl: ConnectorControl {
     func settledStatus() async throws -> [MCPServerStatus] { try await process.settledMCPStatus() }
     func signIn(_ server: String) async throws -> MCPAuthStart { try await process.authenticateMCP(server) }
     func reconnect(_ server: String) async throws { try await process.reconnectMCP(server) }
+    func needsRestart(after error: any Error) -> Bool { false }
     func stop() async { await end() }
 
     /// The CLI takes the browser's callback itself: checks every 2 s, for up to 5 minutes, whether the server has connected.

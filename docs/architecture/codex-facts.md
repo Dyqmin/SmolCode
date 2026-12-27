@@ -29,6 +29,8 @@ version it was checked against.
   its name, not always a thread's: after a revert, a fork points at the file the revert made. Files can point on in a chain.
 - **Codex keeps a thread's file open as long as it has the thread**, so FSEvents reports the file's creation and then nothing until Codex
   lets go of it (it reports a write when the file is closed). `~/.codex/thread-writer-locks/<thread id>.lock` exists that long.
+  - The process that has a thread keeps that lock file open: `proc_listpidspath` names it, without touching the lock. After a `kill -9` the file stays and nobody has it
+    open. A turn's `task_started` then never gets its end, also once another process has resumed the thread (2026-12-27).
 - The file is there about 0.7 s before its first prompt.
 - **Names** (`thread/name/set`, `threadId` and `name`) are in `~/.codex/session_index.jsonl`, not in the rollout: a line `{"id", "thread_name", "updated_at"}` each
   time, the last one counts. Deleting a thread removes its lines.
@@ -158,6 +160,8 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   - `tokenBudget` reached: `budgetLimited`, the turn is told to wrap up, no other starts; `active` with the same budget stays limited. `tokensUsed` leaves out cached input.
   - A usage limit gives `usageLimited`, another error `blocked`. The model's `update_goal` sets `complete`, `blocked` (told to only after three turns with the same
     blocker) or, asked to, `paused`; `create_goal` is only for when the user asks.
+  - `thread/revert` to before a goal's first turn works, and leaves the goal as it was. The `thread_goal_updated` line stays, as it comes before that turn, and so does what
+    the model was told of the old goal (mock model, 2026-12-27).
   - **Right after the answer to `thread/resume` comes a `thread/goal/updated`** with how the thread's goal stands, also `paused` (3 of 3, 2026-12-27).
   - The goal tools are deferred: the model finds them in `exec` as `tools.goals__update_goal`; the goal's prompt only says `update_goal`.
   - Goal turns run with the thread's settings: `thread/settings/update` sets model, effort, approvals and sandbox.
@@ -258,7 +262,7 @@ Checked with 0.180.0 on 2026-12-27: isolated `CODEX_HOME`s, a mock model and ser
 - **When a tool asks** (`on-request`, reviewer `user`): without a mode, or `auto`, only tools that aren't marked read-only; `writes` the same, but without offering "always"; `prompt`
   always; `approve` never. With `never` nothing asks. Not seen: `approve` with the reviewer `auto_review`.
 - **`config/mcpServer/reload`** takes changed files and sign-ins into loaded threads; a call that runs goes on. It fails when a thread has a `config` for a server that's gone, and the
-  thread goes on as it was.
+  thread goes on as it was. So does `mcpServerStatus/list` with that thread: "failed to reload config: invalid transport in `mcp_servers.x`". Turns still work.
 - **`config/value/write {keyPath, value, mergeStrategy: "replace", expectedVersion}`** writes only the user's file and keeps the rest of it, but a comment right above a removed entry goes
   with it. `value: null` removes; a `null` inside a value is an error. Errors: `configVersionConflict`, `configValidationError`, `configLayerReadonly`.
   Removing a server that a repo's file only changes breaks every start in that folder.

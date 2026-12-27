@@ -238,6 +238,7 @@ final class SessionRuntime {
     @ObservationIgnored var onState: ((RunnerState) -> Void)?
     /// Called when one of those is over.
     @ObservationIgnored var onCommandEnded: ((RunningCommand, CommandEnd) -> Void)?
+    @ObservationIgnored var onCommandStopped: ((String, Bool) -> Void)?
 
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     /// Called when a turn is over and the Runner's state says so; true when the process ended with it.
@@ -504,6 +505,7 @@ final class SessionRuntime {
             runningCommands = runner.isProcessRunning ? commands : []
         case .commandEnded(let id, let end):
             if let i = runningCommands.firstIndex(where: { $0.id == id }) { onCommandEnded?(runningCommands.remove(at: i), end) }
+        case .commandStopped(let id, let stopped): onCommandStopped?(id, stopped)
         case .goal(let event): onGoal?(event)
         case .planLimits(let limits): onPlanLimits?(limits)
         case .notLoggedIn: onNotLoggedIn?()

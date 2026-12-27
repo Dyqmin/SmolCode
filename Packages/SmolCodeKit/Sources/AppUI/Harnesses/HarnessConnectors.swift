@@ -51,6 +51,8 @@ protocol ConnectorControl: AnyObject {
     /// Waits for the browser to come back, while it's still `wanted`. `report`: a status learned on the way.
     func followSignIn(_ server: String, wanted: () -> Bool, report: ([MCPServerStatus]) -> Void) async -> ConnectorSignInEnd
     func reconnect(_ server: String) async throws
+    /// A Session's process that can't tell any more until it restarts, by the error it answered with.
+    func needsRestart(after error: any Error) -> Bool
     /// Ends a helper. A Session's own process stays.
     func stop() async
 }

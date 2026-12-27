@@ -100,6 +100,8 @@ final class TranscriptModel {
 
     @ObservationIgnored private var builder = TranscriptOutlineBuilder()
     @ObservationIgnored private var cache: [ByteOffset: RowContent] = [:]
+    /// Whether the app had a failed command stopped, by its step's ID, where the file doesn't say.
+    @ObservationIgnored var isStopped: (String) -> Bool = { _ in false }
     @ObservationIgnored private var cacheOrder: [ByteOffset] = []
     @ObservationIgnored private var refreshing = false
     @ObservationIgnored private var lastKnownSize: Int64 = -1
@@ -615,7 +617,7 @@ final class TranscriptModel {
         if case .taskList(let calls, _) = row {
             decoded = .taskList(taskList(after: calls.last!))
         } else {
-            decoded = Self.decode(row, reader: TranscriptFileReader(fileURL: fileURL))
+            decoded = Self.decode(row, reader: TranscriptFileReader(fileURL: fileURL), isStopped: isStopped)
         }
         cache[row.id] = decoded
         cacheOrder.append(row.id)
@@ -656,7 +658,7 @@ final class TranscriptModel {
         return (try? TranscriptFileReader(fileURL: fileURL).entry(at: last))??.metadata?.uuid
     }
 
-    nonisolated static func decode(_ row: TranscriptRow, reader: TranscriptFileReader) -> RowContent {
+    nonisolated static func decode(_ row: TranscriptRow, reader: TranscriptFileReader, isStopped: (String) -> Bool = { _ in false }) -> RowContent {
         func entry(_ o: ByteOffset) -> TranscriptEntry? { try? reader.entry(at: o) }
         func resultEntry(_ o: ByteOffset) -> TranscriptEntry? { try? reader.resultEntry(at: o) }
         switch row {
@@ -740,7 +742,7 @@ final class TranscriptModel {
                 }
                 // The CLI's rejection text speaks to the model ("STOP what you are doing…"): the user sees a quiet
                 // "Stopped" or "Declined", and only what they said themselves.
-                if step.isError, let r = result, let stop = Interruption.toolStop(r) {
+                if step.isError, let r = result, let stop = Interruption.toolStop(r) ?? (step.toolUseID.map(isStopped) == true ? .stopped : nil) {
                     let note: String? = switch stop {
                     case .declined(let n): n
                     case .blocked(let reason): reason.map { "Auto mode blocked it: \($0)" }

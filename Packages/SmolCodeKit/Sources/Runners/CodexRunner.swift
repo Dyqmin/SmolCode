@@ -507,13 +507,18 @@ public final class CodexRunner: ChatRunner {
     private func stop(_ id: String, by who: Command.Stop) async throws {
         guard let command = commands[id] else { return }
         commands[id]?.stop = who
+        eventContinuation.yield(.commandStopped(id: id, true))
         showCommands()
         do {
             let answer = try await request("thread/backgroundTerminals/terminate", ["threadId": .string(command.thread), "processId": .string(command.process)])
             // Codex doesn't have it any more, so its end won't come either.
-            if answer["terminated"]?.boolValue == false { commandEnded(id, exitCode: nil) }
+            if answer["terminated"]?.boolValue == false {
+                eventContinuation.yield(.commandStopped(id: id, false))
+                commandEnded(id, exitCode: nil)
+            }
         } catch {
             commands[id]?.stop = nil  // it runs on
+            eventContinuation.yield(.commandStopped(id: id, false))
             showCommands()
             throw error
         }

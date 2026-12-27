@@ -167,6 +167,7 @@ public final class AppModel {
             // showing when the reply lands; reconciling only from the transcript view left stale rows behind).
             guard let t = transcript else { return }
             let id = t.sessionID
+            t.isStopped = { [weak self] in self?.wasStopped(command: $0, in: id) == true }
             t.onRowsChanged = { [weak self, weak t] rows in self?.runtimes[id]?.reconcile(with: rows, lines: t?.recentMessageLines ?? [:]) }
         }
     }
@@ -1170,6 +1171,7 @@ public final class AppModel {
         }
         rt.onGoal = { [weak self] in self?.goalChanged($0, in: id) }
         rt.onState = { [weak self] in self?.runGoalClock(id, $0 == .running) }
+        rt.onCommandStopped = { [weak self] in self?.noteStopped(command: $0, $1, in: id) }
         rt.onCommandEnded = { [weak self] in self?.commandEnded($0, $1, in: id) }
         driver.connect(rt, of: id)
         runtimes[id] = rt

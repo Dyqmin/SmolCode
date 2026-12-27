@@ -148,6 +148,28 @@ struct ConnectorDefaultsTests {
         #expect(model.mcpStatus(for: id) != nil && model.mcpHelpers.isEmpty && model.mcpChecking.isEmpty)
     }
 
+    /// A server the Session was started without is gone from the config: its Codex can't tell a status any more. An idle one is stopped and a
+    /// helper asked; another failure stops nothing.
+    @Test(arguments: [("failed to reload config: invalid transport in `mcp_servers.x`", true), ("boom", false)])
+    func aRefreshGetsPastARemovedServer(message: String, restarts: Bool) async throws {
+        let (model, folder, cleanup) = try model()
+        defer { cleanup() }
+        let codex = FakeCodex()
+        model.harnesses.codex.launcher = codex
+        codex.errors.withLock { $0 = ["mcpServerStatus/list": message] }
+        model.newSession(in: folder)
+        let id = try #require(model.selectedSessionID)
+        model.setDraftHarness(.codex, for: id)
+        let runner = try await model.ensureRuntime(id).runner
+        codex.errors.withLock { $0 = [:] }
+        model.processStatus = "Couldn't refresh: the last try"
+        await model.checkMCPStatus(id)
+        #expect(model.processStatus?.contains("last try") != true)
+        #expect(runner.isProcessRunning != restarts)
+        #expect((model.mcpStatus(for: id) != nil) == restarts && (model.processStatus?.contains("boom") == true) != restarts)
+        #expect(model.mcpHelpers.isEmpty && model.mcpChecking.isEmpty)
+    }
+
     /// Looking starts nothing; an added server reaches the running Session, and one that can't take a change restarts.
     @Test func aCodexServerIsAddedWhileASessionRuns() async throws {
         let (model, folder, cleanup) = try model()

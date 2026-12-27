@@ -101,7 +101,9 @@ its thread's turn ends it's `outlived`: `RunnerEvent.runningCommands` has all of
 event: the open list (`RunningCommandsButton`) asks for it once a second (`commandOutput`). What became of them goes with the user's next message
 (`CommandNotes`, kept in the app's defaults), except to a nested Session from its parent. While a goal runs, they join its running turn instead
 (`tellGoalOfCommands`, ADR 0230), at the command's end or the next turn's start; `ChatRunner.tellRunningTurn` never starts one. Before the app itself stops a process it notes them (`noteCommandsEnding`).
-Known gaps: editing a message stops them without saying so first; a crash of the app leaves no notes.
+Rewinding and editing a message stop them; the dialog and the editor say so. A command the app stops, with its turn or on its own, is remembered
+(`noteStopped`, by `RunnerEvent.commandStopped`): Codex writes it as failed, and the transcript shows "Stopped" (`TranscriptModel.isStopped`).
+Known gap: a crash of the app leaves no notes.
 
 ## Strategies
 
@@ -301,6 +303,8 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
   - A running thread doesn't list blocked tools, nor any tool of a server that's off: `complete(_:from:choice:)` keeps them as last seen.
   - `CodexConnectorEditor` adds and removes in the user's `config.toml` (`config/value/write`). `serversChanged` then reloads the running threads of that
     `CODEX_HOME`; one that refuses, or runs with everything off, is stopped if idle (`stopIdleProcess`).
+  - Refresh does the same with a Session whose Codex can't tell a status any more (`ConnectorControl.needsRestart`), then asks a helper. A busy one, or one with
+    running commands, stays, and the message says why.
   - The config's secrets stay in `CodexConnectorConfig`; what leaves it has only the names of variables and headers.
   - `CodexConnectorsProbe` runs all this against a real Codex in a `CODEX_HOME` of its own, without a model call: `SMOLCODE_REAL_CODEX=<codex>`.
 - Tests replay the recorded fixture streams through an in-memory connection and a fake `claude` shell

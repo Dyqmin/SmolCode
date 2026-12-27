@@ -1,6 +1,7 @@
 import AppCore
 import Layouts
 import ReadModel
+import Runners
 import SwiftUI
 
 /// One transcript row. Prose at full weight; tool runs as one quiet line until expanded; errors expanded and
@@ -88,7 +89,7 @@ struct TranscriptRowView: View {
                         PromptImageStrip(images: images).padding(.leading, 72)  // raw: the bubble's 72 pt lead
                     }
                     if let editing, let actions {
-                        PromptEditor(text: editing, hasImages: !images.isEmpty, cancel: actions.cancelEdit, send: actions.sendEdit)
+                        PromptEditor(text: editing, hasImages: !images.isEmpty, commands: app?.runtime(for: app?.selectedSessionID)?.runningCommands ?? [], cancel: actions.cancelEdit, send: actions.sendEdit)
                     } else if !text.isEmpty || !images.isEmpty {
                         if let brief = NestedBrief(text) {
                             NestedBriefView(brief: brief, timestamp: timestamp, parent: startedFrom, openParent: openForkParent, agent: agentName,
@@ -697,6 +698,8 @@ private struct PromptEditor: View {
     @Binding var text: String
     /// The message's images are sent again with it (ADR 0182), so its text may be empty.
     var hasImages = false
+    /// What the agent left running: it ends with the process (ADR 0225).
+    var commands: [RunningCommand] = []
     let cancel: () -> Void
     let send: () -> Void
     @FocusState private var focused: Bool
@@ -712,8 +715,10 @@ private struct PromptEditor: View {
                 .onSubmit(send)
                 .onExitCommand(perform: cancel)
             HStack(spacing: theme.spacing.s) {
-                Text("The conversation after this message is set aside.")
+                Text(Self.note(commands: commands.count))
                     .font(.ui(.caption)).foregroundStyle(.textSecondary)
+                    .lineLimit(1)  // the row keeps its height when a command ends meanwhile
+                    .help(commands.map(\.command).joined(separator: "\n"))
                 Spacer(minLength: 0)
                 Button("Cancel", action: cancel).controlSize(.small)
                 Button("Send", action: send)
@@ -726,6 +731,14 @@ private struct PromptEditor: View {
         .wash(radius: theme.radius.bubble, opacity: 0.08)
         .padding(.leading, 72)  // raw: the editor starts where a long prompt bubble does
         .onAppear { focused = true }
+    }
+
+    static func note(commands: Int) -> String {
+        switch commands {
+        case 0: "The conversation after this message is set aside."
+        case 1: "What comes after this message is set aside, and 1 running command is stopped."
+        default: "What comes after this message is set aside, and \(commands) running commands are stopped."
+        }
     }
 }
 

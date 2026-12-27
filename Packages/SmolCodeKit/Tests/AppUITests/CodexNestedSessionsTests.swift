@@ -15,6 +15,8 @@ final class FakeCodex: CodexLaunching {
     let revertedFile = Mutex<URL?>(nil)
     /// More answers, by method.
     let answers = Mutex<[String: String]>([:])
+    /// Methods that fail in the processes started from now on, with these messages.
+    let errors = Mutex<[String: String]>([:])
     var sessions: [SessionID] { all.withLock { $0.map(\.0) } }
     func connection(_ id: SessionID) -> InMemoryConnection? { all.withLock { $0.last { $0.0 == id }?.1 } }
 
@@ -22,13 +24,17 @@ final class FakeCodex: CodexLaunching {
         let c = InMemoryConnection()
         all.withLock { $0.append((session, c)) }
         let revertedFile = revertedFile.withLock { $0?.path ?? "" }
-        let answers = answers.withLock { $0 }
+        let answers = answers.withLock { $0 }, errors = errors.withLock { $0 }
         Task.detached {
             var answered = 0, turns = 0
             while !Task.isCancelled {
                 let lines = c.written
                 for line in lines.dropFirst(answered) {
                     guard let j = try? JSONDecoder().decode(JSONValue.self, from: Data(line.utf8)), let id = j["id"]?.doubleValue else { continue }
+                    if let method = j["method"]?.stringValue, let message = errors[method] {
+                        c.emit(#"{"id":\#(Int(id)),"error":{"code":-32603,"message":"\#(message)"}}"#)
+                        continue
+                    }
                     let result: String? = switch j["method"]?.stringValue {
                     case "initialize": "{}"
                     case "thread/start", "thread/resume", "thread/fork": #"{"thread":{"id":"thread-\#(session.rawValue)"}}"#

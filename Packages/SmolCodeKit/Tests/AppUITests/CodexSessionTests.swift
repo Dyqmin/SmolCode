@@ -484,6 +484,32 @@ struct CodexSessionTests {
         #expect(model.addingCommandNotes(to: "/compact", for: id).count == 0)
     }
 
+    /// Codex writes a command the app stopped as failed, with the exit code the signal left.
+    @Test func aStoppedCommandIsNoFailure() async throws {
+        let (model, codex, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        await model.sendTyped("Start it")
+        codex.connection(id)?.emit(#"{"method":"item/started","params":{"threadId":"thread-\#(id.rawValue)","item":{"type":"commandExecution","id":"c2","processId":"p2","command":"npm run dev"}}}"#)
+        codex.endTurn(id)
+        try await wait { model.runtimes[id]?.runningCommands.contains { $0.id == "c2" } == true }
+        #expect(!model.wasStopped(command: "c2", in: id))
+        Task { await model.stopCommand("c2", in: id) }
+        try await wait { model.wasStopped(command: "c2", in: id) }
+        #expect(!model.wasStopped(command: "c2", in: SessionID("other")))
+
+        let file = root.appending(path: "rollout-2026-12-26T10-00-00-019a0000-0000-7000-8000-0000000000f1.jsonl")
+        func item(_ id: String) -> String {
+            #"{"timestamp":"2026-12-26T10:00:00.000Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"t","item":{"type":"CommandExecution","id":"\#(id)","command":["sh","-lc","x"],"status":"failed","exit_code":137,"aggregated_output":"Killed"}}}"# + "\n"
+        }
+        try Data((item("c2") + item("c3")).utf8).write(to: file)
+        let t = TranscriptModel(sessionID: id, fileURL: file)
+        t.isStopped = { model.wasStopped(command: $0, in: id) }
+        await t.refresh()
+        let steps = t.rows.flatMap { row -> [RowContent.StepContent] in if case .toolRun(_, let steps, _) = t.content(for: row) { steps } else { [] } }
+        #expect(steps.map(\.stop) == [.stopped, nil] && steps.map(\.isError) == [false, true])
+        await model.services.pool.shutdownAll()
+    }
+
     // MARK: Goals (ADR 0226)
 
     private func goalTurn(_ codex: FakeCodex, _ id: SessionID, _ turn: String, goal: String? = nil, ends: Bool = true) {

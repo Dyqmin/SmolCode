@@ -136,5 +136,11 @@ private final class CodexConnectorControl: ConnectorControl {
         }
     }
 
+    /// The thread was started with a rule for a server that's gone from the config since: every status and reload fails (codex-facts).
+    func needsRestart(after error: any Error) -> Bool {
+        guard case .session = process, let error = error as? CodexError else { return false }
+        return error.message.contains("invalid transport")
+    }
+
     func stop() async { if case .helper(let helper) = process { await helper.stop() } }
 }
