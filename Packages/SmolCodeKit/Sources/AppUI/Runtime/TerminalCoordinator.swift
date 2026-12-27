@@ -127,7 +127,8 @@ final class TerminalCoordinator {
             do { try await runner.send(line) } catch { needs.show("Couldn't run \(line) in the terminal: \(error)") }
             return
         }
-        do { try await draftCheckout.checkOut(id) } catch { return needs.show("\(error)") }
+        defer { draftCheckout.startEnded(id) }
+        do { try await draftCheckout.checkOut(id, in: needs.folder(id)) } catch { return needs.show("\(error)") }
         guard hasTerminal(id) else { return }  // another agent was picked while git worked
         needs.commitDraft(id)
         guard let folder = needs.folder(id), let services = await needs.services() else { return }

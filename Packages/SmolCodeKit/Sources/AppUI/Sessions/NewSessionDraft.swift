@@ -31,7 +31,7 @@ enum DraftCheckoutError: Error, CustomStringConvertible {
         case let .uncommitted(branch, folder):
             "Couldn't switch \(folder) to \(branch): it has uncommitted changes. Commit or stash them, or choose New worktree."
         case let .busy(branch, folder):
-            "Couldn't switch \(folder) to \(branch): another Session is running in it. Choose New worktree, or wait for it to stop."
+            "Couldn't switch \(folder) to \(branch): another Session is running or starting in it. Choose New worktree, or wait for it to stop."
         case .detached: "Couldn't make a worktree: no branch is checked out. Choose a branch first."
         case let .git(what, error): "\(what): \(error)"
         }

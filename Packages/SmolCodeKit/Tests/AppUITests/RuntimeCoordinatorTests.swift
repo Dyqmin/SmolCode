@@ -18,8 +18,11 @@ struct RuntimeCoordinatorTests {
         let codex = FakeCodex()
         let works = Mutex(false)
         let tries = Mutex(0)
+        /// Takes its time.
+        let held = Mutex(false)
         func launch(session: SessionID, cwd: URL) async throws -> any HeadlessConnection {
             tries.withLock { $0 += 1 }
+            for _ in 0..<1000 where held.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }  // a test that's wrong ends too
             guard works.withLock({ $0 }) else { throw Failure() }
             return try await codex.launch(session: session, cwd: cwd)
         }
@@ -161,6 +164,51 @@ struct RuntimeCoordinatorTests {
         _ = try await model.processes.start(id)
         #expect(await stop.value)
         #expect(runner.isProcessRunning && codex.sessions == [id, id] && model.services.pool.runner(for: id) === runner)
+        await model.services.pool.shutdownAll()
+    }
+
+    // MARK: One checkout, several Sessions
+
+    /// Neither runs yet, so nothing but the first one's start holds the folder. The second names it by another path.
+    @Test(.timeLimit(.minutes(1))) func twoDraftsDontSwitchOneCheckout() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FakeCodex(), repo = try TestRepo.make(in: root, branches: ["a", "b"]), link = root.appending(path: "link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: repo)
+        let reached = try TestRepo.slowCheckouts(in: repo, reached: root.appending(path: "reached"))
+        let first = draft(in: repo, model, codex), second = draft(in: link, model, codex), third = draft(in: repo, model, codex)
+        model.drafts.setBranch("a", worktree: false, for: first)
+        model.drafts.setBranch("b", worktree: false, for: second)
+        model.drafts.setBranch("b", worktree: true, for: third)
+        let start = Task { try await model.processes.start(first) }
+        while !reached() { try await Task.sleep(for: .milliseconds(5)) }
+        await #expect(throws: DraftCheckoutError.self) { try await model.processes.start(second) }
+        #expect(model.drafts[second] != nil)
+        // A worktree is a checkout of its own.
+        _ = try await model.processes.start(third)
+        _ = try await start.value
+        #expect(TestRepo.branch(of: repo) == "a" && codex.sessions.sorted { $0.rawValue < $1.rawValue } == [first, third].sorted { $0.rawValue < $1.rawValue })
+        await model.services.pool.shutdownAll()
+    }
+
+    /// One that keeps the branch that's checked out counts too, from its start on.
+    @Test(.timeLimit(.minutes(1))) func aCheckoutIsHeldUntilTheStartIsOver() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FlakyCodex(), repo = try TestRepo.make(in: root, branches: ["b"])
+        let first = draft(in: repo, model, codex), second = draft(in: repo, model, codex)
+        model.drafts.setBranch("b", worktree: false, for: second)
+        codex.held.withLock { $0 = true }
+        let start = Task { try await model.processes.start(first) }
+        while codex.tries.withLock({ $0 }) == 0 { try await Task.sleep(for: .milliseconds(2)) }
+        await #expect(throws: DraftCheckoutError.self) { try await model.processes.start(second) }
+        #expect(TestRepo.branch(of: repo) == "main")
+        // The first one fails: the folder is free again.
+        codex.held.withLock { $0 = false }
+        await #expect(throws: Failure.self) { try await start.value }
+        codex.works.withLock { $0 = true }
+        _ = try await model.processes.start(second)
+        #expect(TestRepo.branch(of: repo) == "b" && codex.codex.sessions == [second])
         await model.services.pool.shutdownAll()
     }
 }

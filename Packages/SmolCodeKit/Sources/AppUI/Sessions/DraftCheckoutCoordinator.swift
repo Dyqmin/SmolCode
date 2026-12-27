@@ -9,6 +9,8 @@ final class DraftCheckoutCoordinator {
     private let drafts: DraftStore
     /// The folders of the other Sessions of ours that have a process (headless or terminal).
     private let foldersInUse: (_ except: SessionID) -> [URL]
+    /// The folders of the starts under way: they have no process yet, or not for sure.
+    private var starting: [SessionID: URL] = [:]
     /// For the worktrees list, as soon as one exists.
     private let worktreeMade: (URL) -> Void
 
@@ -19,9 +21,13 @@ final class DraftCheckoutCoordinator {
     }
 
     /// A worktree in the repo's `.claude/worktrees` (ADR 0204) on a new branch made from the chosen one (the folder untouched), or
-    /// `git switch` in the folder, refused with uncommitted changes or while another Session of ours runs there. Throws before anything is
-    /// launched or filed. Nothing to do without a draft, or once its worktree is made.
-    func checkOut(_ id: SessionID) async throws {
+    /// `git switch` in the folder, refused with uncommitted changes or while another Session of ours runs or starts there. Throws before
+    /// anything is launched or filed. Nothing to do without a draft, or once its worktree is made.
+    ///
+    /// From here until `startEnded` nobody else switches the folder the Session starts in; `folder` is that of one that's no draft.
+    func checkOut(_ id: SessionID, in folder: URL? = nil) async throws {
+        // A worktree still to be made leaves its folder alone.
+        starting[id] = drafts[id].map { $0.worktreePath ?? ($0.worktree ? nil : $0.folder) } ?? folder
         guard let draft = drafts[id], draft.worktreePath == nil, let folder = draft.folder, let repo = draft.repo else { return }
         let current = repo.currentBranch
         if draft.worktree {
@@ -49,11 +55,15 @@ final class DraftCheckoutCoordinator {
         }
     }
 
-    /// Whether another Session runs in the checkout at `root`. One in a worktree inside it doesn't count: it has its own branch.
+    /// The start is over, whatever became of it: a process that runs is known by itself.
+    func startEnded(_ id: SessionID) { starting[id] = nil }
+
+    /// Whether another Session runs or starts in the checkout at `root`. One in a worktree inside it doesn't count: it has its own branch.
     private func isInUse(_ root: URL, except id: SessionID) -> Bool {
-        let prefix = root.standardizedFileURL.path
-        return foldersInUse(id).contains { folder in
-            let path = folder.standardizedFileURL.path
+        // The same folder may be known by a link to it.
+        let prefix = root.resolvingSymlinksInPath().path
+        return (foldersInUse(id) + starting.filter { $0.key != id }.values).contains { folder in
+            let path = folder.resolvingSymlinksInPath().path
             guard path == prefix || path.hasPrefix(prefix + "/") else { return false }
             return !RepoWorktrees.contains(String(path.dropFirst(prefix.count + 1)))
         }

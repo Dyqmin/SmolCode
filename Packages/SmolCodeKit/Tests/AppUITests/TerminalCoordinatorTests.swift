@@ -1,5 +1,6 @@
 import AppCore
 import Foundation
+import Git
 import Processes
 @testable import SessionIndex
 import Synchronization
@@ -36,7 +37,7 @@ final class FakeTerminals: TerminalLaunching {
 
     func launch(_ command: TerminalCommand) async throws -> any TerminalConnection {
         commands.withLock { $0.append(command) }
-        while held.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(2)) }
+        for _ in 0..<1000 where held.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(2)) }  // a test that's wrong ends too
         if fails.withLock({ $0 }) { throw Failure() }
         return SilentTerminal()
     }
@@ -184,6 +185,8 @@ enum TestRepo {
         }
         return dir
     }
+
+    static func branch(of repo: URL) -> String? { GitRepo.find(containing: repo)?.currentBranch }
 
     /// Every checkout takes half a second longer. Returns whether one got that far.
     static func slowCheckouts(in repo: URL, reached: URL) throws -> () -> Bool {

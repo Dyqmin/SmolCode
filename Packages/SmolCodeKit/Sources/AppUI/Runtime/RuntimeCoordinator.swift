@@ -75,12 +75,13 @@ final class RuntimeCoordinator {
         if running(id) != nil { return }
         accounts.outdatedProcessEnded(id)
         guard let services = await needs.services() else { throw CancellationError() }
+        defer { draftCheckout.startEnded(id) }
         var driver: any HarnessDriver
         repeat {
             driver = harnesses.driver(of: id)
             // Both throw before anything of the draft is settled.
             try driver.checkInstalled(services)
-            try await draftCheckout.checkOut(id)
+            try await draftCheckout.checkOut(id, in: needs.folder(id))
         } while harnesses.driver(of: id) !== driver  // another agent was picked while git worked
         needs.commitDraft(id)
         guard let cwd = needs.folder(id) else { throw LaunchError.unknownCwd }
