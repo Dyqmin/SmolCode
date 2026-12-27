@@ -374,6 +374,8 @@ public final class HeadlessRunner: SessionRunner {
     public func shutdown() async {
         guard let connection else { return }
         shuttingDown = true
+        // This process's: another may have started by the time a second caller goes on.
+        let generation = generation, reading = readTask
         await connection.closeInput()
         // Give the CLI `stdinCloseGrace` to exit on its own (a task group would wait for the slower child).
         let grace = stdinCloseGrace
@@ -386,7 +388,7 @@ public final class HeadlessRunner: SessionRunner {
         // left in the group and confirms the Ledger cleanup.
         await connection.terminate()
         let exit = await connection.waitForExit()
-        await readTask?.value
+        await reading?.value
         processExited(exit, generation: generation)
     }
 

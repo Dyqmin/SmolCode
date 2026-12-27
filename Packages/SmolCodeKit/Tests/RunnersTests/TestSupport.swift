@@ -131,6 +131,7 @@ final class FakeRunner: SessionRunner {
     var lastActivity: ContinuousClock.Instant
     var sessionID: SessionID?
     var shutdownCount = 0
+    private(set) var isStopping = false
     var hasRunningCommands = false
     /// How long `shutdown()` takes (a stand-in for the grace period).
     var shutdownDelay: Duration = .zero
@@ -150,6 +151,8 @@ final class FakeRunner: SessionRunner {
     func send(_ prompt: String) async throws { currentState = .running; lastActivity = clock.now }
     func interrupt() async throws {}
     func shutdown() async {
+        isStopping = true
+        defer { isStopping = false }
         if shutdownDelay > .zero { try? await Task.sleep(for: shutdownDelay) }
         shutdownCount += 1
         currentState = .exited(status: 0)

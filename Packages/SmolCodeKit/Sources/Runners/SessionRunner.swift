@@ -17,7 +17,8 @@ public protocol SessionRunner: AnyObject {
     var lastActivity: ContinuousClock.Instant { get }
     /// Commands the agent started run on after their turn. They end with the process, so it counts as busy.
     var hasRunningCommands: Bool { get }
-    /// `shutdown` was called and the process hasn't ended yet: it takes nothing more. Another `shutdown` waits for the end too.
+    /// `shutdown` was called and the process hasn't ended yet: it takes nothing more. True before `shutdown` first waits, as a start decides by
+    /// it (`SessionLifecycle`, ADR 0233). No default: a Runner that forgot it would be sent prompts while it ends.
     var isStopping: Bool { get }
     /// The Session this Runner runs, once started.
     var sessionID: SessionID? { get }
@@ -30,13 +31,13 @@ public protocol SessionRunner: AnyObject {
     /// Stops the current turn (headless: the `interrupt` control message; terminal: SIGINT). The process
     /// stays alive.
     func interrupt() async throws
-    /// Stops the process (its whole group) and releases the Session lock.
+    /// Stops the process (its whole group) and releases the Session lock. Several may call it: each waits for the process that ran when it did,
+    /// and leaves one started since alone (`ShutdownContractTests`).
     func shutdown() async
 }
 
 public extension SessionRunner {
     var hasRunningCommands: Bool { false }
-    var isStopping: Bool { false }
 
     /// Without `.imageInput` (the terminal: the TUI takes images only from its own paste) a prompt with images
     /// isn't sent.

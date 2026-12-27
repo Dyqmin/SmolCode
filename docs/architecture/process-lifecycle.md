@@ -82,7 +82,8 @@ Anything still alive after that is the reaper's job on the next launch. Nothing 
 spawned.
 
 **Starting again while it stops:** a start waits until the old process is gone (`SessionLifecycle`, ADR 0233), so a prompt never goes to one that's
-ending. `RunnerPool.remove` leaves a Session alone that has started again since.
+ending. `RunnerPool.remove` leaves a Session alone that has started again since. Several may wait for one stop: `shutdown` ends the process that ran
+when it was called, never a later one (`ShutdownContractTests`).
 
 ## Audit
 

@@ -14,6 +14,7 @@ private final class IdleRunner: SessionRunner {
     let lastActivity = ContinuousClock.now
     var sessionID: SessionID?
     var shutdowns = 0
+    let isStopping = false
     func start(_ launch: SessionLaunch, cwd: URL) async throws { sessionID = launch.sessionID }
     func send(_ prompt: String) async throws { currentState = .running }
     func interrupt() async throws {}

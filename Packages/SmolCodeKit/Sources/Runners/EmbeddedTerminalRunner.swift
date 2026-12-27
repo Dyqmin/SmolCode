@@ -163,9 +163,11 @@ public final class EmbeddedTerminalRunner: SessionRunner {
     public func shutdown() async {
         guard let connection else { return }
         isStopping = true
+        // This process's: another may have started by the time a second caller goes on.
+        let generation = generation, pump = pumpTask
         await connection.terminate()
         let status = await connection.waitForExit()
-        await pumpTask?.value
+        await pump?.value
         processExited(status, generation: generation)
     }
 
