@@ -340,7 +340,7 @@ final class TranscriptModel {
         if let hidden = hiddenRange {
             visible.removeAll { hidden.contains($0.firstOffset) }
             // The CLI branched (the new prompt landed): its own outline hides the old rows from now on.
-            if !builder.rows.contains(where: { hidden.contains($0.firstOffset) }) { hiddenRange = nil }
+            if builder.readOffset > hidden.lowerBound, !builder.rows.contains(where: { hidden.contains($0.firstOffset) }) { hiddenRange = nil }
         }
         if case .nextStep? = visible.last {} else { card = nil }
         if shownNextStep != card { shownNextStep = card }

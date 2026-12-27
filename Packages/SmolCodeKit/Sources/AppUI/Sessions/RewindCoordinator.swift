@@ -117,8 +117,9 @@ final class RewindCoordinator {
             needs.show(Self.refusal)
             return false
         }
+        let asked = needs.transcript(id)
         // Nothing starts in the Session until it's over (ADR 0234), so a prompt sent meanwhile goes on from the rewind.
-        do { try await lifecycle.rewind(id) { [self] in try await rewind(r, restoreCode: restoreCode, in: folder) } } catch is SessionLifecycle.Refusal {
+        do { try await lifecycle.rewind(id) { [self] in try await rewind(r, of: asked, restoreCode: restoreCode, in: folder) } } catch is SessionLifecycle.Refusal {
             needs.show(Self.refusal)
             return false
         } catch {
@@ -135,8 +136,8 @@ final class RewindCoordinator {
         return true
     }
 
-    /// The Session has nothing else going on meanwhile.
-    private func rewind(_ r: RewindRequest, restoreCode: Bool, in folder: URL) async throws {
+    /// The Session has nothing else going on meanwhile. `asked`: its transcript when the rewind was asked for.
+    private func rewind(_ r: RewindRequest, of asked: TranscriptModel?, restoreCode: Bool, in folder: URL) async throws {
         let id = r.session
         // The idle process goes first: restoring files is a second process on the same Session, and the
         // supervisor allows one per Session (it refused with `alreadyRunning`).
@@ -151,7 +152,8 @@ final class RewindCoordinator {
             try await part.restoreFiles(of: id, to: uuid, in: folder, services: services)
         }
         let shown = needs.transcript(id)
-        let hidden = shown?.rangeHidden(from: r.row) ?? r.row.firstOffset..<(r.row.firstOffset + 1)
+        // The user may have left the Session by now.
+        let hidden = (shown ?? asked)?.rangeHidden(from: r.row) ?? r.row.firstOffset..<(r.row.firstOffset + 1)
         pending[id] = PendingRewind(anchor: r.anchor, hidden: hidden, promptText: r.text)
         shown?.hide(hidden)
         goals.forgetOutcomes(of: id, from: UInt64(hidden.lowerBound))
