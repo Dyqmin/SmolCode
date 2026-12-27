@@ -98,7 +98,7 @@ then the Session needs the user. After a restart it's only the text in the trans
 (`RunnerEvent.planProposed`, `SessionRuntime.plan`). `SessionRuntime.waiting` is what the card above the composer shows: a request, a question, else the plan. A plan
 without a request stays as a question does. After a restart it's found in the transcript when the Session is opened, and again whenever that changes
 (`PlanCoordinator.transcriptChanged`, `HarnessPlanMode.waitingPlan`, `CodexTurns.waitingPlan`); the runtime takes it over at the first start (`handOver`). `PlanCoordinator.answer` has the driver carry the answer out
-(`HarnessPlanMode.answer`): Claude Code's decides on the request, Codex's returns the next message, "Implement the plan." or the comments. If that can't go out, the plan
+(`HarnessPlanMode.answer`): Claude Code's decides on the request, with the mode to go on in, Codex's returns the next message, "Implement the plan." or the comments. If that can't go out, the plan
 is there again.
 **Plan mode in Codex:** `CodexPicks.plans`, beside the mode the plan will be carried out in, never a last pick. `CodexRunner.turnFields` names the mode (`collaborationMode`) in turns
 that plan, and once more to leave it: the thread keeps it, and `thread/resume` says so. The app's word counts: a thread left in plan mode by the TUI goes on in the default one

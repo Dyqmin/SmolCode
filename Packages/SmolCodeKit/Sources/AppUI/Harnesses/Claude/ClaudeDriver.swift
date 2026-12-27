@@ -42,6 +42,8 @@ final class ClaudeDriver: HarnessDriver {
     private(set) var planModeWanted: Set<SessionID> = []
     /// The mode to go back to when plan mode is turned off.
     private(set) var modeBeforePlan: [SessionID: String] = [:]
+    /// The last mode but Plan the CLI reported.
+    @ObservationIgnored private var lastReported: [SessionID: String] = [:]
     /// The mode picked under the composer, for the next start (ADR 0103), kept across restarts (ADR 0156).
     var modeWanted: [SessionID: SessionMode] = [:] {
         didSet {
@@ -200,7 +202,11 @@ final class ClaudeDriver: HarnessDriver {
             if let model = model ?? childModelCeiling(parent) { storeSessionModel(model, for: id) }
             if let effort = effort.flatMap(EffortLevel.init) ?? currentEffort(parent) { storeSessionEffort(effort, for: id) }
             if let mode = mode ?? self.mode(of: parent) {
-                if mode == .plan { planModeWanted.insert(id) } else { modeWanted[id] = mode }
+                if mode == .plan {
+                    planModeWanted.insert(id)
+                    let parentMode = self.mode(of: parent)
+                    modeBeforePlan[id] = (parentMode == .plan ? modeAfterPlan(of: parent) : parentMode)?.cli  // no looser than its parent
+                } else { modeWanted[id] = mode }
             }
         }
     }
@@ -387,12 +393,15 @@ final class ClaudeDriver: HarnessDriver {
     func setPlanMode(_ on: Bool, for id: SessionID) async {
         let rt = running(id)
         if on {
-            if let mode = rt?.permissionMode, mode != "plan" { modeBeforePlan[id] = mode }
+            if let mode = mode(of: id), mode != .plan { modeBeforePlan[id] = mode.cli }
             planModeWanted.insert(id)
         } else {
             planModeWanted.remove(id)
         }
-        guard let rt else { return }
+        guard let rt else {
+            if !on { modeBeforePlan[id] = nil }
+            return
+        }
         let mode = on ? "plan" : (modeBeforePlan.removeValue(forKey: id) ?? "default")
         do { try await rt.claude?.setPermissionMode(mode) } catch {
             context.handle(.failed("Couldn't \(on ? "enter" : "leave") plan mode: \(error)"))
@@ -401,7 +410,17 @@ final class ClaudeDriver: HarnessDriver {
 
     /// Leaving plan by any path (an accepted plan, the phone) ends the wish to start in it.
     func planEnded(_ id: SessionID) { planModeWanted.remove(id) }
-    func modeReported(_ mode: String, of id: SessionID) { if mode != "plan" { planEnded(id) } }
+    func modeReported(_ mode: String, of id: SessionID) {
+        if mode != "plan" {
+            planEnded(id)
+            (lastReported[id], modeBeforePlan[id]) = (mode, nil)
+        } else if modeBeforePlan[id] == nil {  // turned on by Claude itself, or from the phone
+            modeBeforePlan[id] = lastReported[id]
+        }
+    }
+
+    /// Manual, the strictest, when it isn't known: a Session resumed in plan mode.
+    func modeAfterPlan(of id: SessionID) -> SessionMode { modeBeforePlan[id].flatMap(SessionMode.init(cli:)) ?? .manual }
 
     private func running(_ id: SessionID) -> SessionRuntime? { context.runtimes[id].flatMap { $0.runner.isProcessRunning ? $0 : nil } }
     private func runningMode(_ id: SessionID) -> String? { running(id)?.permissionMode }

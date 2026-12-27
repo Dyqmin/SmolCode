@@ -44,10 +44,8 @@ protocol HarnessPlanMode: AnyObject {
     func isPlanMode(_ id: SessionID) -> Bool
     /// As soon as the harness can: in the running process, else with the next turn or start.
     func setPlanMode(_ on: Bool, for id: SessionID) async
-    /// What accepting a plan does, for its button.
-    func acceptanceSummary(in id: SessionID) -> String
-    /// The modes a plan can be accepted into instead, the suggested one first.
-    func acceptanceModes(in id: SessionID) -> [SessionMode]
+    /// The mode the Session had before it planned, which accepting a plan goes back to.
+    func modeAfterPlan(of id: SessionID) -> SessionMode
     /// The plan in the Session's transcript that still waits for an answer, for one that outlives its process (ADR 0072). Starts nothing.
     func waitingPlan(of id: SessionID) async -> ProposedPlan?
     /// Carries the answer out: the plan mode is left or kept, and a request that waits is answered. Returns what goes to the agent as the next message, for
@@ -56,7 +54,7 @@ protocol HarnessPlanMode: AnyObject {
 }
 
 enum PlanAnswer: Equatable, Sendable {
-    /// Carry it out; with a mode: in that one, for the rest of the Session.
+    /// Carry it out, in this mode for the rest of the Session; nil: in the one it had before (`modeAfterPlan`).
     case accept(then: SessionMode?)
     /// Keep planning, with what the user said about it (may be empty).
     case revise(String)

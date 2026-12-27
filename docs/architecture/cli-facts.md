@@ -93,8 +93,8 @@ Verified 2026-11-27 against 2.1.332 with Haiku runs (`--no-session-persistence`)
   "<question>"="<answer>", … You can now continue with these answers in mind.` (a chosen option's preview
   follows as ` selected preview:\n…`). Skipping all: "The user did not answer the questions."
 - **Plan mode** (`--permission-mode plan`): approval is a `can_use_tool` for `ExitPlanMode` (`input.plan`,
-  `input.planFilePath`, `requires_user_interaction: true`). Allowing it switches the mode to `default`
-  (`system/status` with `permissionMode`). Side effects: the CLI writes the plan to `~/.claude/plans/*.md`,
+  `input.planFilePath`, `requires_user_interaction: true`). Allowing it leaves plan mode
+  (`system/status` with `permissionMode`; which mode follows: "Plan mode and review comments"). Side effects: the CLI writes the plan to `~/.claude/plans/*.md`,
   and planning ran on Sonnet although `--model haiku` was given (the CLI picks the plan-mode model itself).
 - Other events seen: `system/status` (`status: "requesting"`, `permissionMode`), `system/thinking_tokens`
   (estimated thinking progress), `rate_limit_event`.
@@ -128,6 +128,9 @@ prompt, `--no-session-persistence`; it created no project folder) and two deskto
 - ✅ **Accept with a mode:** allowing `ExitPlanMode` with `updatedPermissions: [{"type":"setMode","mode":
   "auto","destination":"session"}]` leaves the Session in `auto` (the next prompt's JSONL entry has
   `permissionMode: "auto"`), not the `default` a plain allow switches to.
+- ✅ **Where an accepted plan lands** (2.1.358, 2026-12-28, five Haiku turns): with a plain allow in the mode before, if `set_permission_mode` turned plan mode on; in
+  `default`, if the process started with `--permission-mode plan`. A `setMode` in the answer wins either way: tried from `auto` to `auto` and `default`, and back to
+  `bypassPermissions` (with `--allow-dangerously-skip-permissions`). The app always names the mode.
 - ✅ The plan file the CLI writes in plan mode (`~/.claude/plans/<slug>.md`, a `Write`) shows up among a
   Session's changed files.
 

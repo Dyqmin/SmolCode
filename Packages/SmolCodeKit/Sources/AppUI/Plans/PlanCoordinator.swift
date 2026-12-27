@@ -100,7 +100,13 @@ final class PlanCoordinator {
 
     /// What the card's buttons do here; nil: the harness has no plan mode.
     func choices(in id: SessionID) -> PlanChoices? {
-        harnesses.driver(of: id).planMode.map { PlanChoices(acceptSummary: $0.acceptanceSummary(in: id), modes: $0.acceptanceModes(in: id)) }
+        let driver = harnesses.driver(of: id)
+        return driver.planMode.map { plans in
+            let next = plans.modeAfterPlan(of: id)
+            // Only what gives the agent more room than going back does.
+            return PlanChoices(acceptSummary: "Start, in \(next.name). \(driver.summary(of: next))",
+                               modes: [.auto, .acceptEdits].filter { driver.modes.contains($0) && $0.freedom > next.freedom })
+        }
     }
 
     /// Answers a proposed plan. `revise` has the user's note; the comments go with it.

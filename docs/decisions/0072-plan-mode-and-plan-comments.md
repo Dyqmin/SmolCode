@@ -44,7 +44,11 @@ and interrupts the turn, so Claude waits for the next message.
 - Nothing is written unasked while it plans, even if the harness's own plan mode would allow it.
 - A plan stays until it's answered or the user writes something else. If the harness can still take the answer after a restart, it's there again.
 
-How each harness does it is in runners.md.
+- **Accept** goes back to the mode the Session had before it planned, Manual if that isn't known. This replaces "the CLI switches the mode to `default`" above. The
+  other buttons are only there for modes that give the agent more room than that (Accept and use auto mode, Accept and allow edits).
+
+What differs: Codex has no Accept edits mode, isn't told of a rejection, and plans from its next turn on, not in the running one. Claude Code's plan doesn't come back after a
+restart, as its request ends with the process. How each harness does it is in runners.md.
 
 ## Why
 

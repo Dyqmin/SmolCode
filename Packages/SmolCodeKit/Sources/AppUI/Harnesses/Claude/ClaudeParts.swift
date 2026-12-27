@@ -74,21 +74,17 @@ extension ClaudeDriver: HarnessFileRestore {
 
 /// `ExitPlanMode` waits for the answer in the turn.
 extension ClaudeDriver: HarnessPlanMode {
-    func acceptanceSummary(in id: SessionID) -> String { "Start; Claude asks before each edit" }
-    func acceptanceModes(in id: SessionID) -> [SessionMode] { [.auto, .acceptEdits] }
-
     /// The request ends with its process, and the CLI takes no answer to it later.
     func waitingPlan(of id: SessionID) async -> ProposedPlan? { nil }
 
-    /// Accepting leaves plan mode (the CLI switches); revising and rejecting stay in it.
+    /// Accepting leaves plan mode; revising and rejecting stay in it.
     func answer(_ answer: PlanAnswer, to plan: ProposedPlan, in id: SessionID) async -> String? {
         guard let runtime = context.runtimes[id], let request = runtime.pendingRequests.first(where: { $0.requestID == plan.id }) else { return nil }
         switch answer {
-        case .accept(nil):
-            await runtime.respond(request, .allow(request))
-            planEnded(id)
-        case .accept(let mode?):
-            // The mode change rides on the answer, so it lands after the CLI's own switch to `default`.
+        case .accept(let mode):
+            // Always named: the CLI goes back by itself only if it wasn't started in plan mode (cli-facts). It rides on the answer, so it lands after
+            // the CLI's own switch.
+            let mode = mode ?? modeAfterPlan(of: id)
             await runtime.respond(request, .allowAndUpdate(updatedInput: request.input, permissions: [
                 ["type": "setMode", "mode": .string(mode.cli), "destination": "session"],
             ]))

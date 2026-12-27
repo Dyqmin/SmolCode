@@ -528,9 +528,7 @@ final class CodexDriver: HarnessDriver, HarnessPlanMode {
         return ProposedPlan(id: plan.id, text: plan.text)
     }
 
-    func acceptanceSummary(in id: SessionID) -> String { "Start, in \(currentMode(id).name). \(summary(of: currentMode(id)))" }
-    /// Without the one it goes on in anyway.
-    func acceptanceModes(in id: SessionID) -> [SessionMode] { currentMode(id) == .manual ? [.auto] : [] }
+    func modeAfterPlan(of id: SessionID) -> SessionMode { currentMode(id) }
 
     /// Codex ends the turn with the plan and waits for nothing (codex-facts): the answer is the next message, in the same words as its own TUI's.
     func answer(_ answer: PlanAnswer, to plan: ProposedPlan, in id: SessionID) async -> String? {

@@ -124,14 +124,16 @@ struct PlanModeTests {
         let launcher = ManyLauncher()
         model.harnesses.claude.launcher = launcher
         let id = model.startNewSession(folder: root)
+        await model.setMode(.acceptEdits, for: id)
         await model.plans.command("Add hello", in: id)
-        #expect(model.plans.choices(in: id)?.modes == [.auto, .acceptEdits])
+        #expect(model.plans.choices(in: id)?.modes == [.auto])  // it goes back to Accept edits by itself
         let answers: [(PlanAnswer, JSONValue)] = [
             (.revise("Shorter"), ["behavior": "deny", "message": "Shorter"]),
             (.reject, ["behavior": "deny", "message": "The user rejected the plan."]),
-            (.accept(then: .acceptEdits), ["behavior": "allow", "updatedInput": ["plan": "# P"],
-                                           "updatedPermissions": [["type": "setMode", "mode": "acceptEdits", "destination": "session"]]]),
-            (.accept(then: nil), ["behavior": "allow", "updatedInput": ["plan": "# P"]]),
+            (.accept(then: nil), ["behavior": "allow", "updatedInput": ["plan": "# P"],
+                                  "updatedPermissions": [["type": "setMode", "mode": "acceptEdits", "destination": "session"]]]),
+            (.accept(then: .auto), ["behavior": "allow", "updatedInput": ["plan": "# P"],
+                                    "updatedPermissions": [["type": "setMode", "mode": "auto", "destination": "session"]]]),
         ]
         for (n, (answer, expected)) in answers.enumerated() {
             launcher.connection(id)?.emit(##"{"type":"control_request","request_id":"p\##(n)","request":{"subtype":"can_use_tool","tool_name":"ExitPlanMode","input":{"plan":"# P"},"tool_use_id":"t\##(n)"}}"##)
@@ -146,6 +148,31 @@ struct PlanModeTests {
         }
         #expect(launcher.prompts(id) == ["Add hello"])  // no message
         await model.services.pool.shutdownAll()
+    }
+
+    /// Accepting goes back to the mode before, however plan mode was turned on.
+    @Test func theModeBeforeAPlanIsKept() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "plan-before-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = try AppModel(paths: AppPaths(claudeProjects: root.appending(path: "projects"), support: root), inMemoryIndex: true, defaults: MemoryDefaults())
+        let claude = model.harnesses.claude, id = model.startNewSession(folder: root)
+        #expect(claude.modeAfterPlan(of: id) == .manual && model.plans.choices(in: id)?.modes == [.auto, .acceptEdits])
+        await model.setMode(.auto, for: id)
+        await model.setMode(.plan, for: id)
+        #expect(claude.modeAfterPlan(of: id) == .auto && model.plans.choices(in: id)?.modes == [])
+        #expect(model.plans.choices(in: id)?.acceptSummary.hasPrefix("Start, in Auto.") == true)
+        let child = SessionID("child")
+        claude.inherit(from: id, to: child, as: .nested(model: nil, effort: nil, mode: nil))
+        #expect(claude.isPlanMode(child) && claude.modeAfterPlan(of: child) == .auto)
+        // Another mode picked meanwhile isn't undone by a later plan.
+        await model.setMode(.acceptEdits, for: id)
+        await model.setMode(.plan, for: id)
+        #expect(claude.modeAfterPlan(of: id) == .acceptEdits)
+        // Claude turns it on itself: only the CLI's reports say so.
+        let other = SessionID("other")
+        claude.modeReported("auto", of: other)
+        claude.modeReported("plan", of: other)
+        #expect(claude.modeAfterPlan(of: other) == .auto)
     }
 
     @Test func thePlanTitleIsItsFirstHeading() {
