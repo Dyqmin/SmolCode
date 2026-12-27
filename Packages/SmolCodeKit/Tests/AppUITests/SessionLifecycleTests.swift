@@ -157,4 +157,59 @@ struct SessionLifecycleTests {
         _ = await first.result
         #expect(isOver)
     }
+
+    // MARK: Rewinds (ADR 0234)
+
+    private func rewind() async -> Task<Void, any Error> {
+        let task = Task { [work] in try await lifecycle.rewind(id) { try await work.run() } }
+        await settle()
+        return task
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: Strategy.allCases) func aStartWaitsForARewind(_ asked: Strategy) async throws {
+        headless.currentState = .idle
+        let rewind = await rewind()
+        #expect(work.launches == 1 && lifecycle.phase(of: id) == .rewinding)
+        headless.exit()
+        #expect(lifecycle.phase(of: id) == .rewinding)
+        let first = await start(asked), second = await start(asked)
+        #expect(work.launches == 1)
+        work.end()
+        try await rewind.value
+        await settle()
+        #expect(work.launches == 2 && lifecycle.phase(of: id) == .starting(asked))
+        work.end()
+        try await first.value
+        try await second.value
+        #expect(work.launches == 2)
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: Strategy.allCases) func aStartThatWaitedFailsWithTheRewind(_ asked: Strategy) async throws {
+        let rewind = await rewind(), waiting = await start(asked)
+        work.end(.failure(HarnessRefusal(reason: "No checkpoint.")))
+        await #expect(throws: HarnessRefusal.self) { try await rewind.value }
+        await #expect(throws: Refusal.rewindFailed("No checkpoint.")) { try await waiting.value }
+        #expect(work.launches == 1 && lifecycle.phase(of: id) == .stopped)
+        let retry = await start(asked)
+        work.end()
+        try await retry.value
+    }
+
+    /// Not while something else has the Session.
+    @Test(.timeLimit(.minutes(1))) func aRewindIsRefusedMeanwhile() async throws {
+        for strategy in Strategy.allCases {
+            let start = await start(strategy), refused = await rewind()
+            await #expect(throws: Refusal.starting(strategy)) { try await refused.value }
+            work.end()
+            try await start.value
+        }
+        let first = await rewind(), second = await rewind()
+        await #expect(throws: Refusal.rewinding) { try await second.value }
+        work.end()
+        try await first.value
+        terminal.currentState = .running
+        let inTerminal = await rewind()
+        await #expect(throws: Refusal.runsInTerminal) { try await inTerminal.value }
+        #expect(work.launches == 3)
+    }
 }

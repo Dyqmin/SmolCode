@@ -1,8 +1,8 @@
 import AppCore
 import Runners
 
-/// Where each Session's process is, whichever Strategy runs it, and what may follow (ADR 0233). A Session has one process at a time, so both
-/// Strategies start here. Only the starts are kept; whether a process runs or is stopping is its Runner's to say, as it can end by itself and
+/// Where each Session's process is, whichever Strategy runs it, and what may follow (ADRs 0233, 0234). A Session has one process at a time, so both
+/// Strategies start here. Only the starts and rewinds are kept; whether a process runs or is stopping is its Runner's to say, as it can end by itself and
 /// the pool stops idle ones.
 @MainActor
 final class SessionLifecycle {
@@ -14,23 +14,31 @@ final class SessionLifecycle {
         case starting(Strategy)
         case running(Strategy)
         case stopping(Strategy)
+        /// Between its processes: the old one is stopped, and the files are restored, by a second process on the Session.
+        case rewinding
     }
 
-    /// Why a Session can't start with one Strategy: the other has it.
+    /// Why a Session can't start with one Strategy, or be rewound: something else has it.
     enum Refusal: Error, Equatable, CustomStringConvertible {
         case starting(Strategy)
         case runsInTerminal
+        case rewinding
+        /// The start waited for a rewind, which failed: what it was for isn't there.
+        case rewindFailed(String)
 
         var description: String {
             switch self {
             case .starting(.headless): "the Session is starting. Try again in a moment."
             case .starting(.terminal): "the Session’s terminal is starting. Try again in a moment."
             case .runsInTerminal: "the Session runs in the terminal. Switch back from it first."
+            case .rewinding: "the Session is being rewound."
+            case .rewindFailed(let reason): "the rewind it waited for failed: \(reason)"
             }
         }
     }
 
     private var starts: [SessionID: (strategy: Strategy, task: Task<Void, any Error>)] = [:]
+    private var rewinds: [SessionID: Task<Void, any Error>] = [:]
     /// The Session's Runner for a Strategy, if it has one.
     private let runner: (SessionID, Strategy) -> (any SessionRunner)?
 
@@ -38,6 +46,7 @@ final class SessionLifecycle {
 
     func phase(of id: SessionID) -> Phase {
         if let start = starts[id] { return .starting(start.strategy) }
+        if rewinds[id] != nil { return .rewinding }
         var phase = Phase.stopped
         for strategy in Strategy.allCases {
             guard let runner = runner(id, strategy) else { continue }
@@ -52,6 +61,7 @@ final class SessionLifecycle {
     /// - One with the same Strategy is under way: waits for that one instead, or with `joining` false is refused.
     /// - One with the other is: refused. Neither cuts the other off.
     /// - A process is stopping: starts once it's gone.
+    /// - It's being rewound: starts once that's over, or fails with it.
     /// - The terminal runs: headless is refused; the user switches back first. A headless process is `work`'s to stop, between turns only.
     func start(_ strategy: Strategy, _ id: SessionID, joining: Bool = true, _ work: @escaping @MainActor () async throws -> Void) async throws {
         while true {
@@ -60,6 +70,8 @@ final class SessionLifecycle {
             case .starting(let other): throw Refusal.starting(other)
             case .running(.terminal) where strategy == .headless: throw Refusal.runsInTerminal
             case .stopping(let stopping): await runner(id, stopping)?.shutdown()  // returns when that's over
+            case .rewinding:
+                do { try await rewinds[id]!.value } catch { throw Refusal.rewindFailed((error as? HarnessRefusal)?.reason ?? "\(error)") }
             case .stopped, .running:
                 let start = Task {
                     defer { starts[id] = nil }
@@ -68,6 +80,27 @@ final class SessionLifecycle {
                 starts[id] = (strategy, start)
                 return try await start.value
             }
+        }
+    }
+
+    /// Runs `work`, which stops the idle process and rewinds, while nothing can start in the Session. Refused while a start or another rewind is
+    /// under way, or the terminal has the Session.
+    func rewind(_ id: SessionID, _ work: @escaping @MainActor () async throws -> Void) async throws {
+        if let refusal = refusesRewind(id) { throw refusal }
+        let rewind = Task {
+            defer { rewinds[id] = nil }
+            try await work()
+        }
+        rewinds[id] = rewind
+        try await rewind.value
+    }
+
+    func refusesRewind(_ id: SessionID) -> Refusal? {
+        switch phase(of: id) {
+        case .stopped, .running(.headless), .stopping(.headless): nil
+        case .starting(let strategy): .starting(strategy)
+        case .running(.terminal), .stopping(.terminal): .runsInTerminal
+        case .rewinding: .rewinding
         }
     }
 

@@ -19,12 +19,13 @@ final class ClaudeDriver: HarnessDriver {
     var connectors: (any HarnessConnectors)? { mcp }
     var contextReport: (any HarnessContextReport)? { self }
     var remoteControl: (any HarnessRemoteControl)? { self }
-    var fileRestore: (any HarnessFileRestore)? { self }
+    var fileRestore: (any HarnessFileRestore)? { fileRestorer ?? self }
     var planMode: (any HarnessPlanMode)? { self }
     var terminal: (any HarnessTerminal)? { self }
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var launcher: (any HeadlessLaunching)?
     @ObservationIgnored var terminalLauncher: (any TerminalLaunching)?
+    @ObservationIgnored var fileRestorer: (any HarnessFileRestore)?
     @ObservationIgnored private let defaults: UserDefaults
     /// The Accounts' `projects` folders, read and watched.
     @ObservationIgnored private(set) var projects: [URL]

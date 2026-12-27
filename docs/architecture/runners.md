@@ -530,7 +530,7 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 - `SessionLifecycle` (AppUI/Runtime, ADR 0233) says where a Session's process is: stopped, starting, running or stopping, and with which Strategy.
   Every start goes through it. One Strategy's start is refused while the other's is under way, and a headless one while the terminal runs; two of the
   same are one. While a process stops, whoever stops it (`SessionRunner.isStopping`), a start waits and makes a new one. A
-  terminal closed while it starts is stopped once it's up.
+  terminal closed while it starts is stopped once it's up. While the Session is rewound a start waits too, and fails if the rewind does (ADR 0234).
 - Setting **"Use the terminal by default"** (Settings window, app UserDefaults): selecting a Session shows
   the terminal surface; the process is spawned on demand with "Open in Terminal".
 - `AttentionStore.state(of:)` merges every signal: headless pending requests (needs you), headless turns
@@ -551,7 +551,8 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 - "Rewind Conversation and Code" first runs the driver's `fileRestore`, Claude Code's `FileRewind`: a one-off `claude -p --resume <id> --rewind-files
   <prompt uuid>` with stdin `/dev/null`, spawned through the supervisor (Marker, Ledger), 30 s timeout. Success
   is exit 0; otherwise the CLI's `Error: …` line is shown.
-- A pending rewind stops the Session's idle process; the next prompt starts `.rewind`. Until a prompt is sent
+- The Session is held from before its idle process is stopped until the rewind is over (`SessionLifecycle.rewind`, ADR 0234): nothing starts beside the
+  restore. The next prompt starts `.rewind`. Until a prompt is sent
   the Runner keeps `.rewind` as its `nextLaunch`; after that, `.resume`.
 
 

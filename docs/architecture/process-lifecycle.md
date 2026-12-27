@@ -83,7 +83,7 @@ spawned.
 
 **Starting again while it stops:** a start waits until the old process is gone (`SessionLifecycle`, ADR 0233), so a prompt never goes to one that's
 ending. `RunnerPool.remove` leaves a Session alone that has started again since. Several may wait for one stop: `shutdown` ends the process that ran
-when it was called, never a later one (`ShutdownContractTests`).
+when it was called, never a later one (`ShutdownContractTests`). A start also waits while a rewind stops the process and restores files (ADR 0234).
 
 ## Audit
 

@@ -36,7 +36,6 @@ final class RewindCoordinator {
         var transcript: @MainActor (SessionID) -> TranscriptModel?
         var folder: @MainActor (SessionID) -> URL?
         var services: @MainActor () async -> RunnerServices?
-        var runsInTerminal: @MainActor (SessionID) -> Bool
         /// The process was stopped for the rewind; what outlives a process is turned on again.
         var processStopped: @MainActor (SessionID) -> Void
         /// Sends the edited message.
@@ -51,6 +50,7 @@ final class RewindCoordinator {
     /// Messages rewound to that aren't in the composer yet, as the user had left the Session.
     @ObservationIgnored private var messagesToBring: [SessionID: String] = [:]
 
+    @ObservationIgnored private let lifecycle: SessionLifecycle
     @ObservationIgnored private let harnesses: HarnessRegistry
     @ObservationIgnored private let processes: RuntimeCoordinator
     @ObservationIgnored private let composer: ComposerStore
@@ -58,7 +58,9 @@ final class RewindCoordinator {
     @ObservationIgnored private let commandNotes: CommandNotesStore
     @ObservationIgnored private let needs: Needs
 
-    init(harnesses: HarnessRegistry, processes: RuntimeCoordinator, composer: ComposerStore, goals: GoalsModel, commandNotes: CommandNotesStore, needs: Needs) {
+    init(lifecycle: SessionLifecycle, harnesses: HarnessRegistry, processes: RuntimeCoordinator, composer: ComposerStore, goals: GoalsModel,
+         commandNotes: CommandNotesStore, needs: Needs) {
+        self.lifecycle = lifecycle
         self.harnesses = harnesses
         self.processes = processes
         self.composer = composer
@@ -76,7 +78,7 @@ final class RewindCoordinator {
     func canRewind(_ id: SessionID) -> Bool {
         // The database read last: the transcript asks on every update while a reply streams in, when a running turn
         // already says no.
-        guard processes[id]?.isTurnActive != true, !processes.isStarting(id), !needs.runsInTerminal(id) else { return false }
+        guard processes[id]?.isTurnActive != true, lifecycle.refusesRewind(id) == nil else { return false }
         return harnesses.driver(of: id).canRewind(id)
     }
 
@@ -115,6 +117,27 @@ final class RewindCoordinator {
             needs.show(Self.refusal)
             return false
         }
+        // Nothing starts in the Session until it's over (ADR 0234), so a prompt sent meanwhile goes on from the rewind.
+        do { try await lifecycle.rewind(id) { [self] in try await rewind(r, restoreCode: restoreCode, in: folder) } } catch is SessionLifecycle.Refusal {
+            needs.show(Self.refusal)
+            return false
+        } catch {
+            needs.show("Couldn't restore code: \((error as? HarnessRefusal)?.reason ?? "\(error)")")
+            return false
+        }
+        if let last = needs.message(), last.hasPrefix("Couldn't restore code") || last.hasPrefix("Couldn't rewind") { needs.show(nil) }
+        needs.processStopped(id)
+        if prefill {
+            messagesToBring[id] = r.text
+            if let selected = needs.selected() { self.selected(selected) }
+            await composer.bringBack(r.images, to: id)
+        }
+        return true
+    }
+
+    /// The Session has nothing else going on meanwhile.
+    private func rewind(_ r: RewindRequest, restoreCode: Bool, in folder: URL) async throws {
+        let id = r.session
         // The idle process goes first: restoring files is a second process on the same Session, and the
         // supervisor allows one per Session (it refused with `alreadyRunning`).
         if let rt = processes[id], rt.runner.isProcessRunning {
@@ -124,25 +147,14 @@ final class RewindCoordinator {
         }
         processes[id]?.clearInFlight()
         if restoreCode, let uuid = r.promptUUID, let part = harnesses.driver(of: id).fileRestore {
-            guard let services = await needs.services() else { return false }
-            do { try await part.restoreFiles(of: id, to: uuid, in: folder, services: services) } catch {
-                needs.show("Couldn't restore code: \((error as? HarnessRefusal)?.reason ?? "\(error)")")
-                return false
-            }
+            guard let services = await needs.services() else { throw CancellationError() }
+            try await part.restoreFiles(of: id, to: uuid, in: folder, services: services)
         }
-        if let last = needs.message(), last.hasPrefix("Couldn't restore code") || last.hasPrefix("Couldn't rewind") { needs.show(nil) }
-        needs.processStopped(id)
         let shown = needs.transcript(id)
         let hidden = shown?.rangeHidden(from: r.row) ?? r.row.firstOffset..<(r.row.firstOffset + 1)
         pending[id] = PendingRewind(anchor: r.anchor, hidden: hidden, promptText: r.text)
         shown?.hide(hidden)
         goals.forgetOutcomes(of: id, from: UInt64(hidden.lowerBound))
-        if prefill {
-            messagesToBring[id] = r.text
-            if let selected = needs.selected() { self.selected(selected) }
-            await composer.bringBack(r.images, to: id)
-        }
-        return true
     }
 
     /// Undoes a rewind that hasn't been sent: the conversation shows again and continues where it was.

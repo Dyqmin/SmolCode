@@ -213,12 +213,11 @@ public final class AppModel {
     var pendingForks: [SessionID: PendingFork] { forks.pending }
     /// Rewind and edit.
     @ObservationIgnored private(set) lazy var rewinds: RewindCoordinator = .init(
-        harnesses: harnesses, processes: processes, composer: composer, goals: goals, commandNotes: commandNotes,
+        lifecycle: lifecycle, harnesses: harnesses, processes: processes, composer: composer, goals: goals, commandNotes: commandNotes,
         needs: .init(selected: { [weak self] in self?.selectedSessionID },
                      transcript: { [weak self] in self?.openTranscript(of: $0) },
                      folder: { [weak self] in self?.cwd(of: $0) },
                      services: { [weak self] in await self?.readyServices() },
-                     runsInTerminal: { [weak self] in self?.terminals.isRunning($0) == true },
                      processStopped: { [weak self] in self?.remoteControl.processStopped($0) },
                      send: { [weak self] in await self?.sendEdited($0, images: $1, in: $2) },
                      message: { [weak self] in self?.processStatus },
