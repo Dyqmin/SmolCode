@@ -110,6 +110,20 @@ struct ConnectorStoreTests {
         #expect(app.store.helpers.isEmpty && app.part.helper.stops == 2)
     }
 
+    /// Cancel after Done, while the server reconnects: no error shows for a sign-in the user gave up.
+    @Test(arguments: [false, true]) func aCancelledSignInStaysCancelled(fails: Bool) async {
+        struct Stopped: Error {}
+        let app = App(), place = app.place()
+        await app.store.startSignIn("mail", at: place)
+        app.part.helper.list = [MCPServerStatus(name: "mail", state: .needsAuth, origin: .claudeAI)]
+        app.part.helper.whileReconnecting = { [store = app.store] in
+            await store.cancelSignIn("mail", at: place)
+            if fails { throw Stopped() }
+        }
+        await app.store.finishSignIn("mail", at: place)
+        #expect(app.store.signIns.isEmpty && app.store.helpers.isEmpty && app.part.helper.stops == 1)
+    }
+
     @Test func aFollowedSignInEndsItself() async {
         let app = App(), place = app.place()
         app.part.helper.expectsCallback = true

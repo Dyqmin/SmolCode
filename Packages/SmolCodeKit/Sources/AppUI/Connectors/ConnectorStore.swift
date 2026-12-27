@@ -324,12 +324,13 @@ final class ConnectorStore {
 
     /// Done (claude.ai connectors): reconnect the server and read its status.
     func finishSignIn(_ name: String, at place: ConnectorPlace) async {
-        let slot = slot(name, place)
+        let slot = slot(name, place), token = signIns[slot]?.token
         do {
             if let control = try await control(place, start: false) {
                 try await control.reconnect(name)
                 let list = try await control.settledStatus()
                 record(list, at: place)
+                guard signIns[slot]?.token == token else { return await releaseHelperIfDone(place.key) }  // cancelled or started again
                 if list.first(where: { $0.name == name })?.state == .needsAuth {
                     signIns[slot] = MCPSignIn(phase: .failed("Still not signed in. Finish on claude.ai, then try again."))
                 } else {
@@ -338,9 +339,9 @@ final class ConnectorStore {
             } else {
                 signIns[slot] = nil
             }
-        } catch {
+        } catch where signIns[slot]?.token == token {
             signIns[slot] = MCPSignIn(phase: .failed(place.connectors.signInFailure(error)))
-        }
+        } catch {}  // cancelled, which stops the helper it waited for
         await releaseHelperIfDone(place.key)
     }
 
