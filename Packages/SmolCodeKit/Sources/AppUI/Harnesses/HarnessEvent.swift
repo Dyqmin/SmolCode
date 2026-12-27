@@ -71,4 +71,36 @@ extension AppModel: HarnessContext {
         case .failed(let problem): processStatus = problem
         }
     }
+
+    func connectorChoice(for id: SessionID) -> ConnectorChoice {
+        if let place = connectorPlace(of: id) { return connectors.choice(at: place) }
+        // Without a folder there are still the Account's permissions.
+        return ConnectorChoice(tools: driver(of: id).connectors.map { connectors.policies(of: $0.storageKey(of: account(of: id))) } ?? [:])
+    }
+
+    // MARK: App tools (ADR 0142)
+
+    /// The Settings switch for the Next step card's `wrap_up` (on unless turned off).
+    static let nextStepToolKey = "nextStepTool"
+
+    private var offersNextStep: Bool { defaults.object(forKey: Self.nextStepToolKey) as? Bool ?? true }
+
+    /// The App tools this Session is served from its process's next start, Codex's too (ADR 0215).
+    func appTools(for id: SessionID) -> AppToolRegistry {
+        .standard(nextStep: offersNextStep,
+                  pullRequestStatus: { [weak self] url in await self?.pullRequestReport(id, url: url) ?? "{}" },
+                  nestedSessions: nestedTools(for: id))
+    }
+
+    /// `get_status`'s answer (ADRs 0178, 0181): the Session's PRs, asked about now; `url` names one of them.
+    func pullRequestReport(_ id: SessionID, url: String? = nil) async -> String {
+        // The PR may be from the command just before this call: its line is written, but maybe not indexed yet.
+        _ = try? await indexer.consume(id)
+        if !has(.recordsBranch, id) { noteBranch(of: id) }
+        await pullRequests.refreshNow(id)
+        let items = pullRequests.bySession[id.rawValue] ?? []
+        let problem = items.lazy.compactMap { self.pullRequests.problems[$0.host] }.first
+            ?? pullRequests.problems["github.com"]
+        return PullRequestReport.text(items, url: url, problem: problem)
+    }
 }

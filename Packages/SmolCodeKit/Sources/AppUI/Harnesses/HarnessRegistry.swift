@@ -2,6 +2,7 @@ import AppCore
 import CommandSystem
 import Foundation
 import Observation
+import Runners
 import SessionIndex
 
 /// The harnesses and which one runs each Session (ADRs 0213, 0222, 0223). The one place that goes from a harness to its driver: a new
@@ -130,6 +131,37 @@ extension AppModel {
 
     func hasTerminal(_ id: SessionID?) -> Bool { id.map { driver(of: $0).terminal != nil } ?? false }
     func hasContextReport(_ id: SessionID?) -> Bool { id.map { driver(of: $0).contextReport != nil } ?? false }
+
+    /// The folder whose Connectors a Session has. Nil when it has none, or its harness's aren't set up here.
+    func connectorFolder(of id: SessionID) -> URL? {
+        driver(of: id).connectors == nil ? nil : newSessions[id] ?? drafts[id]?.folder ?? runtimes[id]?.cwd ?? (try? store.session(id)?.cwd).flatMap { $0 }.map { URL(fileURLWithPath: $0) }
+    }
+
+    /// Whose Connectors a Session has now. Work that waits takes it when it starts.
+    func connectorPlace(of id: SessionID) -> ConnectorPlace? {
+        guard let connectors = driver(of: id).connectors, let folder = connectorFolder(of: id) else { return nil }
+        return ConnectorPlace(session: id, folder: folder, account: account(of: id), connectors: connectors)
+    }
+
+    /// The Sessions of this app running in a folder and Account, the place's own included.
+    func connectorSessions(at place: ConnectorPlace) -> [SessionID] {
+        let key = place.key
+        return Set(runtimes.keys).union(terminals.keys).union([place.session]).filter { connectorPlace(of: $0)?.key == key }
+    }
+
+    /// Whether a change of the Connectors waits for a start: some Session in the folder has a process running (a turn, an open terminal).
+    func connectorChangeIsPending(at place: ConnectorPlace) -> Bool {
+        connectorSessions(at: place).contains { runtimes[$0]?.runner.isProcessRunning == true || terminals[$0]?.isProcessRunning == true }
+    }
+
+    /// Has the Session's harness change its own config. Returns its error, or nil. Where changes are listed at once, an added server is asked
+    /// about right away.
+    func changeConnectors(_ command: MCPConfigCommand, for id: SessionID) async -> String? {
+        guard let place = connectorPlace(of: id) else { return "\(agentName(id)) isn't available." }
+        if let problem = await connectors.change(command, at: place) { return problem }
+        if place.connectors.traits.listsChangesAtOnce, case .add = command { Task { await self.connectors.check(place) } }
+        return nil
+    }
 
     /// What `/` offers in the Session.
     func commands(of id: SessionID?) -> CommandRegistry? { id.map { driver(of: $0).commands(of: $0) } }

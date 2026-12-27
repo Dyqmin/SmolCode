@@ -3,31 +3,6 @@ import Layouts
 import Runners
 import SwiftUI
 
-extension AppModel {
-    /// The Session's connectors its agent can use (config, plugin, claude.ai), and how many more are off because they
-    /// need a sign-in, failed or weren't loaded (ADR 0131).
-    func visibleConnectors(for id: SessionID) -> (rows: [MCPRow], hidden: Int) {
-        let all = connectorRows(for: id)
-        let rows = all.filter { !$0.isUnavailable }
-        return (rows, all.count - rows.count)
-    }
-
-    /// Every server known for the Session's folder.
-    func connectorRows(for id: SessionID) -> [MCPRow] {
-        MCPRow.rows(config: mcpServers(for: id), status: mcpStatus(for: id), projectFile: connectors(of: id)?.traits.projectFile ?? "")
-    }
-
-    /// "6 connectors", "4 of 6 connectors" for the Session card's chip (ADR 0136).
-    func connectorSummary(for id: SessionID) -> String {
-        let rows = visibleConnectors(for: id).rows
-        let selection = mcpSelection(for: id)
-        let on = rows.filter { selection.includes($0.name) }.count
-        if rows.isEmpty { return mcpStatus(for: id) == nil ? "Connectors" : "No connectors" }
-        let noun = rows.count == 1 ? "connector" : "connectors"
-        return on == rows.count ? "\(on) \(noun)" : "\(on) of \(rows.count) \(noun)"
-    }
-}
-
 /// The switches, one per usable connector, in the Connectors chip's popover (ADRs 0133–0136).
 struct ConnectorSwitches: View {
     @Environment(AppModel.self) private var model
@@ -36,14 +11,15 @@ struct ConnectorSwitches: View {
     var maxHeight: CGFloat = 420  // raw: about nine rows, then it scrolls
 
     var body: some View {
-        let selection = model.mcpSelection(for: id)
-        let rows = model.visibleConnectors(for: id).rows
+        let place = model.connectorPlace(of: id)
+        let selection = place.map(model.connectors.selection) ?? .all
+        let rows = place.map { model.connectors.visible(at: $0).rows } ?? []
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(rows) { row in
                     MCPServerRow(row: row, on: selection.includes(row.name)) {
                         let next = selection.toggling(row.name, known: rows.map(\.name))
-                        Task { await model.setMCPSelection(next, for: id) }
+                        if let place { Task { await model.connectors.select(next, at: place) } }
                     }
                 }
             }
@@ -61,12 +37,13 @@ struct ConnectorsRefreshButton: View {
     let id: SessionID
 
     var body: some View {
-        if let key = model.mcpKey(id), model.mcpChecking.contains(key) {
+        let place = model.connectorPlace(of: id)
+        if let place, model.connectors.isChecking(place) {
             ProgressView().controlSize(.small)
         } else {
-            Button("Refresh") { Task { await model.checkMCPStatus(id) } }
+            Button("Refresh") { if let place = model.connectorPlace(of: id) { Task { await model.connectors.check(place) } } }
                 .buttonStyle(.wash)
-                .help(model.mcpChangeIsPending(id) ? "Ask the Session's running \(model.agentName(id)) which connectors work"
+                .help(place.map(model.connectorChangeIsPending) == true ? "Ask the Session's running \(model.agentName(id)) which connectors work"
                                                   : "Start \(model.agentName(id)) briefly to see which connectors work (no message is sent)")
         }
     }
@@ -139,11 +116,12 @@ struct ConnectorsPanel: View {
     let id: SessionID
 
     var body: some View {
-        let snapshot = model.mcpStatus(for: id)
-        let (rows, hidden) = model.visibleConnectors(for: id)
+        let place = model.connectorPlace(of: id)
+        let snapshot = place.flatMap(model.connectors.status)
+        let (rows, hidden) = place.map(model.connectors.visible) ?? ([], 0)
         VStack(alignment: .leading, spacing: theme.spacing.xs) {
             if rows.isEmpty {
-                Text(snapshot == nil ? model.connectors(of: id)?.traits.beforeStatus ?? ""
+                Text(snapshot == nil ? model.driver(of: id).connectors?.traits.beforeStatus ?? ""
                                      : "No connectors \(model.agentName(id)) can use here.")
                     .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -154,23 +132,23 @@ struct ConnectorsPanel: View {
             HStack(spacing: theme.spacing.s) {
                 ConnectorsRefreshButton(id: id)
                 Spacer()
-                Button("Manage…") { model.mcpEditor = MCPEditorRequest(id: id) }.buttonStyle(.wash)
+                Button("Manage…") { model.connectors.editor = MCPEditorRequest(id: id) }.buttonStyle(.wash)
                     .help("Connect, disconnect, add or remove connectors, and their tools' permissions")
             }
             .padding(.horizontal, theme.spacing.s)
-            Text(footnote(snapshot, hidden: hidden))
+            Text(footnote(snapshot, hidden: hidden, at: place))
                 .font(.ui(size: theme.type.uiCaption)).foregroundStyle(.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, theme.spacing.s)
         }
-        .task { await model.refreshMCPStatusIfRunning(id) }
+        .task { if let place = model.connectorPlace(of: id) { await model.connectors.refreshIfRunning(place) } }
     }
 
-    private func footnote(_ snapshot: MCPStatusSnapshot?, hidden: Int) -> String {
+    private func footnote(_ snapshot: MCPStatusSnapshot?, hidden: Int, at place: ConnectorPlace?) -> String {
         var parts: [String] = []
         if let snapshot { parts.append("Status from " + snapshot.at.formatted(.relative(presentation: .named)) + ".") }
-        let folder = model.mcpFolder(id)?.lastPathComponent ?? "this folder"
-        parts.append("Switches apply to every Session in \(folder)" + (model.mcpChangeIsPending(id) ? ", when \(model.agentName(id)) next starts." : "."))
+        let folder = place?.folder.lastPathComponent ?? "this folder"
+        parts.append("Switches apply to every Session in \(folder)" + (place.map(model.connectorChangeIsPending) == true ? ", when \(model.agentName(id)) next starts." : "."))
         if hidden > 0 {
             parts.append(hidden == 1 ? "1 more needs a sign-in or failed: see Manage…"
                                      : "\(hidden) more need a sign-in or failed: see Manage…")

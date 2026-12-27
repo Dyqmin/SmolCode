@@ -398,7 +398,7 @@ struct EnvironmentCardContent: View {
             .padding(.bottom, theme.spacing.xs)
             let branch = model.selectedSession?.gitBranch.flatMap { $0.isEmpty || $0 == "HEAD" ? nil : $0 }
             let totals = draft == nil ? model.changeTotals.flatMap { $0.files > 0 ? $0 : nil } : nil
-            if draft != nil || branch != nil || totals != nil || model.mcpFolder(id) != nil {
+            if draft != nil || branch != nil || totals != nil || model.connectorFolder(of: id) != nil {
                 Hairline().padding(.horizontal, theme.spacing.xs)
             }
             if let draft {
@@ -435,7 +435,7 @@ struct EnvironmentCardContent: View {
                 .help("Changes in this Session: \(totals.files) file\(totals.files == 1 ? "" : "s")")
                 .accessibilityLabel("Review changes: \(totals.added) lines added, \(totals.removed) removed")
             }
-            if model.mcpFolder(id) != nil {
+            if model.connectorFolder(of: id) != nil {
                 ConnectorsChip(id: id)
             }
         }
@@ -506,7 +506,7 @@ struct ConnectorsChip: View {
     @State private var open = false
 
     var body: some View {
-        let summary = model.connectorSummary(for: id)
+        let summary = model.connectorPlace(of: id).map(model.connectors.summary) ?? "Connectors"
         Button { open = true } label: {
             CardIcon(symbol: "powerplug")
             HStack(spacing: theme.spacing.xs) {

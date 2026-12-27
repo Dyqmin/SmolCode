@@ -100,9 +100,9 @@ struct CodexSessionTests {
         let (model, root) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }
         let id = model.startNewSession(folder: root)
-        #expect(model.hasTerminal(id) && model.has([.restoresFiles, .changesModeDuringTurn], id) && model.mcpFolder(id) != nil)
+        #expect(model.hasTerminal(id) && model.has([.restoresFiles, .changesModeDuringTurn], id) && model.connectorFolder(of: id) != nil)
         model.setDraftHarness(.codex, for: id)
-        #expect(!model.hasTerminal(id) && !model.has(.changesModeDuringTurn, id) && model.mcpFolder(id) != nil)
+        #expect(!model.hasTerminal(id) && !model.has(.changesModeDuringTurn, id) && model.connectorFolder(of: id) != nil)
         await model.openInTerminal()
         #expect(model.processStatus == "Couldn't open the terminal: not available for Codex yet." && model.drafts[id] != nil)
         #expect(!model.hasTerminal(nil) && model.commands(of: nil) == nil)
@@ -195,7 +195,7 @@ struct CodexSessionTests {
         #expect(model.harnesses.codex.sessions[id]?.threadID == thread)
         #expect(model.transcript?.sessionID == id)
         #expect(model.canFork(id) && model.canRewind(id) && !model.canUseRemoteControl(id) && model.canStartSideChat)
-        #expect(model.mcpFolder(id) != nil)
+        #expect(model.connectorFolder(of: id) != nil)
         // Whoever starts it, it's Codex that runs, on the thread the index knows.
         let codex = FakeCodex(), claude = InMemoryLauncher()
         model.harnesses.codex.launcher = codex

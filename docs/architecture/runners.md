@@ -275,26 +275,27 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
   (`mcp_status`) and sign-in (`mcp_authenticate`, then `mcp_reconnect` for claude.ai) go through `MCPControlling`:
   the Session's running `HeadlessRunner`, else an `MCPHelperProcess` (a prompt-less `claude -p` stream-json with
   `--no-session-persistence`) started only by a click on Check or Sign In and stopped once nothing waits on it,
-  and on quit. The last status is kept in memory per folder and Account (`AppModel.mcpStatuses`).
+  and on quit. The last status is kept in memory per folder and Account (`ConnectorStore.statuses`).
 - ADR 0131: the popover lists only usable servers (no sign-in there); servers the last status shows `needs-auth`
   or `failed` are added to the deny list at every spawn (`ClaudeConnectors.arguments`), and the status is re-read
-  from the running process after turns (`noteTurnEndedForMCP`, at most once a minute). Connect lives in the MCP
+  from the running process after turns (`ConnectorStore.turnEnded(at:)`, at most once a minute). Connect lives in the MCP
   Servers sheet (Active / Not active).
 - ADR 0132: per-tool permissions (`MCPToolPolicy`, app defaults `mcpToolPolicies`) join the spawn flags through
   `MCPLaunchRules` (one `--disallowedTools=` and one `--allowedTools=` argument). The sheet's ⋯ menu does
   Refresh Tools List (`mcp_reconnect`) and Disconnect (claude.ai: opens claude.ai's connector settings; others:
   `claude mcp logout`).
-- ADR 0135 (replacing ADR 0133's folder defaults): `mcpSelection` is the folder's state (`mcpFolderSelections`,
-  per folder and Account; absent = all), shared by every Session there; `setMCPSelection` restarts the folder's
+- ADR 0135 (replacing ADR 0133's folder defaults): `ConnectorStore.selection(at:)` is the folder's state (`mcpFolderSelections`,
+  per folder and Account; absent = all), shared by every Session there; `select(_:at:)` restarts the folder's
   idle headless processes. `session_mcp` is no longer read. Statuses are saved (`mcp-status.json`, `MCPStatusArchive`), loaded at
-  launch, and their Account-wide part (`mcpAccountStatuses`: claude.ai and plugin servers) fills every folder of
-  the Account (`MCPStatusSnapshot.coversFolder` false when only that part is known). `readMCPStatusAtStart`
+  launch, and their Account-wide part (`accountStatuses`: claude.ai and plugin servers) fills every folder of
+  the Account (`MCPStatusSnapshot.coversFolder` false when only that part is known). `processStarted(at:)`
   reads the status from a Session's process after it starts.
 - The MCP editor (ADR 0130) changes servers only with `MCPConfigCommand` (`claude mcp add-json / remove /
   logout`, one supervised process per click, in the Session's folder under its Account); the app never writes the
   CLI's config.
-- ADR 0229: all of this is Claude Code's part of `HarnessConnectors` (`ClaudeConnectors`), the optional `connectors` of a driver. AppModel keeps the
-  choices (`connectorChoice(for:)`), statuses and sign-ins for every harness, under `storageKey(of:)`: Claude's Account number, else `accountKey`'s text.
+- ADR 0229: all of this is Claude Code's part of `HarnessConnectors` (`ClaudeConnectors`), the optional `connectors` of a driver. `ConnectorStore` keeps
+  the choices, statuses and sign-ins for every harness, under `storageKey(of:)` the Account: Claude's Account number, else `accountKey`'s text.
+  Work takes a `ConnectorPlace` (Session, folder, Account, the harness's part) when it starts, so its result is filed where it was asked for (ADR 0232).
   A process that can be asked is a `ConnectorControl`. `ConnectorTraits` has what differs in the UI: scopes, transports, texts, whether asking is free.
 - Codex's part is `CodexConnectors` (AppUI) over `Runners/CodexConnectors.swift`:
   - `CodexConnectorRules.overrides(for:)` turns the choice into the thread's `config`, against a `config/read` made in `CodexRunner.openThread`. Without rules
@@ -382,7 +383,7 @@ servers hosted by the app"); no process or port of their own.
   gets the call's arguments and its `tool_use` ID (`AppToolCall`). A server may carry `instructions` (rules for using its
   tools together) and `waitsForTheUser` (a week as its `timeout`). The registry is built per Session
   (`AppModel.appTools(for:)`), since `get_status` answers for it.
-- Spawn flags (`AppModel.mcpArguments(for:appTools:)`): `--mcp-config` with the servers as `type: sdk` (plus
+- Spawn flags (`ClaudeConnectors.arguments(_:appTools:)`): `--mcp-config` with the servers as `type: sdk` (plus
   `--strict-mcp-config` when the folder's Connectors are all off), and `--allowedTools` rules for the
   `automatic` tools. Terminal spawns get none (the TUI has no control channel).
 - `HeadlessRunner.appTools` is asked on every start like `launchArguments`. The Runner answers each

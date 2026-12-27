@@ -29,6 +29,8 @@ public final class AppModel {
     let nested: NestedSessionsModel
     /// Plan limits, context windows and the usage reports.
     let usage: UsageStore
+    /// The Connectors' statuses, switches, permissions and sign-ins (ADR 0229).
+    let connectors: ConnectorStore
 
     /// The sidebar's Workspaces, Sections and Sessions, and every change to them.
     @ObservationIgnored private(set) lazy var workspaces = WorkspaceStore(
@@ -180,25 +182,6 @@ public final class AppModel {
     }
     /// Bumped when `changes` is set (cheaper to watch than the edits themselves).
     private(set) var changesVersion = 0
-    /// Bumped when a Session's MCP choice changes (the toolbar menu re-reads it).
-    var mcpVersion = 0
-    /// The last `mcp_status` seen per folder and Account (`mcpKey`), with when (ADR 0129). Never the config.
-    var mcpStatuses: [String: MCPStatusSnapshot] = [:]
-    /// Folders whose status is being checked.
-    var mcpChecking: Set<String> = []
-    /// Sign-ins in progress or failed, by `mcpKey` + server name.
-    var mcpSignIns: [String: MCPSignIn] = [:]
-    /// Helper processes started by a click (Check, Sign in) for folders with no running Session process.
-    @ObservationIgnored var mcpHelpers: [String: any ConnectorControl] = [:]
-    /// Per-tool MCP permissions (ADR 0132), `"<connectorAccount>|<server>|<tool>"` → `MCPToolPolicy` raw value. App-owned
-    /// (defaults key `mcpToolPolicies`); applied at each start, never written to a harness's config.
-    var mcpToolPolicyStore: [String: String] = [:]
-    /// The Account-wide part of the last MCP status (claude.ai connectors, plugin servers), by Account (ADR 0133).
-    var mcpAccountStatuses: [String: MCPStatusSnapshot] = [:]
-    /// Each folder's Connector switches (ADR 0135): `mcpKey` → `MCPSelection` JSON; absent means all on.
-    var mcpFolderSelections: [String: String] = [:]
-    /// The MCP servers editor's Session (`/mcp`, the popover's Edit…; ADR 0130).
-    var mcpEditor: MCPEditorRequest?
     /// The model Picker (`/model` with no argument).
     var showModelPicker = false
     /// The Worktrees sheet (Session ▸ Worktrees…, ADR 0061).
@@ -266,11 +249,12 @@ public final class AppModel {
         pullRequests = PullRequestsModel(store: store)
         nested = NestedSessionsModel(store: store)
         usage = UsageStore(defaults: defaults)
+        connectors = ConnectorStore(defaults: defaults, support: paths.support, readsStatuses: !inMemoryIndex)
         layouts = LayoutStore(folder: paths.layouts)
-        mcpToolPolicyStore = defaults.dictionary(forKey: "mcpToolPolicies") as? [String: String] ?? [:]
-        mcpFolderSelections = defaults.dictionary(forKey: "mcpFolderSelections") as? [String: String] ?? [:]
         harnesses.attach(to: self)
-        if !inMemoryIndex { loadMCPStatuses() }
+        connectors.needs = .init(services: { [weak self] in await self?.readyServices() }, sessions: { [weak self] in self?.connectorSessions(at: $0) ?? [] },
+                                 stopIdleProcess: { [weak self] in await self?.stopIdleProcess(of: $0) ?? true },
+                                 message: { [weak self] in self?.processStatus }, show: { [weak self] in self?.processStatus = $0 })
     }
 
     /// Starts observing the index, the file watcher and background indexing. Spawns no process.
@@ -953,7 +937,7 @@ public final class AppModel {
             if args.isEmpty { showModelPicker = true } else { await switchModel(to: args) }
         case .nativeView(.context): await showContextReport()
         case .nativeView(.usage): await showUsageReport()
-        case .nativeView(.mcp): mcpEditor = selectedSessionID.map(MCPEditorRequest.init)
+        case .nativeView(.mcp): connectors.editor = selectedSessionID.map(MCPEditorRequest.init)
         case .intent(.planMode): await planCommand(args: args)
         case .intent(.sideChat): await btw(args)
         case .intent(.goal): await goalCommand(args)
@@ -1036,7 +1020,7 @@ public final class AppModel {
             if let self {
                 // Before its pull requests are looked for: they're found by the branch (ADR 0217).
                 if !has(.recordsBranch, id) { noteBranch(of: id) }
-                if driver.connectors != nil { Task { await self.noteTurnEndedForMCP(id) } }
+                if driver.connectors != nil { Task { if let place = self.connectorPlace(of: id) { await self.connectors.turnEnded(at: place) } } }
             }
             self?.pullRequests.turnEnded(id)
             self?.nestedTurnEnded(id, result)
@@ -1062,7 +1046,12 @@ public final class AppModel {
         // Remote Control lasts as long as the process: a restart (rewind, MCP change, back from the terminal, a crash) turns it
         // back on.
         if remoteWanted.contains(id) { await enableRemoteControl(rt) }
-        if driver.connectors != nil { Task { [weak self] in await self?.readMCPStatusAtStart(id) } }
+        if driver.connectors != nil {
+            Task { [weak self] in
+                guard let self, let place = connectorPlace(of: id) else { return }
+                await connectors.processStarted(at: place)
+            }
+        }
         return rt
     }
 
@@ -1193,7 +1182,7 @@ extension AppModel {
     /// the process group) before the app quits. Nothing to do when nothing was ever spawned.
     public func prepareToQuit() async {
         guard let services = _servicesIfCreated else { return }
-        await stopMCPHelpers()
+        await connectors.stopHelpers()
         for id in runtimes.keys { noteCommandsEnding(in: id) }
         async let terminals: Void = closeAllShellTerminals()
         await services.pool.shutdownAll()

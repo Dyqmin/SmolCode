@@ -54,7 +54,7 @@ public struct AppRootView: View {
                     .modifier(SessionRenameAlert(model: model))
                     .sheet(isPresented: $model.showModelPicker) { ModelPickerSheet().environment(model).themedPresentation(theme) }
                     .sheet(isPresented: $model.showWorktrees) { WorktreesSheet().environment(model).themedPresentation(theme) }
-                    .sheet(item: $model.mcpEditor) { request in MCPEditorSheet(id: request.id).environment(model).themedPresentation(theme) }
+                    .sheet(item: Bindable(model.connectors).editor) { request in MCPEditorSheet(id: request.id).environment(model).themedPresentation(theme) }
                     .sheet(item: $model.sessionSearch) { scope in
                         SessionSearchView(search: SessionSearchModel(app: model, scope: scope)).environment(model)
                             .themedPresentation(theme)

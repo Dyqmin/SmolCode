@@ -23,7 +23,7 @@ struct MCPEditorSheet: View {
     @State private var detail: String?
 
     var body: some View {
-        let rows = model.connectorRows(for: id)
+        let rows = place.map(model.connectors.rows) ?? []
         VStack(alignment: .leading, spacing: 0) {
             if let name = detail, let row = rows.first(where: { $0.name == name }) {
                 detailHeader(row)
@@ -70,11 +70,13 @@ struct MCPEditorSheet: View {
         }
     }
 
-    private var traits: ConnectorTraits? { model.connectors(of: id)?.traits }
+    /// Whose Connectors: also what a click is for, taken before its work starts.
+    private var place: ConnectorPlace? { model.connectorPlace(of: id) }
+    private var traits: ConnectorTraits? { model.driver(of: id).connectors?.traits }
     private var harness: String { model.harness(of: id).name }
 
     private var intro: String {
-        let folder = model.mcpFolder(id).map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "this folder"
+        let folder = model.connectorFolder(of: id).map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "this folder"
         return traits?.intro(folder) ?? ""
     }
 
@@ -104,11 +106,12 @@ struct MCPEditorSheet: View {
     }
 
     @ViewBuilder private var checkButton: some View {
-        if let key = model.mcpKey(id), model.mcpChecking.contains(key) {
+        let place = place
+        if let place, model.connectors.isChecking(place) {
             ProgressView().controlSize(.small)
         } else {
-            let at = model.mcpStatus(for: id)?.at
-            Button("Refresh") { Task { await model.checkMCPStatus(id) } }
+            let at = place.flatMap(model.connectors.status)?.at
+            Button("Refresh") { click { await model.connectors.check($0) } }
                 .buttonStyle(.link).font(.ui(.caption))
                 .help(at.map { "Status from " + $0.formatted(.relative(presentation: .named)) }
                       ?? "Start \(model.agentName(id)) briefly to connect to the servers (no message is sent)")
@@ -145,7 +148,7 @@ struct MCPEditorSheet: View {
     private func menu(_ row: MCPRow) -> some View {
         Menu {
             if row.status != nil {
-                Button("Refresh Tools List") { Task { await model.refreshMCPServer(row.name, for: id) } }
+                Button("Refresh Tools List") { click { await model.connectors.refresh(row.name, at: $0) } }
             }
             if canDisconnect(row) {
                 Button(row.status?.origin == .claudeAI ? "Disconnect on claude.ai…" : "Disconnect") { disconnect(row) }
@@ -189,14 +192,15 @@ struct MCPEditorSheet: View {
     /// "claude.ai connector · mcp.asana.com", "Design plugin · mcp.asana.com", "Local server · npx …", then state.
     private func caption(_ row: MCPRow) -> String {
         var parts = [row.kind]
+        let place = place
         if let place = row.status?.host ?? row.place { parts.append(place) }
-        if let signIn = model.mcpSignIn(row.name, for: id) {
+        if let signIn = place.flatMap({ model.connectors.signIn(row.name, at: $0) }) {
             switch signIn.phase {
             case .starting: break
             case .waiting(_, let callback): parts.append(callback ? "waiting for the browser…" : "finish on claude.ai, then choose Done")
             case .failed(let why): parts.append(why)
             }
-        } else if let state = model.connectorState(row, for: id) {
+        } else if let state = place.flatMap({ model.connectors.state(of: row, at: $0) }) {
             parts.append(state)
         } else if row.notLoaded {
             parts.append("not loaded by \(harness)")
@@ -206,23 +210,28 @@ struct MCPEditorSheet: View {
 
     /// Connect (ADR 0129, in the sheet since ADR 0131): the sign-in page opens in the browser.
     @ViewBuilder private func signIn(_ row: MCPRow) -> some View {
-        switch model.mcpSignIn(row.name, for: id)?.phase {
+        switch place.flatMap({ model.connectors.signIn(row.name, at: $0) })?.phase {
         case .starting?:
             ProgressView().controlSize(.small)
         case .waiting(_, let callbackExpected)?:
             if !callbackExpected {
-                Button("Done") { Task { await model.finishMCPSignIn(row.name, for: id) } }.controlSize(.small)
+                Button("Done") { click { await model.connectors.finishSignIn(row.name, at: $0) } }.controlSize(.small)
             }
-            Button("Cancel") { Task { await model.cancelMCPSignIn(row.name, for: id) } }.controlSize(.small)
+            Button("Cancel") { click { await model.connectors.cancelSignIn(row.name, at: $0) } }.controlSize(.small)
         case .failed?:
-            Button("Retry") { Task { await model.signInMCP(row.name, for: id) } }.controlSize(.small)
+            Button("Retry") { click { await model.connectors.startSignIn(row.name, at: $0) } }.controlSize(.small)
         case nil:
             if row.status?.canSignIn == true {
-                Button("Connect") { Task { await model.signInMCP(row.name, for: id) } }
+                Button("Connect") { click { await model.connectors.startSignIn(row.name, at: $0) } }
                     .controlSize(.small)
                     .help("Opens the server's sign-in page in your browser")
             }
         }
+    }
+
+    private func click(_ work: @escaping (ConnectorPlace) async -> Void) {
+        guard let place else { return }
+        Task { await work(place) }
     }
 
     private func removeMessage(_ row: MCPRow) -> String {
@@ -292,11 +301,11 @@ struct MCPEditorSheet: View {
     }
 
     private func disconnect(_ row: MCPRow) {
-        guard let status = row.status else { return }
+        guard let status = row.status, let place else { return }
         busy = row.name
         problem = nil
         Task {
-            if let error = await model.disconnectMCP(status, for: id) {
+            if let error = await model.connectors.disconnect(status, at: place) {
                 problem = "\(harness) said: " + error
             } else if status.origin == .claudeAI {
                 problem = "claude.ai connectors are disconnected on claude.ai: choose Disconnect next to \(status.displayName) there, then Refresh here."
@@ -309,7 +318,7 @@ struct MCPEditorSheet: View {
         busy = key
         problem = nil
         Task {
-            if let error = await model.runMCPConfig(command, for: id) {
+            if let error = await model.changeConnectors(command, for: id) {
                 problem = "\(harness) said: " + error
             } else {
                 done()

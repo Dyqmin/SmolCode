@@ -10,7 +10,8 @@ struct MCPServerDetail: View {
     let id: SessionID
     let row: MCPRow
     private var harness: String { model.harness(of: id).name }
-    private var defaultPolicy: (title: String, symbol: String) { model.connectors(of: id)?.traits.defaultPolicy ?? ("Default", "gearshape") }
+    private var traits: ConnectorTraits? { model.driver(of: id).connectors?.traits }
+    private var defaultPolicy: (title: String, symbol: String) { traits?.defaultPolicy ?? ("Default", "gearshape") }
 
     var body: some View {
         ScrollView {
@@ -45,7 +46,7 @@ struct MCPServerDetail: View {
                 label("Status")
                 HStack(spacing: theme.spacing.xs) {
                     MCPStatusDot(state: row.status?.state)
-                    Text(model.connectorState(row, for: id) ?? (row.notLoaded ? "Not loaded by \(harness) (\(model.connectors(of: id)?.traits.notLoaded ?? ""))" : "Not checked yet")).font(.ui(.callout))
+                    Text(model.connectorPlace(of: id).flatMap { model.connectors.state(of: row, at: $0) } ?? (row.notLoaded ? "Not loaded by \(harness) (\(traits?.notLoaded ?? ""))" : "Not checked yet")).font(.ui(.callout))
                 }
             }
             GridRow {
@@ -90,7 +91,7 @@ struct MCPServerDetail: View {
                 .font(.ui(.callout)).foregroundStyle(.textSecondary)
         } else {
             VStack(alignment: .leading, spacing: theme.spacing.m) {
-                Text(model.connectors(of: id)?.traits.policyNote ?? "")
+                Text(traits?.policyNote ?? "")
                     .font(.ui(.callout)).foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true)
                 group("Interactive tools", all.filter { !$0.readOnly })
                 group("Read-only tools", all.filter(\.readOnly))
@@ -100,7 +101,8 @@ struct MCPServerDetail: View {
 
     @ViewBuilder private func group(_ title: String, _ tools: [MCPTool]) -> some View {
         if !tools.isEmpty {
-            let policies = Set(tools.map { model.mcpToolPolicy(row.name, $0.name, for: id) })
+            let place = model.connectorPlace(of: id)
+            let policies = Set(tools.map { policy($0, place) })
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     Text(title).font(.ui(.headline))
@@ -120,7 +122,7 @@ struct MCPServerDetail: View {
                             }
                             .help(tool.description ?? tool.name)
                             Spacer(minLength: theme.spacing.m)
-                            PolicyMenu(policy: model.mcpToolPolicy(row.name, tool.name, for: id), ask: defaultPolicy) { set($0, [tool]) }
+                            PolicyMenu(policy: policy(tool, place), ask: defaultPolicy) { set($0, [tool]) }
                         }
                         .padding(.vertical, theme.spacing.s)
                         if tool.id != tools.last?.id { Hairline() }
@@ -134,26 +136,12 @@ struct MCPServerDetail: View {
     }
 
     private func set(_ policy: MCPToolPolicy, _ tools: [MCPTool]) {
-        Task { await model.setMCPToolPolicy(policy, server: row.name, tools: tools.map(\.name), for: id) }
+        guard let place = model.connectorPlace(of: id) else { return }
+        Task { await model.connectors.setPolicy(policy, server: row.name, tools: tools.map(\.name), at: place) }
     }
 
-}
-
-extension AppModel {
-    /// What a server's status means, in words. Nil: it has none.
-    func connectorState(_ row: MCPRow, for id: SessionID) -> String? {
-        guard let status = row.status else { return nil }
-        let harness = harness(of: id).name
-        return switch status.state {
-        case .connected: status.toolCount == 1 ? "Connected · 1 tool" : "Connected · \(status.toolCount) tools"
-        case .needsAuth where !status.canSignIn: "Needs a sign-in, but its sign-in doesn't accept \(harness) (set a client ID in its config)"
-        case .needsAuth: status.neverConnected ? "Not connected yet" : "Needs a sign-in"
-        case .failed: status.error ?? "Failed"
-        case .pending: "Connecting…"
-        case .disabled where !mcpSelection(for: id).includes(row.name): "Switched off in this folder"
-        case .disabled: "Disabled in \(harness)'s config"
-        case .other(let raw): raw
-        }
+    private func policy(_ tool: MCPTool, _ place: ConnectorPlace?) -> MCPToolPolicy {
+        place.map { model.connectors.policy(row.name, tool.name, at: $0) } ?? .ask
     }
 }
 
