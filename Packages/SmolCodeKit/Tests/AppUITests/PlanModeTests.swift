@@ -46,7 +46,7 @@ struct PlanModeTests {
         #expect(SessionMode(cli: "default") == .manual && SessionMode.manual.cli == "default")
     }
 
-    /// Bypass holds only for the Session it was picked in (ADR 0183): no other Session starts in it, also not from a last
+    /// Bypass holds only for the Session it was picked in (ADR 0156): no other Session starts in it, also not from a last
     /// pick saved by an earlier version, and ⇧⇥ never lands on it.
     @Test func bypassStaysInItsSession() async throws {
         let support = FileManager.default.temporaryDirectory.appending(path: "bypass-\(UUID().uuidString)")

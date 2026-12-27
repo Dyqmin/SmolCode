@@ -9,7 +9,7 @@ Decided 2026-11-27 (second round): ADRs 0033 and 0034 accepted (grammar pins kep
 debug split ([ADR 0043](../decisions/0043-failing-steps-stay-in-their-group.md)).
 
 Decided 2026-11-27: ADR 0030 accepted; the audit's SIP blind spot accepted (process-lifecycle.md);
-the cold first launch exempted ([ADR 0032](../decisions/0032-cold-first-launch-memory-exception.md));
+the cold first launch exempted ([ADR 0012](../decisions/0012-memory-budget.md));
 "Always Allow" kept (runners.md); single-instance guard built
 ([ADR 0031](../decisions/0031-single-app-instance.md)).
 
@@ -258,7 +258,7 @@ Measured as growth over each test's own baseline, against the cap minus the 29 M
 | 20 spawn/kill cycles | +0.3 MB, no marked processes, Ledger empty | 5 MB | pass |
 
 1. Resolved: the cold first launch is exempt from the launch cap
-   ([ADR 0032](../decisions/0032-cold-first-launch-memory-exception.md)); no allocator setting ships.
+   ([ADR 0012](../decisions/0012-memory-budget.md)); no allocator setting ships.
 2. Resolved: a single-instance guard (`InstanceLock`, [ADR 0031](../decisions/0031-single-app-instance.md))
    stops a second copy from reaping or auditing the first copy's processes.
 3. Fixed after the report: the on-disk index now has a 5 s SQLite busy timeout (two models on one file
@@ -503,8 +503,8 @@ launched with `-claudeProjectsPath` / `-supportPath`), never on real transcripts
 
 ## Find in Files (ADR 0118, 2026-12-05)
 
-1. **ripgrep isn't bundled**, decided (ADR 0119: SSH later). Without `rg` the dialog asks to install it.
-2. **Flat list, not grouped by file** (JetBrains, not Zed). Rows are syntax-coloured since ADR 0119.
+1. **ripgrep isn't bundled**, decided (ADR 0118: SSH later). Without `rg` the dialog asks to install it.
+2. **Flat list, not grouped by file** (JetBrains, not Zed). Rows are syntax-coloured since ADR 0118.
 3. **Opening goes to the line**, not the exact match (the match isn't selected in the Files panel).
 4. **Seen in a scratch build:** typing, streaming results, the preview with marks, Open into the Files panel at
    the line. Not driven there: the ⌥⌘ toggles and the ↑↓/↵/esc keys (no keystrokes into the scratch app); a

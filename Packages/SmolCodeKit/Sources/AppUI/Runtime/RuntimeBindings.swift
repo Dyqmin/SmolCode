@@ -56,7 +56,7 @@ final class RuntimeBindings {
         rt.onState = { [weak self] in self?.goalWork.runClock(id, $0 == .running) }
         rt.onCommandStopped = { [weak self] in self?.commandNotes.note(command: $0, stopped: $1, in: id) }
         // Its harness tells the agent little (codex-facts), and nothing of a command the user stopped: it hears it with the next message, or
-        // at once while it works towards a goal (ADR 0230).
+        // at once while it works towards a goal (ADR 0225).
         rt.onCommandEnded = { [weak self] command, end in
             self?.commandNotes.add([CommandNotes.line(command, end)], for: id)
             Task { await self?.goalWork.tellOfCommands(id) }

@@ -14,7 +14,7 @@ enum SessionMode: String, CaseIterable, Identifiable, Codable {
     case auto, manual, acceptEdits, plan, bypass
 
     /// Whether picking it makes it the start of other Sessions too (ADR 0156): not Plan, which is picked for a task,
-    /// nor Bypass, which holds only for the Session it was picked in (ADR 0183).
+    /// nor Bypass, which holds only for the Session it was picked in (ADR 0156).
     var isKeptAsLastPick: Bool { self != .plan && self != .bypass }
 
     var id: String { rawValue }
@@ -100,7 +100,7 @@ extension AppModel {
     func currentMode(_ id: SessionID) -> SessionMode? { driver(of: id).mode(of: id) }
     func setMode(_ mode: SessionMode, for id: SessionID) async { await driver(of: id).pickMode(mode, for: id) }
 
-    /// ⇧⇥: the next mode in the menu's order, without Bypass (ADR 0183); from Bypass, the first one.
+    /// ⇧⇥: the next mode in the menu's order, without Bypass (ADR 0156); from Bypass, the first one.
     func cycleMode(for id: SessionID) async {
         let all = modes(for: id).filter { $0 != .bypass }
         let next = currentMode(id).flatMap { all.firstIndex(of: $0) }.map { all[($0 + 1) % all.count] } ?? .auto

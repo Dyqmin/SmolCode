@@ -5,7 +5,7 @@ import Runners
 import SessionIndex
 import SwiftUI
 
-/// The Attention state dot (principles.md, "Attention"; ADR 0078): one filled dot for every state, told apart
+/// The Attention state dot (principles.md, "Attention"; ADR 0067): one filled dot for every state, told apart
 /// by color and motion. Needs you: yellow, pulsing fast. Working: gray, pulsing slowly. Done, not reviewed:
 /// green, still. Idle: nothing, but the space is kept so titles line up. Reduce Motion stops both pulses.
 struct AttentionDot: View {

@@ -33,7 +33,6 @@
 - [0029](0029-needs-you-via-permissionrequest-hook.md) — Terminal Sessions signal "needs you" via an injected PermissionRequest hook — superseded by 0164
 - [0030](0030-userpromptsubmit-hook-for-terminal-turns.md) — Terminal Sessions also inject a UserPromptSubmit hook — superseded by 0164
 - [0031](0031-single-app-instance.md) — Only one copy of the app runs at a time — accepted
-- [0032](0032-cold-first-launch-memory-exception.md) — The first launch after install may exceed the launch memory cap — accepted
 - [0033](0033-visual-design-language.md) — Visual design language (glass chrome, wash content, floating composer) — accepted
 - [0034](0034-tree-sitter-highlighting-module.md) — Syntax highlighting in a Highlighting module with a starter set of tree-sitter grammars — superseded by 0111
 - [0035](0035-ink-surface-style.md) — Ink surface style (dark slab window, ink glass), selectable — superseded by 0065
@@ -66,9 +65,8 @@
 - [0064](0064-remote-control.md) — Remote Control for Sessions, through the hidden headless control request, kept alive while on — proposed
 - [0065](0065-palette-shades-and-amber-accent.md) — Ink is drawn in close dark shades with an amber accent of our own; color carries information — superseded by 0089
 - [0066](0066-links-blue-code-chips-neutral.md) — Links in replies are a calm blue, and inline code is a neutral rounded chip, like the desktop app — proposed
-- [0067](0067-pulsing-dots-and-sounds.md) — Waiting Attention dots pulse, idle has no dot, and sounds mark "needs you" and "finished" — proposed
+- [0067](0067-pulsing-dots-and-sounds.md) — Every Attention dot is filled, waiting ones pulse and idle has none; sounds for "needs you" and "finished" are off until chosen — accepted
 - [0068](0068-shell-mode.md) — Shell mode (`!`) runs commands in the app, with history, re-run and a sticky `cd`; their output goes with the next message — proposed
-- [0069](0069-sounds-off-by-default-own-sessions.md) — Attention sounds are off until chosen, and play only for Sessions the app runs — proposed
 - [0071](0071-diff-view-lines-and-comments.md) — The diff view draws every line lazily, numbers lines from the file on disk, and takes comments that go with the next message — superseded by 0073
 - [0072](0072-plan-mode-and-plan-comments.md) — /plan switches the Session to plan mode over the control channel; a proposed plan opens beside the transcript and takes comments on selected text — proposed
 - [0073](0073-diff-view-table.md) — The diff view draws lines in a table with computed heights; comments work as in ADR 0071 — superseded by 0095
@@ -76,7 +74,6 @@
 - [0075](0075-design-system-tokens-and-components.md) — AppUI uses Theme tokens instead of raw numbers, and shared components instead of copies; a unit test enforces the tokens — accepted
 - [0076](0076-cli-record-replay-simulator.md) — Recordings of real headless turns are the one description of how the CLI behaves; a harness profile, a recorder, a replayer and a drift check work from them — superseded by 0077
 - [0077](0077-recordings-stay-local-schema-is-public.md) — Real recordings stay local; the repo holds a schema and content-free skeletons derived from them — accepted
-- [0078](0078-attention-dots-all-filled.md) — Every Attention dot is a filled dot; states differ by color and motion — accepted
 - [0079](0079-app-icon-stacked-cards.md) — The app icon is a stack of Session cards with one amber "needs you" badge, authored in Icon Composer — superseded by 0198
 - [0080](0080-app-name-smolcode.md) — The app is named SmolCode, bundle ID com.dominikdonoch.SmolCode; data from the placeholder identity is carried over once — accepted
 - [0081](0081-shared-builds-ad-hoc-dmg.md) — Builds are shared as an ad-hoc-signed, un-notarized disk image made by scripts/make-release — superseded by 0127
@@ -113,14 +110,11 @@
 - [0114](0114-code-comments-from-the-files-panel.md) — Code comments on a line or lines in the Files panel, sent in the desktop app's format and drawn as cards in the prompt — accepted
 - [0117](0117-attach-code-as-context.md) — Attach as Context from the Files panel, sent as an Excerpt with its file and line — accepted
 - [0118](0118-find-in-files.md) — Find in Files searches the Session's folder with ripgrep, in a dialog of matching lines and a preview — accepted
-- [0119](0119-search-dialog-bar-colored-matches-no-bundled-ripgrep.md) — Search dialogs get a lower bar, Find in Files rows are syntax-coloured, and ripgrep is never bundled — accepted
 - [0120](0120-jetbrains-mono-for-chrome-mono.md) — Monospaced chrome text is JetBrains Mono instead of Geist Mono — accepted
-- [0121](0121-search-dialog-fields-at-ui-size.md) — The search dialogs' fields use the UI text size, not the prose size — accepted
 - [0122](0122-no-catch-up-card.md) — No Catch-up card when a Session opens — accepted
 - [0123](0123-syntax-colors-in-the-theme.md) — Code colors are a theme token (palette.syntax), with a JetBrains Islands preset — accepted
 - [0124](0124-appearance-is-a-tone-macos-is-a-theme.md) — Appearance is Dark, Light or Match system for every theme; the System look is the macOS theme — accepted
-- [0125](0125-code-theme.md) — A code theme for the Files panel and Find in Files, inheriting the app's theme by default — accepted
-- [0126](0126-code-appearance.md) — The code views have their own appearance, inheriting the app's by default — accepted
+- [0125](0125-code-theme.md) — A code theme and a code appearance for the Files panel and Find in Files, both inheriting the app's by default — accepted
 - [0127](0127-sparkle-updates-self-signed-identity.md) — Updates through Sparkle 2 from GitHub Releases; releases signed with a stable self-signed identity — accepted
 - [0128](0128-membership-rules-show-sessions-from-other-apps.md) — A Workspace's membership rule; "Show Sessions from other apps" adds the Sessions in its folders, per Workspace — accepted
 - [0129](0129-mcp-status-sign-in-every-server-switchable.md) — MCP status and sign-in over the control channel; every server switchable per Session by deny rules — superseded by 0135
@@ -133,19 +127,18 @@
 - [0140](0140-very-long-lines-stay-plain.md) — Lines over 10,000 characters are not highlighted, and their files don't wrap — accepted
 - [0141](0141-attach-a-file-as-context.md) — Attach as Context on a file in the tree, an @ mention shown as its icon and name; file links in replies open in the Files panel — accepted
 - [0142](0142-app-tools-as-sdk-mcp-servers.md) — The app serves its own tools to headless Sessions as SDK MCP servers; first tool wrap_up, the Next step card — accepted
-- [0143](0143-next-step-card-from-wrap-up.md) — The desktop app's wrap_up shows as a Next step card at the end of the last turn; an answer is sent as the next prompt — accepted
+- [0143](0143-next-step-card-from-wrap-up.md) — The desktop app's wrap_up shows as a Next step card at the end of the last turn, an earlier one as a collapsed row; an answer is sent as the next prompt — accepted
 - [0144](0144-next-step-blocked-needs-you.md) — A turn that ends blocked on the user needs you; the last turn's recap is in the sidebar row's tooltip — accepted
 - [0145](0145-files-panel-lists-session-and-git-changes.md) — The Files panel lists the files, the Session's changes or git's, and opens a changed file's diff in a tab of its own with unchanged lines folded; the changes sheet and the tree's filter go — accepted
 - [0146](0146-looping-dots-run-on-core-animation.md) — The Attention dot's pulse and the working dots run on Core Animation, not a SwiftUI timeline — accepted
 - [0147](0147-narration-shows-as-text.md) — Narration, stored as thinking with text under thinkingDisplay updates, shows as the agent's text — accepted
-- [0148](0148-earlier-next-steps-stay-collapsed.md) — An earlier turn's next step stays in its place as a collapsed row — accepted
 - [0149](0149-tui-slash-commands-read-as-typed.md) — Slash commands typed in the TUI read as the command typed, and their output as a quiet row — accepted
 - [0150](0150-files-changed-card-ends-the-reply.md) — A reply that changed files ends with a card listing them, each opening its changes — accepted
 - [0151](0151-step-group-titles-name-the-file-and-count-failures.md) — Step group titles name a single edited file, count failures and auto mode refusals, and show lines changed — accepted
 - [0152](0152-code-cards-copy-and-run.md) — A reply's code card has Copy on hover, and Run for shell code, which runs it as a ! command — accepted
 - [0153](0153-pull-request-links-from-the-transcript.md) — Pull request links get a PR glyph from the transcript alone, with a directory the PR App tools will fill — accepted
 - [0155](0155-step-rows-plain-text-and-a-running-shine.md) — Step rows are plain tinted text and a chevron, like the desktop app; a running step's title shines slowly instead of working dots — accepted
-- [0156](0156-new-sessions-start-with-the-last-model-effort-and-mode.md) — New Sessions start with the model, effort and mode picked last in any Session; each Session keeps its mode across restarts, and one with no effort or mode of its own uses the last picks — accepted
+- [0156](0156-new-sessions-start-with-the-last-model-effort-and-mode.md) — New Sessions start with the model, effort and mode picked last in any Session, but never in Bypass; each Session keeps its mode across restarts, and one with no effort or mode of its own uses the last picks — accepted
 - [0157](0157-panel-drag-resizes-the-transcript-like-a-live-resize.md) — Dragging a panel's resize edge re-measures the transcript like a window's live resize, visible rows only — accepted
 - [0158](0158-environment-card-hides-from-its-corner-button.md) — The environment card hides from a button in its corner and collapses into it — superseded by 0199
 - [0159](0159-a-live-resize-lays-out-a-frame-not-the-transcript.md) — A window resize lays out what changed in one pass; the transcript's offscreen heights settle afterwards, a few rows a frame — accepted
@@ -168,10 +161,7 @@
 - [0176](0176-a-fork-shows-what-it-copied.md) — A fork shows the conversation it copied and a "Forked from" line where it branched — accepted
 - [0177](0177-sessions-know-their-pull-requests.md) — Sessions know their pull requests, with titles and states from GitHub through gh's token, asked on events only — accepted
 - [0178](0178-get-status-app-tool.md) — get_status, the first PR App tool, answers from the app's PR cache after asking GitHub; App tool handlers are async — accepted
-- [0179](0179-pull-request-hover-card.md) — The sidebar's PR list is a hover card beside the sidebar, without a popover's arrow — accepted
 - [0180](0180-two-line-session-rows.md) — Sidebar Session rows have two lines, the second with the time since activity and the pull requests — accepted
-- [0182](0182-an-edited-or-forked-prompt-keeps-its-images.md) — Editing, rewinding to or forking from a prompt keeps its images — accepted
-- [0183](0183-bypass-stays-in-its-session.md) — Bypass permissions holds only for the Session it was picked in, and ⇧⇥ skips it — accepted
 - [0184](0184-text-levels-and-status-colors-reach-the-screen.md) — Text levels are the theme's own style, and status colors are fitted to what they sit on — accepted
 - [0185](0185-new-sessions-start-in-their-workspace.md) — ⌘N preselects the open Workspace's own last folder, and the folder and branch are picked on the new Session screen — accepted
 - [0186](0186-jetbrains-islands-is-the-default-theme.md) — JetBrains Islands is the default theme, and the old default is called Stone — accepted
@@ -209,9 +199,7 @@
 - [0227](0227-plan-usage-follows-the-selected-session.md) — Plan usage shows the plan of the selected Session, and a goal warns near its limit — accepted
 - [0228](0228-accounts-per-harness.md) — An Account belongs to one harness, and a Workspace picks one for each — accepted
 - [0229](0229-connectors-are-an-optional-part-of-a-driver.md) — Connectors are an optional part of a harness's driver; Codex gets its switches with each thread's start and writes its own config — accepted
-- [0230](0230-a-running-goal-hears-at-once-how-commands-ended.md) — A running goal hears at once how commands it left running ended, in the turn that runs — accepted
 - [0231](0231-a-codex-session-elsewhere-works-while-its-turn-is-open.md) — A Codex Session run elsewhere works while its turn is open and a process has its thread — accepted
 - [0232](0232-features-own-their-state.md) — Features own their state in stores and coordinators, and what only some harnesses have is an optional part of the driver — accepted
-- [0233](0233-one-lifecycle-for-both-strategies.md) — Both Strategies start a Session through one lifecycle, and neither cuts the other's start off — accepted
-- [0234](0234-a-rewind-holds-its-session.md) — A rewind holds its Session until it's over, and a start meanwhile waits for it — accepted
+- [0233](0233-one-lifecycle-for-both-strategies.md) — Both Strategies start a Session through one lifecycle, neither cuts the other's start off, and a rewind holds the Session until it's over — accepted
 - [0235](0235-a-conversation-is-known-by-its-harness-and-id.md) — A harness's conversation is known by the harness and its ID, not by the ID alone — accepted

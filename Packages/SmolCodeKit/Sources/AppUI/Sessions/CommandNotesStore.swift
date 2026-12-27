@@ -2,7 +2,7 @@ import AppCore
 import Foundation
 import Runners
 
-/// What became of commands the agent left running (ADRs 0225, 0230): what it hasn't been told yet, and which ones the app had stopped.
+/// What became of commands the agent left running (ADR 0225): what it hasn't been told yet, and which ones the app had stopped.
 /// Both are kept over a restart: quitting ends the commands too.
 @MainActor
 final class CommandNotesStore {

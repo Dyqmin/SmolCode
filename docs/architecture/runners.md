@@ -118,7 +118,7 @@ its thread's turn ends it's `outlived`: `RunnerEvent.runningCommands` has all of
 `stopCommand` ends one; the turn's `interrupt` takes only those of its own turn. `SessionRunner.hasRunningCommands` keeps the process (`RunnerPool`). The output isn't an
 event: the open list (`RunningCommandsButton`) asks for it once a second (`commandOutput`). What became of them goes with the user's next message
 (`CommandNotes`, kept in the app's defaults), except to a nested Session from its parent. While a goal runs, they join its running turn instead
-(`GoalCoordinator.tellOfCommands`, ADR 0230), at the command's end or the next turn's start; `ChatRunner.tellRunningTurn` never starts one. Before the app itself stops a process it notes them (`CommandNotesStore.processEnds`).
+(`GoalCoordinator.tellOfCommands`, ADR 0225), at the command's end or the next turn's start; `ChatRunner.tellRunningTurn` never starts one. Before the app itself stops a process it notes them (`CommandNotesStore.processEnds`).
 Rewinding and editing a message stop them; the dialog and the editor say so. A command the app stops, with its turn or on its own, is remembered
 (`CommandNotesStore`, by `RunnerEvent.commandStopped`): Codex writes it as failed, and the transcript shows "Stopped" (`TranscriptModel.isStopped`).
 Known gap: a crash of the app leaves no notes.
@@ -540,7 +540,7 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 - `SessionLifecycle` (AppUI/Runtime, ADR 0233) says where a Session's process is: stopped, starting, running or stopping, and with which Strategy.
   Every start goes through it. One Strategy's start is refused while the other's is under way, and a headless one while the terminal runs; two of the
   same are one. While a process stops, whoever stops it (`SessionRunner.isStopping`), a start waits and makes a new one. A
-  terminal closed while it starts is stopped once it's up. While the Session is rewound a start waits too, and fails if the rewind does (ADR 0234).
+  terminal closed while it starts is stopped once it's up. While the Session is rewound a start waits too, and fails if the rewind does (ADR 0233).
 - Setting **"Use the terminal by default"** (Settings window, app UserDefaults): selecting a Session shows
   the terminal surface; the process is spawned on demand with "Open in Terminal".
 - `AttentionStore.state(of:)` merges every signal: headless pending requests (needs you), headless turns
@@ -561,7 +561,7 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 - "Rewind Conversation and Code" first runs the driver's `fileRestore`, Claude Code's `FileRewind`: a one-off `claude -p --resume <id> --rewind-files
   <prompt uuid>` with stdin `/dev/null`, spawned through the supervisor (Marker, Ledger), 30 s timeout. Success
   is exit 0; otherwise the CLI's `Error: …` line is shown.
-- The Session is held from before its idle process is stopped until the rewind is over (`SessionLifecycle.rewind`, ADR 0234): nothing starts beside the
+- The Session is held from before its idle process is stopped until the rewind is over (`SessionLifecycle.rewind`, ADR 0233): nothing starts beside the
   restore. Whether it worked or not, a process it stopped is started again if Remote Control is on, once the hold is over. The next prompt starts
   `.rewind`. Until a prompt is sent
   the Runner keeps `.rewind` as its `nextLaunch`; after that, `.resume`.

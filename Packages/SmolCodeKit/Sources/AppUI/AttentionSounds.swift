@@ -1,7 +1,7 @@
 import AppCore
 import AppKit
 
-/// An Attention change that can play a sound (ADR 0067, 0069). The app ships no sound files: each event plays
+/// An Attention change that can play a sound (ADR 0067). The app ships no sound files: each event plays
 /// a macOS system sound or a file the user picks in Settings. Nothing plays until one is chosen.
 enum AttentionSound: String, CaseIterable, Identifiable {
     /// A Session started needing you.

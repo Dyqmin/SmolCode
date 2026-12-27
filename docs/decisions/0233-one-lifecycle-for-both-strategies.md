@@ -1,6 +1,6 @@
 ---
 number: 0233
-title: Both Strategies start a Session through one lifecycle, and neither cuts the other's start off
+title: Both Strategies start a Session through one lifecycle, neither cuts the other's start off, and a rewind holds the Session until it's over
 status: accepted
 date: 2026-12-27
 decided-by: Claude, accepted by @Dyqmin
@@ -28,10 +28,22 @@ the terminal's place in `RunnerPool`, which no longer stopped it on quit. A prom
   | running headless | that process | stops it, between turns only |
   | running in the terminal | refused | that terminal |
   | stopping | waits, then starts | waits, then starts |
+  | rewinding (below) | waits, then starts | waits, then starts |
 
 - **A refusal is said, and no prompt is lost:** it goes back to the composer of the Session it was written in, in front of what's typed, and waits there
   if the user is in another Session by then. A refused terminal command isn't put back; the message names it.
 - **Closing a terminal that is still starting** waits for it, then stops it, so none runs on unseen.
+
+**A rewind is a phase too** (added 2026-12-27, was ADR 0234). It stops the idle process, then restores the files with a second one on the same Session (ADR 0059),
+for up to 30 s, and a start in between worked on files that were being replaced.
+
+- **Rewinding** lasts from before the process is stopped until the next prompt would go on from the rewind, whether files are restored or not.
+  `RewindCoordinator` runs its work through `SessionLifecycle.rewind`. A rewind is refused while either Strategy starts, the terminal has the Session, or
+  another rewind runs.
+- **If the rewind fails, whoever waited for it hears of that, and doesn't start.** A prompt goes back to the composer: it was written for what the rewind
+  would have left.
+- **The terminal still drops a rewind that waits for its prompt,** as ADR 0059 has it: "waits, then starts" is about the start only. A terminal opened
+  after a successful rewind, also one that waited for it, continues the whole conversation (`RewindCoordinator.undo`). Restored files stay restored.
 
 ## Invariants
 
@@ -54,3 +66,7 @@ the terminal's place in `RunnerPool`, which no longer stopped it on quit. A prom
 - **A registry of Strategies, or rules as data:** there are two, and a new harness doesn't add one. To look at again with another way to run, such as
   remotely.
 - **In `RunnerPool`:** it sees a start only after the draft's checkout, where the race was.
+- **Refuse a start during a rewind:** simpler, but not only the user starts Sessions. A nested Session's message is dropped when its start is refused, and a goal
+  is paused.
+- **Start all the same after a failed restore:** the agent would go on with the old files and conversation, which the user has just asked to leave.
+- **Hold the Session only while files are restored:** a prompt that waited for the process to stop could go out before the rewind was noted, and miss it.

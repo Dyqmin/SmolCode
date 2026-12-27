@@ -42,7 +42,7 @@ session_exclusion(sessionId, workspaceId)          -- removed from a Workspace i
 - A new Session's branch and model (ADR 0060): under the folder picker, a branch picker (git folders only; the
   checked-out branch read from `HEAD`); the model is picked under the composer's field (ADR 0103). The model is stored as the Session's at the first
   prompt and passed as `--model`. The model, effort and mode picked last in any Session start the next new
-  Session (ADR 0156; Plan and Bypass excepted, ADR 0183), and each Session keeps its own mode across restarts like its model and effort; one with no effort or mode of
+  Session (ADR 0156; Plan and Bypass excepted), and each Session keeps its own mode across restarts like its model and effort; one with no effort or mode of
   its own shows and starts with the last picks. The branch applies at the first prompt
   (`DraftCheckoutCoordinator.checkOut`, before `commitDraft`): `git switch` in the folder (refused with tracked changes or
   while another of our Sessions runs or starts in the repo, which each start holds from its checkout until it's over; the prompt returns to the composer. If the folder or branch is changed
@@ -165,7 +165,7 @@ The above is the `chosen` rule, every Workspace's default. A Workspace stores it
 - A row with pull requests (ADR 0177) shows `PullRequestBadge` at the end of its second line: the PR glyph in the most active
   state's colour (open, then draft, merged, closed; `PullRequestLook.summary`) and the count when there's more than
   one. Hovering it for a moment opens `PullRequestList` in a hover card beside the sidebar (`hoverCard`, a
-  borderless child panel without an arrow; ADR 0179): each PR's title, state, `repo #N` and lines added and
+  borderless child panel without an arrow; ADR 0177): each PR's title, state, `repo #N` and lines added and
   removed; a click opens it in the browser and closes the card. When GitHub couldn't be asked, the list says why (no `gh`, signed out,
   rate limit). The data is `PullRequestsModel.bySession` (read-model.md, "Pull requests").
 - The Workspace switcher is the **Workspace menu** (`WorkspaceMenu`), a popover from the Workspace card at the

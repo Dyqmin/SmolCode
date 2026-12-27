@@ -36,12 +36,21 @@ Images can go with a message, like in the desktop app and the TUI.
   bytes are read again from the line only when its row is decoded (`PromptImages`), and the row keeps 256 px
   thumbnails, not the images. A prompt of images only has empty text: it's a real prompt, but gives the index no
   first prompt or history entry.
+- **Edit, Rewind and Fork keep them** (2026-12-22, was ADR 0182; first only the text came back):
+  - **Edit:** the prompt's images are sent again with the new text. They show above the editor, as before; the text may
+    be empty when there are images. If one can't be read, the edit stops before anything is rewound and says so.
+  - **Rewind and Fork from a prompt:** its images go back to the composer with its text, where each can be removed. An
+    image already waiting there isn't added twice (a rewind undone and made again).
+  - The full images are read again from the prompt's line in the transcript, once per line, off the main thread
+    (`ShownImage.originals`); rows still keep thumbnails only.
 
 ## Why
 
 Screenshots are a large part of how people show Claude a problem, and both official apps take them. Sending
 blocks in the desktop app's order keeps our transcripts the same as its. Lines with images run to megabytes, so
 the read model keeps only the count and a thumbnail is all a row holds.
+
+Images dropped from an edited prompt without a word had Claude answer about a screenshot it no longer saw.
 
 ## Replaces / alternatives considered
 
@@ -51,4 +60,5 @@ the read model keeps only the count and a thumbnail is all a row holds.
 - **Leaving scaling to the CLI:** unverified for stream-json input; an oversize image would fail the turn.
 - **Thumbnails for tool results made when the row is decoded**, like prompts': a group can hold dozens of
   screenshots, decoded whenever the row scrolls into view, for results that are usually never opened.
-- **Editing a prompt with images:** the edit resends the text only, for now.
+- **A × on each image when a prompt is edited:** more to build; Rewind already puts the message in the composer, where images
+  can be removed and added.

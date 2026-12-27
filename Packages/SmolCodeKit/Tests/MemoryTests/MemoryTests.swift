@@ -87,7 +87,7 @@ final class MemoryTests: XCTestCase {
     func testColdLaunchSettles() throws {
         let r = try child("cold-launch", previousRun: false)
         let delta = r.mb("launched") - r.baselineMB
-        XCTExpectFailure("Accepted (ADR 0032): the first full index leaves freed memory in malloc's large cache")
+        XCTExpectFailure("Accepted (ADR 0012): the first full index leaves freed memory in malloc's large cache")
         XCTAssertLessThanOrEqual(delta, Budget.launchDeltaMB,
                                  "cold launch: +\(delta) MB over the child baseline (cap \(Budget.launchDeltaMB) MB)")
     }

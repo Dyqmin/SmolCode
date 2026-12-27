@@ -15,7 +15,7 @@ Amends ADRs 0103 and 0108. The Plan usage card at the bottom of the sidebar goes
 - **A hover card** beside the sidebar has the rest: the full names, the reset's time, the share of the window that has
   passed (what the pace mark stands for), how old the reading is, and the refresh button while it's stale. The button is
   only there; VoiceOver gets it as an action of the sidebar card.
-- **The hover card is the pull requests' one** (ADR 0179), with the same delays (`HoverCardState`). Its bottom edge is
+- **The hover card is the pull requests' one** (ADR 0177), with the same delays (`HoverCardState`). Its bottom edge is
   level with the sidebar card's, so it stays inside the window.
 
 ## Why

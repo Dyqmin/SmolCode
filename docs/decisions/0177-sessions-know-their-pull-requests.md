@@ -45,6 +45,19 @@ added and removed; a click opens the PR). Reply links to a PR read "repo#N · ti
 - **`branch`:** the branch checked out in the Session's folder is added to `session.branches` when a turn ends in the app, and when `get_status`
   is called (ADR 0178).
 
+**The hover card** (added 2026-12-18, was ADR 0179) is no popover:
+
+- **No arrow:** the card is a borderless child panel of the window (`hoverCard(isPresented:rows:card:)`,
+  `HoverCardAnchorView`). It starts just right of the sidebar, and its first row is level with the hovered row,
+  like the desktop app's. It stays on screen, moves with the window and hides when the app is inactive.
+- **Look:** the raised panel (`raisedPanel`, radius 22, the ink raised shade and edge, glass on the system surface).
+  The window draws the shadow, since a SwiftUI shadow would cover the badge and take its hover. The card is 352 pt
+  wide, with 8 pt padding. Rows have radius 14 and a wash on hover. Each row shows the title (13 pt, regular), then
+  the state's glyph and name · `repo #N` · `+N −M` (12 pt).
+- **Numbers verbatim:** PR numbers and line counts are written as they are ("#26428"); SwiftUI's localized
+  `Text` had shown "#26,428".
+- The card takes the first click (a row opens in the browser), then closes so it doesn't come back with the app.
+
 ## Why
 
 The desktop app does exactly this (read from its Session store and code): per-Session `prs` bound from `pr-link`
@@ -55,6 +68,9 @@ ADR 0153 left for this port.
 **Processes while viewing:** `gh auth token` is the one short process that can now run while nothing is being run,
 at most once per gh account per app run, only when there's a PR or a recent branch to ask about. Principle 1 is
 about `claude` processes; the Files panel already runs `git` while viewing. The asks themselves are HTTP.
+
+Dominik compared ours with the desktop app's: the popover's arrow pointing at the Session and the bold, cramped
+rows read worse than the desktop app's plain card.
 
 ## Alternatives considered
 
@@ -67,3 +83,5 @@ about `claude` processes; the Files panel already runs `git` while viewing. The 
 - **For Codex, only the branch:** misses a PR in another repository than the folder's `origin`, or one opened from a worktree Codex made itself.
   **Only `gh pr create`:** misses a PR opened in the browser, or by a script or another tool.
 - **For Codex, any PR URL in a command's output:** `gh pr list` or a log would bind other people's PRs.
+- **A popover without its arrow:** `NSPopover` only offers that through private API.
+- **The hover card as an overlay inside the window:** the sidebar's List clips it, so it can't reach past the sidebar.

@@ -1,22 +1,22 @@
 ---
 number: 0143
-title: The desktop app's wrap_up shows as a Next step card at the end of the last turn; an answer is sent as the next prompt
+title: The desktop app's wrap_up shows as a Next step card at the end of the last turn, an earlier one as a collapsed row; an answer is sent as the next prompt
 status: accepted
 date: 2026-12-09
 decided-by: Claude (requested by @Dyqmin)
 affects: [docs/architecture/read-model.md, docs/architecture/cli-facts.md, docs/product/glossary.md, docs/product/visual-design.md]
 ---
-**Changed since** (noted 2026-12-28): an earlier turn's next step stays in its place as a collapsed row (ADR 0148).
-
 ## Decision
 
 The desktop app's `mcp__ccd_turn__wrap_up` call, which we hid until now, shows as a **Next step** card: the
 read-side half of ADR 0142, built before the app serves any tool of its own.
 
 - **Row:** the call closes the step group and becomes a `.nextStep` row (`TranscriptRow.nextStep`), like a
-  question. It isn't a step any more. `TranscriptModel.publish` always takes it out of its place (the step
-  groups around it stay one group, as around a left-out Task list) and shows **only the last turn's last one,
-  as the transcript's last row**, after the closing message, once the turn is over (not while `turnLive`).
+  question. It isn't a step any more. `TranscriptModel.publish` takes the last turn's last one out of its place (the step
+  groups around it stay one group, as around a left-out Task list) and shows it **as a card, the transcript's last row**, after the closing message, once the turn is over (not while `turnLive`).
+- **An earlier turn's** (2026-12-10, was ADR 0148; first it was left out) stays where it was, as a **collapsed disclosure row**: the question (or
+  "Recap" when it had none) as the title, opening to the recap and the answers it offered, as a plain list with nothing to click
+  (`PastNextStepView`). One that draws no card leaves no row; that's decoded once per row and remembered.
 - **Only a card the desktop app would draw** (`NextSteps.card`): one with a question or answers. A recap alone
   draws none (the desktop app then uses the recap as the Session's status). A call whose result starts
   "Not shown" (the desktop app refused it, and Claude called again) or that failed draws none. The result is read
@@ -45,9 +45,8 @@ read-side half of ADR 0142, built before the app serves any tool of its own.
 here, 62% of them with a question and answers, and we showed none of it. It needs no process and no CLI change,
 it builds the card that our own `wrap_up` will reuse, and it lets the card be judged on real Sessions first.
 
-Only the last turn's card shows because it is a *next* step: once the user has answered or typed something
-else (most of the time, in real data), the question is settled and the closing message already holds the
-answer. Old cards would repeat the closing message in every turn.
+Only the last turn's shows as a card because it is a *next* step: once the user has answered or typed something else, the question is settled.
+An earlier one keeps its row, as in the desktop app: without it, the user's next message ("Amend and force-push") read as a reply to nothing.
 
 ## Limits
 
@@ -58,7 +57,8 @@ answer. Old cards would repeat the closing message in every turn.
 
 ## Replaces / alternatives considered
 
-- **A card in every turn**: rejected, it repeats the closing message turn after turn.
+- **A card in every turn**, also an inert one: rejected, the same weight as the live card for something already decided; it repeats the closing
+  message turn after turn.
 - **A click fills the composer** (like a Visual's `sendPrompt`, ADR 0053): rejected. A Visual is model-written
   code; an answer is a visible label the user picks, and sending it is what the desktop app does.
 - **Keeping `wrap_up` as a hidden step**: it was; the question and its answers were lost.

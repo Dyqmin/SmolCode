@@ -212,7 +212,7 @@ class PanelScrollView: NSScrollView {
 }
 
 /// The bar across the top of a search dialog (Session search, Find in Files): the magnifier, the field and what
-/// follows it. One height for both, a field's height plus a little room (ADR 0119).
+/// follows it. One height for both, a field's height plus a little room (ADR 0118).
 struct SearchDialogBar<Field: View, Trailing: View>: View {
     @ViewBuilder var field: Field
     @ViewBuilder var trailing: Trailing

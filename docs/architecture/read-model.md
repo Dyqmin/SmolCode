@@ -190,7 +190,7 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
 - **Images in prompts** (ADR 0170): the outline knows only how many (`EntryMetadata.imageCount`, from the block
   kinds). Decoding a prompt row reads its line again for the images (`PromptImages`, base64, often megabytes) and
   keeps 256 px thumbnails (`ShownImage`); Quick Look reads the line once more, and so does sending the
-  images again (an edit, a rewind, a fork from the prompt: `ShownImage.originals`, ADR 0182). A prompt of images only has empty
+  images again (an edit, a rewind, a fork from the prompt: `ShownImage.originals`, ADR 0170). A prompt of images only has empty
   text and still counts as a prompt. A tool result's images (`ToolResult.imageCount`) get no thumbnail until
   the step is opened; then the line is read once for all of them, off the main thread.
 - `TranscriptModel` (AppUI) decodes a row's lines with `entry(at:)` only when the row is shown, and keeps
@@ -369,7 +369,7 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
 - Next steps (ADR 0143): the desktop app's `wrap_up` and our own (`NextSteps.toolNames`: `mcp__ccd_turn__wrap_up`,
   `AppToolNames.wrapUp`, ADR 0142; ours gives `answers` as plain labels, and has the same name in a Codex file) closes the step group and becomes a
   `.nextStep` row, not a step. **An earlier turn's** (before the last prompt) stays in its place as a collapsed
-  row (ADR 0148): its question (or "Recap") as the title, opening to the recap and the answers offered as a
+  row (ADR 0143): its question (or "Recap") as the title, opening to the recap and the answers offered as a
   plain list; one that draws no card leaves no row (`drawsNextStep`, decoded once per row). The last turn's is
   taken out of its place (the step groups around
   it are joined, as around a left-out Task list) and shows only the last turn's last one, at the end of the

@@ -187,5 +187,5 @@ Code: `SessionIndexStore.recentPrompts` / `searchPrompts(_:cwdPrefix:)`, `AppMod
   The mode menu under the field follows the mode the CLI reports (`SessionRuntime.permissionMode`).
 - The mode menu under the field (ADR 0103) sets any permission mode the same way (`AppModel.setMode`:
   `set_permission_mode`, else `--permission-mode` from `ClaudeDriver.modeWanted`); ⇧⇥ in the field cycles, without
-  Bypass (ADR 0183). Effort:
+  Bypass (ADR 0156). Effort:
   `apply_flag_settings` on a running process, else `--effort` (kept per Session like the model).

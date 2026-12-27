@@ -49,7 +49,7 @@ struct TranscriptRowView: View {
     var working = false
     /// The files the reply changed, on its last row (ADR 0150).
     var turnChanges: [TranscriptModel.TurnChange] = []
-    /// A next step row that isn't the card at the transcript's end: an earlier turn's (ADR 0148).
+    /// A next step row that isn't the card at the transcript's end: an earlier turn's (ADR 0143).
     var isPastNextStep = false
     /// What a `start_session` call's row shows, the app it acts on, and who started this Session (ADR 0205).
     var nested: NestedCard? = nil
@@ -207,7 +207,7 @@ struct TranscriptRowView: View {
                 AnsweredQuestionsView(items: items, answered: answered)
 
             case .nextStep(let step) where isPastNextStep:
-                // An earlier turn's next step (ADR 0148): its question, opening to the recap and the answers offered.
+                // An earlier turn's next step (ADR 0143): its question, opening to the recap and the answers offered.
                 Disclosure(title: step.question ?? "Recap", systemImage: "arrow.turn.down.right", expanded: expanded, toggle: toggle) {
                     PastNextStepView(step: step)
                 }
@@ -696,7 +696,7 @@ private struct PromptActionBar: View {
 /// the message and sends the new text (ADR 0059). Esc cancels.
 private struct PromptEditor: View {
     @Binding var text: String
-    /// The message's images are sent again with it (ADR 0182), so its text may be empty.
+    /// The message's images are sent again with it (ADR 0170), so its text may be empty.
     var hasImages = false
     /// What the agent left running: it ends with the process (ADR 0225).
     var commands: [RunningCommand] = []

@@ -158,7 +158,7 @@ struct SessionLifecycleTests {
         #expect(isOver)
     }
 
-    // MARK: Rewinds (ADR 0234)
+    // MARK: Rewinds (ADR 0233)
 
     private func rewind() async -> Task<Void, any Error> {
         let task = Task { [work] in try await lifecycle.rewind(id) { try await work.run() } }

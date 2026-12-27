@@ -1,7 +1,7 @@
 import AppCore
 import Runners
 
-/// Where each Session's process is, whichever Strategy runs it, and what may follow (ADRs 0233, 0234). A Session has one process at a time, so both
+/// Where each Session's process is, whichever Strategy runs it, and what may follow (ADR 0233). A Session has one process at a time, so both
 /// Strategies start here. Only the starts and rewinds are kept; whether a process runs or is stopping is its Runner's to say, as it can end by itself and
 /// the pool stops idle ones.
 @MainActor

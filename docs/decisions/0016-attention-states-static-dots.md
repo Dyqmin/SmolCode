@@ -6,7 +6,7 @@ date: 2026-11-27
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/principles.md, docs/product/requirements.md, docs/product/glossary.md]
 ---
-**Changed since** (noted 2026-12-28): waiting dots pulse (ADR 0067), and every dot is filled, so states differ by color and motion, not shape (ADR 0078). The four states, the shortcut and the stable positions hold.
+**Changed since** (noted 2026-12-28): waiting dots pulse, and every dot is filled, so states differ by color and motion, not shape (ADR 0067). The four states, the shortcut and the stable positions hold.
 
 ## Decision
 

@@ -188,7 +188,7 @@ tone (UserDefaults `appearance`: `dark`, `light` or `system`, ADR 0124; `Theme.r
 is another preset in the same tone, handed down as `codeTheme` in the environment (nil while it inherits) and kept
 in `Theme.code`; `codeThemed()` makes it the `theme` of the Files panel and the Find in Files sheet, and
 `SyntaxColors` keeps its code colors as a second table (`SyntaxScope.code`, falling back to the app's). The code
-views' tone is their own (UserDefaults `codeAppearance`, `inherit` by default, ADR 0126): a code theme is made when
+views' tone is their own (UserDefaults `codeAppearance`, `inherit` by default, ADR 0125): a code theme is made when
 either setting differs, the app's preset in the code tone if only the tone does; `codeThemed()` sets its
 `colorScheme`, and `CodeTextView` and the tree set their AppKit `appearance` from it. `SystemAppearance` reads the
 system's tone from `AppleInterfaceStyle` (and its change notification) while the app's appearance is forced. The app mirrors the theme in `Theme.current` and rebuilds its views when it

@@ -49,7 +49,7 @@ public final class ThemeStore {
     nonisolated public static let selectionKey = "themePreset"
     /// The UserDefaults key of the code theme's preset (ADR 0125): `inheritID`, or a preset's id.
     nonisolated public static let codeSelectionKey = "codeThemePreset"
-    /// The UserDefaults key of the code views' appearance (ADR 0126): `inheritID`, or an `AppearanceMode`.
+    /// The UserDefaults key of the code views' appearance (ADR 0125): `inheritID`, or an `AppearanceMode`.
     nonisolated public static let codeAppearanceKey = "codeAppearance"
     /// The code theme's and code appearance's default: the app's.
     nonisolated public static let inheritID = "inherit"

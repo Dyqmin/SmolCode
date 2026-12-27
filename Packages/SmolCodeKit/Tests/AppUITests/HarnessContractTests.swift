@@ -36,7 +36,7 @@ struct HarnessContractTests {
         await driver.pickModel("m2", for: second)
         model.commitDraft(second)
         #expect(driver.mode(of: first) == auto && driver.pickedModel(first) == "m1" && driver.pickedModel(second) == "m2")
-        // Bypass is never the start of another Session (ADR 0183).
+        // Bypass is never the start of another Session (ADR 0156).
         #expect(driver.mode(of: model.startNewSession(folder: root)) == .manual)
     }
 

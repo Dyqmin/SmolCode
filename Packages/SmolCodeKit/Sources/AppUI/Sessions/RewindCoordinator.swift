@@ -26,7 +26,7 @@ struct RewindRequest: Identifiable {
     var canRestoreCode: Bool
 }
 
-/// Rewind and edit (ADRs 0059, 0182): asks, stops the idle process, restores files if wanted, and has the next prompt continue from
+/// Rewind and edit (ADRs 0059, 0170): asks, stops the idle process, restores files if wanted, and has the next prompt continue from
 /// there. The harness writes nothing until that prompt.
 @MainActor @Observable
 final class RewindCoordinator {
@@ -119,7 +119,7 @@ final class RewindCoordinator {
         }
         let asked = needs.transcript(id)
         var stopped = false
-        // Nothing starts in the Session until it's over (ADR 0234), so a prompt sent meanwhile goes on from the rewind.
+        // Nothing starts in the Session until it's over (ADR 0233), so a prompt sent meanwhile goes on from the rewind.
         do { try await lifecycle.rewind(id) { [self] in try await rewind(r, of: asked, restoreCode: restoreCode, in: folder) { stopped = true } } } catch is SessionLifecycle.Refusal {
             needs.show(Self.refusal)
             return false
@@ -191,7 +191,7 @@ final class RewindCoordinator {
     }
 
     /// Sends an edited message: rewinds the conversation (not the code) to before it, then sends the new text with
-    /// the message's images (ADR 0182). An image that can't be read stops it before anything is rewound.
+    /// the message's images (ADR 0170). An image that can't be read stops it before anything is rewound.
     func edit(_ id: SessionID, prompt row: TranscriptRow, text: String) async {
         guard let t = needs.transcript(id), let anchor = await anchor(id, before: row) else { return }
         let shown = t.promptImages(of: row)

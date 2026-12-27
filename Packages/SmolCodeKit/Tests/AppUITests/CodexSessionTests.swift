@@ -653,7 +653,7 @@ struct CodexSessionTests {
         #expect(GoalsModel(defaults: model.defaults)[id]?.objective == "G")
     }
 
-    /// A goal hears at once how a command it left running ended, in its running turn; between turns the note waits for the next (ADR 0230).
+    /// A goal hears at once how a command it left running ended, in its running turn; between turns the note waits for the next (ADR 0225).
     @Test func aRunningGoalHearsHowItsCommandsEnded() async throws {
         let (model, codex, id, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }

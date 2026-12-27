@@ -3,7 +3,7 @@ import Layouts
 import SwiftUI
 
 extension View {
-    /// A card that floats beside this view while `isPresented`, without a popover's arrow (ADR 0179): a borderless
+    /// A card that floats beside this view while `isPresented`, without a popover's arrow (ADR 0177): a borderless
     /// child panel that starts at the sidebar's edge and lines its first row up with this view, like the desktop app's
     /// PR list, or with `.bottom` its bottom edge. The card brings its own environment (the panel is a window of its
     /// own); `HoverCardState` says when to show it.

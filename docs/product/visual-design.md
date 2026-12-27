@@ -18,7 +18,7 @@ Support › SmolCode › Themes ([ADR 0089](../decisions/0089-design-system-pres
 Settings › Code theme picks a preset for the code views only, the Files panel (code view, path bar, tree) and Find in
 Files: **Inherit** (default) uses the app's theme; another preset brings its colors, text levels, accent and code
 colors there ([ADR 0125](../decisions/0125-code-theme.md)). Settings › Code appearance does the same for the tone:
-**Inherit** (default), Dark, Light or Match system ([ADR 0126](../decisions/0126-code-appearance.md)). The colors are in `Theme.palette`:
+**Inherit** (default), Dark, Light or Match system ([ADR 0125](../decisions/0125-code-theme.md)). The colors are in `Theme.palette`:
 
 - **Ink** (every preset but macOS): warm stone shades instead of borders (ADR 0098), dark unless the Appearance is
   light (ADR 0102, 0124: `Theme.inkTone`; the shades come from the preset's `lightPalette`, see below). JetBrains Islands
@@ -118,7 +118,7 @@ ink is dark or light by its tone, ADR 0102). Values below are Stone's dark ones 
   not `Color.accentColor`.
 - **Links** in replies are a calm blue, underlined, not the accent (`palette.link`; ADR 0066).
 - **Attention dots:** all filled. Amber `#FBBF24`, pulsing fast (needs you); gray, pulsing slowly (working); green,
-  still (done, not reviewed); no dot (idle) (ADR 0067, 0078). The Cache ring is 16 pt around an 8 pt dot,
+  still (done, not reviewed); no dot (idle) (ADR 0067). The Cache ring is 16 pt around an 8 pt dot,
   even sizes so the dot stays centered on 1x displays.
 - **Usage bars:** neutral below 60%, amber from 60%, red from 85% (`UsageLevel`); the value takes the
   same color.
@@ -217,7 +217,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   says it. At the bottom the **Plan usage** card (ADR 0103): radius `large` on the content shade, no title, one
   12 pt line per limit (ADR 0207): "5h" / "Week" in secondary, a `UsageBar` with a pace mark for the share of the window that has
   passed, the share used (its `UsageLevel` color from 60%; `tertiary` while the reading is stale), and "4h 23m" to the
-  reset in `tertiary`. Hover opens a hover card (ADR 0179; 352 pt wide, 16 pt padding, bottom edges level): "Plan usage", with the
+  reset in `tertiary`. Hover opens a hover card (ADR 0177; 352 pt wide, 16 pt padding, bottom edges level): "Plan usage", with the
   harness once there are two and the Account if it isn't the default, and
   "Updated 3m ago", then per limit its full name and "1% used", the bar, and "Resets 21:40 · 4h 23m left" with "12% of time
   passed". A refresh `IconButton` in its header shows only while the reading is stale (none yet, older than 15 minutes, or
@@ -240,7 +240,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   when merged, else `arrow.triangle.pull`) at caption size, semibold, then the count when more than one, in the
   state's colour: open `added` green, draft secondary ink, merged `merged` soft purple (system purple in the macOS theme), closed `removed`
   red, tertiary until GitHub answers. Hover (350 ms) opens a hover card just right of the sidebar, its first row
-  level with the Session (ADR 0179): no arrow, the raised panel (radius 22, the window's shadow), 352 pt wide,
+  level with the Session (ADR 0177): no arrow, the raised panel (radius 22, the window's shadow), 352 pt wide,
   8 pt padding; per PR a row (radius 14, a wash on hover) with the title (13 pt, regular, one line), then the
   state's glyph and name in its colour · `repo #N` in secondary · `+N −M` in the diff colours (12 pt, monospaced
   digits, numbers verbatim).
@@ -267,7 +267,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   `.washCircle` close button (`xmark`) in the top corner. No caption, except "Waiting for your answer" (with
   `arrow.turn.down.right`) when the turn is blocked. The recap is in secondary reply text and the question in
   regular reply text. The answers are one `.washProminent` button (the agent's pick, with `⌘` and `↩` KeyCaps drawn in the label's color, `onFill`, so they read on any accent) and
-  `.wash` buttons. No motion. An earlier turn's next step is a quiet disclosure row (ADR 0148): the question with
+  `.wash` buttons. No motion. An earlier turn's next step is a quiet disclosure row (ADR 0143): the question with
   `arrow.turn.down.right`, opening to the recap in secondary reply text and the answers as a plain list.
 - **Code blocks:** wash (radius 10), 12 pt monospaced, padding 12. In a reply, hovering a card shows borderless
   icon buttons at its top right (ADR 0152): `doc.on.doc` Copy, and `play` Run for a shell fence (`bash`, `sh`,
@@ -325,11 +325,11 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Popovers** (ADR 0093): the command Picker, prompt history and MCP servers. Rows at least 40 pt, a neutral
   highlight (radius 14); commands are `/name  summary` in one line with the source as a pill; history has its
   scope as a chrome button with ⇥ beside the search field; MCP has a switch per server.
-- **Session search** (ADR 0094): a sheet of results and a preview. The field (13 pt, ADR 0121) sits in the search
-  dialogs' 44 pt bar (`SearchDialogBar`, ADR 0119). The scope is a chrome button with ⇥ beside the
+- **Session search** (ADR 0094): a sheet of results and a preview. The field (13 pt) sits in the search
+  dialogs' 44 pt bar (`SearchDialogBar`, ADR 0118). The scope is a chrome button with ⇥ beside the
   field; rows have the Attention dot and the matched prompt with marked words; the preview has the status pill,
   a monospaced location line, Open ↵ and a footer of keys.
-- **Find in Files** (ADR 0118, 0119): a 980 × 680 sheet, top to bottom: the 44 pt bar with the 13 pt monospaced field,
+- **Find in Files** (ADR 0118): a 980 × 680 sheet, top to bottom: the 44 pt bar with the 13 pt monospaced field,
   the count and the Aa, W and .* toggles (chrome buttons, tinted while on); 250 pt of rows (the line in 12 pt
   monospace from its first non-blank character, syntax-coloured (a Markdown line inside a fenced block in the
   block's language), matches in the find highlight colour at 45% in

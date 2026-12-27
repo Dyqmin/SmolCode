@@ -8,8 +8,8 @@ These rules are binding. A change to them needs an ADR.
   reviewed**, **idle**. "Needs you" interrupts (badge, notification, sound); finishing plays a quieter
   sound only (ADR 0067).
 - Each state is a filled dot told apart by color and motion: yellow, pulsing fast (needs you); gray,
-  pulsing slowly (working); green, still (done, not reviewed); no dot (idle, the space kept) (ADR 0067,
-  0078). Only the two waiting states pulse; Reduce Motion stops both, and the dots then differ by color
+  pulsing slowly (working); green, still (done, not reviewed); no dot (idle, the space kept) (ADR 0067).
+  Only the two waiting states pulse; Reduce Motion stops both, and the dots then differ by color
   only, so the state is always named in text too (below).
 - The same state text appears in the hover tooltip, in the session header, and as the accessibility label.
 - A shortcut jumps to the next Session that needs you.
@@ -77,7 +77,7 @@ How these rules are drawn (surfaces, radii, type, the button family) is in [visu
   (Debug, 150 Sessions + a 50 MB transcript): warm launch +3.0 MB, plus the 50 MB transcript +6.5 MB, leak
   checks < 0.5 MB, and a cold first launch +31 MB, almost all freed memory held in libmalloc's large cache
   (+4 MB with `MallocLargeCache=0`). The first launch after install is exempt from the launch cap
-  ([ADR 0032](../decisions/0032-cold-first-launch-memory-exception.md)). M2 (step 33): the Changes view
+  ([ADR 0012](../decisions/0012-memory-budget.md)). M2 (step 33): the Changes view
   over 2,000 edits with every snippet highlighted settles at +31 MB (normal-use cap), and highlighting
   the same 100 snippets 20× doesn't grow. With giallo (ADR 0111, 2026-12-04) it settles at +27 MB; grammars
   load per language in use (1–8 MB each). Files panel (ADR 0112, `FilesPanelTests`, 2026-12-10, Debug, a

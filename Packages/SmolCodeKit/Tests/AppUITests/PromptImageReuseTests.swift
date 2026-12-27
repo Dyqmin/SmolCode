@@ -5,7 +5,7 @@ import TestFixtures
 import Testing
 @testable import AppUI
 
-/// An edited, rewound or forked prompt keeps its images (ADR 0182).
+/// An edited, rewound or forked prompt keeps its images (ADR 0170).
 @MainActor
 struct PromptImageReuseTests {
     private func png(_ color: NSColor) throws -> Data {

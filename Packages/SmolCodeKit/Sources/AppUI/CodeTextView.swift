@@ -122,7 +122,7 @@ struct CodeTextView: NSViewRepresentable {
         coordinator.ruler?.theme = context.environment.theme
         let room = context.environment.floatingComposerRoom
         if scroll.additionalSafeAreaInsets.bottom != room { scroll.additionalSafeAreaInsets.bottom = room }
-        // The code theme's tone may differ from the window's (ADR 0126): system and syntax colors resolve in it.
+        // The code theme's tone may differ from the window's (ADR 0125): system and syntax colors resolve in it.
         let appearance = context.environment.theme.nsAppearance
         if scroll.appearance?.name != appearance?.name { scroll.appearance = appearance }
         if let text = coordinator.textView {

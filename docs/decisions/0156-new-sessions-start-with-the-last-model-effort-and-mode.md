@@ -1,10 +1,10 @@
 ---
 number: 0156
-title: New Sessions start with the model, effort and mode picked last in any Session; each Session keeps its mode across restarts, and one with no effort or mode of its own uses the last picks
+title: New Sessions start with the model, effort and mode picked last in any Session, but never in Bypass; each Session keeps its mode across restarts, and one with no effort or mode of its own uses the last picks
 status: accepted
 date: 2026-12-14
 decided-by: "@Dyqmin"
-affects: [docs/architecture/workspaces.md]
+affects: [docs/architecture/workspaces.md, docs/architecture/commands.md]
 ---
 ## Decision
 
@@ -24,6 +24,13 @@ Session; the mode kept in memory only).
 
 Nothing is written to `~/.claude` (principle 2): the CLI's own `defaultMode` and model settings are left alone.
 
+**Bypass permissions holds only for the Session it was picked in** (added 2026-12-22, was ADR 0183; also amends ADR 0103, where ⇧⇥ cycled through every mode):
+
+- **Not a last pick.** Picking Bypass isn't saved in `newSessionMode`, like Plan: other Sessions keep starting in the
+  last other mode picked. A Bypass saved there by an earlier version is ignored.
+- **Per Session as before.** The Session it was picked in keeps it, across restarts too, and its side chats inherit it.
+- **⇧⇥ skips it.** Bypass is picked in the mode menu only (a click or its number); ⇧⇥ from Bypass goes to Auto.
+
 ## Why
 
 @Dyqmin: "i always have to select model effort and mode. it isn't preselected. it should be saved". A model
@@ -31,6 +38,12 @@ picked in a running Session didn't become the next default, effort and mode had 
 was lost on restart. Asked whether a Session with no choice of its own should start with what it showed or with
 the last picks: "with your last picks".
 
+One pick made every new Session, and every old one with no mode of its own, start without permission checks, and a few
+⇧⇥ presses could get there unnoticed. Turning the checks off should be a deliberate choice for one Session. Found in the
+design audit of 2026-12-22.
+
 ## Limits
 
 - A Session running in the terminal or another app shows the last picks too, not the mode it runs in there.
+- A Session that already got Bypass from the last pick has it stored as its own and keeps it until another mode is
+  picked there: it can't be told apart from one where Bypass was chosen.

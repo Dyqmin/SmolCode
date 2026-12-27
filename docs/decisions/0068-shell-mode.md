@@ -49,7 +49,7 @@ leaves it). Return runs the text as a **Shell command** in the Session's folder:
    names where the next command runs (`SmolCode/packages/web`). The model sees a command that ran in a
    subfolder as `cd <dir> && <command>`.
 7. **Sound:** a command that ran 10 s or longer and ends while the app isn't in front plays the
-   "finished" sound, if one is chosen (ADR 0069).
+   "finished" sound, if one is chosen (ADR 0067).
 
 ## Why
 

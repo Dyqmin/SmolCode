@@ -256,7 +256,7 @@ final class TranscriptModel {
     /// The builder's rows minus a pending rewind's hidden range (and a side chat's copied lines), and minus Task
     /// lists: only the running turn's newest one shows, like the desktop app (ADR 0105). Next steps (ADR 0143): the
     /// last turn's last one as the card, only once that turn is over, as the transcript's last row; earlier turns'
-    /// stay in place as collapsed rows (ADR 0148).
+    /// stay in place as collapsed rows (ADR 0143).
     /// The next step card at the transcript's end, if one shows: ⌘↩ on an empty composer sends its first answer.
     private(set) var shownNextStep: NextStep?
     /// The card the user closed (its row's offset); a later turn's card shows again.
@@ -308,7 +308,7 @@ final class TranscriptModel {
                 acrossTaskList = true
                 continue
             // The last turn's next step leaves its place (the steps around it stay one group) and may end the
-            // transcript as the card. An earlier turn's stays where it was, as a collapsed row (ADR 0148).
+            // transcript as the card. An earlier turn's stays where it was, as a collapsed row (ADR 0143).
             case .nextStep where i > lastPrompt:
                 nextStep = r
                 acrossTaskList = true

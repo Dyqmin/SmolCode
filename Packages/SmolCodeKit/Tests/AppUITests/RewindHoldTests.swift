@@ -6,7 +6,7 @@ import Testing
 @testable import AppUI
 import Runners
 
-/// A rewind that restores files has the Session until they're back (ADR 0234). Nothing real is launched.
+/// A rewind that restores files has the Session until they're back (ADR 0233). Nothing real is launched.
 @MainActor
 struct RewindHoldTests {
     /// Restores nothing, and takes until it's let go (or 2 s: a test that's wrong ends too).

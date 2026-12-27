@@ -547,7 +547,7 @@ final class CodexDriver: HarnessDriver, HarnessPlanMode {
 
     // MARK: Picking
 
-    /// Picks for one Session, and for the next ones too. Bypass holds only for this one (ADR 0183).
+    /// Picks for one Session, and for the next ones too. Bypass holds only for this one (ADR 0156).
     func pick(for id: SessionID, _ change: (inout CodexPicks) -> Void) {
         var own = picks[id] ?? CodexPicks()
         change(&own)

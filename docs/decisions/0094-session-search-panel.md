@@ -6,6 +6,8 @@ date: 2026-12-01
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/workspaces.md, docs/product/visual-design.md]
 ---
+**Changed since** (noted 2026-12-28): the field is 13 pt, in the 44 pt bar both search dialogs share (ADR 0118).
+
 ## Decision
 
 Part of the redesign after the "Claude Code UI — minimal" design. Amends ADR 0046's look; what it searches and

@@ -15,7 +15,7 @@ Amends ADR 0112's tree rows, from Dominik:
   Apache-2.0, and `ziishaned/zed-jetbrains-icons`, Apache-2.0; the icons are JetBrains', Apache-2.0), the second's
   16 pt icons over the first, its odd-sized logos only where the first has none. They ship as SVGs in AppUI's
   `Resources/FileIcons` (`name.svg` light, `name_dark.svg` dark) with a `NOTICE.txt`, all drawn at 16 pt; a type's
-  drawing follows the appearance it's drawn in (the code theme's tone, ADR 0126). `FileIcons` picks one by file name
+  drawing follows the appearance it's drawn in (the code theme's tone, ADR 0125). `FileIcons` picks one by file name
   (`package.json`, `Dockerfile`, `go.mod`, `.gitignore`, ESLint, Jest and similar configs), then tests
   (`.test.ts`, `.spec.tsx`), then extension (HTML, Markdown, YAML, SQL, archives, …); anything else gets the
   generic file. Folders use the set's folder.

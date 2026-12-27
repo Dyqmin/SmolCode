@@ -565,7 +565,7 @@ final class ClaudeDriver: HarnessDriver {
     /// The model new Sessions start with: the one picked last, in any Session (nil: the default).
     private var newSessionModel: String? { defaults.string(forKey: "newSessionModel") }
     private var newSessionEffort: EffortLevel? { defaults.string(forKey: "newSessionEffort").flatMap(EffortLevel.init) }
-    /// Plan and Bypass aren't kept (ADR 0183); a Bypass saved by an earlier version is ignored.
+    /// Plan and Bypass aren't kept (ADR 0156); a Bypass saved by an earlier version is ignored.
     var newSessionMode: SessionMode? {
         defaults.string(forKey: "newSessionMode").flatMap(SessionMode.init(rawValue:)).flatMap { $0.isKeptAsLastPick ? $0 : nil }
     }

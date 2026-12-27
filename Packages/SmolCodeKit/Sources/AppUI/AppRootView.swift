@@ -135,12 +135,12 @@ extension AppRootView {
         return t
     }
 
-    /// The code views' tone (ADR 0126): the app's, or their own Appearance.
+    /// The code views' tone (ADR 0125): the app's, or their own Appearance.
     private var codeTone: InkTone {
         AppearanceMode(rawValue: codeAppearance)?.tone(system: systemAppearance.tone) ?? tone
     }
 
-    /// The code theme's preset in the code tone (ADR 0125, 0126), or nil while both inherit the app's. Kept in
+    /// The code theme's preset in the code tone (ADR 0125), or nil while both inherit the app's. Kept in
     /// `Theme.code`.
     private var codeTheme: Theme? {
         let inheritsPreset = codePresetID == ThemeStore.inheritID
@@ -300,7 +300,7 @@ public struct AppCommands: Commands {
 
 /// The system's light or dark (ADR 0124), observed. While the app's own appearance is unset it's
 /// `NSApp.effectiveAppearance`; while it's forced (Appearance › Dark or Light) the code views may still match the
-/// system (ADR 0126), so it's read from the system's setting, which posts a notification when it changes.
+/// system (ADR 0125), so it's read from the system's setting, which posts a notification when it changes.
 @MainActor @Observable
 final class SystemAppearance {
     private(set) var tone: InkTone = .dark

@@ -135,7 +135,7 @@ enum FileIcons {
         let pair = cache[stem] ?? {
             let light = load(stem) ?? load("any_type") ?? NSImage()
             let darkImage = load(stem + "_dark") ?? light
-            // Drawn on demand, so it follows the appearance it's drawn in (the code theme's tone, ADR 0126).
+            // Drawn on demand, so it follows the appearance it's drawn in (the code theme's tone, ADR 0125).
             nonisolated(unsafe) let both = (light, darkImage)
             let dynamic = NSImage(size: light.size, flipped: false) { rect in
                 let isDark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua

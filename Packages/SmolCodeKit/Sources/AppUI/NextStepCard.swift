@@ -83,7 +83,7 @@ struct NextStepCard: View {
     }
 }
 
-/// An earlier turn's next step, opened (ADR 0148): the recap, then the answers it offered. Nothing to click: the
+/// An earlier turn's next step, opened (ADR 0143): the recap, then the answers it offered. Nothing to click: the
 /// turn has moved on.
 struct PastNextStepView: View {
     let step: NextStep

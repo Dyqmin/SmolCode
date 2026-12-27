@@ -58,7 +58,7 @@ enum PullRequestLook: Equatable, CaseIterable {
 }
 
 /// The sidebar row's PR mark (ADR 0177): the glyph in the state's colour, the count when there's more than one, and on
-/// hover a card listing them beside the sidebar, like the desktop app (ADR 0179).
+/// hover a card listing them beside the sidebar, like the desktop app (ADR 0177).
 struct PullRequestBadge: View {
     let items: [PullRequestsModel.Item]
     var onSelection = false

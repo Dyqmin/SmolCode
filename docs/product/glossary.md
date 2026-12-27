@@ -22,7 +22,7 @@ Not a Connector: it isn't listed with them. Code: `AppTool`, `AppToolRegistry`, 
 
 How much a Session needs the user. One of four values: **needs you**, **working**, **done but not
 reviewed**, **idle**. "Needs you" interrupts. Shown as a filled dot (color; idle has none) that
-pulses while waiting (ADR 0067, 0078). A Session also needs you when its last turn ended blocked on the user's
+pulses while waiting (ADR 0067). A Session also needs you when its last turn ended blocked on the user's
 answer (a Next step with `blocked`, ADR 0144). A Session is working from Return, while its process starts (ADR 0172).
 Code: `AttentionState`, `AttentionDot`.
 
@@ -136,7 +136,7 @@ an Excerpt with its file and line (`<!-- attach: /path/file.py:L17 -->`). Code: 
 `@path` mention, shown in the composer as a token with the file's icon and name (`FileMentions`, ADR 0141).
 Images go with a message too: paste, drop or pick them, and they wait above the field as thumbnails; sent as
 image blocks and shown above the prompt (`PromptImage`, `ShownImage`, ADR 0170). Editing, rewinding to or
-forking from a prompt keeps its images (ADR 0182).
+forking from a prompt keeps its images (ADR 0170).
 
 ## Dictation
 
@@ -210,7 +210,7 @@ inside one turn). Code: `NestedSessionRecord`, `NestedSessionsModel`, `NestedCar
 
 The card at the end of the last turn when the agent leaves the user a decision: its recap, one question, and one or
 two answers to click (a click sends the answer as the next message). From the desktop app's `wrap_up` call; a
-turn with only a recap shows none. An earlier turn's stays in its place, collapsed to its question (ADR 0148).
+turn with only a recap shows none. An earlier turn's stays in its place, collapsed to its question (ADR 0143).
 Code: `NextStep`, `NextSteps`, `NextStepCard`, `PastNextStepView`, `TranscriptRow.nextStep`. ADR 0143.
 
 ## No folder

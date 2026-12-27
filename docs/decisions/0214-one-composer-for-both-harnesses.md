@@ -16,7 +16,7 @@ What Codex doesn't have is left out (`/` commands, the context bar); a message s
   gone, as a Session keeps its harness. Models are listed by name only. "More models" opens beside the menu, which keeps its size.
   The effort is a slim track with a stop for each level the model takes.
 - **Picks are kept apart from Claude's** (`CodexPicks`: mode, model, effort): per Session, and the last ones for the next new Session, as in
-  ADR 0156. Bypass holds only for its Session and ⇧⇥ skips it (ADR 0183).
+  ADR 0156: Bypass holds only for its Session and ⇧⇥ skips it.
 - **They go with every turn.** A change applies from the next turn, also the mode: Codex can't change a running turn's permissions.
   The mode menu says so.
 - **An existing Session** goes on with the model and effort of its last turn, from its file. Its mode isn't taken from the file: a

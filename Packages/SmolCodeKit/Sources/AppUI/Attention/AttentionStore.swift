@@ -191,7 +191,7 @@ final class AttentionStore {
         if needing != needsYou { needsYou = needing }
         // Notify only when the user isn't already looking at that Session.
         for id in fresh where !(signals.appIsActive() && id == signals.selected()) { notify(id) }
-        // Sounds only for Sessions this app runs (ADR 0069): one running in another terminal finishes there,
+        // Sounds only for Sessions this app runs (ADR 0067): one running in another terminal finishes there,
         // where the user is watching it.
         let ours = Set(signals.runtimes().keys).union(signals.terminals())
         let done = Set(candidates.filter { ours.contains($0) && state(of: $0) == .doneUnreviewed })

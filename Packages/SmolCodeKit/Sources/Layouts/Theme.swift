@@ -464,7 +464,7 @@ public struct Theme: Sendable, Codable, Equatable {
         return t
     }
 
-    /// The color scheme of this theme's tone, for a subtree drawn in another tone than the window (ADR 0126).
+    /// The color scheme of this theme's tone, for a subtree drawn in another tone than the window (ADR 0125).
     public var colorScheme: ColorScheme { inkTone == .light ? .light : .dark }
 
     /// The AppKit appearance of this theme's tone, for AppKit views in such a subtree.

@@ -111,7 +111,7 @@ final class ComposerStore {
         images[id, default: []] += shown
     }
 
-    /// A prompt's images go back to the composer of `id` with its text (a rewind, a fork from your message; ADR 0182).
+    /// A prompt's images go back to the composer of `id` with its text (a rewind, a fork from your message; ADR 0170).
     /// One already waiting there isn't added again: a rewind undone and made again.
     func bringBack(_ old: [ShownImage], to id: SessionID) async {
         guard !old.isEmpty else { return }

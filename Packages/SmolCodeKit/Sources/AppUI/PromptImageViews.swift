@@ -39,7 +39,7 @@ struct ShownImage: Sendable, Equatable, Identifiable {
         }
     }
 
-    /// The full images of a prompt, to send again (an edit, a rewind, a fork; ADR 0182): each line is read once.
+    /// The full images of a prompt, to send again (an edit, a rewind, a fork; ADR 0170): each line is read once.
     /// Fewer than asked for when some can't be read.
     @concurrent nonisolated static func originals(of images: [ShownImage]) async -> [PromptImage] {
         var lines: [String: [PromptImage]] = [:]
