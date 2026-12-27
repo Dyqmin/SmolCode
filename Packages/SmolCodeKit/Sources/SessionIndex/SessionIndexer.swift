@@ -310,7 +310,17 @@ public actor SessionIndexer {
         stats.statted += 1
         guard var record = known else {
             let fresh = try quickIndex(url, id: try sessionID(url), stat: st)
-            writes.append { try fresh.insert($0) }
+            let thread = CodexRollout.threadID(of: url)
+            if let thread { dirtyRows[thread] = nil }
+            writes.append { db in
+                var fresh = fresh
+                // A new thread's file can be read before the app has stored whose it is (`noteThread`): that row has the thread's ID.
+                if let thread, thread != fresh.id, let early = try SessionIndexStore.session(db, id: thread) {
+                    fresh.lastSeenOffset = min(early.lastSeenOffset, fresh.size)
+                    try early.delete(db)
+                }
+                try fresh.insert(db)
+            }
             stats.added += 1
             if consume, (try? prepareConsume(fresh, writes: &writes)) != nil { stats.consumed += 1 }
             return
@@ -432,6 +442,14 @@ public actor SessionIndexer {
         return NestedBrief(message)?.task ?? message  // a nested Session's task, not its background (ADR 0205)
     }
 
+    /// A Session that starts with a goal is named by what it's for, without the command.
+    private static func titleText(_ message: String) -> String {
+        let command = "/goal "
+        guard message.hasPrefix(command) else { return message }
+        let objective = message.dropFirst(command.count).trimmingCharacters(in: .whitespacesAndNewlines)
+        return objective.isEmpty ? message : objective
+    }
+
     static func apply(_ m: EntryMetadata, to r: inout SessionRecord) {
         if r.cwd == nil, let cwd = m.cwd { r.cwd = cwd; RunClassifier.apply(to: &r) }
         // A fork starts with a copy of its parent's lines, uuids included: the first user line's uuid is
@@ -443,7 +461,7 @@ public actor SessionIndexer {
             if r.lastActivityAt == nil || ts > r.lastActivityAt! { r.lastActivityAt = ts }
         }
         if m.isRealPrompt, r.firstPrompt == nil, m.promptText?.isEmpty == false {
-            r.firstPrompt = m.promptText.map(Self.message(of:))
+            r.firstPrompt = m.promptText.map { Self.titleText(Self.message(of: $0)) }
             if let branch = m.gitBranch { r.gitBranch = branch }
         }
         if let title = m.title {

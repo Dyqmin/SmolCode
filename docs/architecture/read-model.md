@@ -142,7 +142,11 @@ no Workspace leads to them.
 `v24-harness` (ADR 0213) adds `session.harness`, `session.threadId` and `harness_thread` ("Codex files" above).
 `v25-codex-models` (ADR 0214) re-reads Codex Sessions for their model and effort. `v26-codex-pull-requests` (ADR 0217) sets their
 `prOffset` back to 0. `v27-context-fill` adds
-`session.contextTokens` and `session.contextWindow`, and re-reads Codex Sessions for them.
+`session.contextTokens` and `session.contextWindow`, and re-reads Codex Sessions for them. `v29-goal-titles` takes the command off
+`firstPrompt` where it starts with `/goal`: such a Session is named by the objective (`SessionIndexer.titleText`).
+
+A new Codex thread's file, a fork's most of all, can be read before `noteThread` has stored which Session it is. Its row then has the thread's ID; once the
+Session is known, the row is replaced by one with the right ID, in the same write (`path` is unique, so inserting beside it would fail the whole scan).
 
 The index is derived and safe to delete, except for the Workspace tables, `harness_thread` and `lastSeenOffset`, which only
 exist here. GRDB migrations are versioned from day one; a shipped migration is never edited.

@@ -109,6 +109,42 @@ struct CodexIndexTests {
         #expect(try await indexer.scan().unchanged == 1)
     }
 
+    /// A new thread's file can be read before the app has stored which Session it is. Stored later, the row moves to that Session,
+    /// and the scan goes on for every other file.
+    @Test func aThreadReadBeforeItsSessionWasKnownMovesToIt() async throws {
+        let first = "019a0000-0000-7000-8000-0000000000e1", second = "019a0000-0000-7000-8000-0000000000e2"
+        _ = try write(first, Self.meta(first) + Self.prompt("m1", "One"))
+        try await indexer.scan()
+        try store.noteThread(first, of: SessionID("ours"), harness: .codex)
+        _ = try write(second, Self.meta(second) + Self.prompt("m1", "Two"))
+        try await indexer.scan()
+        #expect(try store.session(SessionID("ours")) != nil)
+        #expect(try store.session(SessionID(first)) == nil)
+        #expect(try store.session(SessionID(second)) != nil)
+    }
+
+    @Test func aGoalsObjectiveIsTheTitle() async throws {
+        let goal = Self.line("event_msg", #"{"type":"thread_goal_updated","threadId":"\#(Self.a)","goal":{"objective":"All tests pass","status":"active","createdAt":1}}"#)
+        _ = try write(Self.a, Self.meta(Self.a) + goal)
+        try await indexer.scan()
+        #expect(try store.session(SessionID(Self.a))?.firstPrompt == "All tests pass")
+        try await indexer.consumeDirty()
+        #expect(try store.session(SessionID(Self.a))?.firstPrompt == "All tests pass")
+    }
+
+    @Test func titlesOfGoalsReadBeforeLoseTheCommand() throws {
+        let db = try DatabaseQueue()
+        try SessionIndexStore.migrator.migrate(db, upTo: "v28-accounts-per-harness")
+        try db.write { db in
+            for (id, prompt) in [("a", "/goal All tests pass"), ("b", "/goal"), ("c", "Say /goal x")] {
+                try db.execute(sql: "INSERT INTO session (id, path, encodedFolder, size, inode, mtime, firstPrompt, relocated) VALUES (?, ?, 'f', 0, 0, ?, ?, 0)",
+                               arguments: [id, id, Date(), prompt])
+            }
+        }
+        try SessionIndexStore.migrator.migrate(db)
+        #expect(try db.read { try String.fetchAll($0, sql: "SELECT firstPrompt FROM session ORDER BY id") } == ["All tests pass", "/goal", "Say /goal x"])
+    }
+
     @Test func aNameGivenInCodexIsTheTitle() async throws {
         let url = try write(Self.a, Self.meta(Self.a) + Self.prompt("p", "Hi"))
         try await indexer.filesChanged([url])

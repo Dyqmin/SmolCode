@@ -344,6 +344,10 @@ public final class SessionIndexStore: Sendable {
             try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL WHERE harness = 'codex'")
         }
         registerAccountsPerHarness(&m)
+        m.registerMigration("v29-goal-titles") { db in
+            // Sessions that start with a goal are named by its objective.
+            try db.execute(sql: "UPDATE session SET firstPrompt = trim(substr(firstPrompt, 7)) WHERE firstPrompt LIKE '/goal _%'")
+        }
         return m
     }
 }
