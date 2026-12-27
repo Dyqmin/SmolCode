@@ -70,6 +70,8 @@ public final class CodexRunner: ChatRunner {
     private struct Goal {
         /// Codex's word for how it stands: with anything but `active` no other turn starts.
         var status = "active"
+        /// Codex took it as active. Until then what comes says how the thread's goal stood before: told after each `thread/resume`.
+        var isSet = false
         /// Turns in a row without a tool call, and whether this one had any.
         var idleTurns = 0, usedTool = false
         /// Why it's being halted from here.
@@ -267,6 +269,7 @@ public final class CodexRunner: ChatRunner {
             if let status = answer["goal"]?["status"]?.stringValue, status != "active", goal?.halt == nil {
                 throw CodexError(method: "thread/goal/set", message: "Codex keeps it as \(status)")
             }
+            goal?.isSet = true
             expectGoalTurn()
         } catch {
             goal = nil
@@ -309,6 +312,8 @@ public final class CodexRunner: ChatRunner {
             eventContinuation.yield(.goal(.adopted(objective)))
             if turnID == nil { expectGoalTurn() }
         }
+        if status == "active" { goal?.isSet = true }
+        guard goal?.isSet == true || goal?.halt != nil else { return }
         goal?.status = status
         // Between turns nothing else says it's over.
         if status != "active", turnID == nil { endGoal() }
@@ -383,6 +388,14 @@ public final class CodexRunner: ChatRunner {
         }
         lastSend = task
         try await task.value
+    }
+
+    public func tellRunningTurn(_ note: String) async throws -> Bool {
+        guard connection != nil, let threadID, let turnID, operation == nil else { return false }
+        do {
+            _ = try await request("turn/steer", ["threadId": .string(threadID), "expectedTurnId": .string(turnID), "input": input(note, [])])
+            return true
+        } catch let error as CodexError where error.saysNoActiveTurn { return false }
     }
 
     /// Images go as `data:` URLs: the file then holds them, where a path would only point at a file that can go.

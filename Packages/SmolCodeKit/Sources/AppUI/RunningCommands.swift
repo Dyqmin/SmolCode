@@ -19,11 +19,24 @@ extension AppModel {
         }
     }
 
-    /// The agent isn't told by its harness, and would go on as if the command still ran: it hears it with the next message.
+    /// Its harness tells the agent little (codex-facts), and nothing of a command the user stopped: it hears it with the next message, or
+    /// at once while it works towards a goal (ADR 0230).
     func commandEnded(_ command: RunningCommand, _ end: CommandEnd, in id: SessionID) {
         note([CommandNotes.line(command, end)], for: id)
+        Task { await tellGoalOfCommands(id) }
         // Its Session may have been all that kept a nested one waiting for a slot.
         Task { await settleNested() }
+    }
+
+    /// A goal may go on for hours without a message to take the notes along, so they join its turn. Between two turns they wait
+    /// for the next one's start; they never start a turn.
+    func tellGoalOfCommands(_ id: SessionID) async {
+        guard goals[id]?.state == .running, let rt = runtimes[id], tellingGoals.insert(id).inserted else { return }
+        defer { tellingGoals.remove(id) }
+        while goals[id]?.state == .running, let notes = commandNotes[id.rawValue], !notes.isEmpty {
+            guard (try? await rt.runner.tellRunningTurn(CommandNotes.reminder(notes))) == true else { return }
+            commandNotesDelivered(notes.count, to: id)
+        }
     }
 
     /// Before the app stops a Session's process: what ends with it, noted now, as the Session may not be followed until the end.

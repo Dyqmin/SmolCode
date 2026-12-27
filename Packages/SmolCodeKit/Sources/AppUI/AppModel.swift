@@ -813,6 +813,8 @@ public final class AppModel {
     }
 
     var pendingRewinds: [SessionID: PendingRewind] = [:]
+    /// Sessions whose goal is being told how commands ended.
+    @ObservationIgnored var tellingGoals: Set<SessionID> = []
 
     /// The rewind the user is asked to confirm.
     struct RewindRequest: Identifiable {

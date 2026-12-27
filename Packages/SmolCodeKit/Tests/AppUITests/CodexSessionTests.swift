@@ -543,6 +543,38 @@ struct CodexSessionTests {
         #expect(GoalsModel(defaults: model.defaults)[id]?.objective == "G")
     }
 
+    /// A goal hears at once how a command it left running ended, in its running turn; between turns the note waits for the next (ADR 0230).
+    @Test func aRunningGoalHearsHowItsCommandsEnded() async throws {
+        let (model, codex, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        func item(_ event: String, _ item: String, _ more: String = "") {
+            codex.connection(id)?.emit(#"{"method":"item/\#(event)","params":{"threadId":"thread-\#(id.rawValue)","item":{"type":"commandExecution","id":"\#(item)","processId":"\#(item)","command":"/bin/zsh -lc 'npm run \#(item)'"\#(more)}}}"#)
+        }
+        func told() -> [String] { codex.sent(id, "turn/steer").compactMap { $0["input"]?.arrayValue?.first?["text"]?.stringValue } }
+        await model.sendTyped("Start them")
+        for name in ["one", "two"] { item("started", name) }
+        codex.endTurn(id)
+        try await wait { model.runtimes[id]?.runningCommands.count == 2 && model.runtimes[id]?.isTurnActive == false }
+        await model.sendTyped("/goal G")
+        goalTurn(codex, id, "g1", ends: false)
+        try await wait { model.goals[id]?.turns == 1 }
+        item("completed", "one", #","exitCode":1"#)
+        try await wait { told().count == 1 }
+        #expect(told()[0].hasPrefix("<system-reminder>") && told()[0].contains("- `npm run one` ended by itself, exit code 1."))
+        #expect(codex.sent(id, "turn/start").count == 1)
+
+        codex.connection(id)?.emit(#"{"method":"turn/completed","params":{"threadId":"thread-\#(id.rawValue)","turn":{"id":"g1","status":"completed"}}}"#)
+        item("completed", "two", #","exitCode":0"#)
+        try await wait { model.runtimes[id]?.runningCommands.isEmpty == true }
+        #expect(told().count == 1)
+        goalTurn(codex, id, "g2", ends: false)
+        try await wait { told().count == 2 }
+        #expect(told()[1].contains("npm run two") && !told()[1].contains("npm run one"))
+        try await wait { model.addingCommandNotes(to: "Hi", for: id).count == 0 }  // once Codex has answered
+        #expect(codex.sent(id, "turn/start").count == 1 && told().count == 2)
+        await model.services.pool.shutdownAll()
+    }
+
     @Test func aGoalWaitsForTheTurnAndPausesAtItsLimit() async throws {
         let (model, codex, id, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }

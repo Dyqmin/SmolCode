@@ -134,6 +134,21 @@ struct CodexRunnerTests {
         try await wait("events") { goalEvents.last == .halted(.met) && turnEnds == 1 }
     }
 
+    /// Codex tells how a resumed thread's goal stands right after it answers the resume, when the app may be starting it already.
+    @Test func howAResumedGoalStoodDoesntEndIt() async throws {
+        try await start()
+        let pursuing = Task { try await runner.pursue("G", resuming: true) }
+        try await wait("settings") { sent("thread/settings/update").count == 1 }
+        goal("paused")
+        try await answer("thread/settings/update", 0, #""result":{}"#)
+        try await answer("thread/goal/set", 0, #""result":{"goal":{"objective":"G","status":"active"}}"#)
+        goal("active")
+        try await pursuing.value
+        goalTurn("U1")
+        try await wait("turn") { goalEvents.contains(.turn(note: nil)) }
+        #expect(goalEvents == [.turn(note: nil)] && turnEnds == 0)
+    }
+
     /// Codex leaves an interrupted goal active, and may have started the next turn already.
     @Test func stoppingPausesTheGoalAndCatchesALateTurn() async throws {
         try await pursue()

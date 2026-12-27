@@ -212,7 +212,9 @@ extension AppModel {
         case .adopted(let objective):
             goals[id] = SessionGoal(objective: objective, state: .running, hasRun: true)
             runGoalClock(id, runtimes[id]?.runner.currentState == .running)
-        case .turn: goals[id]?.turns += 1
+        case .turn:
+            goals[id]?.turns += 1
+            Task { await tellGoalOfCommands(id) }
         case .halted(let end): goalHalted(end, in: id)
         }
     }

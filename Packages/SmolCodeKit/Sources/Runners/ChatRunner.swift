@@ -20,6 +20,8 @@ public protocol ChatRunner: SessionRunner {
     func stopCommand(_ id: String) async throws
     /// The end of what such a command wrote so far. Asked for while it's looked at, as it can write a lot.
     func commandOutput(_ id: String) -> String
+    /// Tells the agent something in the turn that runs. False, and nothing is told, when none does: it never starts one.
+    func tellRunningTurn(_ note: String) async throws -> Bool
     /// Works towards `objective`, turn after turn without being asked, until it's met or halted (ADR 0226). To the app that's one
     /// long turn: the state stays `running`, `.goal` events tell its steps, and `turnEnded` comes once, after `.halted`. Only
     /// between turns. `resuming`: the same goal goes on after a halt.
@@ -186,6 +188,7 @@ extension HeadlessRunner: ChatRunner {
     /// Claude Code's own background tasks aren't followed.
     public func stopCommand(_ id: String) async throws {}
     public func commandOutput(_ id: String) -> String { "" }
+    public func tellRunningTurn(_ note: String) async throws -> Bool { false }  // only commands' ends are told so far
 
     public func observe(_ handle: @escaping @MainActor (RunnerEvent) -> Void) -> Task<Void, Never> {
         let events = events

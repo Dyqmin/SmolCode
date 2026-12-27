@@ -99,7 +99,8 @@ reviewer was told is left out (`CodexDecoder.threads`), and its steps belong to 
 its thread's turn ends it's `outlived`: `RunnerEvent.runningCommands` has all of those, each time that changes, and `commandEnded` says how one ended.
 `stopCommand` ends one; the turn's `interrupt` takes only those of its own turn. `SessionRunner.hasRunningCommands` keeps the process (`RunnerPool`). The output isn't an
 event: the open list (`RunningCommandsButton`) asks for it once a second (`commandOutput`). What became of them goes with the user's next message
-(`CommandNotes`, kept in the app's defaults), except to a nested Session from its parent. Before the app itself stops a process it notes them (`noteCommandsEnding`).
+(`CommandNotes`, kept in the app's defaults), except to a nested Session from its parent. While a goal runs, they join its running turn instead
+(`tellGoalOfCommands`, ADR 0230), at the command's end or the next turn's start; `ChatRunner.tellRunningTurn` never starts one. Before the app itself stops a process it notes them (`noteCommandsEnding`).
 Known gaps: editing a message stops them without saying so first; a crash of the app leaves no notes.
 
 ## Strategies
@@ -312,7 +313,8 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
 
 - **Codex** (`CodexRunner`, "Goals"): sets the thread's settings, then the goal. A turn that ends with the goal `active` (by `thread/goal/updated`) keeps the state
   `running`; if no other starts within `stopGrace` the goal is paused. `interrupt` pauses first and stops a turn that still starts. Before every `thread/resume` a stored active goal
-  is paused. One the agent set because the user asked in words is taken over (`.adopted`).
+  is paused. One the agent set because the user asked in words is taken over (`.adopted`). Right after `thread/resume` Codex tells how the goal stood: until ours is
+  set (`Goal.isSet`) that is ignored, or it would end the goal being started, and the next `active` would look like the agent's own.
 - **Claude Code** (`HeadlessRunner.passes`): halting sends `/goal clear`. The goal's `result` is held until the clearing's own came, so a message can't set it off in between, and the
   app hears nothing of that turn. A turn that ends without a halt is a met goal; `HarnessDriver.goalWasMet` checks the file for one judged impossible.
 - **A goal the last process left active** is cleared the same way before the first message (`clearStoredGoal`), when the transcript's last check didn't find it met: `--resume` brings

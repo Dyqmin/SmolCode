@@ -90,7 +90,8 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   it ends, after `turn/completed`. Until then the file doesn't have the command at all. `item/commandExecution/outputDelta` goes on too
   (0.180.0).
   - `terminate` answers `{"terminated": true}`, then the item comes as `failed`, with exit code -1 or 137 (a shell loop, both seen); for one that's over already it's `false`.
-  - **The model isn't told** that one ended or was stopped, and no turn starts: asked, it still had them as just started.
+  - **The model is told little,** and no turn starts. Its next request has a developer message, `<command_sessions>running 79319 | exited; poll to collect
+    23025</command_sessions>`: numbers, without the command or how it ended. One stopped with `terminate` just isn't in it any more (mock model, 2026-12-27).
   - `thread/backgroundTerminals/list` has `itemId`, `processId`, `command` and `cwd` of the thread's own, not of its subagents'; the PID, CPU and memory were null.
 - **`turn/steer`** answered at once while a command ran: Codex took the message without waiting for the command. The file has a second
   `UserMessage` in the same turn; `clientUserMessageId` comes back as `client_id`. After the turn: "no active turn to steer".
@@ -142,6 +143,8 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   - A review's result is the last `agentMessage`, with the findings as text; `ExitedReviewMode` has them as data (`review_output.findings`).
   - In the file, the reviewer's lines are among the Session's with a `thread_id` and `turn_id` of their own, its prompt included, and that turn gets no
     end. The reviewer also has a rollout of its own (`source: {"subagent": "review"}`), which stays when the Session is deleted.
+  - **The reviewer can't ask:** its `turn_context` has `approval_policy: "never"` whatever the thread's is, and an escalated command fails with "you cannot ask for
+    escalated permissions" (mock model, 2026-12-27).
   - `thread/fork` after a review works; `thread/revert` to before one fails ("does not have a persisted start boundary").
   - **Started during a turn, both stop that turn.** A steer with the old turn's ID is then refused.
 - **Goals** (0.180.0, 2026-12-27; mock model unless said). `thread/goal/set` (`objective`, `status`, `tokenBudget`, `origin: "user"`) starts a turn at once, and each
@@ -155,6 +158,8 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   - `tokenBudget` reached: `budgetLimited`, the turn is told to wrap up, no other starts; `active` with the same budget stays limited. `tokensUsed` leaves out cached input.
   - A usage limit gives `usageLimited`, another error `blocked`. The model's `update_goal` sets `complete`, `blocked` (told to only after three turns with the same
     blocker) or, asked to, `paused`; `create_goal` is only for when the user asks.
+  - **Right after the answer to `thread/resume` comes a `thread/goal/updated`** with how the thread's goal stands, also `paused` (3 of 3, 2026-12-27).
+  - The goal tools are deferred: the model finds them in `exec` as `tools.goals__update_goal`; the goal's prompt only says `update_goal`.
   - Goal turns run with the thread's settings: `thread/settings/update` sets model, effort, approvals and sandbox.
   - `thread/fork` leaves the goal behind unless `deferGoalContinuation` is true. `thread/revert` and a compaction keep it as it is.
   - On the wire: `thread/goal/updated` (also with the usage, before a pause, still as `active`) and `thread/goal/cleared`.
