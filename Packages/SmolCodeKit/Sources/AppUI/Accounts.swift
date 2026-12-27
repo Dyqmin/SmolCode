@@ -51,8 +51,13 @@ extension AppModel {
     /// The Account a Session runs under: the one whose folder holds its transcript. A Session not written yet
     /// takes the Account it was started under; a fork or side chat, its parent's.
     func account(of id: SessionID) -> AccountRecord {
+        if let known = storedAccounts[id] { return account(known) }
         let driver = driver(of: id), harness = harness(of: id)
-        if let path = (try? store.session(id))??.path { return driver.account(owning: URL(fileURLWithPath: path)) ?? account(AccountKey(harness)) }
+        if let path = (try? store.session(id))??.path {
+            let key = driver.account(owning: URL(fileURLWithPath: path))?.key ?? AccountKey(harness)
+            storedAccounts[id] = key
+            return account(key)
+        }
         if let parent = pendingForks[id]?.from, parent != id { return account(of: parent) }
         return account(AccountKey(harness, account: sessionAccounts[id]))
     }

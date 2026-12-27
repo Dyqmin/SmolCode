@@ -465,6 +465,7 @@ public final class AppModel {
             guard let self else { return }
             sidebar = snapshot
             storedCwd = [:]
+            storedAccounts = [:]
             accountsChanged(snapshot.accounts)
             let repos = snapshot.sections.compactMap(\.record.repoPath).map { URL(fileURLWithPath: $0) }
             harnesses.readCommands(repos: repos) { self.workspaceAccount($0) }
@@ -1195,6 +1196,8 @@ public final class AppModel {
     /// Sessions' folders as the index has them, read once: views ask on every render (the composer, the top bar, every
     /// prompt's file mentions as it's measured), and each ask was a database read. Cleared with each sidebar snapshot.
     @ObservationIgnored private var storedCwd: [SessionID: URL?] = [:]
+    /// Indexed Sessions' Accounts, kept as long, for the same reason.
+    @ObservationIgnored var storedAccounts: [SessionID: AccountKey] = [:]
 
     func cwd(of id: SessionID) -> URL? {
         if let c = newSessions[id] { return c }

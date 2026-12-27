@@ -210,7 +210,8 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
     another process, ends the first. `account/login/cancel` ends it with `success: false`. One that succeeds wasn't seen.
   - A running process keeps the login it started with, and isn't told when it changes.
   - `session_meta.creator_account_id` says who made a thread, not who pays for its turns: any login in the folder can resume it. A thread of another folder isn't found.
-  - A refused login: `codexErrorInfo` with `httpStatusCode: 401`, or `"unauthorized"` by the types.
+  - A turn without a login (seen for real): 16 s of retries, then a `failed` turn with `codexErrorInfo: {"httpConnectionFailed": {"httpStatusCode": 401}}`. The types also
+    have `"unauthorized"`.
   - Codex's own switching between accounts (`accountSession/*`) is off in this version.
 - **Plan limits** (2026-12-27, 0.180.0, a Plus plan). `account/rateLimits/read` answers without a thread or a model call, in 0.3 s (a new process: 0.4 s):
   `rateLimits` with `primary` and `secondary` (`usedPercent` 0–100, `windowDurationMins` 300 and 10080, `resetsAt` in seconds), `credits`, `planType`, and beside it
