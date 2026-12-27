@@ -4,7 +4,7 @@ title: Sessions know their pull requests, with titles and states from GitHub thr
 status: accepted
 date: 2026-12-18
 decided-by: Claude, accepted by @Dyqmin
-affects: [docs/architecture/read-model.md, docs/architecture/workspaces.md, docs/architecture/overview.md, docs/architecture/cli-facts.md, docs/product/visual-design.md, docs/product/glossary.md]
+affects: [docs/architecture/read-model.md, docs/architecture/workspaces.md, docs/architecture/overview.md, docs/architecture/cli-facts.md, docs/product/visual-design.md, docs/product/glossary.md, docs/architecture/runners.md, docs/architecture/codex-facts.md, docs/product/roadmap.md]
 ---
 ## Decision
 
@@ -38,6 +38,13 @@ added and removed; a click opens the PR). Reply links to a PR read "repo#N · ti
   ended a turn). Merged and closed PRs aren't asked again. Nothing runs while nothing happens (ADR 0173).
 - Without `gh`, signed out, or rate limited, the glyphs still show (gray until answered) and the hover list says why.
 
+**Codex** (added 2026-12-26, was ADR 0217) writes no `pr-link` lines, and its file names only the branch its thread started on. So:
+
+- **`link`:** a successful command with `gh pr create` whose output has a PR's URL on a line of its own, which is how `gh` prints it. Files read
+  before are caught up (`v26-codex-pull-requests`). A fork doesn't get its parent's: those lines carry the parent's thread ID.
+- **`branch`:** the branch checked out in the Session's folder is added to `session.branches` when a turn ends in the app, and when `get_status`
+  is called (ADR 0178).
+
 ## Why
 
 The desktop app does exactly this (read from its Session store and code): per-Session `prs` bound from `pr-link`
@@ -57,3 +64,6 @@ about `claude` processes; the Files panel already runs `git` while viewing. The 
 - **`gh pr view` per PR:** a process per PR and per refresh. One token and one HTTP request do all of them.
 - **Reading gh's token from the keychain:** no process, but macOS asks the user to allow it, again after updates.
 - **A full re-read for the migration:** simpler, but it brings back old blocked next steps (v19's reason).
+- **For Codex, only the branch:** misses a PR in another repository than the folder's `origin`, or one opened from a worktree Codex made itself.
+  **Only `gh pr create`:** misses a PR opened in the browser, or by a script or another tool.
+- **For Codex, any PR URL in a command's output:** `gh pr list` or a log would bind other people's PRs.

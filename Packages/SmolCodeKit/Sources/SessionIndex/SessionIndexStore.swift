@@ -331,7 +331,7 @@ public final class SessionIndexStore: Sendable {
             try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL WHERE harness = 'codex'")
         }
         m.registerMigration("v26-codex-pull-requests") { db in
-            // ADR 0217: the PRs Codex Sessions opened, in lines read before without them (caught up like v20's).
+            // ADR 0177: the PRs Codex Sessions opened, in lines read before without them (caught up like v20's).
             try db.execute(sql: "UPDATE session SET prOffset = 0 WHERE harness = 'codex'")
         }
         m.registerMigration("v27-context-fill") { db in

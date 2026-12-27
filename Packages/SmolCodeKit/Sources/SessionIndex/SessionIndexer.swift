@@ -391,7 +391,7 @@ public actor SessionIndexer {
         return record
     }
 
-    /// A side chat branched where its file goes on from another one (ADR 0220). Other harnesses' lines say where.
+    /// A side chat branched where its file goes on from another one (ADR 0074). Other harnesses' lines say where.
     private func placeSideChat(_ record: inout SessionRecord, _ source: any TranscriptSource) {
         guard record.isSideChat, record.sideChatBranchUuid == nil else { return }
         record.sideChatBranchUuid = source.look(at: record.url)?.branchPoint

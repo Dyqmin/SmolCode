@@ -4,7 +4,7 @@ title: Claude can start nested Sessions - at once, or through a card - and gets 
 status: accepted
 date: 2026-12-24
 decided-by: Claude, accepted by @Dyqmin
-affects: [docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/workspaces.md, docs/architecture/process-lifecycle.md, docs/architecture/cli-facts.md, docs/product/glossary.md, docs/product/roadmap.md, docs/product/visual-design.md]
+affects: [docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/workspaces.md, docs/architecture/process-lifecycle.md, docs/architecture/cli-facts.md, docs/product/glossary.md, docs/product/roadmap.md, docs/product/visual-design.md, docs/architecture/codex-facts.md]
 ---
 ## Decision
 
@@ -33,6 +33,17 @@ Two App tools, `start_session` and `dismiss_task` (group `session`), ported from
   `timeout`. When the CLI gives up on a call anyway, or the turn is stopped, the card closes.
 - Settings has a switch, on by default.
 
+**Codex** (added 2026-12-26, was ADR 0216) has the same tools, cards, reports, limits and Settings switch, also those of ADRs 0206 and 0211. What differs:
+
+- **A nested Session has its parent's harness,** and starts with its mode, model and effort. These don't count as the user's last picks.
+- **No `model` input:** nothing tells which Codex model is the cheaper one. The user can still pick any in the card's Options. An `effort` is taken
+  when it's one of the parent model's, at or below the parent's; `permission_mode` is one of Codex's three, not looser than the parent's.
+- **An open offer is a live row.** Codex writes a call to its file only once it's answered, so until then the card takes the place of the live call.
+- **The rules for the tools together end `start_session`'s description.** Codex has no field for them, and refuses a thread whose namespace
+  description is longer than 1024 characters.
+- **Texts name the agent** ("Started by Codex", "Message from Codex in …"). Notes and reminders in front of the user's message are hidden for
+  Codex files too.
+
 ## Different from the desktop app
 
 - **Claude is told when a card is dismissed.** There it isn't, and it goes on calling the card "still waiting".
@@ -54,3 +65,6 @@ Two App tools, `start_session` and `dismiss_task` (group `session`), ported from
 - **Recognising children from the JSONL:** a brief's text doesn't name the parent.
 - **The offer above the composer**, like an approval (ADR 0092): the desktop app has it in the transcript, where the row that
   replaces it stays.
+- **Choosing the harness per nested Session** (Claude starts a Codex one, or the other way round): not now. It needs a choice on the card and
+  rules for what the other harness's model and mode become.
+- **`developerInstructions` for Codex's rules:** may replace the ones in the user's own config; not tried.

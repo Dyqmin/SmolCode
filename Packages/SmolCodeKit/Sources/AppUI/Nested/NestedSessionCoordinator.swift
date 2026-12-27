@@ -353,7 +353,7 @@ final class NestedSessionCoordinator {
         accounts.inherit(from: parent, to: child)
         if let section = (try? store.assignment(of: parent)) ?? nil { workspaces.moveSession(child, toSection: section.sectionId) }
         try? store.renameSession(child, to: r.title)
-        // Its parent's harness, and nothing of this counts as the last pick (ADR 0216).
+        // Its parent's harness, and nothing of this counts as the last pick (ADR 0205).
         harnesses.set(harnesses.harness(of: parent), of: child)
         harnesses.driver(of: child).inherit(from: parent, to: child, as: .nested(model: r.model, effort: r.effort, mode: r.mode.flatMap(SessionMode.init(rawValue:))))
     }
@@ -587,7 +587,7 @@ final class NestedSessionCoordinator {
     }
 
     /// A harness that writes a call to its file only once it's answered has no row for an offer that waits: its card
-    /// takes the place of the live call (ADR 0216).
+    /// takes the place of the live call (ADR 0205).
     func withOpenOffer(_ rows: [TailRow], of t: TranscriptModel?) -> [TailRow] {
         guard let t, !harnesses.driver(of: t.sessionID).features.contains(.writesCallsAtOnce), let offer = nested.openOffer(of: t.sessionID), let call = offer.toolUseId,
               !t.nestedCalls.contains(where: { $0.toolUse == call }) else { return rows }

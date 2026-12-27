@@ -14,6 +14,9 @@ In ADR `decided-by`, people are named by GitHub handle: `"@Dyqmin"` (quoted, sin
 with `@`) or `Claude, accepted by @Dyqmin`.
 A shared feature has one ADR for all harnesses. When another harness gets it, add what's new as a bullet to that ADR, and how the
 harness does it to `runners.md` and its facts file; no new ADR. Features should work the same whatever the harness.
+The exception to "never rewrite": a change that only extends or refines an ADR's decision goes into that ADR, dated, not into a new one. An ADR
+that turns out to be such a change is folded into its parent and deleted; the parent names its old number ("was ADR NNNN"), and references
+in docs and code move to the parent. A decision that is reversed still gets a new ADR; when only a part is, the old one gets a "Changed since" line.
 
 Facts about the CLI (flags, JSONL format, file locations) are in `docs/architecture/cli-facts.md`, each with
 the CLI version it was checked against. Check a fact there before relying on it, and record new ones there.

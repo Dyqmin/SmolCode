@@ -88,7 +88,7 @@ extension AppModel: HarnessContext {
 
     private var offersNextStep: Bool { defaults.object(forKey: Self.nextStepToolKey) as? Bool ?? true }
 
-    /// The App tools this Session is served from its process's next start, Codex's too (ADR 0215).
+    /// The App tools this Session is served from its process's next start, Codex's too (ADR 0142).
     func appTools(for id: SessionID) -> AppToolRegistry {
         .standard(nextStep: offersNextStep,
                   pullRequestStatus: { [weak self] url in await self?.pullRequestReport(id, url: url) ?? "{}" },

@@ -124,7 +124,7 @@ private let server = AppToolNames.server("turn")
     await runner.shutdown()
 }
 
-/// What only Claude Code has isn't mentioned to Codex (ADR 0216).
+/// What only Claude Code has isn't mentioned to Codex (ADR 0205).
 @Test func codexsNestedToolsAreItsOwn() throws {
     let none: NestedSessionTools.Handler = { _ in ("", false) }
     let tools = AppToolRegistry.standard(nextStep: true, nestedSessions: NestedSessionTools(harness: .codex, start: none, dismiss: none, message: none, handOff: none))

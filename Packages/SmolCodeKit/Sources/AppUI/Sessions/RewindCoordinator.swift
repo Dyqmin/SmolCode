@@ -6,7 +6,7 @@ import Runners
 
 /// A rewind waiting for its prompt: the next launch continues from `anchor` (`--resume-session-at`), and
 /// the transcript hides `hidden` until the CLI writes the new branch. For Codex `anchor` is the first turn to take away
-/// (`thread/revert`), and `hidden` lasts until its new file is shown (ADR 0221).
+/// (`thread/revert`), and `hidden` lasts until its new file is shown (ADR 0059).
 struct PendingRewind: Equatable {
     var anchor: String
     var hidden: Range<ByteOffset>
@@ -26,7 +26,7 @@ struct RewindRequest: Identifiable {
     var canRestoreCode: Bool
 }
 
-/// Rewind and edit (ADRs 0059, 0182, 0221): asks, stops the idle process, restores files if wanted, and has the next prompt continue from
+/// Rewind and edit (ADRs 0059, 0182): asks, stops the idle process, restores files if wanted, and has the next prompt continue from
 /// there. The harness writes nothing until that prompt.
 @MainActor @Observable
 final class RewindCoordinator {

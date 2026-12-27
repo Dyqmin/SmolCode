@@ -133,7 +133,7 @@ final class FakeCodex: CodexLaunching {
     }
 }
 
-/// Nested Sessions of a Codex Session (ADR 0216), through the app's own code.
+/// Nested Sessions of a Codex Session (ADR 0205), through the app's own code.
 @MainActor
 struct CodexNestedSessionsTests {
     private let background = String(repeating: "The parser was rewritten and its API must stay. ", count: 3)
@@ -215,7 +215,7 @@ struct CodexNestedSessionsTests {
         await model.services.pool.shutdownAll()
     }
 
-    /// The fork is made while the call is open, so it has the running turn too (ADR 0219).
+    /// The fork is made while the call is open, so it has the running turn too (ADR 0211).
     @Test func aTaskInProgressMovesToAFork() async throws {
         let (model, codex, parent, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }

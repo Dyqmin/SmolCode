@@ -39,7 +39,7 @@ struct CodexIndexTests {
     }
     func base(_ file: String, _ end: Int) -> String { #""source":"vscode","history_base":{"thread_id":"\#(file)","end_byte_offset":\#(end)}"# }
 
-    /// The app's `wrap_up` (ADR 0215): its recap is the status, and `blocked` waits for the user. A refused call leaves neither.
+    /// The app's `wrap_up` (ADR 0142): its recap is the status, and `blocked` waits for the user. A refused call leaves neither.
     @Test(arguments: [true, false]) func aNextStepIsKept(success: Bool) async throws {
         try write(Self.a, Self.meta(Self.a) + Self.prompt("p", "Fix it") + Self.line("event_msg", #"{"type":"item_completed","thread_id":"t","item":{"type":"DynamicToolCall","id":"w","namespace":"\#(AppToolNames.server("turn"))","tool":"wrap_up","arguments":{"recap":"Fixed.","ask":"Commit?","blocked":true},"status":"\#(success ? "completed" : "failed")","content_items":[],"success":\#(success)}}"#))
         try await indexer.scan()
@@ -49,7 +49,7 @@ struct CodexIndexTests {
         #expect(r.nextStepBlocked == success)
     }
 
-    /// A PR opened with `gh pr create` is the Session's own, not a fork's of it, also in lines read before ADR 0217.
+    /// A PR opened with `gh pr create` is the Session's own, not a fork's of it, also in lines read before the app looked for them.
     @Test func aCreatedPullRequestIsTheSessions() async throws {
         let start = Self.meta(Self.a) + Self.prompt("p", "Open a PR") + Self.line("event_msg", #"{"type":"item_completed","thread_id":"\#(Self.a)","item":{"type":"CommandExecution","id":"c","command":["/bin/zsh","-lc","gh pr create --fill"],"parsed_cmd":[],"status":"completed","aggregated_output":"https://github.com/acme/webapp/pull/12\n","exit_code":0}}"#)
         try write(Self.a, start)
@@ -237,7 +237,7 @@ struct CodexIndexTests {
         #expect(try store.forkOrigin(of: SessionID(Self.b))?.parent == SessionID(Self.a))
     }
 
-    /// A side chat is known by its first message, and marked where its file goes on from the Session's (ADR 0220).
+    /// A side chat is known by its first message, and marked where its file goes on from the Session's (ADR 0074).
     @Test func aSideChatIsPlacedWhereItBranched() async throws {
         let start = Self.meta(Self.a) + Self.prompt("p1", "One"), more = Self.prompt("p2", "Two")
         let parent = try write(Self.a, start + more)
@@ -257,7 +257,7 @@ struct CodexIndexTests {
         #expect(SideChatMarker.offsets(of: [place], in: early).isEmpty)
     }
 
-    /// Its marker stays, where the rewind cut, so the side chat can still be opened (ADR 0221).
+    /// Its marker stays, where the rewind cut, so the side chat can still be opened (ADR 0059).
     @Test func aSideChatOfARewoundTurnIsPlacedAtTheCut() throws {
         let start = Self.meta(Self.a) + Self.prompt("p1", "One"), more = start + Self.prompt("p2", "Two")
         let old = try write(Self.a, more)

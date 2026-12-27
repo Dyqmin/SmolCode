@@ -180,13 +180,13 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
 - **`auto_review`** (on-request, workspace-write): no request reached the client, for a patch or an MCP call.
   `item/autoApprovalReview/started` and `…/completed` say what was reviewed (`targetItemId`), the result, risk and reason. Only
   approvals were seen. **`never` with `danger-full-access`** asked for nothing, MCP calls included.
-- **`thread/fork`** (ADR 0218) works from another process while the parent's has the thread open, idle or in the middle of a turn; the parent goes on.
+- **`thread/fork`** (ADR 0039) works from another process while the parent's has the thread open, idle or in the middle of a turn; the parent goes on.
   - `lastTurnId` is the last turn kept. It may be one the parent inherited: `history_base` then points at the file that has it. An unknown one, and
     one still running, are errors ("turn not found", "identifies an in-progress turn").
   - Without it, a fork made mid-turn has the unfinished turn too, marked as interrupted: the fork's file starts with a
     `turn_aborted` (`reason: "interrupted"`, the parent's turn ID) before its first `task_started`. Also while an App tool call is open: the fork
     has what was finished before the call, and went on from there.
-  - A side chat (ADR 0220) made mid-turn, with the app's reminder, on the default model at low effort: it answered the question and left the
+  - A side chat (ADR 0074) made mid-turn, with the app's reminder, on the default model at low effort: it answered the question and left the
     unfinished task alone (one probe, one try in the app).
   - `attachToSource: true` (hidden from ordinary lists, say the types) fails while another process has the parent open: "already has an active writer".
   - The file is there at once, before the first prompt. `cwd` may be another folder. The parent's `dynamicTools` come along.
@@ -205,11 +205,11 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
     (a `reasoning` item each) and went on waiting, so an open call isn't quite free. An interrupt ends it: `item/completed` with
     `failed`, and no `serverRequest/resolved`. An answer sent after that does nothing.
   - A subagent has the tools as well; its call comes with its own `threadId`.
-  - `wrap_up` (ADR 0215), with Claude's description, on the default model and `gpt-6-luna` at low effort: called once in each turn that did work, before the
+  - `wrap_up` (ADR 0142), with Claude's description, on the default model and `gpt-6-luna` at low effort: called once in each turn that did work, before the
     final message, and not for "What is 2+2?". Luna once repeated the card's question in its text.
-  - `get_status` (ADR 0217), with Claude's description: asked whether its PR's CI passes, the default model and `gpt-6-luna` at low effort each called
+  - `get_status` (ADR 0178), with Claude's description: asked whether its PR's CI passes, the default model and `gpt-6-luna` at low effort each called
     it once, without a `url` and without running `gh`, and answered from it (read-only thread, a made-up answer).
-  - `hand_off_to_session` (ADR 0219), with Claude's texts, on the default model and `gpt-6-luna` at low effort, one turn each: called when a message during a task
+  - `hand_off_to_session` (ADR 0211), with Claude's texts, on the default model and `gpt-6-luna` at low effort, one turn each: called when a message during a task
     named unrelated real work, and when asked to move the task. Not for a quick question, and not for "I need it first": the default model then
     paused the task and did the new one in place. Luna dropped its task after answering the quick question.
 - **`ephemeral: true`** in `thread/start`: the thread has no path, so there's nothing to delete. Good for probes.

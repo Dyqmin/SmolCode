@@ -4,7 +4,7 @@ title: The app serves its own tools to headless Sessions as SDK MCP servers; fir
 status: accepted
 date: 2026-12-09
 decided-by: Claude, accepted by @Dyqmin
-affects: [docs/architecture/cli-facts.md, docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/overview.md, docs/product/glossary.md]
+affects: [docs/architecture/cli-facts.md, docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/overview.md, docs/product/glossary.md, docs/architecture/codex-facts.md, docs/product/roadmap.md]
 ---
 ## Decision
 
@@ -81,6 +81,20 @@ Update `runners.md` (App tool host, approval answering, spawn flags), `read-mode
 Next step row), `overview.md` (new types in `Runners` and `ReadModel`), `glossary.md` (**App tool**, **Next
 step**), `visual-design.md` (the card), and change this ADR's status to accepted.
 
+### Codex (added 2026-12-26, was ADR 0215)
+
+A Codex Session gets App tools from the same `AppToolRegistry`, with the same names, descriptions and answers, so the Next step card and the
+sidebar's status work as they do for Claude. What differs:
+
+- **Carried as `dynamicTools`** in `thread/start`; no MCP server. A server of the registry becomes a namespace of the same name, so everything
+  that looks for a tool by name finds both.
+- **A thread keeps the tools it started with.** A Codex Session from before a tool, or started outside the app, doesn't have it, and a changed
+  description reaches only new Sessions. With the Next step card switched off, an older Session still calls `wrap_up`: the call is refused, no
+  card shows, and its recap isn't the Session's status.
+- **Subagents have the thread's tools too.** Their calls are refused: the card is about the Session.
+- **Only `automatic` tools are offered.** Codex asks nobody before it calls one, so a tool that needs the user's yes would need a card first.
+- **A call may stay open.** When the turn is stopped or Codex ends, its handler is cancelled.
+
 ## Why
 
 @Dyqmin, after we found ~95 hidden tools in the desktop app: `update_plan` and `wrap_up` are called on nearly
@@ -114,3 +128,6 @@ depends on them, so the risk of them disappearing is lower than for `--permissio
 - **Reusing the desktop app's `ccd_*` names**, so our calls read as the desktop app's: rejected. It would
   pretend to be another app's server, and the desktop app might act on them. The read side aliases instead.
 - **Offering `update_plan`**: rejected, it duplicates the CLI's task tools that we already draw.
+- **An MCP server for Codex**, given in its config at each start: its tools could change on a resume, but it needs a process or a port, turned
+  down above, and each call would ask for approval in Manual.
+- **Leaving a switched-off tool working** in older Codex Sessions: the switch would seem broken.

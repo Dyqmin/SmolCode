@@ -161,9 +161,9 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
      chosen when a Session starts.
   2. Done 2026-12-26: the real composer (ADR 0214): model, effort, images, modes, the card for MCP tool calls, the harness's name in UI
      texts.
-  3. App tools through `dynamicTools` (no MCP server). Done 2026-12-26: the Next step card (ADR 0215), nested Sessions
-     (ADR 0216) and `get_status` (ADR 0217). A thread keeps the tools it started with, so each reaches only new Codex Sessions.
-  4. Forks (ADR 0218). Hand-off and `context: "fork"` (ADR 0219). Side chats (ADR 0220). Rewind and Edit (ADR 0221).
+  3. App tools through `dynamicTools` (no MCP server). Done 2026-12-26: the Next step card (ADR 0142), nested Sessions
+     (ADR 0205) and `get_status` (ADR 0178). A thread keeps the tools it started with, so each reaches only new Codex Sessions.
+  4. Forks (ADR 0039). Hand-off and `context: "fork"` (ADR 0211). Side chats (ADR 0074). Rewind and Edit (ADR 0059).
   5. Done 2026-12-26: one driver per harness in place of the checks in AppUI (ADRs 0222, 0223). Done 2026-12-27: what a harness may have (plan mode, restoring files, the terminal, …) as
      optional parts of its driver, and `AppModel` split into stores and coordinators (ADR 0232; [adding a harness](../architecture/adding-a-harness.md)).
      Also 2026-12-27: the index takes a list of transcript sources, and knows a conversation by its harness and ID (ADR 0235).

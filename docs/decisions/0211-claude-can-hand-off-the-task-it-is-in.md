@@ -4,7 +4,7 @@ title: Claude can hand off the task it is in the middle of, and start a nested S
 status: accepted
 date: 2026-12-24
 decided-by: Claude, accepted by @Dyqmin
-affects: [docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/cli-facts.md, docs/product/glossary.md, docs/product/roadmap.md, docs/product/visual-design.md]
+affects: [docs/architecture/runners.md, docs/architecture/read-model.md, docs/architecture/cli-facts.md, docs/product/glossary.md, docs/product/roadmap.md, docs/product/visual-design.md, docs/architecture/codex-facts.md]
 ---
 ## Decision
 
@@ -23,6 +23,16 @@ Follows ADR 0205, which left `context: "fork"` and hand-off out.
 - **It can't start:** no card. Claude is told so, answers, and goes on with the task itself, so nobody does it twice.
 - In the child, the copied cards of the parent are plain lines. Its brief comes after the copied conversation, under "Forked by
   Claude from <parent>".
+
+**Codex** (added 2026-12-26, was ADR 0219) gets `hand_off_to_session` and `context: "fork"` with the same rules and texts. What differs:
+
+- **Cut in the middle of a turn.** The call is made while the parent's turn runs, so Codex takes the conversation as far as it is. Only the user's
+  own forks keep whole turns (ADR 0039).
+- **A moved task that had to wait** keeps the turn that moved it, to its end, as Codex can't cut inside one. So it may have the answer to the
+  user's other message too; its brief says that isn't its task. Claude's is cut at the call.
+- **The cut isn't a stop.** Codex writes at the start of such a fork that the parent's turn was interrupted. The transcript leaves that line out.
+- **The tools come along,** as Codex keeps them with the thread. The child is told that it can't start or hand off sessions, and a call is
+  refused with "Not available in this session".
 
 ## Different from the desktop app
 
@@ -43,3 +53,5 @@ Follows ADR 0205, which left `context: "fork"` and hand-off out.
 
 - **Asking first,** like an offer: it would hold up the answer the user is waiting for.
 - **A brief instead of a fork:** in the middle of a task, a summary loses what was read and tried.
+- **For Codex, waiting for the parent's turn to end** before forking: the parent answers the user's other message in that same turn, so the task
+  would stand still meanwhile.

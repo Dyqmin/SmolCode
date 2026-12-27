@@ -3,7 +3,7 @@ import Foundation
 
 /// A tool the app serves to its headless Sessions (App tool, ADR 0142): carried as an SDK MCP server over the
 /// stream-json control channel, so it needs no process or port of its own (cli-facts, "MCP servers hosted by the
-/// app"); to Codex as a dynamic tool (ADR 0215). The handler only answers; what the user sees is drawn from the JSONL `tool_use` (principle 3).
+/// app"); to Codex as a dynamic tool (ADR 0142). The handler only answers; what the user sees is drawn from the JSONL `tool_use` (principle 3).
 public struct AppTool: Sendable {
     /// How a call is approved.
     public enum Approval: Sendable, Equatable {
@@ -142,7 +142,7 @@ public struct AppToolRegistry: Sendable {
 }
 
 extension AppToolRegistry {
-    /// The `dynamicTools` of Codex's `thread/start`: one namespace per server (ADR 0215). Only `automatic` tools: a call
+    /// The `dynamicTools` of Codex's `thread/start`: one namespace per server (ADR 0142). Only `automatic` tools: a call
     /// comes straight to the client, so nothing would ask the user first. A server's `instructions` end its first tool's
     /// description: a namespace's own may have 1024 characters, a tool's has no such limit (codex-facts).
     var codexTools: [JSONValue] {

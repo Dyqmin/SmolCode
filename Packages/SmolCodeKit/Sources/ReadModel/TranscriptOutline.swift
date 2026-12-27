@@ -158,7 +158,7 @@ public struct TranscriptOutlineBuilder: Sendable {
     private var pendingTaskListResults: [String: (Int, Int)] = [:]
     /// Index in `rows` of the newest Task list row.
     private var latestTaskList: Int?
-    /// Between a Codex fork's first line and its first own turn (ADR 0219).
+    /// Between a Codex fork's first line and its first own turn (ADR 0211).
     private var forkStarts = false
     /// The last count of what fills the context (Codex), and the one a compaction began at: Codex counts again before
     /// the line that marks it.

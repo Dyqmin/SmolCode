@@ -4,7 +4,7 @@ title: Side chats are forks shown in a panel beside the Session, hidden from the
 status: accepted
 date: 2026-11-29
 decided-by: Claude, accepted by @Dyqmin
-affects: [docs/product/glossary.md, docs/architecture/commands.md, docs/architecture/layouts.md, docs/architecture/read-model.md, docs/architecture/cli-facts.md]
+affects: [docs/product/glossary.md, docs/architecture/commands.md, docs/architecture/layouts.md, docs/architecture/read-model.md, docs/architecture/cli-facts.md, docs/architecture/runners.md, docs/architecture/codex-facts.md, docs/product/roadmap.md]
 ---
 ## Decision
 
@@ -40,6 +40,15 @@ panel on a new side chat), or Session ▸ New Side Chat. The first prompt is the
 once the process runs, `rename_session` (`source: "host"`) titles it "btw: <question>", like the desktop app.
 It isn't filed in a Section (ADR 0049).
 
+**Codex** (added 2026-12-26, was ADR 0220) has side chats with the same tab, marker, reminder and title, hidden from the sidebar. What differs:
+
+- **The fork has no last turn,** so it knows the conversation as far as it is, also in the middle of a turn, which goes on in the Session. Only
+  the user's own forks keep whole turns (ADR 0039).
+- **Where it branched:** Codex's lines don't name the one before. The index keeps the place its file goes on from (`<file ID>:<byte>`) where a
+  Claude side chat has a line's uuid. It leads to the same row in every Session of the family that has it.
+
+For every harness: a side chat runs with the Session's mode, model and effort, and starts no nested Sessions, also after a restart.
+
 ## Why
 
 @Dyqmin asked for the desktop app's Side chat, and noticed that the desktop app doesn't list side chats
@@ -59,6 +68,9 @@ in the JSONL is what this app can read, and it covers side chats from both apps.
 - **One side chat per Session:** the desktop app keeps several as tabs; so does the panel.
 - **Inserting marker rows into the transcript table:** row indexes would no longer match the outline; the
   marker is drawn inside the row it follows (its height is measured with it).
+- **`attachToSource`**, Codex's own way to hide a fork from its lists: refused while another process has the Session open, which is when side
+  chats are asked. So Codex's own apps list them, by their title.
+- **For Codex, whole turns only:** a side chat asked during a long turn wouldn't know what it's about.
 
 ## Risk
 

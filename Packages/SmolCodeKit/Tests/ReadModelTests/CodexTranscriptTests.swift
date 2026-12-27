@@ -85,7 +85,7 @@ struct CodexTranscriptTests {
         #expect(try stop("failed", exit: 1) == nil)
     }
 
-    /// `gh pr create` is how a Codex Session's own PR is known (ADR 0217).
+    /// `gh pr create` is how a Codex Session's own PR is known (ADR 0177).
     @Test func aCreatedPullRequestIsRead() throws {
         func pr(_ script: String, _ output: String, status: String = "completed") throws -> String? {
             try reader([Self.command("c", script, parsed: "[]", status: status, output: output)]).readMetadata().items.compactMap(\.pullRequest?.url).first
@@ -128,7 +128,7 @@ struct CodexTranscriptTests {
         item(#"{"type":"DynamicToolCall","id":"\#(id)","namespace":"\#(AppToolNames.server("turn"))","tool":"wrap_up","arguments":{"recap":"Fixed.","ask":"Commit?","answers":["Yes"],"blocked":true},"status":"\#(success ? "completed" : "failed")","content_items":[{"type":"inputText","text":"Shown"}],"success":\#(success)}"#)
     }
 
-    /// The app's `wrap_up` (ADR 0215) is the Next step row, as with Claude Code; a refused one leaves no status.
+    /// The app's `wrap_up` (ADR 0142) is the Next step row, as with Claude Code; a refused one leaves no status.
     @Test func theAppsWrapUpIsANextStep() throws {
         let r = try reader([Self.prompt, Self.wrapUp("w", success: true), Self.reply])
         let rows = try rows(r)
@@ -141,7 +141,7 @@ struct CodexTranscriptTests {
         }
     }
 
-    /// What the app tells the agent about nested Sessions (ADR 0216) isn't the user's text, and a note isn't a prompt.
+    /// What the app tells the agent about nested Sessions (ADR 0205) isn't the user's text, and a note isn't a prompt.
     @Test func theAppsOwnWordsAreNotThePrompt() throws {
         func prompt(_ id: String, _ text: String) throws -> String {
             Self.item(#"{"type":"UserMessage","id":"\#(id)","content":[{"type":"text","text":\#(String(decoding: try JSONEncoder().encode(text), as: UTF8.self))}]}"#)

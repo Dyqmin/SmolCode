@@ -11,7 +11,7 @@ public struct NestedSessionTools: Sendable {
     public var message: Handler
     public var handOff: Handler
     /// Whose Session gets them. Codex doesn't pick a model for a child: nothing says which of its models is the cheaper one
-    /// (ADR 0216).
+    /// (ADR 0205).
     public var harness: Harness
 
     public init(harness: Harness = .claudeCode, start: @escaping Handler, dismiss: @escaping Handler, message: @escaping Handler,

@@ -10,7 +10,7 @@ extension AppModel {
     }
 
     /// For a harness whose files name only the branch a Session started on, the one checked out while it works is noted here: its
-    /// pull requests are found by it (ADR 0217).
+    /// pull requests are found by it (ADR 0177).
     func noteBranch(of id: SessionID) {
         guard let branch = cwd(of: id).flatMap(GitRepo.find(containing:))?.currentBranch else { return }
         try? store.noteBranch(branch, of: id)

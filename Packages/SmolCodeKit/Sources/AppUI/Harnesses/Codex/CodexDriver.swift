@@ -260,7 +260,7 @@ final class CodexDriver: HarnessDriver, HarnessPlanMode {
     }
 
     /// Codex forks between turns, so a fork keeps the whole turn `message` is in; without one, everything up to the last turn that
-    /// is over (ADR 0218).
+    /// is over (ADR 0039).
     func forkPoint(of parent: SessionID, at message: String?, in file: URL?) async throws -> ForkPoint {
         guard let file else { throw HarnessRefusal(reason: "Couldn't fork: the Session's transcript is unknown.") }
         let turns = await turns(in: file)
@@ -282,7 +282,7 @@ final class CodexDriver: HarnessDriver, HarnessPlanMode {
         return ForkPoint(lastLine: turn.lastLine, turn: turn.id)
     }
 
-    /// The turn that moved the task. While it runs, Codex takes the conversation as it is (ADR 0219).
+    /// The turn that moved the task. While it runs, Codex takes the conversation as it is (ADR 0211).
     func forkPoint(atCall call: String, in file: URL) async -> ForkPoint? {
         guard let turn = await turns(in: file).turn(ofLine: call)?.turn, turn.hasEnded else { return nil }
         return ForkPoint(lastLine: turn.lastLine, turn: turn.id)
@@ -290,7 +290,7 @@ final class CodexDriver: HarnessDriver, HarnessPlanMode {
 
     func canRewind(_ id: SessionID) -> Bool { sessions[id]?.file != nil }
 
-    /// The turn it takes away first (ADR 0221). Codex can't cut a turn in two, so a message sent while one ran is refused.
+    /// The turn it takes away first (ADR 0059). Codex can't cut a turn in two, so a message sent while one ran is refused.
     func rewindPoint(before index: Int, in transcript: TranscriptModel) async throws -> String {
         guard case .prompt(let message?, _) = transcript.rows[index] else {
             throw HarnessRefusal(reason: "Couldn't rewind: the message's turn is unknown.")
@@ -405,7 +405,7 @@ final class CodexDriver: HarnessDriver, HarnessPlanMode {
 
     func childMode(named name: String) -> SessionMode? { SessionMode(rawValue: name) }
     func childName(of mode: SessionMode) -> String { mode.rawValue }
-    /// Codex isn't offered a model for a child (ADR 0216).
+    /// Codex isn't offered a model for a child (ADR 0205).
     func childModel(_ asked: String, of parent: SessionID) -> String? { nil }
 
     /// One its model takes, at or below the Session's own.

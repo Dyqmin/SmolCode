@@ -58,7 +58,7 @@ call a reply of its own: calls in a row are drawn as one live row (`InFlightMess
   ADR 0224). More access gets the approval card with a line for each thing asked; what isn't known is shown as it came. It comes only with a
   Codex feature the app doesn't turn on. A blocking question gets the question card; it comes only in plan mode.
   The current models ask in a message instead and don't wait for a result: that's `RunnerEvent.question`, not a request.
-  App tools (ADR 0215): `AppToolRegistry.codexTools` goes with `thread/start` only, as Codex keeps a thread's tools for good; `callAppTool`
+  App tools (ADR 0142): `AppToolRegistry.codexTools` goes with `thread/start` only, as Codex keeps a thread's tools for good; `callAppTool`
   answers `item/tool/call` from the registry of this start (`AppModel.appTools(for:)`, the same as Claude's), and refuses a subagent's call or one to a tool that is off now.
 - `CodexRPC` is the wire both `CodexRunner` and `CodexHelper` use. The helper is an `app-server` without a thread, for what is asked outside a
   Session (plan usage, signing in, MCP servers); whoever starts one stops it. Codex always runs with `CODEX_HOME` set to the folder the app
@@ -104,10 +104,10 @@ is there again.
 that plan, and once more to leave it: the thread keeps it, and `thread/resume` says so. The app's word counts: a thread left in plan mode by the TUI goes on in the default one
 here. A planning turn is read-only and asks for more (`CodexMode.planPolicy`). A message for the other mode doesn't join a running turn but waits for the next (`sendNow`). A
 goal is refused, as Codex would start nothing.
-A Codex fork (ADR 0218) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `CodexDriver.forkPoint`
+A Codex fork (ADR 0039) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `CodexDriver.forkPoint`
 picks the turn from `CodexTurns` when the fork is made (`PendingFork.point`).
-A side chat (ADR 0220) is the same launch without a last turn, so it can be asked in the middle of one; `RuntimeCoordinator.start` starts either harness's.
-A rewind (ADR 0221) launches as `.rewind` with the first turn to take away: `thread/resume`, then `thread/revert`, whose answer names the new file.
+A side chat (ADR 0074) is the same launch without a last turn, so it can be asked in the middle of one; `RuntimeCoordinator.start` starts either harness's.
+A rewind (ADR 0059) launches as `.rewind` with the first turn to take away: `thread/resume`, then `thread/revert`, whose answer names the new file.
 `CodexDriver.rewindPoint` finds the turn, and refuses a message that didn't begin one (`CodexTurns.turn(begunBy:)`).
 Commands ([commands](commands.md), "Codex"): `CodexRunner.perform` starts a compaction or a review as a turn. It takes no messages, so one sent meanwhile waits
 and starts the next turn. A review is stopped by its reviewer's turn (`reviewerTurn`). In the transcript it's a prompt, `/review …`; what the
@@ -422,7 +422,7 @@ servers hosted by the app"); no process or port of their own.
   (`AppModel.pullRequestReport`) indexes the transcript's new lines, then refreshes the Session's PRs and branches (`PullRequestsModel.refreshNow`,
   read-model.md "Pull requests"), then returns `PullRequestReport.text`: the desktop app's JSON shape without the
   CI monitor (`bound`, `pr`, `checks`, `reviewDecision`, mergeability, `unresolvedReviewThreads`, `mergeQueue`,
-  `otherBoundPrs`; the bound PR is the one `url` names, else the newest open one). Codex has it too (ADR 0217). Not yet: `bind_pr`, `set_monitor`, another Session's PRs.
+  `otherBoundPrs`; the bound PR is the one `url` names, else the newest open one). Codex has it too (ADR 0178). Not yet: `bind_pr`, `set_monitor`, another Session's PRs.
 
 - **Nested Sessions** (ADR 0205, the desktop app's `ccd_session` `start_session`; its rules in cli-facts, "`ccd_session`
   `start_session` in detail"): `NestedSessionTools` (Runners) has the texts, `NestedSessionsModel` (AppUI, `Nested/`) the records,
@@ -446,7 +446,7 @@ servers hosted by the app"); no process or port of their own.
     them as one turn (ADR 0206). `settle` serves children before parents, so a parent isn't continued while a child is.
   - `nestedRequest(of:)` is the child's request the parent's composer shows (`PendingApprovalCard`, `from`); the answer goes to
     the child's own `SessionRuntime`.
-  - Codex (ADR 0216): `NestedSessionTools.harness` picks the texts and leaves out `model`. Its forks (ADR 0219) have no last turn while the call is
+  - Codex (ADR 0205): `NestedSessionTools.harness` picks the texts and leaves out `model`. Its forks (ADR 0211) have no last turn while the call is
     open, else the turn that moved the task (`setForkPoint`). A child has its parent's harness;
     `RuntimeCoordinator.start` starts either's process. An open offer is a tail row (`withOpenOffer`), as Codex's file has the call only once
     it's answered. Tests: `CodexNestedSessionsTests` (in-memory `app-server`, `CodexDriver.launcher`).

@@ -258,7 +258,7 @@ struct CodexSessionTests {
         try #require(done())
     }
 
-    /// Nothing runs until the next prompt; that takes the turns away, and the transcript goes on in the new file (ADR 0221).
+    /// Nothing runs until the next prompt; that takes the turns away, and the transcript goes on in the new file (ADR 0059).
     @Test func aRewindWaitsForTheNextPromptAndMovesToTheNewFile() async throws {
         let (model, codex, id, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -382,7 +382,7 @@ struct CodexSessionTests {
         #expect(model.pendingForks[fork]?.point.turn == "t2" && model.transcript?.preview?.through == "m3")
     }
 
-    /// A side chat is a fork as far as the conversation is (no last turn), on the Session's own settings, and isn't filed (ADR 0220).
+    /// A side chat is a fork as far as the conversation is (no last turn), on the Session's own settings, and isn't filed (ADR 0074).
     @Test func aSideChatForksTheConversationAsItIs() async throws {
         let (model, codex, parent, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -475,7 +475,7 @@ struct CodexSessionTests {
         #expect(new != parent && model.harness(of: new) == .codex && model.drafts[new] != nil && model.harnesses.lastPicked == .claudeCode)
     }
 
-    /// Codex's file doesn't say which branch it works on, so `get_status` looks (ADR 0217). No `origin`: GitHub isn't asked.
+    /// Codex's file doesn't say which branch it works on, so `get_status` looks (ADR 0177). No `origin`: GitHub isn't asked.
     @Test func getStatusNotesTheBranchCheckedOut() async throws {
         let (model, root) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }

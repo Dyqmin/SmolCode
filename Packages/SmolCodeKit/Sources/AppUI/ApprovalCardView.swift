@@ -13,7 +13,7 @@ enum TailRow: Equatable, Identifiable {
     case request(ToolPermissionRequest)
     /// A `!` command not yet sent with a prompt (ADR 0068).
     case shell(ShellSnapshot)
-    /// "Start this in its own Session?", while its call has no line in the file (Codex, ADR 0216).
+    /// "Start this in its own Session?", while its call has no line in the file (Codex, ADR 0205).
     case offer(NestedCard)
 
     var id: String {

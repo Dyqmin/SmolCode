@@ -70,7 +70,7 @@ struct CodexRunnerTests {
         #expect(sent("turn/start")[0]["params"]?["sandboxPolicy"]?["networkAccess"] == false)
     }
 
-    /// A rewind resumes the thread, then takes the turns away; it goes on in the file Codex names (ADR 0221).
+    /// A rewind resumes the thread, then takes the turns away; it goes on in the file Codex names (ADR 0059).
     @Test func aRewindRevertsTheResumedThread() async throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "codex-\(UUID().uuidString)")
         let lock = FileSessionLock(locksDirectory: dir, registry: LiveSessionRegistry(directory: dir.appending(path: "none")))
@@ -88,7 +88,7 @@ struct CodexRunnerTests {
         #expect(runner.transcript?.lastPathComponent == "rollout-2-T_F.jsonl" && runner.nextLaunch == .resume(SessionID("s")))
     }
 
-    /// A fork is made by its parent's thread and the last turn it keeps; from then on it's a thread of its own (ADR 0218).
+    /// A fork is made by its parent's thread and the last turn it keeps; from then on it's a thread of its own (ADR 0039).
     @Test func aForkStartsFromItsParentsThread() async throws {
         let starting = Task { try await runner.start(.fork(SessionID("s"), from: SessionID("P"), at: "U1"), cwd: URL(fileURLWithPath: "/tmp")) }
         try await answer("initialize", 0, #""result":{}"#)
@@ -442,7 +442,7 @@ struct CodexRunnerTests {
         try await wait { seen.events.contains(.requestWithdrawn(id: "codex-2")) && runner.currentState == .idle }
     }
 
-    // MARK: App tools (ADR 0215)
+    // MARK: App tools (ADR 0142)
 
     private func call(_ id: Int, thread: String = "T", namespace: String = AppToolNames.server("turn"), tool: String) {
         connection.emit(#"{"id":\#(id),"method":"item/tool/call","params":{"threadId":"\#(thread)","turnId":"U","callId":"call-\#(id)","namespace":"\#(namespace)","tool":"\#(tool)","arguments":{"recap":"Done.","ask":"More?"}}}"#)

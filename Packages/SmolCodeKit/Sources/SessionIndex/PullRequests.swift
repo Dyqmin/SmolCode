@@ -107,7 +107,7 @@ extension SessionIndexStore {
         }
     }
 
-    /// Adds a branch a Session was on that its file doesn't name (Codex, ADR 0217).
+    /// Adds a branch a Session was on that its file doesn't name (Codex, ADR 0177).
     public func noteBranch(_ branch: String, of id: SessionID) throws {
         let known = try db.read { try String.fetchOne($0, sql: "SELECT branches FROM session WHERE id = ?", arguments: [id.rawValue]) }
         guard !(known ?? "").split(separator: "\n").contains(Substring(branch)) else { return }

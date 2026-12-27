@@ -41,7 +41,7 @@ public final class CodexRunner: ChatRunner {
     /// What the app applies to the thread's MCP servers, asked at every start (ADR 0229).
     public var connectorRules: () -> CodexConnectorRules = { CodexConnectorRules() }
     var connectorStartup = CodexConnectorStartup()
-    /// The App tools, asked at each start (ADR 0215). Codex keeps a thread's tools as they were when it began; a call to
+    /// The App tools, asked at each start (ADR 0142). Codex keeps a thread's tools as they were when it began; a call to
     /// one that isn't served any more is refused.
     public var appTools: @MainActor () -> AppToolRegistry = { AppToolRegistry(servers: []) }
     private var servedTools = AppToolRegistry(servers: [])
@@ -155,7 +155,7 @@ public final class CodexRunner: ChatRunner {
     }
 
     /// The same Session again: `start` resumes the thread it knows, if it knows one. A `.fork` names Codex's own IDs: the parent's thread and the
-    /// last turn to keep (ADR 0218).
+    /// last turn to keep (ADR 0039).
     public var nextLaunch: SessionLaunch? { sessionID.map { .resume($0) } }
 
     // MARK: Start and stop

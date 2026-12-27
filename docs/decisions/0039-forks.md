@@ -4,7 +4,7 @@ title: Forks are grouped under the original and can be started from a Session or
 status: accepted
 date: 2026-11-27
 decided-by: Claude, accepted by @Dyqmin
-affects: [docs/product/glossary.md, docs/architecture/runners.md, docs/architecture/workspaces.md, docs/architecture/read-model.md]
+affects: [docs/product/glossary.md, docs/architecture/runners.md, docs/architecture/workspaces.md, docs/architecture/read-model.md, docs/architecture/codex-facts.md, docs/product/roadmap.md]
 ---
 ## Decision
 
@@ -21,6 +21,18 @@ runs `--resume <parent> --fork-session --session-id <new>` (`SessionLaunch.fork`
 `--resume-session-at <reply uuid>` for "Fork from Here". Forks from a reply always run headless (the flag is
 `-p` only).
 
+**Codex** (added 2026-12-26, was ADR 0218) has the same actions, preview and "Forked from" line (ADR 0176). Nothing runs until the first prompt; then
+the fork's own process sends `thread/fork`. What differs:
+
+- **Whole turns only.** Codex forks after a turn, not after a message. Fork on a reply keeps the turn it's in. When you wrote again during that
+  turn, forking from before that message is refused, as the fork would have it too.
+- **The turn is fixed when the fork is made,** also for "Fork Session": the last one that is over. So the preview shows exactly what the fork will
+  have, also when the parent goes on before the first prompt.
+- **What it runs with:** the parent's model and effort, and the mode picked last. Never the parent's Bypass. App tools are the parent's, as Codex
+  keeps them with the thread (ADR 0142).
+
+For every harness: Fork on the first message is a new Session with the parent's agent, not the one picked last.
+
 ## Why
 
 - @Dyqmin asked for forks to work and look like the desktop app, which lists forks under the Session they
@@ -34,6 +46,8 @@ runs `--resume <parent> --fork-session --session-id <new>` (`SessionLaunch.fork`
 - **Store fork links the app creates**: misses forks made elsewhere; the uuid works for all.
 - **Forks as their own nested tree** (fork of a fork under its fork): the desktop app shows one level.
 - **"Fork from Here" in the reply's context menu**: right-click belongs to the selectable text.
+- **For Codex, cutting inside a turn** by leaving out what follows: Codex has no way to, and the app never writes its files.
+- **For Codex, forking when the button is pressed:** starts a process, and leaves a thread behind when nothing is sent.
 
 ## Risk
 

@@ -113,7 +113,7 @@ struct PullRequestsModelTests {
         #expect(items.first?.status?.title == "Feature X")
     }
 
-    /// Indexed just before the call: nothing has told the model about it yet (ADR 0217).
+    /// Indexed just before the call: nothing has told the model about it yet (ADR 0178).
     @Test func aRefreshSeesALinkIndexedJustBefore() async throws {
         let store = try SessionIndexStore()
         try addSession(store, "s1")

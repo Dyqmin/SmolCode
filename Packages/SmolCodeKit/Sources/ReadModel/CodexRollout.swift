@@ -9,7 +9,7 @@ public struct CodexRollout: Sendable, Equatable {
         public var file: String
         public var end: ByteOffset
 
-        /// The place as text: a side chat's branch point in the index, where Claude Code's has a line's uuid (ADR 0220).
+        /// The place as text: a side chat's branch point in the index, where Claude Code's has a line's uuid (ADR 0074).
         public var place: String { "\(file):\(end)" }
 
         init(file: String, end: ByteOffset) { (self.file, self.end) = (file, end) }
@@ -117,7 +117,7 @@ public struct CodexRollout: Sendable, Equatable {
 
     /// Where a place is in the conversation of `url`: the last byte before it, so it's in the row it comes after. Nil when the
     /// conversation doesn't have it (it went on from an earlier point, or is another one). A place its own thread had until a
-    /// rewind is where the rewind cut (ADR 0221).
+    /// rewind is where the rewind cut (ADR 0059).
     static func offset(of place: Base, in url: URL) -> ByteOffset? {
         guard place.end > 0 else { return nil }
         if let segment = segments(of: url).first(where: { fileID(of: $0.url) == place.file }) {

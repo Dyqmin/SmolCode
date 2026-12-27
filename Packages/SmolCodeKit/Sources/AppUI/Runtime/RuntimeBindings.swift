@@ -40,7 +40,7 @@ final class RuntimeBindings {
         rt.onResult = { [weak self] result in
             driver.turnEnded(id, result)
             guard let self else { return }
-            // Before its pull requests are looked for: they're found by the branch (ADR 0217).
+            // Before its pull requests are looked for: they're found by the branch (ADR 0177).
             if !driver.features.contains(.recordsBranch) { needs.noteBranch(id) }
             if driver.connectors != nil { Task { [weak self] in if let self, let place = needs.connectorPlace(id) { await connectors.turnEnded(at: place) } } }
             pullRequests.turnEnded(id)

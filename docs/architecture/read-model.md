@@ -37,7 +37,7 @@ File format facts: [cli-facts](cli-facts.md).
   uuid → offset. The index and prompt search still see the old branch's prompts.
 - **Pending rewind.** Until the rewound Session's next prompt lands, `TranscriptModel` hides the rows starting
   in a byte range (from the rewound prompt to what was read); lines appended later show. A Codex Session's go on in a new file: its model
-  replaces this one once it's read (`SessionSelectionStore.showMoved`, ADR 0221).
+  replaces this one once it's read (`SessionSelectionStore.showMoved`, ADR 0059).
 
 ## Codex files
 
@@ -64,7 +64,7 @@ offset, and `FileStat.size`, counts from the start of the first. A missing file 
   that line is written the file waits). Archived threads aren't listed: Codex moves them out of `sessions`.
 - Title: the name given in Codex (`session_index.jsonl`), else the first prompt, read as soon as it lands.
 - Model and effort: the last `turn_context` line's, one per turn (ADR 0214).
-- A prompt's text leaves out `<system-reminder>` spans, which the app puts in front for the agent (ADR 0216).
+- A prompt's text leaves out `<system-reminder>` spans, which the app puts in front for the agent (ADR 0205).
 - `CodexWatcher` gives every thread that is open now, here or in a terminal, a watch of its own on its file: FSEvents doesn't see
   writes to a file that stays open. It also tells which threads are working (below, "Working").
 
@@ -127,7 +127,7 @@ index on `prompt.uuid` (`v7-forks`: fork families, ADR 0039; prompt search keeps
 `v10-pasted-content` does the same for `<pasted_content>` tags. `v12-side-chats` adds `session.isSideChat` and
 `session.sideChatBranchUuid` (ADR 0074: a first message whose system reminder says the Session was forked "to ask
 something on the side", or the desktop app's title "Side chat"); it re-reads only Sessions that share their
-`rootUuid` with another. A Codex side chat has the place its file goes on from there, `<file ID>:<byte>` (`CodexRollout.Base.place`, ADR 0220). Side chats are left out of the sidebar, Unsorted and Session search queries (ADR 0100). `v13-mode-and-effort`
+`rootUuid` with another. A Codex side chat has the place its file goes on from there, `<file ID>:<byte>` (`CodexRollout.Base.place`, ADR 0074). Side chats are left out of the sidebar, Unsorted and Session search queries (ADR 0100). `v13-mode-and-effort`
 adds `session.permissionMode` and `session.effort` (ADR 0103), without a re-read. `v15-prompt-quotes` re-reads
 Sessions with a stored prompt starting with a quote marker, so their titles and prompts lose the quotes (ADR 0110). `v16-prompt-comments` does the same for prompts starting with a code comment (``In `path` at line N:``,
 ADR 0115), and `v17-attached-excerpts` for `<!-- attach: … -->` (ADR 0117). `v19-next-step` adds `session.nextStepRecap` and
@@ -140,7 +140,7 @@ no Workspace leads to them.
 
 `v24-harness` (ADR 0213) adds `session.harness`, `session.threadId` and `harness_thread` ("Codex files" above); `v30-threads-per-harness` makes that
 table again, unique by harness and thread ID instead of the ID alone, with every row (ADR 0235).
-`v25-codex-models` (ADR 0214) re-reads Codex Sessions for their model and effort. `v26-codex-pull-requests` (ADR 0217) sets their
+`v25-codex-models` (ADR 0214) re-reads Codex Sessions for their model and effort. `v26-codex-pull-requests` (ADR 0177) sets their
 `prOffset` back to 0. `v27-context-fill` adds
 `session.contextTokens` and `session.contextWindow`, and re-reads Codex Sessions for them. `v29-goal-titles` takes the command off
 `firstPrompt` where it starts with `/goal`: such a Session is named by the objective (`SessionIndexer.titleText`).
@@ -207,8 +207,8 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   the fork keeps last (`TranscriptOutlineBuilder.offset(ofLine:)`, from the main-chain uuid map branch detection
   keeps). `forkPoint` is the row the "Forked from" line goes under (`RowMarkers`, with the side chat markers):
   the preview's last row, or for a started fork (`ForkOrigin` from the index) the row before its first prompt
-  after the last copied one. For Codex the cut is the end of a turn (`TranscriptFileReader.codexTurns`, ADR 0218); a nested fork
-  can be cut inside one, and Codex's `turn_aborted` for that, before the fork's first `turn_context`, has no row (ADR 0219).
+  after the last copied one. For Codex the cut is the end of a turn (`TranscriptFileReader.codexTurns`, ADR 0039); a nested fork
+  can be cut inside one, and Codex's `turn_aborted` for that, before the fork's first `turn_context`, has no row (ADR 0211).
 - `NSTableView` with reused cells, each hosting a SwiftUI row. Heights are measured at the column width for
   decoded rows; undecoded rows use an estimate that's corrected when they appear: a reply's from the length of its text,
   which the outline keeps (`replyLengths`), a typical height for the rest (ADR 0189). While rows change height, a visible
@@ -367,7 +367,7 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   In a nested fork (ADR 0211) the copied `start_session` calls are plain titles, "Forked from" isn't shown, and the brief is
   looked for in the rows (`briefRow`): its caption, "Forked by Claude from", marks where the copy ends.
 - Next steps (ADR 0143): the desktop app's `wrap_up` and our own (`NextSteps.toolNames`: `mcp__ccd_turn__wrap_up`,
-  `AppToolNames.wrapUp`, ADR 0142; ours gives `answers` as plain labels, and has the same name in a Codex file, ADR 0215) closes the step group and becomes a
+  `AppToolNames.wrapUp`, ADR 0142; ours gives `answers` as plain labels, and has the same name in a Codex file) closes the step group and becomes a
   `.nextStep` row, not a step. **An earlier turn's** (before the last prompt) stays in its place as a collapsed
   row (ADR 0148): its question (or "Recap") as the title, opening to the recap and the answers offered as a
   plain list; one that draws no card leaves no row (`drawsNextStep`, decoded once per row). The last turn's is
@@ -501,7 +501,7 @@ before it returns, so its caller sees the new answers.
   read; `consumeDirty` also picks rows with `prOffset < readOffset` and reads from there, applying nothing else to
   lines before `readOffset`. A rewritten file drops its `link` rows. `SessionIndexStore.sessionPullRequests` leaves
   out a `link` an older member of the fork family has at the same `seenAt` (a CLI fork's copy).
-- **Codex** (ADR 0217) has no `pr-link` lines: `CodexDecoder` reads a `link` from a successful `gh pr create`
+- **Codex** (ADR 0177) has no `pr-link` lines: `CodexDecoder` reads a `link` from a successful `gh pr create`
   (`PullRequests.created`). Its file names only the thread's first branch, so `AppModel.noteBranch` adds the one checked out in the
   Session's folder at a turn's end and in `get_status` (`SessionIndexStore.noteBranch`).
 - **From GitHub:** `PullRequestsModel` (AppUI) asks the Git module's `GitHubClient` and stores the answers in

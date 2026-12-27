@@ -620,7 +620,7 @@ public final class AppModel {
     private func makeSideChat(_ id: SessionID, of parent: SessionID) -> Bool {
         guard let cwd = cwd(of: parent) else { return false }
         // On its Session's model, in its mode, as the desktop app's side chats (cli-facts). For Codex without a last turn: as far as
-        // the conversation is, in the middle of a turn too (ADR 0220).
+        // the conversation is, in the middle of a turn too (ADR 0074).
         forks.begin(id, from: parent, in: cwd, as: .sideChat)
         return true
     }

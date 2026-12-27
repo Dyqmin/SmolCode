@@ -1,7 +1,7 @@
 import AppCore
 import Foundation
 
-/// The turns of a Codex conversation, which Codex forks between (ADR 0218): the transcript's lines say which turn they're of.
+/// The turns of a Codex conversation, which Codex forks between (ADR 0039): the transcript's lines say which turn they're of.
 public struct CodexTurns: Sendable, Equatable {
     public struct Turn: Sendable, Equatable {
         public var id: String
@@ -41,7 +41,7 @@ public struct CodexTurns: Sendable, Equatable {
         return (turn, turn.lastPrompt > place.line)
     }
 
-    /// The turn this message began; nil for one sent while a turn ran. A rewind takes whole turns away (ADR 0221).
+    /// The turn this message began; nil for one sent while a turn ran. A rewind takes whole turns away (ADR 0059).
     public func turn(begunBy id: String) -> Turn? {
         guard let place = places[id], turns[place.turn].firstPrompt == place.line else { return nil }
         return turns[place.turn]

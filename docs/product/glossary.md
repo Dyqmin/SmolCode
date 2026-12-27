@@ -15,7 +15,7 @@ Not "Profile" (that's the simulator's harness profile). Code: `AccountRecord`, `
 A tool the app itself serves to the Sessions it runs headless (ADR 0142), as an MCP server inside the app.
 The first is `wrap_up`, which draws the Next step card; `get_status` reads the Session's pull requests (ADR 0178);
 `start_session` starts nested Sessions (ADR 0205) and
-`message_session` sends them follow-ups (ADR 0206). Codex gets them without an MCP server (ADRs 0215, 0216, 0219).
+`message_session` sends them follow-ups (ADR 0206). Codex gets them without an MCP server (ADRs 0142, 0205, 0211).
 Not a Connector: it isn't listed with them. Code: `AppTool`, `AppToolRegistry`, `AppToolNames`.
 
 ## Attention state
@@ -83,7 +83,7 @@ A fork of a Session made to ask something on the side, like the desktop app's Si
 conversation so far and can use tools, and nothing in it changes the Session. It isn't listed in the sidebar (ADR 0100):
 it opens as a tab of the side pane
 beside its Session (⌘;, `/btw`), and a quiet marker in the transcript shows where it branched. Code:
-`SideChatMarker`, `SideChatPanel`. ADR 0074; for Codex, ADR 0220.
+`SideChatMarker`, `SideChatPanel`. ADR 0074.
 
 ## Side panel
 
@@ -150,7 +150,7 @@ went its own way. In the sidebar it's listed under the original. Made by the des
 <id> --fork-session`, or the app's "Fork Session" and "Fork from Here". Code: `SessionLaunch.fork`,
 `ForkFamilies`, `rootUuid`. ADR 0039. Forks start from a reply or from your message (the hover bars, ADR 0059).
 A fork shows the conversation it copied, with "Forked from <parent>" where it branched, from the moment it's made
-(`ForkPreview`, `ForkOrigin`, ADR 0176). A Codex Session is forked between turns only (ADR 0218).
+(`ForkPreview`, `ForkOrigin`, ADR 0176). A Codex Session is forked between turns only (ADR 0039).
 
 ## Rewind
 
@@ -158,7 +158,7 @@ Continuing a Session from before one of your messages: the conversation after it
 file as an old branch and isn't shown), and optionally the files Claude changed since are restored. **Edit**
 is a Rewind (conversation only) that sends the changed message at once. The same Session continues; a Fork
 makes a new one. Code: `SessionLaunch.rewind`, `FileRewind`, `PendingRewind`. ADR 0059.
-A Codex Session is rewound by whole turns, its files stay as they are, and the thread goes on in a new file (ADR 0221).
+A Codex Session is rewound by whole turns, its files stay as they are, and the thread goes on in a new file (ADR 0059).
 
 ## Goal
 
