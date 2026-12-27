@@ -88,7 +88,7 @@ Return `nil` until it works. A part that's there is offered; there's no flag bes
 | `terminal` | the TUI in the app, and commands the app doesn't know | unknown `/words` are sent as prompts |
 | `remoteControl` | following it from the phone or the web | no switch |
 | `fileRestore` | "Rewind Conversation and Code" | the dialog says files stay |
-| `planMode` | `/plan` and the plan's card | don't offer `/plan` |
+| `planMode` | `/plan` and the plan's card; it answers a plan its own way, by a decision or a message, and must not write unasked (ADR 0236) | don't offer `/plan` |
 
 `HarnessFeatures` is for differences nothing has to be done for, such as whether its files name the branch.
 

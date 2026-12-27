@@ -344,7 +344,8 @@ struct NestedSessionsTests {
         #expect(asked.child == child && asked.title == "Parser docs")
         #expect(model.attention.state(of: child) == .needsYou && model.attention.state(of: parent) != .needsYou)  // counted once
         #expect(model.nestedWork.nestedRequest(of: child) == nil)
-        await asked.runtime.respond(asked.request, .allow(asked.request))
+        guard case .request(let request) = asked.waiting else { Issue.record("not a request"); return }
+        await asked.runtime.respond(request, .allow(request))
         #expect(model.nestedWork.nestedRequest(of: parent) == nil)
         #expect(launcher.connection(child)?.written.last?.contains("\"behavior\":\"allow\"") == true)
         #expect(launcher.prompts(parent).count == 1)

@@ -56,7 +56,7 @@ call a reply of its own: calls in a row are drawn as one live row (`InFlightMess
   gets an answer, in the shape its kind takes (`result(_:_:)`); one without a card is refused, and the user is told.
   An MCP tool call asks through an elicitation and gets the approval card (`mcpCall`). A server's own form or link gets the form card (`MCPForm`,
   ADR 0224). More access gets the approval card with a line for each thing asked; what isn't known is shown as it came. It comes only with a
-  Codex feature the app doesn't turn on. A blocking question gets the question card; it comes only in Codex's Plan mode, which the app doesn't offer.
+  Codex feature the app doesn't turn on. A blocking question gets the question card; it comes only in plan mode.
   The current models ask in a message instead and don't wait for a result: that's `RunnerEvent.question`, not a request.
   App tools (ADR 0215): `AppToolRegistry.codexTools` goes with `thread/start` only, as Codex keeps a thread's tools for good; `callAppTool`
   answers `item/tool/call` from the registry of this start (`AppModel.appTools(for:)`, the same as Claude's), and refuses a subagent's call or one to a tool that is off now.
@@ -94,6 +94,15 @@ shown by then, once its own is selected.
 A question without a result to wait for (`SessionRuntime.question`) shows the same card as one that blocks. It outlives its turn and the process: the
 answer is an ordinary message (`PromptCoordinator.respond`), into the running turn or as the next prompt. Answering, Skip, any other message or a stop closes it. Until
 then the Session needs the user. After a restart it's only the text in the transcript.
+**A proposed plan** (ADRs 0072, 0236) is a `ProposedPlan`, from a request that waits (`ExitPlanMode`) or from a turn that ended with one
+(`RunnerEvent.planProposed`, `SessionRuntime.plan`). `SessionRuntime.waiting` is what the card above the composer shows: a request, a question, else the plan. A plan
+without a request stays as a question does, and is gone after a restart (the Session still plans). `PlanCoordinator.answer` has the driver carry the answer out
+(`HarnessPlanMode.answer`): Claude Code's decides on the request, Codex's returns the next message, "Implement the plan." or the comments. If that can't go out, the plan
+is there again.
+**Plan mode in Codex:** `CodexPicks.plans`, beside the mode the plan will be carried out in, never a last pick. `CodexRunner.turnFields` names the mode (`collaborationMode`) in turns
+that plan, and once more to leave it: the thread keeps it, and `thread/resume` says so. The app's word counts: a thread left in plan mode by the TUI goes on in the default one
+here. A planning turn is read-only and asks for more (`CodexMode.planPolicy`). A message for the other mode doesn't join a running turn but waits for the next (`sendNow`). A
+goal is refused, as Codex would start nothing.
 A Codex fork (ADR 0218) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `CodexDriver.forkPoint`
 picks the turn from `CodexTurns` when the fork is made (`PendingFork.point`).
 A side chat (ADR 0220) is the same launch without a last turn, so it can be asked in the middle of one; `RuntimeCoordinator.start` starts either harness's.

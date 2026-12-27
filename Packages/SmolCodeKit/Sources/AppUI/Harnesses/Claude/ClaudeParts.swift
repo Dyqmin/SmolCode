@@ -72,9 +72,30 @@ extension ClaudeDriver: HarnessFileRestore {
     }
 }
 
+/// `ExitPlanMode` waits for the answer in the turn.
 extension ClaudeDriver: HarnessPlanMode {
-    /// The mode change rides on the answer, so it lands after the CLI's own switch to `default`.
-    func acceptance(of request: ToolPermissionRequest, then mode: String) -> PermissionDecision {
-        .allowAndUpdate(updatedInput: request.input, permissions: [["type": "setMode", "mode": .string(mode), "destination": "session"]])
+    func acceptanceSummary(in id: SessionID) -> String { "Start; Claude asks before each edit" }
+    func acceptanceModes(in id: SessionID) -> [SessionMode] { [.auto, .acceptEdits] }
+
+    /// Accepting leaves plan mode (the CLI switches); revising and rejecting stay in it.
+    func answer(_ answer: PlanAnswer, to plan: ProposedPlan, in runtime: SessionRuntime) async -> String? {
+        guard let request = runtime.pendingRequests.first(where: { $0.requestID == plan.id }) else { return nil }
+        switch answer {
+        case .accept(nil):
+            await runtime.respond(request, .allow(request))
+            planEnded(runtime.sessionID)
+        case .accept(let mode?):
+            // The mode change rides on the answer, so it lands after the CLI's own switch to `default`.
+            await runtime.respond(request, .allowAndUpdate(updatedInput: request.input, permissions: [
+                ["type": "setMode", "mode": .string(mode.cli), "destination": "session"],
+            ]))
+            planEnded(runtime.sessionID)
+        case .revise(let words):
+            await runtime.respond(request, .deny(message: words.isEmpty ? "The user wants to keep planning." : words))
+        case .reject:
+            await runtime.respond(request, .deny(message: "The user rejected the plan."))
+            await runtime.interrupt()
+        }
+        return nil
     }
 }

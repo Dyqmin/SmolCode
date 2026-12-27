@@ -94,10 +94,10 @@ final class AttentionStore {
         return signals.sideChatParents().contains { $0.value == id && runtimes[$0.key]?.waitsMidTurn == true }
     }
 
-    /// The agent's question outlived its turn, here or in a side chat.
+    /// The agent's question or proposed plan outlived its turn, here or in a side chat.
     private func asksAfterTurn(_ id: SessionID) -> Bool {
         let runtimes = signals.runtimes()
-        return runtimes[id]?.question != nil || signals.sideChatParents().contains { $0.value == id && runtimes[$0.key]?.question != nil }
+        return runtimes[id]?.question != nil || runtimes[id]?.plan != nil || signals.sideChatParents().contains { $0.value == id && runtimes[$0.key]?.question != nil }
     }
 
     /// Sessions that may have a non-idle state (everything else is idle by construction).

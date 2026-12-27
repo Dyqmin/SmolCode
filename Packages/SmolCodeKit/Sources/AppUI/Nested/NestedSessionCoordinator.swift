@@ -576,11 +576,11 @@ final class NestedSessionCoordinator {
 
     // MARK: What the views show
 
-    /// The oldest approval or question a child waits for: its parent shows it too (ADR 0206).
+    /// The oldest approval, question or plan a child waits for: its parent shows it too (ADR 0206).
     func nestedRequest(of parent: SessionID) -> NestedRequest? {
         for r in nested.children(of: parent) {
-            if let child = r.child, let rt = processes[child], let request = rt.waiting {
-                return NestedRequest(child: child, title: needs.title(child), runtime: rt, request: request)
+            if let child = r.child, let rt = processes[child], let waiting = rt.waiting {
+                return NestedRequest(child: child, title: needs.title(child), runtime: rt, waiting: waiting)
             }
         }
         return nil

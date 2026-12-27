@@ -158,7 +158,7 @@ struct NestedRequest {
     let child: SessionID
     let title: String
     let runtime: SessionRuntime
-    let request: ToolPermissionRequest
+    let waiting: SessionRuntime.Waiting
 }
 
 /// A child as its row in the parent shows it.

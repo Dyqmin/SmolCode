@@ -115,10 +115,43 @@ struct PlanModeTests {
         #expect(model.harnesses.claude.sideChatMode(of: id) == .auto)
     }
 
+    /// Claude Code's plan is a request that waits: each answer is a decision on it, in the turn.
+    @Test(.timeLimit(.minutes(1))) func claudesPlanIsAnsweredOnItsRequest() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "plan-answer-\(UUID().uuidString)").resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = try AppModel(paths: AppPaths(claudeProjects: root.appending(path: "projects"), support: root), inMemoryIndex: true, defaults: MemoryDefaults())
+        let launcher = ManyLauncher()
+        model.harnesses.claude.launcher = launcher
+        let id = model.startNewSession(folder: root)
+        await model.plans.command("Add hello", in: id)
+        #expect(model.plans.choices(in: id)?.modes == [.auto, .acceptEdits])
+        let answers: [(PlanAnswer, JSONValue)] = [
+            (.revise("Shorter"), ["behavior": "deny", "message": "Shorter"]),
+            (.reject, ["behavior": "deny", "message": "The user rejected the plan."]),
+            (.accept(then: .acceptEdits), ["behavior": "allow", "updatedInput": ["plan": "# P"],
+                                           "updatedPermissions": [["type": "setMode", "mode": "acceptEdits", "destination": "session"]]]),
+            (.accept(then: nil), ["behavior": "allow", "updatedInput": ["plan": "# P"]]),
+        ]
+        for (n, (answer, expected)) in answers.enumerated() {
+            launcher.connection(id)?.emit(##"{"type":"control_request","request_id":"p\##(n)","request":{"subtype":"can_use_tool","tool_name":"ExitPlanMode","input":{"plan":"# P"},"tool_use_id":"t\##(n)"}}"##)
+            for _ in 0..<600 where model.plans.pending(in: id)?.id != "p\(n)" { try await Task.sleep(for: .milliseconds(5)) }
+            let plan = try #require(model.plans.pending(in: id))
+            #expect(plan == ProposedPlan(id: "p\(n)", text: "# P") && model.attention.state(of: id) == .needsYou)
+            await model.plans.answer(answer, to: plan, in: id)
+            let written = (launcher.connection(id)?.written ?? []).compactMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8)) }
+            let sent = written.last { $0["response"]?["request_id"]?.stringValue == "p\(n)" }?["response"]?["response"]
+            #expect(sent == expected, "\(answer)")
+            #expect(model.plans.pending(in: id) == nil)
+        }
+        #expect(launcher.prompts(id) == ["Add hello"])  // no message
+        await model.services.pool.shutdownAll()
+    }
+
     @Test func thePlanTitleIsItsFirstHeading() {
         let r = ToolPermissionRequest(requestID: "r", ["tool_name": "ExitPlanMode",
                                                      "input": ["plan": "intro\n# Plan: revert `one` JS line\n## Context"]])
-        #expect(r.isPlanApproval && r.planTitle == "Plan: revert one JS line")
+        #expect(r.plan?.title == "Plan: revert one JS line")
     }
 }
 

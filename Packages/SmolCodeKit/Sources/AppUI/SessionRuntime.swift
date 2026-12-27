@@ -210,8 +210,21 @@ final class SessionRuntime {
     /// What the agent asked without waiting for a result. It stays after the turn, until the user answers, skips it, writes
     /// something else or stops the turn (runners.md, "Harnesses behind the composer").
     private(set) var question: ToolPermissionRequest?
-    /// The oldest thing that waits for the user.
-    var waiting: ToolPermissionRequest? { pendingRequests.first ?? question }
+    /// The plan it proposed without waiting for the answer. It stays as a question does.
+    private(set) var plan: ProposedPlan?
+
+    /// What waits for the user.
+    enum Waiting: Equatable, Identifiable {
+        case request(ToolPermissionRequest)
+        case plan(ProposedPlan)
+
+        init(_ request: ToolPermissionRequest) { self = request.plan.map(Self.plan) ?? .request(request) }
+        var id: String { switch self { case .request(let r): r.requestID; case .plan(let p): p.id } }
+    }
+    /// The oldest one. A question goes before a plan: its answer may change the plan.
+    var waiting: Waiting? { (pendingRequests.first ?? question).map(Waiting.init) ?? plan.map(Waiting.plan) }
+    /// The proposed plan that waits for an answer, whether a request does or not.
+    var proposedPlan: ProposedPlan? { pendingRequests.lazy.compactMap(\.plan).first ?? plan }
     /// It waits in a turn that is still going.
     var waitsMidTurn: Bool { !pendingRequests.isEmpty || question != nil && isTurnActive }
     private(set) var initInfo: SystemInit?
@@ -296,7 +309,7 @@ final class SessionRuntime {
         let id = pendingID
         if !runner.isTurnRunning { pendingPrompts = [] }
         if let shown {
-            question = nil
+            (question, plan) = (nil, nil)
             pendingPrompts.append(PendingPrompt(id: id, text: shown, images: images.compactMap(ShownImage.pending), midTurn: runner.isTurnRunning,
                                                 landsAt: max(promptRows, pendingPrompts.last?.landsAt ?? 0) + 1))
         }
@@ -311,7 +324,7 @@ final class SessionRuntime {
     /// Starts something that isn't a message, between turns. `shown`: its line in the transcript; nil when it writes none.
     func perform(_ operation: AgentOperation, instructions: String, target: ReviewTarget?, shownAs shown: String?, promptRows: Int) async {
         pendingID += 1
-        question = nil
+        (question, plan) = (nil, nil)
         pendingPrompts = shown.map { [PendingPrompt(id: pendingID, text: $0, images: [], midTurn: false, landsAt: promptRows + 1)] } ?? []
         (currentStep, turnRecap, stoppedByUser, failure) = (nil, nil, false, nil)
         do { try await runner.perform(operation, instructions: instructions, target: target) } catch {
@@ -323,7 +336,7 @@ final class SessionRuntime {
     /// Starts a goal's work; `shown`: the command, unless the transcript has it. Throws when it didn't start.
     func pursue(_ objective: String, resuming: Bool, shownAs shown: String?, promptRows: Int) async throws {
         pendingID += 1
-        question = nil
+        (question, plan) = (nil, nil)
         pendingPrompts = shown.map { [PendingPrompt(id: pendingID, text: $0, images: [], midTurn: false, landsAt: promptRows + 1)] } ?? []
         (currentStep, turnRecap, stoppedByUser, failure) = (nil, nil, false, nil)
         do { try await runner.pursue(objective, resuming: resuming) } catch {
@@ -339,6 +352,14 @@ final class SessionRuntime {
 
     /// Takes the agent's question away: it's being answered, or skipped.
     func closeQuestion() { question = nil }
+
+    /// Takes the plan away while its answer goes out. Returns it, if it was still there.
+    func closePlan() -> ProposedPlan? {
+        defer { plan = nil }
+        return plan
+    }
+    /// Its answer couldn't go out.
+    func reopen(_ plan: ProposedPlan) { if self.plan == nil { self.plan = plan } }
 
     func respond(_ request: ToolPermissionRequest, _ decision: PermissionDecision) async {
         do {
@@ -484,6 +505,9 @@ final class SessionRuntime {
         case .question(let asked):
             publishHeldBack()
             question = asked
+        case .planProposed(let proposed):
+            publishHeldBack()
+            plan = proposed
         case .requestWithdrawn(let id):
             // Answered elsewhere (claude.ai or the phone), or its turn is over: the approval card goes away.
             pendingRequests.removeAll { $0.requestID == id }
@@ -576,6 +600,7 @@ final class SessionRuntime {
         publishTask = nil
         inFlight = []
         pendingPrompts = []
+        plan = nil  // of a turn the rewind may take away
     }
 
     // MARK: Pacing (ADR 0163)

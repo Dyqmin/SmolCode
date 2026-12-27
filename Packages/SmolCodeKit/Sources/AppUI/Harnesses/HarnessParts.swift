@@ -38,14 +38,26 @@ protocol HarnessFileRestore: AnyObject {
     func restoreFiles(of id: SessionID, to prompt: String, in folder: URL, services: RunnerServices) async throws
 }
 
-/// It can plan first, and proposes the plan for approval (ADR 0072).
+/// It can plan first, and proposes the plan for approval (ADRs 0072, 0236).
 @MainActor
 protocol HarnessPlanMode: AnyObject {
     func isPlanMode(_ id: SessionID) -> Bool
-    /// In the running process, else at the next start.
+    /// As soon as the harness can: in the running process, else with the next turn or start.
     func setPlanMode(_ on: Bool, for id: SessionID) async
-    /// A plan was accepted: the Session leaves the mode by itself.
-    func planEnded(_ id: SessionID)
-    /// The answer that accepts a plan and goes on in this mode, by the harness's name for it.
-    func acceptance(of request: ToolPermissionRequest, then mode: String) -> PermissionDecision
+    /// What accepting a plan does, for its button.
+    func acceptanceSummary(in id: SessionID) -> String
+    /// The modes a plan can be accepted into instead, the suggested one first.
+    func acceptanceModes(in id: SessionID) -> [SessionMode]
+    /// Carries the answer out: the plan mode is left or kept, and a request that waits is answered. Returns what goes to the agent as the next message, for
+    /// one that waits for no answer.
+    func answer(_ answer: PlanAnswer, to plan: ProposedPlan, in runtime: SessionRuntime) async -> String?
+}
+
+enum PlanAnswer: Equatable, Sendable {
+    /// Carry it out; with a mode: in that one, for the rest of the Session.
+    case accept(then: SessionMode?)
+    /// Keep planning, with what the user said about it (may be empty).
+    case revise(String)
+    /// Don't follow it, and wait for the user.
+    case reject
 }

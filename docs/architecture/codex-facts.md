@@ -217,6 +217,20 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
 - **Images** in `turn/start`'s `input`: `{"type": "image", "url": "data:image/png;base64,…"}` or `{"type": "localImage", "path"}`. Both worked.
 - **Settings per turn:** `model`, `effort`, `approvalPolicy`, `approvalsReviewer` and `sandboxPolicy` in `turn/start` hold for that turn and
   the ones after it. `turn/settings/update` (types only) changes a running turn's model, effort and reviewer, not its approval policy or sandbox.
+- **Plan mode** (0.180.0, 2026-12-27; seven real turns with `gpt-5.6-luna` and `gpt-6-luna`, the rest on a mock model):
+  - `collaborationMode` in `turn/start` or `thread/settings/update`: `{"mode": "plan" | "default", "settings": {"model", "reasoning_effort", "developer_instructions"}}`.
+    `model` is required, and it and the effort win over the turn's own `model` and `effort`. `developer_instructions: null` takes the mode's built-in ones.
+  - **It stays with the thread** until a turn says `default`: in later turns, after a resume, and after a revert to before the first plan. `thread/resume` answers with
+    `collaborationMode`; `thread/start` and `thread/fork` don't. A fork starts in the default mode, with its parent's sandbox.
+  - A running turn can't change: `turn/settings/update` refuses the field, a `turn/steer` joins the turn as it is, and `thread/settings/update` holds from the next one.
+  - **It's instructions, no lock.** Sandbox and approvals stay as set: with `workspace-write` a command wrote a file unasked. Asked to write one, `gpt-5.6-luna` refused
+    ("I'm in Plan Mode"). With `sandboxPolicy: {"type": "readOnly"}` writing fails, and running it anyway asks for approval. Reading and searching worked.
+  - **The plan is an item.** The model writes it between `<proposed_plan>` tags, which Codex takes out of the message: `item/started` (type `plan`), `item/plan/delta`,
+    `item/completed` with `text` (Markdown), and a `Plan` item in the file. Other text of the message is an `agentMessage` around it.
+  - **Nothing waits for approval.** The turn ends as `completed`. Codex's own TUI goes on with the message "Implement the plan." in the default mode; both models then did.
+    A message in plan mode instead ("also add …") gave a whole new plan.
+  - `gpt-5.6-luna` asked with a request that blocks (`isBlocking: true`, `autoResolutionMs: null`). `gpt-6-luna` asked in a message and proposed a plan in the same turn.
+  - **A goal starts no turn in plan mode:** `thread/goal/set` answers `active` and nothing happens. After `default` it needs another `thread/goal/set`.
 - `model/list` (paged by `nextCursor`): `model`, `displayName`, `isDefault`, `supportedReasoningEfforts`, `defaultReasoningEffort`,
   `inputModalities`. Efforts differ by model, up to `ultra` and `persistent`. `isDefault` isn't what a thread gets when the config names a model:
   `config/read` has that (`model`, `model_reasoning_effort`).

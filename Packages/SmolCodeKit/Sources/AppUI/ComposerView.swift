@@ -62,14 +62,14 @@ struct ComposerView: View {
                             .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.s)
                             .raisedPanel(theme)
                     }
-                    if let runtime, let request = runtime.waiting {
-                        PendingApprovalCard(runtime: runtime, request: request)
-                            .id(request.requestID)
+                    if let runtime, let waiting = runtime.waiting {
+                        WaitingCard(runtime: runtime, waiting: waiting)
+                            .id(waiting.id)
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
                     } else if let asked = model.nestedWork.nestedRequest(of: id) {
-                        PendingApprovalCard(runtime: asked.runtime, request: asked.request,
-                                            from: (asked.title, { model.openForkParent(asked.child) }))
-                            .id(asked.request.requestID)
+                        WaitingCard(runtime: asked.runtime, waiting: asked.waiting,
+                                    from: (asked.title, { model.openForkParent(asked.child) }))
+                            .id(asked.waiting.id)
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
                     }
                     if viewOnly {
@@ -115,7 +115,7 @@ struct ComposerView: View {
             }
             .modifier(ComposerPlace(floating: floating != nil))
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: pickerOpen)
-            .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: runtime?.waiting?.requestID ?? model.nestedWork.nestedRequest(of: id)?.request.requestID)
+            .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: runtime?.waiting?.id ?? model.nestedWork.nestedRequest(of: id)?.waiting.id)
             // Covered by the maximized side pane, its shortcuts (⌘↩, an approval's) are off.
             .disabled(floating == nil && model.toggles.sidePane.cover.settled)
             .onChange(of: text) { _, new in if acts { textChanged(new) } }
@@ -1091,28 +1091,36 @@ struct ComposerFieldLayout: Layout {
     }
 }
 
-/// The first approval the Session waits for, above the composer (ADR 0092): opaque, so the transcript scrolling
+/// The first thing the Session waits for, an approval, a question or a plan, above the composer (ADR 0092): opaque, so the transcript scrolling
 /// under it can't show through, and in the same place every time, so answering moves nothing in the transcript.
-private struct PendingApprovalCard: View {
+private struct WaitingCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     let runtime: SessionRuntime
-    let request: ToolPermissionRequest
+    let waiting: SessionRuntime.Waiting
     /// The nested Session that asks, when it isn't the one shown (ADR 0206).
     var from: (title: String, open: () -> Void)? = nil
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: theme.radius.bubble, style: .continuous)
-        ApprovalCardView(request: request, agent: model.agentName(runtime.sessionID),
-                         reason: runtime.inFlight.last(where: { !$0.text.isEmpty })?.text ?? request.description,
-                         respond: { decision in Task { await model.prompts.respond(request, decision, in: runtime) } },
-                         plan: request.isPlanApproval && from == nil ? PlanCardActions(
-                            open: { model.plans.show() },
-                            commentCount: { model.plans.comments(on: request.requestID, in: runtime.sessionID).count },
-                            decide: { decision in Task { await model.plans.decide(decision, on: request, in: runtime.sessionID) } }) : nil,
-                         from: from)
+        card
             .background(shape.fill(theme.surface == .ink ? theme.palette.color(\.content) : Color(nsColor: .textBackgroundColor)))
             .shadow(color: .black.opacity(theme.isDarkInk ? 0.4 : 0.12), radius: 16, y: 6)
+    }
+
+    @ViewBuilder private var card: some View {
+        let id = runtime.sessionID
+        switch waiting {
+        case .request(let request):
+            ApprovalCardView(request: request, agent: model.agentName(id),
+                             reason: runtime.inFlight.last(where: { !$0.text.isEmpty })?.text ?? request.description,
+                             respond: { decision in Task { await model.prompts.respond(request, decision, in: runtime) } }, from: from)
+        case .plan(let plan):
+            ProposedPlanCard(plan: plan, agent: model.agentName(id), choices: model.plans.choices(in: id), actions: PlanCardActions(
+                open: { model.plans.show() },
+                commentCount: { model.plans.comments(on: plan, in: id).count },
+                answer: { answer in Task { await model.plans.answer(answer, to: plan, in: id) } }), from: from)
+        }
     }
 }
 

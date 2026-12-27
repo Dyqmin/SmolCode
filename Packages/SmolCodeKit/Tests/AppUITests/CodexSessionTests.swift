@@ -121,6 +121,8 @@ struct CodexSessionTests {
         await model.cycleMode(for: first)
         #expect(model.currentMode(first) == .auto)
         await model.cycleMode(for: first)
+        #expect(model.currentMode(first) == .plan)
+        await model.cycleMode(for: first)
         #expect(model.currentMode(first) == .manual)  // never into Bypass
         await model.setMode(.auto, for: first)
         await model.setMode(.bypass, for: first)
@@ -427,7 +429,7 @@ struct CodexSessionTests {
         ask("q1")
         try await wait { rt.question != nil }
         #expect(model.attention.state(of: id) == .needsYou && model.attention.isTurnLive(id))
-        var question = try #require(rt.waiting)
+        var question = try #require(rt.question)
         await model.prompts.respond(question, .answer(question, answers: ["Color?": "Red"]), in: rt)
         #expect(rt.question == nil && codex.sent(id, "turn/steer").first?["input"]?.arrayValue?.last?["text"] == "Red")
 
@@ -436,14 +438,14 @@ struct CodexSessionTests {
         codex.endTurn(id)
         try await wait { !rt.isTurnActive }
         #expect(model.attention.state(of: id) == .needsYou && !model.attention.isTurnLive(id))
-        question = try #require(rt.waiting)
+        question = try #require(rt.question)
         await model.prompts.respond(question, .answer(question, answers: ["Color?": "Red"]), in: rt)
         #expect(rt.question == nil && codex.prompts(id) == ["Go", "Red"])
 
         // Skipping sends nothing; writing something else closes the card.
         ask("q3")
         try await wait { rt.question != nil }
-        question = try #require(rt.waiting)
+        question = try #require(rt.question)
         await model.prompts.respond(question, .allow(question), in: rt)
         #expect(rt.question == nil && codex.sent(id, "turn/steer").count == 1)
         ask("q4")
@@ -508,7 +510,7 @@ struct CodexSessionTests {
         #expect(names().contains("doctor") && !names().contains("greet"))
         model.setDraftHarness(.codex, for: id)
         try await wait { names().contains("greet") }
-        #expect(names() == ["btw", "compact", "goal", "greet", "mcp", "model", "review"] && codex.sessions.isEmpty)
+        #expect(names() == ["btw", "compact", "goal", "greet", "mcp", "model", "plan", "review"] && codex.sessions.isEmpty)
     }
 
     /// A branch or a commit only when git knows it; anything else is what the words say.

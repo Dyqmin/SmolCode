@@ -11,6 +11,8 @@ final class PlanCoordinator {
     struct Needs {
         var selected: @MainActor () -> SessionID?
         var runsInTerminal: @MainActor (SessionID) -> Bool
+        /// Puts words that didn't go out back in the Session's composer.
+        var giveBack: @MainActor (String, SessionID) -> Void
     }
 
     /// Comments on a proposed plan, per Session, until it's answered.
@@ -47,44 +49,43 @@ final class PlanCoordinator {
     // MARK: Proposed plans
 
     /// The Session's plan waiting for an answer, if any.
-    func pending(in id: SessionID?) -> ToolPermissionRequest? {
-        id.flatMap { processes[$0] }?.pendingRequests.first(where: \.isPlanApproval)
-    }
+    func pending(in id: SessionID?) -> ProposedPlan? { id.flatMap { processes[$0] }?.proposedPlan }
 
     /// The comments on a pending plan.
-    func comments(on requestID: String, in id: SessionID?) -> [PlanComment] {
-        guard let id, let review = reviews[id], review.requestID == requestID else { return [] }
+    func comments(on plan: ProposedPlan, in id: SessionID?) -> [PlanComment] {
+        guard let id, let review = reviews[id], review.plan == plan else { return [] }
         return review.comments
     }
 
-    func add(_ comment: PlanComment, to request: ToolPermissionRequest, in id: SessionID) {
-        if reviews[id]?.requestID != request.requestID {
-            reviews[id] = PlanReview(requestID: request.requestID, plan: request.planText)
-        }
+    func add(_ comment: PlanComment, to plan: ProposedPlan, in id: SessionID) {
+        if reviews[id]?.plan != plan { reviews[id] = PlanReview(plan: plan) }
         reviews[id]?.comments.append(comment)
     }
 
     func removeComment(_ comment: UUID, in id: SessionID) { reviews[id]?.comments.removeAll { $0.id == comment } }
 
-    /// Answers a proposed plan.
-    func decide(_ decision: PlanDecision, on request: ToolPermissionRequest, in id: SessionID) async {
-        guard let rt = processes[id], let mode = harnesses.driver(of: id).planMode else { return }
-        switch decision {
-        case .accept:
-            await rt.respond(request, .allow(request))
-        case .acceptAnd(let next):
-            await rt.respond(request, mode.acceptance(of: request, then: next))
-        case .revise(let note):
-            let message = ReviewText.revision(comments(on: request.requestID, in: id), note: note)
-            await rt.respond(request, .deny(message: message.isEmpty ? "The user wants to keep planning." : message))
-        case .reject:
-            await rt.respond(request, .deny(message: "The user rejected the plan."))
-            await rt.interrupt()
+    /// What the card's buttons do here; nil: the harness has no plan mode.
+    func choices(in id: SessionID) -> PlanChoices? {
+        harnesses.driver(of: id).planMode.map { PlanChoices(acceptSummary: $0.acceptanceSummary(in: id), modes: $0.acceptanceModes(in: id)) }
+    }
+
+    /// Answers a proposed plan. `revise` has the user's note; the comments go with it.
+    func answer(_ answer: PlanAnswer, to plan: ProposedPlan, in id: SessionID) async {
+        guard let rt = processes[id], rt.proposedPlan == plan, let mode = harnesses.driver(of: id).planMode else { return }
+        // One nothing waits for goes at once: a second click mustn't answer it again.
+        let closed = rt.closePlan()
+        let revises = if case .revise = answer { true } else { false }
+        var full = answer
+        if case .revise(let note) = answer { full = .revise(ReviewText.revision(comments(on: plan, in: id), note: note)) }
+        if isShown, !revises, needs.selected() == id { hide() }
+        if let message = await mode.answer(full, to: plan, in: rt), await !prompts.answer(message, givesBack: false, in: id) {
+            // It's still to be answered, with its comments.
+            await mode.setPlanMode(true, for: id)
+            if let closed { rt.reopen(closed) }
+            if case .revise(let note) = answer, !note.isEmpty { needs.giveBack(note, id) }
+            return
         }
-        reviews[id] = nil
-        // Accepting leaves plan mode (the CLI switches); revising and rejecting stay in it.
-        if !decision.isRevise, decision != .reject { mode.planEnded(id) }
-        if isShown, !decision.isRevise, needs.selected() == id { hide() }
+        if reviews[id]?.plan == plan { reviews[id] = nil }
     }
 
     // MARK: The Plan view, on the main surface

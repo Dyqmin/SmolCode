@@ -160,7 +160,7 @@ import Testing
 
     // r4: ExitPlanMode approval.
     let plan = try await request(6)
-    #expect(plan.isPlanApproval && plan.requiresUserInteraction)
+    #expect(plan.plan != nil && plan.requiresUserInteraction)
     try await runner.respond(to: plan.requestID, with: .allow(updatedInput: ["plan": plan.input["plan"]!]))
 
     // Interrupt: a control message, never SIGINT. The process stays alive.

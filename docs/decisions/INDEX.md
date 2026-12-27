@@ -236,3 +236,4 @@
 - [0233](0233-one-lifecycle-for-both-strategies.md) — Both Strategies start a Session through one lifecycle, and neither cuts the other's start off — accepted
 - [0234](0234-a-rewind-holds-its-session.md) — A rewind holds its Session until it's over, and a start meanwhile waits for it — accepted
 - [0235](0235-a-conversation-is-known-by-its-harness-and-id.md) — A harness's conversation is known by the harness and its ID, not by the ID alone — accepted
+- [0236](0236-a-plan-may-wait-for-nothing.md) — A proposed plan is answered the harness's own way, as a decision or as the next message, and nothing is written unasked while it plans — proposed

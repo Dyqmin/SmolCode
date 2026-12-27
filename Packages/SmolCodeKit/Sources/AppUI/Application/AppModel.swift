@@ -196,7 +196,8 @@ public final class AppModel {
     /// Plan mode and proposed plans.
     @ObservationIgnored private(set) lazy var plans: PlanCoordinator = .init(
         harnesses: harnesses, processes: processes, prompts: prompts, shellCommands: shellCommands, toggles: toggles, motion: motion,
-        needs: .init(selected: { [weak self] in self?.selectedSessionID }, runsInTerminal: { [weak self] in self?.terminals.isRunning($0) == true }))
+        needs: .init(selected: { [weak self] in self?.selectedSessionID }, runsInTerminal: { [weak self] in self?.terminals.isRunning($0) == true },
+                     giveBack: { [weak self] in self?.composer.giveBack($0, to: $1, shown: self?.selectedSessionID) }))
     /// What's typed in the composer.
     @ObservationIgnored private(set) lazy var commandWork: CommandCoordinator = .init(
         harnesses: harnesses, drafts: drafts, commands: commands, composer: composer, shellCommands: shellCommands, connectors: connectors, usage: usage,

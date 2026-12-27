@@ -255,7 +255,8 @@ public struct ToolPermissionRequest: Sendable, Equatable, Identifiable {
     public var id: String { requestID }
     public static let questionTool = "AskUserQuestion"
     public var isQuestion: Bool { toolName == Self.questionTool }
-    public var isPlanApproval: Bool { toolName == "ExitPlanMode" }
+    /// The plan it asks to approve, if that's the request.
+    public var plan: ProposedPlan? { toolName == "ExitPlanMode" ? ProposedPlan(id: requestID, text: input["plan"]?.stringValue ?? "") : nil }
 
     /// A request of another harness, in the shape the approval card reads.
     init(requestID: String, toolName: String, input: JSONValue, description: String?, permissionSuggestions: [JSONValue] = []) {

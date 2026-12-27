@@ -19,12 +19,15 @@ struct CodexPicks: Codable, Equatable {
     var mode: SessionMode?
     var model: String?
     var effort: String?
+    /// Plan mode is on. Not a mode of its own here: `mode` is how the plan will be carried out. Never handed to another Session but a nested one's
+    /// (`inherit`), and never the last pick.
+    var plans: Bool?
 }
 
 /// Codex's side of what differs between harnesses (ADR 0222): the same controls as Claude's with Codex's own values, sent with
 /// every turn, so a pick applies from the next one (ADR 0214).
 @MainActor @Observable
-final class CodexDriver: HarnessDriver {
+final class CodexDriver: HarnessDriver, HarnessPlanMode {
     let features: HarnessFeatures = [.movesTranscripts]
 
     /// It has run on this Mac: it made its folder.
@@ -37,7 +40,7 @@ final class CodexDriver: HarnessDriver {
     var contextReport: (any HarnessContextReport)? { nil }
     var remoteControl: (any HarnessRemoteControl)? { nil }
     var fileRestore: (any HarnessFileRestore)? { nil }
-    var planMode: (any HarnessPlanMode)? { nil }
+    var planMode: (any HarnessPlanMode)? { self }
     var terminal: (any HarnessTerminal)? { nil }
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var launcher: (any CodexLaunching)?
@@ -123,7 +126,9 @@ final class CodexDriver: HarnessDriver {
         case .fork: CodexPicks(mode: lastPicks.mode, model: settings.model, effort: settings.effort)
         case .sideChat: CodexPicks(mode: currentMode(parent), model: settings.model, effort: settings.effort)
         case .nested(let model, let effort, let mode):
-            CodexPicks(mode: mode ?? currentMode(parent), model: model ?? modelToSend(parent), effort: effort ?? self.effort(of: parent)?.id)
+            // One a planning Session starts plans too: it may be no looser than its parent (ADR 0205).
+            CodexPicks(mode: mode.flatMap { $0 == .plan ? nil : $0 } ?? currentMode(parent), model: model ?? modelToSend(parent),
+                       effort: effort ?? self.effort(of: parent)?.id, plans: (mode ?? self.mode(of: parent)) == .plan ? true : nil)
         }
     }
 
@@ -419,7 +424,7 @@ final class CodexDriver: HarnessDriver {
     // MARK: Mode
 
     /// Its Runner says what each one means.
-    let modes: [SessionMode] = [.manual, .auto, .bypass]
+    let modes: [SessionMode] = [.manual, .auto, .plan, .bypass]
     let hasLongModeSummaries = true
 
     /// Codex edits inside the folder without asking, also in Manual, unlike Claude: the line must say so (ADR 0213).
@@ -427,16 +432,21 @@ final class CodexDriver: HarnessDriver {
         switch mode {
         case .auto: "Edits files here and in temp folders without asking; Codex’s own reviewer decides on the rest"
         case .bypass: "Never asks, and has no sandbox — use with care"
-        case .manual, .acceptEdits, .plan: "Edits files here and in temp folders without asking; asks you about the rest"
+        case .plan: "Reads and proposes a plan first; asks before anything that writes"
+        case .manual, .acceptEdits: "Edits files here and in temp folders without asking; asks you about the rest"
         }
     }
 
-    func mode(of id: SessionID) -> SessionMode? { currentMode(id) }
+    func mode(of id: SessionID) -> SessionMode? { isPlanMode(id) ? .plan : currentMode(id) }
 
-    /// Its own pick, else the last one for Codex. Never read from the file: a Bypass set elsewhere must not carry over here.
+    /// The mode without plan mode: its own pick, else the last one for Codex. Never read from the file: a Bypass set elsewhere must not carry over here.
     private func currentMode(_ id: SessionID) -> SessionMode { picks[id]?.mode ?? lastPicks.mode ?? .manual }
 
-    func pickMode(_ mode: SessionMode, for id: SessionID) async { pick(for: id) { $0.mode = mode } }
+    /// Picking another mode leaves plan mode.
+    func pickMode(_ mode: SessionMode, for id: SessionID) async {
+        await setPlanMode(mode == .plan, for: id)
+        if mode != .plan { pick(for: id) { $0.mode = mode } }
+    }
 
     // MARK: Model and effort
 
@@ -498,7 +508,35 @@ final class CodexDriver: HarnessDriver {
         case .bypass: .bypass
         case .manual, .acceptEdits, .plan: .manual
         }
-        return CodexTurnSettings(mode: mode, model: model, effort: effort)
+        return CodexTurnSettings(mode: mode, model: model, effort: effort, plans: isPlanMode(id))
+    }
+
+    // MARK: Plan mode
+
+    func isPlanMode(_ id: SessionID) -> Bool { picks[id]?.plans == true }
+
+    /// With the next turn, and for this Session only.
+    func setPlanMode(_ on: Bool, for id: SessionID) async {
+        guard on != isPlanMode(id) else { return }
+        picks[id, default: CodexPicks()].plans = on ? true : nil
+    }
+
+    func acceptanceSummary(in id: SessionID) -> String { "Start, in \(currentMode(id).name). \(summary(of: currentMode(id)))" }
+    /// Without the one it goes on in anyway.
+    func acceptanceModes(in id: SessionID) -> [SessionMode] { currentMode(id) == .manual ? [.auto] : [] }
+
+    /// Codex ends the turn with the plan and waits for nothing (codex-facts): the answer is the next message, in the same words as its own TUI's.
+    func answer(_ answer: PlanAnswer, to plan: ProposedPlan, in runtime: SessionRuntime) async -> String? {
+        let id = runtime.sessionID
+        switch answer {
+        case .accept(let mode):
+            await setPlanMode(false, for: id)
+            // For this Session: the plan's, not a pick for the next ones.
+            if let mode { picks[id, default: CodexPicks()].mode = mode }
+            return "Implement the plan."
+        case .revise(let words): return words.isEmpty ? "Keep planning." : words
+        case .reject: return nil
+        }
     }
 
     // MARK: Picking

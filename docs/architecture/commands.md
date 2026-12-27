@@ -76,6 +76,8 @@ during one is safe.
 - **Skills**, read from the folders Codex looks in (`CodexSkillRoots`; codex-facts), so `/` starts no process. While a Session runs, its Codex's own list
   replaces them for that Session (`CodexDriver.readSkills`, again on `skills/changed`): it knows plugins' skills and leaves out what's turned off.
 - A skill is sent as `$name args`, with its file, so that of two with the same name Codex takes the one in the Picker. The transcript shows `$name args`.
+- **`/plan [text]`** as with Claude, from the next turn on; with text while a turn runs, the text waits for it to end. ⇧⇥ and the mode menu have Plan too. Accept goes on in
+  the mode the Session had; "Accept and use auto mode" is there when that was Manual (ADR 0236; runners.md, "Plan mode in Codex").
 - **Built-ins** (`CodexCommands`): `/model`, `/btw`, `/goal` and `/mcp` as with Claude; `/compact` and `/review [what]`, which are operations
   (`ChatRunner.perform`). `/review` alone reviews the uncommitted changes, `/review against <branch>` what changed since
   it left that branch, `/review commit <sha>` one commit (`ReviewTarget`). Any ref will do, but git has to know it (`GitRepo.hasCommit`); else the words are what to
@@ -181,7 +183,7 @@ Code: `SessionIndexStore.recentPrompts` / `searchPrompts(_:cwdPrefix:)`, `AppMod
   tools, cli-facts), which headless only offers as a control request.
 - `/plan [text]` → intent `.planMode` (ADR 0072). Headless has no `/plan`, so the app toggles the mode:
   `set_permission_mode` (`plan`, or back to the mode it had) on a running process, else `--permission-mode
-  plan` at the next start (`HarnessPlanMode`, Claude Code's; ADR 0232). With text it enters plan mode and sends the text.
+  plan` at the next start (`HarnessPlanMode`; ADR 0232). With text it enters plan mode and sends the text.
   The mode menu under the field follows the mode the CLI reports (`SessionRuntime.permissionMode`).
 - The mode menu under the field (ADR 0103) sets any permission mode the same way (`AppModel.setMode`:
   `set_permission_mode`, else `--permission-mode` from `ClaudeDriver.modeWanted`); ⇧⇥ in the field cycles, without

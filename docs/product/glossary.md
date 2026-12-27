@@ -71,11 +71,11 @@ the Plan view). Code: `TaskList`, `TaskListItem`, `TaskLists`, `TaskListView`. A
 ## Plan comment
 
 A note on text selected in a proposed plan (the Plan view). Plan comments go with **Revise**, quoted as
-`On selected text:`, and Claude keeps planning. Code: `PlanComment`. ADR 0072.
+`On selected text:`, and the agent keeps planning. Code: `PlanComment`. ADR 0072.
 
 ## Plan view
 
-The main surface that shows a plan Claude proposed (`ExitPlanMode`), in place of the transcript, with Reject, Revise…, Accept and Accept and use auto mode. Component `planView`. ADR 0072.
+The main surface that shows a plan the agent proposed (`ProposedPlan`), in place of the transcript, with Reject, Revise…, Accept and, where the harness has it, Accept and use auto mode. Component `planView`. ADRs 0072, 0236.
 
 ## Side chat
 

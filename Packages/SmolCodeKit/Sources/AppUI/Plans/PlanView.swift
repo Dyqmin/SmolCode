@@ -4,7 +4,7 @@ import Layouts
 import Runners
 import SwiftUI
 
-/// The Plan view (component `planView`, ADR 0072): the plan Claude proposed, beside the transcript like the
+/// The Plan view (component `planView`, ADR 0072): the plan the agent proposed, beside the transcript like the
 /// diff view. Selecting text offers "Add a comment"; comments go with Revise.
 struct PlanView: View {
     @Environment(AppModel.self) private var model
@@ -13,13 +13,13 @@ struct PlanView: View {
 
     var body: some View {
         Group {
-            if let id = model.selectedSessionID, let request = model.plans.pending(in: id) {
-                content(request, in: id)
+            if let id = model.selectedSessionID, let plan = model.plans.pending(in: id) {
+                content(plan, in: id)
             } else {
                 ContentUnavailableView {
                     Label("No plan waiting", systemImage: "list.bullet.clipboard")
                 } description: {
-                    Text("Use /plan to have Claude plan before changing anything.")
+                    Text("Use /plan to have \(model.agentName(model.selectedSessionID)) plan before changing anything.")
                 } actions: {
                     Button("Back to Transcript", action: model.plans.hide).buttonStyle(.wash)
                 }
@@ -27,25 +27,25 @@ struct PlanView: View {
         }
     }
 
-    private func content(_ request: ToolPermissionRequest, in id: SessionID) -> some View {
-        let comments = model.plans.comments(on: request.requestID, in: id)
+    private func content(_ plan: ProposedPlan, in id: SessionID) -> some View {
+        let comments = model.plans.comments(on: plan, in: id)
         return VStack(alignment: .leading, spacing: theme.spacing.m) {
             HStack(spacing: theme.spacing.s) {
                 Label("Plan", systemImage: "list.bullet.clipboard").font(.ui(.headline))
                 Spacer()
                 Button("Back to Transcript", action: model.plans.hide).buttonStyle(.wash).keyboardShortcut(.cancelAction)
             }
-            Label("Select any text to leave a comment for Claude", systemImage: "text.bubble")
+            Label("Select any text to leave a comment for \(model.agentName(id))", systemImage: "text.bubble")
                 .font(.ui(.caption)).foregroundStyle(.textSecondary)
-            PlanTextView(markdown: request.planText, comments: comments, fontSize: theme.type.prose) { comment in
-                model.plans.add(comment, to: request, in: id)
+            PlanTextView(markdown: plan.text, comments: comments, fontSize: theme.type.prose) { comment in
+                model.plans.add(comment, to: plan, in: id)
             }
-            .id(request.requestID)
+            .id(plan.id)
             if !comments.isEmpty {
                 PlanCommentList(comments: comments) { model.plans.removeComment($0, in: id) }
             }
-            PlanDecisionBar(commentCount: comments.count) { decision in
-                Task { await model.plans.decide(decision, on: request, in: id) }
+            PlanDecisionBar(agent: model.agentName(id), choices: model.plans.choices(in: id), commentCount: comments.count) { answer in
+                Task { await model.plans.answer(answer, to: plan, in: id) }
             }
         }
         .frame(maxWidth: 860, alignment: .leading)
@@ -86,10 +86,51 @@ struct PlanCommentList: View {
     }
 }
 
-/// Reject, Revise…, Accept, Accept and use auto mode (ADR 0072). Shared by the approval card and the Plan view.
+/// The card of a proposed plan (ADR 0072): its title, a link to read it, and the answers. Read and answered where it was written, so for a nested
+/// Session's (`from`, ADR 0206) there's only the way there.
+struct ProposedPlanCard: View {
+    let plan: ProposedPlan
+    let agent: String
+    let choices: PlanChoices?
+    let actions: PlanCardActions
+    var from: (title: String, open: () -> Void)? = nil
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        NeedsYouCard(title: "\(agent) proposed a plan", symbol: "list.bullet.clipboard", from: from) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(plan.title).font(.ui(.callout)).foregroundStyle(.textSecondary).lineLimit(2)
+                Spacer()
+                if from == nil {
+                    Button(action: actions.open) { Text("Open plan").foregroundStyle(Color(nsColor: .linkColor)) }
+                        .buttonStyle(.plain).accessibilityAddTraits(.isLink)
+                }
+            }
+            if let from {
+                HStack {
+                    Spacer()
+                    Button("Open Session", action: from.open).buttonStyle(.washProminent)
+                }
+            } else {
+                PlanDecisionBar(agent: agent, choices: choices, commentCount: actions.commentCount(), decide: actions.answer)
+            }
+        }
+    }
+}
+
+/// What the card of a proposed plan does.
+struct PlanCardActions {
+    var open: () -> Void
+    var commentCount: () -> Int
+    var answer: (PlanAnswer) -> Void
+}
+
+/// Reject, Revise…, Accept, Accept and use another mode (ADR 0072). Shared by the plan's card and the Plan view.
 struct PlanDecisionBar: View {
+    let agent: String
+    let choices: PlanChoices?
     let commentCount: Int
-    let decide: (PlanDecision) -> Void
+    let decide: (PlanAnswer) -> Void
     @State private var revising = false
     @Environment(\.theme) private var theme
 
@@ -106,7 +147,7 @@ struct PlanDecisionBar: View {
             }
             HStack(spacing: theme.spacing.s) {
                 Button("Reject") { decide(.reject) }.buttonStyle(.wash)
-                    .help("Don't follow this plan; Claude stops and waits")
+                    .help("Don't follow this plan; \(agent) stops and waits")
                 Button(commentCount > 0 ? "Revise with \(commentCount) comment\(commentCount == 1 ? "" : "s")…" : "Revise…") {
                     revising = true
                 }
@@ -116,23 +157,36 @@ struct PlanDecisionBar: View {
                     Text("Comments go with Revise").font(.ui(.caption)).foregroundStyle(.textTertiary)
                 }
                 Spacer()
-                Button("Accept") { decide(.accept) }.buttonStyle(.wash)
-                    .help("Start; Claude asks before each edit")
-                Menu {
-                    Button("Accept and allow edits") { decide(.acceptAnd(mode: "acceptEdits")) }
-                } label: {
-                    Text("Accept and use auto mode")
-                } primaryAction: {
-                    decide(.acceptAnd(mode: "auto"))
-                }
-                .menuStyle(.button).buttonStyle(.washProminent).fixedSize()
-                .keyboardShortcut(.defaultAction)
+                acceptButtons
             }
         }
     }
 
+    @ViewBuilder private var acceptButtons: some View {
+        let modes = choices?.modes ?? []
+        let accept = Button("Accept") { decide(.accept(then: nil)) }.help(choices?.acceptSummary ?? "")
+        if let first = modes.first {
+            accept.buttonStyle(.wash)
+            if modes.count == 1 {
+                Button(first.acceptTitle) { decide(.accept(then: first)) }.buttonStyle(.washProminent).keyboardShortcut(.defaultAction)
+            } else {
+                Menu {
+                    ForEach(modes.dropFirst()) { mode in Button(mode.acceptTitle) { decide(.accept(then: mode)) } }
+                } label: {
+                    Text(first.acceptTitle)
+                } primaryAction: {
+                    decide(.accept(then: first))
+                }
+                .menuStyle(.button).buttonStyle(.washProminent).fixedSize()
+                .keyboardShortcut(.defaultAction)
+            }
+        } else {
+            accept.buttonStyle(.washProminent).keyboardShortcut(.defaultAction)
+        }
+    }
+
     private func send(_ note: String) {
-        decide(.revise(note: note))
+        decide(.revise(note))
         revising = false
     }
 }

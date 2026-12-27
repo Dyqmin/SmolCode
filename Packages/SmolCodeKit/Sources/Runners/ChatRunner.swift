@@ -42,6 +42,8 @@ public enum RunnerEvent: Sendable, Equatable {
     case request(ToolPermissionRequest)
     /// The agent asked something and doesn't wait for a result: the answer is an ordinary message, also after the turn.
     case question(ToolPermissionRequest)
+    /// The agent proposed a plan and its turn is over: nothing waits for the answer, which is an ordinary message.
+    case planProposed(ProposedPlan)
     /// A request is over without an answer from here.
     case requestWithdrawn(id: String)
     case turnEnded(TurnResult)
@@ -209,4 +211,14 @@ extension HeadlessRunner: ChatRunner {
         case let f?: "claude stopped: \(f)"
         }
     }
+}
+
+/// A plan the agent proposed in plan mode (ADR 0072), whether a request waits for the answer or not.
+public struct ProposedPlan: Sendable, Equatable, Identifiable {
+    /// The request's, or the harness's own for the plan.
+    public var id: String
+    /// Markdown.
+    public var text: String
+
+    public init(id: String, text: String) { (self.id, self.text) = (id, text) }
 }

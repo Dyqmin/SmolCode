@@ -213,7 +213,39 @@ enum StreamingMarkdown {
     }
 }
 
-/// An inline card for a request that needs the user: a tool approval, a question, or a plan. Never a modal
+/// The frame of every card that waits for the user. `from`: the nested Session that asks, when this isn't its own transcript (ADR 0206).
+struct NeedsYouCard<Content: View>: View {
+    let title: String
+    let symbol: String
+    var from: (title: String, open: () -> Void)?
+    @ViewBuilder let content: Content
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: theme.spacing.m) {
+            if let from {
+                HStack(spacing: theme.spacing.xs) {
+                    Text("Request from").fixedSize()
+                    Button(action: from.open) { Text(from.title).underline().lineLimit(1).truncationMode(.tail) }
+                        .buttonStyle(.plain).help("Open “\(from.title)”")
+                }
+                .font(.ui(.caption)).foregroundStyle(.textSecondary)
+            }
+            Label(title, systemImage: symbol)
+                .font(.ui(.headline))
+                .labelStyle(TintedIconLabelStyle(tint: ThemeColor.needsYou.color))
+            content
+        }
+        .padding(theme.spacing.ml)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .wash(radius: theme.radius.bubble, tint: ThemeColor.needsYou.color)
+        .padding(.vertical, theme.spacing.xs)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Needs you: \(title)")
+    }
+}
+
+/// An inline card for a request that needs the user: a tool approval, a question, or a form. A proposed plan has its own (`ProposedPlanCard`). Never a modal
 /// (principles.md, "Reading and resuming"). Shows what will run, which files it touches, and the reason.
 struct ApprovalCardView: View {
     @Environment(\.theme) private var theme
@@ -222,8 +254,6 @@ struct ApprovalCardView: View {
     /// The agent's stated reason: the assistant text just before the request.
     let reason: String?
     let respond: (PermissionDecision) -> Void
-    /// For a proposed plan: open it in the Plan view, its comment count, and the plan decisions (ADR 0072).
-    var plan: PlanCardActions? = nil
     /// The nested Session that asks, when this isn't its own transcript (ADR 0206). Return then doesn't answer: the card
     /// can appear while the user is busy with this Session.
     var from: (title: String, open: () -> Void)? = nil
@@ -237,26 +267,15 @@ struct ApprovalCardView: View {
     @State private var entered: [String: JSONValue]?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: theme.spacing.m) {
-            if let from {
-                HStack(spacing: theme.spacing.xs) {
-                    Text("Request from").fixedSize()
-                    Button(action: from.open) { Text(from.title).underline().lineLimit(1).truncationMode(.tail) }
-                        .buttonStyle(.plain).help("Open “\(from.title)”")
-                }
-                .font(.ui(.caption)).foregroundStyle(.textSecondary)
-            }
-            Label(title, systemImage: request.form.map { $0.url == nil ? "square.and.pencil" : "link" } ?? (request.isQuestion ? "questionmark.bubble" : request.isPlanApproval ? "list.bullet.clipboard" : "hand.raised"))
-                .font(.ui(.headline))
-                .labelStyle(TintedIconLabelStyle(tint: ThemeColor.needsYou.color))
+        NeedsYouCard(title: title, symbol: symbol, from: from) {
             if let mcp = MCPToolName(request.toolName) {
                 // The CLI's display name drops the server (`GetAccessibleAtlassianResources`); say where it runs.
                 Text("A tool of the MCP server \(mcp.serverLabel)").font(.ui(.callout)).foregroundStyle(.textSecondary)
             }
             if let form = request.form {
                 MCPFormView(form: form, values: Binding(get: { formValues }, set: { entered = $0 }))
-            } else if request.isQuestion { questions } else if request.isPlanApproval { planSummary } else { toolDetails }
-            if let reason, !reason.isEmpty, reason != shownDescription, !request.isQuestion, !request.isPlanApproval, request.form == nil {
+            } else if request.isQuestion { questions } else { toolDetails }
+            if let reason, !reason.isEmpty, reason != shownDescription, !request.isQuestion, request.form == nil {
                 VStack(alignment: .leading, spacing: theme.spacing.xxs) {
                     Text("Reason").font(.ui(.caption)).foregroundStyle(.textSecondary)
                     Text(reason).lineLimit(4).font(.ui(.callout)).fixedSize(horizontal: false, vertical: true)
@@ -264,18 +283,16 @@ struct ApprovalCardView: View {
             }
             buttons
         }
-        .padding(theme.spacing.ml)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .wash(radius: theme.radius.bubble, tint: ThemeColor.needsYou.color)
-        .padding(.vertical, theme.spacing.xs)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Needs you: \(title)")
+    }
+
+    private var symbol: String {
+        if let form = request.form { return form.url == nil ? "square.and.pencil" : "link" }
+        return request.isQuestion ? "questionmark.bubble" : "hand.raised"
     }
 
     private var title: String {
         if let form = request.form { return form.url == nil ? "\(form.server) asks for input" : "\(form.server) wants to open a page" }
         if request.isQuestion { return "\(agent) has a question" }
-        if request.isPlanApproval { return "\(agent) proposed a plan" }
         return "Allow \(request.displayName ?? request.toolName)?"
     }
 
@@ -429,19 +446,6 @@ struct ApprovalCardView: View {
         return result
     }
 
-    // MARK: ExitPlanMode
-
-    @ViewBuilder private var planSummary: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(request.planTitle).font(.ui(.callout)).foregroundStyle(.textSecondary).lineLimit(2)
-            Spacer()
-            if let plan {
-                Button(action: plan.open) { Text("Open plan").foregroundStyle(Color(nsColor: .linkColor)) }
-                    .buttonStyle(.plain).accessibilityAddTraits(.isLink)
-            }
-        }
-    }
-
     // MARK: Buttons
 
     private var returnKey: KeyboardShortcut? { from == nil ? .defaultAction : nil }
@@ -470,15 +474,6 @@ struct ApprovalCardView: View {
                 Button(last ? "Answer" : "Next", action: next)
                     .buttonStyle(.washProminent).keyboardShortcut(returnKey)
                     .disabled(last && collectedAnswers.isEmpty)
-            } else if request.isPlanApproval, let from {
-                Spacer()  // a plan is read and decided where it was written
-                Button("Open Session", action: from.open).buttonStyle(.washProminent)
-            } else if request.isPlanApproval, let plan {
-                PlanDecisionBar(commentCount: plan.commentCount(), decide: plan.decide)
-            } else if request.isPlanApproval {
-                Button("Revise…") { respond(.deny(message: "The user wants to keep planning.")) }.buttonStyle(.wash)
-                Spacer()
-                Button("Accept") { respond(.allow(request)) }.buttonStyle(.washProminent).keyboardShortcut(.defaultAction)
             } else {
                 // The primary button ends the row, as in every card and sheet (ADR 0188); the wider grants sit further from it.
                 Button("Deny", role: .destructive) { respond(.deny(message: "The user denied this.")) }.buttonStyle(.wash)
@@ -653,11 +648,4 @@ struct TintedIconLabelStyle: LabelStyle {
             configuration.title
         }
     }
-}
-
-/// What the approval card needs for a proposed plan (ADR 0072).
-struct PlanCardActions {
-    var open: () -> Void
-    var commentCount: () -> Int
-    var decide: (PlanDecision) -> Void
 }

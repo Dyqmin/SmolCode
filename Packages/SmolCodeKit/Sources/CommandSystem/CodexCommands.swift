@@ -6,6 +6,7 @@ import Foundation
 public enum CodexCommands {
     public static let builtIns: [CommandEntry] = [
         CommandEntry(name: "model", summary: "Switch the model", source: .builtIn, handler: .intent(.switchModel)),
+        CommandEntry(name: "plan", summary: "Plan before changing anything", argumentHint: "what to plan; nothing: turn plan mode on or off", source: .builtIn, handler: .intent(.planMode)),
         CommandEntry(name: "btw", summary: "Ask something on the side", source: .builtIn, handler: .intent(.sideChat)),
         CommandEntry(name: "goal", summary: "Work towards a goal until it's met", argumentHint: "what should be true when it's done; nothing: show the goal",
                      source: .builtIn, handler: .intent(.goal)),

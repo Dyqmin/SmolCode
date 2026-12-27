@@ -29,6 +29,15 @@ public final class CodexRunner: ChatRunner {
     /// What the next turn runs with, asked at each start and turn.
     public var turnSettings: @MainActor () -> CodexTurnSettings = { CodexTurnSettings() }
 
+    /// Plan mode stays with the thread, also across processes and a revert, until a turn says otherwise (codex-facts).
+    private var threadPlans = false
+    /// The thread's own model and effort: naming a mode takes a model, also when none was picked.
+    private var threadModel: (id: String?, effort: String?) = (nil, nil)
+    /// The running turn plans. It can't be changed any more.
+    private var turnPlans = false
+    /// The plan proposed in this turn.
+    private var proposedPlan: ProposedPlan?
+
     /// What the app applies to the thread's MCP servers, asked at every start (ADR 0229).
     public var connectorRules: () -> CodexConnectorRules = { CodexConnectorRules() }
     var connectorStartup = CodexConnectorStartup()
@@ -68,7 +77,8 @@ public final class CodexRunner: ChatRunner {
     private var operation: AgentOperation?
     /// The reviewer's own turn inside a review, by which it's stopped.
     private var reviewerTurn: String?
-    private var operationWaiters: [CheckedContinuation<Void, Never>] = []
+    /// Messages that can't join the turn.
+    private var turnWaiters: [CheckedContinuation<Void, Never>] = []
     /// The goal being worked on. Codex starts its turns itself, the next right when one ends; `turnID` is nil in between.
     private var goal: Goal?
     private struct Goal {
@@ -201,6 +211,9 @@ public final class CodexRunner: ChatRunner {
             let answer = try await openThread(method, fields, in: cwd)
             guard let id = answer["thread"]?["id"]?.stringValue else { throw CodexError(method: method, message: "no thread ID") }
             threadID = id
+            // Only a resume says it. A new thread and a fork start without.
+            threadPlans = answer["collaborationMode"]?["mode"]?.stringValue == "plan"
+            threadModel = (answer["model"]?.stringValue, answer["reasoningEffort"]?.stringValue)
             isThreadUnused = method == "thread/start"  // a fork's file is there at once
             transcript = answer["thread"]?["path"]?.stringValue.map { URL(fileURLWithPath: $0) }
             if case .rewind(_, let turn) = launch {  // the thread goes on in a new file
@@ -264,12 +277,15 @@ public final class CodexRunner: ChatRunner {
     public func pursue(_ objective: String, resuming: Bool) async throws {
         guard connection != nil, let threadID else { throw RunnerError.notRunning(nil) }
         guard turnID == nil, currentState == .idle else { throw CodexError(method: "thread/goal/set", message: "a turn is running") }
+        // Codex takes the goal, and then starts no turn (codex-facts).
+        guard !turnSettings().plans else { throw CodexError(method: "thread/goal/set", message: "Codex doesn’t work on a goal in plan mode. Leave it with /plan first") }
         lastError = nil
         goal = Goal()
         setState(.running)
         do {
             // Codex starts the turns, so what they run with has to be the thread's.
-            _ = try await request("thread/settings/update", turnSettings().turnFields.merging(["threadId": .string(threadID)]) { $1 })
+            _ = try await request("thread/settings/update", turnFields(plans: false).merging(["threadId": .string(threadID)]) { $1 })
+            threadPlans = false
             // A new one counts from zero.
             if !resuming { _ = try? await request("thread/goal/clear", ["threadId": .string(threadID), "origin": "user"]) }
             if goal?.halt != nil { return endGoal() }  // stopped meanwhile
@@ -418,7 +434,10 @@ public final class CodexRunner: ChatRunner {
 
     private func sendNow(_ prompt: String, _ images: [PromptImage]) async throws {
         guard connection != nil, let threadID else { throw RunnerError.notRunning(nil) }
-        while operation != nil { await withCheckedContinuation { operationWaiters.append($0) } }
+        // A message meant for plan mode mustn't join a turn that does the work, nor the other way round: it waits for a turn of its own.
+        while operation != nil || turnID != nil && goal == nil && turnSettings().plans != turnPlans {
+            await withCheckedContinuation { turnWaiters.append($0) }
+        }
         guard connection != nil else { throw RunnerError.notRunning(nil) }
         let input = input(prompt, images)
         goal?.idleTurns = 0
@@ -431,12 +450,32 @@ public final class CodexRunner: ChatRunner {
         setState(.running)
         lastError = nil
         do {
-            let answer = try await request("turn/start", turnSettings().turnFields.merging(["threadId": .string(threadID), "input": input]) { $1 })
+            let plans = turnSettings().plans && goal == nil
+            let fields = try turnFields(plans: plans)
+            if plans { threadPlans = true }  // also if the answer never comes
+            let answer = try await request("turn/start", fields.merging(["threadId": .string(threadID), "input": input]) { $1 })
+            (threadPlans, turnPlans) = (plans, plans)
             if let id = answer["turn"]?["id"]?.stringValue { turnBegan(id) }
         } catch {
             if turnID == nil, goal == nil, connection != nil { setState(.idle) }
             throw error
         }
+    }
+
+    /// What goes with a turn. The mode is named only when it matters, so an ordinary turn stays as Codex has it by itself.
+    private func turnFields(plans: Bool) throws -> [String: JSONValue] {
+        var settings = turnSettings()
+        settings.plans = plans
+        var fields = settings.turnFields
+        guard plans || threadPlans else { return fields }
+        guard let model = settings.model ?? threadModel.id else {
+            throw CodexError(method: "turn/start", message: "plan mode needs a model, and Codex didn’t say which one it uses. Pick one")
+        }
+        // These win over the turn's own model and effort. Without instructions Codex takes the mode's.
+        fields["collaborationMode"] = ["mode": plans ? "plan" : "default", "settings": [
+            "model": .string(model), "reasoning_effort": (settings.effort ?? threadModel.effort).map(JSONValue.string) ?? .null, "developer_instructions": .null,
+        ]]
+        return fields
     }
 
     public func perform(_ operation: AgentOperation, instructions: String, target: ReviewTarget?) async throws {
@@ -581,7 +620,8 @@ public final class CodexRunner: ChatRunner {
         guard turnID == nil || id == nil || id == turnID else { return }
         let status = turn["status"]?.stringValue ?? "failed"
         if status == "interrupted", let threadID { terminateCommands(of: threadID) }
-        let error = turn["error"]?["message"]?.stringValue ?? lastError, message = lastMessage
+        let error = turn["error"]?["message"]?.stringValue ?? lastError, plan = status == "completed" ? proposedPlan : nil
+        let message = plan?.text ?? lastMessage
         withdrawApprovals()
         if goalGoesOn(after: status) {
             forgetTurn()
@@ -590,6 +630,7 @@ public final class CodexRunner: ChatRunner {
         }
         goalHalted(status, error: error)
         forgetTurn()
+        if let plan { eventContinuation.yield(.planProposed(plan)) }
         if status == "failed" { eventContinuation.yield(.failed("Codex: \(error ?? "the turn failed")")) }
         eventContinuation.yield(.turnEnded(TurnResult(subtype: status, isError: status == "failed", result: error ?? message)))
         eventContinuation.yield(.transcriptWritten)
@@ -598,9 +639,9 @@ public final class CodexRunner: ChatRunner {
 
     private func forgetTurn() {
         (turnID, stopWanted, lastError, lastMessage) = (nil, false, nil, nil)
-        (operation, reviewerTurn) = (nil, nil)
-        for waiter in operationWaiters { waiter.resume() }
-        operationWaiters = []
+        (operation, reviewerTurn, turnPlans, proposedPlan) = (nil, nil, false, nil)
+        for waiter in turnWaiters { waiter.resume() }
+        turnWaiters = []
         // Subagents run on after their parent's turn; their commands are left when their own turn ends.
         if let threadID { turnLeftCommands(of: threadID) }
         (streamed, patches) = ([:], [:])
@@ -899,7 +940,7 @@ public final class CodexRunner: ChatRunner {
             itemStarted(params["item"] ?? .null)
         case "item/completed":
             itemCompleted(params["item"] ?? .null)
-        case "item/agentMessage/delta":
+        case "item/agentMessage/delta", "item/plan/delta":
             guard let id = params["itemId"]?.stringValue, let delta = params["delta"]?.stringValue else { return }
             streamed[id, default: ""] += delta
             eventContinuation.yield(.reply(id: id, .text(0, delta)))
@@ -956,6 +997,7 @@ public final class CodexRunner: ChatRunner {
         // Still open here: Codex gave up on it (the turn was stopped).
         toolCalls.removeValue(forKey: id)?.cancel()
         if type == "AgentMessage" { lastMessage = item["text"]?.stringValue ?? lastMessage }
+        if type == "Plan", let text = item["text"]?.stringValue, !text.isEmpty { proposedPlan = ProposedPlan(id: id, text: text) }
         // A text that never streamed, or whose end didn't, is shown from here.
         if type == "AgentMessage" || type == "Plan", let text = item["text"]?.stringValue, text.hasPrefix(streamed[id] ?? "") {
             let rest = String(text.dropFirst((streamed[id] ?? "").count))

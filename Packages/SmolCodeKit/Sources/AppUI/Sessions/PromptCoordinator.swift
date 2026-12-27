@@ -76,8 +76,9 @@ final class PromptCoordinator {
     }
 
     /// Sends `prompt`, or starts `operation`, which `prompt` is the command for. False: it didn't go out.
+    /// `givesBack`: the composer gets it then.
     @discardableResult
-    private func start(_ prompt: String, images: [PromptImage] = [], _ operation: (AgentOperation, instructions: String)?, in id: SessionID) async -> Bool {
+    private func start(_ prompt: String, images: [PromptImage] = [], _ operation: (AgentOperation, instructions: String)?, givesBack: Bool = true, in id: SessionID) async -> Bool {
         /// Starting can replace it (a draft's folder, a fork, Codex's file).
         var shown: TranscriptModel? { needs.transcript(id) }
         let startsTurn = processes[id]?.isTurnActive != true
@@ -110,7 +111,7 @@ final class PromptCoordinator {
             starting[id] = nil
             shown?.notePromptSent(false)
             needs.show(error is DraftCheckoutError ? "\(error)" : "Couldn't start \(harnesses.harness(of: id).agentName): \(error)")
-            composer.giveBack(prompt, images, to: id, shown: needs.selected())
+            if givesBack { composer.giveBack(prompt, images, to: id, shown: needs.selected()) }
             return false
         }
     }
@@ -144,13 +145,24 @@ final class PromptCoordinator {
     func respond(_ request: ToolPermissionRequest, _ decision: PermissionDecision, in rt: SessionRuntime) async {
         guard rt.question?.requestID == request.requestID else { return await rt.respond(request, decision) }
         rt.closeQuestion()
-        guard let answer = request.answerMessage(decision) else { return }
-        let id = rt.sessionID
-        if id == needs.selected() { await send(answer, to: id); return }
-        if await needs.askSideChat(answer, id) { return }
-        do { await (try processes.start(id)).send(answer, promptRows: 0) } catch {
+        guard let text = request.answerMessage(decision) else { return }
+        await answer(text, in: rt.sessionID)
+    }
+
+    /// Sends an answer as a message, which may have to start the process again. False: it didn't go out. `givesBack`: the composer gets it if there was no
+    /// process to send it to.
+    @discardableResult
+    func answer(_ text: String, givesBack: Bool = true, in id: SessionID) async -> Bool {
+        if id == needs.selected() { return await start(text, nil, givesBack: givesBack, in: id) }
+        if await needs.askSideChat(text, id) { return true }
+        do {
+            let rt = try await processes.start(id)
+            await rt.send(text, promptRows: 0)
+            return rt.failure == nil
+        } catch {
             needs.show("Couldn't answer \(needs.title(id)): \(error)")
-            composer.giveBack(answer, to: id, shown: needs.selected())
+            if givesBack { composer.giveBack(text, to: id, shown: needs.selected()) }
+            return false
         }
     }
 }

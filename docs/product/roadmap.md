@@ -168,6 +168,7 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
      optional parts of its driver, and `AppModel` split into stores and coordinators (ADR 0232; [adding a harness](../architecture/adding-a-harness.md)).
      Also 2026-12-27: the index takes a list of transcript sources, and knows a conversation by its harness and ID (ADR 0235).
   6. Done 2026-12-26: Codex's questions, MCP forms and links, more access, "Always Allow" for an MCP tool (ADR 0224); its skills, `/compact` and `/review`, also against a branch or of a commit; the context bar. Commands that outlive their turn (ADR 0225). `/goal`, for Claude Code too (ADR 0226, 2026-12-27); later for goals: in nested Sessions, keeping the Mac awake, pausing one when all slots are taken. Connectors (ADR 0229); later for them: ChatGPT's apps, editing an entry, taking back "Always Allow". Plan usage by the selected Session (ADR 0227) and an Account per harness (ADR 0228), 2026-12-27; later for Accounts: device code, typing in an API key, logging out, moving Sessions between them. Later: `.jsonl.zst` files (off in Codex 0.180.0).
+     Plan mode, 2026-12-27 (ADR 0236, proposed); later for it: the plan's card after a restart, from the transcript.
 - **ACP agents** (idea, 2026-12-26, after Codex): one adapter for agents that speak the
   [Agent Client Protocol](https://agentclientprotocol.com) (Gemini CLI, Copilot CLI, Cursor, OpenCode and others). Not for
   Claude Code or Codex: their ACP servers are extra programs around the CLIs the app drives directly.

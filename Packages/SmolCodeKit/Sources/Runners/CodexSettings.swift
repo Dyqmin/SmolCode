@@ -7,8 +7,11 @@ public struct CodexTurnSettings: Sendable, Equatable {
     /// Nil: the thread's own, or Codex's default for a new one.
     public var model: String?
     public var effort: String?
+    /// Plan mode: its instructions, and nothing is written unasked. Codex's own plan mode leaves the sandbox as it was (codex-facts).
+    public var plans: Bool
 
-    public init(mode: CodexMode = .manual, model: String? = nil, effort: String? = nil) {
+    public init(mode: CodexMode = .manual, model: String? = nil, effort: String? = nil, plans: Bool = false) {
+        self.plans = plans
         self.mode = mode
         self.model = model
         self.effort = effort
@@ -16,7 +19,7 @@ public struct CodexTurnSettings: Sendable, Equatable {
 
     /// `turn/start`'s fields.
     var turnFields: [String: JSONValue] {
-        var fields = mode.turnPolicy
+        var fields = plans ? mode.planPolicy : mode.turnPolicy
         if let model { fields["model"] = .string(model) }
         if let effort { fields["effort"] = .string(effort) }
         return fields
@@ -47,6 +50,11 @@ public enum CodexMode: Sendable, Equatable, CaseIterable {
             : ["type": "workspaceWrite", "writableRoots": .array([]), "networkAccess": false,
                "excludeTmpdirEnvVar": false, "excludeSlashTmp": false]
         return policy.merging(["sandboxPolicy": sandbox]) { $1 }
+    }
+
+    /// While it plans: read-only, so whatever would change something asks. Bypass too, as it says how the plan is carried out.
+    var planPolicy: [String: JSONValue] {
+        (self == .bypass ? CodexMode.manual : self).policy.merging(["sandboxPolicy": ["type": "readOnly", "networkAccess": false]]) { $1 }
     }
 }
 

@@ -21,6 +21,9 @@ final class FakeCodex: CodexLaunching {
     let errors = Mutex<[String: String]>([:])
     /// Each Session's thread, and those nothing was said in: Codex refuses to resume them (codex-facts).
     private let threads = Mutex<(latest: [SessionID: String], unused: Set<String>)>(([:], []))
+    /// The mode each thread is in, by the last turn that named one: it stays until another does, in a new process too (codex-facts).
+    private let modes = Mutex<[String: String]>([:])
+    func mode(ofThread thread: String) -> String { modes.withLock { $0[thread] } ?? "default" }
     func thread(_ id: SessionID) -> String { threads.withLock { $0.latest[id] } ?? "thread-\(id.rawValue)" }
     var sessions: [SessionID] { all.withLock { $0.map(\.0) } }
     func connection(_ id: SessionID) -> InMemoryConnection? { all.withLock { $0.last { $0.0 == id }?.1 } }
@@ -32,7 +35,7 @@ final class FakeCodex: CodexLaunching {
         let started = startedFile.withLock { $0.map { #","path":"\#($0.path)""# } ?? "" }
         let answers = answers.withLock { $0 }, errors = errors.withLock { $0 }
         Task.detached { [self] in
-            func open(_ id: String) -> String { #"{"thread":{"id":"\#(id)"\#(started)}}"# }
+            func open(_ id: String, _ more: String = "") -> String { #"{"thread":{"id":"\#(id)"\#(started)},"model":"thread-model","reasoningEffort":null\#(more)}"# }
             var answered = 0, turns = 0
             while !Task.isCancelled {
                 let lines = c.written
@@ -48,6 +51,13 @@ final class FakeCodex: CodexLaunching {
                         continue
                     }
                     if method == "turn/start" || method == "review/start", let named { threads.withLock { _ = $0.unused.remove(named) } }
+                    if let mode = j["params"]?["collaborationMode"], let named, method == "turn/start" || method == "thread/settings/update" {
+                        guard mode["settings"]?["model"]?.stringValue != nil else {
+                            c.emit(#"{"id":\#(Int(id)),"error":{"code":-32600,"message":"Invalid request: missing field `model`"}}"#)
+                            continue
+                        }
+                        modes.withLock { $0[named] = mode["mode"]?.stringValue }
+                    }
                     let result: String? = switch method {
                     case "initialize": "{}"
                     case "thread/start": open(threads.withLock {
@@ -57,11 +67,9 @@ final class FakeCodex: CodexLaunching {
                         $0.unused.insert(new)
                         return new
                     })
-                    case "thread/resume", "thread/fork": open(threads.withLock { all in
-                        let known = all.latest[session] ?? "thread-\(session.rawValue)"
-                        all.latest[session] = known
-                        return known
-                    })
+                    // Only a resume says the mode; a fork starts in the default one.
+                    case "thread/resume": open(known(session), #","collaborationMode":{"mode":"\#(mode(ofThread: known(session)))"}"#)
+                    case "thread/fork": open(known(session))
                     case "thread/revert": #"{"thread":{"id":"\#(named ?? "")","path":"\#(revertedFile)"}}"#
                     case "turn/start": #"{"turn":{"id":"turn-\#(turns)"}}"#
                     case "thread/name/set", "turn/steer": "{}"
@@ -88,6 +96,14 @@ final class FakeCodex: CodexLaunching {
         return c
     }
 
+    private func known(_ session: SessionID) -> String {
+        threads.withLock { all in
+            let known = all.latest[session] ?? "thread-\(session.rawValue)"
+            all.latest[session] = known
+            return known
+        }
+    }
+
     func sent(_ id: SessionID, _ method: String) -> [JSONValue] {
         (connection(id)?.written ?? []).compactMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8)) }
             .filter { $0["method"]?.stringValue == method }.compactMap { $0["params"] }
@@ -97,6 +113,16 @@ final class FakeCodex: CodexLaunching {
         let turn = sent(id, "turn/start").count - 1, thread = thread(id)
         connection(id)?.emit(#"{"method":"item/completed","params":{"threadId":"\#(thread)","item":{"type":"agentMessage","id":"m\#(turn)","text":"\#(text)"}}}"#)
         connection(id)?.emit(#"{"method":"turn/completed","params":{"threadId":"\#(thread)","turn":{"id":"turn-\#(turn)","status":"completed"}}}"#)
+    }
+    /// The turn ends with a plan, as Codex's do in plan mode: an item, and nothing that waits.
+    func proposePlan(_ id: SessionID, _ text: String) {
+        let turn = sent(id, "turn/start").count - 1, thread = thread(id)
+        for part in [#""method":"item/started","params":{"threadId":"\#(thread)","item":{"type":"plan","id":"plan\#(turn)","text":""}}"#,
+                     #""method":"item/plan/delta","params":{"threadId":"\#(thread)","itemId":"plan\#(turn)","delta":"\#(text)"}"#,
+                     #""method":"item/completed","params":{"threadId":"\#(thread)","item":{"type":"plan","id":"plan\#(turn)","text":"\#(text)"}}"#,
+                     #""method":"turn/completed","params":{"threadId":"\#(thread)","turn":{"id":"turn-\#(turn)","status":"completed"}}"#] {
+            connection(id)?.emit("{\(part)}")
+        }
     }
     /// The tools a thread was started with, by namespace.
     func tools(_ id: SessionID) -> [String: [String]] {

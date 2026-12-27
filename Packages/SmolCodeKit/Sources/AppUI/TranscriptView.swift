@@ -86,8 +86,9 @@ extension TranscriptContent {
             askShell: { id in Task { await model.askAboutShell(id) } },
             agentName: model.agentName(model.selectedSessionID),
             openPlan: { model.plans.show() },
-            planComments: { model.plans.comments(on: $0, in: model.selectedSessionID).count },
-            decidePlan: { decision, request in Task { await model.plans.decide(decision, on: request, in: id) } },
+            planChoices: model.plans.choices(in: id),
+            planComments: { model.plans.comments(on: $0, in: id).count },
+            answerPlan: { answer, plan in Task { await model.plans.answer(answer, to: plan, in: id) } },
             openSideChat: { model.sideChats.show($0) },
             openForkParent: { model.openForkParent($0) },
             app: model,
@@ -939,15 +940,17 @@ struct TranscriptTable: NSViewRepresentable {
                                      onRerun: s.canRun ? { [weak self] in self?.intents.rerunShell(s.id) } : nil,
                                      onAsk: s.canRun ? { [weak self] in self?.intents.askShell(s.id) } : nil, agent: intents.agentName)
                     .padding(.vertical, theme.spacing.s))
+            case .request(let r) where r.plan != nil:
+                AnyView(ProposedPlanCard(plan: r.plan!, agent: intents.agentName, choices: intents.planChoices, actions: PlanCardActions(
+                    open: { [weak self] in self?.intents.openPlan() },
+                    commentCount: { [weak self] in self?.intents.planComments(r.plan!) ?? 0 },
+                    answer: { [weak self] in self?.intents.answerPlan($0, r.plan!) })))
             case .request(let r):
                 AnyView(ApprovalCardView(request: r, agent: intents.agentName, reason: reason(for: r), respond: { [weak self] decision in
                     guard let self, let rt = self.runtime else { return }
                     let app = self.intents.app
                     Task { if let app { await app.prompts.respond(r, decision, in: rt) } else { await rt.respond(r, decision) } }
-                }, plan: r.isPlanApproval ? PlanCardActions(
-                    open: { [weak self] in self?.intents.openPlan() },
-                    commentCount: { [weak self] in self?.intents.planComments(r.requestID) ?? 0 },
-                    decide: { [weak self] in self?.intents.decidePlan($0, r) }) : nil))
+                }))
             }
         }
 
@@ -1200,8 +1203,9 @@ struct TranscriptIntents {
     var agentName = Harness.claudeCode.agentName
     /// Proposed plans (ADR 0072).
     var openPlan: () -> Void = {}
-    var planComments: (String) -> Int = { _ in 0 }
-    var decidePlan: (PlanDecision, ToolPermissionRequest) -> Void = { _, _ in }
+    var planChoices: PlanChoices?
+    var planComments: (ProposedPlan) -> Int = { _ in 0 }
+    var answerPlan: (PlanAnswer, ProposedPlan) -> Void = { _, _ in }
     /// Side chat markers open their side chat (ADR 0074).
     var openSideChat: (SessionID) -> Void = { _ in }
     /// A fork's "Forked from" line opens the parent (ADR 0176).
