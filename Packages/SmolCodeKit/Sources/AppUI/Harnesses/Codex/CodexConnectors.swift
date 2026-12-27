@@ -13,11 +13,11 @@ final class CodexConnectors: HarnessConnectors {
     init(driver: CodexDriver) { self.driver = driver }
 
     let traits = ConnectorTraits(
-        readingIsFree: false, signsInWithHelper: true, addScopes: [], removeScopes: [], transports: [.stdio, .http],
+        readingIsFree: false, signsInWithHelper: true, listsChangesAtOnce: true, addScopes: [.user], removeScopes: [.user], transports: [.stdio, .http],
         projectFile: ".codex/config.toml", defaultPolicy: ("Default", "gearshape"),
         policyNote: "Choose when Codex may use these tools in Sessions started from this app. Default leaves it to Codex and its config: tools that only read run without asking. Bypass mode asks for nothing, but blocked tools stay blocked.",
         notLoaded: "it trusts a repo's servers once a Session has started here",
-        intro: { "The MCP servers Codex loads in \($0). Signing in and out is done by Codex and applies to every Session, here and in the terminal. The switches and the tools' permissions apply only here." })
+        intro: { "The MCP servers Codex loads in \($0). Adding, removing and signing out are done by Codex, in its own config.toml, and apply to every Session, here and in the terminal. The switches and the tools' permissions apply only here." })
 
     func storageKey(of id: SessionID) -> String { driver.accountKey(of: id).text }
     private func key(_ id: SessionID, _ folder: URL) -> String { storageKey(of: id) + ":" + folder.standardizedFileURL.path }
@@ -58,7 +58,12 @@ final class CodexConnectors: HarnessConnectors {
         let launcher = try driver.launcher(services, home: driver.home(of: id))
         switch change {
         case .logout(let server): try await (launcher as? SupervisedCodexLauncher)?.signOut(of: server, in: folder)
-        case .add, .remove: throw MCPConfigCommand.Failure(message: "Not available for Codex yet.")
+        // The user's own config is the only one Codex writes, whatever the scope says.
+        case .add(let name, let config, _):
+            let taken = driver.context.connectorChoice(for: id).known.map(\.name)
+            told[key(id, folder)] = try await CodexConnectorEditor.add(name, config, taken: taken, in: folder, launcher: launcher)
+        case .remove(let name, _):
+            told[key(id, folder)] = try await CodexConnectorEditor.remove(name, in: folder, launcher: launcher)
         }
     }
 

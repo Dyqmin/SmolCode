@@ -368,6 +368,20 @@ extension AppModel {
 
     // MARK: Editor (ADR 0130)
 
+    /// A server of the user's own is there, or gone, in every folder of the Account.
+    private func listConnectorChange(_ command: MCPConfigCommand, account: String) {
+        for (key, var snapshot) in mcpStatuses where key.hasPrefix(account + ":") {
+            switch command {
+            case .add(let name, _, let scope):
+                snapshot.servers.append(MCPServerStatus(name: name, state: .other("Not checked yet"), origin: .config, scope: scope.rawValue))
+            case .remove(let name, _): snapshot.servers.removeAll { $0.name == name && $0.origin == .config }
+            case .logout: break
+            }
+            mcpStatuses[key] = snapshot
+        }
+        saveMCPStatuses()
+    }
+
     /// Has the harness change its own config, in the Session's folder and Account. Returns its error, or nil.
     func runMCPConfig(_ command: MCPConfigCommand, for id: SessionID) async -> String? {
         guard let connectors = connectors(of: id), let folder = mcpFolder(id) else { return "\(agentName(id)) isn't available." }
@@ -379,8 +393,10 @@ extension AppModel {
                 mcpStatuses[key] = snapshot
             }
         }
+        if connectors.traits.listsChangesAtOnce { listConnectorChange(command, account: connectors.storageKey(of: id)) }
         mcpVersion += 1
         await connectorsChanged(for: id)
+        if connectors.traits.listsChangesAtOnce, case .add = command { Task { await checkMCPStatus(id) } }
         return nil
     }
 }

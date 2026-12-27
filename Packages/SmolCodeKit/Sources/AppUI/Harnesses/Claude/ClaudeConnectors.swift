@@ -11,7 +11,7 @@ final class ClaudeConnectors: HarnessConnectors {
     private var cache: [String: (at: Date, servers: [MCPServer])] = [:]
 
     let traits = ConnectorTraits(
-        readingIsFree: true, signsInWithHelper: false, addScopes: [.local, .project, .user], removeScopes: [.local, .project, .user],
+        readingIsFree: true, signsInWithHelper: false, listsChangesAtOnce: false, addScopes: [.local, .project, .user], removeScopes: [.local, .project, .user],
         transports: [.stdio, .http, .sse], projectFile: ".mcp.json", defaultPolicy: ("Needs approval", "hand.raised"),
         policyNote: "Choose when Claude may use these tools in Sessions started from this app. Rules in Claude Code's own settings still apply, and Bypass mode asks for nothing.",
         notLoaded: "rejected or waiting for approval in its settings",

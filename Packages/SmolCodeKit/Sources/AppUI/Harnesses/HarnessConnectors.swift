@@ -17,6 +17,8 @@ struct ConnectorTraits {
     var readingIsFree: Bool
     /// Signing in takes a process of its own, also while the Session's runs.
     var signsInWithHelper: Bool
+    /// The saved statuses follow an added or removed server, and an added one is asked about right away.
+    var listsChangesAtOnce: Bool
     /// Where a server can be added, the first one picked at first.
     var addScopes: [MCPServer.Scope]
     /// Which servers can be removed here.

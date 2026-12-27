@@ -298,8 +298,8 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
     servers have started (`CodexConnectorStartup`), or Codex would start each twice.
   - Opening the popover or the sheet asks nothing, and no status is read after turns. A Session's start reads one only when its folder has none.
   - A running thread doesn't list blocked tools, nor any tool of a server that's off: `complete(_:from:choice:)` keeps them as last seen.
-  - After a sign-in, `serversChanged` reloads the running threads of that `CODEX_HOME`; one that refuses, or runs with everything off, is stopped if idle
-    (`stopIdleProcess`).
+  - `CodexConnectorEditor` adds and removes in the user's `config.toml` (`config/value/write`). `serversChanged` then reloads the running threads of that
+    `CODEX_HOME`; one that refuses, or runs with everything off, is stopped if idle (`stopIdleProcess`).
   - The config's secrets stay in `CodexConnectorConfig`; what leaves it has only the names of variables and headers.
   - `CodexConnectorsProbe` runs all this against a real Codex in a `CODEX_HOME` of its own, without a model call: `SMOLCODE_REAL_CODEX=<codex>`.
 - Tests replay the recorded fixture streams through an in-memory connection and a fake `claude` shell

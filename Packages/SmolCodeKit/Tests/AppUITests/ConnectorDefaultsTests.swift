@@ -134,8 +134,8 @@ struct ConnectorDefaultsTests {
         #expect(model.mcpStatus(for: id)?.status("db")?.state == .disabled)
     }
 
-    /// Looking starts nothing, and a start gets the folder's choices.
-    @Test func aCodexSessionStartsWithItsFoldersChoices() async throws {
+    /// Looking starts nothing; an added server reaches the running Session, and one that can't take a change restarts.
+    @Test func aCodexServerIsAddedWhileASessionRuns() async throws {
         let (model, folder, cleanup) = try model()
         defer { cleanup() }
         let codex = FakeCodex()
@@ -152,5 +152,17 @@ struct ConnectorDefaultsTests {
         await model.setMCPSelection(.excluding(["db"]), for: id)
         let runner = try #require(try await model.ensureRuntime(id).runner as? CodexRunner)
         #expect(runner.connectorRules() == CodexConnectorRules(selection: .excluding(["db"]), plugins: ["plug": "p@m"]))
+
+        let add = MCPConfigCommand.add(name: "new", config: ["type": "stdio", "command": "x"], scope: .user)
+        #expect(await model.runMCPConfig(add, for: id) == nil)
+        #expect(model.mcpStatus(for: id)?.status("new")?.state == .other("Not checked yet") && codex.sent(id, "config/mcpServer/reload").count == 1)
+        #expect(await model.runMCPConfig(add, for: id) == "There's already a server named new.")
+        #expect(await model.runMCPConfig(.remove(name: "db", scope: .user), for: id) == "db isn't in your own config.")
+        // With everything off a reload would show it the new server.
+        #expect(runner.isProcessRunning)
+        await model.setMCPSelection(.none, for: id)
+        _ = try await model.ensureRuntime(id)
+        #expect(await model.runMCPConfig(.add(name: "newer", config: ["command": "x"], scope: .user), for: id) == nil)
+        #expect(!runner.isProcessRunning && codex.sent(id, "config/mcpServer/reload").isEmpty)
     }
 }

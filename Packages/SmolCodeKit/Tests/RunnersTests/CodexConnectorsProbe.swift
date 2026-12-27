@@ -99,4 +99,37 @@ struct CodexConnectorsProbe {
         #expect(summary(try await runner.connectorReport(in: place.repo)) == ["mine": ["disabled", "user"], "other": ["disabled", "user"], "repo": ["disabled", "project"]])
         await runner.shutdown()
     }
+
+    @Test(.enabled(if: codex != nil), .timeLimit(.minutes(2))) func addAndRemoveChangeOnlyTheirOwnEntry() async throws {
+        let place = try place(try #require(Self.codex))
+        defer { try? FileManager.default.removeItem(at: place.root) }
+        let before = place.config
+        let runner = place.runner(CodexConnectorRules(selection: .excluding(["other"])))
+        try await runner.start(.new(place.session), cwd: place.repo)
+        let script = JSONValue.string(place.root.appending(path: "server.py").path)
+        let after = try await CodexConnectorEditor.add("new.one", ["type": "stdio", "command": "python3", "args": [script], "env": ["K": "v"]],
+                                                       taken: [], in: place.repo, launcher: place.launcher)
+        #expect(after.map(\.name).contains("new.one") && place.config.contains(#"[mcp_servers."new.one"]"#))
+        for (name, taken) in [("mine", [String]()), ("repo", []), ("plug", ["plug"])] {
+            await #expect(throws: MCPConfigCommand.Failure.self) {
+                _ = try await CodexConnectorEditor.add(name, ["command": "x"], taken: taken, in: place.repo, launcher: place.launcher)
+            }
+        }
+        try await runner.reloadConnectors()
+        #expect(summary(try await runner.connectorReport(in: place.repo))["new.one"] == ["connected", "user", "own", "read", "write"])
+        _ = try await CodexConnectorEditor.remove("new.one", in: place.repo, launcher: place.launcher)
+        try await runner.reloadConnectors()
+        #expect(summary(try await runner.connectorReport(in: place.repo))["new.one"] == nil)
+        await #expect(throws: MCPConfigCommand.Failure.self) { _ = try await CodexConnectorEditor.remove("repo", in: place.repo, launcher: place.launcher) }
+        #expect(place.config.contains("# about mine") && before.split(separator: "\n").allSatisfy { place.config.contains($0) })
+        // The thread has a rule for this one, so it can't take its removal and is restarted by the app.
+        _ = try await CodexConnectorEditor.remove("other", in: place.repo, launcher: place.launcher)
+        await #expect(throws: CodexError.self) { try await runner.reloadConnectors() }
+        await runner.shutdown()
+        let next = place.runner(CodexConnectorRules(selection: .excluding(["other"])))  // no turn was made, so there's nothing to resume
+        try await next.start(.new(place.session), cwd: place.repo)
+        #expect(summary(try await next.connectorReport(in: place.repo)).keys.sorted() == ["mine", "repo"])
+        await next.shutdown()
+        await #expect(throws: MCPConfigCommand.Failure.self) { try await place.launcher.signOut(of: "mine", in: place.repo) }
+    }
 }

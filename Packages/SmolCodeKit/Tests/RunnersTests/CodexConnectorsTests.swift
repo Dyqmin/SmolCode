@@ -185,6 +185,51 @@ struct CodexConnectorsTests {
         await other.shutdown()
     }
 
+    // MARK: Changes
+
+    @Test func anAddedServerIsWrittenAgainstTheVersionThatWasRead() async throws {
+        let config = text(read())
+        let server = Server { method, _ in method == "config/read" ? config : #"{"status":"ok"}"# }
+        _ = try await CodexConnectorEditor.add("a.b", ["type": "http", "url": "https://n.example/mcp", "headers": ["K": "v"]], taken: [], in: cwd, launcher: server.launcher)
+        #expect(server.params("config/value/write") == [["keyPath": #"mcp_servers."a.b""#, "mergeStrategy": "replace", "expectedVersion": "v1",
+                                                         "value": ["url": "https://n.example/mcp", "http_headers": ["K": "v"]]]])
+        #expect(server.connection.terminated && server.params("thread/start").isEmpty)
+    }
+
+    @Test func aTakenNameIsRefusedWhoeverHasIt() async throws {
+        for (name, trusted) in [("mine", true), ("repo", true), ("repo", false), ("plug", true)] {
+            let config = text(read(trusted: trusted))
+            let server = Server { method, _ in method == "config/read" ? config : "{}" }
+            await #expect(throws: MCPConfigCommand.Failure(message: "There's already a server named \(name).")) {
+                _ = try await CodexConnectorEditor.add(name, ["command": "x"], taken: ["plug"], in: cwd, launcher: server.launcher)
+            }
+            #expect(server.params("config/value/write").isEmpty && server.connection.terminated)
+        }
+    }
+
+    @Test func onlyAServerOfTheUsersOwnIsRemoved() async throws {
+        let config = text(read())
+        let server = Server { method, _ in method == "config/read" ? config : #"{"status":"ok"}"# }
+        _ = try await CodexConnectorEditor.remove("mine", in: cwd, launcher: server.launcher)
+        #expect(server.params("config/value/write").map { $0["value"] } == [.null] && server.params("config/value/write")[0]["expectedVersion"] == "v1")
+        // `both` is changed by the repo, and what's left of it would break every start there.
+        for name in ["repo", "gone", "both"] {
+            let server = Server { method, _ in method == "config/read" ? config : #"{"status":"ok"}"# }
+            await #expect(throws: MCPConfigCommand.Failure.self) { _ = try await CodexConnectorEditor.remove(name, in: cwd, launcher: server.launcher) }
+            #expect(server.params("config/value/write").isEmpty)
+        }
+    }
+
+    /// Something else wrote the config after it was read: nothing is overwritten, and the user reads Codex's own words.
+    @Test func aVersionConflictIsShownAndNotTriedAgain() async throws {
+        let config = text(read())
+        let server = Server { method, _ in method == "config/read" ? config : nil }
+        await #expect(throws: MCPConfigCommand.Failure(message: "no config/value/write")) {
+            _ = try await CodexConnectorEditor.remove("mine", in: cwd, launcher: server.launcher)
+        }
+        #expect(server.params("config/value/write").count == 1 && server.connection.terminated)
+    }
+
     @Test func aHelperAsksAThreadThatTrustsNothing() async throws {
         let config = text(read())
         let server = Server { method, _ in
