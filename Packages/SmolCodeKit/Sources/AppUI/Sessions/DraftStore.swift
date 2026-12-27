@@ -14,6 +14,9 @@ final class DraftStore {
     /// New Sessions chosen in the UI that have no JSONL yet: their cwd. Forks, side chats and nested Sessions too, which are never drafts here.
     private(set) var newSessions: [SessionID: URL] = [:]
 
+    /// Those whose folder git is switching: what's checked out there says nothing about what was picked.
+    @ObservationIgnored var switching: Set<SessionID> = []
+
     @ObservationIgnored private let store: SessionIndexStore
     @ObservationIgnored private let defaults: UserDefaults
     /// Where No-folder Sessions get their folders.
@@ -57,7 +60,7 @@ final class DraftStore {
     /// first prompt (`DraftCheckoutCoordinator`).
     func setBranch(_ branch: String?, worktree: Bool, for id: SessionID) {
         guard var draft = drafts[id] else { return }
-        draft.branch = branch == draft.repo?.currentBranch && !worktree ? nil : branch
+        draft.branch = branch == draft.repo?.currentBranch && !worktree && !switching.contains(id) ? nil : branch
         draft.worktree = worktree
         drafts[id] = draft
     }

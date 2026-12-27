@@ -1,5 +1,6 @@
 import AppCore
 import Foundation
+import Git
 @testable import SessionIndex
 import Synchronization
 import TestFixtures
@@ -9,7 +10,8 @@ import Processes
 import Runners
 
 /// Starting a Session's process (ADR 0232): once, in order, and again after it failed. Nothing real is launched.
-@MainActor
+/// One test at a time: each git that's held up blocks two of the few threads async work shares, so several would hold everything up.
+@MainActor @Suite(.serialized)
 struct RuntimeCoordinatorTests {
     private struct Failure: Error {}
 
@@ -122,14 +124,15 @@ struct RuntimeCoordinatorTests {
         let (model, root) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }
         let codex = FakeCodex(), claude = InMemoryLauncher(), repo = try TestRepo.make(in: root)
-        let reached = try TestRepo.slowCheckouts(in: repo, reached: root.appending(path: "reached"))
+        let git = try TestRepo.holdCheckouts(in: repo)
         let id = draft(in: repo, model, codex)
         model.harnesses.claude.launcher = claude
         model.drafts.setBranch("main", worktree: true, for: id)
         let start = Task { try await model.processes.start(id) }
-        while !reached() { try await Task.sleep(for: .milliseconds(5)) }
+        try await git.isReached()
         #expect(model.canPickHarness(id))
         model.setDraftHarness(.claudeCode, for: id)
+        try git.letGo()
         let runtime = try await start.value
         #expect(runtime.claude != nil && claude.launched.count == 1 && codex.sessions.isEmpty)
         await model.services.pool.shutdownAll()
@@ -175,16 +178,17 @@ struct RuntimeCoordinatorTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let codex = FakeCodex(), repo = try TestRepo.make(in: root, branches: ["a", "b"]), link = root.appending(path: "link")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: repo)
-        let reached = try TestRepo.slowCheckouts(in: repo, reached: root.appending(path: "reached"))
+        let git = try TestRepo.holdCheckouts(in: repo)
         let first = draft(in: repo, model, codex), second = draft(in: link, model, codex), third = draft(in: repo, model, codex)
         model.drafts.setBranch("a", worktree: false, for: first)
         model.drafts.setBranch("b", worktree: false, for: second)
         model.drafts.setBranch("b", worktree: true, for: third)
         let start = Task { try await model.processes.start(first) }
-        while !reached() { try await Task.sleep(for: .milliseconds(5)) }
+        try await git.isReached()
         await #expect(throws: DraftCheckoutError.self) { try await model.processes.start(second) }
         #expect(model.drafts[second] != nil)
         // A worktree is a checkout of its own.
+        try git.letGo()
         _ = try await model.processes.start(third)
         _ = try await start.value
         #expect(TestRepo.branch(of: repo) == "a" && codex.sessions.sorted { $0.rawValue < $1.rawValue } == [first, third].sorted { $0.rawValue < $1.rawValue })
@@ -209,6 +213,78 @@ struct RuntimeCoordinatorTests {
         codex.works.withLock { $0 = true }
         _ = try await model.processes.start(second)
         #expect(TestRepo.branch(of: repo) == "b" && codex.codex.sessions == [second])
+        await model.services.pool.shutdownAll()
+    }
+
+    // MARK: Another choice while git switches the branch
+
+    /// The Session goes on in the folder picked last, on the branch picked there, and the first folder is as it was.
+    @Test(.timeLimit(.minutes(1))) func aFolderPickedDuringTheSwitchGivesTheOldOneItsBranchBack() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FakeCodex(), old = try TestRepo.make(in: root.appending(path: "old"), branches: ["a"])
+        let new = try TestRepo.make(in: root.appending(path: "new"), branches: ["b"])
+        let git = try TestRepo.holdCheckouts(in: old), id = draft(in: old, model, codex)
+        model.drafts.setBranch("a", worktree: false, for: id)
+        let start = Task { try await model.processes.start(id) }
+        try await git.isReached()
+        model.setDraftFolder(new, for: id)
+        model.drafts.setBranch("b", worktree: false, for: id)
+        try git.letGo()
+        #expect(try await start.value.cwd == new)
+        #expect(TestRepo.branch(of: old) == "main" && TestRepo.branch(of: new) == "b" && model.processStatus == nil)
+        await model.services.pool.shutdownAll()
+    }
+
+    /// Changed since, the folder stays as it is, and the user is told.
+    @Test(.timeLimit(.minutes(1))) func aSwitchIsntUndoneOverChanges() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FakeCodex(), old = try TestRepo.make(in: root.appending(path: "old"), branches: ["a"]), new = root.appending(path: "codex")
+        let git = try TestRepo.holdCheckouts(in: old), id = draft(in: old, model, codex)
+        model.drafts.setBranch("a", worktree: false, for: id)
+        let start = Task { try await model.processes.start(id) }
+        try await git.isReached()
+        try "mine\n".write(to: old.appending(path: "a.txt"), atomically: true, encoding: .utf8)
+        model.setDraftFolder(new, for: id)
+        try git.letGo()
+        #expect(try await start.value.cwd == new)
+        #expect(try TestRepo.branch(of: old) == "a" && String(contentsOf: old.appending(path: "a.txt"), encoding: .utf8) == "mine\n")
+        #expect(model.processStatus == "Couldn't switch client-app back to main: it has uncommitted changes. It stays on a.")
+        await model.services.pool.shutdownAll()
+    }
+
+    /// The same folder, another branch: also the one it was on.
+    @Test(.timeLimit(.minutes(1)), arguments: ["main", "a", "b"]) func theBranchPickedDuringTheSwitchIsTheOne(picked: String) async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FakeCodex(), repo = try TestRepo.make(in: root, branches: ["a", "b"])
+        let git = try TestRepo.holdCheckouts(in: repo), id = draft(in: repo, model, codex)
+        model.drafts.setBranch("a", worktree: false, for: id)
+        let start = Task { try await model.processes.start(id) }
+        try await git.isReached()
+        model.drafts.setBranch(picked, worktree: false, for: id)
+        try git.letGo()
+        _ = try await start.value
+        #expect(TestRepo.branch(of: repo) == picked)
+        await model.services.pool.shutdownAll()
+    }
+
+    /// No branch was checked out: that commit is, again.
+    @Test(.timeLimit(.minutes(1))) func aDetachedFolderIsDetachedAgain() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FakeCodex(), repo = try TestRepo.make(in: root, branches: ["a"]), checkout = try #require(GitRepo.find(containing: repo))
+        let commit = try String(contentsOf: repo.appending(path: ".git/refs/heads/main"), encoding: .utf8).trimmingCharacters(in: .newlines)
+        try await checkout.detach(at: commit)
+        let git = try TestRepo.holdCheckouts(in: repo), id = draft(in: repo, model, codex)
+        model.drafts.setBranch("a", worktree: false, for: id)
+        let start = Task { try await model.processes.start(id) }
+        try await git.isReached()
+        model.setDraftFolder(nil, for: id)
+        try git.letGo()
+        _ = try await start.value
+        #expect(checkout.currentBranch == nil && checkout.head == commit)
         await model.services.pool.shutdownAll()
     }
 }

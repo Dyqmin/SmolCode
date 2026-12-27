@@ -45,7 +45,8 @@ session_exclusion(sessionId, workspaceId)          -- removed from a Workspace i
   Session (ADR 0156; Plan and Bypass excepted, ADR 0183), and each Session keeps its own mode across restarts like its model and effort; one with no effort or mode of
   its own shows and starts with the last picks. The branch applies at the first prompt
   (`DraftCheckoutCoordinator.checkOut`, before `commitDraft`): `git switch` in the folder (refused with tracked changes or
-  while another of our Sessions runs or starts in the repo, which each start holds from its checkout until it's over; the prompt returns to the composer), or with **New
+  while another of our Sessions runs or starts in the repo, which each start holds from its checkout until it's over; the prompt returns to the composer. If the folder or branch is changed
+  while git works, the last choice counts and the folder that was left gets its branch back, unless it has changes or another Session by then: it stays as it is, and the app says so), or with **New
   worktree** a `git worktree add` in the repo's `.claude/worktrees/<name>` on a new branch `appname/<name>` (ADR 0204:
   `RepoWorktrees.name`, from the first prompt's words and the Session's ID; `GitRepo.excludeWorktrees` first adds the folder
   to `info/exclude`). The worktree is the cwd; the Session files under the repo's Section.

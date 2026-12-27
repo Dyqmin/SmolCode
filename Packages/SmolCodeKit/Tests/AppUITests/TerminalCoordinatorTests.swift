@@ -98,13 +98,14 @@ struct TerminalCoordinatorTests {
 
     /// A headless start that comes while git still switches the terminal's branch is refused: it's neither cut off nor in the way.
     @Test(.timeLimit(.minutes(1))) func aTerminalOnItsWayKeepsHeadlessOut() async throws {
-        let repo = try TestRepo.make(in: root, branches: ["feature"]), git = try TestRepo.slowCheckouts(in: repo, reached: root.appending(path: "reached"))
+        let repo = try TestRepo.make(in: root, branches: ["feature"]), git = try TestRepo.holdCheckouts(in: repo)
         let id = model.startNewSession(folder: repo)
         model.setDraftHarness(.claudeCode, for: id)
         model.drafts.setBranch("feature", worktree: false, for: id)
         let opening = Task { await model.terminals.open(id) }
-        try await eventually(git)
+        try await git.isReached()
         await #expect(throws: (any Error).self) { try await model.processes.start(id) }
+        try git.letGo()
         await opening.value
         #expect(terminals.launched.count == 1 && headless.launched.isEmpty && model.terminals.isRunning(id))
         await end()
@@ -188,12 +189,25 @@ enum TestRepo {
 
     static func branch(of repo: URL) -> String? { GitRepo.find(containing: repo)?.currentBranch }
 
-    /// Every checkout takes half a second longer. Returns whether one got that far.
-    static func slowCheckouts(in repo: URL, reached: URL) throws -> () -> Bool {
-        let hook = repo.appending(path: ".git/hooks/post-checkout")
+    /// A checkout that waits in its hook, the branch switched already, until it's let go (or 5 s: a test that's wrong ends too).
+    struct Hold {
+        let reached: URL, go: URL
+        @MainActor func isReached() async throws {
+            while !FileManager.default.fileExists(atPath: reached.path) { try await Task.sleep(for: .milliseconds(5)) }
+        }
+        func letGo() throws { try Data().write(to: go) }
+    }
+
+    static func holdCheckouts(in repo: URL) throws -> Hold {
+        let hook = repo.appending(path: ".git/hooks/post-checkout"), hold = Hold(reached: repo.appending(path: ".git/reached"), go: repo.appending(path: ".git/go"))
         try FileManager.default.createDirectory(at: hook.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try "#!/bin/sh\ntouch '\(reached.path)'\nsleep 0.5\n".write(to: hook, atomically: true, encoding: .utf8)
+        try """
+        #!/bin/sh
+        touch '\(hold.reached.path)'
+        for i in $(seq 250); do [ -e '\(hold.go.path)' ] && exit 0; sleep 0.02; done
+
+        """.write(to: hook, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
-        return { FileManager.default.fileExists(atPath: reached.path) }
+        return hold
     }
 }

@@ -39,6 +39,12 @@ public struct GitRepo: Sendable, Equatable {
         return String(line.dropFirst("ref: refs/heads/".count))
     }
 
+    /// The commit that's checked out without a branch. Nil on a branch.
+    public var head: String? {
+        guard let head = try? String(contentsOf: gitDir.appending(path: "HEAD"), encoding: .utf8), !head.hasPrefix("ref: ") else { return nil }
+        return head.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// Local branches, most recently committed first.
     public func branches() async throws -> [String] {
         try await git("for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads")
@@ -58,6 +64,11 @@ public struct GitRepo: Sendable, Equatable {
     /// `git switch <branch>`.
     public func switchBranch(_ branch: String) async throws {
         _ = try await git("switch", "--no-guess", branch)
+    }
+
+    /// Checks out a commit without a branch (`git switch --detach`).
+    public func detach(at commit: String) async throws {
+        _ = try await git("switch", "--detach", commit)
     }
 
     /// Adds a worktree at `path` on a new branch `newBranch` made from `base`.
