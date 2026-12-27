@@ -94,7 +94,7 @@ shown by then, once its own is selected.
 A question without a result to wait for (`SessionRuntime.question`) shows the same card as one that blocks. It outlives its turn and the process: the
 answer is an ordinary message (`PromptCoordinator.respond`), into the running turn or as the next prompt. Answering, Skip, any other message or a stop closes it. Until
 then the Session needs the user. After a restart it's only the text in the transcript.
-**A proposed plan** (ADRs 0072, 0236) is a `ProposedPlan`, from a request that waits (`ExitPlanMode`) or from a turn that ended with one
+**A proposed plan** (ADR 0072) is a `ProposedPlan`, from a request that waits (`ExitPlanMode`) or from a turn that ended with one
 (`RunnerEvent.planProposed`, `SessionRuntime.plan`). `SessionRuntime.waiting` is what the card above the composer shows: a request, a question, else the plan. A plan
 without a request stays as a question does. After a restart it's found in the transcript when the Session is opened, and again whenever that changes
 (`PlanCoordinator.transcriptChanged`, `HarnessPlanMode.waitingPlan`, `CodexTurns.waitingPlan`); the runtime takes it over at the first start (`handOver`). `PlanCoordinator.answer` has the driver carry the answer out

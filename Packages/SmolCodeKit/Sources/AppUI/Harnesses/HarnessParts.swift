@@ -38,7 +38,7 @@ protocol HarnessFileRestore: AnyObject {
     func restoreFiles(of id: SessionID, to prompt: String, in folder: URL, services: RunnerServices) async throws
 }
 
-/// It can plan first, and proposes the plan for approval (ADRs 0072, 0236).
+/// It can plan first, and proposes the plan for approval (ADR 0072).
 @MainActor
 protocol HarnessPlanMode: AnyObject {
     func isPlanMode(_ id: SessionID) -> Bool
@@ -48,7 +48,7 @@ protocol HarnessPlanMode: AnyObject {
     func acceptanceSummary(in id: SessionID) -> String
     /// The modes a plan can be accepted into instead, the suggested one first.
     func acceptanceModes(in id: SessionID) -> [SessionMode]
-    /// The plan in the Session's transcript that still waits for an answer, for one that outlives its process (ADR 0236). Starts nothing.
+    /// The plan in the Session's transcript that still waits for an answer, for one that outlives its process (ADR 0072). Starts nothing.
     func waitingPlan(of id: SessionID) async -> ProposedPlan?
     /// Carries the answer out: the plan mode is left or kept, and a request that waits is answered. Returns what goes to the agent as the next message, for
     /// one that waits for no answer.

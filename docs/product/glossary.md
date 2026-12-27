@@ -75,7 +75,7 @@ A note on text selected in a proposed plan (the Plan view). Plan comments go wit
 
 ## Plan view
 
-The main surface that shows a plan the agent proposed (`ProposedPlan`), in place of the transcript, with Reject, Revise…, Accept and, where the harness has it, Accept and use auto mode. Component `planView`. ADRs 0072, 0236.
+The main surface that shows a plan the agent proposed (`ProposedPlan`), in place of the transcript, with Reject, Revise…, Accept and, where the harness has it, Accept and use auto mode. Component `planView`. ADR 0072.
 
 ## Side chat
 

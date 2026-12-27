@@ -77,7 +77,7 @@ during one is safe.
   replaces them for that Session (`CodexDriver.readSkills`, again on `skills/changed`): it knows plugins' skills and leaves out what's turned off.
 - A skill is sent as `$name args`, with its file, so that of two with the same name Codex takes the one in the Picker. The transcript shows `$name args`.
 - **`/plan [text]`** as with Claude, from the next turn on; with text while a turn runs, the text waits for it to end. ⇧⇥ and the mode menu have Plan too. Accept goes on in
-  the mode the Session had; "Accept and use auto mode" is there when that was Manual (ADR 0236; runners.md, "Plan mode in Codex").
+  the mode the Session had; "Accept and use auto mode" is there when that was Manual (ADR 0072; runners.md, "Plan mode in Codex").
 - **Built-ins** (`CodexCommands`): `/model`, `/btw`, `/goal` and `/mcp` as with Claude; `/compact` and `/review [what]`, which are operations
   (`ChatRunner.perform`). `/review` alone reviews the uncommitted changes, `/review against <branch>` what changed since
   it left that branch, `/review commit <sha>` one commit (`ReviewTarget`). Any ref will do, but git has to know it (`GitRepo.hasCommit`); else the words are what to

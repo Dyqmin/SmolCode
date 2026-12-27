@@ -7,7 +7,7 @@ import TestFixtures
 import Testing
 @testable import AppUI
 
-/// Plan mode of a harness that proposes a plan and waits for nothing (ADRs 0072, 0236), against `FakeCodex`, which acts as codex-facts has it.
+/// Plan mode of a harness that proposes a plan and waits for nothing (ADR 0072), against `FakeCodex`, which acts as codex-facts has it.
 @MainActor @Suite(.timeLimit(.minutes(1)))
 struct CodexPlanModeTests {
     let root = FileManager.default.temporaryDirectory.appending(path: "codex-plan-\(UUID().uuidString)").resolvingSymlinksInPath()

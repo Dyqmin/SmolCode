@@ -4,7 +4,7 @@ title: /plan switches the Session to plan mode over the control channel; a propo
 status: proposed
 date: 2026-11-29
 decided-by: Claude, accepted by @Dyqmin
-affects: [docs/architecture/commands.md, docs/architecture/cli-facts.md, docs/architecture/layouts.md, docs/product/glossary.md, docs/product/visual-design.md]
+affects: [docs/architecture/commands.md, docs/architecture/runners.md, docs/architecture/cli-facts.md, docs/architecture/layouts.md, docs/product/glossary.md, docs/product/visual-design.md]
 ---
 ## Decision
 
@@ -37,6 +37,14 @@ blocks separated by a blank line, then the note. Claude keeps planning and propo
 allows it (the CLI switches the mode to `default`); the auto and edits variants then send
 `set_permission_mode` with `auto` or `acceptEdits`. **Reject** denies with "The user rejected the plan."
 and interrupts the turn, so Claude waits for the next message.
+
+**The same for every harness** (added 2026-12-27, with Codex). `/plan`, the card, the Plan view, comments and the four answers are shared. What holds for all:
+
+- A plan needs no request that waits: a turn may just end with it. The driver then sends the answer as the next message.
+- Nothing is written unasked while it plans, even if the harness's own plan mode would allow it.
+- A plan stays until it's answered or the user writes something else. If the harness can still take the answer after a restart, it's there again.
+
+How each harness does it is in runners.md.
 
 ## Why
 

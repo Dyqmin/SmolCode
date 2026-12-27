@@ -12,6 +12,8 @@ When a choice is made or reversed: add an ADR (supersede, never rewrite, old one
 under `affects` in the same change, and update `INDEX.md`. Run `scripts/check-docs` before finishing.
 In ADR `decided-by`, people are named by GitHub handle: `"@Dyqmin"` (quoted, since YAML can't start a value
 with `@`) or `Claude, accepted by @Dyqmin`.
+A shared feature has one ADR for all harnesses. When another harness gets it, add what's new as a bullet to that ADR, and how the
+harness does it to `runners.md` and its facts file; no new ADR. Features should work the same whatever the harness.
 
 Facts about the CLI (flags, JSONL format, file locations) are in `docs/architecture/cli-facts.md`, each with
 the CLI version it was checked against. Check a fact there before relying on it, and record new ones there.
