@@ -115,8 +115,7 @@ struct FilesModelTests {
         try await eventually { files.isIgnored(".env") }
         // A tracked file the rules match isn't ignored.
         #expect(files.children(of: "tracked").map(\.name) == [".env"])
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(!files.isIgnored("tracked/.env"))
+        try await eventually { files.loadedChildren(of: "tracked") != nil && !files.isIgnored("tracked/.env") }
         // Known at once when the panel opens again.
         files.detach()
         files.attach(folder)
