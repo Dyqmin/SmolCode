@@ -240,13 +240,8 @@ public final class AppModel {
         _dictation = d
         return d
     }
-    /// The selected Session's changed files: read when it's selected, after each turn, and while the Changes tab
-    /// shows them (ADR 0145).
-    var changes: [FileChange]? {
-        didSet { changesVersion += 1 }
-    }
-    /// Bumped when `changes` is set (cheaper to watch than the edits themselves).
-    private(set) var changesVersion = 0
+    /// The selected Session's changed files.
+    let changes = ChangesStore()
     /// The model Picker (`/model` with no argument).
     var showModelPicker = false
     /// The Worktrees sheet (Session ▸ Worktrees…, ADR 0061).
@@ -474,7 +469,7 @@ public final class AppModel {
         if let id { attention.markReviewed(id) }
         transcript?.stopWatching()
         transcript = nil
-        changes = nil
+        changes.forget()
         observeSelection()
         sideChats.selectionChanged()
         guard let id else { return }
@@ -928,21 +923,11 @@ extension AppModel {
         showFile(path, line: changedFiles.middleLine)
     }
 
-    /// Reads the changes off the main actor.
     func loadChanges() async {
+        let id = selectedSessionID
         // `selectedSession` arrives a moment after a switch: until then it's still the last Session's record.
-        guard let id = selectedSessionID, let url = selectedSession.flatMap({ $0.id == id.rawValue ? $0.url : nil }) ?? transcript?.fileURL
-        else { changes = []; return }
-        let found = await Task.detached(priority: .userInitiated) {
-            (try? FileChanges.read(TranscriptFileReader(fileURL: url))) ?? []
-        }.value
-        guard selectedSessionID == id, found != changes else { return }
-        changes = found
-    }
-
-    /// Files and lines the selected Session changed, for the header's count (nil until loaded).
-    var changeTotals: (files: Int, added: Int, removed: Int)? {
-        changes.map { c in (c.count, c.reduce(0) { $0 + $1.added }, c.reduce(0) { $0 + $1.removed }) }
+        let file = id.flatMap { id in selectedSession.flatMap { $0.id == id.rawValue ? $0.url : nil } ?? transcript?.fileURL }
+        await changes.read(file) { [weak self] in self?.selectedSessionID == id }
     }
 }
 

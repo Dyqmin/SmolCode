@@ -345,7 +345,7 @@ struct FileTreePane: View {
         case .files:
             return nil  // read from disk at once: no spinner
         case .session:
-            if model.changes == nil { return .some(nil) }
+            if model.changes.files == nil { return .some(nil) }
             return files.sessionRows.isEmpty ? ("No changes", "This Session hasn't edited or written any files.") : nil
         case .git:
             switch files.git {

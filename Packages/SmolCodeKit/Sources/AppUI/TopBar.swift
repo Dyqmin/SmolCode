@@ -397,7 +397,7 @@ struct EnvironmentCardContent: View {
             }
             .padding(.bottom, theme.spacing.xs)
             let branch = model.selectedSession?.gitBranch.flatMap { $0.isEmpty || $0 == "HEAD" ? nil : $0 }
-            let totals = draft == nil ? model.changeTotals.flatMap { $0.files > 0 ? $0 : nil } : nil
+            let totals = draft == nil ? model.changes.totals.flatMap { $0.files > 0 ? $0 : nil } : nil
             if draft != nil || branch != nil || totals != nil || model.connectorFolder(of: id) != nil {
                 Hairline().padding(.horizontal, theme.spacing.xs)
             }

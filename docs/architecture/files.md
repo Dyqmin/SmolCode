@@ -147,7 +147,7 @@ shows. `showChanges(focus:)` (the environment card's row, "Show diff") opens the
 - **While hidden** (`FilesModel.showing`, which `ChangesPanel` sets from `changesPanelOpen`): the folder's changes and calls to
   `loadGit` only mark it `stale`; when it shows again, `catchUp` lists git's changes, reads the open files that changed and
   works out the diff.
-- **Session list:** `AppModel.changes` (`FileChanges.read`, [read-model](read-model.md), "Changes"), given to the
+- **Session list:** `ChangesStore` (`FileChanges.read`, [read-model](read-model.md), "Changes"), given to the
   model with `setSessionChanges` and kept as `sessionRows` (`ChangeRow`: path relative to the folder via
   `ReviewText.relative`, absolute outside it; a kind; `FileChange`'s counts), sorted by UTF-8 bytes. While it
   shows, `ChangesPanel` reads the changes again 0.5 s after the transcript's `generation` stops moving.

@@ -85,10 +85,10 @@ struct NewSessionTests {
         for _ in 0..<200 where model.selectedSession == nil { try await Task.sleep(for: .milliseconds(10)) }
         #expect(model.selectedSession?.id == known.rawValue)
         await model.loadChanges()
-        try #require(model.changeTotals?.files ?? 0 > 0)
+        try #require(model.changes.totals?.files ?? 0 > 0)
         model.startNewSession(folder: support)
         await model.loadChanges()
-        #expect(model.changeTotals?.files ?? 0 == 0)
+        #expect(model.changes.totals?.files ?? 0 == 0)
     }
 
     /// Rename Session… opens its dialog on the window with the name filled in, and the open Session takes the new one (ADR 0187).

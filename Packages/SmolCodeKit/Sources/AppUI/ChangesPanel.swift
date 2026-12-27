@@ -18,12 +18,12 @@ struct ChangesPanel: View {
             DiffRow(files: files, path: path) { model.openChangedFile() }
         }
         .onChange(of: model.changesPanelOpen, initial: true) { _, shown in files.showing = shown }
-        .onChange(of: model.changesVersion, initial: true) { files.setSessionChanges(model.changes) }
+        .onChange(of: model.changes.version, initial: true) { files.setSessionChanges(model.changes.files) }
         .task(id: folder) { files.attach(folder) }
         // The Session's changes follow the transcript while they show: read again a moment after it stops growing.
         .task(id: showsSessionChanges ? model.transcript?.generation : nil) {
             guard showsSessionChanges else { return }
-            if model.changes != nil { try? await Task.sleep(for: .milliseconds(500)) }
+            if model.changes.files != nil { try? await Task.sleep(for: .milliseconds(500)) }
             guard !Task.isCancelled else { return }
             await model.loadChanges()
         }
