@@ -176,6 +176,11 @@ final class ClaudeDriver: HarnessDriver {
 
     // MARK: Running
 
+    func accountKey(of id: SessionID) -> AccountKey {
+        let account = context.account(of: id)
+        return AccountKey(.claudeCode, account: account.isDefault ? nil : account.id)
+    }
+
     func checkInstalled(_ services: RunnerServices) throws {
         guard launcher != nil || services.executable != nil else { throw LaunchError.claudeNotFound }
     }

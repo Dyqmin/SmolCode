@@ -1845,6 +1845,18 @@ extension AppModel {
         }
     }
 
+    /// Something a process only reads at its start has changed: the next message starts it again with that. Never stops work: not a turn, a
+    /// goal (`running` from its first turn to its last), or commands that outlived their turn (ADR 0225). False: it goes on as it was.
+    @discardableResult
+    func stopIdleProcess(of id: SessionID) async -> Bool {
+        guard let rt = runtimes[id], rt.runner.isProcessRunning else { return true }
+        guard rt.runner.currentState == .idle, !rt.runner.hasRunningCommands else { return false }
+        await rt.runner.shutdown()
+        services.pool.remove(id)
+        restartForRemoteControl(id)
+        return true
+    }
+
     /// After the app stopped an idle process for its own reasons, Remote Control comes back right away.
     func restartForRemoteControl(_ id: SessionID) {
         guard remoteWanted.contains(id), terminals[id]?.isProcessRunning != true else { return }

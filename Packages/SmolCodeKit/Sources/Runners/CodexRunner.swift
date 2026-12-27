@@ -44,13 +44,12 @@ public final class CodexRunner: ChatRunner {
     private let closeGrace: Duration
     private let stopGrace: Duration
 
-    private var connection: (any HeadlessConnection)?
+    private var rpc: CodexRPC?
+    private var connection: (any HeadlessConnection)? { rpc?.connection }
     private var lease: SessionLease?
     private var readTask: Task<Void, Never>?
     /// Increments per spawn, so a late exit of an old process can't touch the new one.
     private var generation = 0
-    private var nextID = 0
-    private var waiters: [Int: (method: String, continuation: CheckedContinuation<JSONValue, any Error>)] = [:]
     /// Sends go out one after another: the second needs the turn the first one started.
     private var lastSend: Task<Void, any Error>?
 
@@ -155,7 +154,8 @@ public final class CodexRunner: ChatRunner {
             lease = nil
             throw error
         }
-        self.connection = connection
+        let rpc = CodexRPC(connection)
+        self.rpc = rpc
         sessionID = session
         (failureText, wasShutDown) = (nil, false)
         forgetTurn()
@@ -170,10 +170,7 @@ public final class CodexRunner: ChatRunner {
             self?.processExited(exit, generation: generation)
         }
         do {
-            _ = try await request("initialize", [
-                "clientInfo": ["name": .string(AppIdentity.name.lowercased()), "title": .string(AppIdentity.name), "version": "0"],
-                "capabilities": ["experimentalApi": true]])
-            try await write(["method": "initialized"])
+            try await rpc.initialize()
             var fields = turnSettings().mode.threadPolicy
             fields["cwd"] = .string(cwd.path)
             let method: String
@@ -228,9 +225,9 @@ public final class CodexRunner: ChatRunner {
             let detail = exit.stderr.split(separator: "\n").last.map { ": \($0)" } ?? ""
             failureText = "codex stopped" + detail
         }
-        connection = nil
+        rpc?.close()
+        rpc = nil
         readTask = nil
-        for id in Array(waiters.keys) { finish(id, .failure(CodexError(method: waiters[id]!.method, message: "codex exited"))) }
         withdrawApprovals()
         for call in toolCalls.values { call.cancel() }
         toolCalls = [:]
@@ -810,50 +807,24 @@ public final class CodexRunner: ChatRunner {
     // MARK: Messages
 
     private func write(_ message: JSONValue) async throws {
-        guard let connection else { throw RunnerError.notRunning(nil) }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        guard let rpc else { throw RunnerError.notRunning(nil) }
         lastActivity = .now
-        try await connection.write(String(decoding: try encoder.encode(message), as: UTF8.self))
+        try await rpc.write(message)
     }
 
     private func request(_ method: String, _ params: [String: JSONValue], timeout: Duration = .seconds(30)) async throws -> JSONValue {
-        guard connection != nil else { throw RunnerError.notRunning(nil) }
-        nextID += 1
-        let id = nextID
-        return try await withCheckedThrowingContinuation { continuation in
-            waiters[id] = (method, continuation)
-            Task { [weak self] in
-                do { try await self?.write(["id": .number(Double(id)), "method": .string(method), "params": .object(params)]) } catch {
-                    self?.finish(id, .failure(error))
-                }
-            }
-            Task { [weak self] in
-                try? await Task.sleep(for: timeout)
-                self?.finish(id, .failure(CodexError(method: method, message: "no answer within \(timeout)")))
-            }
-        }
-    }
-
-    private func finish(_ id: Int, _ result: Result<JSONValue, any Error>) {
-        waiters.removeValue(forKey: id)?.continuation.resume(with: result)
+        guard let rpc else { throw RunnerError.notRunning(nil) }
+        lastActivity = .now
+        return try await rpc.request(method, params, timeout: timeout)
     }
 
     private func receive(_ line: String, generation: Int) {
-        guard generation == self.generation, let message = try? JSONDecoder().decode(JSONValue.self, from: Data(line.utf8)) else { return }
+        guard generation == self.generation, let rpc else { return }
         lastActivity = .now
-        let params = message["params"] ?? .null
-        switch (message["method"]?.stringValue, message["id"]) {
-        case (let method?, let id?): serverRequest(method, id: id, params)
-        case (let method?, nil): notification(method, params)
-        case (nil, let id?):
-            guard let n = id.doubleValue.map({ Int($0) }), let method = waiters[n]?.method else { return }
-            if let error = message["error"] {
-                finish(n, .failure(CodexError(method: method, message: error["message"]?.stringValue ?? "error")))
-            } else {
-                finish(n, .success(message["result"] ?? .null))
-            }
-        default: break
+        switch rpc.receive(line) {
+        case .request(let method, let id, let params): serverRequest(method, id: id, params)
+        case .notification(let method, let params): notification(method, params)
+        case nil: break
         }
     }
 

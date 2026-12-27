@@ -12,16 +12,19 @@ public struct SupervisedCodexLauncher: CodexLaunching {
     public var supervisor: ProcessSupervisor
     public var executable: URL
     public var environment: [String: String]
+    /// Codex's folder (`CODEX_HOME`): the one the app reads, whatever the shell's environment says.
+    public var home: URL?
 
-    public init(supervisor: ProcessSupervisor, executable: URL, environment: [String: String]) {
+    public init(supervisor: ProcessSupervisor, executable: URL, environment: [String: String], home: URL?) {
         self.supervisor = supervisor
         self.executable = executable
         self.environment = environment
+        self.home = home
     }
 
     public func launch(session: SessionID, cwd: URL) async throws -> any HeadlessConnection {
         let process = try await supervisor.start(SpawnRequest(
-            executable: executable, arguments: ["app-server"], environment: environment, addedEnvironment: [:],
+            executable: executable, arguments: ["app-server"], environment: environment, addedEnvironment: home.map { ["CODEX_HOME": $0.path] } ?? [:],
             workingDirectory: cwd, session: session, io: .pipes(stdin: .pipe)))
         return ProcessHeadlessConnection(process: process, supervisor: supervisor)
     }

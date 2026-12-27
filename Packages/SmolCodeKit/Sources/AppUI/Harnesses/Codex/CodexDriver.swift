@@ -194,21 +194,27 @@ final class CodexDriver: HarnessDriver {
 
     // MARK: Running
 
-    func checkInstalled(_ services: RunnerServices) throws { _ = try launcher(services) }
+    func checkInstalled(_ services: RunnerServices) throws { _ = try launcher(services, home: home) }
 
-    private func launcher(_ services: RunnerServices) throws -> any CodexLaunching {
+    func accountKey(of id: SessionID) -> AccountKey { AccountKey(.codex) }
+
+    /// Its folder, for whatever is asked or started for the Session.
+    func home(of id: SessionID) -> URL? { home }
+
+    /// Starts Codex with `home` as its folder.
+    func launcher(_ services: RunnerServices, home: URL?) throws -> any CodexLaunching {
         if let launcher { return launcher }
         guard let executable = CLIExecutable.locate("codex", environment: services.environment.values) else {
             throw CodexError(method: "PATH", message: "`codex` isn't installed or isn't on the PATH")
         }
-        return SupervisedCodexLauncher(supervisor: services.supervisor, executable: executable, environment: services.environment.values)
+        return SupervisedCodexLauncher(supervisor: services.supervisor, executable: executable, environment: services.environment.values, home: home)
     }
 
     func prepareStart(of id: SessionID, services: RunnerServices) throws -> HarnessStart {
         // Not opened since the app started: only the index knows its thread.
         if sessions[id] == nil, let record = context.record(of: id) { note(record) }
         let runner = try context.runtimes[id]?.runner as? CodexRunner
-            ?? CodexRunner(launcher: launcher(services), lock: services.locks, threadID: sessions[id]?.threadID)
+            ?? CodexRunner(launcher: launcher(services, home: home(of: id)), lock: services.locks, threadID: sessions[id]?.threadID)
         runner.turnSettings = { [weak self] in self?.turnSettings(id) ?? CodexTurnSettings() }
         runner.appTools = { [weak context] in context?.appTools(for: id) ?? AppToolRegistry(servers: []) }
         runner.skillFile = { [weak self] name in self?.commands(of: id).entries.first { $0.invocation == "$" + name }?.fileURL }

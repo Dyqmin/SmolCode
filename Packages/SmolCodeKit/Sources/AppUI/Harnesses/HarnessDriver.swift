@@ -132,6 +132,8 @@ protocol HarnessDriver: AnyObject {
     func rewindPoint(before index: Int, in transcript: TranscriptModel) async throws -> String
 
     // Running (`AppModel.ensureRuntime`)
+    /// The login the Session runs under. What the app keeps per Account is kept under it, so harnesses never mix.
+    func accountKey(of id: SessionID) -> AccountKey
     /// Throws when it isn't installed, before anything of a draft is settled.
     func checkInstalled(_ services: RunnerServices) throws
     /// The Runner (the Session's last one, if it had one) and how it starts now: new, resumed, forked or rewound.

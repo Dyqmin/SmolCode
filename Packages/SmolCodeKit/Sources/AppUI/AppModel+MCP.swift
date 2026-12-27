@@ -186,11 +186,7 @@ extension AppModel {
         let account = account(of: id).id ?? 0
         for tool in tools { mcpToolPolicyStore[policyKey(account, server, tool)] = policy == .ask ? nil : policy.rawValue }
         defaults.set(mcpToolPolicyStore, forKey: "mcpToolPolicies")
-        if let rt = runtimes[id], rt.runner.isProcessRunning, rt.runner.currentState == .idle {
-            await rt.runner.shutdown()
-            services.pool.remove(id)
-            restartForRemoteControl(id)
-        }
+        await stopIdleProcess(of: id)
     }
 
     /// The Sessions of this app running in the same folder and Account as `id`, `id` included.
@@ -213,12 +209,7 @@ extension AppModel {
         mcpFolderSelections[key] = selection == .all ? nil : (try? JSONEncoder().encode(selection)).map { String(decoding: $0, as: UTF8.self) }
         defaults.set(mcpFolderSelections, forKey: "mcpFolderSelections")
         mcpVersion += 1
-        for other in mcpSiblings(id) {
-            guard let rt = runtimes[other], rt.runner.isProcessRunning, rt.runner.currentState == .idle else { continue }
-            await rt.runner.shutdown()
-            services.pool.remove(other)
-            restartForRemoteControl(other)
-        }
+        for other in mcpSiblings(id) { await stopIdleProcess(of: other) }
     }
 
     // MARK: Status and sign-in (ADR 0129)

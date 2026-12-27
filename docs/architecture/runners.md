@@ -60,6 +60,12 @@ call a reply of its own: calls in a row are drawn as one live row (`InFlightMess
   The current models ask in a message instead and don't wait for a result: that's `RunnerEvent.question`, not a request.
   App tools (ADR 0215): `AppToolRegistry.codexTools` goes with `thread/start` only, as Codex keeps a thread's tools for good; `callAppTool`
   answers `item/tool/call` from the registry of this start (`AppModel.appTools(for:)`, the same as Claude's), and refuses a subagent's call or one to a tool that is off now.
+- `CodexRPC` is the wire both `CodexRunner` and `CodexHelper` use. The helper is an `app-server` without a thread, for what is asked outside a
+  Session (plan usage, signing in, MCP servers); whoever starts one stops it. Codex always runs with `CODEX_HOME` set to the folder the app
+  reads (`SupervisedCodexLauncher.home`).
+- `HarnessDriver.accountKey(of:)` is the login a Session runs under (`AccountKey`: harness and Account). What the app keeps per login is kept
+  under it, so two harnesses never share a value.
+- `AppModel.stopIdleProcess(of:)`: for a change a process reads only at its start. It never ends a turn, a goal, or commands left running.
 
 `HarnessRegistry` (AppUI/Harnesses, ADR 0223) knows the harnesses: their drivers, which one runs a Session (set when it's made here, else read from
 the index once), which are set up on this Mac, whose transcript a file is, and watching all their files. A new harness is registered there. Shared code
