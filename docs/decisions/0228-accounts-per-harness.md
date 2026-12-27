@@ -1,9 +1,9 @@
 ---
 number: 0228
 title: An Account belongs to one harness, and a Workspace picks one for each
-status: proposed
+status: accepted
 date: 2026-12-27
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/glossary.md, docs/architecture/workspaces.md, docs/architecture/read-model.md, docs/architecture/process-lifecycle.md, docs/architecture/codex-facts.md]
 ---
 ## Context

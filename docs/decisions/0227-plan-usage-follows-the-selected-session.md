@@ -1,9 +1,9 @@
 ---
 number: 0227
 title: Plan usage shows the plan of the selected Session, and a goal warns near its limit
-status: proposed
+status: accepted
 date: 2026-12-27
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/read-model.md, docs/architecture/workspaces.md, docs/product/glossary.md, docs/product/visual-design.md]
 ---
 ## Context

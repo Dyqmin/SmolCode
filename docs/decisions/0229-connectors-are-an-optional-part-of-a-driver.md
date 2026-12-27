@@ -1,9 +1,9 @@
 ---
 number: 0229
 title: Connectors are an optional part of a harness's driver; Codex gets its switches with each thread's start and writes its own config
-status: proposed
+status: accepted
 date: 2026-12-27
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/runners.md, docs/architecture/codex-facts.md, docs/architecture/commands.md, docs/product/glossary.md, docs/product/roadmap.md]
 ---
 ## Context

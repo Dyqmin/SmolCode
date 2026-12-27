@@ -207,7 +207,8 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   - `getAuthStatus {includeToken: false}` works offline: `authMethod` `chatgpt`, `apikey` or null, and `requiresOpenaiAuth`. `account/read` has the email and plan, and failed
     without the network. Under `app-server` a stored login wins over `OPENAI_API_KEY` and `CODEX_API_KEY`; `CODEX_ACCESS_TOKEN` wins over it.
   - `account/login/start {type: "chatgpt"}` gives `loginId` and `authUrl` and listens on port 1455 until `account/login/completed {loginId, success, error}`. A second one, also in
-    another process, ends the first. `account/login/cancel` ends it with `success: false`. One that succeeds wasn't seen.
+    another process, ends the first. `account/login/cancel` ends it with `success: false`. One that succeeds was seen from the app (2026-12-27), into a second
+    folder with the same ChatGPT account.
   - A running process keeps the login it started with, and isn't told when it changes.
   - `session_meta.creator_account_id` says who made a thread, not who pays for its turns: any login in the folder can resume it. A thread of another folder isn't found.
   - A turn without a login (seen for real): 16 s of retries, then a `failed` turn with `codexErrorInfo: {"httpConnectionFailed": {"httpStatusCode": 401}}`. The types also
