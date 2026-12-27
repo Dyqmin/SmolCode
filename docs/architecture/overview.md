@@ -71,13 +71,17 @@ All code lives in the local Swift package `Packages/SmolCodeKit`
 | `Highlighting` | Syntax highlighting: language detection, highlight spans by role (giallo, TextMate grammars, ADR 0111) | GialloFFI (Rust, `Rust/GialloFFI`) | [visual-design](../product/visual-design.md) |
 | `AppUI` | App shell, components, view models, Picker, Chip; the harness drivers (`Harnesses/`, ADR 0223); in-app updates (`AppUpdater`, Sparkle, ADR 0127) | all of the above, Sparkle | [layouts](layouts.md), [commands](commands.md) |
 
-Inside `AppUI`, a feature's state is owned by a store (`WorkspaceStore`, `AttentionStore`, `AccountStore`, `DraftStore`, `UsageStore`, `ComposerStore`, `ShellCommandStore`, `ConnectorStore`,
-`SideChatStore`, `ShellTerminalStore`, `ChangesStore`), work across several of them belongs to a coordinator (`RuntimeCoordinator`, `PromptCoordinator`, `ForkCoordinator`, `RewindCoordinator`, `GoalCoordinator`, `NestedSessionCoordinator`, `TerminalCoordinator`,
-`RemoteControlCoordinator`, `PlanCoordinator`, `WorktreeCoordinator`,
-`DraftCheckoutCoordinator`), and what a harness does its
-own way to its driver ([ADR 0232](../decisions/0232-features-own-their-state.md)). `AppModel` puts them together. A store or coordinator is given
-what it needs and never holds `AppModel` (`FeatureOwnershipTests`). What still extends `AppModel` answers for the selected Session. Code goes into a
-folder per feature.
+Inside `AppUI` there are three kinds of owners ([ADR 0232](../decisions/0232-features-own-their-state.md)), in a folder per feature:
+
+- **Stores** own a feature's state and every change to it: `WorkspaceStore`, `AttentionStore`, `AccountStore`, `DraftStore`, `UsageStore`,
+  `ComposerStore`, `ShellCommandStore`, `CommandNotesStore`, `ConnectorStore`, `SideChatStore`, `ShellTerminalStore`, `ChangesStore`.
+- **Coordinators** do work across several of them: `RuntimeCoordinator` (the one way to start a process), `PromptCoordinator`,
+  `ForkCoordinator`, `RewindCoordinator`, `GoalCoordinator`, `NestedSessionCoordinator`, `PlanCoordinator`, `TerminalCoordinator`,
+  `RemoteControlCoordinator`, `DraftCheckoutCoordinator`, `WorktreeCoordinator`.
+- **Drivers** do what's particular to a harness ([adding a harness](adding-a-harness.md)).
+
+`AppModel` puts them together and answers for the selected Session. A store or coordinator is given what it needs and never holds `AppModel`
+(`FeatureOwnershipTests`). Work that waits takes its Session when it starts.
 
 The dependency rule: modules depend downward only. `ReadModel` and `Processes` never import each other. Only
 `AppUI` knows both the read side and the write side.

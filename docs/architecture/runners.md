@@ -68,7 +68,7 @@ call a reply of its own: calls in a row are drawn as one live row (`InFlightMess
 - `RuntimeCoordinator.stopIfIdle`: for a change a process reads only at its start. It never ends a turn, a goal, or commands left running.
 
 `HarnessRegistry` (AppUI/Harnesses, ADR 0223) knows the harnesses: their drivers, which one runs a Session (set when it's made here, else read from
-the index once), which are set up on this Mac, whose transcript a file is, and watching all their files. A new harness is registered there. Shared code
+the index once), which are set up on this Mac, whose transcript a file is, and watching all their files. A new harness is registered there ([adding a harness](adding-a-harness.md)). Shared code
 in AppUI never names a harness; `HarnessLeakTests` fails otherwise, and counts what's left of Claude Code's own features outside its driver.
 What a harness has that another may not and has to do something for is an optional part of its driver
 (`HarnessParts`, ADR 0232): `contextReport`, `remoteControl`, `terminal`, `fileRestore`, `planMode`, and `connectors`. Being there makes it available. How it only differs is in

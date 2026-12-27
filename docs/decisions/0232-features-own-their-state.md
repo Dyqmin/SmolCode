@@ -45,11 +45,9 @@ Each builds and leaves the app working:
    become one. Tests for that come first. Done 2026-12-27.
 7. Prompts, forks and rewinds (`PromptCoordinator`, `ForkCoordinator`, `RewindCoordinator`). Restoring files is a part of the driver
    (`fileRestore`). Done 2026-12-27.
-8. The remaining `AppModel` extensions. Plan mode and restoring files become parts of the driver when they're touched.
-   Done 2026-12-27: what waits in the composer (`ComposerStore`), `!` commands (`ShellCommandStore`: they run processes), Connectors
-   (`ConnectorStore`), Accounts (`AccountStore`), side chats
-   (`SideChatStore`), goals (`GoalCoordinator`), nested Sessions
-   (`NestedSessionCoordinator`), the terminal, Remote Control, plan mode (the driver's `planMode`), plain shells, worktrees.
+8. The remaining `AppModel` extensions. Plan mode and restoring files become parts of the driver when they're touched. Done 2026-12-27: the
+   composer, `!` commands, Connectors, Accounts, side chats, goals, nested Sessions, plan mode (`planMode`), the terminal, Remote Control, plain
+   shells, worktrees and changed files have owners. What still extends `AppModel` answers for the selected Session or the drivers.
 
 ## Alternatives considered
 

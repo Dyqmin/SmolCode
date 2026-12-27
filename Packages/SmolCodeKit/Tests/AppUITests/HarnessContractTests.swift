@@ -90,6 +90,7 @@ struct HarnessContractTests {
         #expect(offered.contains(.nativeView(.context)) == (driver.contextReport != nil))
         #expect(offered.contains(.nativeView(.mcp)) == (driver.connectors != nil))
         #expect(offered.contains(.terminalFallback) == (driver.terminal != nil))
+        #expect(offered.contains(.intent(.planMode)) == (driver.planMode != nil))
         #expect(model.hasTerminal(id) == (driver.terminal != nil) && model.hasContextReport(id) == (driver.contextReport != nil))
         // Without the part it's said, not skipped, and nothing starts.
         if driver.contextReport == nil {
