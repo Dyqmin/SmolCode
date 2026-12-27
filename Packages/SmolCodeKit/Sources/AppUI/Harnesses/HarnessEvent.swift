@@ -95,7 +95,7 @@ extension AppModel: HarnessContext {
                   nestedSessions: nestedWork.tools(for: id))
     }
 
-    /// `get_status`'s answer (ADRs 0178, 0181): the Session's PRs, asked about now; `url` names one of them.
+    /// `get_status`'s answer (ADR 0178): the Session's PRs, asked about now; `url` names one of them.
     func pullRequestReport(_ id: SessionID, url: String? = nil) async -> String {
         // The PR may be from the command just before this call: its line is written, but maybe not indexed yet.
         _ = try? await indexer.consume(id)

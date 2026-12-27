@@ -137,7 +137,7 @@ keeps a `ShellCommand` per Session and streams into it. Finished commands are at
 (`ShellAttachments`); `sendTyped` puts them in front of the prompt with `ShellBlocks.prompt` (slash
 commands never carry them). Programs that need a TTY are turned away (`ShellCommandRunner.needsTerminal`).
 
-ADR 0070 adds: ↑/↓ through `ShellCommandStore.history`; re-run (`rerun`); timing on `ShellCommand`;
+Shell mode also has: ↑/↓ through `ShellCommandStore.history`; re-run (`rerun`); timing on `ShellCommand`;
 "Ask Claude" (`askAboutShell`); the directory a command ends in (`ShellCommandRunner.tracking` writes it to
 a temp file) becomes the Session's in the store while it stays inside the Session's folder
 (`workingFolder(of:in:)`); a command of 10 s or more ending in the background plays the "finished" sound.

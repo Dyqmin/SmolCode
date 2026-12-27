@@ -22,7 +22,7 @@ Part of the redesign after the "Claude Code UI — minimal" design.
 - **Tool runs and Thinking** are pills: a faint capsule, the symbol in a filled accent circle (red for errors),
   the summary and the chevron.
 
-Reply text keeps ADRs 0040 and 0082–0088.
+Reply text keeps ADRs 0040, 0082–0085 and 0087.
 
 ## Why
 

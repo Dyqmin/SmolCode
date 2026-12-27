@@ -230,7 +230,7 @@ private struct NestedOptionsButton: View {
     }
 }
 
-/// "Don't ask again": answers this offer and every later one the same way (ADR 0210).
+/// "Don't ask again": answers this offer and every later one the same way (ADR 0205).
 private struct NestedDontAskButton: View {
     let id: String
     let model: AppModel?

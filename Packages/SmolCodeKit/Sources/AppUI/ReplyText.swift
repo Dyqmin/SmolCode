@@ -194,7 +194,7 @@ enum ReplyTextBuilder {
             let block = blocks[index]
             starts.append(out.length)
             pending.append(pendingSpace)
-            // Lists are tight inside and stand apart outside (ADR 0086): items a `spacing.xs` apart, a
+            // Lists are tight inside and stand apart outside (ADR 0085): items a `spacing.xs` apart, a
             // `spacing.s` more after the list than between other blocks. Set, not added: a build that resumes sets
             // the item's spacing again.
             let isItem: (MarkdownBlock) -> Bool = { if case .listItem = $0 { true } else { false } }
@@ -334,7 +334,7 @@ enum ReplyTextBuilder {
 
     /// Column widths (padding included) that add up to `total`, sized by content the way browsers size an
     /// auto table: each column gets at least its longest word, and the rest goes where text is longest, so a
-    /// column that fits on one line doesn't wrap (ADR 0088).
+    /// column that fits on one line doesn't wrap (ADR 0087).
     static func columnWidths(_ cells: [[NSAttributedString]], padding: CGFloat, total: CGFloat) -> [CGFloat] {
         guard let columns = cells.first?.count, columns > 0 else { return [] }
         var minimum = [CGFloat](repeating: 0, count: columns), maximum = minimum
@@ -502,7 +502,7 @@ final class ReplyLayoutManager: NSLayoutManager {
             let gutter = origin.x + p.firstLineHeadIndent - style.listIndent
             if marker == "•" {
                 // A dot in the text's color, centered on the x-height: filled at the first level, a ring below
-                // it (ADR 0086).
+                // it (ADR 0085).
                 let depth = Int((p.firstLineHeadIndent / style.listIndent).rounded()) - 1
                 let d = ReplyTextBuilder.bulletDiameter(style)
                 let dot = NSRect(x: gutter + style.gap, y: baseline - textFont.xHeight / 2 - d / 2, width: d, height: d)

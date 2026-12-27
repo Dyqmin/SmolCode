@@ -1,6 +1,6 @@
 ---
 number: 0046
-title: Session search, with a preview, replaces the Unsorted group in the sidebar
+title: Session search, with a preview, replaces the Unsorted group in the sidebar; opening an Unsorted Session imports it
 status: accepted
 date: 2026-11-27
 decided-by: Claude, accepted by @Dyqmin
@@ -19,12 +19,20 @@ opens **Session search** on Unsorted. The same dialog finds any Session (⌘K, t
 - **Preview:** where the Session lives (Workspace › Section or Unsorted, folder, branch, date) and the last
   40 rows of its transcript, read from the JSONL like the transcript itself (no process), 120 ms after the
   highlight settles.
-- **Keys:** ↑↓ move, ↩ opens, ⌘↩ imports an Unsorted Session, Esc closes. A double click opens.
+- **Keys:** ↑↓ move, ↩ opens, Esc closes. A double click opens.
 - **Open** selects the Session; one in another Workspace switches the sidebar to that Workspace first.
-- **Import** (Unsorted only) is a manual move into one of this Workspace's Sections. The default target is the
-  repo Section that contains the Session's folder (it's Unsorted when Workspaces share that repo), else the
-  first Section; the menu lists every Section and "Add Folder to This Workspace", which adds the folder as a
-  repo so all its Sessions sort automatically. The Session then opens.
+- **Opening an Unsorted Session imports it** first, with a Workspace open (2026-11-27, was ADR 0050; before that, ⌘↩ imported and ↩ only
+  opened). The open Session is always in the sidebar, under a Section. Without any Workspace, opening just opens.
+- **Where it goes** (2026-11-27, was ADR 0048): by the rule a new Session's first prompt uses (ADR 0047), never into an unrelated Section:
+  - its folder is inside a repo of this Workspace → that repo's Section;
+  - its folder is a scratch folder (ours under `Scratch/`, or the desktop app's `scratch-workspaces`) → the Section "No folder", made when
+    missing;
+  - otherwise → a new Section for the folder: the folder becomes a repo of the Workspace, and the Session is moved there too (other Workspaces
+    may share the folder).
+
+  The preview's button says which ("Open in “storefront”", "Open in New Section “tool”"); its menu opens it in another Section instead.
+- **Forks are marked:** a branch symbol and "fork" (or "fork of “…”" when the names differ) in the list, and "fork of “…”" with the original's age
+  in the preview header.
 
 ## Why
 
@@ -32,7 +40,12 @@ opens **Session search** on Unsorted. The same dialog finds any Session (⌘K, t
 repeated (forks share the name). A preview of the conversation tells them apart; one dialog serves import
 and search, here or in any Workspace.
 
+First ⌘↩ put a Session whose folder matched no Section into the first one, and opening one without importing left it in the main pane but missing
+from the sidebar. @Dyqmin: "we should embrace the user experience so the UI is more predictable and natural". The preview already covers looking
+without importing.
+
 ## Replaces / alternatives considered
 
 - **The collapsible Unsorted group** (workspaces.md, M1), with the 300 most recent rows.
 - **The jump bar's Session Picker** stays for the current Section (⌃3); it has no preview.
+- **An open Unsorted Session in a temporary "Open" group in the sidebar** until imported: it's Unsorted again under another name.

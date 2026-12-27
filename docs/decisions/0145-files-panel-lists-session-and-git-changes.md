@@ -23,9 +23,10 @@ its list (the tree, the Session's diffs, git's diffs), the tree first, and for t
   made when it opens, and each counts its lines (`+N`) when it shows, off the main thread, again when its date
   changes. Listed again when the folder changes, like the tree, one git run at a time (another after it if the
   folder changed meanwhile).
-- **A row:** the file-type icon and the file name (the tree's), then its folder dimmed and a step smaller (asked
-  for the name alone; the folder was added so files of the same name, a `CLAUDE.md` per module, tell apart), the
-  path as its tooltip, and `+X −Y` at its trailing end in the diff colors; a deleted file is struck through, dimmed and shows only
+- **A row:** the file-type icon and the file name (the tree's), its folder on a second line under it, tertiary, a step smaller and cut in the
+  middle (asked for the name alone; the folder was added so files of the same name, a `CLAUDE.md` per module, tell apart; under the name since
+  2026-12-10, was ADR 0154: beside it, a long folder wrapped into the next row). A row with a folder is as tall as its two lines at `type.ui`
+  plus 4 pt above and below, never under 24 pt. The path is its tooltip, and `+X −Y` at its trailing end in the diff colors; a deleted file is struck through, dimmed and shows only
   `−Y`; a new or untracked one only `+X`. A binary file shows no counts.
 - **Opening one** opens its **diff tab** (against that list's base), scrolled to its first change. A diff tab keeps
   showing its diff whatever the list shows; the same file opened from the tree is a tab of its own, as it is, as

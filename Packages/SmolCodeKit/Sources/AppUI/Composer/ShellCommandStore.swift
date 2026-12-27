@@ -6,15 +6,15 @@ import Processes
 import ReadModel
 import Runners
 
-/// `!` commands (ADRs 0068, 0070): each Session's until they go with a prompt, where its next one runs, and what was typed before.
+/// `!` commands (ADR 0068): each Session's until they go with a prompt, where its next one runs, and what was typed before.
 /// Apart from `ComposerStore`: these run processes, and show at the transcript's end while they do.
 @MainActor @Observable
 final class ShellCommandStore {
     /// Each Session's commands, until they go with a prompt. Kept in memory only.
     private var commands: [SessionID: [ShellCommand]] = [:]
-    /// Where the next command runs, when a `cd` moved it inside the Session's folder (ADR 0070).
+    /// Where the next command runs, when a `cd` moved it inside the Session's folder (ADR 0068).
     private var folders: [SessionID: String] = [:]
-    /// Commands typed, newest last, for ↑ in shell mode (ADR 0070). In the app's defaults.
+    /// Commands typed, newest last, for ↑ in shell mode (ADR 0068). In the app's defaults.
     private(set) var history: [String]
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -39,7 +39,7 @@ final class ShellCommandStore {
     /// The Session's commands that will go with its next prompt.
     func attached(to id: SessionID?) -> [ShellCommand] { commands(of: id).filter(\.isAttachable) }
 
-    /// Where the Session's next command runs: where the last `cd` left it, inside `root`, its folder (ADR 0070).
+    /// Where the Session's next command runs: where the last `cd` left it, inside `root`, its folder (ADR 0068).
     func workingFolder(of id: SessionID, in root: String) -> String {
         if let cwd = folders[id], ShellPaths.isInside(cwd, (root as NSString).resolvingSymlinksInPath),
            FileManager.default.fileExists(atPath: cwd) { return cwd }
@@ -56,7 +56,7 @@ final class ShellCommandStore {
         start(command, session: id, root: root, replacing: nil)
     }
 
-    /// Runs a command again where its Session's shell is now; it takes the old one's place (ADR 0070).
+    /// Runs a command again where its Session's shell is now; it takes the old one's place (ADR 0068).
     func rerun(_ id: UUID, in root: (SessionID) -> String?) {
         guard let old = self[id], !old.isRunning, let session = commands.first(where: { $0.value.contains { $0.id == id } })?.key else { return }
         start(old.command, session: session, root: root(session), replacing: id)

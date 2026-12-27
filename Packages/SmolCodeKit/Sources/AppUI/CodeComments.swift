@@ -1,7 +1,7 @@
 import Foundation
 import ReadModel
 
-/// A comment on a line, or lines, of a file in the Files panel (ADRs 0114, 0116), waiting in the composer for the
+/// A comment on a line, or lines, of a file in the Files panel (ADR 0114), waiting in the composer for the
 /// next message.
 struct CodeComment: Identifiable, Equatable, Sendable {
     var id = UUID()

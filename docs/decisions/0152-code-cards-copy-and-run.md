@@ -11,7 +11,7 @@ affects: [docs/product/visual-design.md]
 Hovering a code card in a reply shows two borderless icon buttons at its top right, like the desktop app:
 **Copy** (the block's code, without the language label) and, for a shell fence (`bash`, `sh`, `zsh`, `shell`,
 `console`, `fish`), **Run**. Run starts the code as a `!` command in the Session's folder (`rerunShell(command:)`,
-ADR 0068/0070): it shows as a shell card above the composer, goes along with the next message like any `!`
+ADR 0068): it shows as a shell card above the composer, goes along with the next message like any `!`
 command, and commands that need a terminal are refused the same way.
 
 The buttons are subviews of the reply's text view (`ReplyNSTextView`), placed from the layout manager's card

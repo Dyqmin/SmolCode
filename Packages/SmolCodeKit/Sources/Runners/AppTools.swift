@@ -166,7 +166,7 @@ extension AppToolRegistry {
     }
 
     /// The App tools this app serves. `nextStep`: `wrap_up`, the Next step card (ADR 0142). `pullRequestStatus`:
-    /// `get_status`'s answer for the Session, or for the one of its PRs a URL names (ADRs 0178, 0181); nil leaves the PR tools out.
+    /// `get_status`'s answer for the Session, or for the one of its PRs a URL names (ADR 0178); nil leaves the PR tools out.
     /// `nestedSessions`: what `start_session` and `dismiss_task` do (ADR 0205); nil leaves them out.
     public static func standard(nextStep: Bool, pullRequestStatus: (@Sendable (_ url: String?) async -> String)? = nil,
                                 nestedSessions: NestedSessionTools? = nil) -> AppToolRegistry {
@@ -225,7 +225,7 @@ extension AppTool {
         approval: .automatic,
         handler: { call in (wrapUpResult(call.arguments), false) })
 
-    /// The desktop app's `ccd_pr` `get_status` (ADRs 0178, 0181), its rules carried over in our words (cli-facts, "Desktop app
+    /// The desktop app's `ccd_pr` `get_status` (ADR 0178), its rules carried over in our words (cli-facts, "Desktop app
     /// tool surface"): the Session's bound PR and the others, branches, checks, review and mergeability; served from
     /// the app's cache; the way to follow CI after `gh pr create`. Left out, as we have no such features: another
     /// Session's PRs (`session_id`, from a session list tool) and the CI monitor's switches. `answer` refreshes the

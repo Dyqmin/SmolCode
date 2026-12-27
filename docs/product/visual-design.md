@@ -98,7 +98,7 @@ reads at the sizes of the `Typography` theme token (ADR 0040), tuned against the
 | Role | Style |
 |---|---|
 | Agent prose, prompts, lists | `type.prose` (15 pt), line spacing `type.proseLineSpacing` (+6); blocks `type.blockSpacing` (14) apart |
-| Lists in replies | indented a gutter (2 × `spacing.ml`) per level, markers drawn in the gutter, numbers right-aligned (ADR 0085); items `spacing.xs` apart, a `spacing.s` more after the list; bullets are text-colored dots, a ring when nested (ADR 0086) |
+| Lists in replies | indented a gutter (2 × `spacing.ml`) per level, markers drawn in the gutter, numbers right-aligned (ADR 0085); items `spacing.xs` apart, a `spacing.s` more after the list; bullets are text-colored dots, a ring when nested (ADR 0085) |
 | Headings in replies | semibold, h1 prose + 5 pt, h2 + 3, h3+ + 1; ink: `palette.heading`, brighter than body |
 | Step group lines, steps, thinking | `type.secondary` (14 pt), `secondary` |
 | Code blocks | `type.code` (13 pt) monospaced; commands and tool results 12 pt; inline code monospaced at 0.9 of the surrounding size in replies (ADR 0084) |
@@ -255,7 +255,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 - **Nested Sessions** (ADR 0205): the offer and Suggested task cards have the Next step's hairline card: a caption, the
   title, for a suggestion two lines of its brief, where it will work ("In this folder" / "New worktree"), then Options at the
   start and the two buttons at the end, the one that starts it `.washProminent`. The offer has a "Don't ask again" menu beside
-  Options (ADR 0210). A started one is a filled row (4% wash,
+  Options (ADR 0205). A started one is a filled row (4% wash,
   `radius.bubble`): title over what it does now, one line each, then model, Attention dot, chevron; "Needs input" in the
   needs-you color. A card that's over is one dim line. A child's first row is a caption with its parent's link over a
   hairline card: Task, and Context folded; in a nested fork it's below the copied conversation, "Forked by Claude from", with no
@@ -279,7 +279,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   apart, the outer columns flush with the text around them. Inline code wraps before a `.` and after a `/`.
   Columns are sized by content like a browser's auto table: each gets its longest word and its header, and the
   rest goes to the columns with the most text. Every line in a cell is as tall as a line of text
-  ([ADR 0088](../decisions/0088-table-columns-sized-by-content.md)).
+  ([ADR 0087](../decisions/0087-reply-tables-and-wider-column.md)).
 - **Highlighting:** code and diffs are colored with giallo and TextMate grammars
   ([ADR 0111](../decisions/0111-giallo-textmate-highlighting.md)), by role: in ink, the theme's `palette.syntax` colors (ADR 0123; a role it lacks takes its parent's, then the
   system color; the Files panel and Find in Files take the code theme's); otherwise system colors: keywords pink, strings red, numbers and constants orange, types teal,
@@ -293,7 +293,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   wash on hover; each opens a small tree of its folder) with a ⋯ menu trailing, the tree trailing (it can hide). Code 12 pt monospaced with tertiary line numbers. The list: 24 pt rows (a JetBrains New UI tree row, not the system's sidebar size), names at `type.ui` (a long one cut in the middle, the whole name as tooltip) on the panel's surface selected and hovered like Session rows, full-colour JetBrains file-type icons (ADR 0139), a
   6 pt dot for git changes (orange modified, green new) on files and the folders holding them; what git ignores has its name in tertiary and its icon at 50% (ADR 0203). **Changes** (ADR 0196, `plusminus`)
   is laid out the same, with a segmented control (Session · Git) over its list. Its
-  lists (ADR 0145): rows of icon and name, its folder under the name in tertiary a step smaller (the row as tall as its two lines, ADR 0154; the path as tooltip), with `+X −Y` trailing in the theme's
+  lists (ADR 0145): rows of icon and name, its folder under the name in tertiary a step smaller (the row as tall as its two lines; the path as tooltip), with `+X −Y` trailing in the theme's
   `added` / `removed` colors, a step smaller and monospaced; a deleted name struck through in secondary; untracked
   files under an "Unversioned Files" row with a folder icon and their count. A diff in the code view: added lines
   and their gutter washed in `added` at 14%, removed lines between the lines on `removed` at 14%, syntax-colored;
@@ -306,7 +306,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   (ADR 0114): + in an accent circle before the hovered line's number; cards under the line with a radius-10
   hairline and a faint wash ("Line N" caption, the field or the note; pencil and trash as ghost icons on hover);
   waiting comments as chips above the composer like Quotes (`text.bubble`, file:line in monospace, ×). Sent,
-  each is a card in the prompt bubble under any quotes (ADR 0115): file:line and the code in secondary monospace,
+  each is a card in the prompt bubble under any quotes (ADR 0114): file:line and the code in secondary monospace,
   the note in prose, a radius-8 wash that deepens on hover; a click opens the line. Code attached as context
   (ADR 0117): a Quote chip with `text.quote` and file:line in monospace; sent, the Excerpt card adds file:line
   after "Excerpt" and opens the line on click. A file attached from the tree (ADR 0141) is a token in the
@@ -345,7 +345,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
   (radius 10): `$ command` in 13 pt monospaced, output 12 pt `secondary`, red tint and "exit N" when it
   failed. Attached commands are pills above the text bar. Cards show elapsed time (`.caption`, `tertiary`,
   monospaced digits) and a ↻ re-run; a failed pending card has one wash button, "Ask Claude why it failed".
-  The text bar types in monospace while in shell mode (ADR 0070).
+  The text bar types in monospace while in shell mode (ADR 0068).
 - **Approval cards:** wash cards with the "needs you" tint, above the composer on an opaque content-colored
   surface (ADR 0092). Buttons from the wash family; the
   default action (Allow Once, Answer, Approve Plan) is the one filled accent button. What will run is never cut

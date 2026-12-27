@@ -30,7 +30,7 @@ struct TranscriptRowView: View {
     var answer: ((String) -> Void)? = nil
     /// Closes a next step card. Nil in previews.
     var dismiss: (() -> Void)? = nil
-    /// Runs a shell card's command again (ADR 0070). Nil in previews.
+    /// Runs a shell card's command again (ADR 0068). Nil in previews.
     var rerunShell: ((String) -> Void)? = nil
     /// Goals that came to rest after this row (ADR 0226).
     var goals: [GoalOutcome] = []

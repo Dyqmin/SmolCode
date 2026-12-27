@@ -192,7 +192,7 @@ final class SessionSearchModel {
     }
 
     /// Opens the Session; one in another Workspace switches the sidebar to that Workspace first. An Unsorted
-    /// one is imported into this Workspace first, so it's in the sidebar like every open Session (ADR 0050).
+    /// one is imported into this Workspace first, so it's in the sidebar like every open Session (ADR 0046).
     func open(_ s: SearchableSession) {
         if s.workspaceId == nil, app.workspaces.currentID != nil { importDefault(s); return }
         if let ws = s.workspaceId, ws != app.workspaces.currentID { app.workspaces.switchTo(ws) }

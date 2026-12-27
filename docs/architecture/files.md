@@ -111,7 +111,7 @@ folder.
   `LineNumberRuler` tracks the pointer over the text and the gutter, draws + before the hovered line's number
   and calls `onAddComment` on a gutter click (not over a card). The text view's delegate puts Add Comment first in
   its right-click menu, for the lines the selection touches (or the clicked line); a range's card sits under its
-  last line (ADR 0116). With a selection the menu also has Attach as Context (ADR 0117): the selected text waits
+  last line (ADR 0114). With a selection the menu also has Attach as Context (ADR 0117): the selected text waits
   in the composer as a `CodeExcerpt` and is sent as a Quote with its source (`<!-- attach: /abs/path:L17 -->`). Each line with cards gets room as tall
   as its cards (heights reported by the cards themselves; made by the layout manager's delegate, like a diff's
   removed lines, see Changes), and each card's `NSHostingController` view is placed in that space, below the line's

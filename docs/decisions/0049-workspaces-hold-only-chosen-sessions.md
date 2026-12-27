@@ -13,7 +13,7 @@ only when it was put there:
 
 - started in the app (filed at its first prompt, ADR 0047), including a fork made here, which joins its
   parent's Section;
-- imported through Session search (ADR 0046, 0048), or dragged or moved into a Section.
+- imported through Session search (ADR 0046), or dragged or moved into a Section.
 
 Sessions from the desktop app or a plain terminal are never added by folder, even when a Section has
 that folder. They stay Unsorted ("in no Workspace") until imported. A repo Section's folder still matters:

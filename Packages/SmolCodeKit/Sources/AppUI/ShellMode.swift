@@ -4,7 +4,7 @@ import Layouts
 import ReadModel
 import SwiftUI
 
-/// A shell command typed after `!` in the composer (ADR 0068, 0070). It runs without the model; when it
+/// A shell command typed after `!` in the composer (ADR 0068). It runs without the model; when it
 /// finishes, its output waits, attached, for the next prompt, which carries it to the model in the TUI's tags.
 @MainActor @Observable
 final class ShellCommand: Identifiable {
@@ -114,7 +114,7 @@ struct ShellRunView: View {
     var toggle: (() -> Void)? = nil
     var onStop: (() -> Void)? = nil
     var onRemove: (() -> Void)? = nil
-    /// When it started (ticks while running) and how long it took (ADR 0070).
+    /// When it started (ticks while running) and how long it took (ADR 0068).
     var startedAt: Date? = nil
     var duration: TimeInterval? = nil
     var onRerun: (() -> Void)? = nil

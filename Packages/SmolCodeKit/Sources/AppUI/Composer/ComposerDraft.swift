@@ -10,7 +10,7 @@ final class ComposerDraft {
     var chip: CommandEntry?
     /// `!` typed at the start: Return runs the text as a shell command (ADR 0068).
     var shellMode = false
-    /// ↑ in shell mode walks back through earlier commands (ADR 0070): how far back, nil when not browsing.
+    /// ↑ in shell mode walks back through earlier commands (ADR 0068): how far back, nil when not browsing.
     @ObservationIgnored var shellHistoryIndex: Int?
     /// Set while history fills the field, so that change doesn't end browsing.
     @ObservationIgnored var fillingFromHistory = false

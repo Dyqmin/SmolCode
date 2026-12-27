@@ -1,6 +1,6 @@
 ---
 number: 0068
-title: Shell mode (`!`) runs commands in the app; their output goes with the next message
+title: Shell mode (`!`) runs commands in the app, with history, re-run and a sticky `cd`; their output goes with the next message
 status: proposed
 date: 2026-11-29
 decided-by: Claude, accepted by @Dyqmin
@@ -30,6 +30,25 @@ leaves it). Return runs the text as a **Shell command** in the Session's folder:
 - **Display:** a prompt's leading shell blocks render as shell cards above its bubble. The TUI's own
   shell lines (`<bash-input>` line, then its output line) become one `.shell` row instead of prompt bubbles.
 
+**Finishing touches** (added 2026-11-29, was ADR 0070; @Dyqmin picked them from a list after trying shell mode):
+
+1. **History:** in shell mode, ↑ on an empty field (or while browsing) steps back through earlier `!`
+   commands, ↓ forward to an empty field. Last 200, newest last, in the app's defaults (`shellHistory`).
+2. **Re-run (↻):** a finished pending card runs again and takes the old card's place; a sent card in the
+   transcript runs its command again as a new pending one.
+3. **Timing:** a running card ticks its elapsed time; a finished one shows how long it took ("0.3s",
+   "14s", "3m 05s"; with the exit code when it failed).
+4. **Monospaced field** while in shell mode.
+5. **Ask Claude:** a failed pending card has "Ask Claude why it failed", which sends "This failed. Why?"
+   with the attached commands.
+6. **`cd` sticks:** after each command the shell writes the directory it ended in to a temp file
+   (POSIX shells and fish; other shells don't carry over). The next command starts there, if it is inside
+   the Session's folder; otherwise it starts in the folder again and the card says so. The placeholder
+   names where the next command runs (`SmolCode/packages/web`). The model sees a command that ran in a
+   subfolder as `cd <dir> && <command>`.
+7. **Sound:** a command that ran 10 s or longer and ends while the app isn't in front plays the
+   "finished" sound, if one is chosen (ADR 0069).
+
 ## Why
 
 @Dyqmin asked for the CLI's shell mode. Headless has none (cli-facts.md, "Shell mode"): `!cmd` is a plain
@@ -48,3 +67,8 @@ until the user asks something, and leaves the user in control of what the model 
   re-run).
 - **Background jobs (`cmd &`):** stopped when the command ends, since the supervisor cleans up the finished
   process group. Long-running servers belong in Terminal.
+- **A persistent shell process per Session (real `cd`, env, aliases):** a long-lived process for viewing
+  would bend principle 1, and its output has no clean command boundaries. Tracking only the directory gets
+  the common case.
+- **Allowing `cd` anywhere:** commands would quietly run outside the project the Session works on.
+- **Deferred:** clickable file paths in output, ANSI colors, Tab completion.

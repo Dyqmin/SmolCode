@@ -198,7 +198,7 @@ struct NewSessionTests {
         #expect(section.name == "tool" && section.kind == .repo)
     }
 
-    /// ADR 0050: opening an Unsorted Session from search puts it in this Workspace, so the sidebar shows it.
+    /// ADR 0046: opening an Unsorted Session from search puts it in this Workspace, so the sidebar shows it.
     @Test func openingAnUnsortedSessionImportsIt() async throws {
         let (model, support) = try await makeModel()
         defer { try? FileManager.default.removeItem(at: support) }

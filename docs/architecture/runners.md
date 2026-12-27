@@ -417,7 +417,7 @@ servers hosted by the app"); no process or port of their own.
   `SMOLCODE_REAL_MODEL` picks another model for the second). The CLI simulator doesn't replay
   `mcp_message` yet.
 
-- **`get_status`** (ADRs 0178, 0181, the desktop app's `ccd_pr` `get_status`; its rules in cli-facts, "`ccd_pr` in
+- **`get_status`** (ADR 0178, the desktop app's `ccd_pr` `get_status`; its rules in cli-facts, "`ccd_pr` in
   detail"): `AppTool.getStatus(_:)` with an optional `url` (one of the Session's PRs), `automatic`, not always loaded. Its answer
   (`AppModel.pullRequestReport`) indexes the transcript's new lines, then refreshes the Session's PRs and branches (`PullRequestsModel.refreshNow`,
   read-model.md "Pull requests"), then returns `PullRequestReport.text`: the desktop app's JSON shape without the
@@ -434,7 +434,7 @@ servers hosted by the app"); no process or port of their own.
     Any other failure: the card is open again with the reason.
   - An `offer`'s handler waits on `NestedSessionsModel.answer(to:)`: the card, ⌘↩ / Esc in an empty composer, or
     cancellation answers it.
-  - "Don't ask again" (ADR 0210): `NestedOfferPolicy` (`nestedOfferPolicy` in the app's defaults, also in Settings) is read at
+  - "Don't ask again" (ADR 0205): `NestedOfferPolicy` (`nestedOfferPolicy` in the app's defaults, also in Settings) is read at
     each offer. Anything but `ask` answers the call at once, with no card, and the result says why.
   - Forks (ADR 0211): `hand_off_to_session` (`handOffCall`) and `start_session` with `context: "fork"` set the record's
     `fork`. `startNested` then has `ForkCoordinator` cut the child from its parent, so it launches as `.fork` like the user's own; its brief is

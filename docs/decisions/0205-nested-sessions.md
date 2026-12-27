@@ -33,6 +33,15 @@ Two App tools, `start_session` and `dismiss_task` (group `session`), ported from
   `timeout`. When the CLI gives up on a call anyway, or the turn is stopped, the card closes.
 - Settings has a switch, on by default.
 
+**"Don't ask again"** (added 2026-12-24, was ADR 0210):
+
+- The offer card has a **"Don't ask again"** menu: Always start a new Session, Always do it here. A choice answers this card
+  and every later offer, in all Sessions. Settings has the same choice, with Ask each time.
+- Without a card the call returns at once. The result tells Claude that no card was shown and why, and what to do next: write
+  the brief, or do the task here. A new Session then starts with the parent's options and the folder Claude asked for.
+- It's read at each offer, so a change counts at once, also in running Sessions.
+- **Only offers.** Suggested tasks are Claude's idea and always show their card; `user_asked` always starts.
+
 **Codex** (added 2026-12-26, was ADR 0216) has the same tools, cards, reports, limits and Settings switch, also those of ADRs 0206 and 0211. What differs:
 
 - **A nested Session has its parent's harness,** and starts with its mode, model and effort. These don't count as the user's last picks.
@@ -51,14 +60,15 @@ Two App tools, `start_session` and `dismiss_task` (group `session`), ported from
 - **A failed start stays as a card with the reason.** There a worktree that can't be made silently becomes the shared folder.
 - **A report waits for the parent's running turn** instead of arriving in the middle of it. *Correction, 2026-12-27: this isn't a
   difference. The desktop app waits too; the mid-turn report seen came along with a message from the user (cli-facts).*
+- **"Don't ask again" has no Settings item.** There its menu has one; ours says in the menu that Settings can change it.
 
 ## Left out
 
-- `context: "fork"`: the brief carries what a child needs; a fork would also mix with fork families. Later, if missed.
+- `context: "fork"`: the brief carries what a child needs; a fork would also mix with fork families. Added later (ADR 0211).
 - `cwd`, `source_branch`, `branch_name`, `preset`, `host`, `environment`, `repository`, `target`: no such places here.
 - `wake_when_done`: a parent is woken anyway; it only covers a brief that was never sent.
 - Children starting children: they don't get the tools.
-- Messaging a child, answering its questions from the parent, hand-off, plan steps, "Don't ask again" (roadmap).
+- Messaging a child, answering its questions from the parent, hand-off: later, in ADRs 0206 and 0211. Plan steps (roadmap).
 
 ## Alternatives considered
 
@@ -68,3 +78,4 @@ Two App tools, `start_session` and `dismiss_task` (group `session`), ported from
 - **Choosing the harness per nested Session** (Claude starts a Codex one, or the other way round): not now. It needs a choice on the card and
   rules for what the other harness's model and mode become.
 - **`developerInstructions` for Codex's rules:** may replace the ones in the user's own config; not tried.
+- **"Don't ask again" per Workspace or per Session:** more to look for when an offer doesn't show; one choice until someone misses more.

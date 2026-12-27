@@ -21,7 +21,7 @@ design (ADRs 0089–0096), taken as direction expressed through native component
   `replyMono` (and `ReplyTextStyle.font`) for transcript text, never `.system(…)`. An unknown family falls
   back to the system font. Geist and Geist Mono (SIL OFL 1.1) are bundled and registered for the process.
 - **Default preset:** chrome in Geist and Geist Mono; **replies keep the system font** and every size and
-  spacing tuned in ADRs 0040 and 0084–0088 (the "Geist replies" preset switches them to Geist to try it).
+  spacing tuned in ADRs 0040, 0084, 0085 and 0087 (the "Geist replies" preset switches them to Geist to try it).
 - **Palette (ink):** near-black window `#0B0B0D` with the sidebar on it, a content panel `#131315`, raised
   `#18181B`, tiles `#1F1F22`; body `#D4D4D8`, headings `#FAFAFA`. The accent is near-white `#F4F4F5`
   (near-black `#18181B` in light appearance), with `onAccent` for text on it. Attention: needs you `#FBBF24`,

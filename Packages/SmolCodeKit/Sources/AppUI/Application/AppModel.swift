@@ -643,7 +643,7 @@ public final class AppModel {
     func showContextReport() async { if let id = selectedSessionID { await commandWork.showContextReport(id) } }
     func showUsageReport() async { if let id = selectedSessionID { await commandWork.showUsageReport(id) } }
 
-    /// Sends a failed `!` command to Claude with a question (ADR 0070). Other finished commands go along too, as
+    /// Sends a failed `!` command to Claude with a question (ADR 0068). Other finished commands go along too, as
     /// they would with any message.
     func askAboutShell(_ id: UUID) async {
         guard shellCommands[id]?.isAttachable == true else { return }

@@ -11,7 +11,7 @@ public struct FontTokens: Sendable, Codable, Equatable {
     public var chrome = "Geist"
     /// Monospaced text in chrome: paths, branches, commands in cards, diff lines, key caps.
     public var chromeMono = "JetBrains Mono"  // ADR 0120
-    /// Replies and prompts in the transcript. Kept on the system font, tuned in ADRs 0040 and 0084–0088.
+    /// Replies and prompts in the transcript. Kept on the system font, tuned in ADRs 0040, 0084, 0085, 0087.
     public var reply = FontTokens.system
     /// Code in replies (inline chips, code blocks).
     public var replyMono = FontTokens.systemMono

@@ -446,7 +446,7 @@ struct ReplyTextTests {
         #expect(try indent("two") == (2 * style.listIndent, 2 * style.listIndent))
     }
 
-    /// Lists are tight inside and stand apart outside (ADR 0086).
+    /// Lists are tight inside and stand apart outside (ADR 0085).
     @Test func listItemsAreCloserThanBlocksAndTheListStandsApart() throws {
         let text = ReplyTextBuilder.attributed(MarkdownBlocks.parse("Intro.\n\n- one `x`\n- two\n\nAfter."), style: style)
         func spacing(_ word: String) throws -> CGFloat {

@@ -6,7 +6,7 @@ import ReadModel
 import Runners
 import SessionIndex
 
-/// The work of nested Sessions (ADRs 0205, 0206, 0210, 0211): the tools' calls, starting a child or leaving it to wait for a slot, its reports
+/// The work of nested Sessions (ADRs 0205, 0206, 0211): the tools' calls, starting a child or leaving it to wait for a slot, its reports
 /// to its parent and the parent's messages to it. What there is of them is `NestedSessionsModel`'s.
 @MainActor @Observable
 final class NestedSessionCoordinator {
@@ -399,7 +399,7 @@ final class NestedSessionCoordinator {
 
     func answerOffer(_ id: String, _ answer: NestedSessionsModel.OfferAnswer) { nested.resolve(id, answer) }
 
-    /// "Don't ask again" on an offer: answers this one, and every later one the same way (ADR 0210).
+    /// "Don't ask again" on an offer: answers this one, and every later one the same way (ADR 0205).
     func alwaysAnswerOffers(_ id: String, _ policy: NestedOfferPolicy) {
         defaults.set(policy.rawValue, forKey: NestedOfferPolicy.key)
         switch policy {

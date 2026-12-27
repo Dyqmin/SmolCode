@@ -33,7 +33,7 @@ public enum ShellCommandRunner {
     }
 
     /// The command followed by a line that writes the directory the shell ended in to `pwdFile`, keeping the
-    /// command's exit status (ADR 0070: `cd` sticks for the next command). nil for shells whose syntax isn't
+    /// command's exit status (ADR 0068: `cd` sticks for the next command). nil for shells whose syntax isn't
     /// known: the command then runs as typed and the directory doesn't carry over.
     public static func tracking(_ command: String, shell: String, pwdFile: URL) -> String? {
         let file = "'" + pwdFile.path.replacingOccurrences(of: "'", with: "'\\''") + "'"

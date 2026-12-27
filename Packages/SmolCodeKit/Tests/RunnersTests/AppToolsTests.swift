@@ -180,7 +180,7 @@ func realCLICallsOurWrapUp() async throws {
     #expect(made.first?["recap"]?.stringValue?.isEmpty == false)
 }
 
-/// `get_status` passes on the PR its `url` names (ADR 0181).
+/// `get_status` passes on the PR its `url` names (ADR 0178).
 @Test func getStatusTakesAURL() async {
     let tools = AppToolRegistry.standard(nextStep: false, pullRequestStatus: { $0 ?? "latest" })
     func call(_ args: JSONValue) async -> String? {

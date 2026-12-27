@@ -9,7 +9,7 @@ import SwiftUI
 /// finishes, at draw time (`SpanColors`: the text storage holds no attribute per span). TextKit 1 with non-contiguous
 /// layout, so a long file lays out only what's on screen.
 /// With `onAddComment`, hovering a line shows + in the gutter and the right-click menu has Add Comment for the
-/// selected lines (ADRs 0114, 0116); `cards` are SwiftUI views shown under
+/// selected lines (ADR 0114); `cards` are SwiftUI views shown under
 /// their lines, pushing the lines after them down (room the layout manager's delegate adds under the line, the view
 /// laid over it). With `diff` (ADR 0145) added lines are washed green and removed ones drawn on red between the lines,
 /// in room above the line they sat before; both are drawn while the text is, for what's on screen only. With `folds`

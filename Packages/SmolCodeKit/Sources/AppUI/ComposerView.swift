@@ -451,7 +451,7 @@ struct ComposerTextView: NSViewRepresentable {
     @Binding var text: String
     @Binding var height: CGFloat
     var placeholder: String
-    /// Shell mode types in the monospaced font (ADR 0070).
+    /// Shell mode types in the monospaced font (ADR 0068).
     var monospaced = false
     /// A change makes the text field first responder again (`ComposerView.focusRequest`).
     var focusRequest = 0

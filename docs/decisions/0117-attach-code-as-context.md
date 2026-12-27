@@ -30,4 +30,4 @@ place is a natural pair to Code comments: a comment says something about lines; 
 
 - **The whole lines instead of the selection:** the desktop sample was a whole line either way; the selection is
   what the user chose.
-- **A popover on selection:** the right-click menu, as for Quote and Add Comment (ADRs 0110, 0116).
+- **A popover on selection:** the right-click menu, as for Quote and Add Comment (ADRs 0110, 0114).

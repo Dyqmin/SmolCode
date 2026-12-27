@@ -130,7 +130,7 @@ final class NestedSessionsModel {
     }
 }
 
-/// What an offer does (ADR 0210): the card's "Don't ask again" and Settings change it.
+/// What an offer does (ADR 0205): the card's "Don't ask again" and Settings change it.
 enum NestedOfferPolicy: String, CaseIterable, Identifiable {
     case ask, newSession, here
 

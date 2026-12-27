@@ -47,11 +47,9 @@
 - [0043](0043-failing-steps-stay-in-their-group.md) — Failing steps stay in their step group like the desktop app; a debug setting splits them out — accepted
 - [0044](0044-spring-slight-overshoot.md) — One spring motion token with a slight overshoot, morph-not-pop, Reduce Motion stops all motion — accepted
 - [0045](0045-undocumented-cli-features-accepted.md) — Rely on the undocumented claude -p features we use, and accept their risk — accepted
-- [0046](0046-session-search-replaces-unsorted-group.md) — Session search, with a preview, replaces the Unsorted group in the sidebar — accepted
+- [0046](0046-session-search-replaces-unsorted-group.md) — Session search, with a preview, replaces the Unsorted group in the sidebar; opening an Unsorted Session imports it — accepted
 - [0047](0047-new-sessions-pick-folders-like-desktop.md) — New Sessions choose their folder in the composer and file into Sections like the desktop app — accepted
-- [0048](0048-import-files-like-a-new-session.md) — Importing a Session files it like a new Session; Session search marks forks — accepted
 - [0049](0049-workspaces-hold-only-chosen-sessions.md) — A Workspace holds only Sessions started in the app or imported; any Section can be deleted — accepted
-- [0050](0050-opening-imports-unsorted.md) — Opening an Unsorted Session from Session search imports it — accepted
 - [0051](0051-status-strip.md) — A configurable status strip beside the composer replaces the in-field context meter — accepted
 - [0052](0052-plan-limits-global-and-refresh.md) — Plan limits are one global reading, updated by every turn and refreshed by a click — accepted
 - [0053](0053-visualize-widgets.md) — Visuals from the desktop app's visualize tool render inline in a sandboxed web view — accepted
@@ -69,9 +67,8 @@
 - [0065](0065-palette-shades-and-amber-accent.md) — Ink is drawn in close dark shades with an amber accent of our own; color carries information — superseded by 0089
 - [0066](0066-links-blue-code-chips-neutral.md) — Links in replies are a calm blue, and inline code is a neutral rounded chip, like the desktop app — proposed
 - [0067](0067-pulsing-dots-and-sounds.md) — Waiting Attention dots pulse, idle has no dot, and sounds mark "needs you" and "finished" — proposed
-- [0068](0068-shell-mode.md) — Shell mode (`!`) runs commands in the app; their output goes with the next message — proposed
+- [0068](0068-shell-mode.md) — Shell mode (`!`) runs commands in the app, with history, re-run and a sticky `cd`; their output goes with the next message — proposed
 - [0069](0069-sounds-off-by-default-own-sessions.md) — Attention sounds are off until chosen, and play only for Sessions the app runs — proposed
-- [0070](0070-shell-mode-touches.md) — "Shell mode touches: history, re-run, timing, a monospaced field, Ask Claude, sticky cd, a sound for long commands" — proposed
 - [0071](0071-diff-view-lines-and-comments.md) — The diff view draws every line lazily, numbers lines from the file on disk, and takes comments that go with the next message — superseded by 0073
 - [0072](0072-plan-mode-and-plan-comments.md) — /plan switches the Session to plan mode over the control channel; a proposed plan opens beside the transcript and takes comments on selected text — proposed
 - [0073](0073-diff-view-table.md) — The diff view draws lines in a table with computed heights; comments work as in ADR 0071 — proposed
@@ -86,10 +83,8 @@
 - [0082](0082-reply-text-in-appkit.md) — A reply's Markdown is one selectable AppKit text, so a selection runs across paragraphs, lists, code and tables — accepted
 - [0083](0083-reply-selection-and-copy.md) — Reply selection is drawn around the text only, and Copy writes HTML and Markdown built from the reply's blocks — accepted
 - [0084](0084-inline-code-size-and-wrapping.md) — Inline code in replies is monospaced at 0.9 of its text's size, and a wrapped span gets a chip per line around its glyphs — accepted
-- [0085](0085-reply-lists-indented.md) — Lists in replies are indented a gutter per level, with the marker drawn in the gutter — accepted
-- [0086](0086-reply-list-spacing-and-bullets.md) — Lists in replies are tight inside and stand apart outside; bullets are dots in the text's color — accepted
-- [0087](0087-reply-tables-and-wider-column.md) — Tables in replies are open rows with hairlines at prose size; the readable column is 728 pt — accepted
-- [0088](0088-table-columns-sized-by-content.md) — Table columns in replies are sized by their content, and every line in a cell is as tall as a line of text — accepted
+- [0085](0085-reply-lists-indented.md) — Lists in replies are indented a gutter per level, tight inside and apart outside, with the marker drawn in the gutter — accepted
+- [0087](0087-reply-tables-and-wider-column.md) — Tables in replies are open rows with hairlines at prose size, their columns sized by content; the readable column is 728 pt — accepted
 - [0089](0089-design-system-presets-monochrome-geist.md) — The design system is data with switchable presets; the default is monochrome with Geist in chrome and the system font in replies — accepted
 - [0090](0090-sidebar-and-content-panel-chrome.md) — The sidebar holds the traffic lights and a Workspace card; the content sits in a rounded panel with its own header — accepted
 - [0091](0091-session-details-popover.md) — Session details are a popover from the header's details line, replacing the Session cards — superseded by 0103
@@ -115,9 +110,7 @@
 - [0111](0111-giallo-textmate-highlighting.md) — Syntax highlighting with giallo (TextMate grammars, in Rust) instead of tree-sitter — accepted
 - [0112](0112-files-panel.md) — Files panel beside the Session, a native file tree and a read-only code viewer — accepted
 - [0113](0113-files-panel-header-path-segments-and-hideable-tree.md) — Files panel header across the panel, the path as segments listing their folder, and a tree that hides — accepted
-- [0114](0114-code-comments-from-the-files-panel.md) — Code comments on lines in the Files panel, sent in the desktop app's format — accepted
-- [0115](0115-sent-code-comments-as-cards.md) — Sent code comments drawn as cards in the prompt bubble, and left out of titles and prompt search — accepted
-- [0116](0116-code-comments-on-a-range-of-lines.md) — Code comments on a range of lines, from the code view's right-click menu — accepted
+- [0114](0114-code-comments-from-the-files-panel.md) — Code comments on a line or lines in the Files panel, sent in the desktop app's format and drawn as cards in the prompt — accepted
 - [0117](0117-attach-code-as-context.md) — Attach as Context from the Files panel, sent as an Excerpt with its file and line — accepted
 - [0118](0118-find-in-files.md) — Find in Files searches the Session's folder with ripgrep, in a dialog of matching lines and a preview — accepted
 - [0119](0119-search-dialog-bar-colored-matches-no-bundled-ripgrep.md) — Search dialogs get a lower bar, Find in Files rows are syntax-coloured, and ripgrep is never bundled — accepted
@@ -155,7 +148,6 @@
 - [0151](0151-step-group-titles-name-the-file-and-count-failures.md) — Step group titles name a single edited file, count failures and auto mode refusals, and show lines changed — accepted
 - [0152](0152-code-cards-copy-and-run.md) — A reply's code card has Copy on hover, and Run for shell code, which runs it as a ! command — accepted
 - [0153](0153-pull-request-links-from-the-transcript.md) — Pull request links get a PR glyph from the transcript alone, with a directory the PR App tools will fill — accepted
-- [0154](0154-change-rows-put-the-folder-under-the-name.md) — A changed file's row in the Session and Git lists puts its folder on a second line under the name, the row as tall as its two lines — accepted
 - [0155](0155-step-rows-plain-text-and-a-running-shine.md) — Step rows are plain tinted text and a chevron, like the desktop app; a running step's title shines slowly instead of working dots — accepted
 - [0156](0156-new-sessions-start-with-the-last-model-effort-and-mode.md) — New Sessions start with the model, effort and mode picked last in any Session; each Session keeps its mode across restarts, and one with no effort or mode of its own uses the last picks — accepted
 - [0157](0157-panel-drag-resizes-the-transcript-like-a-live-resize.md) — Dragging a panel's resize edge re-measures the transcript like a window's live resize, visible rows only — accepted
@@ -182,7 +174,6 @@
 - [0178](0178-get-status-app-tool.md) — get_status, the first PR App tool, answers from the app's PR cache after asking GitHub; App tool handlers are async — accepted
 - [0179](0179-pull-request-hover-card.md) — The sidebar's PR list is a hover card beside the sidebar, without a popover's arrow — accepted
 - [0180](0180-two-line-session-rows.md) — Sidebar Session rows have two lines, the second with the time since activity and the pull requests — accepted
-- [0181](0181-get-status-follows-the-desktop-apps-newer-definition.md) — get_status follows the desktop app's newer definition, with a url input, unresolved threads, the merge queue's reason and the data rule — accepted
 - [0182](0182-an-edited-or-forked-prompt-keeps-its-images.md) — Editing, rewinding to or forking from a prompt keeps its images — accepted
 - [0183](0183-bypass-stays-in-its-session.md) — Bypass permissions holds only for the Session it was picked in, and ⇧⇥ skips it — accepted
 - [0184](0184-text-levels-and-status-colors-reach-the-screen.md) — Text levels are the theme's own style, and status colors are fitted to what they sit on — accepted
@@ -211,7 +202,6 @@
 - [0207](0207-plan-usage-one-line-per-limit.md) — Plan usage is one line per limit, with the details in a hover card — accepted
 - [0208](0208-one-line-workspace-card.md) — The Workspace card is one line without a box; the menu compares the Workspaces — accepted
 - [0209](0209-sections-are-dragged-in-the-list.md) — A Section is dragged within the list, not with the system's drag and drop — accepted
-- [0210](0210-dont-ask-again-on-the-offer-card.md) — The offer of a nested Session has a "Don't ask again" menu — accepted
 - [0211](0211-claude-can-hand-off-the-task-it-is-in.md) — Claude can hand off the task it is in the middle of, and start a nested Session as a fork — accepted
 - [0213](0213-codex-as-a-second-harness.md) — Codex is a second harness, with a live adapter and a file adapter of its own — accepted
 - [0214](0214-one-composer-for-both-harnesses.md) — Codex Sessions use the same composer, with modes, models and efforts of their own — accepted

@@ -9,7 +9,7 @@ affects: [docs/architecture/workspaces.md, docs/product/visual-design.md]
 ## Decision
 
 Part of the redesign after the "Claude Code UI — minimal" design. Amends ADR 0046's look; what it searches and
-how opening works (ADRs 0046, 0048, 0050) don't change.
+how opening works (ADR 0046) don't change.
 
 - The header is the search field (chrome font at prose size) with the scope as a chrome button: the
   Workspace's name, "All Workspaces" or "Unsorted (N)". **⇥** (or a click) cycles This Workspace → All
@@ -24,5 +24,5 @@ how opening works (ADRs 0046, 0048, 0050) don't change.
 
 ## Why
 
-Dominik chose the design and its ⇥ scope key. Keeping Unsorted as a third scope keeps importing (ADR 0050),
+Dominik chose the design and its ⇥ scope key. Keeping Unsorted as a third scope keeps importing (ADR 0046),
 which the design doesn't show.
