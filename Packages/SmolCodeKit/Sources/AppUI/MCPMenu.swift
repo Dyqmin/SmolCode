@@ -84,10 +84,14 @@ struct MCPRow: Identifiable, Equatable {
 
     var title: String { status?.displayName ?? name }
 
+    /// The config it's in. Without that one read (Codex's isn't after a restart, until Refresh), the last status still says.
+    var scope: MCPServer.Scope? {
+        config?.scope ?? (status?.origin == .config ? status?.scope.flatMap(MCPServer.Scope.init) : nil)
+    }
+
     /// Where it comes from, the way the desktop app says it.
     var kind: String {
-        // Without its config read, the status still says which file it's from.
-        if let scope = config?.scope ?? (status?.origin == .config ? status?.scope.flatMap(MCPServer.Scope.init) : nil) {
+        if let scope {
             return switch scope {
             case .local: "Local server"
             case .project: "Project server (\(projectFile))"

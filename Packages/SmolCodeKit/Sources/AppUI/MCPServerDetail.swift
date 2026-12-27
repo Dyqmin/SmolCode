@@ -62,7 +62,7 @@ struct MCPServerDetail: View {
     }
 
     private var origin: String {
-        if let scope = row.config?.scope ?? (row.status?.origin == .config ? row.status?.scope.flatMap(MCPServer.Scope.init) : nil) {
+        if let scope = row.scope {
             return switch scope {
             case .local: "Your config, for this folder only"
             case .project: "The repo's \(row.projectFile), shared with everyone who uses it"

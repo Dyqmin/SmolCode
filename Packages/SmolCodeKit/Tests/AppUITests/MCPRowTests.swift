@@ -30,4 +30,14 @@ struct MCPRowTests {
         let rows = MCPRow.rows(config: [MCPServer(name: "db", scope: .project, config: ["url": "https://h.example/mcp"])], status: nil)
         #expect(rows.count == 1 && !rows[0].isUnavailable && rows[0].place == "https://h.example/mcp")
     }
+
+    /// Codex's servers after a restart: the last status is kept, its config isn't read until Refresh. Remove… needs the scope.
+    @Test func theLastStatusSaysWhichConfigAServerIsIn() {
+        let snapshot = MCPStatusSnapshot(at: Date(), servers: [
+            MCPServerStatus(name: "db", state: .connected, origin: .config, scope: "user"),
+            MCPServerStatus(name: "plugin:a:b", state: .connected, origin: .plugin, scope: "user"),
+        ])
+        let rows = MCPRow.rows(config: [], status: snapshot)
+        #expect(rows.first { $0.name == "db" }?.scope == .user && rows.first { $0.name == "plugin:a:b" }?.scope == nil)
+    }
 }

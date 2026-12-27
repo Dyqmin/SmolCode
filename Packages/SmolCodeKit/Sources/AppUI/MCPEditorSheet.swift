@@ -18,7 +18,7 @@ struct MCPEditorSheet: View {
     @State private var draft = MCPServerDraft()
     @State private var problem: String?
     @State private var busy: String?
-    @State private var confirming: MCPServer?
+    @State private var confirming: MCPRow?
     /// The server whose page is open.
     @State private var detail: String?
 
@@ -62,11 +62,11 @@ struct MCPEditorSheet: View {
         .frame(width: 640)
         .confirmationDialog("Remove \(confirming?.name ?? "server")?",
                             isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
-                            presenting: confirming) { server in
-            Button("Remove Server", role: .destructive) { remove(server); detail = nil }
+                            presenting: confirming) { row in
+            Button("Remove Server", role: .destructive) { remove(row); detail = nil }
             Button("Cancel", role: .cancel) {}
-        } message: { server in
-            Text(removeMessage(server))
+        } message: { row in
+            Text(removeMessage(row))
         }
     }
 
@@ -151,9 +151,9 @@ struct MCPEditorSheet: View {
                 Button(row.status?.origin == .claudeAI ? "Disconnect on claude.ai…" : "Disconnect") { disconnect(row) }
             }
             Button("Details") { problem = nil; detail = row.name }
-            if let server = row.config, traits?.removeScopes.contains(server.scope) == true {
+            if let scope = row.scope, traits?.removeScopes.contains(scope) == true {
                 Hairline()
-                Button("Remove…", role: .destructive) { confirming = server }
+                Button("Remove…", role: .destructive) { confirming = row }
             }
         } label: {
             Image(systemName: "ellipsis")
@@ -225,11 +225,12 @@ struct MCPEditorSheet: View {
         }
     }
 
-    private func removeMessage(_ server: MCPServer) -> String {
-        switch server.scope {
+    private func removeMessage(_ row: MCPRow) -> String {
+        switch row.scope {
         case .project: "It's removed from .mcp.json, which is shared with everyone who uses the repo."
         case .user: "It's removed for every folder."
         case .local: "It's removed for this folder."
+        case nil: ""
         }
     }
 
@@ -285,8 +286,9 @@ struct MCPEditorSheet: View {
         }
     }
 
-    private func remove(_ server: MCPServer) {
-        run(.remove(name: server.name, scope: server.scope), busy: server.name)
+    private func remove(_ row: MCPRow) {
+        guard let scope = row.scope else { return }
+        run(.remove(name: row.name, scope: scope), busy: row.name)
     }
 
     private func disconnect(_ row: MCPRow) {
