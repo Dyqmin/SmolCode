@@ -16,12 +16,18 @@ struct DesignTokenTests {
         ("control size", #"\.frame\((?:width|height): (?:22|26)\b"#),
     ]
 
+    /// In the feature folders too.
+    private static func swiftFiles(in dir: URL) throws -> [URL] {
+        let all = try #require(FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }
+        let files = all.filter { $0.pathExtension == "swift" }
+        try #require(files.count > 50)
+        return files
+    }
+
     @Test func appUIUsesTokensNotRawNumbers() throws {
         let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appending(path: "../../Sources/AppUI").standardizedFileURL
-        let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "swift" }
-        #expect(!files.isEmpty)
+        let files = try Self.swiftFiles(in: dir)
         let regexes = try Self.rules.map { ($0.name, try NSRegularExpression(pattern: $0.pattern)) }
         var found: [String] = []
         for file in files.sorted(by: { $0.path < $1.path }) {
@@ -48,7 +54,7 @@ struct DesignTokenTests {
             .appending(path: "../../Sources/AppUI").standardizedFileURL
         let level = #"\.(?:secondary|tertiary|quaternary)\b"#
         let regex = try NSRegularExpression(pattern: #"(?:foregroundStyle|AnyShapeStyle)\("# + level + #"|foregroundStyle\([^()]*[?:] "# + level)
-        for file in try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) where file.pathExtension == "swift" {
+        for file in try Self.swiftFiles(in: dir) {
             for (i, line) in try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n").enumerated() {
                 let code = line.components(separatedBy: "//").first ?? ""
                 #expect(regex.firstMatch(in: code, range: NSRange(code.startIndex..., in: code)) == nil,

@@ -12,64 +12,6 @@ import ReadModel
 import Runners
 import SessionIndex
 
-/// Where the app's own data lives. Nothing here is under `~/.claude`.
-public struct AppPaths: Sendable {
-    public var claudeProjects: URL
-    public var support: URL
-    /// Codex's folder (`$CODEX_HOME`, `~/.codex`), read for its Sessions and never written. Nil: no Codex (tests, fixtures).
-    public var codexHome: URL? = nil
-
-    public init(claudeProjects: URL, support: URL, codexHome: URL? = nil) {
-        self.claudeProjects = claudeProjects
-        self.support = support
-        self.codexHome = codexHome
-    }
-
-    public var indexDatabase: URL { support.appending(path: "index.sqlite") }
-    public var layouts: URL { support.appending(path: "Layouts") }
-    /// The user's theme presets (ADR 0089).
-    public var themes: URL { support.appending(path: "Themes") }
-    /// Working folders of No-folder Sessions, one per Session (ADR 0047).
-    public var scratch: URL { support.appending(path: "Scratch") }
-    /// Downloaded speech models (ADR 0062).
-    public var models: URL { support.appending(path: "Models") }
-    /// Where new Sessions' worktrees were made before ADR 0204; still listed, nothing new goes there.
-    public var worktrees: URL { support.appending(path: "Worktrees") }
-    /// The CLI's own config file (`~/.claude.json`), read for MCP server definitions. Never written.
-    public var claudeJSON: URL {
-        claudeProjects.deletingLastPathComponent().deletingLastPathComponent().appending(path: ".claude.json")
-    }
-    /// Always in the standard support folder, even for test paths: the audit is machine-wide (by Marker),
-    /// so every copy of the app, tests included, competes for the same lock.
-    public var instanceLock: URL { AppPaths.standardSupport.appending(path: "instance.lock") }
-
-    static var standardSupport: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appending(path: AppIdentity.supportFolderName)
-    }
-
-    public static var standard: AppPaths {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let codex = ProcessInfo.processInfo.environment["CODEX_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
-        return AppPaths(claudeProjects: home.appending(path: ".claude/projects"), support: standardSupport,
-                        codexHome: codex ?? home.appending(path: ".codex"))
-    }
-
-    /// The standard paths, unless launched with `-claudeProjectsPath DIR` and `-supportPath DIR` (design work
-    /// and screenshots on synthetic Sessions from `scripts/make-fixtures --showcase`).
-    public static var launch: AppPaths {
-        var paths = standard
-        let d = UserDefaults.standard
-        if let p = d.string(forKey: "claudeProjectsPath") {
-            paths.claudeProjects = URL(fileURLWithPath: p)
-            paths.codexHome = nil  // synthetic Sessions only; `-codexHomePath DIR` adds Codex's
-        }
-        if let p = d.string(forKey: "codexHomePath") { paths.codexHome = URL(fileURLWithPath: p) }
-        if let p = d.string(forKey: "supportPath") { paths.support = URL(fileURLWithPath: p) }
-        return paths
-    }
-}
-
 /// Top-level state for one window. State flows down from the index (ADR 0005); views send intents up.
 /// Launching and browsing spawn no process (principle 1).
 @MainActor @Observable
@@ -1539,16 +1481,6 @@ public final class AppModel {
     }
 }
 
-enum LaunchError: Error, CustomStringConvertible {
-    case claudeNotFound, unknownCwd
-    var description: String {
-        switch self {
-        case .claudeNotFound: "The claude command wasn't found (checked PATH, ~/.local/bin, /opt/homebrew/bin, /usr/local/bin)."
-        case .unknownCwd: "This Session's folder isn't known yet."
-        }
-    }
-}
-
 // MARK: Quitting
 
 extension AppModel {
@@ -1561,46 +1493,6 @@ extension AppModel {
         async let terminals: Void = closeAllShellTerminals()
         await services.pool.shutdownAll()
         await terminals
-    }
-}
-
-/// Holds quitting until running `claude` processes are stopped, at most `limit` (process-lifecycle.md,
-/// "Shutdown"). Anything still alive after that is found by the reaper on the next launch.
-@MainActor
-public final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
-    public static let limit: Duration = .seconds(4)
-
-    /// Created with the App, before any window or setting is read: carry data over from an earlier
-    /// identity first (ADR 0080). The fonts warm up meanwhile, off the main thread (ADR 0166), and so does date
-    /// formatting: the first format loads ICU's date patterns (~10 ms), which the sidebar rows' tooltips need for the
-    /// window's first frame (ADR 0167).
-    override public init() {
-        // Thin scroll bars that show while scrolling, also with a mouse connected, when macOS would otherwise show wide
-        // ones all the time in every panel. A registered default: System Settings' own choice ("Always") still wins.
-        UserDefaults.standard.register(defaults: ["AppleShowScrollBars": "WhenScrolling"])
-        BundledFonts.warmUp()
-        DispatchQueue.global(qos: .userInitiated).async { _ = Date.now.formatted(date: .abbreviated, time: .shortened) }
-        LegacyIdentityMigration.runAtLaunch()
-        super.init()
-    }
-
-    /// Starts the updater (ADR 0127) once the app is up; it checks only if the user allowed it.
-    public func applicationDidFinishLaunching(_ notification: Notification) {
-        _ = AppUpdater.shared
-    }
-
-    public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let model = AppModel.current else { return .terminateNow }
-        Task { @MainActor in
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask { await model.prepareToQuit() }
-                group.addTask { try? await Task.sleep(for: Self.limit) }
-                await group.next()
-                group.cancelAll()
-            }
-            sender.reply(toApplicationShouldTerminate: true)
-        }
-        return .terminateLater
     }
 }
 
@@ -1924,43 +1816,6 @@ extension AppModel {
         awaitingUsage = false
         if let limits = PlanLimits(usageText: text) { setPlanLimits(limits, of: planUsageKey) }
         nativeReport = .usage(text)
-    }
-}
-
-/// A new Session before its first prompt (ADR 0047).
-struct NewSessionDraft: Equatable {
-    /// nil: No folder (a scratch folder is made at the first prompt).
-    var folder: URL?
-    /// The Section it was started from (its +), if any.
-    var sectionID: Int64?
-    /// The folder's git repository, found when the folder is chosen. Nil outside git.
-    var repo: GitRepo?
-    /// The branch to work on; nil: whatever is checked out.
-    var branch: String?
-    /// Work in a new worktree made from the branch instead of switching the folder.
-    var worktree = false
-    /// What was typed as the first prompt, to name the worktree after.
-    var task = ""
-    /// The worktree made at the first prompt; the Session's cwd.
-    var worktreePath: URL?
-}
-
-/// Why a new Session's branch couldn't be set up. Nothing was sent; the prompt goes back to the composer.
-enum DraftCheckoutError: Error, CustomStringConvertible {
-    case uncommitted(branch: String, folder: String)
-    case busy(branch: String, folder: String)
-    case detached
-    case git(String, Error)
-
-    var description: String {
-        switch self {
-        case let .uncommitted(branch, folder):
-            "Couldn't switch \(folder) to \(branch): it has uncommitted changes. Commit or stash them, or choose New worktree."
-        case let .busy(branch, folder):
-            "Couldn't switch \(folder) to \(branch): another Session is running in it. Choose New worktree, or wait for it to stop."
-        case .detached: "Couldn't make a worktree: no branch is checked out. Choose a branch first."
-        case let .git(what, error): "\(what): \(error)"
-        }
     }
 }
 
