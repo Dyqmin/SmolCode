@@ -419,7 +419,7 @@ extension AppModel {
             startingPrompts[child] = StartingPrompt(text: brief, images: [])
             nested.startingChildren.insert(child)
             defer { startingPrompts[child] = nil; nested.startingChildren.remove(child) }
-            let rt = try await ensureRuntime(child)
+            let rt = try await processes.start(child)
             // Before the prompt goes out: from here on its turn may end.
             nested.briefed.insert(child)
             nested.update(id) { $0.state = .started; $0.childId = child.rawValue; $0.problem = nil }
@@ -612,7 +612,7 @@ extension AppModel {
         defer { nested.delivering.remove(child) }
         let text = NestedMessage(from: first.title, body: messages.map(\.text).joined(separator: "\n\n")).text
         do {
-            let rt = try await ensureRuntime(child)
+            let rt = try await processes.start(child)
             nested.briefed.insert(child)
             let rows = selectedSessionID == child ? transcript?.rows.filter(\.isPromptLike).count ?? 0 : 0
             await rt.send(NestedSessions.reminder("""
@@ -644,7 +644,7 @@ extension AppModel {
             what the user asked for that this unblocks, or report in a line or two. Start nothing they didn't ask for.
             """
         do {
-            let rt = try await ensureRuntime(parent)
+            let rt = try await processes.start(parent)
             await rt.send(NestedSessions.note(summary: NestedSessions.summary(titles), body: body), shownAs: nil, promptRows: 0)
             guard rt.failure == nil else { return }
             nested.noteTurns[parent, default: 0] += 1

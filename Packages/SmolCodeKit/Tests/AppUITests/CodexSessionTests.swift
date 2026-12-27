@@ -200,7 +200,7 @@ struct CodexSessionTests {
         let codex = FakeCodex(), claude = InMemoryLauncher()
         model.harnesses.codex.launcher = codex
         model.harnesses.claude.launcher = claude
-        let runtime = try await model.ensureRuntime(id)
+        let runtime = try await model.processes.start(id)
         #expect(runtime.runner is CodexRunner && codex.sessions == [id] && claude.launched.isEmpty)
         #expect(codex.sent(id, "thread/resume").first?["threadId"] == .string(thread))
         await model.showContextReport()

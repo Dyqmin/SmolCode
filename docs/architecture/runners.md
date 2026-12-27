@@ -65,7 +65,7 @@ call a reply of its own: calls in a row are drawn as one live row (`InFlightMess
   reads (`SupervisedCodexLauncher.home`).
 - `HarnessDriver.accountKey(of:)` is the login a Session runs under (`AccountKey`: harness and Account). What the app keeps per login is kept
   under it, so two harnesses never share a value.
-- `AppModel.stopIdleProcess(of:)`: for a change a process reads only at its start. It never ends a turn, a goal, or commands left running.
+- `RuntimeCoordinator.stopIfIdle`: for a change a process reads only at its start. It never ends a turn, a goal, or commands left running.
 
 `HarnessRegistry` (AppUI/Harnesses, ADR 0223) knows the harnesses: their drivers, which one runs a Session (set when it's made here, else read from
 the index once), which are set up on this Mac, whose transcript a file is, and watching all their files. A new harness is registered there. Shared code
@@ -80,9 +80,10 @@ Codex Sessions are in the index and the sidebar; a new Session picks its harness
 Both have the same composer (ADR 0214); each harness's modes, models, efforts and picks are in its driver
 (`ClaudeDriver`, `CodexDriver`), with what a fork, a side chat or a nested Session takes over; `SessionControls` and `ModelMenu` show either.
 A driver reads the app through `HarnessContext`, changes nothing in it, and tells it things as a `HarnessEvent` (`AppModel.handle`).
-Sending and starting are the same for both: `AppModel.send`, and `ensureRuntime`, the one way to start a Session's process. It settles the
+Sending and starting are the same for both: `AppModel.send`, and `RuntimeCoordinator.start`, the one way to start a Session's process. It settles the
 draft, asks the driver for the Runner and the launch (`prepareStart`), and lets it listen (`connect`) and finish (`started`, `turnEnded`).
 `started` returns what the app must act on before the prompt goes out: the harness's new ID for the Session and the file it goes on in.
+There's one start at a time per Session: whoever asks meanwhile waits for the same one, so nobody sends before that's done (ADR 0232).
 `HarnessContractTests` checks what shared code relies on, for every harness.
 A prompt that couldn't be sent goes back to the composer.
 A question without a result to wait for (`SessionRuntime.question`) shows the same card as one that blocks. It outlives its turn and the process: the
@@ -90,7 +91,7 @@ answer is an ordinary message (`AppModel.respond`), into the running turn or as 
 then the Session needs the user. After a restart it's only the text in the transcript.
 A Codex fork (ADR 0218) launches as `.fork` with Codex's own IDs, the parent's thread and the last turn to keep: `thread/fork`. `CodexDriver.forkPoint`
 picks the turn from `CodexTurns` when the fork is made (`PendingFork.point`).
-A side chat (ADR 0220) is the same launch without a last turn, so it can be asked in the middle of one; `ensureRuntime` starts either harness's.
+A side chat (ADR 0220) is the same launch without a last turn, so it can be asked in the middle of one; `RuntimeCoordinator.start` starts either harness's.
 A rewind (ADR 0221) launches as `.rewind` with the first turn to take away: `thread/resume`, then `thread/revert`, whose answer names the new file.
 `CodexDriver.rewindPoint` finds the turn, and refuses a message that didn't begin one (`CodexTurns.turn(begunBy:)`).
 Commands ([commands](commands.md), "Codex"): `CodexRunner.perform` starts a compaction or a review as a turn. It takes no messages, so one sent meanwhile waits
@@ -305,7 +306,7 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
   - Opening the popover or the sheet asks nothing, and no status is read after turns. A Session's start reads one only when its folder has none.
   - A running thread doesn't list blocked tools, nor any tool of a server that's off: `complete(_:from:choice:)` keeps them as last seen.
   - `CodexConnectorEditor` adds and removes in the user's `config.toml` (`config/value/write`). `serversChanged` then reloads the running threads of that
-    `CODEX_HOME`; one that refuses, or runs with everything off, is stopped if idle (`stopIdleProcess`).
+    `CODEX_HOME`; one that refuses, or runs with everything off, is stopped if idle (`stopIfIdle`).
   - Refresh does the same with a Session whose Codex can't tell a status any more (`ConnectorControl.needsRestart`), then asks a helper. A busy one, or one with
     running commands, stays, and the message says why.
   - The config's secrets stay in `CodexConnectorConfig`; what leaves it has only the names of variables and headers.
@@ -430,7 +431,7 @@ servers hosted by the app"); no process or port of their own.
     the child's own `SessionRuntime`.
   - Codex (ADR 0216): `NestedSessionTools.harness` picks the texts and leaves out `model`. Its forks (ADR 0219) have no last turn while the call is
     open, else the turn that moved the task (`setForkPoint`). A child has its parent's harness;
-    `ensureRuntime` starts either's process. An open offer is a tail row (`AppModel.withOpenOffer`), as Codex's file has the call only once
+    `RuntimeCoordinator.start` starts either's process. An open offer is a tail row (`AppModel.withOpenOffer`), as Codex's file has the call only once
     it's answered. Tests: `CodexNestedSessionsTests` (in-memory `app-server`, `CodexDriver.launcher`).
   - Not given to side chats (`SideChatStore.isSideChat`) or to nested Sessions, also not while one starts (`startingChildren`). The Settings switch is `nestedSessions`.
   - Tests: `NestedSessionsTests` (whole flows on in-memory processes, `ClaudeDriver.launcher`),
@@ -464,7 +465,7 @@ twice, a case the desktop app's text already covered.
   `remoteControl` part (`HarnessRemoteControl`).
 - `control_cancel_request` decodes to `HeadlessEvent.controlCancel`: the request (an approval answered on
   claude.ai or the phone) leaves `pendingRequests`, and the card goes away.
-- `AppModel.remoteWanted` keeps it on across restarts: `ensureRuntime` re-enables it after any start, and the
+- `AppModel.remoteWanted` keeps it on across restarts: `AppModel.processStarted` re-enables it after any start, and the
   app restarts an idle process it stopped itself (rewind, MCP change). The terminal Strategy gets
   `--remote-control` while it's on.
 

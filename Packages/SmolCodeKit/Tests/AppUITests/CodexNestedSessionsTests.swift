@@ -13,6 +13,8 @@ final class FakeCodex: CodexLaunching {
     private let all = Mutex<[(SessionID, InMemoryConnection)]>([])
     /// The file a revert moves the thread to.
     let revertedFile = Mutex<URL?>(nil)
+    /// The file a new thread is written to, when it says.
+    let startedFile = Mutex<URL?>(nil)
     /// More answers, by method.
     let answers = Mutex<[String: String]>([:])
     /// Methods that fail in the processes started from now on, with these messages.
@@ -24,6 +26,7 @@ final class FakeCodex: CodexLaunching {
         let c = InMemoryConnection()
         all.withLock { $0.append((session, c)) }
         let revertedFile = revertedFile.withLock { $0?.path ?? "" }
+        let started = startedFile.withLock { $0.map { #","path":"\#($0.path)""# } ?? "" }
         let answers = answers.withLock { $0 }, errors = errors.withLock { $0 }
         Task.detached {
             var answered = 0, turns = 0
@@ -37,7 +40,7 @@ final class FakeCodex: CodexLaunching {
                     }
                     let result: String? = switch j["method"]?.stringValue {
                     case "initialize": "{}"
-                    case "thread/start", "thread/resume", "thread/fork": #"{"thread":{"id":"thread-\#(session.rawValue)"}}"#
+                    case "thread/start", "thread/resume", "thread/fork": #"{"thread":{"id":"thread-\#(session.rawValue)"\#(started)}}"#
                     case "thread/revert": #"{"thread":{"id":"thread-\#(session.rawValue)","path":"\#(revertedFile)"}}"#
                     case "turn/start": #"{"turn":{"id":"turn-\#(turns)"}}"#
                     case "thread/name/set", "turn/steer": "{}"

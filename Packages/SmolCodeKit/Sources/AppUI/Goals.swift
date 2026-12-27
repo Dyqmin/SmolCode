@@ -192,7 +192,7 @@ extension AppModel {
         t?.notePromptSent()
         if runtimes[id]?.runner.isProcessRunning != true, let shown { startingPrompts[id] = StartingPrompt(text: shown, images: []) }
         do {
-            let rt = try await ensureRuntime(id)
+            let rt = try await processes.start(id)
             startingPrompts[id] = nil
             guard goals[id]?.state == .waiting else { t?.notePromptSent(false); return }
             goals[id]?.state = .running

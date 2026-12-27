@@ -194,7 +194,7 @@ struct ConnectorDefaultsTests {
         model.newSession(in: folder)
         let id = try #require(model.selectedSessionID)
         model.setDraftHarness(.codex, for: id)
-        let runner = try await model.ensureRuntime(id).runner
+        let runner = try await model.processes.start(id).runner
         codex.errors.withLock { $0 = [:] }
         model.processStatus = "Couldn't refresh: the last try"
         await model.connectors.check(try place(id, in: model))
@@ -221,7 +221,7 @@ struct ConnectorDefaultsTests {
         model.connectors.record([MCPServerStatus(name: "db", state: .connected, origin: .config, scope: "user"),
                                MCPServerStatus(name: "plug", state: .connected, origin: .plugin, pluginID: "p@m")], at: try place(id, in: model))
         await model.connectors.select(.excluding(["db"]), at: try place(id, in: model))
-        let runner = try #require(try await model.ensureRuntime(id).runner as? CodexRunner)
+        let runner = try #require(try await model.processes.start(id).runner as? CodexRunner)
         #expect(runner.connectorRules() == CodexConnectorRules(selection: .excluding(["db"]), plugins: ["plug": "p@m"]))
 
         let add = MCPConfigCommand.add(name: "new", config: ["type": "stdio", "command": "x"], scope: .user)
@@ -232,7 +232,7 @@ struct ConnectorDefaultsTests {
         // With everything off a reload would show it the new server.
         #expect(runner.isProcessRunning)
         await model.connectors.select(.none, at: try place(id, in: model))
-        _ = try await model.ensureRuntime(id)
+        _ = try await model.processes.start(id)
         #expect(await model.changeConnectors(.add(name: "newer", config: ["command": "x"], scope: .user), for: id) == nil)
         #expect(!runner.isProcessRunning && codex.sent(id, "config/mcpServer/reload").isEmpty)
     }

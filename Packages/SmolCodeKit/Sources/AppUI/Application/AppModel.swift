@@ -63,7 +63,7 @@ public final class AppModel {
             services: { [weak self] in await self?.readyServices() },
             forkParent: { [weak self] in self?.pendingForks[$0]?.from },
             sessions: { [weak self] in self.map { Array($0.runtimes.keys) } ?? [] },
-            stopIdleProcess: { [weak self] in await self?.stopIdleProcess(of: $0) ?? true },
+            stopIdleProcess: { [weak self] in await self?.processes.stopIfIdle($0) ?? true },
             show: { [weak self] in self?.processStatus = $0 }))
     /// Session search, when open, and which Sessions it starts with (ADR 0046).
     var sessionSearch: SessionSearchScope?
@@ -126,8 +126,18 @@ public final class AppModel {
     public private(set) var indexing = false
     public private(set) var lastIndexError: String?
 
-    /// Headless Runners by Session (only Sessions with a process, or one about to start).
-    var runtimes: [SessionID: SessionRuntime] = [:]
+    /// The Sessions' headless processes: starting one, and stopping an idle one.
+    @ObservationIgnored private(set) lazy var processes: RuntimeCoordinator = .init(
+        store: store, harnesses: harnesses, accounts: accounts, draftCheckout: draftCheckout,
+        needs: .init(services: { [weak self] in await self?.readyServices() },
+                     commitDraft: { [weak self] in self?.commitDraft($0) },
+                     folder: { [weak self] in self?.cwd(of: $0) },
+                     follow: { [weak self] in self?.follow($0) },
+                     rewindTaken: { [weak self] in self?.pendingRewinds[$0] = nil },
+                     transcriptMoved: { [weak self] in await self?.transcriptMoved(to: $0, of: $1) },
+                     started: { [weak self] in await self?.processStarted($0) },
+                     stoppedIdle: { [weak self] in self?.restartForRemoteControl($0) }))
+    var runtimes: [SessionID: SessionRuntime] { processes.runtimes }
     /// New Sessions that start as a fork (ADR 0039): the parent and, for "Fork from Here", the message to cut
     /// after. The fork is created by the first prompt, like any new Session.
     var pendingForks: [SessionID: PendingFork] = [:]
@@ -234,7 +244,7 @@ public final class AppModel {
         layouts = LayoutStore(folder: paths.layouts)
         harnesses.attach(to: self)
         connectors.needs = .init(services: { [weak self] in await self?.readyServices() }, sessions: { [weak self] in self?.connectorSessions(at: $0) ?? [] },
-                                 stopIdleProcess: { [weak self] in await self?.stopIdleProcess(of: $0) ?? true },
+                                 stopIdleProcess: { [weak self] in await self?.processes.stopIfIdle($0) ?? true },
                                  message: { [weak self] in self?.processStatus }, show: { [weak self] in self?.processStatus = $0 })
     }
 
@@ -781,7 +791,7 @@ public final class AppModel {
             if hasLine { startingPrompts[id] = StartingPrompt(text: prompt, images: images.compactMap(ShownImage.pending)) }
         }
         do {
-            let rt = try await ensureRuntime(id)
+            let rt = try await processes.start(id)
             forgetFailedStart()
             startingPrompts[id] = nil  // `rt.send` shows it as its pending prompt, in the same main-actor step
             if let (operation, instructions) = operation {
@@ -821,7 +831,7 @@ public final class AppModel {
         let id = rt.sessionID
         if id == selectedSessionID { await send(answer); return }
         if sideChats.parents[id] != nil { await sideChats.send(answer, to: id); return }
-        do { await (try ensureRuntime(id)).send(answer, promptRows: 0) } catch {
+        do { await (try processes.start(id)).send(answer, promptRows: 0) } catch {
             processStatus = "Couldn't answer \(title(of: id)): \(error)"
         }
     }
@@ -844,7 +854,7 @@ public final class AppModel {
 
     private func sendToSideChat(_ id: SessionID, _ prompt: String, promptRows: Int) async -> Bool {
         do {
-            let rt = try await ensureRuntime(id)
+            let rt = try await processes.start(id)
             forgetFailedStart()
             let (text, notes) = addingCommandNotes(to: prompt, for: id)
             await rt.send(text, shownAs: prompt, promptRows: promptRows)
@@ -965,18 +975,9 @@ public final class AppModel {
     /// The file being read to replace the shown transcript (`showMovedTranscript`).
     @ObservationIgnored var transcriptSwap: (file: URL, task: Task<Void, Never>)?
 
-    /// The Session's running process, started if needed: the one way to start any harness's (ADR 0222).
-    func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {
-        if accounts.outdatedProcesses.contains(id), await stopIdleProcess(of: id) { accounts.outdatedProcessEnded(id) }
-        if let rt = runtimes[id], rt.runner.isProcessRunning { return rt }
-        accounts.outdatedProcessEnded(id)
-        let driver = driver(of: id), services = await readyServices()
-        try driver.checkInstalled(services)
-        try await draftCheckout.checkOut(id)
-        commitDraft(id)
-        guard let cwd = cwd(of: id) else { throw LaunchError.unknownCwd }
-        let start = try driver.prepareStart(of: id, services: services)
-        let rt = runtimes[id] ?? SessionRuntime(sessionID: id, cwd: cwd, runner: start.runner)
+    /// What a Session's turns, goal and commands set off elsewhere. Before each start.
+    private func follow(_ rt: SessionRuntime) {
+        let id = rt.sessionID, driver = driver(of: id)
         rt.onResult = { [weak self] result in
             driver.turnEnded(id, result)
             if let self {
@@ -997,24 +998,17 @@ public final class AppModel {
         rt.onState = { [weak self] in self?.runGoalClock(id, $0 == .running) }
         rt.onCommandStopped = { [weak self] in self?.noteStopped(command: $0, $1, in: id) }
         rt.onCommandEnded = { [weak self] in self?.commandEnded($0, $1, in: id) }
-        driver.connect(rt, of: id)
-        runtimes[id] = rt
-        try await services.pool.start(start.runner, start.launch, cwd: cwd)
-        pendingRewinds[id] = nil  // before another file shows: what it hides is a place in the old one
-        let started = await driver.started(rt, of: id)
-        // Before its file appears, so the index files it under this Session.
-        if let thread = started.thread { try store.noteThread(thread, of: id, harness: harness(of: id)) }
-        if let file = started.file { await transcriptMoved(to: file, of: id) }
-        // Remote Control lasts as long as the process: a restart (rewind, MCP change, back from the terminal, a crash) turns it
-        // back on.
+    }
+
+    /// Remote Control lasts as long as the process: a restart (rewind, MCP change, back from the terminal, a crash) turns it back on.
+    private func processStarted(_ rt: SessionRuntime) async {
+        let id = rt.sessionID
         if remoteWanted.contains(id) { await enableRemoteControl(rt) }
-        if driver.connectors != nil {
-            Task { [weak self] in
-                guard let self, let place = connectorPlace(of: id) else { return }
-                await connectors.processStarted(at: place)
-            }
+        guard driver(of: id).connectors != nil else { return }
+        Task { [weak self] in
+            guard let self, let place = connectorPlace(of: id) else { return }
+            await connectors.processStarted(at: place)
         }
-        return rt
     }
 
     func transcriptExists(_ id: SessionID) -> Bool {
@@ -1293,7 +1287,7 @@ extension AppModel {
             if let rt = runtimes[id], rt.runner.isProcessRunning {
                 await enableRemoteControl(rt)
             } else if terminals[id]?.isProcessRunning != true {
-                do { _ = try await ensureRuntime(id) } catch {
+                do { _ = try await processes.start(id) } catch {
                     remoteWanted.remove(id)
                     processStatus = "Couldn't turn on Remote Control: \(error)"
                 }
@@ -1322,22 +1316,10 @@ extension AppModel {
         }
     }
 
-    /// Something a process only reads at its start has changed: the next message starts it again with that. Never stops work: not a turn, a
-    /// goal (`running` from its first turn to its last), or commands that outlived their turn (ADR 0225). False: it goes on as it was.
-    @discardableResult
-    func stopIdleProcess(of id: SessionID) async -> Bool {
-        guard let rt = runtimes[id], rt.runner.isProcessRunning else { return true }
-        guard rt.runner.currentState == .idle, !rt.runner.hasRunningCommands else { return false }
-        await rt.runner.shutdown()
-        services.pool.remove(id)
-        restartForRemoteControl(id)
-        return true
-    }
-
     /// After the app stopped an idle process for its own reasons, Remote Control comes back right away.
     func restartForRemoteControl(_ id: SessionID) {
         guard remoteWanted.contains(id), terminals[id]?.isProcessRunning != true else { return }
-        Task { _ = try? await ensureRuntime(id) }
+        Task { _ = try? await processes.start(id) }
     }
 
     /// The terminal's flags, with Remote Control's while it's on.
@@ -1354,7 +1336,7 @@ extension AppModel {
         guard let id = selectedSessionID else { return }
         guard let part = driver(of: id).contextReport else { processStatus = "Couldn't read the context: not available for \(agentName(id)) yet."; return }
         do {
-            usage.report = .context(try await part.contextReport(from: try await ensureRuntime(id)))
+            usage.report = .context(try await part.contextReport(from: try await processes.start(id)))
         } catch {
             processStatus = "Couldn't read the context: \((error as? HarnessRefusal)?.reason ?? "\(error)")"
         }

@@ -152,7 +152,7 @@ protocol HarnessDriver: AnyObject {
     /// What a rewind to before the prompt in row `index` launches with (`SessionLaunch.rewind`).
     func rewindPoint(before index: Int, in transcript: TranscriptModel) async throws -> String
 
-    // Running (`AppModel.ensureRuntime`)
+    // Running (`RuntimeCoordinator.start`)
     /// Reads the plan's limits because the user asked: free, and saves no Session. Throws a `HarnessRefusal` when the answer has none.
     func readPlanLimits(_ key: AccountKey, services: RunnerServices) async throws -> PlanLimits
     /// Throws when it isn't installed, before anything of a draft is settled.

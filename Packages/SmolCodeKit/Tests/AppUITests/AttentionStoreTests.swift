@@ -106,7 +106,7 @@ struct AttentionStoreTests {
             change()
             return changed.isSet
         }
-        #expect(observes { model.runtimes[id] = rt })
+        #expect(observes { model.processes.add(rt) })
         #expect(observes { model.startingPrompts[id] = .init(text: "x", images: []) })
         #expect(model.attention.isTurnLive(id) && model.isTurnLive(id))
         #expect(observes { model.startingPrompts[id] = nil })
