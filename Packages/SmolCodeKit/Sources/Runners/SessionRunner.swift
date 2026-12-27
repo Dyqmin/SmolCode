@@ -17,6 +17,8 @@ public protocol SessionRunner: AnyObject {
     var lastActivity: ContinuousClock.Instant { get }
     /// Commands the agent started run on after their turn. They end with the process, so it counts as busy.
     var hasRunningCommands: Bool { get }
+    /// `shutdown` was called and the process hasn't ended yet: it takes nothing more. Another `shutdown` waits for the end too.
+    var isStopping: Bool { get }
     /// The Session this Runner runs, once started.
     var sessionID: SessionID? { get }
 
@@ -34,6 +36,7 @@ public protocol SessionRunner: AnyObject {
 
 public extension SessionRunner {
     var hasRunningCommands: Bool { false }
+    var isStopping: Bool { false }
 
     /// Without `.imageInput` (the terminal: the TUI takes images only from its own paste) a prompt with images
     /// isn't sent.

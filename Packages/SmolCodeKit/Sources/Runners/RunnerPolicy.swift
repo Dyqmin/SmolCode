@@ -101,6 +101,8 @@ public final class RunnerPool {
     public func start(_ runner: any SessionRunner, _ launch: SessionLaunch, cwd: URL,
                       exceedingLimit: Bool = false, spawn: (() async throws -> Void)? = nil) async throws {
         let session = launch.sessionID
+        starting.insert(session)
+        defer { starting.remove(session) }
         switch policy.admit(session, among: snapshots()) {
         case .admit: break
         case .evict(let victims):
@@ -133,7 +135,15 @@ public final class RunnerPool {
         sweeping = nil
     }
 
-    public func remove(_ session: SessionID) { runners[session] = nil; pinned.remove(session) }
+    /// Forgets the Runner of a process that was stopped. Not when the Session has started again since: that one still has to be stopped one day.
+    public func remove(_ session: SessionID) {
+        if starting.contains(session) { return }
+        if let runner = runners[session] { guard case .exited = runner.currentState else { return } }
+        runners[session] = nil
+        pinned.remove(session)
+    }
+
+    private var starting: Set<SessionID> = []
 
     /// Sessions kept alive while idle (Remote Control on, ADR 0064).
     public var pinned: Set<SessionID> = []

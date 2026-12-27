@@ -90,4 +90,107 @@ struct TerminalCoordinatorTests {
         #expect(model.terminals.isRunning(id) && terminals.launched.last?.arguments.contains("/doctor") == false)
         await end()
     }
+
+    // MARK: One process per Session, whichever Strategy runs it
+
+    private func eventually(_ holds: () -> Bool) async throws { while !holds() { try await Task.sleep(for: .milliseconds(2)) } }
+
+    /// A headless start that comes while git still switches the terminal's branch is refused: it's neither cut off nor in the way.
+    @Test(.timeLimit(.minutes(1))) func aTerminalOnItsWayKeepsHeadlessOut() async throws {
+        let repo = try TestRepo.make(in: root, branches: ["feature"]), git = try TestRepo.slowCheckouts(in: repo, reached: root.appending(path: "reached"))
+        let id = model.startNewSession(folder: repo)
+        model.setDraftHarness(.claudeCode, for: id)
+        model.drafts.setBranch("feature", worktree: false, for: id)
+        let opening = Task { await model.terminals.open(id) }
+        try await eventually(git)
+        await #expect(throws: (any Error).self) { try await model.processes.start(id) }
+        await opening.value
+        #expect(terminals.launched.count == 1 && headless.launched.isEmpty && model.terminals.isRunning(id))
+        await end()
+    }
+
+    /// The pool keeps the terminal's Runner, so it's still stopped when the app quits.
+    @Test(.timeLimit(.minutes(1))) func aRunningTerminalKeepsHeadlessOut() async throws {
+        await model.terminals.open(id)
+        await #expect(throws: (any Error).self) { try await model.processes.start(id) }
+        #expect(headless.launched.isEmpty && model.services.pool.runner(for: id) === model.terminals[id])
+        // Closed, the Session goes on headless.
+        await model.terminals.close(id)
+        #expect(try await model.processes.start(id).runner.isProcessRunning && !model.terminals.isRunning(id))
+        await end()
+    }
+
+    @Test(.timeLimit(.minutes(1))) func twoOpensAtOnceMakeOneTerminal() async throws {
+        terminals.held.withLock { $0 = true }
+        let first = Task { await model.terminals.open(id) }, second = Task { await model.terminals.open(id) }
+        try await eventually { !terminals.launched.isEmpty }
+        for _ in 0..<20 { await Task.yield() }
+        #expect(model.processStatus == nil)
+        // A command isn't typed into one that starts, nor lost without a word.
+        await model.terminals.run("/doctor", in: id)
+        #expect(model.processStatus?.hasPrefix("Couldn't run /doctor") == true)
+        model.processStatus = nil
+        terminals.held.withLock { $0 = false }
+        await first.value
+        await second.value
+        #expect(terminals.launched.count == 1 && model.terminals.isRunning(id) && model.processStatus == nil)
+        await end()
+    }
+
+    /// Back to native before the TUI is there: it doesn't run on unseen.
+    @Test(.timeLimit(.minutes(1))) func closingATerminalOnItsWayStopsIt() async throws {
+        terminals.held.withLock { $0 = true }
+        let opening = Task { await model.terminals.open(id) }
+        try await eventually { !terminals.launched.isEmpty }
+        let closing = Task { await model.terminals.close(id) }
+        await Task.yield()
+        terminals.held.withLock { $0 = false }
+        await opening.value
+        await closing.value
+        #expect(!model.terminals.isRunning(id) && !model.terminals.isShown)
+        await end()
+    }
+
+    /// The terminal takes over an idle headless process, never one that starts.
+    @Test(.timeLimit(.minutes(1))) func theTerminalTakesOverBetweenTurns() async throws {
+        let start = Task { try await model.processes.start(id) }
+        while !model.processes.isStarting(id) { await Task.yield() }
+        await model.terminals.open(id)
+        #expect(terminals.launched.isEmpty && model.processStatus?.hasPrefix("Couldn't switch") == true)
+        let runtime = try await start.value
+        #expect(runtime.runner.isProcessRunning)
+        await model.terminals.open(id)
+        #expect(!runtime.runner.isProcessRunning && model.terminals.isRunning(id))
+        await end()
+    }
+}
+
+/// A repository to check out in, and a way to act while git works.
+enum TestRepo {
+    /// `client-app`, on `main`, with the branches.
+    static func make(in root: URL, branches: [String] = []) throws -> URL {
+        let dir = root.appending(path: "client-app")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try "one\n".write(to: dir.appending(path: "a.txt"), atomically: true, encoding: .utf8)
+        for args in [["init", "-q", "-b", "main"], ["config", "user.email", "t@example.com"], ["config", "user.name", "T"],
+                     ["config", "commit.gpgsign", "false"], ["add", "."], ["commit", "-q", "-m", "one"]] + branches.map({ ["branch", $0] }) {
+            let git = Process()
+            git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            git.arguments = ["-C", dir.path] + args
+            git.standardOutput = FileHandle.nullDevice
+            git.standardError = FileHandle.nullDevice
+            try git.run()
+            git.waitUntilExit()
+        }
+        return dir
+    }
+
+    /// Every checkout takes half a second longer. Returns whether one got that far.
+    static func slowCheckouts(in repo: URL, reached: URL) throws -> () -> Bool {
+        let hook = repo.appending(path: ".git/hooks/post-checkout")
+        try FileManager.default.createDirectory(at: hook.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "#!/bin/sh\ntouch '\(reached.path)'\nsleep 0.5\n".write(to: hook, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+        return { FileManager.default.fileExists(atPath: reached.path) }
+    }
 }

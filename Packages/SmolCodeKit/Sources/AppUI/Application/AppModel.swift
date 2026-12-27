@@ -116,9 +116,16 @@ public final class AppModel {
     public private(set) var indexing = false
     public private(set) var lastIndexError: String?
 
+    /// One process per Session, headless or in the terminal.
+    @ObservationIgnored private(set) lazy var lifecycle = SessionLifecycle(runner: { [weak self] id, strategy in
+        switch strategy {
+        case .headless: self?.runtimes[id]?.runner
+        case .terminal: self?.terminals[id]
+        }
+    })
     /// The Sessions' headless processes: starting one, and stopping an idle one.
     @ObservationIgnored private(set) lazy var processes: RuntimeCoordinator = .init(
-        store: store, harnesses: harnesses, accounts: accounts, draftCheckout: draftCheckout,
+        lifecycle: lifecycle, store: store, harnesses: harnesses, accounts: accounts, draftCheckout: draftCheckout,
         needs: .init(services: { [weak self] in await self?.readyServices() },
                      commitDraft: { [weak self] in self?.commitDraft($0) },
                      folder: { [weak self] in self?.cwd(of: $0) },
@@ -166,7 +173,8 @@ public final class AppModel {
                      runsInTerminal: { [weak self] in self?.terminals.isRunning($0) == true }))
     /// The harnesses' TUIs, in the embedded terminal.
     @ObservationIgnored private(set) lazy var terminals: TerminalCoordinator = .init(
-        harnesses: harnesses, processes: processes, draftCheckout: draftCheckout, rewinds: rewinds, defaults: defaults, toggles: toggles, motion: motion,
+        lifecycle: lifecycle, harnesses: harnesses, processes: processes, draftCheckout: draftCheckout, rewinds: rewinds, defaults: defaults,
+        toggles: toggles, motion: motion,
         needs: .init(selected: { [weak self] in self?.selectedSessionID },
                      services: { [weak self] in await self?.readyServices() },
                      commitDraft: { [weak self] in self?.commitDraft($0) },

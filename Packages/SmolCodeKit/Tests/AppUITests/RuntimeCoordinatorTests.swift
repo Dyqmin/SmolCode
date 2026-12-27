@@ -1,6 +1,5 @@
 import AppCore
 import Foundation
-import Git
 @testable import SessionIndex
 import Synchronization
 import TestFixtures
@@ -33,23 +32,6 @@ struct RuntimeCoordinatorTests {
         return (try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults()), root)
     }
 
-    private func makeRepo(in root: URL) throws -> URL {
-        let dir = root.appending(path: "client-app")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try "one\n".write(to: dir.appending(path: "a.txt"), atomically: true, encoding: .utf8)
-        for args in [["init", "-q", "-b", "main"], ["config", "user.email", "t@example.com"], ["config", "user.name", "T"],
-                     ["config", "commit.gpgsign", "false"], ["add", "."], ["commit", "-q", "-m", "one"]] {
-            let git = Process()
-            git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-            git.arguments = ["-C", dir.path] + args
-            git.standardOutput = FileHandle.nullDevice
-            git.standardError = FileHandle.nullDevice
-            try git.run()
-            git.waitUntilExit()
-        }
-        return dir
-    }
-
     private func draft(in folder: URL, _ model: AppModel, _ codex: any CodexLaunching) -> SessionID {
         model.harnesses.codex.launcher = codex
         let id = model.startNewSession(folder: folder)
@@ -60,7 +42,7 @@ struct RuntimeCoordinatorTests {
     @Test(.timeLimit(.minutes(1))) func twoStartsAtOnceMakeOneProcessAndOneWorktree() async throws {
         let (model, root) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }
-        let codex = FakeCodex(), repo = try makeRepo(in: root)
+        let codex = FakeCodex(), repo = try TestRepo.make(in: root)
         let id = draft(in: repo, model, codex)
         model.drafts.setBranch("main", worktree: true, for: id)
         async let first = model.processes.start(id)
@@ -113,16 +95,13 @@ struct RuntimeCoordinatorTests {
     @Test(.timeLimit(.minutes(1))) func theAgentPickedWhileGitWorksIsTheOneThatStarts() async throws {
         let (model, root) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }
-        let codex = FakeCodex(), claude = InMemoryLauncher(), repo = try makeRepo(in: root)
-        let hook = repo.appending(path: ".git/hooks/post-checkout"), reached = root.appending(path: "reached")
-        try FileManager.default.createDirectory(at: hook.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try "#!/bin/sh\ntouch '\(reached.path)'\nsleep 0.5\n".write(to: hook, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+        let codex = FakeCodex(), claude = InMemoryLauncher(), repo = try TestRepo.make(in: root)
+        let reached = try TestRepo.slowCheckouts(in: repo, reached: root.appending(path: "reached"))
         let id = draft(in: repo, model, codex)
         model.harnesses.claude.launcher = claude
         model.drafts.setBranch("main", worktree: true, for: id)
         let start = Task { try await model.processes.start(id) }
-        while !FileManager.default.fileExists(atPath: reached.path) { try await Task.sleep(for: .milliseconds(5)) }
+        while !reached() { try await Task.sleep(for: .milliseconds(5)) }
         #expect(model.canPickHarness(id))
         model.setDraftHarness(.claudeCode, for: id)
         let runtime = try await start.value
@@ -144,6 +123,21 @@ struct RuntimeCoordinatorTests {
         #expect(runtime.runner.isProcessRunning && codex.sessions == [id])
         #expect(await model.processes.stopIfIdle(id))
         #expect(!runtime.runner.isProcessRunning)
+        await model.services.pool.shutdownAll()
+    }
+
+    /// A prompt that comes while the idle process is being stopped goes to a new one, not to the one that ends.
+    @Test(.timeLimit(.minutes(1))) func aStartWaitsForAStopToEnd() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FakeCodex(), id = draft(in: root, model, codex)
+        let runner = try await model.processes.start(id).runner
+        let stop = Task { await model.processes.stopIfIdle(id) }
+        while !runner.wasShutDown { await Task.yield() }
+        #expect(runner.isProcessRunning)
+        _ = try await model.processes.start(id)
+        #expect(await stop.value)
+        #expect(runner.isProcessRunning && codex.sessions == [id, id] && model.services.pool.runner(for: id) === runner)
         await model.services.pool.shutdownAll()
     }
 }

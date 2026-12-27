@@ -83,7 +83,8 @@ A driver reads the app through `HarnessContext`, changes nothing in it, and tell
 Sending and starting are the same for both: `PromptCoordinator.send`, and `RuntimeCoordinator.start`, the one way to start a Session's process. It settles the
 draft, asks the driver for the Runner and the launch (`prepareStart`), and lets it listen (`connect`) and finish (`started`, `turnEnded`).
 `started` returns what the app must act on before the prompt goes out: the harness's new ID for the Session and the file it goes on in.
-There's one start at a time per Session: whoever asks meanwhile waits for the same one, so nobody sends before that's done (ADR 0232).
+There's one start at a time per Session: whoever asks meanwhile waits for the same one, so nobody sends before that's done (ADR 0232). The terminal
+starts through the same `SessionLifecycle` (ADR 0233; "Strategy switching" below).
 `HarnessContractTests` checks what shared code relies on, for every harness.
 A prompt that couldn't be sent goes back to the composer.
 A question without a result to wait for (`SessionRuntime.question`) shows the same card as one that blocks. It outlives its turn and the process: the
@@ -522,6 +523,10 @@ article says `claude -p` still draws from subscription limits; the evidence is i
   process, then starts `EmbeddedTerminalRunner` with `--resume` (or `--session-id` if no JSONL exists yet)
   and flips the `mainSurface` toggle to the terminal. "Back to Native" stops the TUI; the next prompt
   resumes headless. Both Runners use the same lock and pool. A launching state shows while the TUI starts.
+- `SessionLifecycle` (AppUI/Runtime, ADR 0233) says where a Session's process is: stopped, starting, running or stopping, and with which Strategy.
+  Every start goes through it. One Strategy's start is refused while the other's is under way, and a headless one while the terminal runs; two of the
+  same are one. While a process stops, whoever stops it (`SessionRunner.isStopping`), a start waits and makes a new one. A
+  terminal closed while it starts is stopped once it's up.
 - Setting **"Use the terminal by default"** (Settings window, app UserDefaults): selecting a Session shows
   the terminal surface; the process is spawned on demand with "Open in Terminal".
 - `AttentionStore.state(of:)` merges every signal: headless pending requests (needs you), headless turns

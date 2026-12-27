@@ -81,6 +81,9 @@ exit (`SupervisedTerminalLauncher.hangUpGrace`) before step 1.
 Anything still alive after that is the reaper's job on the next launch. Nothing waits when nothing was
 spawned.
 
+**Starting again while it stops:** a start waits until the old process is gone (`SessionLifecycle`, ADR 0233), so a prompt never goes to one that's
+ending. `RunnerPool.remove` leaves a Session alone that has started again since.
+
 ## Audit
 
 Periodically (every ~60 s, and after each shutdown) list the user's processes with `sysctl(KERN_PROC_UID)`,

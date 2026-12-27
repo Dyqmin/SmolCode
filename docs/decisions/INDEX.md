@@ -233,3 +233,4 @@
 - [0230](0230-a-running-goal-hears-at-once-how-commands-ended.md) — A running goal hears at once how commands it left running ended, in the turn that runs — accepted
 - [0231](0231-a-codex-session-elsewhere-works-while-its-turn-is-open.md) — A Codex Session run elsewhere works while its turn is open and a process has its thread — accepted
 - [0232](0232-features-own-their-state.md) — Features own their state in stores and coordinators, and what only some harnesses have is an optional part of the driver — accepted
+- [0233](0233-one-lifecycle-for-both-strategies.md) — Both Strategies start a Session through one lifecycle, and neither cuts the other's start off — proposed

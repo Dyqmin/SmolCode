@@ -129,7 +129,7 @@ private struct TerminalButton: View {
     let id: SessionID
 
     var body: some View {
-        if model.terminals.launching == id {
+        if model.terminals.launching.contains(id) {
             ProgressView().controlSize(.small).frame(width: theme.controls.bar, height: theme.controls.bar)
         } else {
             Button {

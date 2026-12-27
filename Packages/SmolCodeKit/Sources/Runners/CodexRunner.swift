@@ -16,6 +16,7 @@ public final class CodexRunner: ChatRunner {
     public private(set) var failureText: String?
     public private(set) var wasShutDown = false
     public var isProcessRunning: Bool { connection != nil }
+    public var isStopping: Bool { connection != nil && wasShutDown }
 
     /// Codex's ID for the conversation, once it's known.
     public private(set) var threadID: String?

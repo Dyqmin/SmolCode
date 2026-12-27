@@ -5,7 +5,7 @@ import Runners
 import SessionIndex
 
 /// The Sessions' headless processes: the one way to start any harness's (ADRs 0222, 0232), and to stop one that's idle. A start is one
-/// sequence, in order, and there's one at a time per Session: whoever asks meanwhile gets the same one.
+/// sequence, in order, and there's one at a time per Session: whoever asks meanwhile gets the same one (`SessionLifecycle`).
 @MainActor @Observable
 final class RuntimeCoordinator {
     /// What the start needs of the app, in the order it's used.
@@ -30,15 +30,16 @@ final class RuntimeCoordinator {
 
     /// By Session: those with a process, that had one, or whose first one is about to start.
     private(set) var runtimes: [SessionID: SessionRuntime] = [:]
-    @ObservationIgnored private var starts: [SessionID: Task<SessionRuntime, any Error>] = [:]
 
+    @ObservationIgnored private let lifecycle: SessionLifecycle
     @ObservationIgnored private let store: SessionIndexStore
     @ObservationIgnored private let harnesses: HarnessRegistry
     @ObservationIgnored private let accounts: AccountStore
     @ObservationIgnored private let draftCheckout: DraftCheckoutCoordinator
     @ObservationIgnored private let needs: Needs
 
-    init(store: SessionIndexStore, harnesses: HarnessRegistry, accounts: AccountStore, draftCheckout: DraftCheckoutCoordinator, needs: Needs) {
+    init(lifecycle: SessionLifecycle, store: SessionIndexStore, harnesses: HarnessRegistry, accounts: AccountStore, draftCheckout: DraftCheckoutCoordinator, needs: Needs) {
+        self.lifecycle = lifecycle
         self.store = store
         self.harnesses = harnesses
         self.accounts = accounts
@@ -48,31 +49,30 @@ final class RuntimeCoordinator {
 
     subscript(_ id: SessionID) -> SessionRuntime? { runtimes[id] }
 
-    /// Its process is on its way: it may run already, but isn't ready for a prompt. Not observable.
-    func isStarting(_ id: SessionID) -> Bool { starts[id] != nil }
+    /// Its process, headless or the terminal's, is on its way: it may run already, but isn't ready for a prompt. Not observable.
+    func isStarting(_ id: SessionID) -> Bool { if case .starting = lifecycle.phase(of: id) { true } else { false } }
 
     // MARK: Starting
 
     /// The Session's running process, started if needed. When it returns, a prompt can go out: the index knows the harness's thread, and
-    /// the transcript is the file it writes to. A start that failed can be tried again.
+    /// the transcript is the file it writes to. A start that failed can be tried again. Throws a `SessionLifecycle.Refusal` while the terminal has the Session.
     func start(_ id: SessionID) async throws -> SessionRuntime {
-        if let start = starts[id] { return try await start.value }
-        if !accounts.outdatedProcesses.contains(id), let running = running(id) { return running }
-        let start = Task {
-            defer { starts[id] = nil }
-            return try await launch(id)
-        }
-        starts[id] = start
-        return try await start.value
+        if !accounts.outdatedProcesses.contains(id), lifecycle.phase(of: id) == .running(.headless), let running = running(id) { return running }
+        try await lifecycle.start(.headless, id) { [self] in try await launch(id) }
+        guard let runtime = runtimes[id] else { throw CancellationError() }
+        return runtime
     }
 
-    private func running(_ id: SessionID) -> SessionRuntime? { runtimes[id].flatMap { $0.runner.isProcessRunning ? $0 : nil } }
+    /// Not one that's stopping: it takes nothing more.
+    private func running(_ id: SessionID) -> SessionRuntime? {
+        runtimes[id].flatMap { $0.runner.isProcessRunning && !$0.runner.isStopping ? $0 : nil }
+    }
 
     func add(_ runtime: SessionRuntime) { runtimes[runtime.sessionID] = runtime }
 
-    private func launch(_ id: SessionID) async throws -> SessionRuntime {
+    private func launch(_ id: SessionID) async throws {
         if accounts.outdatedProcesses.contains(id), await stopNow(id) { accounts.outdatedProcessEnded(id) }
-        if let running = running(id) { return running }
+        if running(id) != nil { return }
         accounts.outdatedProcessEnded(id)
         guard let services = await needs.services() else { throw CancellationError() }
         var driver: any HarnessDriver
@@ -96,7 +96,6 @@ final class RuntimeCoordinator {
         if let thread = started.thread { try store.noteThread(thread, of: id, harness: harnesses.harness(of: id)) }
         if let file = started.file { await needs.transcriptMoved(file, id) }
         await needs.started(runtime)
-        return runtime
     }
 
     // MARK: Stopping

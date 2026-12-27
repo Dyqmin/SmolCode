@@ -200,7 +200,7 @@ struct TerminalPane: View {
 
     var body: some View {
         if let id = model.selectedSessionID {
-            if let runner = model.terminals[id], runner.isProcessRunning || model.terminals.launching == id {
+            if let runner = model.terminals[id], runner.isProcessRunning || model.terminals.launching.contains(id) {
                 // Inset in the content panel, on the window's shade with a hairline edge (ADR 0096).
                 let shape = RoundedRectangle(cornerRadius: theme.radius.large - theme.spacing.xxs, style: .continuous)
                 TerminalSurface(runner: runner)
@@ -209,7 +209,7 @@ struct TerminalPane: View {
                     .clipShape(shape)
                     .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1).allowsHitTesting(false))
                     .padding(.horizontal, theme.spacing.m).padding(.bottom, theme.spacing.m)
-            } else if model.terminals.launching == id {
+            } else if model.terminals.launching.contains(id) {
                 ProgressView("Starting the terminal…")
             } else {
                 ContentUnavailableView {

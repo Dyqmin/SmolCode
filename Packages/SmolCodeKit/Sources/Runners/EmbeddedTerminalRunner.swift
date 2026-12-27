@@ -87,6 +87,7 @@ public final class EmbeddedTerminalRunner: SessionRunner {
     }
 
     public var isProcessRunning: Bool { connection != nil }
+    public private(set) var isStopping = false
 
     /// The terminal is in a window and not hidden.
     public var isTerminalVisible: Bool {
@@ -161,6 +162,7 @@ public final class EmbeddedTerminalRunner: SessionRunner {
     /// Closes the PTY (SIGHUP), then stops the group (SIGTERM → SIGKILL) and releases the Session lock.
     public func shutdown() async {
         guard let connection else { return }
+        isStopping = true
         await connection.terminate()
         let status = await connection.waitForExit()
         await pumpTask?.value
@@ -194,6 +196,7 @@ public final class EmbeddedTerminalRunner: SessionRunner {
     private func processExited(_ status: ExitStatus?, generation: Int) {
         guard generation == self.generation, connection != nil else { return }
         connection = nil
+        isStopping = false
         pumpTask = nil
         lease?.release()
         lease = nil

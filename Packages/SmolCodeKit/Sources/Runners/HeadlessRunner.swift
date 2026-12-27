@@ -119,6 +119,7 @@ public final class HeadlessRunner: SessionRunner {
     public var isProcessRunning: Bool { connection != nil }
     /// The app stopped the process itself (or is stopping it).
     public var wasShutDown: Bool { shuttingDown }
+    public var isStopping: Bool { connection != nil && shuttingDown }
 
     // MARK: - SessionRunner
 
