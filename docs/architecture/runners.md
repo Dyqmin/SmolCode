@@ -159,6 +159,8 @@ and the state: `ProgramStatusTracker`, `TerminalAttentionCenter`.
   Session is idle and the terminal is visible (`isTerminalVisible`: in a window, not hidden); otherwise it
   throws `RunnerError.terminalNotVisible` or `.sessionBusy`. The composer never types into a hidden terminal
   (ADR 0009).
+- A fallback command that has to open the terminal first is the launch's positional prompt (`start(_:cwd:prompt:)`, through `RunnerPool.start`'s
+  `spawn`). It belongs to that launch: one that's refused or fails forgets it, and the next launch doesn't run it.
 - `interrupt()` sends SIGINT to the process group (terminal Strategy only; headless uses the control message,
   ADR 0028). (Esc in the TUI is the user's own path.)
 - **Shutdown:** close the master (SIGHUP), wait up to 1 s (`hangUpGrace`) for the exit, then

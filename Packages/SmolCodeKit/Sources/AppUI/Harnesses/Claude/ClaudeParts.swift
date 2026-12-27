@@ -41,6 +41,7 @@ extension ClaudeDriver: HarnessRemoteControl {
 /// `claude` itself, in the embedded terminal.
 extension ClaudeDriver: HarnessTerminal {
     func makeTerminal(for id: SessionID, services: RunnerServices, attention: TerminalAttentionCenter) throws -> EmbeddedTerminalRunner {
+        if let terminalLauncher { return EmbeddedTerminalRunner(launcher: terminalLauncher, lock: services.locks, attentionCenter: attention) }
         guard let executable = services.executable else { throw LaunchError.claudeNotFound }
         return EmbeddedTerminalRunner(
             launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable,

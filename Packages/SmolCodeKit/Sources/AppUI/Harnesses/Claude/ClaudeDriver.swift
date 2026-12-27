@@ -24,6 +24,7 @@ final class ClaudeDriver: HarnessDriver {
     var terminal: (any HarnessTerminal)? { self }
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var launcher: (any HeadlessLaunching)?
+    @ObservationIgnored var terminalLauncher: (any TerminalLaunching)?
     @ObservationIgnored private let defaults: UserDefaults
     /// The Accounts' `projects` folders, read and watched.
     @ObservationIgnored private(set) var projects: [URL]

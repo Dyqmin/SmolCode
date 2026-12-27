@@ -84,7 +84,8 @@ final class TerminalCoordinator {
     func toggle(_ id: SessionID) async { if isShown { await close(id) } else { await open(id) } }
 
     /// "Open in terminal": stops the headless process (between turns only) and runs the TUI on the same Session.
-    func open(_ id: SessionID) async {
+    /// `line`: what it runs first. A refused or failed launch forgets it: it's this launch's, not the Runner's.
+    func open(_ id: SessionID, running line: String? = nil) async {
         let agent = harnesses.harness(of: id).agentName
         guard harnesses.driver(of: id).terminal != nil else { return needs.show("Couldn't open the terminal: not available for \(agent) yet.") }
         guard !processes.isStarting(id) else { return needs.show("Couldn't switch: the Session is starting. Try again in a moment.") }
@@ -106,7 +107,10 @@ final class TerminalCoordinator {
             services.pool.remove(id)
         }
         guard let launch = harnesses.driver(of: id).terminal?.nextLaunch(of: id, after: runner) else { return }
-        do { try await services.pool.start(runner, launch, cwd: folder) } catch { needs.show("Couldn't start the terminal: \(error)") }
+        do {
+            try await services.pool.start(runner, launch, cwd: folder) { try await runner.start(launch, cwd: folder, prompt: line) }
+        } catch { needs.show("Couldn't start the terminal: \(error)")
+        }
     }
 
     /// Back to the native composer: stops the TUI; the next prompt resumes headless.
@@ -126,9 +130,6 @@ final class TerminalCoordinator {
             do { try await runner.send(line) } catch { needs.show("Couldn't run \(line) in the terminal: \(error)") }
             return
         }
-        // One that can't be made is `open`'s to report.
-        if let services = await needs.services() { _ = try? runner(for: id, services) }
-        runners[id]?.initialPrompt = line
-        await open(id)
+        await open(id, running: line)
     }
 }

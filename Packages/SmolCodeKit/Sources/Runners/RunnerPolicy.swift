@@ -96,9 +96,10 @@ public final class RunnerPool {
     }
 
     /// Starts `runner` for `launch`, first stopping LRU idle Runners if the limit is reached. Throws
-    /// `RunnerPoolError.atCapacity` if every running Session is busy, unless `exceedingLimit`.
+    /// `RunnerPoolError.atCapacity` if every running Session is busy, unless `exceedingLimit`. `spawn`: starts it in the Runner's own way,
+    /// for what only this launch takes (the terminal's first prompt).
     public func start(_ runner: any SessionRunner, _ launch: SessionLaunch, cwd: URL,
-                      exceedingLimit: Bool = false) async throws {
+                      exceedingLimit: Bool = false, spawn: (() async throws -> Void)? = nil) async throws {
         let session = launch.sessionID
         switch policy.admit(session, among: snapshots()) {
         case .admit: break
@@ -108,7 +109,7 @@ public final class RunnerPool {
             if !exceedingLimit { throw RunnerPoolError.atCapacity(busy: busy) }
         }
         runners[session] = runner
-        try await runner.start(launch, cwd: cwd)
+        if let spawn { try await spawn() } else { try await runner.start(launch, cwd: cwd) }
         if sweeping == nil { sweeping = Task { await runSweeps() } }
     }
 

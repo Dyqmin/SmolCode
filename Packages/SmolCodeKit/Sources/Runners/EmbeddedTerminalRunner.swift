@@ -95,12 +95,12 @@ public final class EmbeddedTerminalRunner: SessionRunner {
 
     // MARK: - SessionRunner
 
-    /// A prompt for the TUI to run once it's ready, passed as the positional prompt argument
-    /// (`claude --resume <id> "/doctor"`), so it never lands in a startup dialog (the folder trust prompt).
-    /// Used once, by the next `start`. Unverified that every built-in runs this way (review notes, step 20).
-    public var initialPrompt: String?
+    public func start(_ launch: SessionLaunch, cwd: URL) async throws { try await start(launch, cwd: cwd, prompt: nil) }
 
-    public func start(_ launch: SessionLaunch, cwd: URL) async throws {
+    /// `prompt`: for the TUI to run once it's ready, passed as the positional prompt argument
+    /// (`claude --resume <id> "/doctor"`), so it never lands in a startup dialog (the folder trust prompt).
+    /// Unverified that every built-in runs this way (review notes, step 20).
+    public func start(_ launch: SessionLaunch, cwd: URL, prompt: String?) async throws {
         let session = launch.sessionID
         guard connection == nil else { throw RunnerError.alreadyRunning(sessionID ?? session) }
         let lease: SessionLease
@@ -111,8 +111,7 @@ public final class EmbeddedTerminalRunner: SessionRunner {
         // Records of an earlier process don't describe this one.
         terminalView.clearProgramStatus()
         // Flags first (they end with a non-variadic flag), then the positional initial prompt.
-        let initial = launchArguments(session) + (initialPrompt.map { [$0] } ?? [])
-        initialPrompt = nil
+        let initial = launchArguments(session) + (prompt.map { [$0] } ?? [])
         let command = TerminalCommand(launch: launch, cwd: cwd, columns: bridge.columns, rows: bridge.rows,
                                       extraArguments: initial)
         let connection: any TerminalConnection
