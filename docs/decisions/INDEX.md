@@ -50,7 +50,7 @@
 - [0046](0046-session-search-replaces-unsorted-group.md) — Session search, with a preview, replaces the Unsorted group in the sidebar; opening an Unsorted Session imports it — accepted
 - [0047](0047-new-sessions-pick-folders-like-desktop.md) — New Sessions choose their folder in the composer and file into Sections like the desktop app — accepted
 - [0049](0049-workspaces-hold-only-chosen-sessions.md) — A Workspace holds only Sessions started in the app or imported; any Section can be deleted — accepted
-- [0051](0051-status-strip.md) — A configurable status strip beside the composer replaces the in-field context meter — accepted
+- [0051](0051-status-strip.md) — A configurable status strip beside the composer replaces the in-field context meter — superseded by 0057
 - [0052](0052-plan-limits-global-and-refresh.md) — Plan limits are one global reading, updated by every turn and refreshed by a click — accepted
 - [0053](0053-visualize-widgets.md) — Visuals from the desktop app's visualize tool render inline in a sandboxed web view — accepted
 - [0054](0054-status-strip-one-row.md) — The status strip is one row, as tall as the text bar — superseded by 0055
@@ -71,7 +71,7 @@
 - [0069](0069-sounds-off-by-default-own-sessions.md) — Attention sounds are off until chosen, and play only for Sessions the app runs — proposed
 - [0071](0071-diff-view-lines-and-comments.md) — The diff view draws every line lazily, numbers lines from the file on disk, and takes comments that go with the next message — superseded by 0073
 - [0072](0072-plan-mode-and-plan-comments.md) — /plan switches the Session to plan mode over the control channel; a proposed plan opens beside the transcript and takes comments on selected text — proposed
-- [0073](0073-diff-view-table.md) — The diff view draws lines in a table with computed heights; comments work as in ADR 0071 — proposed
+- [0073](0073-diff-view-table.md) — The diff view draws lines in a table with computed heights; comments work as in ADR 0071 — superseded by 0095
 - [0074](0074-side-chats.md) — Side chats are forks shown in a panel beside the Session, hidden from the sidebar and marked in the transcript where they branched — accepted
 - [0075](0075-design-system-tokens-and-components.md) — AppUI uses Theme tokens instead of raw numbers, and shared components instead of copies; a unit test enforces the tokens — accepted
 - [0076](0076-cli-record-replay-simulator.md) — Recordings of real headless turns are the one description of how the CLI behaves; a harness profile, a recorder, a replayer and a drift check work from them — superseded by 0077

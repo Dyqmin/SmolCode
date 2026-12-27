@@ -6,6 +6,8 @@ date: 2026-12-01
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/commands.md, docs/architecture/runners.md, docs/product/requirements.md, docs/product/visual-design.md]
 ---
+**Changed since** (noted 2026-12-28): ⌘Return no longer opens the Session from prompt history (ADR 0101), and MCP servers are the environment card's Connectors chip (ADR 0136).
+
 ## Decision
 
 Part of the redesign after the "Claude Code UI — minimal" design.

@@ -6,6 +6,8 @@ date: 2026-12-01
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/glossary.md, docs/product/visual-design.md, docs/architecture/read-model.md]
 ---
+**Changed since** (noted 2026-12-28): the sidebar row is gone (ADR 0100), and side chats are tabs of the side pane (ADR 0194).
+
 ## Decision
 
 Amends ADR 0074 (side chats stay forks, opened in a panel beside the Session, marked where they branched).

@@ -6,6 +6,8 @@ date: 2026-12-03
 decided-by: Claude, accepted by "@Dyqmin"
 affects: [docs/product/visual-design.md, docs/architecture/workspaces.md, docs/product/glossary.md]
 ---
+**Changed since** (noted 2026-12-28): Session rows have two lines (ADR 0180), and Plan usage is one line per limit (ADR 0207). Collapsible Sections hold.
+
 ## Decision
 
 Like the desktop app's sidebar:

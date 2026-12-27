@@ -6,6 +6,8 @@ date: 2026-12-01
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/visual-design.md, docs/architecture/layouts.md]
 ---
+**Changed since** (noted 2026-12-28): the tertiary and quaternary colors were raised to meet WCAG AA (ADR 0168).
+
 ## Decision
 
 - `Palette` has four text levels: `text` (primary chrome text), `textSecondary`, `textTertiary`,

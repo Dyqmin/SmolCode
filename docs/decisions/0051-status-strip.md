@@ -1,7 +1,7 @@
 ---
 number: 0051
 title: A configurable status strip beside the composer replaces the in-field context meter
-status: accepted
+status: superseded by 0057
 date: 2026-11-27
 decided-by: "@Dyqmin"
 affects: [docs/architecture/read-model.md, docs/architecture/cli-facts.md, docs/product/glossary.md, docs/product/requirements.md]

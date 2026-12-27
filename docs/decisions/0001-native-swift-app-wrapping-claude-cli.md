@@ -6,6 +6,8 @@ date: 2026-11-27
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/vision.md, docs/architecture/overview.md, CLAUDE.md]
 ---
+**Changed since** (noted 2026-12-28): Codex is a second harness (ADR 0213), so not every Session is run by `claude`.
+
 ## Decision
 
 AppName is a native macOS app written in Swift (SwiftUI for chrome, AppKit where performance or control

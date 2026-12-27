@@ -6,6 +6,8 @@ date: 2026-11-29
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/glossary.md, docs/architecture/commands.md, docs/architecture/layouts.md, docs/architecture/read-model.md, docs/architecture/cli-facts.md, docs/architecture/runners.md, docs/architecture/codex-facts.md, docs/product/roadmap.md]
 ---
+**Changed since** (noted 2026-12-28): side chats are tabs of the side pane, not a panel of their own (ADR 0194).
+
 ## Decision
 
 **What a side chat is.** Like the desktop app's Side chat (⌘;), a side chat is a fork of the Session as it is

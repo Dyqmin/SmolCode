@@ -6,6 +6,8 @@ date: 2026-12-22
 decided-by: "@Dyqmin"
 affects: [docs/architecture/layouts.md, docs/product/visual-design.md, docs/product/glossary.md, docs/architecture/files.md, docs/architecture/workspaces.md, docs/architecture/read-model.md, docs/product/requirements.md]
 ---
+**Changed since** (noted 2026-12-28): Files, side chats and Changes are tabs of one side pane with one bar (ADRs 0194, 0196).
+
 ## Decision
 
 Supersedes ADR 0137 (8 pt gaps). Amends ADR 0090 (the rounded content panel), ADR 0103 (one full-width top bar),

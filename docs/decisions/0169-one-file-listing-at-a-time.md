@@ -6,6 +6,8 @@ date: 2026-12-16
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/files.md]
 ---
+**Changed since** (noted 2026-12-28): the tree reads the open folders from disk, not one listing of the whole folder (ADR 0203).
+
 ## Decision
 
 - **One listing at a time:** `FilesModel.reload()` returns at once while a listing runs and asks for one more

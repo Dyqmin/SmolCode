@@ -6,6 +6,8 @@ date: 2026-12-15
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/read-model.md, docs/architecture/runners.md]
 ---
+**Changed since** (noted 2026-12-28): the row kept in place is a visible one that isn't changing, not always the top one (ADR 0189).
+
 ## Decision
 
 - **When a live resize starts** (`NSWindow.willStartLiveResizeNotification`, or the first frame of a drag on a panel's

@@ -6,6 +6,8 @@ date: 2026-12-10
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/principles.md, docs/product/visual-design.md]
 ---
+**Changed since** (noted 2026-12-28): the working dots are gone (ADR 0155). The pulse holds.
+
 ## Decision
 
 Amends how ADR 0067's pulse and ADR 0105's working dots are drawn; what they look like doesn't change. Both are

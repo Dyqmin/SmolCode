@@ -6,6 +6,8 @@ date: 2026-11-29
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/commands.md, docs/architecture/process-lifecycle.md, docs/architecture/read-model.md, docs/architecture/cli-facts.md, docs/product/glossary.md, docs/product/visual-design.md]
 ---
+**Changed since** (noted 2026-12-28): commands run with `$SHELL -c` and the `PATH` read once from the user's shell; `-l` only when it couldn't be read (ADR 0171).
+
 ## Decision
 
 Typing `!` at the start of the composer enters **shell mode** (a `!` chip; Backspace on an empty field

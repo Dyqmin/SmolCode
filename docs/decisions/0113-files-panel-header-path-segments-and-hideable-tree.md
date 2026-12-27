@@ -6,6 +6,8 @@ date: 2026-12-05
 decided-by: "@Dyqmin"
 affects: [docs/product/visual-design.md, docs/architecture/files.md]
 ---
+**Changed since** (noted 2026-12-28): the header is laid out as in ADR 0190.
+
 ## Decision
 
 Amends ADR 0112's "Inside the panel", from Dominik's testing, to match the desktop app:

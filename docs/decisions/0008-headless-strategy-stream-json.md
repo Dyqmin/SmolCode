@@ -6,6 +6,8 @@ date: 2026-11-27
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/runners.md, docs/architecture/cli-facts.md, docs/product/roadmap.md]
 ---
+**Changed since** (noted 2026-12-28): headless is the default Strategy (ADR 0027), and approvals go over the control channel, not through an MCP tool or a hook (ADR 0028).
+
 ## Decision
 
 In Milestone 2 add a headless Strategy:

@@ -6,6 +6,8 @@ date: 2026-11-27
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/visual-design.md, docs/architecture/layouts.md]
 ---
+**Changed since** (noted 2026-12-28): the readable column is 728 pt (ADR 0087), and inline code is 0.9 of its text's size (ADR 0084).
+
 ## Decision
 
 The transcript uses a `Typography` theme token (`Theme.type`) instead of the macOS text styles:

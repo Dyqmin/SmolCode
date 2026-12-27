@@ -6,6 +6,8 @@ date: 2026-11-27
 decided-by: "@Dyqmin"
 affects: [docs/architecture/runners.md, docs/architecture/overview.md, docs/product/requirements.md]
 ---
+**Changed since** (noted 2026-12-28): headless is the default Strategy, not the terminal (ADR 0027).
+
 ## Decision
 
 A Session is run by a Runner implementing `SessionRunner` (module Runners). Each Strategy declares its

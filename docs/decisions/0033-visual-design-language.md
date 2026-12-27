@@ -6,6 +6,8 @@ date: 2026-11-27
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/visual-design.md, docs/architecture/layouts.md, docs/product/principles.md]
 ---
+**Changed since** (noted 2026-12-28): the composer is an opaque field in ink (ADR 0100), the spring overshoots slightly (ADR 0044), and the Catch-up card is gone (ADR 0122).
+
 ## Decision
 
 The app is drawn with three surfaces: the window, Liquid Glass for floating chrome (toolbar, composer,

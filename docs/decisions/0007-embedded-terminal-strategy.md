@@ -6,6 +6,8 @@ date: 2026-11-27
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/runners.md, docs/architecture/process-lifecycle.md, docs/architecture/cli-facts.md]
 ---
+**Changed since** (noted 2026-12-28): headless is the default Strategy, not the terminal (ADR 0027).
+
 ## Decision
 
 The default Strategy in Milestone 1 runs interactive `claude` (`--resume <id>` for existing Sessions,

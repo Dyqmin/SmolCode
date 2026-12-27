@@ -6,6 +6,8 @@ date: 2026-12-01
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/visual-design.md, docs/architecture/layouts.md]
 ---
+**Changed since** (noted 2026-12-28): the default preset is JetBrains Islands (ADR 0186), and monospaced chrome text is JetBrains Mono (ADR 0120).
+
 ## Decision
 
 Supersedes ADR 0065 (palette and amber accent). Part of the UI redesign after the "Claude Code UI — minimal"

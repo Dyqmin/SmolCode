@@ -6,6 +6,8 @@ date: 2026-11-27
 decided-by: "@Dyqmin"
 affects: [docs/architecture/read-model.md]
 ---
+**Changed since** (noted 2026-12-28): a failing step stays in its group (ADR 0043), and the desktop app's Task list and Next step calls have rows of their own (ADRs 0104, 0143).
+
 ## Decision
 
 The transcript groups steps the way the official desktop app does: one collapsed group per stretch between

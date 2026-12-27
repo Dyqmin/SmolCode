@@ -6,6 +6,8 @@ date: 2026-11-27
 decided-by: "@Dyqmin"
 affects: [docs/architecture/workspaces.md, docs/product/glossary.md, docs/product/requirements.md]
 ---
+**Changed since** (noted 2026-12-28): Sessions started elsewhere aren't assigned by their folder (ADR 0049; opt-in per Workspace, ADR 0128), and the jump bar is gone (ADR 0090). The hierarchy and the name hold.
+
 ## Decision
 
 - Hierarchy Workspace › Section › Session. A Workspace holds a list of repo folders and their Sessions and

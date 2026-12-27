@@ -6,6 +6,8 @@ date: 2026-11-27
 decided-by: "@Dyqmin"
 affects: [docs/product/glossary.md, docs/architecture/workspaces.md, docs/architecture/cli-facts.md]
 ---
+**Changed since** (noted 2026-12-28): who belongs to a Workspace, and removing, follow ADR 0049, and the last folder is kept per Workspace (ADR 0185).
+
 ## Decision
 
 **Sections aren't folders; they're spaces for Sessions.** Starting a Session works like the desktop app:

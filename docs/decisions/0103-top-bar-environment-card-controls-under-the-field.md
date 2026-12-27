@@ -6,6 +6,8 @@ date: 2026-12-02
 decided-by: "@Dyqmin"
 affects: [docs/architecture/layouts.md, docs/product/visual-design.md, docs/architecture/read-model.md, docs/product/glossary.md, docs/architecture/workspaces.md, docs/product/requirements.md, docs/architecture/commands.md, docs/architecture/cli-facts.md]
 ---
+**Changed since** (noted 2026-12-28): the top bar is split into a bar per panel (ADR 0190), the environment card is off by default (ADR 0199), Plan usage is one line per limit (ADR 0207), and one menu picks the model and effort (ADR 0214).
+
 ## Decision
 
 From Dominik's update of the "Claude Code UI — minimal" design (2026-12-02). Supersedes ADR 0101's rail and

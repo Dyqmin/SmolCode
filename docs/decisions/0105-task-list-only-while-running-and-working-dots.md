@@ -6,6 +6,8 @@ date: 2026-12-03
 decided-by: "@Dyqmin"
 affects: [docs/architecture/read-model.md, docs/product/glossary.md, docs/product/principles.md, docs/product/visual-design.md]
 ---
+**Changed since** (noted 2026-12-28): a running step's title shines instead of showing working dots (ADR 0155).
+
 ## Decision
 
 Supersedes ADR 0104's Task list display (the rows, the fold and the headless opt-in stay); amends the

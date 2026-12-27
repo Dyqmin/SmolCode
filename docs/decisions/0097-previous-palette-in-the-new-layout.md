@@ -6,6 +6,8 @@ date: 2026-12-01
 decided-by: "@Dyqmin"
 affects: [docs/product/visual-design.md, docs/architecture/layouts.md]
 ---
+**Changed since** (noted 2026-12-28): the amber palette is a preset, not the default (ADRs 0098, 0186).
+
 ## Decision
 
 Amends ADR 0089 (its palette only; presets, fonts, radii and the layout of ADRs 0090–0096 stay).

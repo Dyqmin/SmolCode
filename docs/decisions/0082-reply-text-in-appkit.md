@@ -6,6 +6,8 @@ date: 2026-11-30
 decided-by: "@Dyqmin"
 affects: [docs/product/visual-design.md, docs/architecture/read-model.md]
 ---
+**Changed since** (noted 2026-12-28): tables have no card (ADR 0087).
+
 ## Decision
 
 - A reply's blocks are drawn as **one** read-only, selectable `NSTextView` (`ReplyTextView`, AppUI) instead

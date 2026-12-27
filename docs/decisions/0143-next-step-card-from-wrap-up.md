@@ -6,6 +6,8 @@ date: 2026-12-09
 decided-by: Claude (requested by @Dyqmin)
 affects: [docs/architecture/read-model.md, docs/architecture/cli-facts.md, docs/product/glossary.md, docs/product/visual-design.md]
 ---
+**Changed since** (noted 2026-12-28): an earlier turn's next step stays in its place as a collapsed row (ADR 0148).
+
 ## Decision
 
 The desktop app's `mcp__ccd_turn__wrap_up` call, which we hid until now, shows as a **Next step** card: the

@@ -6,6 +6,8 @@ date: 2026-11-28
 decided-by: Claude (requested by @Dyqmin)
 affects: [docs/architecture/workspaces.md, docs/architecture/overview.md, docs/product/glossary.md, docs/product/roadmap.md, docs/product/review-notes.md]
 ---
+**Changed since** (noted 2026-12-28): the list comes from the paths kept in the app's defaults, not from one folder (ADR 0204).
+
 ## Decision
 
 Follows ADR 0060, which left worktrees behind. **Session ▸ Worktrees…** opens a sheet listing every worktree

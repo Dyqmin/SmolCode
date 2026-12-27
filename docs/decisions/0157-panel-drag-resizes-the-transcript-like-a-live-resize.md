@@ -6,6 +6,8 @@ date: 2026-12-14
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/read-model.md]
 ---
+**Changed since** (noted 2026-12-28): when the drag ends only the rows on screen are re-measured, the others over the next frames (ADR 0159).
+
 ## Decision
 
 - A drag on a `PanelResizeHandle` (the Files panel's and the side chat's leading edge, the Files tree divider)

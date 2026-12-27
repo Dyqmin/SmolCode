@@ -6,6 +6,8 @@ date: 2026-11-27
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/glossary.md, docs/architecture/workspaces.md]
 ---
+**Changed since** (noted 2026-12-28): the button at the sidebar's foot is gone; Import Session… is in the File menu (ADR 0208).
+
 ## Decision
 
 The sidebar no longer lists Unsorted. In its place, an **Import Session… N** button at the sidebar's foot

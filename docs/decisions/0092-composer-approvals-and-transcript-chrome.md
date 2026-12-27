@@ -6,6 +6,8 @@ date: 2026-12-01
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/visual-design.md, docs/product/principles.md, docs/product/review-notes.md]
 ---
+**Changed since** (noted 2026-12-28): the composer is an opaque field in ink (ADR 0100), and tool runs are plain text rows, not pills (ADR 0155).
+
 ## Decision
 
 Part of the redesign after the "Claude Code UI — minimal" design.

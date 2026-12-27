@@ -6,6 +6,8 @@ date: 2026-12-01
 decided-by: "@Dyqmin"
 affects: [docs/product/visual-design.md, docs/architecture/layouts.md]
 ---
+**Changed since** (noted 2026-12-28): this palette is the Stone preset; the default is JetBrains Islands (ADR 0186).
+
 ## Decision
 
 Amends ADR 0097 (and ADR 0089's palette). Dominik changed the colors in the "Claude Code UI — minimal" design;

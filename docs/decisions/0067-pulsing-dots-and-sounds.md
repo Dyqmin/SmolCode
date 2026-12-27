@@ -6,6 +6,8 @@ date: 2026-11-28
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/principles.md, docs/product/glossary.md, docs/product/requirements.md, docs/product/visual-design.md]
 ---
+**Changed since** (noted 2026-12-28): every dot is filled (ADR 0078), and both sounds are off until one is chosen (ADR 0069).
+
 ## Decision
 
 Amends principles.md ("Attention", "Motion") and the Attention colors of ADR 0065.

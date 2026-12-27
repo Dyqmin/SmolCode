@@ -1,7 +1,7 @@
 ---
 number: 0073
 title: The diff view draws lines in a table with computed heights; comments work as in ADR 0071
-status: proposed
+status: superseded by 0095
 date: 2026-11-29
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/read-model.md, docs/product/glossary.md, docs/product/visual-design.md]

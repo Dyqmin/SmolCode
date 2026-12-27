@@ -6,6 +6,8 @@ date: 2026-12-03
 decided-by: Claude, accepted by "@Dyqmin"
 affects: [docs/product/glossary.md, docs/architecture/workspaces.md, docs/architecture/read-model.md, docs/architecture/runners.md, docs/architecture/process-lifecycle.md, docs/architecture/commands.md, docs/architecture/cli-facts.md]
 ---
+**Changed since** (noted 2026-12-28): an Account belongs to one harness and a Workspace picks one for each (ADR 0228), and Plan usage follows the selected Session (ADR 0227).
+
 ## Decision
 
 An **Account** is a name and a CLI config folder. Each Workspace uses one Account; every `claude` the app

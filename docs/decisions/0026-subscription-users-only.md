@@ -6,6 +6,8 @@ date: 2026-11-27
 decided-by: "@Dyqmin"
 affects: [docs/product/vision.md, docs/architecture/runners.md, docs/product/requirements.md, docs/product/roadmap.md]
 ---
+**Changed since** (noted 2026-12-28): headless is the default Strategy, not the terminal (ADR 0027).
+
 ## Decision
 
 The app targets users on a Claude subscription (logged in via OAuth), and only them. API-key users (and

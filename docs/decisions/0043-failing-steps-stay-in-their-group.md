@@ -6,6 +6,8 @@ date: 2026-11-27
 decided-by: "@Dyqmin"
 affects: [docs/architecture/read-model.md, docs/product/review-notes.md]
 ---
+**Changed since** (noted 2026-12-28): a collapsed group with a failing step has a red "Failed" badge (ADR 0151).
+
 ## Decision
 
 Replaces ADR 0037's one difference from the desktop app, and ADR 0042. A failing step (a tool error, a failed

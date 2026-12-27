@@ -6,6 +6,8 @@ date: 2026-12-22
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/workspaces.md]
 ---
+**Changed since** (noted 2026-12-28): a new Session's folder and branch pickers are rows of the environment card, in the center of its screen (ADR 0199).
+
 ## Decision
 
 - **The folder picked last is kept per Workspace** (`lastPickedFolders` in the app's defaults; No folder counts as a

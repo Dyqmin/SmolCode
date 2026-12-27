@@ -6,6 +6,8 @@ date: 2026-12-01
 decided-by: "@Dyqmin"
 affects: [docs/architecture/layouts.md, docs/architecture/commands.md, docs/product/visual-design.md, docs/product/requirements.md]
 ---
+**Changed since** (noted 2026-12-28): the rail is gone (ADR 0103), and the panels beside the Session slide (ADR 0202). The history keys hold.
+
 ## Decision
 
 Amends ADRs 0090, 0093 and 0096.

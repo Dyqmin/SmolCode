@@ -6,6 +6,8 @@ date: 2026-11-28
 decided-by: Claude (requested by @Dyqmin)
 affects: [docs/architecture/workspaces.md, docs/architecture/overview.md, docs/architecture/cli-facts.md, docs/product/glossary.md, docs/product/roadmap.md, docs/product/review-notes.md]
 ---
+**Changed since** (noted 2026-12-28): worktrees go in the repo's `.claude/worktrees`, named after the task (ADR 0204), and the folder and branch are picked on the new Session screen (ADR 0185).
+
 ## Decision
 
 Extends ADR 0047 (the folder chip). Under a new Session's composer, next to the folder chip:

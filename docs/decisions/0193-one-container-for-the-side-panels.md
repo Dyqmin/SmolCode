@@ -6,6 +6,8 @@ date: 2026-12-22
 decided-by: "@Dyqmin"
 affects: [docs/architecture/layouts.md, docs/architecture/files.md, docs/architecture/process-lifecycle.md, docs/product/visual-design.md, docs/product/glossary.md]
 ---
+**Changed since** (noted 2026-12-28): the sliding is done by the AppKit shell, not `SlidingPanel` (ADR 0202).
+
 ## Decision
 
 Amends ADRs 0112, 0191 and 0192.

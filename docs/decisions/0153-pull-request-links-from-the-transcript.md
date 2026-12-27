@@ -6,6 +6,8 @@ date: 2026-12-10
 decided-by: Claude (requested by @Dyqmin)
 affects: [docs/architecture/read-model.md, docs/architecture/runners.md, docs/architecture/cli-facts.md, docs/product/visual-design.md]
 ---
+**Changed since** (noted 2026-12-28): titles come from GitHub (ADR 0177).
+
 ## Decision
 
 The cheap half of the desktop app's PR links, built so the PR App tools (the desktop app's `ccd_pr`, still to be

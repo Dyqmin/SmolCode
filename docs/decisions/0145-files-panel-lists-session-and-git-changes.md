@@ -6,6 +6,8 @@ date: 2026-12-10
 decided-by: "@Dyqmin"
 affects: [docs/architecture/files.md, docs/architecture/read-model.md, docs/architecture/layouts.md, docs/architecture/overview.md, docs/product/glossary.md, docs/product/visual-design.md, docs/product/roadmap.md]
 ---
+**Changed since** (noted 2026-12-28): the Files · Session · Git switch is gone; Changes is a side pane tab of its own (ADR 0196).
+
 ## Decision
 
 Supersedes ADR 0095 (the changes sheet). Dominik asked for the diffs to live in the Files panel, with three views of

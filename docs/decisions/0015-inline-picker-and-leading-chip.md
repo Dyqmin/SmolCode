@@ -6,6 +6,8 @@ date: 2026-11-27
 decided-by: "@Dyqmin"
 affects: [docs/architecture/commands.md, docs/product/requirements.md, docs/architecture/layouts.md]
 ---
+**Changed since** (noted 2026-12-28): in prompt history Return inserts and ⇥ switches scope (ADR 0093), and the Picker no longer switches Workspaces (ADR 0090).
+
 ## Decision
 
 - One Picker component: a searchable list anchored to the composer with pluggable data source and actions,

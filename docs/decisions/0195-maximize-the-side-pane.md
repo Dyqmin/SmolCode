@@ -6,6 +6,8 @@ date: 2026-12-23
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/layouts.md, docs/product/visual-design.md, docs/product/glossary.md]
 ---
+**Changed since** (noted 2026-12-28): the AppKit shell does the covering (ADR 0202), and Attach as Context opens the floating composer instead of going back to the chat (ADR 0200).
+
 ## Decision
 
 - **Maximize** (⇧⌘M, or the button beside the pane's toggle) makes the side pane cover the Session's panel. The sidebar and

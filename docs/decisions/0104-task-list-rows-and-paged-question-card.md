@@ -6,6 +6,8 @@ date: 2026-12-03
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/read-model.md, docs/architecture/runners.md, docs/architecture/cli-facts.md, docs/product/glossary.md]
 ---
+**Changed since** (noted 2026-12-28): only the newest Task list shows, while its turn runs (ADR 0105), and `wrap_up` shows as a Next step card (ADR 0143).
+
 ## Decision
 
 **Task list.** A call that changes the Task list (the desktop app's `mcp__ccd_turn__update_plan`, the CLI's

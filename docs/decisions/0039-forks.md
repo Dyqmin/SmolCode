@@ -6,6 +6,8 @@ date: 2026-11-27
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/glossary.md, docs/architecture/runners.md, docs/architecture/workspaces.md, docs/architecture/read-model.md, docs/architecture/codex-facts.md, docs/product/roadmap.md]
 ---
+**Changed since** (noted 2026-12-28): the floating fork button on a reply is gone; Fork is in the bar under the message (ADR 0059).
+
 ## Decision
 
 **Showing forks.** A fork's file starts with a copy of its parent's lines, same uuids (cli-facts, "Forks"),

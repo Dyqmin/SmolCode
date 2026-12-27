@@ -6,6 +6,8 @@ date: 2026-12-01
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/visual-design.md, docs/architecture/layouts.md]
 ---
+**Changed since** (noted 2026-12-28): Appearance is Dark, Light or Match system for every theme (ADR 0124).
+
 ## Decision
 
 Amends ADR 0065 ("ink is always dark"). Ink keeps its look (opaque close shades, filled panels, ink glass with an

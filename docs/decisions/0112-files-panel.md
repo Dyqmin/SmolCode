@@ -6,6 +6,8 @@ date: 2026-12-04
 decided-by: "@Dyqmin"
 affects: [docs/product/glossary.md, docs/product/visual-design.md, docs/architecture/layouts.md, docs/architecture/overview.md, docs/architecture/files.md]
 ---
+**Changed since** (noted 2026-12-28): the filter is gone (ADR 0145), the panel is a tab of the side pane (ADR 0194), and ignored files show, dimmed (ADR 0203).
+
 ## Decision
 
 A **Files panel** beside the Session, like the desktop app's: a file tree of the Session's folder and a read-only

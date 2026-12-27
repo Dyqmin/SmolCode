@@ -6,6 +6,8 @@ date: 2026-12-01
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/product/visual-design.md, docs/architecture/layouts.md, docs/architecture/workspaces.md, docs/architecture/runners.md, docs/product/glossary.md]
 ---
+**Changed since** (noted 2026-12-28): there is a top bar again and no content header (ADR 0103), the panels are flat, not rounded (ADR 0190), Session rows have two lines (ADR 0180), and the Workspace card is one line, its menu with other actions (ADR 0208).
+
 ## Decision
 
 Supersedes ADR 0041 (full-width top bar). Part of the redesign after the "Claude Code UI — minimal" design,
