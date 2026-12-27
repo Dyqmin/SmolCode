@@ -41,8 +41,9 @@ final class SessionSelectionStore {
     }
 
     @ObservationIgnored private var observation: AnyDatabaseCancellable?
-    /// The file being read to replace the shown transcript (`showMoved`).
-    @ObservationIgnored private var swap: (file: URL, task: Task<Void, Never>)?
+    /// The file being read to replace the shown transcript (`showMoved`): the last one asked for.
+    @ObservationIgnored private var swap: (file: URL, number: Int, task: Task<Void, Never>)?
+    @ObservationIgnored private var swaps = 0
 
     @ObservationIgnored private let store: SessionIndexStore
     @ObservationIgnored private let indexer: SessionIndexer
@@ -77,6 +78,7 @@ final class SessionSelectionStore {
     func closeTranscript() {
         transcript?.stopWatching()
         transcript = nil
+        swap = nil
     }
 
     /// Opens the selected Session's transcript; nothing is selected any more if it's neither indexed nor new.
@@ -175,17 +177,19 @@ final class SessionSelectionStore {
     }
 
     /// Shows the file a Session's transcript goes on in: a new one's once its harness made it, or the one a rewind moved it to.
-    /// It's read first, so the conversation doesn't blink out.
+    /// It's read first, so the conversation doesn't blink out. Asked for another file meanwhile, it shows the last one.
     func showMoved(to file: URL, of id: SessionID) async {
         if let swap, swap.file == file { return await swap.task.value }
         // A fork's preview is replaced once its own file is read (`replaceForkPreview`).
         guard let t = transcript(of: id), t.preview == nil, t.fileURL.resolvingSymlinksInPath() != file.resolvingSymlinksInPath() else { return }
+        swaps += 1
+        let number = swaps
         let task = Task {
             let next = TranscriptModel(sessionID: id, fileURL: file)
             next.forkOrigin = t.forkOrigin
             next.forkParentTitle = t.forkParentTitle
             await next.refresh()
-            guard transcript === t else { return }
+            guard swap?.number == number, transcript === t else { return }
             t.stopWatching()
             next.keepOpened(from: t)
             transcript = next
@@ -194,9 +198,9 @@ final class SessionSelectionStore {
             let cut = harnesses.driver(of: id).ownLinesStart(in: file)
             if cut > 0 { needs.transcriptCut(cut, id) }
         }
-        swap = (file, task)
+        swap = (file, number, task)
         await task.value
-        if swap?.file == file { swap = nil }
+        if swap?.number == number { swap = nil }
     }
 
     /// Lines were added. A new Session's file appears with its first one, so the watcher starts here.

@@ -200,6 +200,31 @@ struct SessionSelectionTests {
         await end()
     }
 
+    /// Asked for another file while one is read: the last one asked for is shown, though the first is read sooner.
+    @Test(.timeLimit(.minutes(1))) func theLastMoveWins() async throws {
+        let (a, _) = try await two()
+        let short = try write("short", ["Short"]), long = try write("long", (0..<2000).map { "Long \($0)" })
+        let first = Task { await model.selection.showMoved(to: short, of: a) }
+        let last = Task { await model.selection.showMoved(to: long, of: a) }
+        _ = await (first.value, last.value)
+        #expect(model.transcript?.fileURL == long && prompts.count == 2000)
+        await end()
+    }
+
+    /// What was being read when the Session was left doesn't stand in for the same file asked for once it's back.
+    @Test(.timeLimit(.minutes(1))) func aMoveIsReadAgainAfterLeaving() async throws {
+        let (a, b) = try await two()
+        let new = try write("moved", (0..<2000).map { "Moved \($0)" })
+        let left = Task { await model.selection.showMoved(to: new, of: a) }
+        await Task.yield()
+        model.select(b)
+        model.select(a)
+        let back = Task { await model.selection.showMoved(to: new, of: a) }
+        _ = await (left.value, back.value)
+        #expect(model.transcript?.fileURL == new && prompts.count == 2000)
+        await end()
+    }
+
     /// A draft has no file yet: where it'll be follows its folder, also when it's started.
     @Test(.timeLimit(.minutes(1))) func aDraftsTranscriptFollowsItsFolder() async throws {
         let id = model.startNewSession(folder: nil)
