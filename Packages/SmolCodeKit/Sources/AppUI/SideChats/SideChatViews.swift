@@ -68,8 +68,8 @@ struct SideChatPanel: View {
             SideChatField()
         }
         // The transcript is read while the tab exists, however it was opened or closed.
-        .onAppear { model.loadSideTranscript() }
-        .onDisappear { model.sideChatPanelClosed() }
+        .onAppear { model.sideChats.loadTranscript() }
+        .onDisappear { model.sideChats.panelClosed() }
     }
 }
 
@@ -79,13 +79,13 @@ private struct SideChatContent: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if model.openSideChat != nil, let t = model.sideTranscript {
+        if model.sideChats.openID != nil, let t = model.sideChats.transcript {
             let runtime = model.runtime(for: t.sessionID)
             TranscriptTable(transcript: t, generation: t.generation, editingHeight: t.editingHeightChanged,
                             tail: tail(runtime), runtime: runtime, theme: theme,
                             reduceMotion: model.motion.reduceMotion,
                             onOpenChange: { model.showChanges(focus: $0) },
-                            intents: TranscriptIntents(agentName: model.agentName(t.sessionID), quote: { model.quoteInSideChat($0) }), onSendPrompt: { _ in }, onSeenEnd: { _ in })
+                            intents: TranscriptIntents(agentName: model.agentName(t.sessionID), quote: { model.sideChats.quote($0) }), onSendPrompt: { _ in }, onSeenEnd: { _ in })
                 .environment(\.floatingInsets, FloatingInsets())  // nothing floats over the side chat's transcript
                 .id(ObjectIdentifier(t))
                 .overlay {
@@ -111,7 +111,7 @@ private struct SideChatContent: View {
     /// The prompt being sent (without its side chat reminder), replies streaming in, approvals.
     private func tail(_ runtime: SessionRuntime?) -> [TailRow] {
         guard let runtime else { return [] }
-        let openRun = { if case .toolRun? = model.sideTranscript?.rows.last { true } else { false } }()
+        let openRun = { if case .toolRun? = model.sideChats.transcript?.rows.last { true } else { false } }()
         return runtime.liveRows(openRun: openRun, display: SideChatMarker.display)
             + (runtime.pendingRequests + [runtime.question].compactMap(\.self)).map(TailRow.request)
     }
@@ -126,18 +126,19 @@ private struct SideChatField: View {
     var body: some View {
         VStack(spacing: theme.spacing.s) {
             // A quote from Ask in Side Chat or Quote waits here for the question (ADR 0110).
-            if let quote = model.pendingSideChatQuote {
-                QuoteChip(text: quote) { model.removeSideChatQuote() }
+            if let quote = model.sideChats.waitingQuote {
+                QuoteChip(text: quote) { model.sideChats.removeQuote() }
             }
-            MessageField(placeholder: model.openSideChat == nil ? "Ask on the side…" : "Follow up…",
-                         enabled: model.openSideChat != nil || model.canStartSideChat,
-                         busy: model.runtime(for: model.openSideChat)?.isTurnActive == true,
-                         onStop: { Task { await model.interruptSideChat() } },
+            MessageField(placeholder: model.sideChats.openID == nil ? "Ask on the side…" : "Follow up…",
+                         enabled: model.sideChats.openID != nil || model.sideChats.canStart,
+                         busy: model.runtime(for: model.sideChats.openID)?.isTurnActive == true,
+                         onStop: { Task { await model.sideChats.interrupt() } },
                          focusOnAppear: !model.toggles.sidePane.restored,
-                         focusKey: FocusKey(chat: model.openSideChat, open: model.sideChatPanelOpen,
-                                            request: model.sideChatFocusRequest),
+                         focusKey: FocusKey(chat: model.sideChats.openID, open: model.sideChats.isPanelOpen,
+                                            request: model.sideChats.focusRequest),
                          draft: draft) { q in
-                Task { await model.askSideChat(q) }
+                guard let field = model.sideChats.field else { return }
+                Task { await model.sideChats.ask(q, from: field) }
             }
             .messageFieldSurface(theme)
         }
@@ -145,9 +146,8 @@ private struct SideChatField: View {
     }
 
     private var draft: Binding<String>? {
-        guard let parent = model.selectedSessionID else { return nil }
-        let key = SideChatDraft(parent: parent, chat: model.openSideChat)
-        return Binding { [model] in model.sideChatDrafts[key] ?? "" } set: { [model] in model.sideChatDrafts[key] = $0.isEmpty ? nil : $0 }
+        guard let field = model.sideChats.field else { return nil }
+        return Binding { [model] in model.sideChats.draft(for: field) } set: { [model] in model.sideChats.setDraft($0, for: field) }
     }
 
     private struct FocusKey: Hashable {

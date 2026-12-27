@@ -15,7 +15,7 @@ enum PanelBench {
         Task {
             try? await Task.sleep(for: .seconds(6))
             let only = UserDefaults.standard.bool(forKey: "panelBenchOnly")
-            for toggle in only ? [] : [model.toggleFilesPanel, model.toggleSideChatPanel, { model.toggles.sidebarVisible.toggle() }] {
+            for toggle in only ? [] : [model.toggleFilesPanel, model.sideChats.togglePanel, { model.toggles.sidebarVisible.toggle() }] {
                 for _ in 0..<(count * 2) {
                     toggle()
                     try? await Task.sleep(for: .milliseconds(1200))

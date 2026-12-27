@@ -88,11 +88,11 @@ extension TranscriptContent {
             openPlan: { model.showPlan() },
             planComments: { model.planComments($0).count },
             decidePlan: { decision, request in Task { await model.decide(decision, on: request) } },
-            openSideChat: { model.showSideChat($0) },
+            openSideChat: { model.sideChats.show($0) },
             openForkParent: { model.openForkParent($0) },
             app: model,
             quote: { text in if let id = model.selectedSessionID { model.composer.quote(text, for: id) } },
-            askInSideChat: { model.askInSideChat($0) },
+            askInSideChat: { model.sideChats.askAbout($0) },
             openLink: { model.openLinkedFile($0) },
             linkedFile: { model.linkedFile($0)?.path },
             fileAction: { model.perform($1, onMention: $0) })
@@ -103,7 +103,7 @@ extension TranscriptContent {
     func markers(_ t: TranscriptModel) -> RowMarkers {
         guard t.sessionID == model.selectedSessionID else { return RowMarkers() }
         var byRow: [ByteOffset: [SideChatItem]] = [:]
-        for item in model.selectedSideChats {
+        for item in model.sideChats.items {
             guard let anchor = item.anchor, let row = t.rows.last(where: { $0.firstOffset <= anchor }) else { continue }
             byRow[row.id, default: []].append(item)
         }
@@ -127,7 +127,7 @@ extension TranscriptContent {
             guard let row = t.rows.last(where: { UInt64($0.firstOffset) < outcome.anchor }) else { continue }
             outcomes[row.id, default: []].append(outcome)
         }
-        return RowMarkers(goals: outcomes, sideChats: byRow, open: model.sideChatPanelOpen ? model.openSideChat : nil, fork: fork,
+        return RowMarkers(goals: outcomes, sideChats: byRow, open: model.sideChats.isPanelOpen ? model.sideChats.openID : nil, fork: fork,
                           nested: nested, startedFrom: started)
     }
 

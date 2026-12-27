@@ -110,7 +110,7 @@ struct AttentionStoreTests {
         #expect(observes { model.startingPrompts[id] = .init(text: "x", images: []) })
         #expect(model.attention.isTurnLive(id) && model.isTurnLive(id))
         #expect(observes { model.startingPrompts[id] = nil })
-        #expect(observes { model.sideChatParents[chat] = id })
+        #expect(observes { model.sideChats.started(chat, of: id, question: "?") })
         #expect(observes { rt.unreviewed = true })
         #expect(model.attention.state(of: id) == .doneUnreviewed)
         #expect(observes { model.startNewSession(folder: nil) })  // the selection

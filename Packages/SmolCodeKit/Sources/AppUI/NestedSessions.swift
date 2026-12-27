@@ -181,7 +181,7 @@ extension AppModel {
     /// The nested Session tools for a Session: none in a side chat, nor in a nested Session (one level).
     func nestedTools(for id: SessionID) -> NestedSessionTools? {
         guard defaults.object(forKey: Self.nestedSessionsKey) as? Bool ?? true,
-              !isSideChat(id), nested.parents[id.rawValue] == nil, !nested.startingChildren.contains(id) else { return nil }
+              !sideChats.isSideChat(id), nested.parents[id.rawValue] == nil, !nested.startingChildren.contains(id) else { return nil }
         return NestedSessionTools(harness: harness(of: id),
                                   start: { [weak self] in await self?.startSessionCall(id, $0) ?? ("The app is closing.", true) },
                                   dismiss: { [weak self] in await self?.dismissTaskCall(id, $0) ?? ("The app is closing.", true) },

@@ -194,7 +194,7 @@ struct CodexSessionTests {
         #expect(model.harness(of: id) == .codex)
         #expect(model.harnesses.codex.sessions[id]?.threadID == thread)
         #expect(model.transcript?.sessionID == id)
-        #expect(model.canFork(id) && model.canRewind(id) && !model.canUseRemoteControl(id) && model.canStartSideChat)
+        #expect(model.canFork(id) && model.canRewind(id) && !model.canUseRemoteControl(id) && model.sideChats.canStart)
         #expect(model.connectorFolder(of: id) != nil)
         // Whoever starts it, it's Codex that runs, on the thread the index knows.
         let codex = FakeCodex(), claude = InMemoryLauncher()
@@ -352,16 +352,16 @@ struct CodexSessionTests {
         let (model, codex, parent, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
         model.harnesses.codex.pick(for: parent) { $0.mode = .auto; $0.model = "big"; $0.effort = "high" }
-        await model.askSideChat("Why?")
+        await model.sideChats.ask("Why?", from: SideChatDraft(parent: parent, chat: nil))
         let side = try #require(codex.sessions.first)
-        #expect(side != parent && model.selectedSessionID == parent && model.isSideChat(side) && model.nestedTools(for: side) == nil)
+        #expect(side != parent && model.selectedSessionID == parent && model.sideChats.isSideChat(side) && model.nestedTools(for: side) == nil)
         let fork = try #require(codex.sent(side, "thread/fork").first)
         #expect(fork["threadId"]?.stringValue == parent.rawValue && fork["lastTurnId"] == nil)
         let turn = try #require(codex.sent(side, "turn/start").first)
         #expect(turn["model"] == "big" && turn["effort"] == "high" && turn["approvalsReviewer"] == "auto_review")
         #expect(codex.prompts(side) == [SideChatMarker.reminder + "Why?"])
         #expect(codex.sent(side, "thread/name/set").first?["name"] == "btw: Why?")
-        #expect(model.selectedSideChats.map(\.question) == ["Why?"] && model.openSideChat == side)
+        #expect(model.sideChats.items.map(\.question) == ["Why?"] && model.sideChats.openID == side)
         #expect(try model.store.assignment(of: side) == nil)
         await model.services.pool.shutdownAll()
     }

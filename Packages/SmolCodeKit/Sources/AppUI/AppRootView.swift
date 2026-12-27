@@ -262,7 +262,7 @@ public struct AppCommands: Commands {
             Button("Find in Files…") { model?.findInFiles() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(model?.selectedSessionFolder == nil)
-            Button(model?.sideChatPanelOpen == true ? "Hide Side Chat" : "Show Side Chat") { model?.toggleSideChatPanel() }
+            Button(model?.sideChats.isPanelOpen == true ? "Hide Side Chat" : "Show Side Chat") { model?.sideChats.togglePanel() }
                 .keyboardShortcut(";", modifiers: .command)
                 .disabled(model?.selectedSessionID == nil)
             Button(model?.toggles.sidePane.cover.wanted == true ? "Show the Chat" : "Maximize Side Pane") {
@@ -270,8 +270,8 @@ public struct AppCommands: Commands {
             }
             .keyboardShortcut("m", modifiers: [.command, .shift])
             .disabled(model?.selectedSessionID == nil || model?.toggles.sidePane.isOpen != true)
-            Button("New Side Chat") { model?.newSideChat() }
-                .disabled(!(model?.canStartSideChat ?? false))
+            Button("New Side Chat") { model?.sideChats.new() }
+                .disabled(!(model?.sideChats.canStart ?? false))
             Divider()
             FolderActions(folder: model?.selectedSessionFolder)
             Divider()

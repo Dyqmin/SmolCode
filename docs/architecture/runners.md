@@ -432,7 +432,7 @@ servers hosted by the app"); no process or port of their own.
     open, else the turn that moved the task (`setForkPoint`). A child has its parent's harness;
     `ensureRuntime` starts either's process. An open offer is a tail row (`AppModel.withOpenOffer`), as Codex's file has the call only once
     it's answered. Tests: `CodexNestedSessionsTests` (in-memory `app-server`, `CodexDriver.launcher`).
-  - Not given to side chats (`AppModel.isSideChat`) or to nested Sessions, also not while one starts (`startingChildren`). The Settings switch is `nestedSessions`.
+  - Not given to side chats (`SideChatStore.isSideChat`) or to nested Sessions, also not while one starts (`startingChildren`). The Settings switch is `nestedSessions`.
   - Tests: `NestedSessionsTests` (whole flows on in-memory processes, `ClaudeDriver.launcher`),
     `realCLIUsesTheNestedSessionTools` (real turns, on request).
 

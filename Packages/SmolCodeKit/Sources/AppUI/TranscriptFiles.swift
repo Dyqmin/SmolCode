@@ -22,11 +22,8 @@ extension AppModel {
             transcript = next
             next.startWatching()
             Task { await next.refresh() }  // what came between
-            // Side chats asked after a rewind's cut go under the last row that's left, as with Claude's.
             let cut = driver(of: id).ownLinesStart(in: file)
-            guard cut > 0 else { return }
-            sideChatBranchOffsets = sideChatBranchOffsets.mapValues { min($0, cut - 1) }
-            for (side, s) in startingSideChats where s.parent == id { startingSideChats[side]?.anchorRow = s.anchorRow.map { min($0, cut - 1) } }
+            if cut > 0 { sideChats.transcriptCut(at: cut, of: id) }
         }
         transcriptSwap = (file, task)
         await task.value
@@ -35,7 +32,7 @@ extension AppModel {
 
     func transcriptMoved(to file: URL, of id: SessionID) async {
         await showMovedTranscript(file, of: id)
-        if sideTranscript?.sessionID == id { loadSideTranscript() }
+        sideChats.transcriptMoved(of: id)
     }
 
     /// For a harness whose files name only the branch a Session started on, the one checked out while it works is noted here: its
@@ -47,7 +44,7 @@ extension AppModel {
 
     /// Lines were added. A new Session's file appears with its first one, so the watcher starts here.
     func transcriptWritten(_ id: SessionID) {
-        if let side = sideTranscript, side.sessionID == id { Task { await side.refresh() } }
+        sideChats.transcriptWritten(id)
         guard let t = transcript, t.sessionID == id, t.preview == nil else { return }
         if !t.isWatching { t.startWatching() }
         Task { await t.refresh() }

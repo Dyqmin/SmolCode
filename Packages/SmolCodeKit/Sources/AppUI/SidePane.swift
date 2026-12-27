@@ -59,14 +59,14 @@ import SwiftUI
         guard id == .sideChat, let parent = model.selectedSessionID else {
             return [BarTab(id: id, title: title, selected: shown, select: { pane.show(id) }, close: { pane.close(id) })]
         }
-        let chats = model.sideChatTabs[parent] ?? SideChatTabs()
+        let chats = model.sideChats.tabs[parent] ?? SideChatTabs()
         var tabs = chats.tabs.map { chat in
             BarTab(id: chat.id, title: chat.title, selected: shown && chats.active == chat.id,
-                   select: { model.showSideChat(chat.id) }, close: { model.closeSideChatTab(chat.id) })
+                   select: { model.sideChats.show(chat.id) }, close: { model.sideChats.closeTab(chat.id) })
         }
         if chats.showsNew {
             tabs.append(BarTab(id: "new side chat", title: "New side chat", selected: shown && chats.active == nil,
-                               select: { model.newSideChat() }, close: { model.closeSideChatTab(nil) }))
+                               select: { model.sideChats.new() }, close: { model.sideChats.closeTab(nil) }))
         }
         return tabs
     }
@@ -98,8 +98,8 @@ struct SidePane: View {
             .onChange(of: model.toggles.sidePane.cover.wanted) { _, wanted in
                 if !wanted {
                     if model.toggles.sidePane.isOpen { model.composer.requestFocus() }
-                } else if model.sideChatPanelOpen {
-                    model.sideChatFocusRequest += 1
+                } else if model.sideChats.isPanelOpen {
+                    model.sideChats.requestFocus()
                 } else if model.shellTerminalShown {
                     model.selectedShellTerminals?.shown?.focus()
                 } else {
@@ -229,16 +229,16 @@ private struct SidePaneMenu: View {
                 Text("New terminal")
             }
             .disabled(model.selectedSessionFolder == nil)
-            MenuRow { close(); model.newSideChat() } label: {
+            MenuRow { close(); model.sideChats.new() } label: {
                 icon(SideChatSymbol.name)
                 Text("New side chat")
             }
-            .disabled(!model.canStartSideChat)
-            let others = model.otherSideChats.prefix(Self.listed)
+            .disabled(!model.sideChats.canStart)
+            let others = model.sideChats.withoutTab.prefix(Self.listed)
             if !others.isEmpty {
                 Hairline().padding(theme.spacing.xs)
                 ForEach(others) { chat in
-                    MenuRow { close(); model.showSideChat(chat.id) } label: {
+                    MenuRow { close(); model.sideChats.show(chat.id) } label: {
                         icon(SideChatSymbol.name)
                         Text(chat.question).lineLimit(1).foregroundStyle(.textSecondary)
                     }

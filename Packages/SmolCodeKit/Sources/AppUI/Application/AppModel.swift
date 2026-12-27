@@ -54,7 +54,7 @@ public final class AppModel {
             terminals: { [weak self] in self.map { Set($0.terminals.keys) } ?? [] },
             isStarting: { [weak self] in self?.startingPrompts[$0] != nil },
             goalNeedsUser: { [weak self] in if case .paused(_, needsUser: true)? = self?.goals[$0]?.state { true } else { false } },
-            sideChatParents: { [weak self] in self?.sideChatParents ?? [:] },
+            sideChatParents: { [weak self] in self?.sideChats.parents ?? [:] },
             selected: { [weak self] in self?.selectedSessionID }))
     /// Whose login each Session runs under, how each Account is logged in, and logging in.
     @ObservationIgnored private(set) lazy var accounts = AccountStore(
@@ -95,24 +95,20 @@ public final class AppModel {
     /// The pane's last tab was closed and was this terminal: it stays in the bar while the pane slides out.
     @ObservationIgnored var closingShellTerminal: (session: SessionID, terminal: SessionID)?
 
-    /// Side chats (ADR 0074): whether the side pane shows their tab, the selected Session's side chats from the index, where
-    /// each branched in its transcript, the open one per Session, and the ones made here that the index hasn't
-    /// listed yet.
-    var sideChatPanelOpen: Bool { toggles.sidePane.isShown(.sideChat) }
-    var sideChatsOfFamily: [SideChatSummary] = []
-    var sideChatBranchOffsets: [String: ByteOffset] = [:]
-    var sideChatTabs: [SessionID: SideChatTabs] = [:]
-    /// Questions being written, so each side chat's field keeps its own.
-    var sideChatDrafts: [SideChatDraft: String] = [:]
-    /// The Session whose last side chat tab was closed: the tab stays while the pane slides out, then goes.
-    @ObservationIgnored var closingSideChats: SessionID?
-    var startingSideChats: [SessionID: StartingSideChat] = [:]
-    /// Which Session each side chat run here belongs to (its "needs you" counts for that Session).
-    var sideChatParents: [SessionID: SessionID] = [:]
-    var sideTranscript: TranscriptModel?
-    @ObservationIgnored var sideChatObservation: AnyDatabaseCancellable?
-    @ObservationIgnored var sideChatRoot: String?
-    @ObservationIgnored var sideRecordObservation: AnyDatabaseCancellable?
+    /// Side chats (ADR 0074).
+    @ObservationIgnored private(set) lazy var sideChats = SideChatStore(
+        store: store, indexer: indexer, pane: toggles.sidePane,
+        needs: .init(selected: { [weak self] in self?.selectedSessionID },
+                     canStart: { [weak self] in self?.canStartSideChat(from: $0) ?? false },
+                     fork: { [weak self] in self?.makeSideChat($0, of: $1) ?? false },
+                     send: { [weak self] in await self?.sendToSideChat($0, $1, promptRows: $2) },
+                     rename: { [harnesses] in await harnesses.driver(of: $0).rename($0, to: $1) },
+                     runtime: { [weak self] in self?.runtimes[$0] },
+                     driver: { [harnesses] in harnesses.driver(of: $0) },
+                     transcriptFile: { [weak self] in self?.transcriptURL(of: $0) },
+                     lastRow: { [weak self] in self?.transcript?.sessionID == $0 ? self?.transcript?.rows.last?.firstOffset : nil },
+                     wasStopped: { [weak self] in self?.wasStopped(command: $0, in: $1) == true },
+                     show: { [weak self] in self?.processStatus = $0 }))
 
     public private(set) var selectedSession: SessionRecord?
     public private(set) var selectedSessionID: SessionID?
@@ -149,10 +145,6 @@ public final class AppModel {
     @ObservationIgnored var resignObserver: NSObjectProtocol?
     /// What's typed in the composer, and what waits there to go with the next message.
     @ObservationIgnored private(set) lazy var composer = ComposerStore(onError: { [weak self] in self?.processStatus = $0 })
-    /// Text quoted for a side chat question, waiting in the side chat field, per Session (ADR 0110).
-    var sideChatQuotes: [SessionID: String] = [:]
-    /// Bumped to give the side chat field the keyboard (Ask in Side Chat).
-    var sideChatFocusRequest = 0
     /// The composer's mic (ADR 0062), made on first use.
     @ObservationIgnored private var _dictation: DictationModel?
     var dictation: DictationModel {
@@ -351,7 +343,7 @@ public final class AppModel {
                 guard let self else { return }
                 // Views show nothing an append moves on its own; the transcript gets the size.
                 if record?.ignoringAppends != self.selectedSession?.ignoringAppends { self.selectedSession = record }
-                self.observeSideChats(root: record?.rootUuid)
+                self.sideChats.follow(root: record?.rootUuid)
                 if let record, record.id == self.selectedSessionID?.rawValue, self.has(.movesTranscripts, record.sessionID) {
                     let driver = self.driver(of: record.sessionID)
                     driver.note(record)
@@ -404,7 +396,7 @@ public final class AppModel {
         transcript = nil
         changes = nil
         observeSelection()
-        sideChatSelectionChanged()
+        sideChats.selectionChanged()
         guard let id else { return }
         guard let record else {
             if let fork = pendingForks[id], let parentURL = transcriptURL(of: fork.from) {
@@ -828,9 +820,37 @@ public final class AppModel {
         guard let answer = request.answerMessage(decision) else { return }
         let id = rt.sessionID
         if id == selectedSessionID { await send(answer); return }
-        if sideChatParents[id] != nil { return await sendToSideChat(id, answer) }
+        if sideChats.parents[id] != nil { return await sideChats.send(answer, to: id) }
         do { await (try ensureRuntime(id)).send(answer, promptRows: 0) } catch {
             processStatus = "Couldn't answer \(title(of: id)): \(error)"
+        }
+    }
+
+    // MARK: Side chats' processes (`SideChatStore`)
+
+    /// Side chats can start from a Session whose transcript exists and that runs headless.
+    private func canStartSideChat(from id: SessionID) -> Bool { canFork(id) && pendingForks[id] == nil && drafts[id] == nil }
+
+    private func makeSideChat(_ id: SessionID, of parent: SessionID) -> Bool {
+        guard let cwd = cwd(of: parent) else { return false }
+        drafts.place(id, in: cwd)
+        pendingForks[id] = PendingFork(from: parent)
+        harnesses.set(harness(of: parent), of: id)
+        // On its Session's model, in its mode, as the desktop app's side chats (cli-facts). For Codex without a last turn: as far as
+        // the conversation is, in the middle of a turn too (ADR 0220).
+        driver(of: id).inherit(from: parent, to: id, as: .sideChat)
+        return true
+    }
+
+    private func sendToSideChat(_ id: SessionID, _ prompt: String, promptRows: Int) async {
+        do {
+            let rt = try await ensureRuntime(id)
+            forgetFailedStart()
+            let (text, notes) = addingCommandNotes(to: prompt, for: id)
+            await rt.send(text, shownAs: prompt, promptRows: promptRows)
+            if rt.failure == nil { commandNotesDelivered(notes, to: id) }
+        } catch {
+            processStatus = "Couldn't start the side chat: \(error)"
         }
     }
 
@@ -879,7 +899,7 @@ public final class AppModel {
         case .nativeView(.usage): await showUsageReport()
         case .nativeView(.mcp): connectors.editor = selectedSessionID.map(MCPEditorRequest.init)
         case .intent(.planMode): await planCommand(args: args)
-        case .intent(.sideChat): await btw(args)
+        case .intent(.sideChat): if let id = selectedSessionID { await sideChats.btw(args, in: id) }
         case .intent(.goal): await goalCommand(args)
         case .intent, .nativeView: processStatus = "Couldn't run /\(entry.name): not available yet."
         }

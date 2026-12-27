@@ -1,43 +1,4 @@
-import AppCore
 import Foundation
-import ReadModel
-
-/// Ask in Side Chat, and Quote in its panel, from a reply's right-click menu (ADR 0110). The quote waits beside the side chat's field
-/// and is sent in front of the question, in the desktop app's format (`PromptQuotes`). The composer's are `ComposerStore`'s.
-extension AppModel {
-    /// Ask in Side Chat: a new side chat, with the selection waiting in its field for the question.
-    func askInSideChat(_ text: String) {
-        let text = QuoteText.clean(text)
-        guard !text.isEmpty, let parent = selectedSessionID else { return }
-        newSideChat()
-        sideChatQuotes[parent] = text
-        sideChatFocusRequest += 1
-    }
-
-    /// Quote in the side chat panel: the selection waits in its field, for the next question there.
-    func quoteInSideChat(_ text: String) {
-        let text = QuoteText.clean(text)
-        guard !text.isEmpty, let parent = selectedSessionID else { return }
-        sideChatQuotes[parent] = text
-        sideChatFocusRequest += 1
-    }
-
-    var pendingSideChatQuote: String? {
-        selectedSessionID.flatMap { sideChatQuotes[$0] }
-    }
-
-    func removeSideChatQuote() {
-        guard let parent = selectedSessionID else { return }
-        sideChatQuotes[parent] = nil
-    }
-
-    /// A side chat question with the waiting quote in front (`<!-- attach -->`); the quote leaves the field.
-    func takingSideChatQuote(into question: String) -> String {
-        guard let parent = selectedSessionID, let quote = sideChatQuotes[parent] else { return question }
-        sideChatQuotes[parent] = nil
-        return PromptQuotes.prompt(question, quoting: [quote], kind: .attach)
-    }
-}
 
 /// A reply selection as quote text: the characters the reply's layout adds (zero-width spaces where inline code may
 /// wrap, thin spaces around code, line separators) are dropped or made plain.
