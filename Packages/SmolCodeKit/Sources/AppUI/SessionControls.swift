@@ -112,9 +112,8 @@ extension AppModel {
     func pick(_ choice: ModelChoice, for id: SessionID) async { await driver(of: id).pickModel(choice.id, for: id) }
     func pick(_ effort: EffortChoice, for id: SessionID) async { await driver(of: id).pickEffort(effort, for: id) }
 
-    /// The model Picker's choice, for the selected Session.
-    func switchModel(to name: String) async {
-        guard let id = selectedSessionID else { return }
+    /// The model Picker's choice.
+    func switchModel(to name: String, for id: SessionID) async {
         await driver(of: id).pickModel(name, for: id)
     }
 }
@@ -252,7 +251,7 @@ struct ContextBar: View {
         if let usage = model.contextUsage, let id = model.selectedSessionID {
             let label = "Context used: \(Int((usage.fraction * 100).rounded())) percent"
             if model.hasContextReport(id) {
-                Button { Task { await model.showContextReport() } } label: { bar(usage) }
+                Button { Task { await model.showContextReport(id) } } label: { bar(usage) }
                     .buttonStyle(.plain)
                     .help(ContextMeterBar.help(usage) + ". Click for the breakdown.")
                     .accessibilityLabel(label)

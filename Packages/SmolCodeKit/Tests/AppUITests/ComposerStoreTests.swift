@@ -91,4 +91,26 @@ struct ComposerStoreTests {
         #expect(model.composer.quotes(of: first) == ["for the first"] && model.composer.quotes(of: second).isEmpty)
         await model.services.pool.shutdownAll()
     }
+
+    /// Another Session selected right after Return: the prompt and what waited with it still go to the one it was typed in.
+    @Test func aPromptGoesToTheSessionItWasTypedIn() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "composer-store-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let paths = AppPaths(claudeProjects: root.appending(path: "projects"), support: root, codexHome: root.appending(path: "codex"))
+        let model = try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults())
+        let launcher = ManyLauncher()
+        model.harnesses.claude.launcher = launcher
+        let other = model.startNewSession(folder: root)
+        model.composer.quote("for the other", for: other)
+        let typedIn = model.startNewSession(folder: root)
+        model.composer.quote("for this one", for: typedIn)
+        let sending = Task { await model.sendTyped("Hello", in: typedIn) }
+        model.select(other)
+        await sending.value
+        #expect(model.selectedSessionID == other && launcher.sessions == [typedIn])
+        #expect(launcher.prompts(typedIn).contains { $0.contains("for this one") && $0.contains("Hello") })
+        #expect(model.composer.quotes(of: other) == ["for the other"] && model.composer.quotes(of: typedIn).isEmpty)
+        await model.services.pool.shutdownAll()
+    }
 }

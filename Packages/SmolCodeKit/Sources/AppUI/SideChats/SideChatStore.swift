@@ -277,8 +277,7 @@ final class SideChatStore {
         await needs.send(id, prompt, transcript?.sessionID == id ? transcript?.rows.filter(\.isPromptLike).count ?? 0 : 0)
     }
 
-    func interrupt() async {
-        guard let id = openID else { return }
+    func interrupt(_ id: SessionID) async {
         await needs.runtime(id)?.interrupt()
     }
 

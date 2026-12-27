@@ -607,11 +607,12 @@ public final class AppModel {
 
     var selectedRuntime: SessionRuntime? { runtime(for: selectedSessionID) }
 
-    /// Sends a prompt to the selected Session. False: it didn't go out.
+    // What a view starts in a Session names it: another may be selected by the time the task runs (ADR 0232).
+
+    /// Sends a prompt. False: it didn't go out.
     @discardableResult
-    func send(_ prompt: String, images: [PromptImage] = []) async -> Bool {
-        guard let id = selectedSessionID else { return false }
-        return await prompts.send(prompt, images: images, to: id)
+    func send(_ prompt: String, images: [PromptImage] = [], to id: SessionID) async -> Bool {
+        await prompts.send(prompt, images: images, to: id)
     }
 
     /// Side chats can start from a Session whose transcript exists and that runs headless.
@@ -625,29 +626,25 @@ public final class AppModel {
         return true
     }
 
-    func interrupt() async {
-        if let id = selectedSessionID { goalWork.stoppedByUser(id) }
-        await selectedRuntime?.interrupt()
+    /// Stops the Session's turn.
+    func interrupt(_ id: SessionID) async {
+        goalWork.stoppedByUser(id)
+        await runtime(for: id)?.interrupt()
     }
 
-    /// Runs a command picked in the composer, in the selected Session.
-    func run(_ entry: CommandEntry, args: String) async {
-        if let id = selectedSessionID { await commandWork.run(entry, args: args, in: id) }
-    }
+    /// Runs a command picked in the composer.
+    func run(_ entry: CommandEntry, args: String, in id: SessionID) async { await commandWork.run(entry, args: args, in: id) }
 
-    /// Sends what was typed, which may be a command, to the selected Session.
-    func sendTyped(_ text: String) async {
-        if let id = selectedSessionID { await commandWork.sendTyped(text, in: id) }
-    }
+    /// Sends what was typed, which may be a command.
+    func sendTyped(_ text: String, in id: SessionID) async { await commandWork.sendTyped(text, in: id) }
 
-    func showContextReport() async { if let id = selectedSessionID { await commandWork.showContextReport(id) } }
-    func showUsageReport() async { if let id = selectedSessionID { await commandWork.showUsageReport(id) } }
+    func showContextReport(_ id: SessionID) async { await commandWork.showContextReport(id) }
 
     /// Sends a failed `!` command to Claude with a question (ADR 0068). Other finished commands go along too, as
     /// they would with any message.
-    func askAboutShell(_ id: UUID) async {
-        guard shellCommands[id]?.isAttachable == true else { return }
-        await sendTyped("This failed. Why?")
+    func askAboutShell(_ command: UUID, in id: SessionID) async {
+        guard shellCommands[command]?.isAttachable == true else { return }
+        await sendTyped("This failed. Why?", in: id)
     }
 
     /// The folder a Session's `!` commands run in: its own, or the one chosen for a new Session.

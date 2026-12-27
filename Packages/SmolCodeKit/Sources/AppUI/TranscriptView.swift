@@ -28,7 +28,7 @@ private struct TranscriptContent: View {
                             onOpenChange: { model.showChanges(focus: $0) },
                             intents: intents(transcript),
                             onSendPrompt: { model.composer.prefill = $0 },
-                            onAnswer: { text in Task { await model.send(text) } }) { offset in
+                            onAnswer: { text in Task { await model.send(text, to: transcript.sessionID) } }) { offset in
                 // A fork's preview shows its parent's file: its offsets aren't the fork's (ADR 0176).
                 if transcript.preview == nil { model.markSeen(transcript.sessionID, upTo: offset) }
             }
@@ -83,7 +83,7 @@ extension TranscriptContent {
             rerunShellCommand: { command in
                 if let id = model.selectedSessionID { model.shellCommands.rerun(command: command, for: id, in: model.shellFolder(id)) }
             },
-            askShell: { id in Task { await model.askAboutShell(id) } },
+            askShell: { command in Task { await model.askAboutShell(command, in: id) } },
             agentName: model.agentName(model.selectedSessionID),
             openPlan: { model.plans.show() },
             planChoices: model.plans.choices(in: id),

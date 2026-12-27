@@ -194,7 +194,7 @@ struct ComposerView: View {
             HStack(spacing: theme.spacing.xxs) {
                 MicButton(dictation: model.dictation)
                 if runtime?.isTurnActive == true {
-                    Button { Task { await model.interrupt() } } label: { Image(systemName: "stop.fill") }
+                    Button { stopTurn() } label: { Image(systemName: "stop.fill") }
                         .buttonStyle(WashButtonStyle(shape: .circle, size: theme.controls.composerSend - 2))  // raw: 36 pt
                         .help("Stop this turn (Esc)").accessibilityLabel("Stop")
                 }
@@ -361,7 +361,7 @@ struct ComposerView: View {
             if model.workspaces.closeSwitcher() { return true }
             if floating != nil { draft.floatingOpen = false; return true }  // ⌘. stops the turn
             if let offer = openOffer { model.nestedWork.answerOffer(offer, .here); return true }
-            Task { await model.interrupt() }; return true
+            stopTurn(); return true
         case .backspaceOnEmpty:
             if shellMode { model.motion.animate { shellMode = false }; return true }
             guard let chip else { return false }
@@ -402,6 +402,10 @@ struct ComposerView: View {
         return model.nested.openOffer(of: id)?.id
     }
 
+    private func stopTurn() {
+        if let id = model.selectedSessionID { Task { await model.interrupt(id) } }
+    }
+
     /// Sends what's typed. `orAnswer` (⌘↩ or the send button, not Return): an empty field with nothing attached
     /// sends the next step card's first answer instead, like clicking it.
     private func submit(orAnswer: Bool = false) {
@@ -409,21 +413,22 @@ struct ComposerView: View {
         if sent, floating != nil { draft.floatingOpen = false }
     }
 
-    /// False when there was nothing to send.
+    /// False when there was nothing to send. It goes to the Session selected now, not when the task runs.
     private func send(orAnswer: Bool) -> Bool {
+        guard let id = model.selectedSessionID else { return false }
         let args = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if orAnswer, chip == nil, !shellMode, args.isEmpty, nothingToSendAlone, let offer = openOffer {
             model.nestedWork.answerOffer(offer, .newSession)
             return true
         }
         if orAnswer, chip == nil, !shellMode, args.isEmpty, nothingToSendAlone, let answer = nextStepAnswer {
-            Task { await model.send(answer) }
+            Task { await model.send(answer, to: id) }
             return true
         }
         if let chip {
             self.chip = nil
             text = ""
-            Task { await model.run(chip, args: args) }
+            Task { await model.run(chip, args: args, in: id) }
             return true
         }
         if shellMode {
@@ -431,7 +436,7 @@ struct ComposerView: View {
             text = ""
             shellHistoryIndex = nil
             // Stays in shell mode for the next command; Backspace leaves it.
-            if let id = model.selectedSessionID { model.shellCommands.run(args, for: id, in: model.shellFolder(id)) }
+            model.shellCommands.run(args, for: id, in: model.shellFolder(id))
             return true
         }
         // Return on an empty field with commands, code comments or images attached sends just them: Claude looks
@@ -439,7 +444,7 @@ struct ComposerView: View {
         guard !args.isEmpty || !nothingToSendAlone else { return false }
         text = ""
         pickerDismissed = false
-        Task { await model.sendTyped(args) }
+        Task { await model.sendTyped(args, in: id) }
         return true
     }
 }

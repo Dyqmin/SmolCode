@@ -116,13 +116,14 @@ struct ModelPickerSheet: View {
     var body: some View {
         Group { if let picker { PickerView(model: picker, onClose: { dismiss() }).frame(width: 380, height: 360) } }
             .onAppear {
-                let current = model.selectedSessionID.flatMap { model.driver(of: $0).pickedModel($0) }
+                guard let id = model.selectedSessionID else { return }
+                let current = model.driver(of: id).pickedModel(id)
                 picker = PickerModel(placeholder: "Switch model", source: {
                     ClaudeDriver.modelChoices.map { PickerEntry(id: $0.name, title: $0.name, subtitle: $0.summary,
                                                             symbol: "cpu", chosen: $0.name == (current ?? "default")) }
                 }, onChoose: { entry in
                     dismiss()
-                    Task { await model.switchModel(to: entry.id) }
+                    Task { await model.switchModel(to: entry.id, for: id) }
                 })
             }
     }

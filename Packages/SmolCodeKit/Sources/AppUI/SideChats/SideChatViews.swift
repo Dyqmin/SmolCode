@@ -132,7 +132,7 @@ private struct SideChatField: View {
             MessageField(placeholder: model.sideChats.openID == nil ? "Ask on the side…" : "Follow up…",
                          enabled: model.sideChats.openID != nil || model.sideChats.canStart,
                          busy: model.runtime(for: model.sideChats.openID)?.isTurnActive == true,
-                         onStop: { Task { await model.sideChats.interrupt() } },
+                         onStop: { if let id = model.sideChats.openID { Task { await model.sideChats.interrupt(id) } } },
                          focusOnAppear: !model.toggles.sidePane.restored,
                          focusKey: FocusKey(chat: model.sideChats.openID, open: model.sideChats.isPanelOpen,
                                             request: model.sideChats.focusRequest),

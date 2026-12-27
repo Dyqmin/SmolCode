@@ -82,7 +82,8 @@ Inside `AppUI` there are three kinds of owners ([ADR 0232](../decisions/0232-fea
 - **Drivers** do what's particular to a harness ([adding a harness](adding-a-harness.md)).
 
 `AppModel` puts them together and answers for the selected Session. A store or coordinator is given what it needs and never holds `AppModel`
-(`FeatureOwnershipTests`). Work that waits takes its Session when it starts.
+(`FeatureOwnershipTests`). Work that waits takes its Session when it starts: a view
+reads the selection before its `Task`, and the methods that send, run or stop something take a `SessionID`.
 
 The dependency rule: modules depend downward only. `ReadModel` and `Processes` never import each other. Only
 `AppUI` knows both the read side and the write side.

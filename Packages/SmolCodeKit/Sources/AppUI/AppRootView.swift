@@ -230,7 +230,10 @@ public struct AppCommands: Commands {
             }
             .keyboardShortcut("j", modifiers: .command)
             .disabled(model.map { $0.hasTerminal($0.selectedSessionID) } != true)
-            Button("Stop Turn") { Task { await model?.interrupt() } }
+            Button("Stop Turn") {
+                guard let model, let id = model.selectedSessionID else { return }
+                Task { await model.interrupt(id) }
+            }
                 .keyboardShortcut(".", modifiers: .command)
                 .disabled(model?.selectedRuntime?.isTurnActive != true)
             Button(model.map { m in m.selectedSessionID.map { m.remoteControl.wanted.contains($0) } ?? false } == true

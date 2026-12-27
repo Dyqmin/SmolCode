@@ -257,7 +257,10 @@ struct UsagePopover: View {
         let usage = model.contextUsage
         let warmth = model.selectedCacheWarmth
         VStack(alignment: .leading, spacing: theme.spacing.ml) {
-            Button { Task { await model.showContextReport() } } label: {
+            Button {
+                guard let id = model.selectedSessionID else { return }
+                Task { await model.showContextReport(id) }
+            } label: {
                 HStack(spacing: theme.spacing.m + theme.spacing.xxs) {
                     ZStack {
                         Circle().stroke(Color.primary.opacity(0.15), lineWidth: 4)  // raw: ring stroke
