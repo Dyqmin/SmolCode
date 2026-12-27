@@ -101,6 +101,17 @@ struct CodexRunnerTests {
         #expect(sent("turn/start")[0]["params"]?["threadId"] == "T")
     }
 
+    /// Codex can't resume a thread nothing was said in. A fork's file is there at once, so that one it can.
+    @Test(arguments: [false, true]) func onlyAThreadWithATurnOrAFileIsKept(isFork: Bool) async throws {
+        let launch = isFork ? SessionLaunch.fork(SessionID("s"), from: SessionID("P"), at: nil) : .new(SessionID("s"))
+        let starting = Task { try await runner.start(launch, cwd: URL(fileURLWithPath: "/tmp")) }
+        try await answer("initialize", 0, #""result":{}"#)
+        try await answer(isFork ? "thread/fork" : "thread/start", 0, #""result":{"thread":{"id":"T","path":"/x/rollout-1-T.jsonl"}}"#)
+        try await starting.value
+        await runner.shutdown()
+        #expect(runner.threadID == (isFork ? "T" : nil) && (runner.transcript != nil) == isFork)
+    }
+
     // MARK: Goals (ADR 0226)
 
     private func goal(_ status: String) { note("thread/goal/updated", #""turnId":null,"goal":{"objective":"G","status":"\#(status)"}"#) }

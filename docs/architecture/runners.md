@@ -84,6 +84,8 @@ Sending and starting are the same for both: `PromptCoordinator.send`, and `Runti
 draft, asks the driver for the Runner and the launch (`prepareStart`), and lets it listen (`connect`) and finish (`started`, `turnEnded`).
 `started` returns what the app must act on before the prompt goes out: the harness's new ID for the Session and the file it goes on in. The driver
 keeps them (`remember`) only once the index has the ID. If that can't be written, the process is stopped and forgotten, and the next start is a new one.
+A Codex process that ends before its thread's first turn takes the thread with it, as Codex can't resume that (codex-facts): `CodexRunner` lets go of
+the ID, the next start makes a new thread, and the index and the driver name that one instead. A fork has its file at once, so it's resumed.
 There's one start at a time per Session: whoever asks meanwhile waits for the same one, so nobody sends before that's done (ADR 0232). The terminal
 starts through the same `SessionLifecycle` (ADR 0233; "Strategy switching" below).
 `HarnessContractTests` checks what shared code relies on, for every harness.

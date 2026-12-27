@@ -330,6 +330,8 @@ final class CodexDriver: HarnessDriver {
         if sessions[id] == nil, let record = context.record(of: id) { note(record) }
         let runner = try context.runtimes[id]?.runner as? CodexRunner
             ?? CodexRunner(launcher: launcher(services, home: home(of: id)), lock: services.locks, threadID: sessions[id]?.threadID)
+        // The one it had was never said anything in, so it can't be resumed (codex-facts): the Runner has let go of it.
+        if runner.threadID == nil { sessions[id]?.threadID = nil }
         runner.turnSettings = { [weak self] in self?.turnSettings(id) ?? CodexTurnSettings() }
         runner.appTools = { [weak context] in context?.appTools(for: id) ?? AppToolRegistry(servers: []) }
         runner.connectorRules = { [weak context] in context.map { CodexConnectors.rules($0.connectorChoice(for: id)) } ?? CodexConnectorRules() }
@@ -378,6 +380,7 @@ final class CodexDriver: HarnessDriver {
 
     func remember(_ started: HarnessStarted, of id: SessionID) {
         if let thread = started.thread {
+            threads = threads.filter { $0.value != id }  // one it never said anything in
             threads[thread] = id
             sessions[id, default: CodexSession()].threadID = thread
         }

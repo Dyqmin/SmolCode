@@ -30,11 +30,11 @@ struct RuntimeCoordinatorTests {
         }
     }
 
-    private func makeModel() throws -> (AppModel, URL) {
-        let root = FileManager.default.temporaryDirectory.appending(path: "runtime-\(UUID().uuidString)").resolvingSymlinksInPath()
+    private func makeModel(in folder: URL? = nil, inMemory: Bool = true) throws -> (AppModel, URL) {
+        let root = folder ?? FileManager.default.temporaryDirectory.appending(path: "runtime-\(UUID().uuidString)").resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: root.appending(path: "codex/sessions"), withIntermediateDirectories: true)
         let paths = AppPaths(claudeProjects: root.appending(path: "projects"), support: root, codexHome: root.appending(path: "codex"))
-        return (try AppModel(paths: paths, inMemoryIndex: true, defaults: MemoryDefaults()), root)
+        return (try AppModel(paths: paths, inMemoryIndex: inMemory, defaults: MemoryDefaults()), root)
     }
 
     private func draft(in folder: URL, _ model: AppModel, _ codex: any CodexLaunching) -> SessionID {
@@ -111,9 +111,58 @@ struct RuntimeCoordinatorTests {
 
         try await model.store.db.write { try $0.execute(sql: "DROP TRIGGER full") }
         #expect(try await model.processes.start(id).runner.isProcessRunning)
-        #expect(try model.store.threadSessions()[thread] == id && model.harnesses.codex.threads[thread] == id && model.transcript?.fileURL == file)
+        let second = codex.thread(id)
+        #expect(try second != thread && model.store.threadSessions() == [second: id] && model.harnesses.codex.threads[second] == id && model.transcript?.fileURL == file)
         // A thread nothing was said in has no file, so it can't be resumed: the second one is new too.
         #expect(codex.sessions == [id, id] && codex.sent(id, "thread/start").count == 1 && codex.sent(id, "thread/resume").isEmpty)
+        await model.services.pool.shutdownAll()
+    }
+
+    /// Stopped before anything was said: Codex can't resume that thread, so the Session gets a new one, and nothing names the old one.
+    @Test(.timeLimit(.minutes(1))) func aSessionStoppedBeforeItsFirstTurnStartsANewThread() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FakeCodex(), id = draft(in: root, model, codex)
+        codex.startedFile.withLock { $0 = root.appending(path: "codex/sessions/rollout-first.jsonl") }  // never made
+        _ = try await model.processes.start(id)
+        let first = codex.thread(id)
+        #expect(await model.processes.stopIfIdle(id))
+        codex.startedFile.withLock { $0 = root.appending(path: "codex/sessions/rollout-second.jsonl") }
+        #expect(await model.send("Hello"), "\(model.processStatus ?? "")")
+        let second = codex.thread(id)
+        #expect(second != first && codex.sent(id, "thread/resume").isEmpty && codex.prompts(id) == ["Hello"])
+        #expect(try model.store.threadSessions() == [second: id])
+        #expect(model.harnesses.codex.threads == [second: id] && model.harnesses.codex.sessions[id]?.threadID == second)
+        #expect(model.transcript?.fileURL.lastPathComponent == "rollout-second.jsonl")
+        // Something was said in this one.
+        codex.endTurn(id)
+        for _ in 0..<1000 where model.runtimes[id]?.runner.currentState != .idle { try await Task.sleep(for: .milliseconds(2)) }
+        #expect(await model.processes.stopIfIdle(id))
+        _ = try await model.processes.start(id)
+        #expect(codex.sent(id, "thread/resume").first?["threadId"]?.stringValue == second && codex.thread(id) == second)
+        await model.services.pool.shutdownAll()
+    }
+
+    /// The app was quit before anything was said: the index still names the thread, which has no file.
+    @Test(.timeLimit(.minutes(1))) func aThreadNothingWasSaidInIsntResumedAfterARestart() async throws {
+        let (first, root) = try makeModel(inMemory: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FakeCodex(), id = draft(in: root, first, codex)
+        _ = try await first.processes.start(id)
+        let old = codex.thread(id)
+        await first.services.pool.shutdownAll()
+
+        let (model, _) = try makeModel(in: root, inMemory: false)
+        model.harnesses.codex.launcher = codex
+        #expect(model.harnesses.codex.threads == [old: id])
+        model.select(id)
+        #expect(model.selectedSessionID == nil)  // no transcript: there's no Session to go on with
+        // Whatever still starts it gets a new thread.
+        model.drafts.begin(id, folder: root, section: nil)
+        model.harnesses.begin(id, with: .codex)
+        _ = try await model.processes.start(id)
+        #expect(codex.sent(id, "thread/resume").isEmpty && codex.thread(id) != old)
+        #expect(try model.store.threadSessions() == [codex.thread(id): id] && model.harnesses.codex.threads == [codex.thread(id): id])
         await model.services.pool.shutdownAll()
     }
 

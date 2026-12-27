@@ -19,6 +19,9 @@ final class FakeCodex: CodexLaunching {
     let answers = Mutex<[String: String]>([:])
     /// Methods that fail in the processes started from now on, with these messages.
     let errors = Mutex<[String: String]>([:])
+    /// Each Session's thread, and those nothing was said in: Codex refuses to resume them (codex-facts).
+    private let threads = Mutex<(latest: [SessionID: String], unused: Set<String>)>(([:], []))
+    func thread(_ id: SessionID) -> String { threads.withLock { $0.latest[id] } ?? "thread-\(id.rawValue)" }
     var sessions: [SessionID] { all.withLock { $0.map(\.0) } }
     func connection(_ id: SessionID) -> InMemoryConnection? { all.withLock { $0.last { $0.0 == id }?.1 } }
 
@@ -28,7 +31,8 @@ final class FakeCodex: CodexLaunching {
         let revertedFile = revertedFile.withLock { $0?.path ?? "" }
         let started = startedFile.withLock { $0.map { #","path":"\#($0.path)""# } ?? "" }
         let answers = answers.withLock { $0 }, errors = errors.withLock { $0 }
-        Task.detached {
+        Task.detached { [self] in
+            func open(_ id: String) -> String { #"{"thread":{"id":"\#(id)"\#(started)}}"# }
             var answered = 0, turns = 0
             while !Task.isCancelled {
                 let lines = c.written
@@ -38,10 +42,27 @@ final class FakeCodex: CodexLaunching {
                         c.emit(#"{"id":\#(Int(id)),"error":{"code":-32603,"message":"\#(message)"}}"#)
                         continue
                     }
-                    let result: String? = switch j["method"]?.stringValue {
+                    let method = j["method"]?.stringValue, named = j["params"]?["threadId"]?.stringValue
+                    if method == "thread/resume", let named, threads.withLock({ $0.unused.contains(named) }) {
+                        c.emit(#"{"id":\#(Int(id)),"error":{"code":-32600,"message":"no rollout found for thread id \#(named)"}}"#)
+                        continue
+                    }
+                    if method == "turn/start" || method == "review/start", let named { threads.withLock { _ = $0.unused.remove(named) } }
+                    let result: String? = switch method {
                     case "initialize": "{}"
-                    case "thread/start", "thread/resume", "thread/fork": #"{"thread":{"id":"thread-\#(session.rawValue)"\#(started)}}"#
-                    case "thread/revert": #"{"thread":{"id":"thread-\#(session.rawValue)","path":"\#(revertedFile)"}}"#
+                    case "thread/start": open(threads.withLock {
+                        // Every new thread has an ID of its own.
+                        let last = $0.latest[session], new = last.map { $0 + "-again" } ?? "thread-\(session.rawValue)"
+                        $0.latest[session] = new
+                        $0.unused.insert(new)
+                        return new
+                    })
+                    case "thread/resume", "thread/fork": open(threads.withLock { all in
+                        let known = all.latest[session] ?? "thread-\(session.rawValue)"
+                        all.latest[session] = known
+                        return known
+                    })
+                    case "thread/revert": #"{"thread":{"id":"\#(named ?? "")","path":"\#(revertedFile)"}}"#
                     case "turn/start": #"{"turn":{"id":"turn-\#(turns)"}}"#
                     case "thread/name/set", "turn/steer": "{}"
                     case "model/list": #"{"data":[]}"#
@@ -56,7 +77,7 @@ final class FakeCodex: CodexLaunching {
                     case let method?: answers[method]
                     default: nil
                     }
-                    if j["method"]?.stringValue == "turn/start" { turns += 1 }
+                    if method == "turn/start" { turns += 1 }
                     if let result { c.emit(#"{"id":\#(Int(id)),"result":\#(result)}"#) }
                 }
                 answered = lines.count
@@ -73,7 +94,7 @@ final class FakeCodex: CodexLaunching {
     }
     func prompts(_ id: SessionID) -> [String] { sent(id, "turn/start").compactMap { $0["input"]?.arrayValue?.last?["text"]?.stringValue } }
     func endTurn(_ id: SessionID, _ text: String = "Done.") {
-        let turn = sent(id, "turn/start").count - 1, thread = "thread-\(id.rawValue)"
+        let turn = sent(id, "turn/start").count - 1, thread = thread(id)
         connection(id)?.emit(#"{"method":"item/completed","params":{"threadId":"\#(thread)","item":{"type":"agentMessage","id":"m\#(turn)","text":"\#(text)"}}}"#)
         connection(id)?.emit(#"{"method":"turn/completed","params":{"threadId":"\#(thread)","turn":{"id":"turn-\#(turn)","status":"completed"}}}"#)
     }

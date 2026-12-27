@@ -18,10 +18,13 @@ public final class CodexRunner: ChatRunner {
     public var isProcessRunning: Bool { connection != nil }
     public var isStopping: Bool { connection != nil && wasShutDown }
 
-    /// Codex's ID for the conversation, once it's known.
+    /// Codex's ID for the conversation, once it's known. Nil again when the process ends before anything was said: Codex can't resume such a
+    /// thread (codex-facts), so the next start makes a new one.
     public private(set) var threadID: String?
     /// The thread's rollout file. It appears with the first prompt.
     public private(set) var transcript: URL?
+    /// The thread is new and no turn has begun in it.
+    private var isThreadUnused = false
 
     /// What the next turn runs with, asked at each start and turn.
     public var turnSettings: @MainActor () -> CodexTurnSettings = { CodexTurnSettings() }
@@ -141,7 +144,7 @@ public final class CodexRunner: ChatRunner {
         return Task { for await e in events { handle(e) } }
     }
 
-    /// The same Session again: `start` resumes the thread it knows. A `.fork` names Codex's own IDs: the parent's thread and the
+    /// The same Session again: `start` resumes the thread it knows, if it knows one. A `.fork` names Codex's own IDs: the parent's thread and the
     /// last turn to keep (ADR 0218).
     public var nextLaunch: SessionLaunch? { sessionID.map { .resume($0) } }
 
@@ -198,6 +201,7 @@ public final class CodexRunner: ChatRunner {
             let answer = try await openThread(method, fields, in: cwd)
             guard let id = answer["thread"]?["id"]?.stringValue else { throw CodexError(method: method, message: "no thread ID") }
             threadID = id
+            isThreadUnused = method == "thread/start"  // a fork's file is there at once
             transcript = answer["thread"]?["path"]?.stringValue.map { URL(fileURLWithPath: $0) }
             if case .rewind(_, let turn) = launch {  // the thread goes on in a new file
                 let reverted = try await request("thread/revert", ["threadId": .string(id), "beforeTurnId": .string(turn)])
@@ -246,6 +250,9 @@ public final class CodexRunner: ChatRunner {
             eventContinuation.yield(.goal(.halted(.processEnded)))
         }
         forgetTurn()
+        // The file has the last word: a first turn may have begun without Codex having said so yet.
+        if isThreadUnused, transcript.map({ FileManager.default.fileExists(atPath: $0.path) }) != true { (threadID, transcript) = (nil, nil) }
+        isThreadUnused = false
         lease?.release()
         lease = nil
         let code: Int32? = if case .exited(let c) = exit.status { c } else { nil }
@@ -461,6 +468,7 @@ public final class CodexRunner: ChatRunner {
     }
 
     private func turnBegan(_ id: String) {
+        isThreadUnused = false
         guard !finishedTurns.contains(id), turnID != id else { return }
         turnID = id
         setState(.running)
