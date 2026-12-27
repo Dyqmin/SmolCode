@@ -219,6 +219,25 @@ struct RuntimeCoordinatorTests {
         await model.services.pool.shutdownAll()
     }
 
+    /// The app quits while a process is on its way: it's stopped once it's there, before the app is gone, and nothing starts after it.
+    @Test(.timeLimit(.minutes(1))) func quittingStopsAStartOnItsWay() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FlakyCodex(), id = draft(in: root, model, codex), late = draft(in: root, model, codex)
+        codex.held.withLock { $0 = true }
+        codex.works.withLock { $0 = true }
+        let start = Task { try await model.processes.start(id) }
+        for _ in 0..<1000 where codex.tries.withLock({ $0 }) == 0 { try await Task.sleep(for: .milliseconds(2)) }
+        let quit = Task { await model.prepareToQuit() }
+        for _ in 0..<50 { await Task.yield() }
+        codex.held.withLock { $0 = false }
+        await quit.value
+        #expect(codex.codex.connection(id)?.terminated == true && !model.isRunning(id))
+        await #expect(throws: (any Error).self) { try await start.value }
+        await #expect(throws: (any Error).self) { try await model.processes.start(late) }
+        #expect(codex.codex.sessions == [id])
+    }
+
     // MARK: One checkout, several Sessions
 
     /// Neither runs yet, so nothing but the first one's start holds the folder. The second names it by another path.

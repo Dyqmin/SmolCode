@@ -78,6 +78,7 @@ exit (`SupervisedTerminalLauncher.hangUpGrace`) before step 1.
 
 **Quitting the app:** `AppLifecycleDelegate.applicationShouldTerminate` holds the quit
 (`.terminateLater`) while `RunnerPool.shutdownAll()` shuts every Runner down in parallel, for at most 4 s.
+From then on the pool starts nothing (`RunnerPoolError.closing`), and a process that was on its way is stopped as soon as it's there.
 Anything still alive after that is the reaper's job on the next launch. Nothing waits when nothing was
 spawned.
 

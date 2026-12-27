@@ -217,6 +217,57 @@ import Testing
     #expect(elapsed < .milliseconds(900))
 }
 
+@MainActor
+@Test func aClosedPoolStartsNothing() async throws {
+    let clock = TestClock(), pool = RunnerPool(now: { clock.now }), runner = FakeRunner(clock: clock)
+    await pool.shutdownAll()
+    await #expect(throws: RunnerPoolError.closing) { try await pool.start(runner, .new(SessionID("s")), cwd: URL(fileURLWithPath: "/tmp")) }
+    #expect(runner.sessionID == nil && pool.runner(for: SessionID("s")) == nil)
+}
+
+/// Its process appears after the pool began to close: that's not over before it's stopped.
+@MainActor
+@Test func closingStopsAProcessThatAppearsLate() async throws {
+    let clock = TestClock(), pool = RunnerPool(now: { clock.now }), runner = FakeRunner(clock: clock), cwd = URL(fileURLWithPath: "/tmp")
+    var held = true, began = false
+    let start = Task {
+        try await pool.start(runner, .new(SessionID("s")), cwd: cwd) {
+            began = true
+            for _ in 0..<1000 where held { try await Task.sleep(for: .milliseconds(2)) }  // ends in any case
+            try await runner.start(.new(SessionID("s")), cwd: cwd)
+        }
+    }
+    #expect(await eventually { began })
+    let closing = Task { await pool.shutdownAll() }
+    for _ in 0..<50 { await Task.yield() }
+    held = false
+    await closing.value
+    await #expect(throws: RunnerPoolError.closing) { try await start.value }
+    #expect(runner.sessionID != nil && runner.currentState == .exited(status: 0))
+}
+
+/// A process that never appears: the app stops waiting (`AppLifecycleDelegate.limit`), and the pool with it.
+@MainActor
+@Test func closingDoesntOutlastItsCaller() async throws {
+    let clock = TestClock(), pool = RunnerPool(now: { clock.now }), runner = FakeRunner(clock: clock)
+    var began = false
+    let start = Task {
+        try await pool.start(runner, .new(SessionID("s")), cwd: URL(fileURLWithPath: "/tmp")) {
+            began = true
+            try await Task.sleep(for: .seconds(20))
+        }
+    }
+    #expect(await eventually { began })
+    let closing = Task { await pool.shutdownAll() }
+    try await Task.sleep(for: .milliseconds(50))
+    let started = ContinuousClock.now
+    closing.cancel()
+    await closing.value
+    #expect(ContinuousClock.now - started < .seconds(2))
+    start.cancel()
+    _ = await start.result
+}
+
 /// Its commands would end with the process (ADR 0225).
 @Test @MainActor func aRunnerWithRunningCommandsIsKeptAlive() async throws {
     let clock = TestClock()

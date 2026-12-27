@@ -63,9 +63,12 @@ public struct RunnerPolicy: Sendable, Equatable {
 public enum RunnerPoolError: Error, Sendable, Equatable, CustomStringConvertible {
     /// All `maxRunning` Sessions are busy.
     case atCapacity(busy: [SessionID])
+    /// The app is quitting.
+    case closing
 
     public var description: String {
         switch self {
+        case .closing: "the app is quitting."
         case .atCapacity(let busy): "\(busy.count) Sessions are busy, the most that run at once. Stop one’s turn, or the commands it left running."
         }
     }
@@ -87,7 +90,7 @@ public final class RunnerPool {
 
     public func runner(for session: SessionID) -> (any SessionRunner)? { runners[session] }
 
-    /// The app is quitting: a turn cut off now must not start anything (a nested Session's end wakes its parent, ADR 0205).
+    /// The app is quitting: nothing starts any more, and a turn cut off now must not start anything (a nested Session's end wakes its parent, ADR 0205).
     public private(set) var isClosing = false
 
     /// Whether `session` could start now, stopping only idle ones.
@@ -96,10 +99,11 @@ public final class RunnerPool {
     }
 
     /// Starts `runner` for `launch`, first stopping LRU idle Runners if the limit is reached. Throws
-    /// `RunnerPoolError.atCapacity` if every running Session is busy, unless `exceedingLimit`. `spawn`: starts it in the Runner's own way,
+    /// `RunnerPoolError.atCapacity` if every running Session is busy, unless `exceedingLimit`, and `.closing` once the app quits. `spawn`: starts it in the Runner's own way,
     /// for what only this launch takes (the terminal's first prompt).
     public func start(_ runner: any SessionRunner, _ launch: SessionLaunch, cwd: URL,
                       exceedingLimit: Bool = false, spawn: (() async throws -> Void)? = nil) async throws {
+        guard !isClosing else { throw RunnerPoolError.closing }
         let session = launch.sessionID
         starting.insert(session)
         defer { starting.remove(session) }
@@ -110,8 +114,13 @@ public final class RunnerPool {
         case .atCapacity(let busy):
             if !exceedingLimit { throw RunnerPoolError.atCapacity(busy: busy) }
         }
+        guard !isClosing else { throw RunnerPoolError.closing }  // it may have waited for the idle ones to stop
         runners[session] = runner
         if let spawn { try await spawn() } else { try await runner.start(launch, cwd: cwd) }
+        if isClosing {
+            await runner.shutdown()
+            throw RunnerPoolError.closing
+        }
         if sweeping == nil { sweeping = Task { await runSweeps() } }
     }
 
@@ -149,13 +158,18 @@ public final class RunnerPool {
     public var pinned: Set<SessionID> = []
 
     /// Shuts every Runner down at once (each one's grace period runs in parallel, so quitting takes about
-    /// one grace period, not one per Session).
+    /// one grace period, not one per Session). One that's still starting has nothing to stop yet: it's stopped as soon as its process is there.
+    /// Its caller sets the limit: cancelled, it no longer waits for those.
     public func shutdownAll() async {
         isClosing = true
         // Runners are main-actor objects; their shutdowns suspend while waiting on the supervisor, so
         // main-actor tasks interleave and the grace periods overlap.
         let tasks = runners.values.map { runner in Task { @MainActor in await runner.shutdown() } }
         for task in tasks { await task.value }
+        while !starting.isEmpty, !Task.isCancelled {
+            for session in starting { if let runner = runners[session], !runner.isStopping { Task { await runner.shutdown() } } }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
     }
 
     private func snapshots() -> [RunnerPolicy.Snapshot] {
