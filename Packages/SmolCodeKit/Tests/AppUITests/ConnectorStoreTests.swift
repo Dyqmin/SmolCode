@@ -34,6 +34,8 @@ struct ConnectorStoreTests {
         let helper = Control()
         var own: Control?
         private(set) var helpersStarted = 0
+        /// A helper takes its time to start.
+        var held = false
         /// The Sessions that need a restart after a change.
         var restarts: [SessionID] = []
         private(set) var changes: [(place: String, known: [String])] = []
@@ -43,6 +45,7 @@ struct ConnectorStoreTests {
         func running(_ id: SessionID) -> (any ConnectorControl)? { own }
         func startHelper(at place: ConnectorPlace, services: RunnerServices) async throws -> (any ConnectorControl)? {
             helpersStarted += 1
+            for _ in 0..<1000 where held { try? await Task.sleep(for: .milliseconds(2)) }  // a test that's wrong ends too
             return helper
         }
         func complete(_ status: [MCPServerStatus], from last: [MCPServerStatus], choice: ConnectorChoice) -> [MCPServerStatus] { status }
@@ -108,6 +111,22 @@ struct ConnectorStoreTests {
         await app.store.startSignIn("mail", at: place)
         await app.store.stopHelpers()
         #expect(app.store.helpers.isEmpty && app.part.helper.stops == 2)
+    }
+
+    /// The app quits while one starts: it's stopped as soon as it's there, and none starts after.
+    @Test(.timeLimit(.minutes(1))) func quittingStopsAHelperOnItsWay() async {
+        let app = App(), place = app.place()
+        app.part.held = true
+        let check = Task { await app.store.check(place) }
+        while app.part.helpersStarted == 0 { await Task.yield() }
+        let quit = Task { await app.store.stopHelpers() }
+        await Task.yield()
+        app.part.held = false
+        await quit.value
+        #expect(app.part.helper.stops == 1 && app.store.helpers.isEmpty)
+        await check.value
+        await app.store.startSignIn("mail", at: place)
+        #expect(app.part.helpersStarted == 1 && app.part.helper.stops == 1 && app.store.signIns.isEmpty && app.opened.isEmpty && app.message == nil)
     }
 
     /// Cancel after Done, while the server reconnects: no error shows for a sign-in the user gave up.

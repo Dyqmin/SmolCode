@@ -859,11 +859,13 @@ extension AppModel {
     /// the process group) before the app quits. Nothing to do when nothing was ever spawned.
     public func prepareToQuit() async {
         guard let services = _servicesIfCreated else { return }
-        await connectors.stopHelpers()
         for id in runtimes.keys { commandNotes.processEnds(runtimes[id]) }
+        // Beside the rest: one that's still starting must not hold up the Sessions' end, as quitting waits only so long.
+        async let helpers: Void = connectors.stopHelpers()
         async let terminals: Void = shells.closeAll()
         await services.pool.shutdownAll()
         await terminals
+        await helpers
     }
 }
 

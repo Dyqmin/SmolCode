@@ -139,7 +139,7 @@ and gets a fresh random Marker value:
 - `UsageCheck`: `claude -p /usage`, exits by itself (ADR 0052).
 - `MCPHelperProcess` (ADR 0129): a prompt-less `claude -p` in stream-json for MCP status and sign-in, when the
   Session has no running process. It is stopped once its check is done and no sign-in waits on it (a sign-in
-  waits at most 5 minutes), and on quit (`prepareToQuit`).
+  waits at most 5 minutes), and on quit (`prepareToQuit`), also when it's still starting; from then on none starts.
 - `MCPConfigCommand` (ADR 0130): `claude mcp add-json / remove / logout`, exits by itself (30 s watchdog).
 
 ## Terminal tabs

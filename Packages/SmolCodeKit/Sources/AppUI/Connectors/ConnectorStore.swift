@@ -41,6 +41,10 @@ final class ConnectorStore {
 
     /// Helper processes started by a click (Refresh, Connect) for folders with no running Session process.
     @ObservationIgnored private(set) var helpers: [String: any ConnectorControl] = [:]
+    /// Those on their way, which may have a process already.
+    @ObservationIgnored private var startingHelpers: [UUID: Task<Void, any Error>] = [:]
+    /// The app is quitting: no helper starts any more.
+    @ObservationIgnored private var isClosing = false
     @ObservationIgnored var needs: Needs!
     /// Shows a page in the browser.
     @ObservationIgnored var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
@@ -184,20 +188,22 @@ final class ConnectorStore {
     // MARK: Asking a process (ADR 0129)
 
     /// The Session's running process, else a helper already started for the folder, else (only when `start`) a new helper. Viewing never
-    /// starts one (principle 1). `helper`: never the Session's own.
+    /// starts one (principle 1). `helper`: never the Session's own. Nil too once the app is quitting.
     private func control(_ place: ConnectorPlace, start: Bool, helper wantsHelper: Bool = false) async throws -> (any ConnectorControl)? {
         if !wantsHelper, let running = place.connectors.running(place.session) { return running }
         let key = place.key
         if let helper = helpers[key] { return helper }
-        guard start, let services = await needs.services(),
-              let helper = try await place.connectors.startHelper(at: place, services: services) else { return nil }
-        // Another click may have started one meanwhile.
-        if let first = helpers[key] {
-            await helper.stop()
-            return first
+        guard start, let services = await needs.services(), !isClosing else { return nil }
+        let start = UUID()
+        let starting = Task {
+            guard let helper = try await place.connectors.startHelper(at: place, services: services) else { return }
+            // Another click may have started one meanwhile, or the app is quitting.
+            if isClosing || helpers[key] != nil { await helper.stop() } else { helpers[key] = helper }
         }
-        helpers[key] = helper
-        return helper
+        startingHelpers[start] = starting
+        defer { startingHelpers[start] = nil }
+        try await starting.value
+        return helpers[key]
     }
 
     /// Once a Session's process has started: its status, after its servers settle. One that would start servers for it is asked only
@@ -273,11 +279,13 @@ final class ConnectorStore {
         await helper.stop()
     }
 
-    /// The app is quitting: stop every helper.
+    /// The app is quitting: stop every helper, also those still starting, and start no more.
     func stopHelpers() async {
-        let all = helpers.values
+        isClosing = true
+        let running = helpers.values, starting = startingHelpers.values
         helpers = [:]
-        for helper in all { await helper.stop() }
+        for helper in running { await helper.stop() }
+        for start in starting { _ = await start.result }  // stops its own
     }
 
     // MARK: Sign-in (ADR 0129)
