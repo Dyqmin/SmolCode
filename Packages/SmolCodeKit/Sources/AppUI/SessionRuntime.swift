@@ -506,6 +506,7 @@ final class SessionRuntime {
             if let i = runningCommands.firstIndex(where: { $0.id == id }) { onCommandEnded?(runningCommands.remove(at: i), end) }
         case .goal(let event): onGoal?(event)
         case .planLimits(let limits): onPlanLimits?(limits)
+        case .notLoggedIn: onNotLoggedIn?()
         case .transcriptWritten:
             onTranscriptWritten?()
         case .claude(let event):

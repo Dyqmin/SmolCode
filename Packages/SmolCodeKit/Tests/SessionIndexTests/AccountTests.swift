@@ -7,47 +7,49 @@ import Testing
 
 /// Accounts (ADR 0109).
 struct AccountTests {
+    private func account(of ws: WorkspaceRecord, _ harness: Harness = .claudeCode, in store: SessionIndexStore) throws -> Int64? {
+        try store.db.read { try SessionIndexStore.sidebar($0, workspaceId: nil) }.workspaceAccounts[ws.id!]?[harness]
+    }
+
     @Test func migrationMakesTheDefaultAccountAndPutsWorkspacesOnIt() throws {
         let store = try SessionIndexStore()
         let accounts = try store.accounts()
-        #expect(accounts.count == 1)
-        #expect(accounts[0].id == AccountRecord.defaultID && accounts[0].name == "Default Account" && accounts[0].configDir == nil)
+        #expect(accounts.map(\.harness) == Harness.allCases && accounts.allSatisfy { $0.isDefault && $0.name == "Default Account" })
         let ws = try store.createWorkspace(name: "W")
-        let stored = try store.db.read { try WorkspaceRecord.fetchOne($0, key: ws.id!) }
-        #expect(stored?.accountId == AccountRecord.defaultID)
+        #expect(try account(of: ws, in: store) == nil)
     }
 
     @Test func addingKeepsThePathAsPickedAndRefusesDuplicates() throws {
         let store = try SessionIndexStore()
-        let work = try store.addAccount(name: "Work", folder: "/Users/me/.claude-work")
+        let work = try store.addAccount(.claudeCode, name: "Work", folder: "/Users/me/.claude-work")
         #expect(work.configDir == "/Users/me/.claude-work")
-        #expect(throws: SessionIndexStore.AccountError.folderInUse) { try store.addAccount(name: "Again", folder: "/Users/me/.claude-work") }
-        #expect(throws: SessionIndexStore.AccountError.notAbsolute) { try store.addAccount(name: "Rel", folder: "claude-work") }
+        #expect(throws: SessionIndexStore.AccountError.folderInUse) { try store.addAccount(.claudeCode, name: "Again", folder: "/Users/me/.claude-work") }
+        #expect(throws: SessionIndexStore.AccountError.notAbsolute) { try store.addAccount(.claudeCode, name: "Rel", folder: "claude-work") }
     }
 
     @Test func removingSendsWorkspacesBackToTheDefaultAccount() throws {
         let store = try SessionIndexStore()
-        let work = try store.addAccount(name: "Work", folder: "/tmp/claude-work")
+        let work = try store.addAccount(.claudeCode, name: "Work", folder: "/tmp/claude-work")
         let ws = try store.createWorkspace(name: "Client")
         try store.setWorkspaceAccount(ws.id!, to: work.id!)
-        #expect(try store.db.read { try WorkspaceRecord.fetchOne($0, key: ws.id!) }?.accountId == work.id)
+        #expect(try account(of: ws, in: store) == work.id)
         try store.removeAccount(work.id!)
-        #expect(try store.db.read { try WorkspaceRecord.fetchOne($0, key: ws.id!) }?.accountId == AccountRecord.defaultID)
-        #expect(throws: SessionIndexStore.AccountError.defaultAccount) { try store.removeAccount(AccountRecord.defaultID) }
+        #expect(try account(of: ws, in: store) == nil)
+        #expect(throws: SessionIndexStore.AccountError.defaultAccount) { try store.removeAccount(store.accounts()[0].id!) }
     }
 
     @Test func settingAnUnknownAccountChangesNothing() throws {
         let store = try SessionIndexStore()
         let ws = try store.createWorkspace(name: "W")
         try store.setWorkspaceAccount(ws.id!, to: 99)
-        #expect(try store.db.read { try WorkspaceRecord.fetchOne($0, key: ws.id!) }?.accountId == AccountRecord.defaultID)
+        #expect(try account(of: ws, in: store) == nil)
     }
 
     @Test func sidebarListsAccounts() throws {
         let store = try SessionIndexStore()
-        try store.addAccount(name: "Work", folder: "/tmp/claude-work")
+        try store.addAccount(.claudeCode, name: "Work", folder: "/tmp/claude-work")
         let snap = try store.db.read { try SessionIndexStore.sidebar($0, workspaceId: nil) }
-        #expect(snap.accounts.map(\.name) == ["Default Account", "Work"])
+        #expect(snap.accounts.map(\.name) == ["Default Account", "Default Account", "Work"])
     }
 
     /// Two Accounts' `projects` folders are indexed together; dropping one drops its Sessions.
@@ -66,9 +68,36 @@ struct AccountTests {
         #expect(cold.added == (try indexer.store.sessions().count))
 
         try await indexer.filesChanged([folder.appending(path: "\(id).jsonl")])
-        await indexer.setProjectsRoots([copy.projects])
+        await indexer.setFolders(projects: [copy.projects], codexHomes: [])
         let after = try await indexer.scan()
         #expect(after.removed == 1)
         #expect(try indexer.store.session(SessionID(id)) == nil)
+    }
+
+    /// Before ADR 0228 a Workspace had one Account, Claude Code's.
+    @Test func aWorkspacesAccountBecomesItsClaudeCodeOne() throws {
+        let db = try DatabaseQueue()
+        try SessionIndexStore.migrator.migrate(db, upTo: "v27-context-fill")
+        try db.write { db in
+            try db.execute(sql: "INSERT INTO account (id, name, configDir) VALUES (5, 'Work', '/tmp/claude-work')")
+            try db.execute(sql: "INSERT INTO workspace (id, name, sortOrder, accountId) VALUES (1, 'A', 0, 5), (2, 'B', 1, 1)")
+        }
+        try SessionIndexStore.migrator.migrate(db)
+        let snap = try db.read { try SessionIndexStore.sidebar($0, workspaceId: nil) }
+        #expect(snap.workspaceAccounts == [1: [.claudeCode: 5]])
+        #expect(snap.accounts.filter { $0.harness == .claudeCode }.map(\.name) == ["Default Account", "Work"])
+        #expect(snap.accounts.filter { $0.harness == .codex }.map(\.isDefault) == [true])
+    }
+
+    @Test func aWorkspaceHasOneAccountPerHarness() throws {
+        let store = try SessionIndexStore()
+        let ws = try store.createWorkspace(name: "W")
+        let claude = try store.addAccount(.claudeCode, name: "Work", folder: "/tmp/claude-work"), codex = try store.addAccount(.codex, name: "Work", folder: "/tmp/codex-work")
+        try store.setWorkspaceAccount(ws.id!, to: claude.id!)
+        try store.setWorkspaceAccount(ws.id!, to: codex.id!)
+        #expect(try account(of: ws, in: store) == claude.id && account(of: ws, .codex, in: store) == codex.id)
+        let codexDefault = try #require(try store.accounts().first { $0.harness == .codex && $0.isDefault })
+        try store.setWorkspaceAccount(ws.id!, to: codexDefault.id!)
+        #expect(try account(of: ws, in: store) == claude.id && account(of: ws, .codex, in: store) == nil)
     }
 }

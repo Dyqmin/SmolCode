@@ -55,6 +55,8 @@ public enum RunnerEvent: Sendable, Equatable {
     case transcriptWritten
     /// The plan's limits as the harness reported them with a turn.
     case planLimits(PlanLimits)
+    /// The model refused the login, or there is none.
+    case notLoggedIn
     /// What only Claude Code has: `system/init`, permission modes, Remote Control, local commands.
     case claude(HeadlessEvent)
 }

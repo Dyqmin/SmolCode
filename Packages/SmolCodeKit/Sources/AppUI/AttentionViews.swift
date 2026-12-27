@@ -168,7 +168,7 @@ struct SessionHeaderView: View {
             if let offer = model.leftBehind {
                 LeftBehindBanner(offer: offer)
             }
-            if id != nil, !model.environmentCredentialsDismissed, let warning = model.environmentLoginWarning() {
+            if let id, !model.environmentCredentialsDismissed, let warning = model.environmentLoginWarning(model.harness(of: id)) {
                 EnvironmentLoginBanner(text: warning)
             }
             if id != nil, let account = model.notLoggedInAccount {
@@ -257,13 +257,16 @@ struct NotLoggedInBanner: View {
     var body: some View {
         HStack(spacing: theme.spacing.m) {
             Image(systemName: "person.crop.circle.badge.exclamationmark").foregroundStyle(.textSecondary)
-            Text("Not logged in to \(account.name).").font(.ui(.callout))
-            Spacer(minLength: 8)
-            Button("Later") { model.notLoggedInAccount = nil }.buttonStyle(.wash)
-            Button("Log In…") {
-                model.logIn(account)
-                model.notLoggedInAccount = nil
-            }.buttonStyle(.washProminent)
+            if model.browserLogin?.account == account {
+                Text("Finish logging in to \(account.harness.name) in your browser.").font(.ui(.callout))
+                Spacer(minLength: 8)
+                Button("Cancel") { model.cancelBrowserLogin() }.buttonStyle(.wash)
+            } else {
+                Text("Not logged in to \(account.isDefault ? account.harness.name : "\(account.name) (\(account.harness.name))").").font(.ui(.callout))
+                Spacer(minLength: 8)
+                Button("Later") { model.notLoggedInAccount = nil }.buttonStyle(.wash)
+                Button("Log In…") { model.logIn(account) }.buttonStyle(.washProminent)
+            }
         }
         .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.m)
         .raisedPanel(theme)

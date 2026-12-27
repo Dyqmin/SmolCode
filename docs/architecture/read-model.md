@@ -150,8 +150,8 @@ exist here. GRDB migrations are versioned from day one; a shipped migration is n
 ## Indexing flow (`SessionIndexer`)
 
 The indexer reads the `projects` folder of every Account (ADR 0109): `~/.claude/projects` for the Default
-Account, `<folder>/projects` for the others (`AppModel.projectsRoots`; `setProjectsRoots` when Accounts change,
-then a scan). A Session's Account is the one whose folder holds its file (`AppModel.account(ofTranscript:)`);
+Account, `<folder>/projects` for the others, and every Codex Account's folder (ADR 0228; `HarnessRegistry.indexedFolders`, `setFolders` when Accounts change,
+then a scan). A Codex folder made by copying another has its threads too: a Session stays with the first folder that has it, the default one first. A Session's Account is the one whose folder holds its file (`AppModel.account(of:)`);
 paths and the session lock follow it.
 
 1. **`scan()`** stats every `<folder>/<id>.jsonl` (subagent files are skipped). New files get a **quick

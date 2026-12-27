@@ -16,7 +16,7 @@ struct CodexIndexTests {
 
     init() throws {
         store = try SessionIndexStore()
-        indexer = SessionIndexer(store: store, projectsRoots: [], codexHome: home)
+        indexer = SessionIndexer(store: store, projectsRoots: [], codexHomes: [home])
     }
 
     static func line(_ type: String, _ payload: String) -> String {
@@ -302,5 +302,26 @@ struct CodexIndexTests {
         writes.cancel()
         #expect(reports == 4)
         withExtendedLifetime(watcher) {}
+    }
+
+    /// Each Account has a folder of its own (ADR 0228). One made by copying another has its threads too: they stay the first one's.
+    @Test func everyAccountsFolderIsReadAndACopyDoesntTakeSessions() async throws {
+        let first = try write(Self.a, Self.meta(Self.a) + Self.prompt("p", "Fix it"))
+        let other = FileManager.default.temporaryDirectory.appending(path: "codex-home-\(UUID().uuidString)").resolvingSymlinksInPath()
+        let day = other.appending(path: "sessions/2026/12/26")
+        try FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
+        let copy = day.appending(path: first.lastPathComponent)
+        try FileManager.default.copyItem(at: first, to: copy)
+        let own = day.appending(path: "rollout-2026-12-26T11-00-00-\(Self.b).jsonl")
+        try Data((Self.meta(Self.b) + Self.prompt("q", "Theirs")).utf8).write(to: own)
+
+        await indexer.setFolders(projects: [], codexHomes: [home, other])
+        try await indexer.scan()
+        #expect(try store.session(SessionID(Self.a))?.path == first.path && store.session(SessionID(Self.b))?.path == own.path)
+        try await indexer.filesChanged([copy])
+        #expect(try store.session(SessionID(Self.a))?.path == first.path)
+        await indexer.setFolders(projects: [], codexHomes: [home])
+        try await indexer.scan()
+        #expect(try store.session(SessionID(Self.b)) == nil)
     }
 }

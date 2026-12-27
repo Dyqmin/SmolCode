@@ -201,17 +201,27 @@ public final class AppModel {
     var sessionAccounts: [SessionID: Int64] = [:]
     /// Login and provider variables in the app's environment, read once at launch (it can't change while the
     /// app runs). They reach every child and override every Account's stored login (ADR 0109).
-    let environmentCredentials: [String] = CredentialEnvironment.active(in: ProcessInfo.processInfo.environment)
-    /// The launch banner about `environmentCredentials` was closed.
+    @ObservationIgnored let launchEnvironment = ProcessInfo.processInfo.environment
+    /// The banner about them was closed.
     var environmentCredentialsDismissed = false
+    /// Opens a login page; tests take it instead.
+    @ObservationIgnored var openLoginPage: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// Accounts whose Log In… opened Terminal and haven't been seen logged in since: re-checked when the app
     /// becomes active again (the app can't see the login finish).
     var pendingLogins: Set<Int64> = []
+    /// The login that goes on in the browser; one at a time, as the harness's own page needs a port.
+    var browserLogin: BrowserLogin?
+    struct BrowserLogin {
+        var account: AccountRecord
+        var cancel: @MainActor () async -> Void
+    }
+    /// Sessions whose process still has an old login, as it was at work: it starts again before the next message.
+    @ObservationIgnored var outdatedProcesses: Set<SessionID> = []
     @ObservationIgnored var activationObserver: NSObjectProtocol?
     @ObservationIgnored var resignObserver: NSObjectProtocol?
     /// The Account a turn just found logged out, for the Log In banner (ADR 0109).
     var notLoggedInAccount: AccountRecord?
-    /// The last `claude auth status` per Account, while the app runs (ADR 0109).
+    /// Each Account's login as its harness last told it, while the app runs (ADR 0109).
     var accountStatus: [Int64: AccountStatusCheck] = [:]
     /// What's typed in the composer (ADR 0200).
     let composerDraft = ComposerDraft()
@@ -330,7 +340,7 @@ public final class AppModel {
     var services: RunnerServices {
         if let s = _services { return s }
         let s = RunnerServices(support: paths.support)
-        s.locks.registry.directories = liveSessionFolders(accounts)
+        s.locks.registry.directories = harnesses.liveSessionFolders
         _services = s
         return s
     }
@@ -359,10 +369,9 @@ public final class AppModel {
         commands = CommandsModel(defaults: defaults)
         store = inMemoryIndex ? try SessionIndexStore() : try SessionIndexStore(path: paths.indexDatabase.path)
         let accounts = (try? store.accounts()) ?? []
-        let projects = Self.projectsRoots(accounts, paths: paths)
-        indexer = SessionIndexer(store: store, projectsRoots: projects, codexHome: paths.codexHome)
-        harnesses = HarnessRegistry(defaults: defaults, projects: projects, codexHome: paths.codexHome,
+        harnesses = HarnessRegistry(defaults: defaults, paths: paths, accounts: accounts,
                                     threads: (try? store.threadSessions()) ?? [:])
+        indexer = SessionIndexer(store: store, projectsRoots: harnesses.indexedFolders.projects, codexHomes: harnesses.indexedFolders.codexHomes)
         pullRequests = PullRequestsModel(store: store)
         nested = NestedSessionsModel(store: store)
         layouts = LayoutStore(folder: paths.layouts)
@@ -396,7 +405,7 @@ public final class AppModel {
                 + terminals.filter { $0.value.isProcessRunning || $0.value.lastActivity > recent }.map(\.key))
         }
         activity.sessionID = { [weak self] in self?.harnesses.sessionID(ofFile: $0) }
-        activity.setRegistryFolders(liveSessionFolders((try? store.accounts()) ?? []))
+        activity.setRegistryFolders(harnesses.liveSessionFolders)
         activity.start()
         startAttentionSignals()
         pullRequests.shellPATH = { [weak self] in self?._servicesIfCreated?.environment.values["PATH"] }
@@ -458,7 +467,7 @@ public final class AppModel {
             storedCwd = [:]
             accountsChanged(snapshot.accounts)
             let repos = snapshot.sections.compactMap(\.record.repoPath).map { URL(fileURLWithPath: $0) }
-            harnesses.readCommands(repos: repos, config: workspaceAccount.config)
+            harnesses.readCommands(repos: repos) { self.workspaceAccount($0) }
         }
     }
 
@@ -610,9 +619,9 @@ public final class AppModel {
     @discardableResult
     func startNewSession(folder: URL?, section: Int64? = nil) -> SessionID {
         let id = SessionLaunch.newSession().sessionID
-        sessionAccounts[id] = workspaceAccount.id
         drafts[id] = NewSessionDraft(folder: folder, sectionID: section, repo: folder.flatMap(GitRepo.find(containing:)))
         harnesses.begin(id, with: harnesses.lastPicked)
+        sessionAccounts[id] = workspaceAccount(harness(of: id)).id
         if let folder { newSessions[id] = folder }
         select(id)
         return id
@@ -1131,7 +1140,9 @@ public final class AppModel {
 
     /// The Session's running process, started if needed: the one way to start any harness's (ADR 0222).
     func ensureRuntime(_ id: SessionID) async throws -> SessionRuntime {
+        if outdatedProcesses.contains(id), await stopIdleProcess(of: id) { outdatedProcesses.remove(id) }
         if let rt = runtimes[id], rt.runner.isProcessRunning { return rt }
+        outdatedProcesses.remove(id)
         let driver = driver(of: id), services = await readyServices()
         try driver.checkInstalled(services)
         try await checkOutDraft(id)
@@ -1442,26 +1453,23 @@ public final class AppModel {
     }
 
     @discardableResult
-    public func createWorkspace(name: String, repos: [String], accountId: Int64 = AccountRecord.defaultID,
+    public func createWorkspace(name: String, repos: [String], accounts: [Int64] = [],
                                 membership: MembershipRule = .chosen) throws -> WorkspaceRecord {
         var ws = try store.createWorkspace(name: name, repos: repos)
         if membership != .chosen {
             try store.setMembership(membership, of: ws.id!)
             ws.membership = membership.id
         }
-        if accountId != AccountRecord.defaultID {
-            try store.setWorkspaceAccount(ws.id!, to: accountId)
-            ws.accountId = accountId
-        }
+        for account in accounts { try store.setWorkspaceAccount(ws.id!, to: account) }
         switchWorkspace(ws.id!)
         return ws
     }
 
-    public func updateWorkspace(_ id: Int64, name: String, repos: [String], accountId: Int64? = nil,
+    public func updateWorkspace(_ id: Int64, name: String, repos: [String], accounts: [Int64] = [],
                                 membership: MembershipRule? = nil) throws {
         try store.renameWorkspace(id, to: name)
         if let membership { try store.setMembership(membership, of: id) }
-        if let accountId { try store.setWorkspaceAccount(id, to: accountId) }
+        for account in accounts { try store.setWorkspaceAccount(id, to: account) }
         let current = Set(try store.repos(of: id))
         let wanted = Set(repos.map(PathNormalizer.normalize))
         for removed in current.subtracting(wanted) { try store.removeRepo(removed, from: id) }
@@ -1615,7 +1623,7 @@ extension AppModel {
 
     /// Whose plan the card shows: the selected Session's, else the one a new Session would use (ADR 0227).
     var planUsageKey: AccountKey {
-        selectedSessionID.map { driver(of: $0).accountKey(of: $0) } ?? harnesses.driver(harnesses.lastPicked).newSessionAccountKey
+        selectedSessionID.map { driver(of: $0).accountKey(of: $0) } ?? workspaceAccount(harnesses.lastPicked).key
     }
 
     func learnPlanLimits(_ limits: PlanLimits, for id: SessionID) { setPlanLimits(limits, of: driver(of: id).accountKey(of: id)) }
@@ -1628,6 +1636,16 @@ extension AppModel {
         // They can come with every model call; between these, only their age changes.
         let saved = savedPlanLimits[key]
         guard saved?.windows != new.windows || saved?.owner != new.owner || new.observedAt.timeIntervalSince(saved?.observedAt ?? .distantPast) > 60 else { return }
+        savePlanLimits()
+    }
+
+    /// Another login, or one without a plan.
+    func forgetPlanLimits(of key: AccountKey) {
+        guard planLimits.removeValue(forKey: key) != nil else { return }
+        savePlanLimits()
+    }
+
+    private func savePlanLimits() {
         savedPlanLimits = planLimits
         let stored = Dictionary(uniqueKeysWithValues: planLimits.compactMap { key, value in (try? JSONEncoder().encode(value)).map { (key.text, $0) } })
         defaults.set(stored, forKey: "planLimitsByAccount")
@@ -1637,7 +1655,7 @@ extension AppModel {
     static func storedPlanLimits(in d: UserDefaults) -> [AccountKey: PlanLimits] {
         var result: [AccountKey: PlanLimits] = [:]
         for (text, value) in d.dictionary(forKey: "planLimitsByAccount") ?? [:] {
-            let old = Int64(text).map { AccountKey(Harness.accountsBeforeCodex, account: $0 == AccountRecord.defaultID ? nil : $0) }
+            let old = Int64(text).map { AccountKey(Harness.accountsBeforeCodex, account: $0 == 1 ? nil : $0) }
             guard let key = AccountKey(text: text) ?? old, let data = value as? Data,
                   let limits = try? JSONDecoder().decode(PlanLimits.self, from: data) else { continue }
             result[key] = limits

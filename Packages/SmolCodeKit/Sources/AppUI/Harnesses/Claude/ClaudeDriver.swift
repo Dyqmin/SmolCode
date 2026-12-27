@@ -20,6 +20,8 @@ final class ClaudeDriver: HarnessDriver {
     @ObservationIgnored private let defaults: UserDefaults
     /// The Accounts' `projects` folders, read and watched.
     @ObservationIgnored private(set) var projects: [URL]
+    @ObservationIgnored private let defaultProjects: URL
+    @ObservationIgnored private var accounts = [AccountRecord.default(.claudeCode)]
     @ObservationIgnored private var watcher: ProjectsWatcher?
     @ObservationIgnored private var changed: ProjectsWatcher.Handler?
     /// New Sessions that got the last picks already.
@@ -46,8 +48,8 @@ final class ClaudeDriver: HarnessDriver {
     /// Each Account's model list (ADR 0175), read at every headless start; kept across launches.
     private(set) var modelCatalogs: [Int64: ModelCatalog] = [:]
 
-    init(defaults: UserDefaults, projects: [URL]) {
-        (self.defaults, self.projects) = (defaults, projects)
+    init(defaults: UserDefaults, projects: URL) {
+        (self.defaults, self.projects, defaultProjects) = (defaults, [projects], projects)
         modeWanted = ((defaults.dictionary(forKey: "sessionModes") as? [String: String]) ?? [:])
             .reduce(into: [:]) { all, e in if let mode = SessionMode(rawValue: e.value) { all[SessionID(e.key)] = mode } }
         modelCatalogs = (defaults.dictionary(forKey: "modelCatalogs") ?? [:]).reduce(into: [:]) { all, e in
@@ -61,8 +63,8 @@ final class ClaudeDriver: HarnessDriver {
 
     func commands(of id: SessionID) -> CommandRegistry { registry }
 
-    func readCommands(repos: [URL], config: ClaudeConfigFolder) {
-        commandFiles.read(DiscoveryRoots.default(config: config, repos: repos)) { [weak self] in
+    func readCommands(repos: [URL], account: AccountRecord) {
+        commandFiles.read(DiscoveryRoots.default(config: account.config, repos: repos)) { [weak self] in
             self?.registry.setEntries($0, for: .discovered)
             self?.refreshBuiltIns()
         }
@@ -105,12 +107,55 @@ final class ClaudeDriver: HarnessDriver {
         watcher?.start()
     }
 
-    /// The Accounts changed. False: their folders didn't.
-    func setProjects(_ folders: [URL]) -> Bool {
+    // MARK: Its Accounts (ADR 0109)
+
+    func setAccounts(_ accounts: [AccountRecord]) -> Bool {
+        self.accounts = accounts.isEmpty ? [.default(.claudeCode)] : accounts
+        let folders = self.accounts.map(projects(of:))
         guard folders != projects else { return false }
         projects = folders
         if let changed { startWatching(changed) }
         return true
+    }
+
+    /// The Default Account's can be set at launch (fixtures).
+    func projects(of account: AccountRecord) -> URL { account.isDefault ? defaultProjects : account.config.projects }
+
+    /// Where the CLI lists its running processes.
+    var liveSessionFolders: [URL] { accounts.map(\.config.liveSessions) }
+
+    func account(owning file: URL) -> AccountRecord? {
+        let path = file.path
+        return accounts.first { path.hasPrefix(projects(of: $0).resolvingSymlinksInPath().path + "/") }
+    }
+
+    func environment(of account: AccountRecord) -> [String: String] { account.config.environment }
+
+    let accountTexts = HarnessAccountTexts(
+        defaultFolder: "~/.claude", example: "~/.claude-work",
+        folderHelp: "The CLI's folder for this login, settings and Sessions. If you already use it in the terminal, type it exactly as CLAUDE_CONFIG_DIR is set there (no symlink resolved, no slash added or removed): the CLI keeps the login per path, so another spelling shows as logged out. A new folder is filled by the CLI at the first run.",
+        logOut: "claude auth logout")
+
+    func problem(withAccountFolder path: String) -> String? { nil }
+
+    func overridingCredentials(in environment: [String: String]) -> [String] { CredentialEnvironment.active(in: environment) }
+
+    func loginStatus(of account: AccountRecord, services: RunnerServices) async throws -> AccountAuthStatus {
+        guard let executable = services.executable else { throw HarnessRefusal(reason: "The claude command wasn't found.") }
+        return try await AccountAuth.status(supervisor: services.supervisor, executable: executable, config: account.config,
+                                            cwd: context.checksFolder, environment: services.environment.values)
+    }
+
+    /// `claude auth login` under the Account's folder, in Terminal: the CLI's own login, visible to the user. The script lives in the app's
+    /// support folder, never in the config folder.
+    func logIn(to account: AccountRecord, services: RunnerServices) async throws -> AccountLogin {
+        guard let executable = services.executable else { throw LaunchError.claudeNotFound }
+        let folder = context.checksFolder.deletingLastPathComponent().appending(path: "Login")
+        let script = folder.appending(path: "log-in-\(account.id ?? 0).command")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try AccountAuth.loginScript(executable: executable, config: account.config).write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+        return .terminal(script: script)
     }
 
     // MARK: New Sessions
@@ -176,19 +221,12 @@ final class ClaudeDriver: HarnessDriver {
 
     // MARK: Running
 
-    func accountKey(of id: SessionID) -> AccountKey {
-        Self.key(context.account(of: id))
-    }
-
-    var newSessionAccountKey: AccountKey { Self.key(context.workspaceAccount) }
-    private static func key(_ account: AccountRecord) -> AccountKey { AccountKey(.claudeCode, account: account.isDefault ? nil : account.id) }
-
     /// A one-off `claude -p /usage`.
     func readPlanLimits(_ key: AccountKey, services: RunnerServices) async throws -> PlanLimits {
         guard let executable = services.executable else { throw LaunchError.claudeNotFound }
         let text = try await UsageCheck.run(supervisor: services.supervisor, executable: executable, cwd: context.checksFolder,
                                             environment: services.environment.values,
-                                            accountEnvironment: context.account(id: key.account).config.environment)
+                                            accountEnvironment: context.account(key).config.environment)
         guard let limits = PlanLimits(usageText: text) else { throw HarnessRefusal(reason: "/usage answered in an unknown format") }
         return limits
     }
@@ -277,7 +315,7 @@ final class ClaudeDriver: HarnessDriver {
         modelToInherit(from: parent) ?? context.runtimes[parent]?.initInfo?.model
     }
 
-    var childModels: [ModelChoice] { Self.mainModels.map { ModelChoice(id: $0.alias, name: $0.name, isCurrent: false) } }
+    func childModels(of parent: SessionID) -> [ModelChoice] { Self.mainModels.map { ModelChoice(id: $0.alias, name: $0.name, isCurrent: false) } }
     func efforts(ofModel model: String?, for id: SessionID) -> [EffortChoice] { EffortLevel.allCases.map(EffortChoice.init) }
     func displayName(ofModel model: String) -> String { ModelName.display(model) }
 
@@ -418,7 +456,7 @@ final class ClaudeDriver: HarnessDriver {
     }
 
     /// Each Account's list comes with its processes.
-    func prepareMenu() async {}
+    func prepareMenu(of id: SessionID?) async {}
 
     /// Always with its version and never "Default" (ADR 0175): the chosen one (a draft's, or `/model`'s; none is `default`) as the
     /// Account's model list resolves it, else the last reply's.
@@ -467,14 +505,17 @@ final class ClaudeDriver: HarnessDriver {
         return (catalog.settingsModel == nil ? "The plan's default: " : "Your settings' model: ") + name
     }
 
+    /// The Default Account's row, before the rows are read.
+    private static let defaultAccountID: Int64 = 1
+
     /// The model list of the Session's Account, once any of its headless processes has started.
     private func modelCatalog(for id: SessionID) -> ModelCatalog? {
-        modelCatalogs[context.account(of: id).id ?? AccountRecord.defaultID]
+        modelCatalogs[context.account(of: id).id ?? Self.defaultAccountID]
     }
 
     func readModelCatalogAtStart(_ id: SessionID) async {
         guard let runner = running(id)?.claude else { return }
-        let account = context.account(of: id).id ?? AccountRecord.defaultID
+        let account = context.account(of: id).id ?? Self.defaultAccountID
         guard let catalog = try? await runner.modelCatalog() else { return }
         guard modelCatalogs[account] != catalog else { return }
         modelCatalogs[account] = catalog

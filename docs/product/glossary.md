@@ -5,10 +5,10 @@ identifiers, comments) and UI copy. If a new concept needs a name, add it here f
 
 ## Account
 
-A CLI login the app runs Sessions under: a name and a config folder, passed to `claude` as
-`CLAUDE_CONFIG_DIR`. Each Workspace uses one Account for its new Sessions; a Session always runs under the
-Account whose folder holds its transcript. The **Default Account** is `~/.claude` (the variable unset) and
-always exists. Not "Profile" (that's the simulator's harness profile). Code: `Account`. ADR 0109.
+A login of one harness that the app runs Sessions under: a name and that harness's folder, passed to `claude` as `CLAUDE_CONFIG_DIR` and to
+`codex` as `CODEX_HOME`. Each Workspace uses one Account per harness for its new Sessions; a Session always runs under the
+Account whose folder holds its transcript. Every harness has a **Default Account**, which always exists: `~/.claude` (the variable unset) and `~/.codex`.
+Not "Profile" (that's the simulator's harness profile). Code: `AccountRecord`, `AccountKey`. ADRs 0109, 0228.
 
 ## App tool
 

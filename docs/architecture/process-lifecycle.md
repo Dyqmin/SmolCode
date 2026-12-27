@@ -40,7 +40,7 @@ leave in the background is stopped when they end.
   `CLAUDE_EFFORT`, `AI_AGENT` and `CLAUDE_CONFIG_DIR` variable before spawning. If the app was launched from
   inside a Claude Code session (common during development), they disable transcript saving and registry
   entries in the child (see [cli-facts](cli-facts.md)). Then add the Session's Account's `CLAUDE_CONFIG_DIR`
-  (none for the Default Account; ADR 0109) and the Marker. Code: `SpawnEnvironment`, `ClaudeConfigFolder`.
+  (none for the Default Account; ADR 0109), or `CODEX_HOME` for Codex (always; ADR 0228), and the Marker. Code: `SpawnEnvironment`, `ClaudeConfigFolder`.
   Login and provider variables are exempt (`CredentialEnvironment`: `CLAUDE_CODE_OAUTH_TOKEN`,
   `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, and the `ANTHROPIC_` keys the prefix never touched):
   they pass through as in the terminal, and the app warns that they override every Account.

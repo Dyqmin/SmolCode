@@ -57,7 +57,7 @@ extension AppModel {
         guard let session = selectedSessionID, let folder = selectedSessionFolder else { return }
         dropClosedShellTerminals()
         let terminal = ShellTerminal(folder: folder, supervisor: services.supervisor,
-                                     account: account(of: session).config.environment)
+                                     account: driver(of: session).environment(of: account(of: session)))
         terminal.onEnd = { [weak self, weak terminal] in
             if let terminal { self?.closeShellTerminal(terminal) }
         }

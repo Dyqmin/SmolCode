@@ -196,9 +196,9 @@ public final class SessionIndexStore: Sendable {
                 t.column("configDir", .text).unique()
             }
             try db.execute(sql: "INSERT INTO account (id, name, configDir) VALUES (?, ?, NULL)",
-                           arguments: [AccountRecord.defaultID, AccountRecord.defaultName])
+                           arguments: [1, AccountRecord.defaultName])
             try db.alter(table: "workspace") { t in
-                t.add(column: "accountId", .integer).notNull().defaults(to: AccountRecord.defaultID)
+                t.add(column: "accountId", .integer).notNull().defaults(to: 1)
             }
         }
         m.registerMigration("v15-prompt-quotes") { db in
@@ -343,6 +343,7 @@ public final class SessionIndexStore: Sendable {
             try db.execute(sql: "DELETE FROM unsupported_entry WHERE sessionId IN (\(codex))")
             try db.execute(sql: "UPDATE session SET readOffset = 0, dirty = 1, firstPrompt = NULL, gitBranch = NULL WHERE harness = 'codex'")
         }
+        registerAccountsPerHarness(&m)
         return m
     }
 }

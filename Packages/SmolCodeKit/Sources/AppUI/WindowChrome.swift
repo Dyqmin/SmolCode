@@ -241,8 +241,8 @@ struct WorkspaceCard: View {
                     Text(ws?.name ?? "No Workspace").font(.ui(size: theme.type.ui, weight: .semibold))
                         .foregroundStyle(.primary).lineLimit(1).layoutPriority(1)
                     // The login a Session will use is always in sight (ADR 0109).
-                    if ws != nil, !model.workspaceAccount.isDefault {
-                        Text(model.workspaceAccount.name).font(.ui(size: theme.type.uiSmall))
+                    if let names = ws.map(model.accountNames(of:)), !names.isEmpty {
+                        Text(names).font(.ui(size: theme.type.uiSmall))
                             .foregroundStyle(.textTertiary).lineLimit(1)
                     }
                     Image(systemName: "chevron.down")
@@ -416,8 +416,8 @@ extension AppModel {
     func summary(of ws: WorkspaceRecord) -> String {
         let folders = ws.id.flatMap { sidebar.folderCounts[$0] } ?? 0
         let sessions = ws.id.flatMap { sidebar.sessionCounts[$0] } ?? 0
-        let account = sidebar.accounts.first { $0.id == ws.accountId }
-        let suffix = account.map { $0.isDefault ? "" : " · \($0.name)" } ?? ""
+        let names = accountNames(of: ws)
+        let suffix = names.isEmpty ? "" : " · " + names
         if folders == 0 && sessions == 0 { return "No folders yet" + suffix }
         return "\(folders) folder\(folders == 1 ? "" : "s") · \(sessions) Session\(sessions == 1 ? "" : "s")" + suffix
     }

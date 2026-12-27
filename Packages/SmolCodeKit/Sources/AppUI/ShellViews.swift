@@ -451,7 +451,8 @@ struct WorkspaceEditor: View {
     @State private var repos: [String] = []
     @State private var suggestions: [(path: String, sessions: Int)] = []
     @State private var error: String?
-    @State private var accountId = AccountRecord.defaultID
+    /// Nil: the harness's Default Account.
+    @State private var accountIds: [Harness: Int64] = [:]
     /// The `folders` membership rule (ADR 0128): Sessions from other apps in these folders show up.
     @State private var showsOtherApps = false
     @State private var deleting = false
@@ -460,7 +461,9 @@ struct WorkspaceEditor: View {
         VStack(alignment: .leading, spacing: theme.spacing.m) {
             Text(mode == .create ? "New Workspace" : "Edit Workspace").font(.ui(.headline))
             TextField("Name", text: $name, prompt: Text("Client X"))
-            AccountPicker(accountId: $accountId)
+            ForEach(model.harnesses.withAccounts(accountIds)) { harness in
+                AccountPicker(harness: harness, accountId: $accountIds[harness])
+            }
             Text("Repo folders").font(.ui(.subheadline))
             List {
                 ForEach(repos, id: \.self) { repo in
@@ -520,11 +523,14 @@ struct WorkspaceEditor: View {
         if case .edit(let id) = mode {
             let ws = model.sidebar.workspaces.first { $0.id == id }
             name = ws?.name ?? ""
-            accountId = ws?.accountId ?? AccountRecord.defaultID
+            accountIds = model.sidebar.workspaceAccounts[id] ?? [:]
             showsOtherApps = ws?.membershipRule == .folders
             repos = (try? model.store.repos(of: id)) ?? []
         }
     }
+
+    /// One for each harness: a default one takes the choice back.
+    private var accounts: [Int64] { Harness.allCases.compactMap { model.account(AccountKey($0, account: accountIds[$0])).id } }
 
     private var membership: MembershipRule { showsOtherApps ? .folders : .chosen }
 
@@ -564,8 +570,8 @@ struct WorkspaceEditor: View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         do {
             switch mode {
-            case .create: try model.createWorkspace(name: trimmed, repos: repos, accountId: accountId, membership: membership)
-            case .edit(let id): try model.updateWorkspace(id, name: trimmed, repos: repos, accountId: accountId, membership: membership)
+            case .create: try model.createWorkspace(name: trimmed, repos: repos, accounts: accounts, membership: membership)
+            case .edit(let id): try model.updateWorkspace(id, name: trimmed, repos: repos, accounts: accounts, membership: membership)
             }
             dismiss()
         } catch {

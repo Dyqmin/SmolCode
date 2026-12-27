@@ -58,17 +58,18 @@ public actor SessionIndexer {
     /// Rows seen dirty and not consumed since: a change to one needs no database read (a Session streaming
     /// elsewhere changes its file many times a second), unless the file was rewritten.
     private var dirtyRows: [String: TranscriptFileState] = [:]
-    private let codex: CodexHome?
+    /// Codex's folders, the default one first: of two files of one thread the first folder's counts.
+    private var codex: [CodexHome]
     /// Sessions of ours by Codex's thread ID, as far as they were asked for.
     private var threadSessions: [String: String] = [:]
     /// The names given in Codex, by thread ID, and the state of their file when they were read.
     private var threadNames: [String: String] = [:]
-    private var threadNamesStat: FileStat?
+    private var threadNamesStats: [URL: FileStat] = [:]
 
-    public init(store: SessionIndexStore, projectsRoots: [URL], codexHome: URL? = nil) {
+    public init(store: SessionIndexStore, projectsRoots: [URL], codexHomes: [URL] = []) {
         self.store = store
         self.projectsRoots = Self.resolved(projectsRoots)
-        codex = codexHome.map(CodexHome.init)
+        codex = codexHomes.map(CodexHome.init)
     }
 
     public init(store: SessionIndexStore, projectsRoot: URL) {
@@ -81,8 +82,9 @@ public actor SessionIndexer {
     }
 
     /// Changes the folders read (an Account was added or removed). The next `scan()` adds and drops Sessions.
-    public func setProjectsRoots(_ roots: [URL]) {
-        projectsRoots = Self.resolved(roots)
+    public func setFolders(projects: [URL], codexHomes: [URL]) {
+        projectsRoots = Self.resolved(projects)
+        codex = codexHomes.map(CodexHome.init)
     }
 
     /// The Session a transcript belongs to: its file name, and for Codex the Session started here that has the file's
@@ -102,11 +104,22 @@ public actor SessionIndexer {
     public func transcriptURLs() -> [URL] {
         let fm = FileManager.default
         let folders = projectsRoots.flatMap { (try? fm.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
-        return (codex?.currentFiles() ?? []) + folders.flatMap { folder -> [URL] in
+        return codexFiles() + folders.flatMap { folder -> [URL] in
             ((try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
                 .filter { $0.pathExtension == "jsonl" }
                 .map { $0.resolvingSymlinksInPath() }
         }
+    }
+
+    private func codexFiles() -> [URL] {
+        var seen = Set<String>()
+        return codex.flatMap { home in home.currentFiles().filter { CodexRollout.threadID(of: $0).map { seen.insert($0).inserted } ?? false } }
+    }
+
+    /// A folder that was copied has the other's threads too: a Session stays with the first folder that has it.
+    private func isShadowed(_ url: URL, by known: SessionRecord) -> Bool {
+        guard let mine = codex.firstIndex(where: { $0.holds(url) }), let its = codex.firstIndex(where: { $0.holds(known.url) }) else { return false }
+        return its < mine && FileStat.of(known.url) != nil
     }
 
     /// Database work collected while reading files, flushed in batches. One transaction per batch keeps
@@ -158,7 +171,7 @@ public actor SessionIndexer {
         for raw in urls where raw.pathExtension == "jsonl" {
             let url = raw.resolvingSymlinksInPath()
             // Only `<projects>/<folder>/<id>.jsonl`; subagent transcripts sit deeper. Codex's files sit by date.
-            guard roots.contains(url.deletingLastPathComponent().deletingLastPathComponent().path) || codex?.holds(url) == true else { continue }
+            guard roots.contains(url.deletingLastPathComponent().deletingLastPathComponent().path) || codex.contains(where: { $0.holds(url) }) else { continue }
             let id = try sessionID(url)
             let isOpen = id == open?.rawValue
             let st = FileStat.of(url)
@@ -303,6 +316,7 @@ public actor SessionIndexer {
             return
         }
         if record.harness == .codex, record.path != url.path {
+            guard !isShadowed(url, by: record) else { return }
             // A revert goes on in a new file. A late change to the old one is nothing to the Session.
             guard CodexRollout.fileID(of: url) > CodexRollout.fileID(of: record.url) || FileStat.of(record.url) == nil else { return }
             let moved = try prepareReset(record, url: url, stat: st, writes: &writes)
@@ -390,12 +404,15 @@ public actor SessionIndexer {
 
     /// Codex keeps the names of its threads in one file, the latest last. They're read again when it changed.
     private func readThreadNames(_ writes: inout [Write]) {
-        guard let file = codex?.names, let stat = FileStat.of(file), stat != threadNamesStat, let data = try? Data(contentsOf: file) else { return }
-        threadNamesStat = stat
+        let stats = codex.reduce(into: [URL: FileStat]()) { $0[$1.names] = FileStat.of($1.names) }
+        guard stats != threadNamesStats else { return }
+        threadNamesStats = stats
         var names: [String: String] = [:]
-        for line in data.split(separator: 0x0A) {
-            guard let entry = try? JSONDecoder().decode(JSONValue.self, from: line), let thread = entry["id"]?.stringValue else { continue }
-            names[thread] = entry["thread_name"]?.stringValue
+        for home in codex.reversed() {  // the first folder's win
+            for line in ((try? Data(contentsOf: home.names)) ?? Data()).split(separator: 0x0A) {
+                guard let entry = try? JSONDecoder().decode(JSONValue.self, from: line), let thread = entry["id"]?.stringValue else { continue }
+                names[thread] = entry["thread_name"]?.stringValue
+            }
         }
         let changed = names.filter { threadNames[$0.key] != $0.value }
         threadNames = names

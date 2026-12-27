@@ -52,7 +52,7 @@ struct ModelMenuButton: View {
         }
         .buttonStyle(ControlPillStyle(on: open))
         .help(model.canPickHarness(id) ? "Agent, model and effort" : "Model and effort")
-        .task(id: harness) { await model.harnesses.driver(harness).prepareMenu() }
+        .task(id: harness) { await model.harnesses.driver(harness).prepareMenu(of: id) }
         .accessibilityLabel("\(harness.name), \(model.currentModelName(id)), \(menu.effort?.name ?? "default") effort")
         .popover(isPresented: $open, arrowEdge: .top) {
             ModelMenu(id: id) { open = false }.themedPresentation(theme)

@@ -17,47 +17,50 @@ enum AccountStatusCheck: Equatable {
     case failed(String)
 }
 
-/// Accounts (ADR 0109): which CLI config folder a Session runs and is read under.
+/// Accounts (ADRs 0109, 0228): which login and folder of its harness a Session runs and is read under.
 extension AppModel {
     var accounts: [AccountRecord] { sidebar.accounts }
 
-    var defaultAccount: AccountRecord {
-        accounts.first(where: \.isDefault) ?? AccountRecord(id: AccountRecord.defaultID, name: AccountRecord.defaultName, configDir: nil)
+    func accounts(of harness: Harness) -> [AccountRecord] {
+        let own = accounts.filter { $0.harness == harness }
+        return own.isEmpty ? [.default(harness)] : own
     }
 
-    func account(id: Int64?) -> AccountRecord {
-        id.flatMap { id in accounts.first { $0.id == id } } ?? defaultAccount
+    func account(_ key: AccountKey) -> AccountRecord {
+        let own = accounts(of: key.harness)
+        return own.first { $0.key == key } ?? own.first(where: \.isDefault) ?? .default(key.harness)
     }
 
-    /// The Account the current Workspace starts new Sessions under.
-    var workspaceAccount: AccountRecord {
-        let ws = currentWorkspaceID.flatMap { id in sidebar.workspaces.first { $0.id == id } }
-        return account(id: ws?.accountId)
+    /// The Account a Workspace (the current one) starts new Sessions of a harness under.
+    func workspaceAccount(_ harness: Harness, in workspace: Int64? = nil) -> AccountRecord {
+        account(AccountKey(harness, account: (workspace ?? currentWorkspaceID).flatMap { sidebar.workspaceAccounts[$0]?[harness] }))
     }
+
+    /// "Work, Client": a Workspace's Accounts that aren't the default ones.
+    func accountNames(of ws: WorkspaceRecord) -> String {
+        var names: [String] = []
+        for harness in Harness.allCases {
+            let account = workspaceAccount(harness, in: ws.id)
+            if !account.isDefault, !names.contains(account.name) { names.append(account.name) }
+        }
+        return names.joined(separator: ", ")
+    }
+
+    func folderText(of account: AccountRecord) -> String { account.configDir ?? harnesses.driver(account.harness).accountTexts.defaultFolder }
 
     /// The Account a Session runs under: the one whose folder holds its transcript. A Session not written yet
     /// takes the Account it was started under; a fork or side chat, its parent's.
     func account(of id: SessionID) -> AccountRecord {
-        if let path = (try? store.session(id))??.path { return account(ofTranscript: path) }
+        let driver = driver(of: id), harness = harness(of: id)
+        if let path = (try? store.session(id))??.path { return driver.account(owning: URL(fileURLWithPath: path)) ?? account(AccountKey(harness)) }
         if let parent = pendingForks[id]?.from, parent != id { return account(of: parent) }
-        return account(id: sessionAccounts[id])
-    }
-
-    /// The Account whose `projects` folder holds this transcript path (the index stores resolved paths).
-    func account(ofTranscript path: String) -> AccountRecord {
-        let byRoot = zip(accounts, Self.projectsRoots(accounts, paths: paths))
-        let match = byRoot.first { path.hasPrefix($0.1.resolvingSymlinksInPath().path + "/") }
-        return match?.0 ?? defaultAccount
+        return account(AccountKey(harness, account: sessionAccounts[id]))
     }
 
     /// The JSONL path the CLI will use under the Session's Account:
     /// `<projects>/<cwd with non-alphanumerics as "-">/<id>.jsonl` (cli-facts).
     func transcriptURL(cwd: URL, id: SessionID) -> URL {
-        Self.transcriptURL(projects: projectsRoot(of: account(of: id)), cwd: cwd, id: id)
-    }
-
-    func projectsRoot(of account: AccountRecord) -> URL {
-        account.isDefault ? paths.claudeProjects : account.config.projects
+        Self.transcriptURL(projects: harnesses.claude.projects(of: account(of: id)), cwd: cwd, id: id)
     }
 
     /// The CLI's config file for MCP servers: `~/.claude.json` for the Default Account (or beside the launch
@@ -67,26 +70,14 @@ extension AppModel {
         return account.isDefault ? paths.claudeJSON : account.config.claudeJSON
     }
 
-    /// Every Account's `projects` folder, the Default Account's from `paths` (fixtures can override it).
-    static func projectsRoots(_ accounts: [AccountRecord], paths: AppPaths) -> [URL] {
-        let all = accounts.isEmpty ? [AccountRecord(id: AccountRecord.defaultID, name: AccountRecord.defaultName, configDir: nil)] : accounts
-        return all.map { $0.isDefault ? paths.claudeProjects : $0.config.projects }
-    }
-
-    func liveSessionFolders(_ accounts: [AccountRecord]) -> [URL] {
-        let all = accounts.isEmpty ? [defaultAccount] : accounts
-        return all.map(\.config.liveSessions)
-    }
-
     /// The Accounts changed: read and watch their folders. Spawns nothing.
     func accountsChanged(_ accounts: [AccountRecord]) {
-        let roots = Self.projectsRoots(accounts, paths: paths)
-        activity.setRegistryFolders(liveSessionFolders(accounts))
-        _servicesIfCreated?.locks.registry.directories = liveSessionFolders(accounts)
-        guard harnesses.claude.setProjects(roots) else { return }
-        let indexer = indexer
+        guard harnesses.setAccounts(accounts) else { return }
+        activity.setRegistryFolders(harnesses.liveSessionFolders)
+        _servicesIfCreated?.locks.registry.directories = harnesses.liveSessionFolders
+        let indexer = indexer, folders = harnesses.indexedFolders
         Task {
-            await indexer.setProjectsRoots(roots)
+            await indexer.setFolders(projects: folders.projects, codexHomes: folders.codexHomes)
             await indexInBackground()
         }
     }
@@ -106,13 +97,14 @@ extension AppModel {
     /// written to the folder.
     /// Throws a sentence for the form.
     @discardableResult
-    func addAccount(name: String, folder: String) throws -> AccountRecord {
+    func addAccount(_ harness: Harness, name: String, folder: String) throws -> AccountRecord {
+        if let path = ClaudeConfigFolder.storedPath(folder), let problem = harnesses.driver(harness).problem(withAccountFolder: path) { throw AccountFormError(problem) }
         do {
-            return try store.addAccount(name: name, folder: folder)
+            return try store.addAccount(harness, name: name, folder: folder)
         } catch SessionIndexStore.AccountError.folderInUse {
             throw AccountFormError("Another Account already uses \(folder).")
         } catch SessionIndexStore.AccountError.notAbsolute {
-            throw AccountFormError("The folder must be a full path, like ~/.claude-work or /Users/you/.claude-work.")
+            throw AccountFormError("The folder must be a full path, like \(harnesses.driver(harness).accountTexts.example) or /Users/you/work.")
         } catch {
             throw AccountFormError("Couldn't add the Account: \(error)")
         }
@@ -134,23 +126,19 @@ extension AppModel {
         }
     }
 
-    func setAccount(_ accountId: Int64, ofWorkspace workspaceId: Int64) {
-        do { try store.setWorkspaceAccount(workspaceId, to: accountId) } catch { processStatus = "Couldn't change the Account: \(error)" }
-    }
-
     /// Workspaces using an Account, for the remove confirmation.
     func workspaces(using accountId: Int64) -> [WorkspaceRecord] {
-        sidebar.workspaces.filter { $0.accountId == accountId }
+        sidebar.workspaces.filter { $0.id.flatMap { sidebar.workspaceAccounts[$0] }?.values.contains(accountId) == true }
     }
 
     // MARK: Login
 
-    /// Says when the environment's login wins over the Accounts': from the variables seen at launch, else from
+    /// Says when the environment's login wins over a harness's Accounts': from the variables seen at launch, else from
     /// a status check that reported an environment method (ADR 0109).
-    func environmentLoginWarning(status: AccountStatusCheck? = nil) -> String? {
-        if !environmentCredentials.isEmpty {
-            let names = environmentCredentials.joined(separator: ", ")
-            return "\(names) \(environmentCredentials.count == 1 ? "is" : "are") set in \(AppIdentity.name)'s environment: it overrides every Account's own login."
+    func environmentLoginWarning(_ harness: Harness, status: AccountStatusCheck? = nil) -> String? {
+        let set = harnesses.driver(harness).overridingCredentials(in: launchEnvironment)
+        if !set.isEmpty {
+            return "\(set.joined(separator: ", ")) \(set.count == 1 ? "is" : "are") set in \(AppIdentity.name)'s environment: it overrides every \(harness.name) Account's own login."
         }
         if case .status(let s, _)? = status, s.isFromEnvironment {
             return "The CLI reports a login from the environment (\(s.apiKeySource ?? s.method)): it overrides every Account's own login."
@@ -158,63 +146,88 @@ extension AppModel {
         return nil
     }
 
-    /// A headless turn failed with `authentication_failed`: the banner names the Account and offers Log In.
+    /// A turn failed because of the login: the banner names the Account and offers Log In.
     func notLoggedIn(_ id: SessionID) {
         let account = account(of: id)
         notLoggedInAccount = account
-        if let accountId = account.id {
-            accountStatus[accountId] = .status(AccountAuthStatus(loggedIn: false, method: "none"), at: Date())
-        }
+        noteLogin(AccountAuthStatus(loggedIn: false, method: "none"), of: account)
     }
 
-    /// `claude auth status` for one Account. Only on the user's request or after Log In (principle 1).
+    /// What a Session's process said at its start.
+    func loginLearned(_ status: AccountAuthStatus, for id: SessionID) {
+        if status.loggedIn { noteLogin(status, of: account(of: id)) } else { notLoggedIn(id) }
+    }
+
+    private func noteLogin(_ status: AccountAuthStatus, of account: AccountRecord) {
+        if let id = account.id { accountStatus[id] = .status(status, at: Date()) }
+        if status.isAPIKey { forgetPlanLimits(of: account.key) }
+        if status.loggedIn, notLoggedInAccount?.key == account.key { notLoggedInAccount = nil }
+    }
+
+    /// The Account is logged in with an API key.
+    func hasNoPlan(_ key: AccountKey) -> Bool {
+        guard let id = account(key).id, case .status(let status, _)? = accountStatus[id] else { return false }
+        return status.isAPIKey
+    }
+
+    /// Asks the harness for one Account's login. Only on the user's request or after Log In (principle 1).
     func checkAccountStatus(_ account: AccountRecord) async {
         guard let id = account.id else { return }
         accountStatus[id] = .checking
-        let services = await readyServices()
-        guard let executable = services.executable else {
-            accountStatus[id] = .failed("The claude command wasn't found.")
-            return
-        }
         do {
-            let status = try await AccountAuth.status(supervisor: services.supervisor, executable: executable, config: account.config,
-                                                      cwd: paths.support.appending(path: "UsageCheck"),
-                                                      environment: services.environment.values)
-            accountStatus[id] = .status(status, at: Date())
+            noteLogin(try await harnesses.driver(account.harness).loginStatus(of: account, services: await readyServices()), of: account)
         } catch {
-            accountStatus[id] = .failed(String(describing: error))
+            accountStatus[id] = .failed((error as? HarnessRefusal)?.reason ?? String(describing: error))
         }
     }
 
-    /// Opens Terminal with `claude auth login` under the Account's folder: the CLI's own login, visible to the
-    /// user. The script lives in the app's support folder, never in the config folder. Waits for the shell's
-    /// PATH first, so a `claude` installed by nvm or fnm is found (ADR 0171).
+    /// The harness's own login, in front of the user: in Terminal, or on its page in the browser. Waits for the shell's
+    /// PATH first, so a CLI installed by nvm or fnm is found (ADR 0171).
     func logIn(_ account: AccountRecord) {
-        Task { await logIn(account, executable: await readyServices().executable) }
+        Task {
+            await browserLogin?.cancel()
+            do {
+                switch try await harnesses.driver(account.harness).logIn(to: account, services: await readyServices()) {
+                case .terminal(let script):
+                    notLoggedInAccount = nil
+                    let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
+                    NSWorkspace.shared.open([script], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration(),
+                                            completionHandler: nil)
+                    if let id = account.id {
+                        accountStatus[id] = nil
+                        pendingLogins.insert(id)
+                    }
+                case .browser(let page, let ended, let cancel):
+                    await finishBrowserLogin(account, page: page, ended: ended, cancel: cancel)
+                }
+            } catch {
+                processStatus = "Couldn't log in: \((error as? HarnessRefusal)?.reason ?? "\(error)")"
+            }
+        }
     }
 
-    private func logIn(_ account: AccountRecord, executable: URL?) async {
-        guard let executable else {
-            processStatus = "Couldn't log in: \(LaunchError.claudeNotFound)"
+    private func finishBrowserLogin(_ account: AccountRecord, page: URL, ended: @MainActor () async -> String?, cancel: @escaping @MainActor () async -> Void) async {
+        var cancelled = false
+        let login = BrowserLogin(account: account, cancel: { cancelled = true; await cancel() })
+        browserLogin = login
+        openLoginPage(page)
+        let problem = await ended()
+        if browserLogin?.account == account { browserLogin = nil }
+        if let problem {
+            if !cancelled { processStatus = "Couldn't log in: \(problem)" }
             return
         }
-        let folder = paths.support.appending(path: "Login")
-        let script = folder.appending(path: "log-in-\(account.id ?? 0).command")
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try AccountAuth.loginScript(executable: executable, config: account.config).write(to: script, atomically: true, encoding: .utf8)
-            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
-        } catch {
-            processStatus = "Couldn't prepare the login: \(error)"
-            return
+        // Another login may have other limits; and a running process keeps the one it started with (codex-facts, "Accounts").
+        forgetPlanLimits(of: account.key)
+        for id in runtimes.keys where driver(of: id).accountKey(of: id) == account.key {
+            if await !stopIdleProcess(of: id) { outdatedProcesses.insert(id) }
         }
-        let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
-        NSWorkspace.shared.open([script], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration(),
-                                completionHandler: nil)
-        if let id = account.id {
-            accountStatus[id] = nil
-            pendingLogins.insert(id)
-        }
+        await checkAccountStatus(account)
+    }
+
+    func cancelBrowserLogin() {
+        guard let login = browserLogin else { return }
+        Task { await login.cancel() }
     }
 
     /// Back from Terminal: check the Accounts a Log In… was started for, until one reads logged in.
@@ -235,9 +248,11 @@ extension AppModel {
 /// The Workspace editor's Account row (ADR 0109): which Account the Workspace's new Sessions run under, its
 /// login as the CLI last reported it, and adding, checking, logging in to and removing Accounts.
 struct AccountPicker: View {
+    let harness: Harness
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    @Binding var accountId: Int64
+    /// Nil: the Default Account.
+    @Binding var accountId: Int64?
     @State private var adding = false
     @State private var newName = ""
     /// Exactly what the terminal passes as `CLAUDE_CONFIG_DIR`: the CLI keeps the login per path string.
@@ -248,9 +263,9 @@ struct AccountPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             HStack {
-                Picker("Account", selection: $accountId) {
-                    ForEach(model.accounts) { a in
-                        Text(a.name).tag(a.id ?? AccountRecord.defaultID)
+                Picker(model.harnesses.withAccounts([:]).count > 1 ? "\(harness.name) Account" : "Account", selection: $accountId) {
+                    ForEach(model.accounts(of: harness), id: \.key) { a in
+                        Text(a.name).tag(a.key.account)
                     }
                 }
                 .fixedSize()
@@ -262,41 +277,49 @@ struct AccountPicker: View {
         }
         .confirmationDialog("Remove “\(selected.name)”?", isPresented: $confirmRemove) {
             Button("Remove Account", role: .destructive) {
-                model.removeAccount(accountId)
-                accountId = AccountRecord.defaultID
+                if let accountId { model.removeAccount(accountId) }
+                accountId = nil
             }
         } message: {
-            let n = model.workspaces(using: accountId).count
-            Text("\(n == 1 ? "1 Workspace goes" : "\(n) Workspaces go") back to \(AccountRecord.defaultName). The folder and its login stay; log out in Terminal with claude auth logout first if you want the login gone.")
+            let n = accountId.map { model.workspaces(using: $0).count } ?? 0
+            Text("\(n == 1 ? "1 Workspace goes" : "\(n) Workspaces go") back to \(AccountRecord.defaultName). The folder and its login stay; log out in Terminal with \(texts.logOut) first if you want the login gone.")
         }
     }
 
-    private var selected: AccountRecord { model.account(id: accountId) }
+    private var selected: AccountRecord { model.account(AccountKey(harness, account: accountId)) }
+    private var texts: HarnessAccountTexts { model.harnesses.driver(harness).accountTexts }
+    private var check: AccountStatusCheck? { selected.id.flatMap { model.accountStatus[$0] } }
 
     @ViewBuilder private var status: some View {
         let account = selected
         HStack(spacing: theme.spacing.s) {
-            Text(account.configDir ?? "~/.claude").font(.ui(.caption)).foregroundStyle(.textSecondary)
+            Text(model.folderText(of: account)).font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .lineLimit(1).truncationMode(.middle)
             Text("·").foregroundStyle(.textSecondary)
             Text(statusText(account)).font(.ui(.caption)).foregroundStyle(.textSecondary).lineLimit(1)
             Spacer()
             Button("Check") { Task { await model.checkAccountStatus(account) } }
                 .buttonStyle(.borderless).font(.ui(.caption))
-                .disabled(model.accountStatus[accountId] == .checking)
+                .disabled(check == .checking)
             Button("Log In…") { model.logIn(account) }.buttonStyle(.borderless).font(.ui(.caption))
             if !account.isDefault {
                 Button("Remove…") { confirmRemove = true }.buttonStyle(.borderless).font(.ui(.caption))
             }
         }
-        if model.pendingLogins.contains(accountId) {
+        if model.browserLogin?.account == account {
+            HStack(spacing: theme.spacing.s) {
+                Text("Finish logging in in your browser.").font(.ui(.caption)).foregroundStyle(.textSecondary)
+                Button("Cancel") { model.cancelBrowserLogin() }.buttonStyle(.borderless).font(.ui(.caption))
+            }
+        }
+        if let id = account.id, model.pendingLogins.contains(id) {
             HStack(spacing: theme.spacing.s) {
                 Text("Finish logging in in Terminal.").font(.ui(.caption)).foregroundStyle(.textSecondary)
                 Button("Done? Check Again") { Task { await model.checkAccountStatus(account) } }
                     .buttonStyle(.borderless).font(.ui(.caption))
             }
         }
-        if let warning = model.environmentLoginWarning(status: model.accountStatus[accountId]) {
+        if let warning = model.environmentLoginWarning(harness, status: check) {
             Label(warning, systemImage: "exclamationmark.triangle")
                 .font(.ui(.caption)).foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
@@ -304,12 +327,13 @@ struct AccountPicker: View {
     }
 
     private func statusText(_ account: AccountRecord) -> String {
-        switch model.accountStatus[account.id ?? AccountRecord.defaultID] {
+        switch check {
         case nil: "Login not checked"
         case .checking?: "Checking…"
         case .failed(let message)?: "Couldn't check: \(message)"
         case .status(let s, _)?:
             if !s.loggedIn { "Not logged in" }
+            else if s.isAPIKey { "Logged in with an API key" }
             else { ["Logged in", s.email, s.organization].compactMap { $0 }.joined(separator: " · ") }
         }
     }
@@ -318,11 +342,11 @@ struct AccountPicker: View {
         VStack(alignment: .leading, spacing: theme.spacing.s) {
             TextField("Account name", text: $newName, prompt: Text("Work"))
             HStack {
-                TextField("Folder", text: $newPath, prompt: Text("~/.claude-work"))
+                TextField("Folder", text: $newPath, prompt: Text(texts.example))
                     .font(.ui(.body).monospaced())
                 Button("Choose…", action: chooseFolder)
             }
-            Text("The CLI's folder for this login, settings and Sessions. If you already use it in the terminal, type it exactly as CLAUDE_CONFIG_DIR is set there (no symlink resolved, no slash added or removed): the CLI keeps the login per path, so another spelling shows as logged out. A new folder is filled by the CLI at the first run.")
+            Text(texts.folderHelp)
                 .font(.ui(.caption)).foregroundStyle(.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let formError { Text(formError).font(.ui(.caption)).foregroundStyle(.red) }
@@ -331,8 +355,8 @@ struct AccountPicker: View {
                 Button("Cancel") { resetForm() }
                 Button("Add Account") {
                     do {
-                        let added = try model.addAccount(name: newName.trimmingCharacters(in: .whitespaces), folder: newPath)
-                        accountId = added.id ?? AccountRecord.defaultID
+                        let added = try model.addAccount(harness, name: newName.trimmingCharacters(in: .whitespaces), folder: newPath)
+                        accountId = added.id
                         resetForm()
                     } catch {
                         formError = String(describing: error)

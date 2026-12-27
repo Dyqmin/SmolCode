@@ -278,7 +278,7 @@ private struct NestedOptionsForm: View {
         if let r = model.nested.records[id] {
             let options = Binding(get: { model.nestedOptions(r) }, set: { model.setNestedOptions($0, of: id) })
             let folder = model.cwd(of: r.parent), hasRepo = folder.flatMap(GitRepo.find(containing:)) != nil
-            let driver = model.driver(of: r.parent), models = driver.childModels
+            let driver = model.driver(of: r.parent), models = driver.childModels(of: r.parent)
             Form {
                 LabeledContent("Folder", value: folder?.lastPathComponent ?? "Unknown")
                 Toggle("New worktree", isOn: options.worktree).disabled(!hasRepo)

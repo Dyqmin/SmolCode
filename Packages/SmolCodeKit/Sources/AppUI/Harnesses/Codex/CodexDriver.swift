@@ -27,15 +27,19 @@ final class CodexDriver: HarnessDriver {
     let features: HarnessFeatures = [.movesTranscripts]
 
     /// It has run on this Mac: it made its folder.
-    var isAvailable: Bool { home.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
+    var isAvailable: Bool { homes.contains { FileManager.default.fileExists(atPath: $0.path) } }
 
     @ObservationIgnored unowned var context: (any HarnessContext)!
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var launcher: (any CodexLaunching)?
     @ObservationIgnored private let defaults: UserDefaults
-    /// Codex's own folder; nil when the app has none.
-    @ObservationIgnored private let home: URL?
-    @ObservationIgnored private var watcher: CodexWatcher?
+    /// The Default Account's folder; nil when the app has none.
+    @ObservationIgnored private let defaultHome: URL?
+    @ObservationIgnored private var accounts = [AccountRecord.default(.codex)]
+    /// Every Account's folder, the default one first.
+    @ObservationIgnored private(set) var homes: [URL]
+    @ObservationIgnored private var watchers: [CodexWatcher] = []
+    @ObservationIgnored private var changed: ProjectsWatcher.Handler?
 
     /// The Sessions opened or started since launch, and the ones started here by Codex's ID for them.
     var sessions: [SessionID: CodexSession] = [:]
@@ -53,14 +57,17 @@ final class CodexDriver: HarnessDriver {
     @ObservationIgnored private let registry = CodexDriver.registry()
     private var listed: [SessionID: CommandRegistry] = [:]
     @ObservationIgnored private let commandFiles = CommandFiles()
-    /// Codex's models, as it last listed them.
-    private(set) var catalog: CodexCatalog?
+    /// Codex's models, as it last listed them, by Account: plans differ, and each folder has a config of its own.
+    private(set) var catalogs: [AccountKey: CodexCatalog] = [:]
 
     init(defaults: UserDefaults, home: URL?, threads: [String: SessionID]) {
-        (self.defaults, self.home, self.threads) = (defaults, home, threads)
+        (self.defaults, defaultHome, homes, self.threads) = (defaults, home, home.map { [$0] } ?? [], threads)
         let all = defaults.data(forKey: "codexPicks").flatMap { try? JSONDecoder().decode([String: CodexPicks].self, from: $0) } ?? [:]
         picks = Dictionary(uniqueKeysWithValues: all.map { (SessionID($0.key), $0.value) })
-        catalog = defaults.data(forKey: "codexCatalog").flatMap { try? JSONDecoder().decode(CodexCatalog.self, from: $0) }
+        func read(_ data: Data?) -> CodexCatalog? { data.flatMap { try? JSONDecoder().decode(CodexCatalog.self, from: $0) } }
+        for (text, data) in defaults.dictionary(forKey: "codexCatalogs") ?? [:] { AccountKey(text: text).map { catalogs[$0] = read(data as? Data) } }
+        // Before Codex had Accounts there was one.
+        if catalogs.isEmpty { catalogs[AccountKey(.codex)] = read(defaults.data(forKey: "codexCatalog")) }
     }
 
     // MARK: Its commands
@@ -76,9 +83,9 @@ final class CodexDriver: HarnessDriver {
         return own
     }
 
-    func readCommands(repos: [URL], config: ClaudeConfigFolder) {
-        guard let home else { return }
-        commandFiles.read(CodexSkillRoots(home: home, repos: repos)) { [weak self] in self?.registry.setEntries($0, for: .discovered) }
+    func readCommands(repos: [URL], account: AccountRecord) {
+        guard let home = home(of: account) else { return }
+        commandFiles.read(CodexSkillRoots(home: home, repos: repos, user: defaultHome?.deletingLastPathComponent())) { [weak self] in self?.registry.setEntries($0, for: .discovered) }
     }
 
     private func readSkills(of id: SessionID, _ runner: CodexRunner, in folder: URL) async {
@@ -108,15 +115,79 @@ final class CodexDriver: HarnessDriver {
         }
     }
 
+    // MARK: Its Accounts (ADR 0228)
+
+    func setAccounts(_ accounts: [AccountRecord]) -> Bool {
+        let all = accounts.isEmpty ? [.default(.codex)] : accounts
+        self.accounts = all.filter(\.isDefault) + all.filter { !$0.isDefault }
+        let folders = self.accounts.compactMap(home(of:))
+        guard folders != homes else { return false }
+        homes = folders
+        if let changed { startWatching(changed) }
+        return true
+    }
+
+    private func home(of account: AccountRecord) -> URL? { account.configDir.map { URL(fileURLWithPath: $0) } ?? defaultHome }
+
+    func account(owning file: URL) -> AccountRecord? { accounts.first { home(of: $0).map { file.isInside($0) } ?? false } }
+
+    func environment(of account: AccountRecord) -> [String: String] { home(of: account).map { ["CODEX_HOME": $0.path] } ?? [:] }
+
+    let accountTexts = HarnessAccountTexts(
+        defaultFolder: "~/.codex", example: "~/.codex-work",
+        folderHelp: "Codex's folder (CODEX_HOME) for this login. It must exist; Choose… can make it. A new one starts with its own settings, MCP servers and Sessions. Skills in ~/.agents/skills are there in every Account.",
+        logOut: "CODEX_HOME=<folder> codex logout")
+
+    /// Codex doesn't start with a folder that isn't there.
+    func problem(withAccountFolder path: String) -> String? {
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else {
+            return "This folder doesn't exist. Make it with Choose…, or in Finder."
+        }
+        // Codex knows a folder by where it really is, so another spelling isn't another login.
+        let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        return homes.contains { $0.resolvingSymlinksInPath().path == real } ? "Another Account already uses this folder." : nil
+    }
+
+    func overridingCredentials(in environment: [String: String]) -> [String] { ["CODEX_ACCESS_TOKEN"].filter { environment[$0]?.isEmpty == false } }
+
+    func loginStatus(of account: AccountRecord, services: RunnerServices) async throws -> AccountAuthStatus {
+        let helper = try await CodexHelper.start(launcher(services, home: home(of: account)), cwd: context.checksFolder)
+        do {
+            let status = try await helper.loginStatus()
+            await helper.stop()
+            return status
+        } catch {
+            await helper.stop()
+            throw error
+        }
+    }
+
+    /// Codex's own sign-in page; it listens for the answer itself, so its process runs until then.
+    func logIn(to account: AccountRecord, services: RunnerServices) async throws -> AccountLogin {
+        let helper = try await CodexHelper.start(launcher(services, home: home(of: account)), cwd: context.checksFolder)
+        do {
+            let login = try await helper.logIn()
+            return .browser(login.page, ended: {
+                let problem = await login.ended()
+                await helper.stop()
+                return problem
+            }, cancel: { await login.cancel() })
+        } catch {
+            await helper.stop()
+            throw error
+        }
+    }
+
     // MARK: Its files and threads
 
-    func owns(_ file: URL) -> Bool { home.map { file.isInside($0) } ?? false }
+    func owns(_ file: URL) -> Bool { homes.contains { file.isInside($0) } }
     func sessionID(ofFile file: URL) -> SessionID? { CodexRollout.threadID(of: file).map { threads[$0] ?? SessionID($0) } }
 
     func startWatching(_ changed: @escaping ProjectsWatcher.Handler) {
-        guard let home else { return }
-        watcher = CodexWatcher(home: home, handler: changed)
-        watcher?.start()
+        self.changed = changed
+        watchers = homes.map { CodexWatcher(home: $0, handler: changed) }
+        for watcher in watchers { watcher.start() }
     }
 
     /// An indexed Session is about to be shown or started.
@@ -194,23 +265,20 @@ final class CodexDriver: HarnessDriver {
 
     // MARK: Running
 
-    func checkInstalled(_ services: RunnerServices) throws { _ = try launcher(services, home: home) }
-
-    func accountKey(of id: SessionID) -> AccountKey { AccountKey(.codex) }
-    var newSessionAccountKey: AccountKey { AccountKey(.codex) }
+    func checkInstalled(_ services: RunnerServices) throws { _ = try launcher(services, home: defaultHome) }
 
     /// Asks a process that runs under the same login, else a helper.
     func readPlanLimits(_ key: AccountKey, services: RunnerServices) async throws -> PlanLimits {
         let running = context.runtimes.lazy.filter { self.accountKey(of: $0.key) == key }.compactMap { $0.value.runner as? CodexRunner }.first(where: \.isProcessRunning)
         let limits = if let running { try await running.planLimits() } else {
-            PlanLimits(codexRead: try await CodexHelper.ask(launcher(services, home: home), PlanLimits.codexRequest.method, PlanLimits.codexRequest.params, cwd: context.checksFolder))
+            PlanLimits(codexRead: try await CodexHelper.ask(launcher(services, home: home(of: context.account(key))), PlanLimits.codexRequest.method, PlanLimits.codexRequest.params, cwd: context.checksFolder))
         }
         guard let limits else { throw HarnessRefusal(reason: "Codex reports no limits for this login") }
         return limits
     }
 
     /// Its folder, for whatever is asked or started for the Session.
-    func home(of id: SessionID) -> URL? { home }
+    func home(of id: SessionID) -> URL? { home(of: context.account(of: id)) }
 
     /// Starts Codex with `home` as its folder.
     func launcher(_ services: RunnerServices, home: URL?) throws -> any CodexLaunching {
@@ -243,6 +311,7 @@ final class CodexDriver: HarnessDriver {
 
     func connect(_ runtime: SessionRuntime, of id: SessionID) {
         runtime.onPlanLimits = { [weak context] in context?.handle(.planLimitsLearned(id, $0)) }
+        runtime.onNotLoggedIn = { [weak context] in context?.handle(.loginRequired(id)) }
         runtime.onTranscriptWritten = { [weak context] in context?.handle(.transcriptWritten(id)) }
     }
 
@@ -263,7 +332,10 @@ final class CodexDriver: HarnessDriver {
         Task { [weak self] in await self?.readSkills(of: id, runner, in: folder) }
         Task { [weak self] in
             guard let catalog = try? await runner.catalog() else { return }
-            self?.store(catalog)
+            self?.store(catalog, of: self?.accountKey(of: id))
+        }
+        Task { [weak context] in
+            if let status = try? await runner.loginStatus() { context?.handle(.loginLearned(id, status)) }
         }
         // Its updates come with model calls only, and may leave things out: this is what they add to.
         Task { [weak context] in
@@ -287,15 +359,15 @@ final class CodexDriver: HarnessDriver {
 
     /// One its model takes, at or below the Session's own.
     func childEffort(_ asked: String, of parent: SessionID) -> String? {
-        let offered = catalog?.model(model(of: parent))?.efforts.map(\.id) ?? []
+        let offered = catalog(of: parent)?.model(model(of: parent))?.efforts.map(\.id) ?? []
         guard let own = effort(of: parent).flatMap({ offered.firstIndex(of: $0.id) }), let index = offered.firstIndex(of: asked) else { return nil }
         return index <= own ? asked : nil
     }
 
-    var childModels: [ModelChoice] { (catalog?.models ?? []).map { ModelChoice(id: $0.id, name: $0.name, isCurrent: false) } }
+    func childModels(of parent: SessionID) -> [ModelChoice] { (catalog(of: parent)?.models ?? []).map { ModelChoice(id: $0.id, name: $0.name, isCurrent: false) } }
 
     func efforts(ofModel model: String?, for id: SessionID) -> [EffortChoice] {
-        (catalog?.model(model ?? self.model(of: id))?.efforts ?? []).map(EffortChoice.init(codex:))
+        (catalog(of: id)?.model(model ?? self.model(of: id))?.efforts ?? []).map(EffortChoice.init(codex:))
     }
 
     func displayName(ofModel model: String) -> String { model }
@@ -326,22 +398,25 @@ final class CodexDriver: HarnessDriver {
 
     func modelMenu(_ id: SessionID) -> ModelMenuContent {
         let current = model(of: id)
-        let models = (catalog?.models ?? []).map { ModelChoice(id: $0.id, name: $0.name, isCurrent: $0.id == current) }
+        let models = (catalog(of: id)?.models ?? []).map { ModelChoice(id: $0.id, name: $0.name, isCurrent: $0.id == current) }
         return ModelMenuContent(main: Array(models.prefix(3)), more: Array(models.dropFirst(3)),
                                 efforts: efforts(ofModel: current, for: id), effort: effort(of: id))
     }
 
     /// Before Codex has run here, the list is the copy Codex keeps itself. Starts nothing.
-    func prepareMenu() async {
-        guard catalog == nil, let home else { return }
+    func prepareMenu(of id: SessionID?) async {
+        guard let id, catalog(of: id) == nil, let home = home(of: id) else { return }
+        let key = accountKey(of: id)
         let cached = await Task.detached(priority: .userInitiated) { CodexCatalog.cached(in: home) }.value
-        if catalog == nil { catalog = cached }
+        if catalogs[key] == nil { catalogs[key] = cached }
     }
+
+    private func catalog(of id: SessionID) -> CodexCatalog? { catalogs[accountKey(of: id)] }
 
     /// Never "Default" (ADR 0175).
     func modelName(of id: SessionID) -> String {
         let model = model(of: id)
-        return catalog?.model(model)?.name ?? model ?? "Model"
+        return catalog(of: id)?.model(model)?.name ?? model ?? "Model"
     }
 
     func pickedModel(_ id: SessionID) -> String? { picks[id]?.model }
@@ -349,8 +424,8 @@ final class CodexDriver: HarnessDriver {
 
     /// The effort, among those its model takes. Nil: not known.
     func effort(of id: SessionID) -> EffortChoice? {
-        let wanted = picks[id]?.effort ?? record(id)?.effort ?? catalog?.configEffort
-        guard let model = catalog?.model(model(of: id)), !model.efforts.isEmpty else {
+        let wanted = picks[id]?.effort ?? record(id)?.effort ?? catalog(of: id)?.configEffort
+        guard let model = catalog(of: id)?.model(model(of: id)), !model.efforts.isEmpty else {
             return wanted.map { EffortChoice(codex: .init(id: $0, summary: "")) }
         }
         return (model.efforts.first { $0.id == wanted } ?? model.efforts.first { $0.id == model.defaultEffort }).map(EffortChoice.init(codex:))
@@ -362,7 +437,7 @@ final class CodexDriver: HarnessDriver {
     private func modelToSend(_ id: SessionID) -> String? { picks[id]?.model ?? record(id)?.model }
 
     /// The model it runs with, as far as it's known.
-    private func model(of id: SessionID) -> String? { modelToSend(id) ?? catalog?.configModel }
+    private func model(of id: SessionID) -> String? { modelToSend(id) ?? catalog(of: id)?.configModel }
 
     private func record(_ id: SessionID) -> SessionRecord? { context.isDraft(id) ? nil : context.record(of: id) }
 
@@ -397,10 +472,10 @@ final class CodexDriver: HarnessDriver {
         defaults.data(forKey: "newCodexPicks").flatMap { try? JSONDecoder().decode(CodexPicks.self, from: $0) } ?? CodexPicks()
     }
 
-    func store(_ new: CodexCatalog) {
-        guard new != catalog, !new.models.isEmpty else { return }
-        catalog = new
-        defaults.set(try? JSONEncoder().encode(new), forKey: "codexCatalog")
+    func store(_ new: CodexCatalog, of key: AccountKey? = AccountKey(.codex)) {
+        guard let key, new != catalogs[key], !new.models.isEmpty else { return }
+        catalogs[key] = new
+        defaults.set(Dictionary(uniqueKeysWithValues: catalogs.compactMap { key, value in (try? JSONEncoder().encode(value)).map { (key.text, $0) } }), forKey: "codexCatalogs")
     }
 }
 

@@ -228,3 +228,4 @@
 - [0225](0225-commands-that-outlive-their-turn.md) — Commands that outlive their turn are listed under the composer, keep their Session's process alive, and the agent hears how they ended — accepted
 - [0226](0226-goals-run-only-when-the-user-starts-them.md) — A goal is one long turn that only the user starts, and whatever halts it leaves it paused — accepted
 - [0227](0227-plan-usage-follows-the-selected-session.md) — Plan usage shows the plan of the selected Session, and a goal warns near its limit — proposed
+- [0228](0228-accounts-per-harness.md) — An Account belongs to one harness, and a Workspace picks one for each — proposed

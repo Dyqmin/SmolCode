@@ -17,7 +17,11 @@ struct PlanUsageCard: View {
             let key = model.planUsageKey, reading = model.planLimits[key]
             let limits = LimitReading.all(reading, now: context.date), stale = Self.isStale(reading, now: context.date), title = model.planUsageTitle(key)
             Grid(alignment: .leading, horizontalSpacing: theme.spacing.s, verticalSpacing: theme.spacing.s) {
-                ForEach(limits) { LimitLine(limit: $0, stale: stale) }
+                if model.hasNoPlan(key) {
+                    Text("No plan limits with an API key").font(.ui(size: theme.type.uiSmall)).foregroundStyle(.textSecondary)
+                } else {
+                    ForEach(limits) { LimitLine(limit: $0, stale: stale) }
+                }
             }
             .padding(.horizontal, theme.spacing.m).padding(.vertical, theme.spacing.m)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -34,7 +38,7 @@ struct PlanUsageCard: View {
             .padding(.horizontal, theme.spacing.s)  // inside the anchor, so the hover card starts at the sidebar's edge
             .hoverCard(isPresented: hover.shown, alignment: .bottom) {
                 // The card is a window of its own: it gets the model, theme and appearance here.
-                PlanUsageDetails(title: title, limits: limits, readAt: reading?.observedAt, stale: stale, now: context.date)
+                PlanUsageDetails(key: key, title: title, limits: limits, readAt: reading?.observedAt, stale: stale, now: context.date)
                     .onHover { hover.overCard($0) }
                     .environment(model)
                     .environment(\.theme, theme).environment(\.colorScheme, colorScheme).themedText(theme)
@@ -152,6 +156,7 @@ private struct LimitLine: View {
 /// The hover card of Plan usage (ADR 0207): each limit in full, how old the reading is, and a free refresh
 /// (ADR 0052) while it's stale.
 struct PlanUsageDetails: View {
+    let key: AccountKey
     let title: String
     let limits: [LimitReading]
     let readAt: Date?
@@ -181,7 +186,10 @@ struct PlanUsageDetails: View {
                 }
             }
             .frame(height: theme.controls.icon)  // the same height with or without the button
-            ForEach(limits) { limit in
+            if model.hasNoPlan(key) {
+                Text("This login pays by use, so it has no limits to show.").font(.ui(size: theme.type.uiSmall)).foregroundStyle(.textSecondary)
+            }
+            ForEach(model.hasNoPlan(key) ? [] : limits) { limit in
                 let level = UsageLevel(limit.used ?? 0)
                 VStack(alignment: .leading, spacing: theme.spacing.xs + theme.spacing.xxs) {
                     HStack {
@@ -215,7 +223,7 @@ extension AppModel {
     /// "Plan usage · Codex · Work": the harness once there are two, and the Account if it isn't the default.
     func planUsageTitle(_ key: AccountKey) -> String {
         let harness = harnesses.available.count > 1 ? key.harness.name : nil
-        return ["Plan usage", harness, key.account.map { account(id: $0).name }].compactMap { $0 }.joined(separator: " · ")
+        return ["Plan usage", harness, key.account.map { _ in account(key).name }].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// The limit the Session's plan is about to reach.

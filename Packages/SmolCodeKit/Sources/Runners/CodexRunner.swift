@@ -804,6 +804,8 @@ public final class CodexRunner: ChatRunner {
                             configEffort: config?["model_reasoning_effort"]?.stringValue)
     }
 
+    public func loginStatus() async throws -> AccountAuthStatus { try await CodexLogin.status { try await self.request($0, $1) } }
+
     /// The plan's limits now, without a model call. Nil: it has none this app knows.
     public func planLimits() async throws -> PlanLimits? {
         PlanLimits(codexRead: try await request(PlanLimits.codexRequest.method, PlanLimits.codexRequest.params))
@@ -884,6 +886,7 @@ public final class CodexRunner: ChatRunner {
         case "serverRequest/resolved":
             if let id = params["requestId"] { withdraw(Self.key(id)) }
         case "error":
+            if CodexLogin.isRefused(params["error"]?["codexErrorInfo"] ?? .null) { eventContinuation.yield(.notLoggedIn) }
             // Codex tries again by itself; otherwise the turn's end says it failed.
             if params["willRetry"]?.boolValue != true { lastError = params["error"]?["message"]?.stringValue }
         default:

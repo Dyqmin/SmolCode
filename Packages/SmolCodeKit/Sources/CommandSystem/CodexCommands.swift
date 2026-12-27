@@ -29,11 +29,16 @@ public struct CodexSkillRoots: CommandRoots {
     /// How deep a skill's folder may be.
     static let depth = 4
 
-    public init(home: URL, repos: [URL] = []) { (self.home, self.repos) = (home, repos) }
+    /// The user's own folder: skills in its `.agents` are there with any `home`.
+    public var user: URL
+
+    public init(home: URL, repos: [URL] = [], user: URL? = nil) {
+        (self.home, self.repos, self.user) = (home, repos, user ?? home.deletingLastPathComponent())
+    }
 
     private var folders: [(url: URL, scope: CommandScope?)] {
         repos.flatMap { repo in [".agents/skills", ".codex/skills"].map { (repo.appending(path: $0), .project) } }
-            + [(home.deletingLastPathComponent().appending(path: ".agents/skills"), .user), (home.appending(path: "skills"), .user),
+            + [(user.appending(path: ".agents/skills"), .user), (home.appending(path: "skills"), .user),
                (home.appending(path: "skills/.system"), nil)]  // Codex's own, which it puts there
     }
 

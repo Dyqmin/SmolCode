@@ -58,26 +58,39 @@ session_exclusion(sessionId, workspaceId)          -- removed from a Workspace i
   a Session's folder (row menu, Session menu) and in the Worktrees list.
 - "Remove from “Workspace”" (row menu) deletes the assignment: the Session is Unsorted until imported.
 
-## Accounts (ADR 0109)
+## Accounts (ADRs 0109, 0228)
+
+An Account belongs to one harness (`account.harness`), and each harness has a Default Account (no folder). `workspace_account` holds a Workspace's choice per harness;
+no row means the default one. `workspace.accountId` is from before that and unused. What differs is behind `HarnessDriver` ("Its Accounts"): which folder a file is in,
+the environment, the login. The rest of this section is Claude Code's; **Codex's:**
+
+- The folder is `CODEX_HOME`, always set for the child. It must exist, as Codex doesn't start without it; one that is another Account's under another spelling
+  is refused, since Codex goes by the real path.
+- **Log In…** starts a `CodexHelper`, opens Codex's page in the browser and waits for `account/login/completed`; Cancel ends it. One at a time
+  (`AppModel.browserLogin`). A running process keeps the login it started with, so the Account's idle ones are stopped, and one at work starts again before
+  its next message (`outdatedProcesses`).
+- **Status** comes with every Session's start and with Check (`CodexLogin.status`). Without a login, or when a turn is refused with 401, the same banner shows as for Claude Code.
+  With an API key the row says so, and Plan usage says there are no limits.
+- `CODEX_ACCESS_TOKEN` in the app's environment wins over every Codex Account, and the banner says so. `OPENAI_API_KEY` and `CODEX_API_KEY` don't.
 
 Code: `AccountRecord`, `SessionIndexStore.addAccount` / `removeAccount` / `setWorkspaceAccount` (SessionIndex),
 `ClaudeConfigFolder` (AppCore), `AccountAuth` (Runners), `Accounts.swift` (AppUI: `AppModel.account(of:)`,
 `AccountPicker`, `NotLoggedInBanner`).
 
 - An Account is a name and a CLI config folder, passed to every `claude` the app spawns for it as
-  `CLAUDE_CONFIG_DIR`. The **Default Account** (row 1, no folder) leaves the variable unset, so the CLI uses
+  `CLAUDE_CONFIG_DIR`. The **Default Account** (no folder) leaves the variable unset, so the CLI uses
   `~/.claude`; it can't be removed. Migration `v14-accounts` puts every Workspace on it.
 - A folder is stored as typed (`ClaudeConfigFolder.storedPath`: `~` expanded, nothing else changed) because
   the CLI uses the string as given and keeps the login per string. New Account takes the path as text, so it
   can match the terminal's `CLAUDE_CONFIG_DIR` exactly; Choose… only fills it in. Each folder belongs to at
   most one Account.
-- **Which Account a Session uses:** the one whose `projects` folder holds its JSONL. Drafts, new Sessions and
-  forks take the Account they were started under (`sessionAccounts`; forks and side chats, their parent's).
+- **Which Account a Session uses:** the one whose folder holds its file (`HarnessDriver.account(owning:)`). Drafts, new Sessions and
+  forks take the Account they were started under (`sessionAccounts`, for the harness picked; forks and side chats, their parent's).
   The Workspace's Account only picks the Account of new Sessions. When a Session's Account isn't its
   Workspace's, the Session card says so (a person icon and the Account's name).
-- The Workspace card shows the Account's name after the Workspace's unless it's the Default Account; so does each row's
+- The Workspace card shows the names of its Accounts that aren't default ones after the Workspace's (`accountNames`); so does each row's
   summary in the Workspace menu.
-- **Editing:** the Workspace editor's Account row: the picker, New Account… (name and a folder from the system
+- **Editing:** the Workspace editor's Account row, one per harness set up on this Mac: the picker, New Account… (name and a folder from the system
   open panel, which can create it; the app writes nothing into it), and for the selected Account its folder,
   login state, Check, Log In… and Remove…. Removing deletes only our row; its Workspaces go back to the Default
   Account, the folder and its login stay.

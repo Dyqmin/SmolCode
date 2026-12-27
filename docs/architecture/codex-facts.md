@@ -202,6 +202,16 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
   `config/read` has that (`model`, `model_reasoning_effort`).
 - `thread/tokenUsage/updated` has the same numbers as the file's `token_count` ("Transcript files"), and comes once more, with the last count, after a resume and at a
   fork's first turn. `account/rateLimits/updated` has the plan's limits ("Plan limits").
+- **Accounts** (2026-12-27, 0.180.0, isolated folders with fake logins). The login belongs to `CODEX_HOME` (`auth.json`; `cli_auth_credentials_store` can move it to the
+  Keychain, by the folder's real path). So do the config, threads, plugins, model cache and databases; `~/.agents/skills` is read with any folder. The folder must exist.
+  - `getAuthStatus {includeToken: false}` works offline: `authMethod` `chatgpt`, `apikey` or null, and `requiresOpenaiAuth`. `account/read` has the email and plan, and failed
+    without the network. Under `app-server` a stored login wins over `OPENAI_API_KEY` and `CODEX_API_KEY`; `CODEX_ACCESS_TOKEN` wins over it.
+  - `account/login/start {type: "chatgpt"}` gives `loginId` and `authUrl` and listens on port 1455 until `account/login/completed {loginId, success, error}`. A second one, also in
+    another process, ends the first. `account/login/cancel` ends it with `success: false`. One that succeeds wasn't seen.
+  - A running process keeps the login it started with, and isn't told when it changes.
+  - `session_meta.creator_account_id` says who made a thread, not who pays for its turns: any login in the folder can resume it. A thread of another folder isn't found.
+  - A refused login: `codexErrorInfo` with `httpStatusCode: 401`, or `"unauthorized"` by the types.
+  - Codex's own switching between accounts (`accountSession/*`) is off in this version.
 - **Plan limits** (2026-12-27, 0.180.0, a Plus plan). `account/rateLimits/read` answers without a thread or a model call, in 0.3 s (a new process: 0.4 s):
   `rateLimits` with `primary` and `secondary` (`usedPercent` 0–100, `windowDurationMins` 300 and 10080, `resetsAt` in seconds), `credits`, `planType`, and beside it
   `accountId`. Any of them can be null.

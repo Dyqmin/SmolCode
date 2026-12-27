@@ -89,9 +89,27 @@ extension URL {
 /// has to answer every question here before it compiles.
 @MainActor
 protocol HarnessDriver: AnyObject {
+    var context: (any HarnessContext)! { get }
     var features: HarnessFeatures { get }
     /// It's set up on this Mac, so new Sessions can use it.
     var isAvailable: Bool { get }
+
+    // Its Accounts (ADRs 0109, 0228): each a folder of the harness's, with a login and Sessions of its own
+    /// Its own among these, the default one first. True: the folders it reads are others now.
+    func setAccounts(_ accounts: [AccountRecord]) -> Bool
+    /// The one whose folder holds the file.
+    func account(owning file: URL) -> AccountRecord?
+    /// What a process needs to run under it.
+    func environment(of account: AccountRecord) -> [String: String]
+    var accountTexts: HarnessAccountTexts { get }
+    /// Why this folder can't be a new Account's, as a sentence; nil: it can.
+    func problem(withAccountFolder path: String) -> String?
+    /// The variables among these that win over every Account's own login.
+    func overridingCredentials(in environment: [String: String]) -> [String]
+    /// Asks the harness, because the user did.
+    func loginStatus(of account: AccountRecord, services: RunnerServices) async throws -> AccountAuthStatus
+    /// Begins a login that the user finishes.
+    func logIn(to account: AccountRecord, services: RunnerServices) async throws -> AccountLogin
 
     // Its files
     /// The file is in this harness's own folders, whatever it is. Never by its name: two harnesses may name theirs alike.
@@ -111,7 +129,7 @@ protocol HarnessDriver: AnyObject {
     /// What `/` offers in this Session.
     func commands(of id: SessionID) -> CommandRegistry
     /// Reads the ones in files, for the Workspace's repos and Account, and follows their changes. Starts no process.
-    func readCommands(repos: [URL], config: ClaudeConfigFolder)
+    func readCommands(repos: [URL], account: AccountRecord)
 
     // New Sessions
     /// A new Session starts with what was picked last (ADR 0156). Once per Session: what's picked in it since stays.
@@ -132,10 +150,6 @@ protocol HarnessDriver: AnyObject {
     func rewindPoint(before index: Int, in transcript: TranscriptModel) async throws -> String
 
     // Running (`AppModel.ensureRuntime`)
-    /// The login the Session runs under. What the app keeps per Account is kept under it, so harnesses never mix.
-    func accountKey(of id: SessionID) -> AccountKey
-    /// The one a new Session in the current Workspace would run under.
-    var newSessionAccountKey: AccountKey { get }
     /// Reads the plan's limits because the user asked: free, and saves no Session. Throws a `HarnessRefusal` when the answer has none.
     func readPlanLimits(_ key: AccountKey, services: RunnerServices) async throws -> PlanLimits
     /// Throws when it isn't installed, before anything of a draft is settled.
@@ -165,7 +179,7 @@ protocol HarnessDriver: AnyObject {
     // Model and effort
     func modelMenu(_ id: SessionID) -> ModelMenuContent
     /// Reads what the menu needs and doesn't have yet. Starts no process.
-    func prepareMenu() async
+    func prepareMenu(of id: SessionID?) async
     /// The model as shown under the field.
     func modelName(of id: SessionID) -> String
     /// The one picked for the Session here, by its ID; nil: none.
@@ -180,8 +194,32 @@ protocol HarnessDriver: AnyObject {
     func childName(of mode: SessionMode) -> String
     func childModel(_ asked: String, of parent: SessionID) -> String?
     func childEffort(_ asked: String, of parent: SessionID) -> String?
-    var childModels: [ModelChoice] { get }
+    func childModels(of parent: SessionID) -> [ModelChoice]
     /// `model` nil: the Session's own.
     func efforts(ofModel model: String?, for id: SessionID) -> [EffortChoice]
     func displayName(ofModel model: String) -> String
+}
+
+extension HarnessDriver {
+    /// The login the Session runs under. What the app keeps per Account is kept under it, so harnesses never mix.
+    func accountKey(of id: SessionID) -> AccountKey { context.account(of: id).key }
+}
+
+/// What the Account form says about a harness's folder.
+struct HarnessAccountTexts {
+    /// "~/.claude": the Default Account's.
+    var defaultFolder: String
+    /// An example for a new one.
+    var example: String
+    var folderHelp: String
+    /// How to get rid of a login, which removing an Account leaves in place.
+    var logOut: String
+}
+
+/// A login the harness has begun.
+enum AccountLogin {
+    /// In a script for Terminal. The app can't see how it ends.
+    case terminal(script: URL)
+    /// On this page. `ended`: nil when it worked, else why it didn't.
+    case browser(URL, ended: @MainActor () async -> String?, cancel: @MainActor () async -> Void)
 }

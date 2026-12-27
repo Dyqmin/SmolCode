@@ -18,12 +18,12 @@ final class HarnessRegistry {
     /// Indexed Sessions', read once: views ask on every render.
     @ObservationIgnored private var stored: [SessionID: Harness] = [:]
 
-    /// `projects`: every Account's folder of transcripts. `codexHome`: nil when the app reads none. `threads`: the Sessions started
-    /// here by their harness's ID for them.
-    init(defaults: UserDefaults, projects: [URL], codexHome: URL?, threads: [String: SessionID]) {
+    /// `paths`: the Default Accounts' folders. `threads`: the Sessions started here by their harness's ID for them.
+    init(defaults: UserDefaults, paths: AppPaths, accounts: [AccountRecord], threads: [String: SessionID]) {
         self.defaults = defaults
-        claude = ClaudeDriver(defaults: defaults, projects: projects)
-        codex = CodexDriver(defaults: defaults, home: codexHome, threads: threads)
+        claude = ClaudeDriver(defaults: defaults, projects: paths.claudeProjects)
+        codex = CodexDriver(defaults: defaults, home: paths.codexHome, threads: threads)
+        setAccounts(accounts)
     }
 
     func attach(to context: any HarnessContext) {
@@ -76,6 +76,24 @@ final class HarnessRegistry {
         set { defaults.set(newValue.rawValue, forKey: "newSessionHarness") }
     }
 
+    // MARK: Accounts
+
+    /// True: some folders are read now that weren't, or the other way round.
+    @discardableResult
+    func setAccounts(_ accounts: [AccountRecord]) -> Bool {
+        let changed = Harness.allCases.map { harness in driver(harness).setAccounts(accounts.filter { $0.harness == harness }) }
+        return changed.contains(true)
+    }
+
+    /// Those a Workspace picks an Account of: set up here, or picked before.
+    func withAccounts(_ picked: [Harness: Int64]) -> [Harness] { Harness.allCases.filter { driver($0).isAvailable || picked[$0] != nil } }
+
+    /// Every Account's folders, for the index.
+    var indexedFolders: (projects: [URL], codexHomes: [URL]) { (claude.projects, codex.homes) }
+
+    /// Where a harness lists its running processes, for the session lock and the working state.
+    var liveSessionFolders: [URL] { claude.liveSessionFolders }
+
     // MARK: Files
 
     /// The Session whose transcript this file is; nil: not a transcript.
@@ -83,9 +101,9 @@ final class HarnessRegistry {
         Harness.allCases.map(driver).first { $0.owns(url) }?.sessionID(ofFile: url)
     }
 
-    /// The Workspace's repos and Account, for every harness's commands.
-    func readCommands(repos: [URL], config: ClaudeConfigFolder) {
-        for harness in Harness.allCases { driver(harness).readCommands(repos: repos, config: config) }
+    /// The Workspace's repos and Accounts, for every harness's commands.
+    func readCommands(repos: [URL], account: (Harness) -> AccountRecord) {
+        for harness in Harness.allCases { driver(harness).readCommands(repos: repos, account: account(harness)) }
     }
 
     /// Calls `changed` with the transcripts that changed, whichever harness wrote them. Spawns nothing.
@@ -114,6 +132,7 @@ extension AppModel {
     func setDraftHarness(_ harness: Harness, for id: SessionID) {
         guard drafts[id] != nil, harness != self.harness(of: id) else { return }
         harnesses.begin(id, with: harness)
+        sessionAccounts[id] = workspaceAccount(harness).id
         harnesses.lastPicked = harness
     }
 }

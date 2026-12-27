@@ -13,6 +13,8 @@ final class FakeCodex: CodexLaunching {
     private let all = Mutex<[(SessionID, InMemoryConnection)]>([])
     /// The file a revert moves the thread to.
     let revertedFile = Mutex<URL?>(nil)
+    /// More answers, by method.
+    let answers = Mutex<[String: String]>([:])
     var sessions: [SessionID] { all.withLock { $0.map(\.0) } }
     func connection(_ id: SessionID) -> InMemoryConnection? { all.withLock { $0.last { $0.0 == id }?.1 } }
 
@@ -20,6 +22,7 @@ final class FakeCodex: CodexLaunching {
         let c = InMemoryConnection()
         all.withLock { $0.append((session, c)) }
         let revertedFile = revertedFile.withLock { $0?.path ?? "" }
+        let answers = answers.withLock { $0 }
         Task.detached {
             var answered = 0, turns = 0
             while !Task.isCancelled {
@@ -39,6 +42,7 @@ final class FakeCodex: CodexLaunching {
                     case "review/start": #"{"turn":{"id":"review"}}"#
                     case "skills/list": nil  // unanswered: the files' list stays
                     case "config/read": #"{"config":{}}"#
+                    case let method?: answers[method]
                     default: nil
                     }
                     if j["method"]?.stringValue == "turn/start" { turns += 1 }

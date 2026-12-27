@@ -420,7 +420,7 @@ struct CodexSessionTests {
         try skill("greet", in: root.appending(path: ".agents/skills/greet"))
         let codex = FakeCodex()
         model.harnesses.codex.launcher = codex
-        model.harnesses.readCommands(repos: [root], config: .default)
+        model.harnesses.readCommands(repos: [root]) { .default($0) }
         let id = model.startNewSession(folder: root)
         func names() -> [String] { model.commands(of: id)?.pickerEntries.map(\.name) ?? [] }
         #expect(names().contains("doctor") && !names().contains("greet"))
@@ -586,7 +586,7 @@ struct CodexSessionTests {
         let (model, codex, id, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
         try skill("greet", in: root.appending(path: ".agents/skills/greet"))
-        model.harnesses.readCommands(repos: [root], config: .default)
+        model.harnesses.readCommands(repos: [root]) { .default($0) }
         try await wait { model.commands(of: id)?.entry(named: "greet") != nil }
         await model.run(try #require(model.commands(of: id)?.entry(named: "greet")), args: "Ada")
         let input = codex.sent(id, "turn/start").first?["input"]?.arrayValue ?? []

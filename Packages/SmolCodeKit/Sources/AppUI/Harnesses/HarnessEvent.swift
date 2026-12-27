@@ -14,6 +14,8 @@ enum HarnessEvent: Sendable {
     /// A reply that no model wrote, such as a local command's.
     case localReply(String)
     case loginRequired(SessionID)
+    /// How the Session's Account is logged in, as its process says.
+    case loginLearned(SessionID, AccountAuthStatus)
     /// Something the user asked for didn't work, in words for them.
     case failed(String)
 }
@@ -35,9 +37,7 @@ protocol HarnessContext: AnyObject {
     /// The Session has a transcript file already, so it's resumed.
     func transcriptExists(_ id: SessionID) -> Bool
     func account(of id: SessionID) -> AccountRecord
-    func account(id: Int64?) -> AccountRecord
-    /// The one new Sessions in the current Workspace start under.
-    var workspaceAccount: AccountRecord { get }
+    func account(_ key: AccountKey) -> AccountRecord
     /// The app's own folder for one-off processes that belong to no Session.
     var checksFolder: URL { get }
     /// The tools the app serves to the Session's process.
@@ -65,6 +65,7 @@ extension AppModel: HarnessContext {
         case .planLimitsLearned(let id, let limits): learnPlanLimits(limits, for: id)
         case .localReply(let text): syntheticText(text)
         case .loginRequired(let id): notLoggedIn(id)
+        case .loginLearned(let id, let status): loginLearned(status, for: id)
         case .failed(let problem): processStatus = problem
         }
     }
