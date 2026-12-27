@@ -106,4 +106,44 @@ struct RuntimeCoordinatorTests {
         #expect(codex.prompts(id).isEmpty && codex.sessions == [id])
         await model.services.pool.shutdownAll()
     }
+
+    // MARK: What happens meanwhile
+
+    /// Git takes its time with a worktree (its hook waits), and another agent is picked: that one starts.
+    @Test(.timeLimit(.minutes(1))) func theAgentPickedWhileGitWorksIsTheOneThatStarts() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FakeCodex(), claude = InMemoryLauncher(), repo = try makeRepo(in: root)
+        let hook = repo.appending(path: ".git/hooks/post-checkout"), reached = root.appending(path: "reached")
+        try FileManager.default.createDirectory(at: hook.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "#!/bin/sh\ntouch '\(reached.path)'\nsleep 0.5\n".write(to: hook, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+        let id = draft(in: repo, model, codex)
+        model.harnesses.claude.launcher = claude
+        model.drafts.setBranch("main", worktree: true, for: id)
+        let start = Task { try await model.processes.start(id) }
+        while !FileManager.default.fileExists(atPath: reached.path) { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.canPickHarness(id))
+        model.setDraftHarness(.claudeCode, for: id)
+        let runtime = try await start.value
+        #expect(runtime.claude != nil && claude.launched.count == 1 && codex.sessions.isEmpty)
+        await model.services.pool.shutdownAll()
+    }
+
+    /// The process of a start may run already, without its prompt: it's neither stopped as an idle one, nor taken over.
+    @Test(.timeLimit(.minutes(1))) func aStartIsntCutShort() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FakeCodex(), id = draft(in: root, model, codex)
+        let start = Task { try await model.processes.start(id) }
+        while !model.processes.isStarting(id) { await Task.yield() }
+        // As a login that ends now asks: "no" has the next message start it again.
+        #expect(await !model.processes.stopIfIdle(id))
+        #expect(!model.canRewind(id))
+        let runtime = try await start.value
+        #expect(runtime.runner.isProcessRunning && codex.sessions == [id])
+        #expect(await model.processes.stopIfIdle(id))
+        #expect(!runtime.runner.isProcessRunning)
+        await model.services.pool.shutdownAll()
+    }
 }

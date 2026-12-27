@@ -630,7 +630,7 @@ public final class AppModel {
     func canRewind(_ id: SessionID) -> Bool {
         // The database read last: the transcript asks on every update while a reply streams in, when a running turn
         // already says no.
-        guard runtimes[id]?.isTurnActive != true, terminals[id]?.isProcessRunning != true else { return false }
+        guard runtimes[id]?.isTurnActive != true, !processes.isStarting(id), terminals[id]?.isProcessRunning != true else { return false }
         return driver(of: id).canRewind(id)
     }
 
@@ -1079,6 +1079,7 @@ public final class AppModel {
     func openInTerminal() async {
         if let id = selectedSessionID {
             guard hasTerminal(id) else { processStatus = "Couldn't open the terminal: not available for \(agentName(id)) yet."; return }
+            guard !processes.isStarting(id) else { processStatus = "Couldn't switch: the Session is starting. Try again in a moment."; return }
             do { try await draftCheckout.checkOut(id) } catch { processStatus = "\(error)"; return }
             commitDraft(id)
         }

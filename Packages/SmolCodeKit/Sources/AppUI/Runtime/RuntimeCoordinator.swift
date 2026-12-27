@@ -73,10 +73,13 @@ final class RuntimeCoordinator {
         if let running = running(id) { return running }
         accounts.outdatedProcessEnded(id)
         guard let services = await needs.services() else { throw CancellationError() }
-        let driver = harnesses.driver(of: id)
-        // Both throw before anything of the draft is settled.
-        try driver.checkInstalled(services)
-        try await draftCheckout.checkOut(id)
+        var driver: any HarnessDriver
+        repeat {
+            driver = harnesses.driver(of: id)
+            // Both throw before anything of the draft is settled.
+            try driver.checkInstalled(services)
+            try await draftCheckout.checkOut(id)
+        } while harnesses.driver(of: id) !== driver  // another agent was picked while git worked
         needs.commitDraft(id)
         guard let cwd = needs.folder(id) else { throw LaunchError.unknownCwd }
         let start = try driver.prepareStart(of: id, services: services)
@@ -100,8 +103,8 @@ final class RuntimeCoordinator {
     /// goal (`running` from its first turn to its last), or commands that outlived their turn (ADR 0225). False: it goes on as it was.
     @discardableResult
     func stopIfIdle(_ id: SessionID) async -> Bool {
-        // The process of a start has a prompt coming.
-        if isStarting(id) { return running(id) == nil }
+        // One that's starting may have read the old already, and has a prompt coming.
+        guard !isStarting(id) else { return false }
         return await stopNow(id)
     }
 
