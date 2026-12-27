@@ -88,6 +88,7 @@ struct RewindHoldTests {
         #expect(await rewind.value)
         await opening.value
         #expect(!restorer.ranBeside && model.terminals.isRunning(id))
+        #expect(model.pendingRewinds[id] == nil)  // it goes on with the whole conversation (ADR 0059)
         await end()
     }
 

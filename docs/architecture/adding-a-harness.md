@@ -44,7 +44,8 @@ A watcher of its own is needed only if `ProjectsWatcher` can't tell when it work
 Its Default Account is added when the index is opened (`addMissingDefaultAccounts`); no migration.
 
 An ID the harness picks itself goes in `harness_thread` (`noteThread`); `HarnessStarted.thread` carries it there. It has to be unique within
-the harness only (ADR 0235). A Session that wasn't started here goes by that ID itself (`session.id`): if it isn't a UUID, give it a prefix there.
+the harness only (ADR 0235). A Session that wasn't started here goes by that ID itself (`session.id`): if it isn't a UUID, it may be another
+harness's too. Solve that first, for instance with a prefix there (ADR 0235, "Limitation").
 
 ## 5. The Runner (Runners)
 

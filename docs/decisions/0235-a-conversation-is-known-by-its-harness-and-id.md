@@ -1,9 +1,9 @@
 ---
 number: 0235
 title: A harness's conversation is known by the harness and its ID, not by the ID alone
-status: proposed
+status: accepted
 date: 2026-12-27
-decided-by: Claude
+decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/read-model.md, docs/architecture/adding-a-harness.md]
 ---
 ## Context
@@ -19,6 +19,13 @@ then share one, and the second one's start would fail or take the first one's ro
 - `threadSessions()` answers by harness, each driver gets only its own, and the indexer looks for the file's harness.
 - **Not the Account.** A Codex thread keeps its ID when its folder is copied to another Account's, and is then one Session, the first folder's (ADR 0228).
   With the Account in the key it would become two.
+
+## Limitation
+
+The key covers the Sessions started here, which have a row in `harness_thread`. One started elsewhere has none, and takes its raw thread ID as its
+Session ID (`SessionIndexer.sessionID`). Session IDs are one namespace for the whole app, so two harnesses' outside conversations with the same ID would
+still collide. Codex's and Claude Code's are UUIDs, so they don't today. This has to be solved before a harness is added whose IDs may overlap with
+another's ([adding a harness](../architecture/adding-a-harness.md)).
 
 ## Alternatives considered
 
