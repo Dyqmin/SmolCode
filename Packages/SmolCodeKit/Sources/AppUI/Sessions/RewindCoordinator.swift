@@ -118,12 +118,14 @@ final class RewindCoordinator {
             return false
         }
         let asked = needs.transcript(id)
+        var stopped = false
         // Nothing starts in the Session until it's over (ADR 0234), so a prompt sent meanwhile goes on from the rewind.
-        do { try await lifecycle.rewind(id) { [self] in try await rewind(r, of: asked, restoreCode: restoreCode, in: folder) } } catch is SessionLifecycle.Refusal {
+        do { try await lifecycle.rewind(id) { [self] in try await rewind(r, of: asked, restoreCode: restoreCode, in: folder) { stopped = true } } } catch is SessionLifecycle.Refusal {
             needs.show(Self.refusal)
             return false
         } catch {
             needs.show("Couldn't restore code: \((error as? HarnessRefusal)?.reason ?? "\(error)")")
+            if stopped { needs.processStopped(id) }  // the hold is over: a start no longer waits for the rewind, to fail with it
             return false
         }
         if let last = needs.message(), last.hasPrefix("Couldn't restore code") || last.hasPrefix("Couldn't rewind") { needs.show(nil) }
@@ -136,8 +138,8 @@ final class RewindCoordinator {
         return true
     }
 
-    /// The Session has nothing else going on meanwhile. `asked`: its transcript when the rewind was asked for.
-    private func rewind(_ r: RewindRequest, of asked: TranscriptModel?, restoreCode: Bool, in folder: URL) async throws {
+    /// The Session has nothing else going on meanwhile. `asked`: its transcript when the rewind was asked for. `stopped`: its process was stopped.
+    private func rewind(_ r: RewindRequest, of asked: TranscriptModel?, restoreCode: Bool, in folder: URL, stopped: () -> Void) async throws {
         let id = r.session
         // The idle process goes first: restoring files is a second process on the same Session, and the
         // supervisor allows one per Session (it refused with `alreadyRunning`).
@@ -145,6 +147,7 @@ final class RewindCoordinator {
             commandNotes.processEnds(rt)
             await rt.runner.shutdown()
             await needs.services()?.pool.remove(id)
+            stopped()
         }
         processes[id]?.clearInFlight()
         if restoreCode, let uuid = r.promptUUID, let part = harnesses.driver(of: id).fileRestore {

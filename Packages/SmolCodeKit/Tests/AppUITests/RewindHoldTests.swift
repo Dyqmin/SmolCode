@@ -50,17 +50,21 @@ struct RewindHoldTests {
     }
 
     /// The Session has a transcript and an idle process, and its files are being restored.
-    private func rewinding() async throws -> Task<Bool, Never> {
-        _ = try await model.processes.start(id)
+    private func rewinding(running: Bool = true) async throws -> Task<Bool, Never> {
+        if running { _ = try await model.processes.start(id) }
+        let request = try rewindRequest()
+        let rewind = Task { await model.rewinds.confirm(request, restoreCode: true) }
+        try await eventually { restorer.began }
+        return rewind
+    }
+
+    private func rewindRequest() throws -> RewindRequest {
         let file = try #require(model.transcriptURL(of: id))
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("{}\n".utf8).write(to: file)
         let model = model, id = id
         restorer.isRunning = { model.isRunning(id) }
-        let request = RewindRequest(session: id, row: .prompt(uuid: "u", offset: 1), promptUUID: "u", anchor: "a", text: "Before", canRestoreCode: true)
-        let rewind = Task { await model.rewinds.confirm(request, restoreCode: true) }
-        try await eventually { restorer.began }
-        return rewind
+        return RewindRequest(session: id, row: .prompt(uuid: "u", offset: 1), promptUUID: "u", anchor: "a", text: "Before", canRestoreCode: true)
     }
 
     private func end() async {
@@ -105,6 +109,42 @@ struct RewindHoldTests {
         #expect(model.processStatus?.contains("No checkpoint.") == true)
         #expect(model.rewinds.canRewind(id))
         #expect(await model.prompts.send("Again", to: id))
+        await end()
+    }
+
+    // MARK: Remote Control
+
+    private func turnOnRemoteControl() async throws -> Task<Void, Never> {
+        _ = try await model.processes.start(id)
+        let turningOn = Task { await model.remoteControl.set(true, for: id) }  // no answer comes: it ends with the process
+        try await eventually { headless.connection(id)?.written.contains { $0.contains("remote_control") } == true }
+        return turningOn
+    }
+
+    /// It lasts only as long as a process, which the rewind has stopped.
+    @Test(.timeLimit(.minutes(1))) func aFailedRestoreTurnsRemoteControlOnAgain() async throws {
+        let turningOn = try await turnOnRemoteControl()
+        let rewind = try await rewinding(running: false)
+        await turningOn.value
+        #expect(await !model.rewinds.confirm(try rewindRequest(), restoreCode: true))  // refused: it stopped nothing
+        restorer.problem = "No checkpoint."
+        restorer.held = false
+        #expect(await !rewind.value)
+        try await eventually { headless.sessions == [id, id] }
+        #expect(!restorer.ranBeside)
+        await end()
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aFailedRestoreStartsNothingThatDidntRun() async throws {
+        let turningOn = try await turnOnRemoteControl()
+        await model.runtimes[id]?.runner.shutdown()
+        await turningOn.value
+        let rewind = try await rewinding(running: false)
+        restorer.problem = "No checkpoint."
+        restorer.held = false
+        #expect(await !rewind.value)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(headless.sessions == [id] && model.remoteControl.wanted.contains(id))
         await end()
     }
 }

@@ -552,7 +552,8 @@ article says `claude -p` still draws from subscription limits; the evidence is i
   <prompt uuid>` with stdin `/dev/null`, spawned through the supervisor (Marker, Ledger), 30 s timeout. Success
   is exit 0; otherwise the CLI's `Error: …` line is shown.
 - The Session is held from before its idle process is stopped until the rewind is over (`SessionLifecycle.rewind`, ADR 0234): nothing starts beside the
-  restore. The next prompt starts `.rewind`. Until a prompt is sent
+  restore. Whether it worked or not, a process it stopped is started again if Remote Control is on, once the hold is over. The next prompt starts
+  `.rewind`. Until a prompt is sent
   the Runner keeps `.rewind` as its `nextLaunch`; after that, `.resume`.
 
 
