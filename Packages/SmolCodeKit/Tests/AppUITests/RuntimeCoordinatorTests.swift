@@ -89,6 +89,29 @@ struct RuntimeCoordinatorTests {
         await model.services.pool.shutdownAll()
     }
 
+    /// The process runs, but its thread can't be recorded. Nobody gets it: the next try starts anew, and records the thread it gets.
+    @Test(.timeLimit(.minutes(1))) func aStartThatFailsAfterTheLaunchLeavesNothing() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FakeCodex(), file = root.appending(path: "codex/sessions/rollout.jsonl")
+        try Data().write(to: file)
+        codex.startedFile.withLock { $0 = file }
+        let id = draft(in: root, model, codex), thread = "thread-\(id.rawValue)"
+        try await model.store.db.write {
+            try $0.execute(sql: "CREATE TRIGGER full BEFORE INSERT ON harness_thread BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+        }
+        await #expect(throws: (any Error).self) { try await model.processes.start(id) }
+        #expect(codex.connection(id)?.terminated == true && !model.isRunning(id) && model.services.pool.runner(for: id) == nil)
+        #expect(model.harnesses.codex.threads[thread] == nil && !model.harnesses.codex.canRewind(id) && model.transcript?.fileURL != file)
+
+        try await model.store.db.write { try $0.execute(sql: "DROP TRIGGER full") }
+        #expect(try await model.processes.start(id).runner.isProcessRunning)
+        #expect(try model.store.threadSessions()[thread] == id && model.harnesses.codex.threads[thread] == id && model.transcript?.fileURL == file)
+        // A thread nothing was said in has no file, so it can't be resumed: the second one is new too.
+        #expect(codex.sessions == [id, id] && codex.sent(id, "thread/start").count == 1 && codex.sent(id, "thread/resume").isEmpty)
+        await model.services.pool.shutdownAll()
+    }
+
     // MARK: What happens meanwhile
 
     /// Git takes its time with a worktree (its hook waits), and another agent is picked: that one starts.

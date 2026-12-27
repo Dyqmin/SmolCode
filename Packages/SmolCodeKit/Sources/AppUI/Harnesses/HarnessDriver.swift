@@ -161,8 +161,10 @@ protocol HarnessDriver: AnyObject {
     func prepareStart(of id: SessionID, services: RunnerServices) throws -> HarnessStart
     /// Listens to what only this harness reports. Before the process starts.
     func connect(_ runtime: SessionRuntime, of id: SessionID)
-    /// The process runs.
+    /// The process runs. Keeps nothing of what it returns: the start can still fail.
     func started(_ runtime: SessionRuntime, of id: SessionID) async -> HarnessStarted
+    /// The index has it too, so it's the Session's from now on.
+    func remember(_ started: HarnessStarted, of id: SessionID)
     func turnEnded(_ id: SessionID, _ result: TurnResult)
     /// The Runner says the goal is met: whether the transcript agrees (ADR 0226). Asked once its lines are written.
     func goalWasMet(in transcript: URL?) async -> Bool

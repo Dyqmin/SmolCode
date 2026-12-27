@@ -62,7 +62,7 @@ nothing of AppUI. Take the launcher as a protocol (`CodexLaunching`), so tests r
 | Part of the protocol | What to know |
 |---|---|
 | Its files | `owns` and `sessionID(ofFile:)` go by the folder, never the file's name. `writesMeanWork` is false only if it can say when a turn ends. |
-| Running | `checkInstalled` throws before a draft is settled. `prepareStart` reuses the Session's last Runner. `connect` listens before the start, `started` returns what must be done before the first prompt. |
+| Running | `checkInstalled` throws before a draft is settled. `prepareStart` reuses the Session's last Runner. `connect` listens before the start, `started` returns what must be done before the first prompt, and `remember` keeps it once the index has it. |
 | Mode, model, effort | Picks are the driver's to keep: per Session, and the last one for the next Session. Bypass never starts another one. |
 | New Sessions | `begin`, `commit` and `inherit` (a fork, a side chat, a nested Session). |
 | Commands | What `/` offers. Only what a part or the Runner does. |

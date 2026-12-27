@@ -82,7 +82,8 @@ Both have the same composer (ADR 0214); each harness's modes, models, efforts an
 A driver reads the app through `HarnessContext`, changes nothing in it, and tells it things as a `HarnessEvent` (`AppModel.handle`).
 Sending and starting are the same for both: `PromptCoordinator.send`, and `RuntimeCoordinator.start`, the one way to start a Session's process. It settles the
 draft, asks the driver for the Runner and the launch (`prepareStart`), and lets it listen (`connect`) and finish (`started`, `turnEnded`).
-`started` returns what the app must act on before the prompt goes out: the harness's new ID for the Session and the file it goes on in.
+`started` returns what the app must act on before the prompt goes out: the harness's new ID for the Session and the file it goes on in. The driver
+keeps them (`remember`) only once the index has the ID. If that can't be written, the process is stopped and forgotten, and the next start is a new one.
 There's one start at a time per Session: whoever asks meanwhile waits for the same one, so nobody sends before that's done (ADR 0232). The terminal
 starts through the same `SessionLifecycle` (ADR 0233; "Strategy switching" below).
 `HarnessContractTests` checks what shared code relies on, for every harness.

@@ -355,12 +355,7 @@ final class CodexDriver: HarnessDriver {
     func started(_ runtime: SessionRuntime, of id: SessionID) async -> HarnessStarted {
         guard let runner = runtime.runner as? CodexRunner else { return HarnessStarted() }
         var started = HarnessStarted(file: runner.transcript)
-        if let thread = runner.threadID, thread != sessions[id]?.threadID {
-            threads[thread] = id
-            sessions[id, default: CodexSession()].threadID = thread
-            started.thread = thread
-        }
-        if let file = runner.transcript { sessions[id, default: CodexSession()].file = file }
+        if let thread = runner.threadID, thread != sessions[id]?.threadID { started.thread = thread }
         let folder = runtime.cwd
         runner.skillsChanged = { [weak self, weak runner] in
             guard let runner else { return }
@@ -379,6 +374,14 @@ final class CodexDriver: HarnessDriver {
             if let limits = try? await runner.planLimits() { context?.handle(.planLimitsLearned(id, limits)) }
         }
         return started
+    }
+
+    func remember(_ started: HarnessStarted, of id: SessionID) {
+        if let thread = started.thread {
+            threads[thread] = id
+            sessions[id, default: CodexSession()].threadID = thread
+        }
+        if let file = started.file { sessions[id, default: CodexSession()].file = file }
     }
 
     func turnEnded(_ id: SessionID, _ result: TurnResult) {}

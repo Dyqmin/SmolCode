@@ -289,6 +289,8 @@ final class ClaudeDriver: HarnessDriver {
         return HarnessStarted()
     }
 
+    func remember(_ started: HarnessStarted, of id: SessionID) {}
+
     func turnEnded(_ id: SessionID, _ result: TurnResult) {
         context.handle(.contextWindowsLearned(result.contextWindows))
     }

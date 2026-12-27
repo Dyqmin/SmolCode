@@ -93,9 +93,23 @@ final class RuntimeCoordinator {
         needs.rewindTaken(id)  // before another file shows: what it hides is a place in the old one
         let started = await driver.started(runtime, of: id)
         // Before its file appears, so the index files it under this Session.
-        if let thread = started.thread { try store.noteThread(thread, of: id, harness: harnesses.harness(of: id)) }
+        if let thread = started.thread {
+            do { try store.noteThread(thread, of: id, harness: harnesses.harness(of: id)) } catch {
+                await undoLaunch(of: runtime, services)
+                throw error
+            }
+        }
+        driver.remember(started, of: id)
         if let file = started.file { await needs.transcriptMoved(file, id) }
         await needs.started(runtime)
+    }
+
+    /// The process runs, but the start failed: it's stopped, or the next one to ask would get it unfinished. Its Runner goes too: that knows a
+    /// thread nothing was said in, which can't be resumed (codex-facts).
+    private func undoLaunch(of runtime: SessionRuntime, _ services: RunnerServices) async {
+        await runtime.runner.shutdown()
+        services.pool.remove(runtime.sessionID)
+        runtimes[runtime.sessionID] = nil
     }
 
     // MARK: Stopping
