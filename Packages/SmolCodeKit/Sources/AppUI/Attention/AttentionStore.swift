@@ -33,7 +33,8 @@ final class AttentionStore {
     /// The Sessions that need you, as of the last `update`. Views that only show this read it, not the signals behind it,
     /// so they don't re-render on every change of those.
     private(set) var needsYou: Set<SessionID> = []
-    private(set) var sortGeneration = 0
+    /// Counts re-sorts. `ordered` reads it: the positions themselves aren't observed.
+    private var sortGeneration = 0
 
     @ObservationIgnored let soundPlayer = AttentionSoundPlayer()
     @ObservationIgnored private var soundTracker = AttentionSoundTracker()
@@ -140,6 +141,7 @@ final class AttentionStore {
     // MARK: Stable ordering
 
     func ordered(_ sessions: [SessionSummary]) -> [SessionSummary] {
+        _ = sortGeneration
         // First sight: the Sessions not seen yet go above every one seen so far, among themselves in the query
         // order (newest activity first). At launch that is the whole list, so the newest is on top.
         let unseen = sessions.filter { frozenOrder[$0.id] == nil }

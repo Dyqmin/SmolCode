@@ -85,6 +85,14 @@ struct AttentionStoreTests {
         #expect(!rt.unreviewed)
     }
 
+    /// "Re-sort by Recent Activity" changes nothing else a view observes, so the list has to observe the order itself.
+    @Test func aResortDrawsTheListAgain() throws {
+        let store = try make(Signals()), changed = Flag()
+        withObservationTracking { _ = store.ordered([]) } onChange: { changed.set() }
+        store.resort()
+        #expect(changed.isSet)
+    }
+
     /// What the app passes in: reading a state observes each signal of its own.
     @Test func theAppsSignalsAreObserved() throws {
         let support = FileManager.default.temporaryDirectory.appending(path: "attention-\(UUID().uuidString)")
