@@ -462,7 +462,7 @@ public final class AppModel {
         if let id, let record { driver(of: id).note(record) }
         shellTerminalSelectionChanged(from: left)
         // A fork from a message needs headless (`--resume-session-at` is `-p` only), so it opens in the composer.
-        toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.point.lastLine == nil && has(.terminal, $0)) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
+        toggles.select(id.map { (terminalByDefault && pendingForks[$0]?.point.lastLine == nil && hasTerminal($0)) || terminals[$0]?.isProcessRunning == true ? 1 : 0 } ?? 0,
                        in: "mainSurface")
         if let id { markReviewed(id) }
         transcript?.stopWatching()
@@ -1036,7 +1036,7 @@ public final class AppModel {
                 return
             }
             let token = text.dropFirst().prefix { !$0.isWhitespace }
-            if has(.terminal, selectedSessionID), !token.isEmpty, !token.contains("/") {
+            if hasTerminal(selectedSessionID), !token.isEmpty, !token.contains("/") {
                 await runInTerminal(text)
                 return
             }
@@ -1052,7 +1052,7 @@ public final class AppModel {
 
     /// Terminal fallback: switches the Session to the terminal (between turns) and runs `line` there.
     func runInTerminal(_ line: String) async {
-        guard let id = selectedSessionID, has(.terminal, id) else { return }
+        guard let id = selectedSessionID, hasTerminal(id) else { return }
         if runtimes[id]?.isTurnActive == true {
             processStatus = "Couldn't run \(line): wait for the turn to finish, or stop it."
             return
@@ -1062,14 +1062,8 @@ public final class AppModel {
             do { try await runner.send(line) } catch { processStatus = "Couldn't run \(line) in the terminal: \(error)" }
             return
         }
-        let services = await readyServices()
-        if let executable = services.executable, terminals[id] == nil {
-            terminals[id] = EmbeddedTerminalRunner(
-                launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable,
-                                                     environment: services.environment.values, accountEnvironment: account(of: id).config.environment),
-                lock: services.locks, attentionCenter: terminalCenter)
-        }
-        terminals[id]?.launchArguments = { [weak self] in self?.terminalLaunchArguments(for: $0) ?? [] }
+        // One that can't be made is `openInTerminal`'s to report.
+        _ = try? terminalRunner(for: id, await readyServices())
         terminals[id]?.initialPrompt = line
         await openInTerminal()
     }
@@ -1173,10 +1167,20 @@ public final class AppModel {
     /// Whether the selected Session shows its terminal (the `mainSurface` toggle's second child).
     var showsTerminal: Bool { toggles.selected("mainSurface") == 1 }
 
+    /// The Session's terminal, made if it has none.
+    private func terminalRunner(for id: SessionID, _ services: RunnerServices) throws -> EmbeddedTerminalRunner {
+        if let runner = terminals[id] { return runner }
+        guard let part = driver(of: id).terminal else { throw HarnessRefusal(reason: "it has no terminal") }
+        let runner = try part.makeTerminal(for: id, services: services, attention: terminalCenter)
+        runner.launchArguments = { [weak self] in self?.terminalLaunchArguments(for: $0) ?? [] }
+        terminals[id] = runner
+        return runner
+    }
+
     /// "Open in terminal": stops the headless process (between turns only) and runs the TUI on the same Session.
     func openInTerminal() async {
         if let id = selectedSessionID {
-            guard has(.terminal, id) else { processStatus = "Couldn't open the terminal: not available for \(agentName(id)) yet."; return }
+            guard hasTerminal(id) else { processStatus = "Couldn't open the terminal: not available for \(agentName(id)) yet."; return }
             do { try await checkOutDraft(id) } catch { processStatus = "\(error)"; return }
             commitDraft(id)
         }
@@ -1186,24 +1190,19 @@ public final class AppModel {
             return
         }
         let services = await readyServices()
-        guard let executable = services.executable else { processStatus = "Couldn't start claude: \(LaunchError.claudeNotFound)"; return }
+        let runner: EmbeddedTerminalRunner
+        do { runner = try terminalRunner(for: id, services) } catch { processStatus = "Couldn't start \(agentName(id)): \(error)"; return }
         // The terminal can't continue from an earlier message (`--resume-session-at` is `-p` only).
         undoRewind(id)
         motion.animate { toggles.select(1, in: "mainSurface") }
-        if terminals[id]?.isProcessRunning == true { return }
+        if runner.isProcessRunning { return }
         launchingTerminal = id
         defer { launchingTerminal = nil }
         if let rt = runtimes[id], rt.runner.isProcessRunning {
             await rt.runner.shutdown()
             services.pool.remove(id)
         }
-        let runner = terminals[id] ?? EmbeddedTerminalRunner(
-            launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable,
-                                                 environment: services.environment.values, accountEnvironment: account(of: id).config.environment),
-            lock: services.locks, attentionCenter: terminalCenter)
-        runner.launchArguments = { [weak self] in self?.terminalLaunchArguments(for: $0) ?? [] }
-        terminals[id] = runner
-        let launch: SessionLaunch = harnesses.claude.nextLaunch(of: id, after: runner)
+        guard let launch = driver(of: id).terminal?.nextLaunch(of: id, after: runner) else { return }
         do {
             try await services.pool.start(runner, launch, cwd: cwd)
         } catch {
@@ -1652,7 +1651,7 @@ extension AppModel {
     /// Whether the Session can turn Remote Control on: its harness has it, it has a conversation (not a draft) and adapts to the
     /// Strategy's capabilities (headless has `.remoteControl`; the terminal gets `--remote-control`).
     func canUseRemoteControl(_ id: SessionID?) -> Bool {
-        guard let id, drafts[id] == nil, has(.remoteControl, id), services.executable != nil else { return false }
+        guard let id, drafts[id] == nil, driver(of: id).remoteControl != nil, services.executable != nil else { return false }
         return true
     }
 
@@ -1675,7 +1674,7 @@ extension AppModel {
             remoteLinks[id] = nil
             services.pool.pinned.remove(id)
             if let rt = runtimes[id], rt.runner.isProcessRunning {
-                do { try await rt.claude?.setRemoteControl(false) } catch {
+                do { _ = try await driver(of: id).remoteControl?.setRemoteControl(false, in: rt) } catch {
                     processStatus = "Couldn't turn off Remote Control: \(error)"
                 }
             }
@@ -1684,10 +1683,9 @@ extension AppModel {
 
     func enableRemoteControl(_ rt: SessionRuntime) async {
         let id = rt.sessionID
-        guard rt.capabilities.contains(.remoteControl) else { return }
+        guard let part = driver(of: id).remoteControl, rt.capabilities.contains(.remoteControl) else { return }
         do {
-            let link = try await rt.claude?.setRemoteControl(true)
-            remoteLinks[id] = link?.sessionURL
+            remoteLinks[id] = try await part.setRemoteControl(true, in: rt)
             services.pool.pinned.insert(id)
         } catch {
             processStatus = "Couldn't turn on Remote Control: \(error)"
@@ -1712,26 +1710,23 @@ extension AppModel {
         Task { _ = try? await ensureRuntime(id) }
     }
 
-    /// The terminal's flags: the headless ones plus `--remote-control` while it's on (the documented TUI flag).
+    /// The terminal's flags, with Remote Control's while it's on.
     func terminalLaunchArguments(for id: SessionID) -> [String] {
-        // The TUI has no control channel to carry App tools (ADR 0142).
-        harnesses.claude.launchArguments(for: id, terminal: true) + (remoteWanted.contains(id) ? ["--remote-control"] : [])
+        driver(of: id).terminal?.terminalArguments(for: id, remoteControl: remoteWanted.contains(id)) ?? []
     }
 }
 
 // MARK: Native built-ins (M2 step 32)
 
 extension AppModel {
-    /// `/context`: the CLI's own breakdown (`get_context_usage`). Starts the Session's process if needed.
+    /// `/context`: the harness's own breakdown. Starts the Session's process if needed.
     func showContextReport() async {
         guard let id = selectedSessionID else { return }
-        guard has(.contextReport, id) else { processStatus = "Couldn't read the context: not available for \(agentName(id)) yet."; return }
+        guard let part = driver(of: id).contextReport else { processStatus = "Couldn't read the context: not available for \(agentName(id)) yet."; return }
         do {
-            let rt = try await ensureRuntime(id)
-            guard let report = try await rt.claude?.contextUsage() else { return }
-            usage.report = .context(report)
+            usage.report = .context(try await part.contextReport(from: try await ensureRuntime(id)))
         } catch {
-            processStatus = "Couldn't read the context: \(error)"
+            processStatus = "Couldn't read the context: \((error as? HarnessRefusal)?.reason ?? "\(error)")"
         }
     }
 

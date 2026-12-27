@@ -33,6 +33,10 @@ final class CodexDriver: HarnessDriver {
     @ObservationIgnored unowned var context: (any HarnessContext)!
     @ObservationIgnored private lazy var mcp = CodexConnectors(driver: self)
     var connectors: (any HarnessConnectors)? { mcp }
+    /// Nothing in its protocol breaks the context down (codex-facts).
+    var contextReport: (any HarnessContextReport)? { nil }
+    var remoteControl: (any HarnessRemoteControl)? { nil }
+    var terminal: (any HarnessTerminal)? { nil }
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var launcher: (any CodexLaunching)?
     @ObservationIgnored private let defaults: UserDefaults

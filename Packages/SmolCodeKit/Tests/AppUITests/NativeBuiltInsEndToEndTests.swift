@@ -22,10 +22,8 @@ struct NativeBuiltInsEndToEndTests {
         guard case .context(let report)? = model.usage.report else {
             Issue.record("no context report: \(model.processStatus ?? "")"); return
         }
-        print("E2E context total=\(report["totalTokens"]?.doubleValue ?? -1) max=\(report["maxTokens"]?.doubleValue ?? -1)")
-        #expect((report["totalTokens"]?.doubleValue ?? 0) > 0)
-        let categories = report["categories"]?.arrayValue ?? []
-        #expect(categories.count > 0)
+        print("E2E context total=\(report.total) max=\(report.window)")
+        #expect(report.total > 0 && report.window > 0 && !report.categories.isEmpty)
 
         await model.switchModel(to: "haiku")
         #expect(model.processStatus == nil, "\(model.processStatus ?? "")")

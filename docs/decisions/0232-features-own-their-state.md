@@ -38,7 +38,7 @@ Each builds and leaves the app working:
 
 1. Standalone types out of `AppModel.swift`. Done 2026-12-27.
 2. `UsageStore`, and `/usage` by Session. Done 2026-12-27.
-3. The context report, Remote Control and the terminal as optional parts.
+3. The context report, Remote Control and the terminal as optional parts. Done 2026-12-27.
 4. `WorkspaceStore` and `AttentionStore`.
 5. Drafts and their Git checkout.
 6. `RuntimeCoordinator` in place of `ensureRuntime`. What must happen in order stays one sequence (ADR 0223); two starts of a Session at once

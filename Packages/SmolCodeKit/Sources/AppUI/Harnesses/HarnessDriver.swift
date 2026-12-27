@@ -5,15 +5,12 @@ import ReadModel
 import Runners
 import SessionIndex
 
-/// What a harness has that another may not. Known without a process, so the UI can adapt before one runs; what a running
+/// How a harness differs from another where nothing has to be done for it; what it does something for is a part of its driver
+/// (`HarnessParts`, ADR 0232). Known without a process, so the UI can adapt before one runs; what a running
 /// one can do is in `StrategyCapabilities` (ADR 0222).
 struct HarnessFeatures: OptionSet, Sendable, Hashable {
     let rawValue: Int
 
-    /// Its TUI can take over a Session, in the embedded terminal, and runs the commands the app doesn't know.
-    static let terminal = Self(rawValue: 1 << 1)
-    /// A Session can be followed from the phone or the web (ADR 0064).
-    static let remoteControl = Self(rawValue: 1 << 2)
     /// A rewind can undo the agent's file changes too.
     static let restoresFiles = Self(rawValue: 1 << 3)
     /// A mode picked while a turn runs applies to that turn; without it, from the next one.
@@ -23,8 +20,6 @@ struct HarnessFeatures: OptionSet, Sendable, Hashable {
     /// It's certain when another process runs a Session, so the composer can close for it. Without it that's only
     /// guessed (read-model.md), and sending says it.
     static let knowsOtherProcesses = Self(rawValue: 1 << 7)
-    /// It can break down what fills the context.
-    static let contextReport = Self(rawValue: 1 << 8)
     /// Its files name the branch it works on. Without it the app notes the branch itself, as pull requests are found by it.
     static let recordsBranch = Self(rawValue: 1 << 9)
     /// Any message of yours can be rewound to or edited. Without it, one that can't be is refused before its editor opens.
@@ -93,6 +88,10 @@ protocol HarnessDriver: AnyObject {
     var isAvailable: Bool { get }
     /// Its MCP servers, set up in the app; nil: not here (ADR 0229).
     var connectors: (any HarnessConnectors)? { get }
+    // The other parts it may have; nil: not here (ADR 0232)
+    var contextReport: (any HarnessContextReport)? { get }
+    var remoteControl: (any HarnessRemoteControl)? { get }
+    var terminal: (any HarnessTerminal)? { get }
 
     // Its Accounts (ADRs 0109, 0228): each a folder of the harness's, with a login and Sessions of its own
     /// Its own among these, the default one first. True: the folders it reads are others now.

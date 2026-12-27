@@ -92,7 +92,7 @@ struct CodexSessionTests {
         model.select(id)
         for _ in 0..<100 where model.contextUsage == nil { try await Task.sleep(for: .milliseconds(20)) }
         #expect(model.contextUsage == ContextUsage(tokens: 95_000, window: 475_000))
-        #expect(!model.has(.contextReport, id) && model.selectedCacheWarmth == nil)
+        #expect(!model.hasContextReport(id) && model.selectedCacheWarmth == nil)
     }
 
     /// What Codex lacks is left out or refused in words, and comes back when the draft's agent changes (ADR 0222).
@@ -100,14 +100,14 @@ struct CodexSessionTests {
         let (model, root) = try makeModel()
         defer { try? FileManager.default.removeItem(at: root) }
         let id = model.startNewSession(folder: root)
-        #expect(model.has([.terminal, .restoresFiles, .changesModeDuringTurn], id) && model.mcpFolder(id) != nil)
+        #expect(model.hasTerminal(id) && model.has([.restoresFiles, .changesModeDuringTurn], id) && model.mcpFolder(id) != nil)
         model.setDraftHarness(.codex, for: id)
-        #expect(!model.has(.terminal, id) && !model.has(.changesModeDuringTurn, id) && model.mcpFolder(id) != nil)
+        #expect(!model.hasTerminal(id) && !model.has(.changesModeDuringTurn, id) && model.mcpFolder(id) != nil)
         await model.openInTerminal()
         #expect(model.processStatus == "Couldn't open the terminal: not available for Codex yet." && model.drafts[id] != nil)
-        #expect(!model.has(.terminal, nil) && model.commands(of: nil) == nil)
+        #expect(!model.hasTerminal(nil) && model.commands(of: nil) == nil)
         model.setDraftHarness(.claudeCode, for: id)
-        #expect(model.has(.terminal, id))
+        #expect(model.hasTerminal(id))
     }
 
     @Test func codexPicksAreItsOwnAndBypassStaysInItsSession() async throws {

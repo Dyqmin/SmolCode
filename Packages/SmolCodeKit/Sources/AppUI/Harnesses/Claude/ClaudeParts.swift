@@ -1,0 +1,55 @@
+import AppCore
+import Foundation
+import Runners
+
+/// The CLI's own breakdown (`get_context_usage`), of this app's process of the Session.
+extension ClaudeDriver: HarnessContextReport {
+    func contextReport(from runtime: SessionRuntime) async throws -> ContextReport {
+        guard let runner = runtime.claude else { throw HarnessRefusal(reason: "its process isn’t Claude Code’s") }
+        return ContextReport(claude: try await runner.contextUsage())
+    }
+}
+
+extension ContextReport {
+    init(claude reply: JSONValue) {
+        func int(_ key: String) -> Int { Int(reply[key]?.doubleValue ?? 0) }
+        let categories = (reply["categories"]?.arrayValue ?? []).compactMap { c -> Category? in
+            guard let name = c["name"]?.stringValue, let tokens = c["tokens"]?.doubleValue else { return nil }
+            let kind: Category.Kind = switch c["kind"]?.stringValue {
+            case "free": .free
+            case "buffer": .buffer
+            case "deferred": .deferred
+            default: .used
+            }
+            return Category(id: c["id"]?.stringValue ?? name, name: name, tokens: Int(tokens), kind: kind)
+        }
+        let compacts = reply["isAutoCompactEnabled"]?.boolValue == true
+        self.init(model: reply["model"]?.stringValue, total: int("totalTokens"), window: int("maxTokens"), percentage: int("percentage"),
+                  categories: categories, autoCompactsAt: compacts ? reply["autoCompactThreshold"]?.doubleValue.map { Int($0) } : nil,
+                  note: "From Claude Code's own count for this app's process of the Session. Another app (the desktop app, a terminal) loads other tools and MCP servers, so its split differs; the total is the same conversation.")
+    }
+}
+
+/// Over the control channel (cli-facts, "Remote Control").
+extension ClaudeDriver: HarnessRemoteControl {
+    func setRemoteControl(_ on: Bool, in runtime: SessionRuntime) async throws -> URL? {
+        guard let runner = runtime.claude else { throw HarnessRefusal(reason: "its process isn’t Claude Code’s") }
+        return try await runner.setRemoteControl(on)?.sessionURL
+    }
+}
+
+/// `claude` itself, in the embedded terminal.
+extension ClaudeDriver: HarnessTerminal {
+    func makeTerminal(for id: SessionID, services: RunnerServices, attention: TerminalAttentionCenter) throws -> EmbeddedTerminalRunner {
+        guard let executable = services.executable else { throw LaunchError.claudeNotFound }
+        return EmbeddedTerminalRunner(
+            launcher: SupervisedTerminalLauncher(supervisor: services.supervisor, executable: executable,
+                                                 environment: services.environment.values, accountEnvironment: context.account(of: id).config.environment),
+            lock: services.locks, attentionCenter: attention)
+    }
+
+    /// The headless ones plus the documented TUI flag. The TUI has no control channel to carry App tools (ADR 0142).
+    func terminalArguments(for id: SessionID, remoteControl: Bool) -> [String] {
+        launchArguments(for: id, terminal: true) + (remoteControl ? ["--remote-control"] : [])
+    }
+}

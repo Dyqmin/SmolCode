@@ -9,14 +9,17 @@ import SessionIndex
 /// efforts. A pick applies to the running process over the control channel, else at the next start as a flag (ADR 0103).
 @MainActor @Observable
 final class ClaudeDriver: HarnessDriver {
-    let features: HarnessFeatures = [.terminal, .remoteControl, .restoresFiles, .changesModeDuringTurn, .cacheTimer,
-                                     .knowsOtherProcesses, .contextReport, .recordsBranch, .rewindsToAnyMessage, .writesCallsAtOnce]
+    let features: HarnessFeatures = [.restoresFiles, .changesModeDuringTurn, .cacheTimer, .knowsOtherProcesses, .recordsBranch,
+                                     .rewindsToAnyMessage, .writesCallsAtOnce]
 
     let isAvailable = true
 
     @ObservationIgnored unowned var context: (any HarnessContext)! { didSet { mcp.context = context } }
     @ObservationIgnored private let mcp = ClaudeConnectors()
     var connectors: (any HarnessConnectors)? { mcp }
+    var contextReport: (any HarnessContextReport)? { self }
+    var remoteControl: (any HarnessRemoteControl)? { self }
+    var terminal: (any HarnessTerminal)? { self }
     /// Tests run Sessions on an in-memory process instead of the CLI.
     @ObservationIgnored var launcher: (any HeadlessLaunching)?
     @ObservationIgnored private let defaults: UserDefaults

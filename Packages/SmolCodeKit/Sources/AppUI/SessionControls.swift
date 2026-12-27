@@ -251,7 +251,7 @@ struct ContextBar: View {
     var body: some View {
         if let usage = model.contextUsage, let id = model.selectedSessionID {
             let label = "Context used: \(Int((usage.fraction * 100).rounded())) percent"
-            if model.has(.contextReport, id) {
+            if model.hasContextReport(id) {
                 Button { Task { await model.showContextReport() } } label: { bar(usage) }
                     .buttonStyle(.plain)
                     .help(ContextMeterBar.help(usage) + ". Click for the breakdown.")

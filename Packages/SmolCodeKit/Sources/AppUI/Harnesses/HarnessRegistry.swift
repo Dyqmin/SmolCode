@@ -128,6 +128,9 @@ extension AppModel {
         id.map { driver(of: $0).features.contains(feature) } ?? false
     }
 
+    func hasTerminal(_ id: SessionID?) -> Bool { id.map { driver(of: $0).terminal != nil } ?? false }
+    func hasContextReport(_ id: SessionID?) -> Bool { id.map { driver(of: $0).contextReport != nil } ?? false }
+
     /// What `/` offers in the Session.
     func commands(of id: SessionID?) -> CommandRegistry? { id.map { driver(of: $0).commands(of: $0) } }
 

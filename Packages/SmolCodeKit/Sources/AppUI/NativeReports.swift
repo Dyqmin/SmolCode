@@ -4,58 +4,44 @@ import SwiftUI
 
 /// A built-in's answer, shown as a native view (M2 step 32).
 enum NativeReport: Identifiable {
-    case context(JSONValue)
+    case context(ContextReport)
     case usage(String)
     var id: String { switch self { case .context: "context"; case .usage: "usage" } }
 }
 
-/// `/context` as a native view: the CLI's own breakdown (`get_context_usage`) as a bar and a table.
+/// `/context` as a native view: the harness's own breakdown as a bar and a table.
 struct ContextReportView: View {
     @Environment(\.theme) private var theme
-    let report: JSONValue
+    let report: ContextReport
     @Environment(\.dismiss) private var dismiss
-
-    private struct Category: Identifiable {
-        let id: String, name: String, tokens: Int, kind: String
-    }
-
-    private var categories: [Category] {
-        (report["categories"]?.arrayValue ?? []).compactMap { c in
-            guard let name = c["name"]?.stringValue, let tokens = c["tokens"]?.doubleValue else { return nil }
-            return Category(id: c["id"]?.stringValue ?? name, name: name, tokens: Int(tokens), kind: c["kind"]?.stringValue ?? "used")
-        }
-    }
-
-    private var total: Int { Int(report["totalTokens"]?.doubleValue ?? 0) }
-    private var max: Int { Int(report["maxTokens"]?.doubleValue ?? 0) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing.ml) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Context").font(.ui(.title3).weight(.semibold))
-                Text(report["model"]?.stringValue ?? "").foregroundStyle(.textSecondary)
+                Text(report.model ?? "").foregroundStyle(.textSecondary)
                 Spacer()
                 Button { dismiss() } label: { Image(systemName: "xmark") }.buttonStyle(.washCircle).keyboardShortcut(.cancelAction)
             }
-            Text("\(ContextMeterBar.compact(total)) of \(ContextMeterBar.compact(max)) tokens (\(Int(report["percentage"]?.doubleValue ?? 0))%)")
+            Text("\(ContextMeterBar.compact(report.total)) of \(ContextMeterBar.compact(report.window)) tokens (\(report.percentage)%)")
                 .font(.ui(.headline)).monospacedDigit()
             bar
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                ForEach(categories) { c in
+                ForEach(report.categories) { c in
                     GridRow {
                         Circle().fill(color(c)).frame(width: 8, height: 8)
                         Text(c.name)
                         Text(ContextMeterBar.compact(c.tokens)).monospacedDigit().foregroundStyle(.textSecondary)
                             .gridColumnAlignment(.trailing)
-                        Text(c.kind == "deferred" ? "loaded on demand" : c.kind == "buffer" ? "kept free for compaction" : "")
+                        Text(c.kind == .deferred ? "loaded on demand" : c.kind == .buffer ? "kept free for compaction" : "")
                             .font(.ui(.caption)).foregroundStyle(.textTertiary)
                     }
                 }
             }
-            if let threshold = report["autoCompactThreshold"]?.doubleValue, report["isAutoCompactEnabled"]?.boolValue == true {
-                Text("Auto-compacts at \(ContextMeterBar.compact(Int(threshold))) tokens.").font(.ui(.callout)).foregroundStyle(.textSecondary)
+            if let threshold = report.autoCompactsAt {
+                Text("Auto-compacts at \(ContextMeterBar.compact(threshold)) tokens.").font(.ui(.callout)).foregroundStyle(.textSecondary)
             }
-            Text("From Claude Code's own count for this app's process of the Session. Another app (the desktop app, a terminal) loads other tools and MCP servers, so its split differs; the total is the same conversation.")
+            Text(report.note)
                 .font(.ui(.caption)).foregroundStyle(.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -67,9 +53,9 @@ struct ContextReportView: View {
     private var bar: some View {
         GeometryReader { geo in
             HStack(spacing: 1) {
-                ForEach(categories.filter { $0.kind != "deferred" }) { c in
+                ForEach(report.categories.filter { $0.kind != .deferred }) { c in
                     Rectangle().fill(color(c))
-                        .frame(width: Swift.max(1, geo.size.width * CGFloat(c.tokens) / CGFloat(Swift.max(max, 1))))
+                        .frame(width: max(1, geo.size.width * CGFloat(c.tokens) / CGFloat(max(report.window, 1))))
                 }
             }
         }
@@ -78,12 +64,12 @@ struct ContextReportView: View {
         .accessibilityHidden(true)
     }
 
-    private func color(_ c: Category) -> Color {
+    private func color(_ c: ContextReport.Category) -> Color {
         switch c.kind {
-        case "free": Color.primary.opacity(0.08)
-        case "buffer": Color.primary.opacity(0.2)
-        case "deferred": Color.primary.opacity(0.3)
-        default:
+        case .free: Color.primary.opacity(0.08)
+        case .buffer: Color.primary.opacity(0.2)
+        case .deferred: Color.primary.opacity(0.3)
+        case .used:
             switch c.id {
             case "messages": ThemeColor.accent.color
             case "system_prompt": Color(nsColor: .systemPurple)

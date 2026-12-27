@@ -70,9 +70,11 @@ call a reply of its own: calls in a row are drawn as one live row (`InFlightMess
 `HarnessRegistry` (AppUI/Harnesses, ADR 0223) knows the harnesses: their drivers, which one runs a Session (set when it's made here, else read from
 the index once), which are set up on this Mac, whose transcript a file is, and watching all their files. A new harness is registered there. Shared code
 in AppUI never names a harness; `HarnessLeakTests` fails otherwise, and counts what's left of Claude Code's own features outside its driver.
-What a harness has that another may not is in its driver's `HarnessFeatures` (`HarnessDriver`): the terminal, Remote Control,
-restoring files, a mode change during a turn, the cache timer, the context breakdown, knowing of other processes. Shared code asks `AppModel.has(_:_:)`,
-never which harness it is. `StrategyCapabilities` are what a Runner can do; these are known without one.
+What a harness has that another may not and has to do something for is an optional part of its driver
+(`HarnessParts`, ADR 0232): `contextReport`, `remoteControl`, `terminal`, and `connectors`. Being there makes it available. How it only differs is in
+`HarnessFeatures`: restoring files, a mode change during a turn, the cache timer, knowing of other processes. Shared code asks for the part or
+`AppModel.has(_:_:)`, never which harness it is. To give a harness one of these: implement the part's protocol, return it from the driver, and offer its
+command; `HarnessContractTests` checks that both are there. `StrategyCapabilities` are what a Runner can do; these are known without one.
 
 Codex Sessions are in the index and the sidebar; a new Session picks its harness before its first prompt, in the model menu (`ModelMenu`).
 Both have the same composer (ADR 0214); each harness's modes, models, efforts and picks are in its driver
@@ -457,7 +459,8 @@ twice, a case the desktop app's text already covered.
 
 - Headless: `HeadlessRunner.setRemoteControl(_:)` sends the hidden `remote_control` control request and
   returns a `RemoteControlLink` (the claude.ai `session_url`). `bridge_state` lines decode to
-  `HeadlessEvent.bridgeState`, kept as `SessionRuntime.bridge`. The capability is `.remoteControl`.
+  `HeadlessEvent.bridgeState`, kept as `SessionRuntime.bridge`. The capability is `.remoteControl`; the app reaches it through the driver's
+  `remoteControl` part (`HarnessRemoteControl`).
 - `control_cancel_request` decodes to `HeadlessEvent.controlCancel`: the request (an approval answered on
   claude.ai or the phone) leaves `pendingRequests`, and the card goes away.
 - `AppModel.remoteWanted` keeps it on across restarts: `ensureRuntime` re-enables it after any start, and the

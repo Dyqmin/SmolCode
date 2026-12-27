@@ -80,6 +80,29 @@ struct HarnessContractTests {
         }
     }
 
+    /// What `/` offers and what the harness can do come from the same place (ADR 0232): nothing is offered that no part of the driver does.
+    @Test(arguments: Harness.allCases) func onlyWhatItHasIsOffered(_ harness: Harness) async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = model.startNewSession(folder: root)
+        model.setDraftHarness(harness, for: id)
+        let driver = model.driver(of: id), offered = driver.commands(of: id).entries.map(\.handler)
+        #expect(offered.contains(.nativeView(.context)) == (driver.contextReport != nil))
+        #expect(offered.contains(.nativeView(.mcp)) == (driver.connectors != nil))
+        #expect(offered.contains(.terminalFallback) == (driver.terminal != nil))
+        #expect(model.hasTerminal(id) == (driver.terminal != nil) && model.hasContextReport(id) == (driver.contextReport != nil))
+        // Without the part it's said, not skipped, and nothing starts.
+        if driver.contextReport == nil {
+            await model.showContextReport()
+            #expect(model.processStatus == "Couldn't read the context: not available for \(harness.agentName) yet." && model.runtimes.isEmpty)
+        }
+        if driver.terminal == nil {
+            #expect(model.terminalLaunchArguments(for: id).isEmpty)
+            await model.openInTerminal()
+            #expect(model.processStatus?.hasPrefix("Couldn't open the terminal") == true && model.terminals.isEmpty && model.isDraft(id))
+        }
+    }
+
     @Test func aHarnessThatIsntSetUpAnyMoreIsntOffered() throws {
         let defaults = MemoryDefaults()
         let (with, first) = try makeModel(defaults)

@@ -42,7 +42,7 @@ public struct AppRootView: View {
                     .sheet(item: Bindable(model.usage).report) { report in
                         Group {
                             switch report {
-                            case .context(let json): ContextReportView(report: json)
+                            case .context(let report): ContextReportView(report: report)
                             case .usage(let text): UsageReportView(text: text)
                             }
                         }
@@ -229,7 +229,7 @@ public struct AppCommands: Commands {
                 Task { model.showsTerminal ? await model.closeTerminal() : await model.openInTerminal() }
             }
             .keyboardShortcut("j", modifiers: .command)
-            .disabled(model.map { $0.has(.terminal, $0.selectedSessionID) } != true)
+            .disabled(model.map { $0.hasTerminal($0.selectedSessionID) } != true)
             Button("Stop Turn") { Task { await model?.interrupt() } }
                 .keyboardShortcut(".", modifiers: .command)
                 .disabled(model?.selectedRuntime?.isTurnActive != true)
