@@ -467,6 +467,7 @@ public final class AppModel {
         }
         transcript = t
         if let rewind = pendingRewinds[id] { t.hide(rewind.hidden) }
+        rewinds.selected(id)
         Task { await t.refresh() }
         t.startWatching()
         Task { _ = try? await indexer.consume(id) }
@@ -588,7 +589,7 @@ public final class AppModel {
     /// An edited message may have been a goal.
     private func sendEdited(_ text: String, images: [PromptImage], in id: SessionID) async {
         if text.hasPrefix("/goal ") { return await setGoal(String(text.dropFirst(6)).trimmingCharacters(in: .whitespacesAndNewlines), for: id) }
-        await send(text, images: images)
+        await prompts.send(text, images: images, to: id)
     }
 
     /// Sessions whose goal is being told how commands ended.

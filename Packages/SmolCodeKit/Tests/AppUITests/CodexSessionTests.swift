@@ -301,6 +301,39 @@ struct CodexSessionTests {
         await model.services.pool.shutdownAll()
     }
 
+    /// The user goes to another Session while the message is still being rewound to.
+    @Test func anEditIsSentInItsOwnSession() async throws {
+        let (model, codex, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        await model.transcript?.refresh()
+        let two = try row("Two", model)
+        let edit = Task { await model.rewinds.edit(id, prompt: two, text: "Zwei") }
+        await Task.yield()
+        let other = model.startNewSession(folder: root)
+        await edit.value
+        #expect(codex.prompts(id) == ["Zwei"] && codex.sessions == [id] && model.drafts[other] != nil && model.selectedSessionID == other)
+        await model.services.pool.shutdownAll()
+    }
+
+    @Test func aRewindsMessageDoesntGoIntoAnotherSessionsComposer() async throws {
+        let (model, _, id, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        await model.transcript?.refresh()
+        model.rewinds.ask(id, before: try row("Two", model))
+        try await wait { model.rewinds.request != nil }
+        let request = try #require(model.rewinds.request)
+        _ = try await model.processes.start(id)
+        // Its idle process is stopped first.
+        let rewind = Task { await model.rewinds.confirm(request, restoreCode: false) }
+        await Task.yield()
+        model.startNewSession(folder: root)
+        #expect(await rewind.value && model.pendingRewinds[id]?.promptText == "Two" && model.composer.prefill == nil)
+        // It waits for the user to be back.
+        model.select(id)
+        #expect(model.composer.prefill == "Two")
+        await model.services.pool.shutdownAll()
+    }
+
     /// Codex takes whole turns away, so what was sent during one can't be rewound to: said before the editor opens.
     @Test func aMessageSentDuringATurnCantBeRewoundTo() async throws {
         let (model, codex, id, root) = try await forkable()

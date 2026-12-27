@@ -46,7 +46,7 @@ extension AppModel {
         guard let id = selectedSessionID else { return }
         let text = args.trimmingCharacters(in: .whitespacesAndNewlines)
         await harnesses.claude.setPlanMode(text.isEmpty ? !isPlanMode(id) : true, for: id)
-        if !text.isEmpty { await send(selectedSessionID.map { shellCommands.take(into: text, for: $0) } ?? text) }
+        if !text.isEmpty { await prompts.send(shellCommands.take(into: text, for: id), to: id) }
     }
 
     /// The CLI reported a mode: leaving plan by any path (an accepted plan, the phone) ends the wish to start

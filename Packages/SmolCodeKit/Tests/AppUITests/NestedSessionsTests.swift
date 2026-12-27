@@ -9,7 +9,7 @@ import Testing
 @testable import AppUI
 
 /// One in-memory `claude` per launch, found by Session.
-private final class ManyLauncher: HeadlessLaunching {
+final class ManyLauncher: HeadlessLaunching {
     private let all = Mutex<[(SessionID, InMemoryConnection)]>([])
     private let launches = Mutex<[SessionLaunch]>([])
     private let arguments = Mutex<[SessionID: [String]]>([:])

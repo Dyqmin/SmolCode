@@ -48,6 +48,8 @@ final class RewindCoordinator {
 
     private(set) var pending: [SessionID: PendingRewind] = [:]
     var request: RewindRequest?
+    /// Messages rewound to that aren't in the composer yet, as the user had left the Session.
+    @ObservationIgnored private var messagesToBring: [SessionID: String] = [:]
 
     @ObservationIgnored private let harnesses: HarnessRegistry
     @ObservationIgnored private let processes: RuntimeCoordinator
@@ -136,7 +138,8 @@ final class RewindCoordinator {
         shown?.hide(hidden)
         goals.forgetOutcomes(of: id, from: UInt64(hidden.lowerBound))
         if prefill {
-            composer.prefill = r.text
+            messagesToBring[id] = r.text
+            if let selected = needs.selected() { self.selected(selected) }
             await composer.bringBack(r.images, to: id)
         }
         return true
@@ -146,11 +149,20 @@ final class RewindCoordinator {
     /// (Restored files stay restored.)
     func undo(_ id: SessionID) {
         guard pending.removeValue(forKey: id) != nil else { return }
+        messagesToBring[id] = nil
         needs.transcript(id)?.unhide()
     }
 
+    /// The Session is shown (again): the message of a rewind that ended meanwhile goes into the composer.
+    func selected(_ id: SessionID) {
+        if let text = messagesToBring.removeValue(forKey: id) { composer.prefill = text }
+    }
+
     /// The process that started continues from there.
-    func taken(_ id: SessionID) { pending[id] = nil }
+    func taken(_ id: SessionID) {
+        pending[id] = nil
+        messagesToBring[id] = nil
+    }
 
     // MARK: Edit
 
