@@ -112,7 +112,7 @@ extension AppModel {
     func pick(_ choice: ModelChoice, for id: SessionID) async { await driver(of: id).pickModel(choice.id, for: id) }
     func pick(_ effort: EffortChoice, for id: SessionID) async { await driver(of: id).pickEffort(effort, for: id) }
 
-    /// `/model <name>`, for the selected Session.
+    /// The model Picker's choice, for the selected Session.
     func switchModel(to name: String) async {
         guard let id = selectedSessionID else { return }
         await driver(of: id).pickModel(name, for: id)

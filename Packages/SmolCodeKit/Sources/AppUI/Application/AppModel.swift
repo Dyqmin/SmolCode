@@ -192,6 +192,13 @@ public final class AppModel {
     @ObservationIgnored private(set) lazy var plans: PlanCoordinator = .init(
         harnesses: harnesses, processes: processes, prompts: prompts, shellCommands: shellCommands, toggles: toggles, motion: motion,
         needs: .init(selected: { [weak self] in self?.selectedSessionID }, runsInTerminal: { [weak self] in self?.terminals.isRunning($0) == true }))
+    /// What's typed in the composer.
+    @ObservationIgnored private(set) lazy var commandWork: CommandCoordinator = .init(
+        harnesses: harnesses, drafts: drafts, commands: commands, composer: composer, shellCommands: shellCommands, connectors: connectors, usage: usage,
+        processes: processes, prompts: prompts, terminals: terminals, plans: plans, sideChats: sideChats, goalWork: goalWork,
+        needs: .init(folder: { [weak self] in self?.cwd(of: $0) },
+                     pickModel: { [weak self] in self?.showModelPicker = true },
+                     show: { [weak self] in self?.processStatus = $0 }))
     /// The side pane's plain shells.
     @ObservationIgnored private(set) lazy var shells: ShellTerminalStore = .init(
         harnesses: harnesses, accounts: accounts, pane: toggles.sidePane,
@@ -693,56 +700,18 @@ public final class AppModel {
         await selectedRuntime?.interrupt()
     }
 
-    /// Runs a command typed in the composer: `.prompt` handlers go to the Runner as a message, in the harness's spelling
-    /// (it expands skills and custom commands itself); `.terminalFallback` runs it in the terminal,
-    /// between turns only (ADR 0014).
+    /// Runs a command picked in the composer, in the selected Session.
     func run(_ entry: CommandEntry, args: String) async {
-        let line = SlashCommandRules.serialize("/" + entry.name, args: args)
-        // One picked before the Session's agent changed: the new one may have it too.
-        guard commands(of: selectedSessionID)?.entries.contains(where: { $0.id == entry.id && $0.handler == entry.handler }) == true else {
-            return await sendTyped(line)
-        }
-        commands.noteUsed(entry)
-        switch entry.handler {
-        case .prompt(let word): await send(SlashCommandRules.serialize(word, args: args))
-        case .operation(let operation): if let id = selectedSessionID { await prompts.perform(operation, line, args: args, in: id, isDraft: isDraft(id)) }
-        case .terminalFallback: if let id = selectedSessionID { await terminals.run(line, in: id) }
-        case .intent(.switchModel):
-            if args.isEmpty { showModelPicker = true } else { await switchModel(to: args) }
-        case .nativeView(.context): await showContextReport()
-        case .nativeView(.usage): await showUsageReport()
-        case .nativeView(.mcp): connectors.editor = selectedSessionID.map(MCPEditorRequest.init)
-        case .intent(.planMode): if let id = selectedSessionID { await plans.command(args, in: id) }
-        case .intent(.sideChat): if let id = selectedSessionID { await sideChats.btw(args, in: id) }
-        case .intent(.goal): if let id = selectedSessionID { await goalWork.command(args, in: id) }
-        case .intent, .nativeView: processStatus = "Couldn't run /\(entry.name): not available yet."
-        }
+        if let id = selectedSessionID { await commandWork.run(entry, args: args, in: id) }
     }
 
-    /// Sends text that may start with `/name`: a known fallback command goes to the terminal; an unknown
-    /// `/word` (no further slash, so not a path) goes to the terminal too (commands.md); anything else is a prompt.
+    /// Sends what was typed, which may be a command, to the selected Session.
     func sendTyped(_ text: String) async {
-        if let id = selectedSessionID { drafts.setTask(text, for: id) }
-        if text.hasPrefix("/"), let commands = commands(of: selectedSessionID) {
-            if let (entry, args) = SlashCommandRules.split(text, commands) {
-                await run(entry, args: args)
-                return
-            }
-            let token = text.dropFirst().prefix { !$0.isWhitespace }
-            if let id = selectedSessionID, hasTerminal(id), !token.isEmpty, !token.contains("/") {
-                await terminals.run(text, in: id)
-                return
-            }
-        }
-        // Finished `!` commands go with the prompt, in the TUI's tags (ADR 0068); diff comments in the
-        // desktop app's format (ADR 0071).
-        // Quotes go in front of the message in the desktop app's format (ADR 0110).
-        // Code comments go before the message, also in the desktop app's format (ADR 0114).
-        // Images go first, as image blocks (ADR 0170).
-        guard let id = selectedSessionID else { return }
-        let images = composer.takeImages(for: id)
-        await send(shellCommands.take(into: composer.take(into: text, for: id, folder: selectedSessionFolder), for: id), images: images)
+        if let id = selectedSessionID { await commandWork.sendTyped(text, in: id) }
     }
+
+    func showContextReport() async { if let id = selectedSessionID { await commandWork.showContextReport(id) } }
+    func showUsageReport() async { if let id = selectedSessionID { await commandWork.showUsageReport(id) } }
 
     /// Sends a failed `!` command to Claude with a question (ADR 0070). Other finished commands go along too, as
     /// they would with any message.
@@ -973,27 +942,5 @@ extension AppModel {
                                detail: [allProjects ? project : nil, hit.timestamp.map { RelativeTime.short($0) }].compactMap { $0 }.joined(separator: " · "),
                                keywords: hit.text)
         }
-    }
-}
-
-// MARK: Native built-ins (M2 step 32)
-
-extension AppModel {
-    /// `/context`: the harness's own breakdown. Starts the Session's process if needed.
-    func showContextReport() async {
-        guard let id = selectedSessionID else { return }
-        guard let part = driver(of: id).contextReport else { processStatus = "Couldn't read the context: not available for \(agentName(id)) yet."; return }
-        do {
-            usage.report = .context(try await part.contextReport(from: try await processes.start(id)))
-        } catch {
-            processStatus = "Couldn't read the context: \((error as? HarnessRefusal)?.reason ?? "\(error)")"
-        }
-    }
-
-    /// `/usage`: sent headless; the CLI answers with a synthetic message (no API call), shown natively.
-    func showUsageReport() async {
-        guard let id = selectedSessionID else { return }
-        usage.ask(id, of: driver(of: id).accountKey(of: id))
-        if await !send("/usage") { usage.stopWaiting(for: id) }
     }
 }
