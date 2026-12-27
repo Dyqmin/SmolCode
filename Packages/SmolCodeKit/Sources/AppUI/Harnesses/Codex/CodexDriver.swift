@@ -137,7 +137,7 @@ final class CodexDriver: HarnessDriver {
         return true
     }
 
-    private func home(of account: AccountRecord) -> URL? { account.configDir.map { URL(fileURLWithPath: $0) } ?? defaultHome }
+    func home(of account: AccountRecord) -> URL? { account.configDir.map { URL(fileURLWithPath: $0) } ?? defaultHome }
 
     func account(owning file: URL) -> AccountRecord? { accounts.first { home(of: $0).map { file.isInside($0) } ?? false } }
 

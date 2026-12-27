@@ -70,9 +70,8 @@ extension AppModel {
 
     /// The CLI's config file for MCP servers: `~/.claude.json` for the Default Account (or beside the launch
     /// override's projects folder), `<folder>/.claude.json` otherwise.
-    func claudeJSON(of id: SessionID) -> URL {
-        let account = account(of: id)
-        return account.isDefault ? paths.claudeJSON : account.config.claudeJSON
+    func claudeJSON(of account: AccountRecord) -> URL {
+        account.isDefault ? paths.claudeJSON : account.config.claudeJSON
     }
 
     /// The Accounts changed: read and watch their folders. Spawns nothing.

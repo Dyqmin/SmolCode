@@ -44,8 +44,8 @@ protocol HarnessContext: AnyObject {
     func appTools(for id: SessionID) -> AppToolRegistry
     /// What was chosen for the Connectors the Session runs with.
     func connectorChoice(for id: SessionID) -> ConnectorChoice
-    /// Claude Code's config file for the Session's Account.
-    func claudeJSON(of id: SessionID) -> URL
+    /// Claude Code's config file for an Account.
+    func claudeJSON(of account: AccountRecord) -> URL
 
     func handle(_ event: HarnessEvent)
 }

@@ -1,9 +1,22 @@
 import AppCore
 import Foundation
 import Runners
+import Synchronization
 import TestFixtures
 import Testing
 @testable import AppUI
+
+/// A Codex that starts once it's let.
+private final class HeldCodex: CodexLaunching {
+    let isAsked = Mutex(false), isHeld = Mutex(true)
+    private let codex = FakeCodex()
+
+    func launch(session: SessionID, cwd: URL) async throws -> any HeadlessConnection {
+        isAsked.withLock { $0 = true }
+        while isHeld.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
+        return try await codex.launch(session: session, cwd: cwd)
+    }
+}
 
 /// Per-folder switches (ADR 0135) and the shared, saved status (ADR 0133) of Connectors. No process is started.
 @MainActor
@@ -57,7 +70,7 @@ struct ConnectorDefaultsTests {
         model.recordMCPStatus([
             MCPServerStatus(name: "local-db", state: .connected, origin: .config),
             MCPServerStatus(name: "claude.ai Atlassian", state: .connected, origin: .claudeAI, tools: [MCPTool(name: "x")]),
-        ], for: a)
+        ], at: try #require(model.connectorPlace(of: a)))
         let shared = try #require(model.mcpStatus(for: b))
         #expect(shared.servers.map(\.name) == ["claude.ai Atlassian"] && !shared.coversFolder)
         #expect(model.mcpStatus(for: a)?.coversFolder == true)
@@ -80,7 +93,7 @@ struct ConnectorDefaultsTests {
         await model.setMCPSelection(.excluding(["db"]), for: id)
         await model.setMCPToolPolicy(.block, server: "claude.ai Slack", tools: ["send"], for: id)
         await model.setMCPToolPolicy(.allow, server: "db", tools: ["read"], for: id)
-        model.recordMCPStatus([MCPServerStatus(name: "broken", state: .failed, origin: .plugin)], for: id)
+        model.recordMCPStatus([MCPServerStatus(name: "broken", state: .failed, origin: .plugin)], at: try #require(model.connectorPlace(of: id)))
         #expect(Array(model.mcpFolderSelections.keys) == [key] && Array(model.mcpStatuses.keys) == [key] && Array(model.mcpAccountStatuses.keys) == ["1"])
         #expect(model.mcpToolPolicyStore == ["1|claude.ai Slack|send": "block", "1|db|read": "allow"])
         #expect(ClaudeConnectors.arguments(model.connectorChoice(for: id), appTools: AppToolRegistry(servers: [])) == [
@@ -101,7 +114,7 @@ struct ConnectorDefaultsTests {
         #expect(model.mcpKey(codex) == "codex:default:" + folder.standardizedFileURL.path)
         await model.setMCPSelection(.excluding(["db"]), for: codex)
         await model.setMCPToolPolicy(.block, server: "db", tools: ["drop|all"], for: codex)
-        model.recordMCPStatus([MCPServerStatus(name: "plug", state: .connected, origin: .plugin, pluginID: "demo@market")], for: codex)
+        model.recordMCPStatus([MCPServerStatus(name: "plug", state: .connected, origin: .plugin, pluginID: "demo@market")], at: try #require(model.connectorPlace(of: codex)))
         #expect(model.mcpSelection(for: claude) == .all && model.mcpToolPolicy("db", "drop|all", for: claude) == .ask && model.mcpStatus(for: claude) == nil)
         #expect(CodexConnectors.rules(model.connectorChoice(for: codex))
             == CodexConnectorRules(selection: .excluding(["db"]), tools: ["db": ["drop|all": .block]], plugins: ["plug": "demo@market"]))
@@ -120,17 +133,17 @@ struct ConnectorDefaultsTests {
         model.setDraftHarness(.codex, for: id)
         let read = MCPTool(name: "read", readOnly: true), send = MCPTool(name: "send", description: "Sends")
         model.recordMCPStatus([MCPServerStatus(name: "db", state: .connected, origin: .config, tools: [read]),
-                               MCPServerStatus(name: "mail", state: .connected, origin: .config, tools: [read, send])], for: id)
+                               MCPServerStatus(name: "mail", state: .connected, origin: .config, tools: [read, send])], at: try #require(model.connectorPlace(of: id)))
         await model.setMCPSelection(.excluding(["db"]), for: id)
         await model.setMCPToolPolicy(.block, server: "mail", tools: ["send", "unseen"], for: id)
         model.recordMCPStatus([MCPServerStatus(name: "db", state: .disabled, origin: .config),
-                               MCPServerStatus(name: "mail", state: .connected, origin: .config, tools: [read])], for: id)
+                               MCPServerStatus(name: "mail", state: .connected, origin: .config, tools: [read])], at: try #require(model.connectorPlace(of: id)))
         let status = try #require(model.mcpStatus(for: id))
         #expect(status.status("db")?.state == .connected && status.status("db")?.tools == [read])
         #expect(status.status("mail")?.tools == [read, send, MCPTool(name: "unseen")])
         // Disabled in Codex's own config, not here.
         await model.setMCPSelection(.all, for: id)
-        model.recordMCPStatus([MCPServerStatus(name: "db", state: .disabled, origin: .config)], for: id)
+        model.recordMCPStatus([MCPServerStatus(name: "db", state: .disabled, origin: .config)], at: try #require(model.connectorPlace(of: id)))
         #expect(model.mcpStatus(for: id)?.status("db")?.state == .disabled)
     }
 
@@ -146,6 +159,29 @@ struct ConnectorDefaultsTests {
         await model.checkMCPStatus(id)
         #expect(codex.sessions.count == 1 && codex.sessions.first.flatMap { codex.connection($0) }?.terminated == true)
         #expect(model.mcpStatus(for: id) != nil && model.mcpHelpers.isEmpty && model.mcpChecking.isEmpty)
+    }
+
+    /// The user changes the new Session's folder or agent while its servers are being asked about: the answer stays with the folder and Account
+    /// that were asked.
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true]) func aCheckIsKeptWhereItWasAskedFor(otherAgent: Bool) async throws {
+        let (model, folder, cleanup) = try model()
+        defer { cleanup() }
+        let other = folder.deletingLastPathComponent().appending(path: "other")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let codex = HeldCodex()
+        model.harnesses.codex.launcher = codex
+        model.newSession(in: folder)
+        let id = try #require(model.selectedSessionID)
+        model.setDraftHarness(.codex, for: id)
+        let asked = try #require(model.mcpKey(id))
+        let check = Task { await model.checkMCPStatus(id) }
+        while !codex.isAsked.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
+        if otherAgent { model.setDraftHarness(.claudeCode, for: id) } else { model.setDraftFolder(other, for: id) }
+        #expect(model.mcpKey(id) != asked)
+        codex.isHeld.withLock { $0 = false }
+        await check.value
+        #expect(Array(model.mcpStatuses.keys) == [asked] && Array(model.mcpAccountStatuses.keys) == ["codex:default"])
+        #expect(model.mcpHelpers.isEmpty && model.mcpChecking.isEmpty)
     }
 
     /// A server the Session was started without is gone from the config: its Codex can't tell a status any more. An idle one is stopped and a
@@ -184,7 +220,7 @@ struct ConnectorDefaultsTests {
         #expect(codex.sessions.isEmpty)
 
         model.recordMCPStatus([MCPServerStatus(name: "db", state: .connected, origin: .config, scope: "user"),
-                               MCPServerStatus(name: "plug", state: .connected, origin: .plugin, pluginID: "p@m")], for: id)
+                               MCPServerStatus(name: "plug", state: .connected, origin: .plugin, pluginID: "p@m")], at: try #require(model.connectorPlace(of: id)))
         await model.setMCPSelection(.excluding(["db"]), for: id)
         let runner = try #require(try await model.ensureRuntime(id).runner as? CodexRunner)
         #expect(runner.connectorRules() == CodexConnectorRules(selection: .excluding(["db"]), plugins: ["plug": "p@m"]))

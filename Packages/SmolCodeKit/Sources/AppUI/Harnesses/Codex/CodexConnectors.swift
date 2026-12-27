@@ -1,6 +1,7 @@
 import AppCore
 import Foundation
 import Runners
+import SessionIndex
 
 /// Codex's MCP servers (ADR 0229): asked about over its app-server, switched and limited by a config that goes along with each thread's
 /// start, changed by Codex in its own `config.toml`.
@@ -20,10 +21,9 @@ final class CodexConnectors: HarnessConnectors {
         notLoaded: "it trusts a repo's servers once a Session has started here",
         intro: { "The MCP servers Codex loads in \($0). Adding, removing and signing out are done by Codex, in its own config.toml, and apply to every Session, here and in the terminal. The switches and the tools' permissions apply only here." })
 
-    func storageKey(of id: SessionID) -> String { driver.accountKey(of: id).text }
-    private func key(_ id: SessionID, _ folder: URL) -> String { storageKey(of: id) + ":" + folder.standardizedFileURL.path }
+    func storageKey(of account: AccountRecord) -> String { account.key.text }
 
-    func servers(of id: SessionID, in folder: URL) -> [MCPServer] { told[key(id, folder)] ?? [] }
+    func servers(at place: ConnectorPlace) -> [MCPServer] { told[place.key] ?? [] }
 
     private func runner(_ id: SessionID) -> CodexRunner? {
         guard let runner = driver.context.runtimes[id]?.runner as? CodexRunner, runner.isProcessRunning, runner.threadID != nil else { return nil }
@@ -32,12 +32,13 @@ final class CodexConnectors: HarnessConnectors {
 
     func running(_ id: SessionID) -> (any ConnectorControl)? {
         guard let runner = runner(id), let folder = driver.context.runtimes[id]?.cwd else { return nil }
-        return CodexConnectorControl(.session(runner, folder)) { [weak self, key = key(id, folder)] in self?.told[key] = $0 }
+        let place = ConnectorPlace(session: id, folder: folder, account: driver.context.account(of: id), connectors: self)
+        return CodexConnectorControl(.session(runner, folder)) { [weak self, key = place.key] in self?.told[key] = $0 }
     }
 
-    func startHelper(for id: SessionID, in folder: URL, services: RunnerServices) async throws -> (any ConnectorControl)? {
-        let helper = try await CodexConnectorHelper.start(driver.launcher(services, home: driver.home(of: id)), in: folder)
-        return CodexConnectorControl(.helper(helper)) { [weak self, key = key(id, folder)] in self?.told[key] = $0 }
+    func startHelper(at place: ConnectorPlace, services: RunnerServices) async throws -> (any ConnectorControl)? {
+        let helper = try await CodexConnectorHelper.start(driver.launcher(services, home: driver.home(of: place.account)), in: place.folder)
+        return CodexConnectorControl(.helper(helper)) { [weak self, key = place.key] in self?.told[key] = $0 }
     }
 
     /// A running thread's status has no tools of a server that's switched off, and not the blocked ones. They stay as they were last seen,
@@ -55,23 +56,22 @@ final class CodexConnectors: HarnessConnectors {
         }
     }
 
-    func change(_ change: MCPConfigCommand, for id: SessionID, in folder: URL, services: RunnerServices) async throws {
-        let launcher = try driver.launcher(services, home: driver.home(of: id))
+    func change(_ change: MCPConfigCommand, at place: ConnectorPlace, known: [MCPServerStatus], services: RunnerServices) async throws {
+        let launcher = try driver.launcher(services, home: driver.home(of: place.account)), folder = place.folder
         switch change {
         case .logout(let server): try await (launcher as? SupervisedCodexLauncher)?.signOut(of: server, in: folder)
         // The user's own config is the only one Codex writes, whatever the scope says.
         case .add(let name, let config, _):
-            let taken = driver.context.connectorChoice(for: id).known.map(\.name)
-            told[key(id, folder)] = try await CodexConnectorEditor.add(name, config, taken: taken, in: folder, launcher: launcher)
+            told[place.key] = try await CodexConnectorEditor.add(name, config, taken: known.map(\.name), in: folder, launcher: launcher)
         case .remove(let name, _):
-            told[key(id, folder)] = try await CodexConnectorEditor.remove(name, in: folder, launcher: launcher)
+            told[place.key] = try await CodexConnectorEditor.remove(name, in: folder, launcher: launcher)
         }
     }
 
     /// The running threads of the same Codex folder take it as they are. A Session with everything off restarts: a reload would show it a
     /// server that was just added.
-    func serversChanged(for id: SessionID) async -> [SessionID] {
-        let home = driver.home(of: id)
+    func serversChanged(for account: AccountRecord) async -> [SessionID] {
+        let home = driver.home(of: account)
         var restart: [SessionID] = []
         for other in Array(driver.context.runtimes.keys) where driver.home(of: other) == home {
             guard let runner = runner(other) else { continue }

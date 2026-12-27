@@ -1,6 +1,7 @@
 import AppCore
 import Foundation
 import Runners
+import SessionIndex
 
 /// What the user chose for the Connectors of a Session's folder and Account. The app keeps it; the harness's part applies it at each start.
 struct ConnectorChoice {
@@ -37,6 +38,20 @@ struct ConnectorTraits {
     var intro: (String) -> String
 }
 
+/// Whose Connectors: a Session's folder and Account, with its harness's part. Taken when work starts, so what comes back later is kept where it
+/// was asked for: a new Session's folder, agent and Account can change meanwhile.
+@MainActor
+struct ConnectorPlace {
+    let session: SessionID
+    let folder: URL
+    let account: AccountRecord
+    let connectors: any HarnessConnectors
+    /// What the Account's choices and statuses are kept under.
+    var accountKey: String { connectors.storageKey(of: account) }
+    /// What the folder's are.
+    var key: String { accountKey + ":" + folder.standardizedFileURL.path }
+}
+
 /// How a sign-in ended that the browser was opened for.
 enum ConnectorSignInEnd { case signedIn, failed(String) }
 
@@ -63,19 +78,19 @@ protocol ConnectorControl: AnyObject {
 protocol HarnessConnectors: AnyObject {
     var traits: ConnectorTraits { get }
     /// Under what the app keeps the Account's choices and statuses. Without a `|`.
-    func storageKey(of id: SessionID) -> String
+    func storageKey(of account: AccountRecord) -> String
     /// The servers in the config, as far as they're known without a process.
-    func servers(of id: SessionID, in folder: URL) -> [MCPServer]
+    func servers(at place: ConnectorPlace) -> [MCPServer]
     /// The Session's own process, if it runs.
     func running(_ id: SessionID) -> (any ConnectorControl)?
     /// Nil: the harness isn't installed.
-    func startHelper(for id: SessionID, in folder: URL, services: RunnerServices) async throws -> (any ConnectorControl)?
+    func startHelper(at place: ConnectorPlace, services: RunnerServices) async throws -> (any ConnectorControl)?
     /// A status as it's kept, when a process that runs with the choice leaves out what's switched off or blocked.
     func complete(_ status: [MCPServerStatus], from last: [MCPServerStatus], choice: ConnectorChoice) -> [MCPServerStatus]
-    /// Adds, removes or signs out: the harness writes its own config. Throws with its own words.
-    func change(_ change: MCPConfigCommand, for id: SessionID, in folder: URL, services: RunnerServices) async throws
+    /// Adds, removes or signs out: the harness writes its own config. `known`: the servers as they were last seen. Throws with its own words.
+    func change(_ change: MCPConfigCommand, at place: ConnectorPlace, known: [MCPServerStatus], services: RunnerServices) async throws
     /// The config or a sign-in changed: tells the Account's running Sessions. Returns the ones that need a restart for it.
-    func serversChanged(for id: SessionID) async -> [SessionID]
+    func serversChanged(for account: AccountRecord) async -> [SessionID]
     /// Why a sign-in couldn't start, in words for the user.
     func signInFailure(_ error: any Error) -> String
 }

@@ -46,38 +46,43 @@ extension AppModel {
     }
 
     /// The harness's Account a Session's choices and statuses are kept under, as stored.
-    private func connectorAccount(_ id: SessionID) -> String { connectors(of: id)?.storageKey(of: id) ?? "" }
+    private func connectorAccount(_ id: SessionID) -> String { connectors(of: id)?.storageKey(of: account(of: id)) ?? "" }
+
+    /// Whose servers a Session has now. Work that waits takes it when it starts.
+    func connectorPlace(of id: SessionID) -> ConnectorPlace? {
+        guard let connectors = connectors(of: id), let folder = mcpFolder(id) else { return nil }
+        return ConnectorPlace(session: id, folder: folder, account: account(of: id), connectors: connectors)
+    }
 
     /// The folder and Account a Session's MCP servers belong to (statuses and helpers are kept per key).
-    func mcpKey(_ id: SessionID) -> String? {
-        mcpFolder(id).map { connectorAccount(id) + ":" + $0.standardizedFileURL.path }
-    }
+    func mcpKey(_ id: SessionID) -> String? { connectorPlace(of: id)?.key }
 
     /// The servers in the config files, as far as they're known without a process.
     func mcpServers(for id: SessionID) -> [MCPServer] {
-        guard let folder = mcpFolder(id) else { return [] }
-        return connectors(of: id)?.servers(of: id, in: folder) ?? []
+        connectorPlace(of: id).map { $0.connectors.servers(at: $0) } ?? []
     }
 
     /// The status shown for a Session: its folder's last status, with the Account's shared part (claude.ai
     /// connectors, plugin servers) from whichever folder answered more recently (ADR 0133).
     func mcpStatus(for id: SessionID) -> MCPStatusSnapshot? {
-        guard let key = mcpKey(id) else { return nil }
-        let folder = mcpStatuses[key]
-        let shared = mcpAccountStatuses[connectorAccount(id)]
+        connectorPlace(of: id).flatMap(mcpStatus)
+    }
+
+    private func mcpStatus(at place: ConnectorPlace) -> MCPStatusSnapshot? {
+        let folder = mcpStatuses[place.key]
+        let shared = mcpAccountStatuses[place.accountKey]
         guard let folder else { return shared.map { MCPStatusSnapshot(at: $0.at, servers: $0.servers, coversFolder: false) } }
         guard let shared, shared.at > folder.at else { return folder }
         return MCPStatusSnapshot(at: shared.at, servers: folder.servers.filter { $0.origin == .config } + shared.servers)
     }
 
     /// Keeps a status: the folder's whole list, and its shared part for every folder of the Account. Saved.
-    func recordMCPStatus(_ status: [MCPServerStatus], for id: SessionID) {
-        guard let key = mcpKey(id), let connectors = connectors(of: id) else { return }
-        let choice = connectorChoice(for: id)
-        let list = connectors.complete(status, from: choice.known, choice: choice)
+    func recordMCPStatus(_ status: [MCPServerStatus], at place: ConnectorPlace) {
+        let choice = connectorChoice(at: place)
+        let list = place.connectors.complete(status, from: choice.known, choice: choice)
         let now = Date()
-        mcpStatuses[key] = MCPStatusSnapshot(at: now, servers: list)
-        mcpAccountStatuses[connectorAccount(id)] = MCPStatusSnapshot(at: now, servers: list.filter { $0.origin != .config })
+        mcpStatuses[place.key] = MCPStatusSnapshot(at: now, servers: list)
+        mcpAccountStatuses[place.accountKey] = MCPStatusSnapshot(at: now, servers: list.filter { $0.origin != .config })
         saveMCPStatuses()
     }
 
@@ -100,23 +105,31 @@ extension AppModel {
     /// Once a Session's process has started: its status, after its servers settle. One that would start servers for it is asked only
     /// while the folder's status isn't known.
     func readMCPStatusAtStart(_ id: SessionID) async {
-        guard let connectors = connectors(of: id), let key = mcpKey(id), connectors.traits.readingIsFree || mcpStatuses[key] == nil,
-              let list = try? await connectors.running(id)?.settledStatus() else { return }
-        recordMCPStatus(list, for: id)
+        guard let place = connectorPlace(of: id), place.connectors.traits.readingIsFree || mcpStatuses[place.key] == nil,
+              let list = try? await place.connectors.running(id)?.settledStatus() else { return }
+        recordMCPStatus(list, at: place)
     }
 
     /// The folder's switches (ADR 0135): one choice per folder and Account, shared by every Session there. All on
     /// when none was saved.
     func mcpSelection(for id: SessionID) -> MCPSelection {
         _ = mcpVersion
-        guard let key = mcpKey(id), let json = mcpFolderSelections[key],
+        return connectorPlace(of: id).map(mcpSelection) ?? .all
+    }
+
+    private func mcpSelection(at place: ConnectorPlace) -> MCPSelection {
+        guard let json = mcpFolderSelections[place.key],
               let sel = try? JSONDecoder().decode(MCPSelection.self, from: Data(json.utf8)) else { return .all }
         return sel
     }
 
     /// What the Session's next start applies: the folder's switches (ADR 0135) and the tools' permissions (ADR 0132).
     func connectorChoice(for id: SessionID) -> ConnectorChoice {
-        ConnectorChoice(selection: mcpSelection(for: id), tools: mcpToolPolicies(for: id), known: mcpStatus(for: id)?.servers ?? [])
+        connectorPlace(of: id).map(connectorChoice) ?? ConnectorChoice(tools: mcpToolPolicies(of: connectorAccount(id)))
+    }
+
+    private func connectorChoice(at place: ConnectorPlace) -> ConnectorChoice {
+        ConnectorChoice(selection: mcpSelection(at: place), tools: mcpToolPolicies(of: place.accountKey), known: mcpStatus(at: place)?.servers ?? [])
     }
 
     // MARK: App tools (ADR 0142)
@@ -150,8 +163,7 @@ extension AppModel {
     private func policyKey(_ id: SessionID, _ server: String, _ tool: String) -> String { "\(connectorAccount(id))|\(server)|\(tool)" }
 
     /// The Account's chosen policies, by server and tool.
-    private func mcpToolPolicies(for id: SessionID) -> [String: [String: MCPToolPolicy]] {
-        let account = connectorAccount(id)
+    private func mcpToolPolicies(of account: String) -> [String: [String: MCPToolPolicy]] {
         var out: [String: [String: MCPToolPolicy]] = [:]
         for (key, raw) in mcpToolPolicyStore {
             let parts = key.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
@@ -200,12 +212,11 @@ extension AppModel {
 
     /// The Session's running process, else a helper already started for the folder, else (only when `start`) a new helper. Viewing never
     /// starts one (principle 1). `helper`: never the Session's own.
-    private func mcpController(_ id: SessionID, start: Bool, helper wantsHelper: Bool = false) async throws -> (any ConnectorControl)? {
-        guard let connectors = connectors(of: id) else { return nil }
-        if !wantsHelper, let running = connectors.running(id) { return running }
-        guard let key = mcpKey(id), let folder = mcpFolder(id) else { return nil }
+    private func mcpController(_ place: ConnectorPlace, start: Bool, helper wantsHelper: Bool = false) async throws -> (any ConnectorControl)? {
+        if !wantsHelper, let running = place.connectors.running(place.session) { return running }
+        let key = place.key
         if let helper = mcpHelpers[key] { return helper }
-        guard start, let helper = try await connectors.startHelper(for: id, in: folder, services: await readyServices()) else { return nil }
+        guard start, let helper = try await place.connectors.startHelper(at: place, services: await readyServices()) else { return nil }
         // Another click may have started one meanwhile.
         if let first = mcpHelpers[key] {
             await helper.stop()
@@ -224,27 +235,32 @@ extension AppModel {
 
     /// The popover opened: ask a process that runs anyway, if that starts nothing.
     func refreshMCPStatusIfRunning(_ id: SessionID) async {
-        guard connectors(of: id)?.traits.readingIsFree == true, let controller = try? await mcpController(id, start: false),
+        guard let place = connectorPlace(of: id), place.connectors.traits.readingIsFree, let controller = try? await mcpController(place, start: false),
               let list = try? await controller.status() else { return }
-        recordMCPStatus(list, for: id)
+        recordMCPStatus(list, at: place)
     }
 
     /// The Check button: the status from the running process, or from a helper started for it and stopped after.
     func checkMCPStatus(_ id: SessionID) async {
-        guard let key = mcpKey(id), !mcpChecking.contains(key) else { return }
+        if let place = connectorPlace(of: id) { await checkMCPStatus(at: place) }
+    }
+
+    private func checkMCPStatus(at place: ConnectorPlace) async {
+        guard !mcpChecking.contains(place.key) else { return }
+        let key = place.key
         mcpChecking.insert(key)
         // What the last try said.
         if processStatus?.hasPrefix("Couldn't refresh") == true || processStatus?.hasPrefix("Couldn't check the MCP") == true { processStatus = nil }
         do {
-            guard let controller = try await mcpController(id, start: true) else { mcpChecking.remove(key); return }
-            do { recordMCPStatus(try await controller.settledStatus(), for: id) } catch where controller.needsRestart(after: error) {
-                guard await stopIdleProcess(of: id) else {
-                    processStatus = "Couldn't refresh: a server this Session was started without has been removed. Refresh again once \(agentName(id)) is done and no command runs."
+            guard let controller = try await mcpController(place, start: true) else { mcpChecking.remove(key); return }
+            do { recordMCPStatus(try await controller.settledStatus(), at: place) } catch where controller.needsRestart(after: error) {
+                guard await stopIdleProcess(of: place.session) else {
+                    processStatus = "Couldn't refresh: a server this Session was started without has been removed. Refresh again once \(place.account.harness.agentName) is done and no command runs."
                     mcpChecking.remove(key)
                     return
                 }
                 // The next message starts it anew. Until then a helper tells.
-                if let helper = try await mcpController(id, start: true) { recordMCPStatus(try await helper.settledStatus(), for: id) }
+                if let helper = try await mcpController(place, start: true) { recordMCPStatus(try await helper.settledStatus(), at: place) }
             }
         } catch {
             processStatus = "Couldn't check the MCP servers: \(error)"
@@ -260,13 +276,12 @@ extension AppModel {
     /// Sign in: the page opens in the browser. A server whose sign-in comes back to the harness is followed to its end; a claude.ai
     /// connector waits for Done.
     func signInMCP(_ name: String, for id: SessionID) async {
-        guard let key = mcpKey(id) else { return }
-        let slot = key + "\n" + name
+        guard let place = connectorPlace(of: id) else { return }
+        let key = place.key, slot = key + "\n" + name
         var signIn = MCPSignIn(phase: .starting)
         mcpSignIns[slot] = signIn
         do {
-            guard let connectors = connectors(of: id),
-                  let controller = try await mcpController(id, start: true, helper: connectors.traits.signsInWithHelper)
+            guard let controller = try await mcpController(place, start: true, helper: place.connectors.traits.signsInWithHelper)
             else { mcpSignIns[slot] = nil; return }
             let start = try await controller.signIn(name)
             // Cancelled meanwhile, which may have stopped the helper.
@@ -274,41 +289,41 @@ extension AppModel {
             signIn.phase = .waiting(url: start.url, callbackExpected: start.callbackExpected)
             mcpSignIns[slot] = signIn
             NSWorkspace.shared.open(start.url)
-            if start.callbackExpected { await followSignIn(name, controller, id: id, key: key, token: signIn.token) }
+            if start.callbackExpected { await followSignIn(name, controller, at: place, token: signIn.token) }
         } catch {
             guard mcpSignIns[slot]?.token == signIn.token else { return }  // cancelled, which stops the helper
-            mcpSignIns[slot] = MCPSignIn(phase: .failed(connectors(of: id)?.signInFailure(error) ?? "\(error)"))
+            mcpSignIns[slot] = MCPSignIn(phase: .failed(place.connectors.signInFailure(error)))
             await releaseMCPHelperIfDone(key)
         }
     }
 
-    private func followSignIn(_ name: String, _ controller: any ConnectorControl, id: SessionID, key: String, token: UUID) async {
-        let slot = key + "\n" + name
-        let end = await controller.followSignIn(name, wanted: { mcpSignIns[slot]?.token == token }, report: { recordMCPStatus($0, for: id) })
+    private func followSignIn(_ name: String, _ controller: any ConnectorControl, at place: ConnectorPlace, token: UUID) async {
+        let key = place.key, slot = key + "\n" + name
+        let end = await controller.followSignIn(name, wanted: { mcpSignIns[slot]?.token == token }, report: { recordMCPStatus($0, at: place) })
         guard mcpSignIns[slot]?.token == token else { return }  // cancelled or replaced
         switch end {
         case .signedIn:
             mcpSignIns[slot] = nil
-            await connectorsChanged(for: id)
+            await connectorsChanged(at: place)
         case .failed(let why): mcpSignIns[slot] = MCPSignIn(phase: .failed(why))
         }
         await releaseMCPHelperIfDone(key)
     }
 
     /// The Account's running Sessions learn that a server or a sign-in changed. Ones that can't take it as they run restart if they're idle.
-    private func connectorsChanged(for id: SessionID) async {
-        for other in await connectors(of: id)?.serversChanged(for: id) ?? [] { await stopIdleProcess(of: other) }
+    private func connectorsChanged(at place: ConnectorPlace) async {
+        for other in await place.connectors.serversChanged(for: place.account) { await stopIdleProcess(of: other) }
     }
 
     /// Done (claude.ai connectors): reconnect the server and read its status.
     func finishMCPSignIn(_ name: String, for id: SessionID) async {
-        guard let key = mcpKey(id) else { return }
-        let slot = key + "\n" + name
+        guard let place = connectorPlace(of: id) else { return }
+        let key = place.key, slot = key + "\n" + name
         do {
-            if let controller = try await mcpController(id, start: false) {
+            if let controller = try await mcpController(place, start: false) {
                 try await controller.reconnect(name)
                 let list = try await controller.settledStatus()
-                recordMCPStatus(list, for: id)
+                recordMCPStatus(list, at: place)
                 if list.first(where: { $0.name == name })?.state == .needsAuth {
                     mcpSignIns[slot] = MCPSignIn(phase: .failed("Still not signed in. Finish on claude.ai, then try again."))
                 } else {
@@ -318,7 +333,7 @@ extension AppModel {
                 mcpSignIns[slot] = nil
             }
         } catch {
-            mcpSignIns[slot] = MCPSignIn(phase: .failed(connectors(of: id)?.signInFailure(error) ?? "\(error)"))
+            mcpSignIns[slot] = MCPSignIn(phase: .failed(place.connectors.signInFailure(error)))
         }
         await releaseMCPHelperIfDone(key)
     }
@@ -349,12 +364,13 @@ extension AppModel {
 
     /// Refresh tools list: reconnects, then the status again (the running process, or a helper).
     func refreshMCPServer(_ name: String, for id: SessionID) async {
-        guard let key = mcpKey(id) else { return }
+        guard let place = connectorPlace(of: id) else { return }
+        let key = place.key
         mcpChecking.insert(key)
         do {
-            guard let controller = try await mcpController(id, start: true) else { mcpChecking.remove(key); return }
+            guard let controller = try await mcpController(place, start: true) else { mcpChecking.remove(key); return }
             try await controller.reconnect(name)
-            recordMCPStatus(try await controller.settledStatus(), for: id)
+            recordMCPStatus(try await controller.settledStatus(), at: place)
         } catch {
             processStatus = "Couldn't refresh \(name): \(error)"
         }
@@ -394,19 +410,21 @@ extension AppModel {
 
     /// Has the harness change its own config, in the Session's folder and Account. Returns its error, or nil.
     func runMCPConfig(_ command: MCPConfigCommand, for id: SessionID) async -> String? {
-        guard let connectors = connectors(of: id), let folder = mcpFolder(id) else { return "\(agentName(id)) isn't available." }
-        do { try await connectors.change(command, for: id, in: folder, services: await readyServices()) } catch { return "\(error)" }
-        if let key = mcpKey(id) {
-            if case .logout(let name) = command, var snapshot = mcpStatuses[key],
-               let i = snapshot.servers.firstIndex(where: { $0.name == name }) {
-                snapshot.servers[i].state = .needsAuth  // until the next check says otherwise
-                mcpStatuses[key] = snapshot
-            }
+        guard let place = connectorPlace(of: id) else { return "\(agentName(id)) isn't available." }
+        let connectors = place.connectors, key = place.key
+        do {
+            let services = await readyServices()
+            try await connectors.change(command, at: place, known: mcpStatus(at: place)?.servers ?? [], services: services)
+        } catch { return "\(error)" }
+        if case .logout(let name) = command, var snapshot = mcpStatuses[key],
+           let i = snapshot.servers.firstIndex(where: { $0.name == name }) {
+            snapshot.servers[i].state = .needsAuth  // until the next check says otherwise
+            mcpStatuses[key] = snapshot
         }
-        if connectors.traits.listsChangesAtOnce { listConnectorChange(command, account: connectors.storageKey(of: id)) }
+        if connectors.traits.listsChangesAtOnce { listConnectorChange(command, account: place.accountKey) }
         mcpVersion += 1
-        await connectorsChanged(for: id)
-        if connectors.traits.listsChangesAtOnce, case .add = command { Task { await checkMCPStatus(id) } }
+        await connectorsChanged(at: place)
+        if connectors.traits.listsChangesAtOnce, case .add = command { Task { await checkMCPStatus(at: place) } }
         return nil
     }
 }
