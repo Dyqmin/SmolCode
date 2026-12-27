@@ -50,7 +50,20 @@ public struct SlideAnchor<Content: View>: NSViewRepresentable {
         nsView.size(for: proposal)
     }
 
-    private func root(_ context: Context) -> AnyView { AnyView(content.environment(\.self, context.environment)) }
+    private func root(_ context: Context) -> AnyView { AnyView(content.environment(handedDownFrom: context.environment)) }
+}
+
+extension View {
+    /// `outer` for the content of a hosting view of its own, except for whether accessibility is on: that stays the hosting view's.
+    /// SwiftUI turns it on when something first asks, without an update here, so a copied "off" kept the content out of the
+    /// accessibility tree (VoiceOver found neither the Session's title nor the bar's buttons).
+    public func environment(handedDownFrom outer: EnvironmentValues) -> some View {
+        transformEnvironment(\.self) { own in
+            let accessibility = own.accessibilityEnabled
+            own = outer
+            own.accessibilityEnabled = accessibility
+        }
+    }
 }
 
 /// How big an anchor is.

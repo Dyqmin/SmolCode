@@ -161,6 +161,8 @@ from the Layout file.
   reached with Tab; it's laid out after a slide or a live resize, not during. Hidden and only parked past the edge cost the same
   to show again (measured).
   Measure with a Workspace full of Sessions in the sidebar; an empty one hides most of the cost.
+  A `SlideAnchor` hands SwiftUI's environment down with `environment(handedDownFrom:)`, never `\.self`: a copy also has "accessibility is
+  off" from before VoiceOver asked, and its content then never gets into the accessibility tree.
 - Whether the sidebar shows lives in `ToggleState.sidebarVisible` (the window's toggle and ⌘B flip it; ADR 0090).
 
 ## Theme tokens

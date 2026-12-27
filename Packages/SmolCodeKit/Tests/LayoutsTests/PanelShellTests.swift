@@ -174,3 +174,28 @@ struct PanelFramesTests {
         #expect(span("session") == before && mark("list")?.isHiddenOrHasHiddenAncestor == false && !PanelDrag.isActive)
     }
 }
+
+/// What a `SlideAnchor` hands down to its content.
+@MainActor struct HandedDownEnvironmentTests {
+    private struct Probe: View {
+        @Environment(\.accessibilityEnabled) private var accessibility
+        @Environment(\.lineLimit) private var lineLimit
+        let seen: (Bool, Int?) -> Void
+        var body: some View {
+            let _ = seen(accessibility, lineLimit)
+            Color.clear
+        }
+    }
+
+    /// Accessibility comes on after the first render, in each hosting view: a copied "off" kept the bar's title and buttons from
+    /// VoiceOver.
+    @Test func accessibilityStaysTheHostingViewsOwn() {
+        var outer = EnvironmentValues(), seen: (Bool, Int?)?
+        outer.accessibilityEnabled = false
+        outer.lineLimit = 7
+        let host = NSHostingView(rootView: Probe { seen = ($0, $1) }.environment(handedDownFrom: outer).environment(\.accessibilityEnabled, true))
+        host.frame = NSRect(x: 0, y: 0, width: 100, height: 100)
+        host.layoutSubtreeIfNeeded()
+        #expect(seen?.0 == true && seen?.1 == 7)
+    }
+}
