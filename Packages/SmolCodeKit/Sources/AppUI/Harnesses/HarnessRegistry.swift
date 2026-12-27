@@ -20,10 +20,10 @@ final class HarnessRegistry {
     @ObservationIgnored private var stored: [SessionID: Harness] = [:]
 
     /// `paths`: the Default Accounts' folders. `threads`: the Sessions started here by their harness's ID for them.
-    init(defaults: UserDefaults, paths: AppPaths, accounts: [AccountRecord], threads: [String: SessionID]) {
+    init(defaults: UserDefaults, paths: AppPaths, accounts: [AccountRecord], threads: [Harness: [String: SessionID]]) {
         self.defaults = defaults
         claude = ClaudeDriver(defaults: defaults, projects: paths.claudeProjects)
-        codex = CodexDriver(defaults: defaults, home: paths.codexHome, threads: threads)
+        codex = CodexDriver(defaults: defaults, home: paths.codexHome, threads: threads[.codex] ?? [:])
         setAccounts(accounts)
     }
 

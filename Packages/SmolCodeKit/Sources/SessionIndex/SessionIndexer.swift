@@ -93,7 +93,7 @@ public actor SessionIndexer {
         guard let thread = CodexRollout.threadID(of: url) else { return url.deletingPathExtension().lastPathComponent }
         if let known = threadSessions[thread] { return known }
         let session = try store.db.read {
-            try String.fetchOne($0, sql: "SELECT sessionId FROM harness_thread WHERE threadId = ?", arguments: [thread])
+            try String.fetchOne($0, sql: "SELECT sessionId FROM harness_thread WHERE harness = ? AND threadId = ?", arguments: [Harness.codex, thread])
         }
         if let session { threadSessions[thread] = session }
         return session ?? thread
@@ -315,7 +315,7 @@ public actor SessionIndexer {
             writes.append { db in
                 var fresh = fresh
                 // A new thread's file can be read before the app has stored whose it is (`noteThread`): that row has the thread's ID.
-                if let thread, thread != fresh.id, let early = try SessionIndexStore.session(db, id: thread) {
+                if let thread, thread != fresh.id, let early = try SessionIndexStore.session(db, id: thread), early.harness == fresh.harness {
                     fresh.lastSeenOffset = min(early.lastSeenOffset, fresh.size)
                     try early.delete(db)
                 }

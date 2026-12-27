@@ -235,3 +235,4 @@
 - [0232](0232-features-own-their-state.md) — Features own their state in stores and coordinators, and what only some harnesses have is an optional part of the driver — accepted
 - [0233](0233-one-lifecycle-for-both-strategies.md) — Both Strategies start a Session through one lifecycle, and neither cuts the other's start off — accepted
 - [0234](0234-a-rewind-holds-its-session.md) — A rewind holds its Session until it's over, and a start meanwhile waits for it — proposed
+- [0235](0235-a-conversation-is-known-by-its-harness-and-id.md) — A harness's conversation is known by the harness and its ID, not by the ID alone — proposed

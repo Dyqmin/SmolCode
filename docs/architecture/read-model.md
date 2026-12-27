@@ -56,7 +56,7 @@ offset, and `FileStat.size`, counts from the start of the first. A missing file 
 **In the index** (ADR 0213; `CodexHome`, `SessionIndexer`):
 
 - `session.harness` says which agent runs a Session, `session.threadId` is Codex's ID for it. A Session started here keeps the app's
-  ID: `harness_thread` pairs the two before the file appears. Any other goes by its thread ID.
+  ID: `harness_thread` pairs the two before the file appears, unique by harness and ID (ADR 0235). Any other goes by its thread ID.
 - A thread's latest file is its Session. When a revert makes a new one, the row is read anew from there. Until then the app goes by the file
   Codex named (`CodexSession.file`), as the row still has the old one.
 - A side chat asked in a turn that a rewind took away is placed at the cut (`CodexRollout.offset(of:in:)`).
@@ -138,7 +138,8 @@ no Workspace leads to them.
 `v20-pull-requests` (ADR 0177) adds `session.branches`, `session.prOffset`, `session_pr` and `pull_request` (see
 "Pull requests" below); rows read before it catch up from `prOffset`, without a re-read of anything else.
 
-`v24-harness` (ADR 0213) adds `session.harness`, `session.threadId` and `harness_thread` ("Codex files" above).
+`v24-harness` (ADR 0213) adds `session.harness`, `session.threadId` and `harness_thread` ("Codex files" above); `v30-threads-per-harness` makes that
+table again, unique by harness and thread ID instead of the ID alone, with every row (ADR 0235).
 `v25-codex-models` (ADR 0214) re-reads Codex Sessions for their model and effort. `v26-codex-pull-requests` (ADR 0217) sets their
 `prOffset` back to 0. `v27-context-fill` adds
 `session.contextTokens` and `session.contextWindow`, and re-reads Codex Sessions for them. `v29-goal-titles` takes the command off

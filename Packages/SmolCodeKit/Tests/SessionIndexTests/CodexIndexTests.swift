@@ -109,6 +109,46 @@ struct CodexIndexTests {
         #expect(try await indexer.scan().unchanged == 1)
     }
 
+    /// Every Session keeps its thread through the migration, and from then on two harnesses can have the same ID (ADR 0235).
+    @Test func threadsKeepTheirSessionsWhenTheKeyChanges() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "threads-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let path = folder.appending(path: "index.sqlite").path, rows = (0..<200).map { ("session-\($0)", "thread-\($0)") }
+        do {
+            let db = try DatabasePool(path: path)
+            try SessionIndexStore.migrator.migrate(db, upTo: "v29-goal-titles")
+            try db.write { db in
+                for (session, thread) in rows {
+                    try db.execute(sql: "INSERT INTO harness_thread (sessionId, harness, threadId) VALUES (?, 'codex', ?)", arguments: [session, thread])
+                }
+            }
+            try db.close()
+        }
+        let store = try SessionIndexStore(path: path)
+        #expect(try store.threadSessions() == [.codex: Dictionary(uniqueKeysWithValues: rows.map { ($1, SessionID($0)) })])
+        // The other harness's with the same ID is another Session's.
+        try store.noteThread("thread-1", of: SessionID("other"), harness: .claudeCode)
+        #expect(try store.threadSessions()[.claudeCode] == ["thread-1": SessionID("other")] && store.threadSessions()[.codex]?["thread-1"] == SessionID("session-1"))
+        // One Session has one thread, and one thread one Session.
+        try store.noteThread("thread-new", of: SessionID("session-1"), harness: .codex)
+        #expect(try store.threadSessions()[.codex]?["thread-1"] == nil && store.threadSessions()[.codex]?["thread-new"] == SessionID("session-1"))
+        #expect(throws: (any Error).self) {
+            try store.db.write { try $0.execute(sql: "INSERT INTO harness_thread (sessionId, harness, threadId) VALUES ('x', 'codex', 'thread-2')") }
+        }
+        // Opened again, nothing changes.
+        #expect(try SessionIndexStore(path: path).threadSessions()[.codex]?.count == rows.count)
+    }
+
+    /// Another harness's Session with the same ID isn't the file's.
+    @Test func aFilesSessionIsItsOwnHarnesss() async throws {
+        try store.noteThread(Self.a, of: SessionID("theirs"), harness: .claudeCode)
+        try store.noteThread(Self.a, of: SessionID("ours"), harness: .codex)
+        try write(Self.a, Self.meta(Self.a) + Self.prompt("p", "Hi"))
+        try await indexer.scan()
+        #expect(try store.sessions().map(\.id) == ["ours"])
+    }
+
     /// A new thread's file can be read before the app has stored which Session it is. Stored later, the row moves to that Session,
     /// and the scan goes on for every other file.
     @Test func aThreadReadBeforeItsSessionWasKnownMovesToIt() async throws {

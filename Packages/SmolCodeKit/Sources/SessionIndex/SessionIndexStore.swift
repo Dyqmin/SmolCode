@@ -348,6 +348,18 @@ public final class SessionIndexStore: Sendable {
             // Sessions that start with a goal are named by its objective.
             try db.execute(sql: "UPDATE session SET firstPrompt = trim(substr(firstPrompt, 7)) WHERE firstPrompt LIKE '/goal _%'")
         }
+        m.registerMigration("v30-threads-per-harness") { db in  // ADR 0235
+            // SQLite can't drop the old uniqueness of `threadId` alone: the table is made again, with every row.
+            try db.create(table: "harness_thread_new") { t in
+                t.primaryKey("sessionId", .text)
+                t.column("harness", .text).notNull()
+                t.column("threadId", .text).notNull()
+                t.uniqueKey(["harness", "threadId"])
+            }
+            try db.execute(sql: "INSERT INTO harness_thread_new (sessionId, harness, threadId) SELECT sessionId, harness, threadId FROM harness_thread")
+            try db.drop(table: "harness_thread")
+            try db.rename(table: "harness_thread_new", to: "harness_thread")
+        }
         return m
     }
 }
@@ -398,10 +410,10 @@ extension SessionIndexStore {
         try db.write { try HarnessThreadRecord(sessionId: id.rawValue, harness: harness, threadId: threadId).upsert($0) }
     }
 
-    /// The Sessions started here, by the harness's ID.
-    public func threadSessions() throws -> [String: SessionID] {
+    /// The Sessions started here, by their harness and its ID for them: two harnesses may use the same ID.
+    public func threadSessions() throws -> [Harness: [String: SessionID]] {
         try db.read { db in
-            try HarnessThreadRecord.fetchAll(db).reduce(into: [:]) { $0[$1.threadId] = SessionID($1.sessionId) }
+            try HarnessThreadRecord.fetchAll(db).reduce(into: [:]) { $0[$1.harness, default: [:]][$1.threadId] = SessionID($1.sessionId) }
         }
     }
 

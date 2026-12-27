@@ -43,7 +43,8 @@ change of its own with nothing new in it. Then add the harness.
 **Its Default Account needs a migration of its own.** `v28-accounts-per-harness` made one per harness there was, and has run already on every installed
 copy; a new database gets the new one from it too, so the new migration inserts only if there's none.
 
-An ID the harness picks itself goes in `harness_thread` (`noteThread`); `HarnessStarted.thread` carries it there.
+An ID the harness picks itself goes in `harness_thread` (`noteThread`); `HarnessStarted.thread` carries it there. It has to be unique within
+the harness only (ADR 0235). A Session that wasn't started here goes by that ID itself (`session.id`): if it isn't a UUID, give it a prefix there.
 
 ## 5. The Runner (Runners)
 

@@ -83,7 +83,7 @@ struct RuntimeCoordinatorTests {
         codex.startedFile.withLock { $0 = file }
         let id = draft(in: root, model, codex)
         func settled() -> Bool {
-            (try? model.store.threadSessions()["thread-\(id.rawValue)"]) == id && model.transcript?.fileURL == file
+            (try? model.store.threadSessions()[.codex]?["thread-\(id.rawValue)"]) == id && model.transcript?.fileURL == file
         }
         async let first = { @MainActor in _ = try await model.processes.start(id); return settled() }()
         while model.runtimes[id]?.runner.isProcessRunning != true { await Task.yield() }
@@ -112,7 +112,7 @@ struct RuntimeCoordinatorTests {
         try await model.store.db.write { try $0.execute(sql: "DROP TRIGGER full") }
         #expect(try await model.processes.start(id).runner.isProcessRunning)
         let second = codex.thread(id)
-        #expect(try second != thread && model.store.threadSessions() == [second: id] && model.harnesses.codex.threads[second] == id && model.transcript?.fileURL == file)
+        #expect(try second != thread && model.store.threadSessions() == [.codex: [second: id]] && model.harnesses.codex.threads[second] == id && model.transcript?.fileURL == file)
         // A thread nothing was said in has no file, so it can't be resumed: the second one is new too.
         #expect(codex.sessions == [id, id] && codex.sent(id, "thread/start").count == 1 && codex.sent(id, "thread/resume").isEmpty)
         await model.services.pool.shutdownAll()
@@ -131,7 +131,7 @@ struct RuntimeCoordinatorTests {
         #expect(await model.send("Hello"), "\(model.processStatus ?? "")")
         let second = codex.thread(id)
         #expect(second != first && codex.sent(id, "thread/resume").isEmpty && codex.prompts(id) == ["Hello"])
-        #expect(try model.store.threadSessions() == [second: id])
+        #expect(try model.store.threadSessions() == [.codex: [second: id]])
         #expect(model.harnesses.codex.threads == [second: id] && model.harnesses.codex.sessions[id]?.threadID == second)
         #expect(model.transcript?.fileURL.lastPathComponent == "rollout-second.jsonl")
         // Something was said in this one.
@@ -162,7 +162,7 @@ struct RuntimeCoordinatorTests {
         model.harnesses.begin(id, with: .codex)
         _ = try await model.processes.start(id)
         #expect(codex.sent(id, "thread/resume").isEmpty && codex.thread(id) != old)
-        #expect(try model.store.threadSessions() == [codex.thread(id): id] && model.harnesses.codex.threads == [codex.thread(id): id])
+        #expect(try model.store.threadSessions() == [.codex: [codex.thread(id): id]] && model.harnesses.codex.threads == [codex.thread(id): id])
         await model.services.pool.shutdownAll()
     }
 
