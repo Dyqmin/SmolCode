@@ -4,7 +4,6 @@ import CommandSystem
 import Darwin
 import Foundation
 import Git
-import GRDB
 import Layouts
 import Processes
 import ReadModel
@@ -100,19 +99,20 @@ public final class AppModel {
                      wasStopped: { [weak self] in self?.commandNotes.wasStopped(command: $0, in: $1) == true },
                      show: { [weak self] in self?.processStatus = $0 }))
 
-    public private(set) var selectedSession: SessionRecord?
-    public private(set) var selectedSessionID: SessionID?
-    /// The open transcript (nil when nothing is selected).
-    var transcript: TranscriptModel? {
-        didSet {
-            // In-flight rows reconcile whenever the outline changes, on screen or not (the Changes view may be
-            // showing when the reply lands; reconciling only from the transcript view left stale rows behind).
-            guard let t = transcript else { return }
-            let id = t.sessionID
-            t.isStopped = { [weak self] in self?.commandNotes.wasStopped(command: $0, in: id) == true }
-            t.onRowsChanged = { [weak self, weak t] rows in self?.runtimes[id]?.reconcile(with: rows, lines: t?.recentMessageLines ?? [:]) }
-        }
-    }
+    /// The selected Session and its open transcript.
+    @ObservationIgnored private(set) lazy var selection = SessionSelectionStore(
+        store: store, indexer: indexer, harnesses: harnesses, drafts: drafts, commandNotes: commandNotes,
+        needs: .init(pendingFork: { [weak self] in self?.pendingForks[$0] },
+                     pendingRewind: { [weak self] in self?.pendingRewinds[$0] },
+                     transcriptFile: { [weak self] in self?.transcriptURL(of: $0) },
+                     newTranscriptFile: { [unowned self] in newTranscriptURL($0) },
+                     title: { [weak self] in self?.title(of: $0) ?? "" },
+                     rowsChanged: { [weak self] in self?.runtimes[$0]?.reconcile(with: $1, lines: $2) },
+                     rootChanged: { [weak self] in self?.sideChats.follow(root: $0) },
+                     transcriptCut: { [weak self] in self?.sideChats.transcriptCut(at: $0, of: $1) }))
+    public var selectedSession: SessionRecord? { selection.record }
+    public var selectedSessionID: SessionID? { selection.id }
+    var transcript: TranscriptModel? { selection.transcript }
     public private(set) var indexing = false
     public private(set) var lastIndexError: String?
 
@@ -140,7 +140,7 @@ public final class AppModel {
     @ObservationIgnored private(set) lazy var prompts: PromptCoordinator = .init(
         harnesses: harnesses, processes: processes, composer: composer, nested: nested, commandNotes: commandNotes,
         needs: .init(selected: { [weak self] in self?.selectedSessionID },
-                     transcript: { [weak self] in self?.openTranscript(of: $0) },
+                     transcript: { [weak self] in self?.selection.transcript(of: $0) },
                      folder: { [weak self] in self?.cwd(of: $0) },
                      title: { [weak self] in self?.title(of: $0) ?? "" },
                      addingNestedNotes: { [weak self] in self?.nestedWork.adding(to: $0, for: $1) ?? ($0, []) },
@@ -154,7 +154,7 @@ public final class AppModel {
     /// Working towards the goals.
     @ObservationIgnored private(set) lazy var goalWork: GoalCoordinator = .init(
         goals: goals, store: store, harnesses: harnesses, processes: processes, prompts: prompts, composer: composer, nested: nested, commandNotes: commandNotes,
-        needs: .init(transcript: { [weak self] in self?.openTranscript(of: $0) },
+        needs: .init(transcript: { [weak self] in self?.selection.transcript(of: $0) },
                      runsInTerminal: { [weak self] in self?.terminals.isRunning($0) == true },
                      isClosing: { [weak self] in self?.services.pool.isClosing ?? true },
                      planResetText: { [weak self] in self?.planResetText(for: $0) },
@@ -164,7 +164,7 @@ public final class AppModel {
         nested: nested, store: store, defaults: defaults, harnesses: harnesses, accounts: accounts, workspaces: workspaces, attention: attention,
         activity: activity, drafts: drafts, draftCheckout: draftCheckout, forks: forks, processes: processes, prompts: prompts, goals: goals, sideChats: sideChats,
         needs: .init(selected: { [weak self] in self?.selectedSessionID },
-                     transcript: { [weak self] in self?.openTranscript(of: $0) },
+                     transcript: { [weak self] in self?.selection.transcript(of: $0) },
                      transcriptFile: { [weak self] in self?.transcriptURL(of: $0) },
                      folder: { [weak self] in self?.cwd(of: $0) },
                      title: { [weak self] in self?.title(of: $0) ?? "" },
@@ -222,7 +222,7 @@ public final class AppModel {
     @ObservationIgnored private(set) lazy var rewinds: RewindCoordinator = .init(
         lifecycle: lifecycle, harnesses: harnesses, processes: processes, composer: composer, goals: goals, commandNotes: commandNotes,
         needs: .init(selected: { [weak self] in self?.selectedSessionID },
-                     transcript: { [weak self] in self?.openTranscript(of: $0) },
+                     transcript: { [weak self] in self?.selection.transcript(of: $0) },
                      folder: { [weak self] in self?.cwd(of: $0) },
                      services: { [weak self] in await self?.readyServices() },
                      processStopped: { [weak self] in self?.remoteControl.processStopped($0) },
@@ -291,7 +291,6 @@ public final class AppModel {
         return s
     }
 
-    @ObservationIgnored private var selectionObservation: AnyDatabaseCancellable?
     /// Where the app's own settings live: `.standard` in the app, a fresh store in tests, so picks saved by one
     /// run or test never leak into another.
     @ObservationIgnored let defaults: UserDefaults
@@ -420,37 +419,6 @@ public final class AppModel {
         } working: { [weak self] in self?.activity.setReported($1, of: $0) }
     }
 
-    private func observeSelection() {
-        guard let id = selectedSessionID else {
-            selectionObservation = nil
-            selectedSession = nil
-            return
-        }
-        let observation = ValueObservation.tracking { db in try SessionRecord.fetchOne(db, key: id.rawValue) }.removeDuplicates()
-        selectionObservation = observation.start(in: store.db, scheduling: .async(onQueue: .main)) { _ in } onChange: { [weak self] record in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                // Views show nothing an append moves on its own; the transcript gets the size.
-                if record?.ignoringAppends != self.selectedSession?.ignoringAppends { self.selectedSession = record }
-                self.sideChats.follow(root: record?.rootUuid)
-                if let record, record.id == self.selectedSessionID?.rawValue, self.has(.movesTranscripts, record.sessionID) {
-                    let driver = self.driver(of: record.sessionID)
-                    driver.note(record)
-                    if let file = driver.transcriptFile(of: record.sessionID, record: record) {
-                        Task { await self.showMovedTranscript(file, of: record.sessionID) }
-                    }
-                }
-                if let record, let transcript = self.transcript, transcript.sessionID.rawValue == record.id {
-                    if transcript.preview != nil {
-                        self.replaceForkPreview(transcript, path: record.path)
-                    } else {
-                        Task { await transcript.refresh(size: record.size) }
-                    }
-                }
-            }
-        }
-    }
-
     // MARK: Indexing
 
     /// Cold or warm scan, then the idle metadata pass, off the main actor.
@@ -473,75 +441,28 @@ public final class AppModel {
     public func select(_ id: SessionID?) {
         guard id != selectedSessionID else { return }
         let left = selectedSessionID
-        selectedSessionID = id
-        let record = id.flatMap { try? store.session($0) }
-        if let id, let record { driver(of: id).note(record) }
+        let record = selection.change(to: id)
         shells.selectionChanged(from: left)
         // A fork from a message needs headless (`--resume-session-at` is `-p` only), so it opens in the composer.
         toggles.select(id.map { (terminals.isDefault && pendingForks[$0]?.point.lastLine == nil && hasTerminal($0)) || terminals.isRunning($0) ? 1 : 0 } ?? 0,
                        in: "mainSurface")
         if let id { attention.markReviewed(id) }
-        transcript?.stopWatching()
-        transcript = nil
+        selection.closeTranscript()
         changes.forget()
-        observeSelection()
+        selection.follow()
         sideChats.selectionChanged()
         guard let id else { return }
-        defer { composer.shown(id) }
-        guard let record else {
-            if let fork = pendingForks[id], let parentURL = transcriptURL(of: fork.from) {
-                // A fork before its first prompt shows the conversation it starts with: its parent's (ADR 0176).
-                let t = TranscriptModel(sessionID: id, fileURL: parentURL, preview: .init(parent: fork.from, through: fork.point.lastLine))
-                t.forkParentTitle = title(of: fork.from)
-                transcript = t
-                Task { await t.refresh() }
-            } else if drafts.newSessions[id] != nil || drafts[id] != nil {  // a new Session: its JSONL appears with the first prompt
-                let file = driver(of: id).transcriptFile(of: id, record: nil)
-                transcript = TranscriptModel(sessionID: id, fileURL: file ?? draftTranscriptURL(id))
-                if file != nil, let transcript { Task { await transcript.refresh() } }  // not in the index yet
-            } else {
-                selectedSessionID = nil  // unknown ID (not indexed, not new): nothing to show
-                observeSelection()
-            }
-            return
+        selection.openTranscript(record)
+        if record != nil {
+            rewinds.selected(id)
+            selection.readTranscript()
         }
-        let url = driver(of: id).transcriptFile(of: id, record: record) ?? record.url
-        let t = TranscriptModel(sessionID: id, fileURL: url)
-        if record.rootUuid != nil, !record.isSideChat, let origin = try? store.forkOrigin(of: id) {
-            t.forkOrigin = origin
-            t.forkParentTitle = title(of: origin.parent)
-        }
-        transcript = t
-        if let rewind = pendingRewinds[id] { t.hide(rewind.hidden) }
-        rewinds.selected(id)
-        Task { await t.refresh() }
-        t.startWatching()
-        Task { _ = try? await indexer.consume(id) }
+        composer.shown(id)  // last: in front of what a rewind brought back
     }
 
     /// A Session's transcript file: the index's path, else where a new Session's will be.
     func transcriptURL(of id: SessionID) -> URL? {
         driver(of: id).transcriptFile(of: id, record: (try? store.session(id)) ?? nil) ?? drafts.newSessions[id].map { transcriptURL(cwd: $0, id: id) }
-    }
-
-    /// The fork's first prompt made its file (ADR 0176): its own transcript replaces the parent's preview once it's
-    /// read, so the conversation doesn't blink out.
-    private func replaceForkPreview(_ preview: TranscriptModel, path: String) {
-        guard let parent = preview.preview?.parent, !preview.isBeingReplaced else { return }
-        preview.isBeingReplaced = true
-        let t = TranscriptModel(sessionID: preview.sessionID, fileURL: URL(fileURLWithPath: path))
-        // The parent is known here; the index's guess could pick an older Session with the same prompts. It may not have read the
-        // fork's lines yet: what the preview shows is what was copied.
-        let shown = preview.rows.compactMap { if case .prompt(let uuid?, _) = $0 { uuid } else { nil } }
-        let copied = ((try? store.forkOrigin(of: t.sessionID)) ?? nil)?.copiedPrompts ?? []
-        t.forkOrigin = ForkOrigin(parent: parent, copiedPrompts: copied.union(shown))
-        t.forkParentTitle = preview.forkParentTitle
-        Task {
-            await t.refresh()
-            guard transcript === preview else { return }
-            transcript = t
-            t.startWatching()
-        }
     }
 
     /// The "Forked from" line's link (ADR 0176): opens the parent, in its Workspace.
@@ -603,11 +524,11 @@ public final class AppModel {
     /// Changes a draft's folder (the composer's folder chip). The transcript path follows the folder.
     func setDraftFolder(_ folder: URL?, for id: SessionID) {
         guard drafts.setFolder(folder, for: id, in: workspaces.currentID) else { return }
-        if selectedSessionID == id { transcript = TranscriptModel(sessionID: id, fileURL: draftTranscriptURL(id)) }
+        selection.newTranscriptMoved(of: id)
     }
 
     /// Where a draft's transcript will appear (a path that doesn't exist yet for No folder).
-    private func draftTranscriptURL(_ id: SessionID) -> URL {
+    private func newTranscriptURL(_ id: SessionID) -> URL {
         drafts.newSessions[id].map { transcriptURL(cwd: $0, id: id) }
             ?? paths.support.appending(path: "Drafts/\(id.rawValue).jsonl")
     }
@@ -617,11 +538,9 @@ public final class AppModel {
     /// the folder's Section (created when missing), else into "No folder".
     func commitDraft(_ id: SessionID) {
         forks.file(id)
-        guard let (draft, cwd) = drafts.commit(id, in: workspaces.currentID) else { return }
+        guard let (draft, _) = drafts.commit(id, in: workspaces.currentID) else { return }
         driver(of: id).commit(id)
-        if selectedSessionID == id, draft.folder == nil || draft.worktreePath != nil {
-            transcript = TranscriptModel(sessionID: id, fileURL: transcriptURL(cwd: cwd, id: id))
-        }
+        if draft.folder == nil || draft.worktreePath != nil { selection.newTranscriptMoved(of: id) }
         guard let ws = workspaces.currentID else { return }
         if let section = draft.sectionID {
             workspaces.moveSession(id, toSection: section)
@@ -636,9 +555,6 @@ public final class AppModel {
             workspaces.moveSession(id, toSection: sid)
         }
     }
-
-    /// The Session's transcript, if it's the open one.
-    func openTranscript(of id: SessionID) -> TranscriptModel? { transcript?.sessionID == id ? transcript : nil }
 
     /// An edited message may have been a goal.
     private func sendEdited(_ text: String, images: [PromptImage], in id: SessionID) async {
@@ -724,9 +640,6 @@ public final class AppModel {
     func shellFolder(_ id: SessionID) -> String? {
         selectedSession.flatMap { $0.sessionID == id ? $0.cwd : nil } ?? drafts[id]?.folder?.path ?? drafts.newSessions[id]?.path
     }
-
-    /// The file being read to replace the shown transcript (`showMovedTranscript`).
-    @ObservationIgnored var transcriptSwap: (file: URL, task: Task<Void, Never>)?
 
     /// What a Session's turns, goal and commands set off elsewhere. Before each start.
     private func follow(_ rt: SessionRuntime) {

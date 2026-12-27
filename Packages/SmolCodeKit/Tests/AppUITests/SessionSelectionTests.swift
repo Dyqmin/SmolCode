@@ -188,14 +188,14 @@ struct SessionSelectionTests {
         old.expanded.insert(row)
         let new = root.appending(path: "projects/-client-app/moved.jsonl")
         try FileManager.default.copyItem(at: old.fileURL, to: new)
-        async let first: Void = model.showMovedTranscript(new, of: a)
-        async let second: Void = model.showMovedTranscript(new, of: a)
+        async let first: Void = model.selection.showMoved(to: new, of: a)
+        async let second: Void = model.selection.showMoved(to: new, of: a)
         #expect(model.transcript === old)
         _ = await (first, second)
         let shown = try #require(model.transcript)
         #expect(shown !== old && shown.fileURL == new && shown.isWatching && !old.isWatching && prompts.count == 3 && shown.expanded.contains(row))
-        await model.showMovedTranscript(new, of: a)
-        await model.showMovedTranscript(old.fileURL, of: SessionID("b"))  // not the shown one's
+        await model.selection.showMoved(to: new, of: a)
+        await model.selection.showMoved(to: old.fileURL, of: SessionID("b"))  // not the shown one's
         #expect(model.transcript === shown)
         await end()
     }

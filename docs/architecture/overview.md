@@ -74,7 +74,7 @@ All code lives in the local Swift package `Packages/SmolCodeKit`
 Inside `AppUI` there are three kinds of owners ([ADR 0232](../decisions/0232-features-own-their-state.md)), in a folder per feature:
 
 - **Stores** own a feature's state and every change to it: `WorkspaceStore`, `AttentionStore`, `AccountStore`, `DraftStore`, `UsageStore`,
-  `ComposerStore`, `ShellCommandStore`, `CommandNotesStore`, `ConnectorStore`, `SideChatStore`, `ShellTerminalStore`, `ChangesStore`.
+  `SessionSelectionStore` (the selected Session and its open transcript), `ComposerStore`, `ShellCommandStore`, `CommandNotesStore`, `ConnectorStore`, `SideChatStore`, `ShellTerminalStore`, `ChangesStore`.
 - **Coordinators** do work across several of them: `RuntimeCoordinator` (the one way to start a headless process; it and `TerminalCoordinator` share `SessionLifecycle`, ADR 0233), `PromptCoordinator`,
   `ForkCoordinator`, `RewindCoordinator`, `GoalCoordinator`, `NestedSessionCoordinator`, `PlanCoordinator`, `TerminalCoordinator`,
   `RemoteControlCoordinator`, `DraftCheckoutCoordinator`, `WorktreeCoordinator`, `CommandCoordinator` (what's typed, on its way to whoever does it).
