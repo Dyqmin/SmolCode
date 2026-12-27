@@ -366,6 +366,22 @@ struct CodexSessionTests {
         await model.services.pool.shutdownAll()
     }
 
+    /// One that couldn't start is asked again in its tab: that's still its first message, which makes it a side chat and names it.
+    @Test func aSideChatThatDidntStartIsAskedAgain() async throws {
+        let (model, codex, parent, root) = try await forkable()
+        defer { try? FileManager.default.removeItem(at: root) }
+        codex.errors.withLock { $0["thread/fork"] = "No." }
+        await model.sideChats.ask("Why?", from: SideChatDraft(parent: parent, chat: nil))
+        let side = try #require(model.sideChats.openID)
+        #expect(codex.prompts(side).isEmpty && model.processStatus?.hasPrefix("Couldn't start the side chat") == true)
+        codex.errors.withLock { $0 = [:] }
+        await model.sideChats.ask("Why not?", from: try #require(model.sideChats.field))
+        #expect(codex.prompts(side) == [SideChatMarker.reminder + "Why not?"])
+        #expect(codex.sent(side, "thread/name/set").first?["name"] == "btw: Why not?")
+        #expect(model.sideChats.parents == [side: parent])
+        await model.services.pool.shutdownAll()
+    }
+
     /// A question the agent doesn't wait for: the Session needs the user, in the turn and after it, and the answer is a message.
     @Test func aQuestionIsAnsweredWithAMessage() async throws {
         let (model, codex, id, root) = try await forkable()

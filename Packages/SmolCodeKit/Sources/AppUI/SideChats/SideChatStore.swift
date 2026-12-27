@@ -34,8 +34,9 @@ final class SideChatStore {
         var canStart: @MainActor (SessionID) -> Bool
         /// Makes `id` a fork of `parent` as it is now, on its settings, filed nowhere. Nothing runs yet. False: the parent has no folder.
         var fork: @MainActor (_ id: SessionID, _ parent: SessionID) -> Bool
-        /// Sends a prompt, starting the process if needed. `promptRows`: how many the shown transcript has.
-        var send: @MainActor (_ id: SessionID, _ prompt: String, _ promptRows: Int) async -> Void
+        /// Sends a prompt, starting the process if needed. `promptRows`: how many the shown transcript has. False: it didn't
+        /// go out.
+        var send: @MainActor (_ id: SessionID, _ prompt: String, _ promptRows: Int) async -> Bool
         /// Gives it a title in its transcript, if its process runs.
         var rename: @MainActor (_ id: SessionID, _ title: String) async -> Void
         var runtime: @MainActor (SessionID) -> SessionRuntime?
@@ -69,6 +70,8 @@ final class SideChatStore {
     /// The open side chat's.
     private(set) var transcript: TranscriptModel?
 
+    /// Those whose first question didn't go out (they couldn't start).
+    @ObservationIgnored private var unasked: Set<SessionID> = []
     /// The Session whose last tab was closed: the tab stays while the pane slides out, then goes.
     @ObservationIgnored private var closing: SessionID?
     @ObservationIgnored private var root: String?
@@ -235,7 +238,7 @@ final class SideChatStore {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines), parent = field.parent
         guard !text.isEmpty else { return }
         if let id = field.chat {
-            await send(takingQuote(into: text, for: parent), to: id)
+            if unasked.contains(id) { await open(id, asking: text, of: parent) } else { await send(takingQuote(into: text, for: parent), to: id) }
             return
         }
         // A fork of the Session as it is now, under an ID chosen here; not filed in a Section (ADR 0074).
@@ -250,8 +253,13 @@ final class SideChatStore {
             pane.show(.sideChat)
             loadTranscript()
         }
+        await open(id, asking: text, of: parent)
+    }
+
+    /// Sends a side chat's first message. The reminder in it is what makes the index list the Session as a side chat.
+    private func open(_ id: SessionID, asking text: String, of parent: SessionID) async {
         // A quote from Ask in Side Chat goes after the reminder, as the desktop app's `<!-- attach -->` (ADR 0110).
-        await send(SideChatMarker.reminder + takingQuote(into: text, for: parent), to: id)
+        if await send(SideChatMarker.reminder + takingQuote(into: text, for: parent), to: id) { unasked.remove(id) } else { unasked.insert(id) }
         // The title the desktop app gives side chats, written by the CLI once the process runs.
         await needs.rename(id, SideChatMarker.title(for: text))
     }
@@ -263,8 +271,9 @@ final class SideChatStore {
         tabs[parent, default: SideChatTabs()].asked(id, title: question)
     }
 
-    /// Sends a message to a side chat, whichever Session is selected.
-    func send(_ prompt: String, to id: SessionID) async {
+    /// Sends a message to a side chat, whichever Session is selected. False: it didn't go out.
+    @discardableResult
+    func send(_ prompt: String, to id: SessionID) async -> Bool {
         await needs.send(id, prompt, transcript?.sessionID == id ? transcript?.rows.filter(\.isPromptLike).count ?? 0 : 0)
     }
 

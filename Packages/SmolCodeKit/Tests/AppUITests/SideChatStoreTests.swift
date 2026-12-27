@@ -36,6 +36,7 @@ struct SideChatStoreTests {
                          send: { [unowned self] id, prompt, _ in
                              if waits { await withCheckedContinuation { processStarts = $0 } }
                              sent.append((id, prompt))
+                             return true
                          },
                          rename: { [unowned self] in titles[$0] = $1 }, runtime: { _ in nil },
                          driver: { [unowned self] _ in harnesses.driver(.claudeCode) },

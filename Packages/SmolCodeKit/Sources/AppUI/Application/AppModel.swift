@@ -101,7 +101,7 @@ public final class AppModel {
         needs: .init(selected: { [weak self] in self?.selectedSessionID },
                      canStart: { [weak self] in self?.canStartSideChat(from: $0) ?? false },
                      fork: { [weak self] in self?.makeSideChat($0, of: $1) ?? false },
-                     send: { [weak self] in await self?.sendToSideChat($0, $1, promptRows: $2) },
+                     send: { [weak self] in await self?.sendToSideChat($0, $1, promptRows: $2) ?? false },
                      rename: { [harnesses] in await harnesses.driver(of: $0).rename($0, to: $1) },
                      runtime: { [weak self] in self?.runtimes[$0] },
                      driver: { [harnesses] in harnesses.driver(of: $0) },
@@ -820,7 +820,7 @@ public final class AppModel {
         guard let answer = request.answerMessage(decision) else { return }
         let id = rt.sessionID
         if id == selectedSessionID { await send(answer); return }
-        if sideChats.parents[id] != nil { return await sideChats.send(answer, to: id) }
+        if sideChats.parents[id] != nil { await sideChats.send(answer, to: id); return }
         do { await (try ensureRuntime(id)).send(answer, promptRows: 0) } catch {
             processStatus = "Couldn't answer \(title(of: id)): \(error)"
         }
@@ -842,15 +842,17 @@ public final class AppModel {
         return true
     }
 
-    private func sendToSideChat(_ id: SessionID, _ prompt: String, promptRows: Int) async {
+    private func sendToSideChat(_ id: SessionID, _ prompt: String, promptRows: Int) async -> Bool {
         do {
             let rt = try await ensureRuntime(id)
             forgetFailedStart()
             let (text, notes) = addingCommandNotes(to: prompt, for: id)
             await rt.send(text, shownAs: prompt, promptRows: promptRows)
             if rt.failure == nil { commandNotesDelivered(notes, to: id) }
+            return rt.failure == nil
         } catch {
             processStatus = "Couldn't start the side chat: \(error)"
+            return false
         }
     }
 
