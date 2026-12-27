@@ -157,4 +157,48 @@ struct TranscriptTableTests {
         // These paragraphs just wrap onto a second line: about the tallest text gets for its length.
         #expect(abs(table.frame.height - estimated) < table.frame.height / 3, "\(estimated) pt grew to \(table.frame.height) pt")
     }
+
+    /// The approval card floats over the transcript with the composer, so it comes as a larger bottom inset. The table is as
+    /// tall as the room was when its rows don't fill it: scrolled to the table's end, the rows moved up under the header and
+    /// left a gap above the card.
+    @Test(arguments: [NSScroller.Style.overlay, .legacy])
+    func anApprovalOverAShortTranscriptLeavesTheRowsWhereTheyAre(scrollers: NSScroller.Style) async throws {
+        let shown = try await show([try line("user", "u1", parent: nil, "Run the tests"),
+                                    try line("assistant", "a1", parent: "u1", "On it.")], width: 900, scrollers: scrollers)
+        let clip = shown.scroll.contentView
+        // As `TranscriptTable.updateNSView` does when the insets change.
+        func float(_ bottom: CGFloat) async throws {
+            let pinned = shown.coordinator.isAtEnd
+            let height = shown.table.frame.height
+            shown.scroll.floating = FloatingInsets(top: 40, bottom: bottom)
+            // In the app the table keeps its height here (seen in a scroll trace); this window tiles it at once.
+            shown.table.setFrameSize(NSSize(width: shown.table.frame.width, height: max(height, shown.table.frame.height)))
+            if pinned { shown.coordinator.scrollToEnd() }
+            #expect(clip.bounds.minY == -shown.scroll.contentInsets.top, "right after an inset of \(bottom)")
+            try await settle(shown)
+        }
+        for (bottom, when) in [(CGFloat(120), "before the card"), (354, "with the card"), (120, "after it")] {
+            try await float(bottom)
+            #expect(clip.bounds.minY == -shown.scroll.contentInsets.top, "\(when)")
+            #expect(shown.coordinator.isAtEnd, "\(when)")
+        }
+    }
+
+    /// Rows that fit without the card but not above it: their end goes to just above the card.
+    @Test func anApprovalOverRowsItWouldCoverScrollsOnlyTheirEndIntoView() async throws {
+        let reply = (1...9).map { "Paragraph \($0)" }.joined(separator: "\n\n")
+        let shown = try await show([try line("user", "u1", parent: nil, "Run the tests"),
+                                    try line("assistant", "a1", parent: "u1", reply)], width: 900, scrollers: .overlay)
+        let clip = shown.scroll.contentView, table = shown.table
+        shown.scroll.floating = FloatingInsets(top: 40, bottom: 120)
+        shown.coordinator.scrollToEnd()
+        try await settle(shown)
+        let end = table.rect(ofRow: table.numberOfRows - 1).maxY
+        let bottom = 900 - end  // the card's top is above the rows' end, by the top inset
+        shown.scroll.floating = FloatingInsets(top: 40, bottom: bottom)
+        shown.coordinator.scrollToEnd()
+        try await settle(shown)
+        #expect(abs(clip.bounds.maxY - shown.scroll.contentInsets.bottom - end) <= 1)
+        #expect(shown.coordinator.isAtEnd)
+    }
 }

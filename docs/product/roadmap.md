@@ -175,8 +175,6 @@ Order: M2a first (it's all reading), then M2b, then M2c. New dependency in M2: S
     running agent, which breaks "viewing spawns zero processes". The way out is that the app records the updates it receives in
     its own file and reads that. It would then own that history, which needs an ADR.
   - Wait for v2: it has breaking changes and is a preview, and fork and rewind are still being designed.
-- **Approval card over a short transcript** (found 2026-12-26, with Claude too): when the rows don't fill the window, the card
-  scrolls them up and leaves a gap. `scrollToEnd` measures the table's frame, which is as tall as the window then.
 - The mod runtime (JavaScriptCore, capability manifest), the shared WKWebView panel, the agent contract
 - Native config editors: `/mcp`, `/hooks`, `/agents`, `/permissions`, `/memory` (`/mcp` done 2026-12-08 with MCP
   status, sign-in and plugin / claude.ai servers, ADRs 0129, 0130)

@@ -779,7 +779,7 @@ struct TranscriptTable: NSViewRepresentable {
         private func currentAnchor(changing rows: IndexSet) -> ReadingAnchor {
             guard let table, let scroll = table.enclosingScrollView else { return .end }
             let clip = scroll.contentView.bounds
-            if abs(table.frame.maxY + scroll.contentInsets.bottom - clip.maxY) <= 1 { return .end }
+            if abs(endOrigin - clip.minY) <= 1 { return .end }
             let visible = table.rows(in: table.visibleRect)
             let shown = visible.lowerBound..<max(visible.lowerBound, min(visible.upperBound, table.numberOfRows))
             guard let row = shown.first(where: { !rows.contains($0) }) ?? shown.first else { return .end }
@@ -853,13 +853,27 @@ struct TranscriptTable: NSViewRepresentable {
             remeasureAll(width: layoutWidth, anchor: anchor)
         }
 
+        /// Where the rows end. A table whose rows don't fill the room is as tall as the room, and stays so when the room
+        /// shrinks (the approval card floats in with the composer), so its own end is only theirs when they fill it.
+        private var rowsEnd: CGFloat {
+            guard let table, let clip = table.enclosingScrollView?.contentView else { return 0 }
+            guard table.frame.height <= clip.bounds.height else { return table.frame.maxY }
+            return table.numberOfRows > 0 ? table.rect(ofRow: table.numberOfRows - 1).maxY : 0
+        }
+
+        /// The clip view's origin at the end: the rows' end just above the bottom inset, or their top below the top one.
+        private var endOrigin: CGFloat {
+            guard let scroll = table?.enclosingScrollView else { return 0 }
+            let insets = scroll.contentInsets
+            return max(rowsEnd - scroll.contentView.bounds.height + insets.bottom, -insets.top)
+        }
+
         /// To the very end of the document. (`scrollRowToVisible` on the last row only brings its top into view
         /// when it's taller than the viewport: a long reply streaming in stopped following, then jumped at the end.)
         func scrollToEnd() {
             guard let table, let scroll = table.enclosingScrollView else { return }
             let clip = scroll.contentView
-            let insets = scroll.contentInsets
-            let y = max(table.frame.maxY - clip.bounds.height + insets.bottom, -insets.top)
+            let y = endOrigin
             guard abs(clip.bounds.minY - y) > 0.5 else { return }
             clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
             scroll.reflectScrolledClipView(clip)
@@ -867,7 +881,7 @@ struct TranscriptTable: NSViewRepresentable {
 
         var isAtEnd: Bool {
             guard let table, let clip = table.enclosingScrollView?.contentView else { return true }
-            return clip.bounds.maxY >= table.bounds.height - 40
+            return clip.bounds.maxY >= rowsEnd - 40
         }
 
         func reload(scrollToEnd: Bool) {
@@ -1012,7 +1026,7 @@ struct TranscriptTable: NSViewRepresentable {
                 }
             }
             let clip = scroll.contentView.bounds
-            let gap = table.frame.maxY + scroll.contentInsets.bottom - clip.maxY
+            let gap = endOrigin - clip.minY
             let lastPrompt = transcript.rows.lastIndex { if case .prompt = $0 { true } else { false } }
             let promptY = lastPrompt.map { table.rect(ofRow: $0).minY - clip.minY }
             // The row at the top of the reading area (below the top inset) and how far its top sits above it.
