@@ -223,7 +223,7 @@ struct CodexSessionTests {
         let id = model.startNewSession(folder: root)
         model.setDraftHarness(harness, for: id)
         await model.send("Hello")
-        #expect(model.composerPrefill == "Hello" && model.startingPrompts[id] == nil && model.transcript?.promptSent == false)
+        #expect(model.composer.prefill == "Hello" && model.startingPrompts[id] == nil && model.transcript?.promptSent == false)
         #expect(model.processStatus?.hasPrefix("Couldn't start \(harness.agentName): ") == true)
     }
 
@@ -267,7 +267,7 @@ struct CodexSessionTests {
         let request = try #require(model.rewindRequest)
         #expect(request.anchor == "t2" && !request.canRestoreCode)
         await model.confirmRewind(request, restoreCode: false)
-        #expect(texts(model) == ["One"] && codex.sessions.isEmpty && model.composerPrefill == "Two")
+        #expect(texts(model) == ["One"] && codex.sessions.isEmpty && model.composer.prefill == "Two")
         model.undoRewind(id)
         #expect(texts(model) == ["One", "Two", "Three"])
         await model.confirmRewind(request, restoreCode: false)
@@ -322,7 +322,7 @@ struct CodexSessionTests {
         model.harnesses.codex.pick(for: parent) { $0.mode = .bypass; $0.model = "big"; $0.effort = "high" }
         await model.fork(parent, at: "m1", draft: "Two", images: [])
         let fork = try #require(model.selectedSessionID)
-        #expect(fork != parent && model.harness(of: fork) == .codex && codex.sessions.isEmpty && model.composerPrefill == "Two")
+        #expect(fork != parent && model.harness(of: fork) == .codex && codex.sessions.isEmpty && model.composer.prefill == "Two")
         #expect(model.transcript?.preview == .init(parent: parent, through: "m1"))
         #expect(model.currentMode(fork) == .manual)
         await model.transcript?.refresh()
@@ -684,7 +684,7 @@ struct CodexSessionTests {
         #expect(input.first?["text"] == "$greet Ada" && input.last?["path"]?.stringValue?.hasSuffix("greet/SKILL.md") == true)
         // While its turn runs, what would stop it goes back to the composer.
         await model.sendTyped("/review the parser")
-        #expect(model.composerPrefill == "/review the parser" && codex.sent(id, "review/start").isEmpty)
+        #expect(model.composer.prefill == "/review the parser" && codex.sent(id, "review/start").isEmpty)
         #expect(model.processStatus == "Couldn't run /review the parser: wait for the turn to finish, or stop it.")
         // Not a command: text, as Codex has no terminal to run it in here.
         codex.endTurn(id)

@@ -38,8 +38,9 @@ public final class AppModel {
     var findInFilesRequest: FindInFilesRequest?
     /// Fork families the user collapsed in the sidebar (expanded is the default, ADR 0039).
     public private(set) var forksCollapsed: Set<SessionID> = []
-    /// `!` commands per Session, until they go with a prompt (ADR 0068). Kept in memory only.
-    var shellCommands: [SessionID: [ShellCommand]] = [:]
+    /// `!` commands: they run, then go with a prompt.
+    @ObservationIgnored private(set) lazy var shellCommands = ShellCommandStore(
+        defaults: defaults, services: { [weak self] in self?.services }, onLongCommandEnd: { [weak self] in self?.soundPlayer.play(.finished) })
     /// Diff comments per Session, until they go with a prompt (ADR 0071). Kept in memory only.
     /// Comments on a proposed plan, per Session, until it's answered (ADR 0072).
     var planReviews: [SessionID: PlanReview] = [:]
@@ -81,10 +82,6 @@ public final class AppModel {
     @ObservationIgnored var sideChatObservation: AnyDatabaseCancellable?
     @ObservationIgnored var sideChatRoot: String?
     @ObservationIgnored var sideRecordObservation: AnyDatabaseCancellable?
-    /// Where the next `!` command runs, when a `cd` moved it inside the Session's folder (ADR 0070).
-    var shellCwd: [SessionID: String] = [:]
-    /// `!` commands typed, newest last, for ↑ in shell mode (ADR 0070). In the app's defaults.
-    var shellHistory: [String] = []
 
     public func setForksExpanded(_ original: SessionID, _ expanded: Bool) {
         if expanded { forksCollapsed.remove(original) } else { forksCollapsed.insert(original) }
@@ -163,25 +160,10 @@ public final class AppModel {
     var notLoggedInAccount: AccountRecord?
     /// Each Account's login as its harness last told it, while the app runs (ADR 0109).
     var accountStatus: [Int64: AccountStatusCheck] = [:]
-    /// What's typed in the composer (ADR 0200).
-    let composerDraft = ComposerDraft()
-    /// Text a visual's `sendPrompt()` puts into the composer (consumed by `ComposerView`).
-    var composerPrefill: String?
-    /// Dictated text to add to the composer's text (consumed by `ComposerView`).
-    var composerInsert: String?
-    /// Text quoted from replies, waiting in the composer to go with the next message, per Session (ADR 0110).
-    var composerQuotes: [SessionID: [String]] = [:]
-    /// Comments on lines of files in the Files panel, waiting in the composer to go with the next message, per
-    /// Session (ADR 0114).
-    var composerComments: [SessionID: [CodeComment]] = [:]
-    /// Code attached as context from the Files panel, waiting in the composer, per Session (ADR 0117).
-    var composerExcerpts: [SessionID: [CodeExcerpt]] = [:]
-    /// Images pasted, dropped or picked, waiting in the composer, per Session (ADR 0170).
-    var composerImages: [SessionID: [ShownImage]] = [:]
+    /// What's typed in the composer, and what waits there to go with the next message.
+    @ObservationIgnored private(set) lazy var composer = ComposerStore(onError: { [weak self] in self?.processStatus = $0 })
     /// Text quoted for a side chat question, waiting in the side chat field, per Session (ADR 0110).
     var sideChatQuotes: [SessionID: String] = [:]
-    /// Bumped to give the composer the keyboard (Quote).
-    var composerFocusRequest = 0
     /// Bumped to give the side chat field the keyboard (Ask in Side Chat).
     var sideChatFocusRequest = 0
     /// The composer's mic (ADR 0062), made on first use.
@@ -189,7 +171,7 @@ public final class AppModel {
     var dictation: DictationModel {
         if let d = _dictation { return d }
         let d = DictationModel(modelsFolder: paths.models)
-        d.onText = { [weak self] in self?.composerInsert = $0 }
+        d.onText = { [weak self] in self?.composer.insert = $0 }
         d.onError = { [weak self] in self?.processStatus = $0 }
         _dictation = d
         return d
@@ -310,7 +292,6 @@ public final class AppModel {
         usage = UsageStore(defaults: defaults)
         layouts = LayoutStore(folder: paths.layouts)
         if let saved = defaults.dictionary(forKey: "workspaceRecency") as? [String: Date] { workspaceRecency = saved }
-        shellHistory = defaults.stringArray(forKey: "shellHistory") ?? []
         sectionsCollapsed = Set((defaults.array(forKey: "sectionsCollapsed") as? [Int64]) ?? [])
         mcpToolPolicyStore = defaults.dictionary(forKey: "mcpToolPolicies") as? [String: String] ?? [:]
         mcpFolderSelections = defaults.dictionary(forKey: "mcpFolderSelections") as? [String: String] ?? [:]
@@ -730,8 +711,8 @@ public final class AppModel {
 
     /// The message a fork starts from goes into the composer.
     func fillComposer(_ draft: String?, _ images: [ShownImage]) {
-        if let draft { composerPrefill = draft }
-        if !images.isEmpty, let id = selectedSessionID { Task { await bringBackImages(images, to: id) } }
+        if let draft { composer.prefill = draft }
+        if !images.isEmpty, let id = selectedSessionID { Task { await composer.bringBack(images, to: id) } }
     }
 
     // MARK: Rewind and edit (ADR 0059)
@@ -845,8 +826,8 @@ public final class AppModel {
         if transcript?.sessionID == r.session { transcript?.hide(hidden) }
         goals.forgetOutcomes(of: r.session, from: UInt64(hidden.lowerBound))
         if prefill {
-            composerPrefill = r.text
-            await bringBackImages(r.images, to: r.session)
+            composer.prefill = r.text
+            await composer.bringBack(r.images, to: r.session)
         }
         return true
     }
@@ -955,8 +936,8 @@ public final class AppModel {
             processStatus = error is DraftCheckoutError ? "\(error)" : "Couldn't start \(agentName(id)): \(error)"
             // Nothing was sent: it goes back to the composer, unless the user is somewhere else by now.
             guard selectedSessionID == id else { return false }
-            composerPrefill = prompt
-            attachImages(images)
+            composer.prefill = prompt
+            composer.attach(images, for: id)
             return false
         }
     }
@@ -994,7 +975,7 @@ public final class AppModel {
             else if operation == .compact, isDraft(id) { "there’s nothing to compact yet" } else { nil }
         if let refusal {
             processStatus = "Couldn't run \(line): \(refusal)."
-            composerPrefill = line
+            composer.prefill = line
             return
         }
         await start(line, (operation, args))
@@ -1046,8 +1027,21 @@ public final class AppModel {
         // Quotes go in front of the message in the desktop app's format (ADR 0110).
         // Code comments go before the message, also in the desktop app's format (ADR 0114).
         // Images go first, as image blocks (ADR 0170).
-        let images = takingImages()
-        await send(takingShell(into: takingQuotes(into: takingComments(into: text))), images: images)
+        guard let id = selectedSessionID else { return }
+        let images = composer.takeImages(for: id)
+        await send(shellCommands.take(into: composer.take(into: text, for: id, folder: selectedSessionFolder), for: id), images: images)
+    }
+
+    /// Sends a failed `!` command to Claude with a question (ADR 0070). Other finished commands go along too, as
+    /// they would with any message.
+    func askAboutShell(_ id: UUID) async {
+        guard shellCommands[id]?.isAttachable == true else { return }
+        await sendTyped("This failed. Why?")
+    }
+
+    /// The folder a Session's `!` commands run in: its own, or the one chosen for a new Session.
+    func shellFolder(_ id: SessionID) -> String? {
+        selectedSession.flatMap { $0.sessionID == id ? $0.cwd : nil } ?? drafts[id]?.folder?.path ?? newSessions[id]?.path
     }
 
     /// Terminal fallback: switches the Session to the terminal (between turns) and runs `line` there.

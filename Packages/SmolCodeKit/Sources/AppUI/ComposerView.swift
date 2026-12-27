@@ -25,7 +25,7 @@ struct ComposerView: View {
     @State private var focusRequest = 0
 
     // What's typed is the model's: the Session's composer and the floating one show the same.
-    private var draft: ComposerDraft { model.composerDraft }
+    private var draft: ComposerDraft { model.composer.draft }
     private var text: String {
         get { draft.text }
         nonmutating set { draft.text = newValue }
@@ -120,27 +120,27 @@ struct ComposerView: View {
             .disabled(floating == nil && model.toggles.sidePane.cover.settled)
             .onChange(of: text) { _, new in if acts { textChanged(new) } }
             .onChange(of: historyAll) { history?.refresh() }
-            .onChange(of: model.composerFocusRequest) {
+            .onChange(of: model.composer.focusRequest) {
                 // While the side pane covers the chat, `SidePane` says where the request goes.
                 let pane = model.toggles.sidePane
                 if floating != nil || !(pane.isOpen && pane.cover.wanted) { focusRequest += 1 }
             }
-            .onChange(of: model.composerInsert) { _, new in
+            .onChange(of: model.composer.insert) { _, new in
                 guard floating == nil, let new else { return }
                 let gap = text.isEmpty || text.last?.isWhitespace == true ? "" : " "
                 text += gap + new
-                model.composerInsert = nil
+                model.composer.insert = nil
             }
-            .onChange(of: model.composerPrefill) { _, new in
+            .onChange(of: model.composer.prefill) { _, new in
                 guard floating == nil, let new else { return }
                 text = new
-                model.composerPrefill = nil
+                model.composer.prefill = nil
             }
             .onAppear {
                 makePicker()
                 if let q = SlashCommandRules.query(for: text, dismissed: pickerDismissed) { picker?.query = q }
                 // A prefill set while switching Sessions (a fork from your message) arrives before this view.
-                if floating == nil, let prefill = model.composerPrefill { text = prefill; model.composerPrefill = nil }
+                if floating == nil, let prefill = model.composer.prefill { text = prefill; model.composer.prefill = nil }
             }
         }
     }
@@ -181,7 +181,7 @@ struct ComposerView: View {
                 ComposerTextView(text: Bindable(draft).text, height: $height, placeholder: placeholder(runtime), monospaced: shellMode,
                                  focusRequest: focusRequest, folder: model.selectedSessionFolder?.path,
                                  onFileAction: { model.perform($1, onMention: $0) }, onKey: handleKey,
-                                 onImages: shellMode ? nil : { model.attachImages($0) })
+                                 onImages: shellMode ? nil : { attach($0) })
                     .frame(height: min(max(height, 22), 180))
                     // One line (22 pt) padded to the round buttons' height, so a single line sits centered in the
                     // row; longer text grows upward.
@@ -199,8 +199,7 @@ struct ComposerView: View {
                     .buttonStyle(WashButtonStyle(prominent: true, shape: .circle, size: theme.controls.composerSend - 2))  // raw: 36 pt
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                              && (shellMode || (model.attachedShell.isEmpty && model.pendingComments.isEmpty
-                                                && model.pendingImages.isEmpty && nextStepAnswer == nil && openOffer == nil)))
+                              && (shellMode || (nothingToSendAlone && nextStepAnswer == nil && openOffer == nil)))
                     .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
                     .padding(.leading, theme.spacing.xxs)
             }
@@ -208,6 +207,16 @@ struct ComposerView: View {
         .padding(floating == nil ? theme.spacing.s - 1 : 0)  // raw: the design's 7 pt inset
         .modifier(ComposerFieldSurface(floating: floating != nil,
                                        radius: multiline ? theme.radius.panel - theme.spacing.xs : theme.radius.panel))
+    }
+
+    /// Nothing waits that an empty field would send by itself: command output, code comments, images. Quotes need a message.
+    private var nothingToSendAlone: Bool {
+        let id = model.selectedSessionID
+        return model.shellCommands.attached(to: id).isEmpty && model.composer.comments(of: id).isEmpty && model.composer.images(of: id).isEmpty
+    }
+
+    private func attach(_ images: [PromptImage]) {
+        if let id = model.selectedSessionID { model.composer.attach(images, for: id) }
     }
 
     /// The + button: files chosen in an open panel go into the text as `@path` mentions (relative to the
@@ -230,7 +239,7 @@ struct ComposerView: View {
                 return "@" + path
             }
             MainActor.assumeIsolated {
-                model.attachImages(imageURLs.compactMap(ImageFiles.image(fileAt:)))
+                attach(imageURLs.compactMap(ImageFiles.image(fileAt:)))
                 if !mentions.isEmpty {
                     let gap = text.isEmpty || text.last?.isWhitespace == true ? "" : " "
                     text += gap + mentions.joined(separator: " ") + " "
@@ -259,8 +268,8 @@ struct ComposerView: View {
         if shellMode, let id = model.selectedSessionID {
             guard let root = model.shellFolder(id) else { return "Run a shell command" }
             var name = URL(fileURLWithPath: root).lastPathComponent
-            if let here = model.shellWorkingFolder(id),
-               let sub = ShellPaths.relative(here, to: (root as NSString).resolvingSymlinksInPath) { name += "/" + sub }
+            let here = model.shellCommands.workingFolder(of: id, in: root)
+            if let sub = ShellPaths.relative(here, to: (root as NSString).resolvingSymlinksInPath) { name += "/" + sub }
             return "Run a shell command in \(name)  ·  ↑ for earlier ones"
         }
         // Sent, but the process isn't taking it yet (the shell's PATH, a checkout, the spawn): not idle.
@@ -363,7 +372,7 @@ struct ComposerView: View {
 
     /// ↑ shows the previous command, ↓ the next one, past the newest back to an empty field.
     private func browseShellHistory(back: Bool) -> Bool {
-        let history = model.shellHistory
+        let history = model.shellCommands.history
         guard !history.isEmpty else { return false }
         let next = back ? min((shellHistoryIndex ?? -1) + 1, history.count - 1) : (shellHistoryIndex ?? 0) - 1
         draft.fillingFromHistory = true
@@ -400,13 +409,11 @@ struct ComposerView: View {
     /// False when there was nothing to send.
     private func send(orAnswer: Bool) -> Bool {
         let args = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if orAnswer, chip == nil, !shellMode, args.isEmpty, model.attachedShell.isEmpty, model.pendingComments.isEmpty,
-           model.pendingImages.isEmpty, let offer = openOffer {
+        if orAnswer, chip == nil, !shellMode, args.isEmpty, nothingToSendAlone, let offer = openOffer {
             model.answerOffer(offer, .newSession)
             return true
         }
-        if orAnswer, chip == nil, !shellMode, args.isEmpty, model.attachedShell.isEmpty, model.pendingComments.isEmpty,
-           model.pendingImages.isEmpty, let answer = nextStepAnswer {
+        if orAnswer, chip == nil, !shellMode, args.isEmpty, nothingToSendAlone, let answer = nextStepAnswer {
             Task { await model.send(answer) }
             return true
         }
@@ -420,13 +427,13 @@ struct ComposerView: View {
             guard !args.isEmpty else { return false }
             text = ""
             shellHistoryIndex = nil
-            model.runShell(args)  // stays in shell mode for the next command; Backspace leaves it
+            // Stays in shell mode for the next command; Backspace leaves it.
+            if let id = model.selectedSessionID { model.shellCommands.run(args, for: id, in: model.shellFolder(id)) }
             return true
         }
         // Return on an empty field with commands, code comments or images attached sends just them: Claude looks
         // at the output or the images, or reads the comments as what to do (ADR 0114).
-        guard !args.isEmpty || !model.attachedShell.isEmpty || !model.pendingComments.isEmpty
-                || !model.pendingImages.isEmpty else { return false }
+        guard !args.isEmpty || !nothingToSendAlone else { return false }
         text = ""
         pickerDismissed = false
         Task { await model.sendTyped(args) }
@@ -903,9 +910,11 @@ private struct ImageAttachments: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let images = model.pendingImages
+        let images = model.composer.images(of: model.selectedSessionID)
         if !images.isEmpty {
-            PromptImageStrip(images: images, alignment: .leading) { model.removeImage($0.id) }
+            PromptImageStrip(images: images, alignment: .leading) { image in
+                if let id = model.selectedSessionID { model.composer.removeImage(image.id, for: id) }
+            }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, theme.spacing.s)
                 .transition(.opacity)
@@ -919,7 +928,7 @@ private struct ShellAttachments: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let attached = model.attachedShell
+        let attached = model.shellCommands.attached(to: model.selectedSessionID)
         if !attached.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: theme.spacing.s) {
@@ -930,7 +939,7 @@ private struct ShellAttachments: View {
                             Text(shell.command).font(.uiMono(size: theme.type.uiCaption)).lineLimit(1)
                                 .frame(maxWidth: 220, alignment: .leading)
                             RemoveButton(help: "Don't send this output", accessibilityLabel: "Remove \(shell.command)") {
-                                model.removeShell(shell.id)
+                                model.shellCommands.remove(shell.id)
                             }
                         }
                         .font(.ui(.caption))
@@ -952,18 +961,22 @@ private struct QuoteAttachments: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let quotes = model.pendingQuotes
-        let excerpts = model.pendingExcerpts
+        let quotes = model.composer.quotes(of: model.selectedSessionID)
+        let excerpts = model.composer.excerpts(of: model.selectedSessionID)
         if !quotes.isEmpty || !excerpts.isEmpty {
             VStack(spacing: theme.spacing.xs) {
                 ForEach(quotes.indices, id: \.self) { i in
-                    QuoteChip(text: quotes[i]) { model.removeQuote(at: i) }
+                    QuoteChip(text: quotes[i]) {
+                        if let id = model.selectedSessionID { model.composer.removeQuote(at: i, for: id) }
+                    }
                 }
                 // Code attached as context (ADR 0117).
                 ForEach(excerpts) { excerpt in
                     QuoteChip(text: excerpt.text,
                               place: (excerpt.path as NSString).lastPathComponent + ":" + CommentLines.short(excerpt.line, excerpt.lastLine),
-                              show: { model.showCode(excerpt.path, line: excerpt.line) }) { model.removeExcerpt(excerpt.id) }
+                              show: { model.showCode(excerpt.path, line: excerpt.line) }) {
+                        if let id = model.selectedSessionID { model.composer.removeExcerpt(excerpt.id, for: id) }
+                    }
                 }
             }
             .transition(.opacity)
@@ -977,12 +990,12 @@ private struct CommentAttachments: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let comments = model.pendingComments
+        let comments = model.composer.comments(of: model.selectedSessionID)
         if !comments.isEmpty {
             VStack(spacing: theme.spacing.xs) {
                 ForEach(comments) { comment in
                     CommentChip(comment: comment, show: { model.showCode(comment.path, line: comment.line) },
-                                remove: { model.removeComment(comment.id) })
+                                remove: { if let id = model.selectedSessionID { model.composer.removeComment(comment.id, for: id) } })
                 }
             }
             .transition(.opacity)

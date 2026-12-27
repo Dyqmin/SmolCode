@@ -144,8 +144,8 @@ from the Layout file.
   their place yet.
 - **The floating composer** (ADR 0200): `FloatingComposer` lies over the pane's content while `AppModel.composerFloats` (the pane
   maximized, on a tab with `SidePaneTab.floatsComposer`). It's a bar, or a second `ComposerView` while `ComposerDraft.floatingOpen`.
-  Both composers show `AppModel.composerDraft`; only one follows typing (`acts`: the floating one while it's open), and only the
-  Session's takes `composerInsert` and `composerPrefill`. `composerFocusRequest` opens the floating one, or ends the cover where
+  Both composers show `ComposerStore.draft`; only one follows typing (`acts`: the floating one while it's open), and only the
+  Session's takes the store's `insert` and `prefill`. Its `focusRequest` opens the floating one, or ends the cover where
   there is none (`SidePane`). `ClickRegion` watches for clicks outside it: a view that belongs to it, such as the Picker, has a
   `ClickRegion.Marker` behind it. The code view gets `floatingComposerRoom` as a bottom safe area once the cover has settled.
 - **Slides** (ADR 0202): the shell notes where things are on screen, lays everything out as it will be at the end, and Core

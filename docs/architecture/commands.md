@@ -130,15 +130,15 @@ Used for commands and prompt history (M2). Workspace switching moved to the Work
 `!` at the start of the composer turns it into shell mode (a `!` chip; Backspace on empty leaves it; the
 slash Picker is off). Return runs the text as a [Shell command](../product/glossary.md#shell-command):
 `ShellCommandRunner.start` (Runners) spawns `$SHELL -c` with the shell's `PATH` (`$SHELL -l -c` if it couldn't be read; ADR 0171)
-through the supervisor; `AppModel.runShell`
+through the supervisor; `ShellCommandStore.run`
 keeps a `ShellCommand` per Session and streams into it. Finished commands are attached pills
 (`ShellAttachments`); `sendTyped` puts them in front of the prompt with `ShellBlocks.prompt` (slash
 commands never carry them). Programs that need a TTY are turned away (`ShellCommandRunner.needsTerminal`).
 
-ADR 0070 adds: ↑/↓ through `AppModel.shellHistory`; re-run (`rerunShell`); timing on `ShellCommand`;
+ADR 0070 adds: ↑/↓ through `ShellCommandStore.history`; re-run (`rerun`); timing on `ShellCommand`;
 "Ask Claude" (`askAboutShell`); the directory a command ends in (`ShellCommandRunner.tracking` writes it to
-a temp file) becomes `AppModel.shellCwd` while it stays inside the Session's folder
-(`shellWorkingFolder`); a command of 10 s or more ending in the background plays the "finished" sound.
+a temp file) becomes the Session's in the store while it stays inside the Session's folder
+(`workingFolder(of:in:)`); a command of 10 s or more ending in the background plays the "finished" sound.
 
 ## Prompt history (M2)
 

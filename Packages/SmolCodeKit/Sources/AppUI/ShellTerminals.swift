@@ -166,7 +166,7 @@ struct ShellTerminalPanel: View {
                     }
                     ShellTerminalSurface(terminal: terminal, look: look, shown: model.shellTerminalShown) {
                         // The pane closed on it: back to the composer. Another tab took its place: nowhere.
-                        if !model.toggles.sidePane.isOpen { model.composerFocusRequest += 1 }
+                        if !model.toggles.sidePane.isOpen { model.composer.requestFocus() }
                     }
                     .padding(.leading, theme.spacing.m).padding(.vertical, theme.spacing.s)
                 }

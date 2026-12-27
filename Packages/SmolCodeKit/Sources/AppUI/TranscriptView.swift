@@ -27,7 +27,7 @@ private struct TranscriptContent: View {
                             runtime: runtime, theme: theme, reduceMotion: model.motion.reduceMotion,
                             onOpenChange: { model.showChanges(focus: $0) },
                             intents: intents(transcript),
-                            onSendPrompt: { model.composerPrefill = $0 },
+                            onSendPrompt: { model.composer.prefill = $0 },
                             onAnswer: { text in Task { await model.send(text) } }) { offset in
                 // A fork's preview shows its parent's file: its offsets aren't the fork's (ADR 0176).
                 if transcript.preview == nil { model.markSeen(transcript.sessionID, upTo: offset) }
@@ -77,10 +77,12 @@ extension TranscriptContent {
             sendEdit: { row, text in Task { await model.edit(id, prompt: row, text: text) } },
             canRewind: model.canRewind(id),
             startEdit: { model.startEdit(id, prompt: $0, open: $1) },
-            stopShell: { model.stopShell($0) },
-            removeShell: { model.removeShell($0) },
-            rerunShell: { model.rerunShell($0) },
-            rerunShellCommand: { model.rerunShell(command: $0) },
+            stopShell: { model.shellCommands.stop($0) },
+            removeShell: { model.shellCommands.remove($0) },
+            rerunShell: { model.shellCommands.rerun($0, in: model.shellFolder) },
+            rerunShellCommand: { command in
+                if let id = model.selectedSessionID { model.shellCommands.rerun(command: command, for: id, in: model.shellFolder(id)) }
+            },
             askShell: { id in Task { await model.askAboutShell(id) } },
             agentName: model.agentName(model.selectedSessionID),
             openPlan: { model.showPlan() },
@@ -89,7 +91,7 @@ extension TranscriptContent {
             openSideChat: { model.showSideChat($0) },
             openForkParent: { model.openForkParent($0) },
             app: model,
-            quote: { model.quote($0) },
+            quote: { text in if let id = model.selectedSessionID { model.composer.quote(text, for: id) } },
             askInSideChat: { model.askInSideChat($0) },
             openLink: { model.openLinkedFile($0) },
             linkedFile: { model.linkedFile($0)?.path },
@@ -139,7 +141,7 @@ extension TranscriptContent {
 
     /// `!` commands waiting for the next prompt (ADR 0068).
     var shell: [TailRow] {
-        (model.selectedSessionID.flatMap { model.shellCommands[$0] } ?? []).map { TailRow.shell($0.snapshot) }
+        model.shellCommands.commands(of: model.selectedSessionID).map { TailRow.shell($0.snapshot) }
     }
 }
 

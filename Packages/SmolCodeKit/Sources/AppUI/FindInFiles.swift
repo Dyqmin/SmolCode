@@ -186,6 +186,17 @@ extension AppModel {
         findInFilesRequest = nil
         showFile(match.path, line: match.line)
     }
+
+    /// Opens `path` in the Files tab and scrolls to `line`, if given.
+    func showFile(_ path: String, line: Int? = nil) {
+        showFilesPanel()
+        if let line { files.show(path, line: line) } else { files.show(path) }
+    }
+
+    /// Shows a line that a comment or attached code is about: in its diff when Changes is showing that file, else in Files.
+    func showCode(_ path: String, line: Int) {
+        if changesPanelOpen, changedFiles.selected?.path == path { changedFiles.show(path, line: line) } else { showFile(path, line: line) }
+    }
 }
 
 /// The Find in Files dialog (ADR 0118): the field with its options, the matching lines, and the highlighted

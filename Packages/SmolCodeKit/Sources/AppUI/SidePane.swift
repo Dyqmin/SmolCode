@@ -91,13 +91,13 @@ struct SidePane: View {
             .modifier(CloseShellTerminalDialog())
             // Choosing a Session is about the chat, and so is putting something in the composer (code), unless it floats here.
             .onChange(of: model.selectedSessionID) { model.toggles.sidePane.cover.end() }
-            .onChange(of: model.composerFocusRequest) {
-                if model.composerFloats { model.composerDraft.floatingOpen = true } else { model.toggles.sidePane.cover.end() }
+            .onChange(of: model.composer.focusRequest) {
+                if model.composerFloats { model.composer.draft.floatingOpen = true } else { model.toggles.sidePane.cover.end() }
             }
             // The keyboard leaves the composer, which nobody sees now, and comes back with it.
             .onChange(of: model.toggles.sidePane.cover.wanted) { _, wanted in
                 if !wanted {
-                    if model.toggles.sidePane.isOpen { model.composerFocusRequest += 1 }
+                    if model.toggles.sidePane.isOpen { model.composer.requestFocus() }
                 } else if model.sideChatPanelOpen {
                     model.sideChatFocusRequest += 1
                 } else if model.shellTerminalShown {

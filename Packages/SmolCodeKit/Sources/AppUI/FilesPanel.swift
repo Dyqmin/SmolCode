@@ -191,7 +191,7 @@ struct FileViewerPane: View {
                              draft = (file.path, lines)
                          },
                          onAttach: model.selectedSessionID == nil ? nil : { lines, selected in
-                             model.attachExcerpt(path: file.path, lines: lines, text: selected)
+                             if let id = model.selectedSessionID { model.composer.attachExcerpt(path: file.path, lines: lines, text: selected, for: id) }
                          },
                          diff: files.diff(for: file),
                          onVisibleLines: { [files] lines in files.visibleLines = (file.path, lines) },
@@ -217,7 +217,7 @@ struct FileViewerPane: View {
     /// The lines (0-based) of the file's comments and of the one being written: they show while unchanged lines fold.
     private func commentLines(_ path: String) -> IndexSet {
         var lines = IndexSet()
-        for comment in model.pendingComments where comment.path == path {
+        for comment in model.composer.comments(of: model.selectedSessionID) where comment.path == path {
             lines.insert(integersIn: (comment.line - 1)..<max(comment.line, comment.lastLine))
         }
         if let draft, draft.path == path { lines.insert(integersIn: (draft.lines.lowerBound - 1)..<draft.lines.upperBound) }
@@ -226,11 +226,11 @@ struct FileViewerPane: View {
 
     /// The cards under the shown file's lines: its comments (one of them maybe being edited) and a new one.
     private func cards(_ path: String, text: String) -> [LineCard] {
-        var cards: [LineCard] = model.pendingComments.filter { $0.path == path }.map { comment in
+        var cards: [LineCard] = model.composer.comments(of: model.selectedSessionID).filter { $0.path == path }.map { comment in
             if comment.id == editing {
                 return LineCard(id: "edit-" + comment.id.uuidString, line: comment.lastLine, view: AnyView(
                     CommentEditorCard(label: CommentLines.label(comment.line, comment.lastLine), text: comment.text, save: { text in
-                        model.editComment(comment.id, text: text)
+                        if let id = model.selectedSessionID { model.composer.editComment(comment.id, text: text, for: id) }
                         editing = nil
                     }, cancel: { editing = nil })))
             }
@@ -238,13 +238,15 @@ struct FileViewerPane: View {
                 CommentCard(comment: comment, edit: {
                     draft = nil
                     editing = comment.id
-                }, remove: { model.removeComment(comment.id) })))
+                }, remove: { if let id = model.selectedSessionID { model.composer.removeComment(comment.id, for: id) } })))
         }
         if let draft, draft.path == path {
             let lines = draft.lines
             cards.append(LineCard(id: "draft-\(lines)", line: lines.upperBound, view: AnyView(
                 CommentEditorCard(label: CommentLines.label(lines.lowerBound, lines.upperBound), save: { comment in
-                    model.addComment(path: path, lines: lines, code: CodeCommentText.lines(lines, of: text) ?? "", text: comment)
+                    if let id = model.selectedSessionID {
+                        model.composer.addComment(path: path, lines: lines, code: CodeCommentText.lines(lines, of: text) ?? "", text: comment, for: id)
+                    }
                     self.draft = nil
                 }, cancel: { self.draft = nil }))))
         }
@@ -332,7 +334,7 @@ struct FileTreePane: View {
         if let placeholder {
             if let (title, detail) = placeholder { note(title, detail) } else { ProgressView() }
         } else {
-            FileOutline(files: files, onAttach: model.selectedSessionID == nil ? nil : { model.attachFile($0) },
+            FileOutline(files: files, onAttach: model.selectedSessionID == nil ? nil : { model.composer.mention(file: $0) },
                         onOpenFile: { model.showFile($0) })
         }
     }

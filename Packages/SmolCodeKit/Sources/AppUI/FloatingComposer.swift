@@ -1,33 +1,6 @@
 import AppKit
-import CommandSystem
 import Layouts
-import Observation
 import SwiftUI
-
-/// What's typed in the composer. In the model, not the view, since two views show it: the Session's composer and, over
-/// a maximized Files or Changes tab, the floating one (ADR 0200).
-@MainActor @Observable
-final class ComposerDraft {
-    var text = ""
-    /// The accepted command, shown as a Chip left of the text view (commands.md, "The Chip").
-    var chip: CommandEntry?
-    /// `!` typed at the start: Return runs the text as a shell command (ADR 0068).
-    var shellMode = false
-    /// ↑ in shell mode walks back through earlier commands (ADR 0070): how far back, nil when not browsing.
-    @ObservationIgnored var shellHistoryIndex: Int?
-    /// Set while history fills the field, so that change doesn't end browsing.
-    @ObservationIgnored var fillingFromHistory = false
-    var pickerDismissed = false
-    /// The floating composer is open: it, not the covered one, follows what's typed.
-    var floatingOpen = false
-
-    /// What's typed, on one line; nil when there's nothing.
-    var summary: String? {
-        let typed = text.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        let parts = [chip.map { "/" + $0.name } ?? (shellMode ? "!" : nil), typed.isEmpty ? nil : typed].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " ")
-    }
-}
 
 extension AppModel {
     /// The composer floats over the side pane: it's maximized, on a tab without a field of its own, and the Session takes
@@ -41,10 +14,6 @@ extension AppModel {
         return !(runtime(for: id) == nil && terminal == nil && activity.isRunning(id))  // running in another terminal
     }
 
-    /// What waits in the composer besides code comments: quotes, attached code, images, command output.
-    var pendingAttachmentCount: Int {
-        pendingQuotes.count + pendingExcerpts.count + pendingImages.count + attachedShell.count
-    }
 }
 
 /// The composer over a maximized side pane (ADR 0200): a small bar that grows into the composer when clicked, and shrinks
@@ -60,7 +29,7 @@ struct FloatingComposer: View {
     private static func barHeight(_ theme: Theme) -> CGFloat { theme.controls.composerSend + theme.spacing.s }
 
     var body: some View {
-        let draft = model.composerDraft
+        let draft = model.composer.draft
         ZStack(alignment: .bottom) {
             if model.composerFloats {
                 if draft.floatingOpen {
@@ -85,7 +54,7 @@ struct FloatingComposer: View {
     }
 
     private func close() {
-        if model.composerDraft.floatingOpen { model.composerDraft.floatingOpen = false }
+        if model.composer.draft.floatingOpen { model.composer.draft.floatingOpen = false }
     }
 
     /// One surface for both sizes: it grows, the contents fade.
@@ -97,7 +66,10 @@ struct FloatingComposer: View {
     }
 
     private func bar(_ draft: ComposerDraft) -> some View {
-        let comments = model.pendingComments.count, others = model.pendingAttachmentCount
+        let id = model.selectedSessionID, composer = model.composer
+        let comments = composer.comments(of: id).count
+        let others = composer.quotes(of: id).count + composer.excerpts(of: id).count + composer.images(of: id).count
+            + model.shellCommands.attached(to: id).count
         let typed = draft.summary
         return HStack(spacing: theme.spacing.xs) {
             Button { draft.floatingOpen = true } label: {

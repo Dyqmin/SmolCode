@@ -95,7 +95,7 @@ folder.
 - `FileOutline`: `NSOutlineView` (source-list style on the panel's surface), in Changes under the list's switch
   (Session · Git, a segmented control); a click opens a file or toggles a
   folder; moving the selection opens a file; the selection is only what was chosen in the tree (selecting a tab
-  doesn't move it), restored without scrolling when the rows are rebuilt; the context menu has Attach as Context (files, with a Session; ADR 0141: `AppModel.attachFile` puts `@path` in the
+  doesn't move it), restored without scrolling when the rows are rebuilt; the context menu has Attach as Context (files, with a Session; ADR 0141: `ComposerStore.mention` puts `@path` in the
   composer, whose `ComposerTextView` draws mentions of existing files as `FileMentionAttachment` tokens via
   `FileMentions`, and opens one on click with `AppModel.openMentionedFile`; `PromptBubble` draws them in `PromptTextView`; both text views are
   `MentionTextView`s, which give the hand pointer, click-to-open, the file menu and plain `@path` copies; a reply's file links go through `ReplyNSTextView.clicked(onLink:at:)` to
@@ -115,9 +115,9 @@ folder.
   in the composer as a `CodeExcerpt` and is sent as a Quote with its source (`<!-- attach: /abs/path:L17 -->`). Each line with cards gets room as tall
   as its cards (heights reported by the cards themselves; made by the layout manager's delegate, like a diff's
   removed lines, see Changes), and each card's `NSHostingController` view is placed in that space, below the line's
-  text; widths follow the text container. `FileViewerPane` builds the cards from `AppModel.pendingComments` for the
+  text; widths follow the text container. `FileViewerPane` builds the cards from `ComposerStore.comments(of:)` for the
   shown file, plus the comment being written or edited.
-  `CodeCommentText` writes the desktop app's text (through `PromptComments`, ReadModel, which reads it back); `AppModel.takingComments` puts it before the message when
+  `CodeCommentText` writes the desktop app's text (through `PromptComments`, ReadModel, which reads it back); `ComposerStore.take(into:for:folder:)` puts it before the message when
   sending. Attach as Context gives the composer the keyboard: the floating one while the pane is maximized (ADR 0200), else the
   Session's. A chip's click calls `showCode(path, line:)`: in Changes when it's showing that file's diff,
   else `showFile`: the Files tab opens, the file opens (after attaching, if

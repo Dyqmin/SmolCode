@@ -9,7 +9,7 @@ Module: `Dictation`, with the mic button, `DictationModel` and Settings in `AppU
 mic button ─► AudioRecorder (AVAudioEngine tap → 16 kHz mono Float32, in memory)
           ─► DictationEngine.transcribe (one finished utterance, batch)
           ─► TextCleanup (filler rules; Foundation Models for English only)
-          ─► AppModel.composerInsert ─► the composer's text (never sent by itself)
+          ─► ComposerStore.insert ─► the composer's text (never sent by itself)
 ```
 
 - **The button** sits left of Send. Click starts, click stops; holding it longer than half a second and

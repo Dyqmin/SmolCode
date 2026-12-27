@@ -122,7 +122,7 @@ extension AppModel {
     func setGoal(_ objective: String, for id: SessionID) async {
         if nested.record(child: id) != nil {
             processStatus = "Couldn't set a goal: a nested Session can’t have one yet."
-            composerPrefill = "/goal " + objective
+            composer.prefill = "/goal " + objective
             return
         }
         let wasRunning = goals[id]?.state == .running
