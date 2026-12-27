@@ -136,7 +136,8 @@ public final class AppModel {
                      rewindTaken: { [weak self] in self?.rewinds.taken($0) },
                      transcriptMoved: { [weak self] in await self?.transcriptMoved(to: $0, of: $1) },
                      started: { [weak self] in await self?.processStarted($0) },
-                     stoppedIdle: { [weak self] in self?.restartForRemoteControl($0) }))
+                     stoppedIdle: { [weak self] in self?.restartForRemoteControl($0) },
+                     show: { [weak self] in self?.processStatus = $0 }))
     var runtimes: [SessionID: SessionRuntime] { processes.runtimes }
     /// Sending what the user writes.
     @ObservationIgnored private(set) lazy var prompts: PromptCoordinator = .init(
@@ -152,6 +153,14 @@ public final class AppModel {
                          return true
                      },
                      startWorked: { [weak self] in self?.forgetFailedStart() },
+                     show: { [weak self] in self?.processStatus = $0 }))
+    /// Working towards the goals.
+    @ObservationIgnored private(set) lazy var goalWork: GoalCoordinator = .init(
+        goals: goals, store: store, harnesses: harnesses, processes: processes, prompts: prompts, composer: composer, nested: nested, commandNotes: commandNotes,
+        needs: .init(transcript: { [weak self] in self?.openTranscript(of: $0) },
+                     runsInTerminal: { [weak self] in self?.terminals[$0]?.isProcessRunning == true },
+                     isClosing: { [weak self] in self?.services.pool.isClosing ?? true },
+                     planResetText: { [weak self] in self?.planResetText(for: $0) },
                      show: { [weak self] in self?.processStatus = $0 }))
     /// Forks before their first prompt.
     @ObservationIgnored private(set) lazy var forks: ForkCoordinator = .init(
@@ -226,9 +235,8 @@ public final class AppModel {
         get { toggles.panel(.debugPanel).open }
         set { toggles.panel(.debugPanel).open = newValue }
     }
-    /// The goals (ADR 0226), and whether the selected Session's is open under the field.
+    /// The goals (ADR 0226).
     @ObservationIgnored private(set) lazy var goals = GoalsModel(defaults: defaults)
-    var showGoal = false
     /// The Session whose Rename dialog is open, and the name in its field.
     var renamingSession: SessionID?
     var renameText = ""
@@ -588,12 +596,9 @@ public final class AppModel {
 
     /// An edited message may have been a goal.
     private func sendEdited(_ text: String, images: [PromptImage], in id: SessionID) async {
-        if text.hasPrefix("/goal ") { return await setGoal(String(text.dropFirst(6)).trimmingCharacters(in: .whitespacesAndNewlines), for: id) }
+        if text.hasPrefix("/goal ") { return await goalWork.set(String(text.dropFirst(6)).trimmingCharacters(in: .whitespacesAndNewlines), for: id) }
         await prompts.send(text, images: images, to: id)
     }
-
-    /// Sessions whose goal is being told how commands ended.
-    @ObservationIgnored var tellingGoals: Set<SessionID> = []
 
     /// A Session's name for UI copy: the one given in the app (ADR 0187), else its title, else its first prompt.
     func title(of id: SessionID) -> String {
@@ -645,7 +650,7 @@ public final class AppModel {
     }
 
     func interrupt() async {
-        if let id = selectedSessionID { stoppedByUser(id) }
+        if let id = selectedSessionID { goalWork.stoppedByUser(id) }
         await selectedRuntime?.interrupt()
     }
 
@@ -670,7 +675,7 @@ public final class AppModel {
         case .nativeView(.mcp): connectors.editor = selectedSessionID.map(MCPEditorRequest.init)
         case .intent(.planMode): await planCommand(args: args)
         case .intent(.sideChat): if let id = selectedSessionID { await sideChats.btw(args, in: id) }
-        case .intent(.goal): await goalCommand(args)
+        case .intent(.goal): if let id = selectedSessionID { await goalWork.command(args, in: id) }
         case .intent, .nativeView: processStatus = "Couldn't run /\(entry.name): not available yet."
         }
     }
@@ -750,12 +755,19 @@ public final class AppModel {
         rt.onSettled = { [weak self] exited in
             if exited { self?.nestedProcessEnded(id); self?.usage.stopWaiting(for: id) }
             Task { await self?.settleNested() }
-            Task { await self?.startWaitingGoal(id) }
+            Task { await self?.goalWork.startWaiting(id) }
         }
-        rt.onGoal = { [weak self] in self?.goalChanged($0, in: id) }
-        rt.onState = { [weak self] in self?.runGoalClock(id, $0 == .running) }
+        rt.onGoal = { [weak self] in self?.goalWork.changed($0, in: id) }
+        rt.onState = { [weak self] in self?.goalWork.runClock(id, $0 == .running) }
         rt.onCommandStopped = { [weak self] in self?.commandNotes.note(command: $0, stopped: $1, in: id) }
-        rt.onCommandEnded = { [weak self] in self?.commandEnded($0, $1, in: id) }
+        // Its harness tells the agent little (codex-facts), and nothing of a command the user stopped: it hears it with the next message, or
+        // at once while it works towards a goal (ADR 0230).
+        rt.onCommandEnded = { [weak self] command, end in
+            self?.commandNotes.add([CommandNotes.line(command, end)], for: id)
+            Task { await self?.goalWork.tellOfCommands(id) }
+            // Its Session may have been all that kept a nested one waiting for a slot.
+            Task { await self?.settleNested() }
+        }
     }
 
     /// Remote Control lasts as long as the process: a restart (rewind, MCP change, back from the terminal, a crash) turns it back on.

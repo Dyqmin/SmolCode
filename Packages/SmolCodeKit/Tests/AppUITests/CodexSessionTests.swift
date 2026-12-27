@@ -575,7 +575,7 @@ struct CodexSessionTests {
         codex.endTurn(id)
         try await wait { model.runtimes[id]?.runningCommands.contains { $0.id == "c2" } == true }
         #expect(!model.commandNotes.wasStopped(command: "c2", in: id))
-        Task { await model.stopCommand("c2", in: id) }
+        Task { await model.processes.stopCommand("c2", in: id) }
         try await wait { model.commandNotes.wasStopped(command: "c2", in: id) }
         #expect(!model.commandNotes.wasStopped(command: "c2", in: SessionID("other")))
 
@@ -606,7 +606,7 @@ struct CodexSessionTests {
         let (model, codex, id, root) = try await forkable()
         defer { try? FileManager.default.removeItem(at: root) }
         await model.sendTyped("/goal")
-        #expect(model.processStatus?.hasPrefix("No goal is set") == true && !model.showGoal)
+        #expect(model.processStatus?.hasPrefix("No goal is set") == true && !model.goalWork.isShown)
         await model.sendTyped("/goal All tests pass")
         #expect(codex.sent(id, "thread/goal/set").last?["objective"] == "All tests pass")
         #expect(model.runtimes[id]?.pendingPrompt == "/goal All tests pass")
@@ -644,7 +644,7 @@ struct CodexSessionTests {
         try await wait { model.runtimes[id]?.isTurnActive == false }
         #expect(model.goals[id]?.isOpen == false && codex.sent(id, "thread/goal/set").count == 2)
         // Resumed, it isn't said again.
-        await model.resumeGoal(id)
+        await model.goalWork.resume(id)
         #expect(model.goals[id]?.state == .running && codex.sent(id, "thread/goal/clear").count == 1 && model.runtimes[id]?.pendingPrompt == nil)
         await model.services.pool.shutdownAll()
         try await wait { model.goals[id]?.isOpen == false }
@@ -690,7 +690,7 @@ struct CodexSessionTests {
         await model.sendTyped("/goal G")
         #expect(model.goals[id]?.state == .waiting && codex.sent(id, "thread/goal/set").isEmpty)
         #expect(model.goals[id]?.limit == nil)  // only when the user picks one
-        model.limitGoal(id, to: 0.05)
+        model.goalWork.limit(id, to: 0.05)
         codex.endTurn(id)
         try await wait { codex.sent(id, "thread/goal/set").last?["status"] == "paused" }
         codex.connection(id)?.emit(#"{"method":"thread/goal/updated","params":{"threadId":"thread-\#(id.rawValue)","goal":{"objective":"G","status":"paused"}}}"#)

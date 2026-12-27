@@ -24,6 +24,8 @@ final class RuntimeCoordinator {
         var started: @MainActor (SessionRuntime) async -> Void
         /// An idle process was stopped, to start again later.
         var stoppedIdle: @MainActor (SessionID) -> Void
+        /// Shows an error.
+        var show: @MainActor (String) -> Void
     }
 
     /// By Session: those with a process, that had one, or whose first one is about to start.
@@ -115,5 +117,18 @@ final class RuntimeCoordinator {
         await needs.services()?.pool.remove(id)
         needs.stoppedIdle(id)
         return true
+    }
+
+    // MARK: Commands left running (ADR 0225)
+
+    func stopCommand(_ command: String, in id: SessionID) async {
+        guard let runtime = running(id) else { return }
+        do { try await runtime.runner.stopCommand(command) } catch { needs.show("Couldn't stop the command: \(error)") }
+    }
+
+    func stopAllCommands(in id: SessionID) {
+        for command in runtimes[id]?.runningCommands ?? [] where !command.isStopping {
+            Task { await stopCommand(command.id, in: id) }
+        }
     }
 }

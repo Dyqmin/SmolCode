@@ -103,7 +103,7 @@ its thread's turn ends it's `outlived`: `RunnerEvent.runningCommands` has all of
 `stopCommand` ends one; the turn's `interrupt` takes only those of its own turn. `SessionRunner.hasRunningCommands` keeps the process (`RunnerPool`). The output isn't an
 event: the open list (`RunningCommandsButton`) asks for it once a second (`commandOutput`). What became of them goes with the user's next message
 (`CommandNotes`, kept in the app's defaults), except to a nested Session from its parent. While a goal runs, they join its running turn instead
-(`tellGoalOfCommands`, ADR 0230), at the command's end or the next turn's start; `ChatRunner.tellRunningTurn` never starts one. Before the app itself stops a process it notes them (`CommandNotesStore.processEnds`).
+(`GoalCoordinator.tellOfCommands`, ADR 0230), at the command's end or the next turn's start; `ChatRunner.tellRunningTurn` never starts one. Before the app itself stops a process it notes them (`CommandNotesStore.processEnds`).
 Rewinding and editing a message stop them; the dialog and the editor say so. A command the app stops, with its turn or on its own, is remembered
 (`CommandNotesStore`, by `RunnerEvent.commandStopped`): Codex writes it as failed, and the transcript shows "Stopped" (`TranscriptModel.isStopped`).
 Known gap: a crash of the app leaves no notes.
@@ -329,8 +329,8 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
   it back.
 - Three turns in a row without a tool call end as `.noProgress`.
 
-`GoalsModel` (`AppUI/Goals.swift`) keeps each Session's `SessionGoal` and how goals ended (`GoalOutcome`, by the transcript's length then) in the app's defaults. A goal
-stored as running at launch is paused. The clock (`runGoalClock`) runs only in the state `running` and stands still during sleep; at the limit the goal is halted.
+`GoalsModel` (`AppUI/Goals`) keeps each Session's `SessionGoal` and how goals ended (`GoalOutcome`, by the transcript's length then) in the app's defaults. A goal
+stored as running at launch is paused. The clock (`GoalCoordinator.runClock`) runs only in the state `running` and stands still during sleep; at the limit the goal is halted.
 
 ## Session lock
 

@@ -4,43 +4,6 @@ import ReadModel
 import Runners
 import SwiftUI
 
-/// Commands the agent left running after its turn (ADR 0225): what the app does with them.
-extension AppModel {
-    func stopCommand(_ command: String, in id: SessionID) async {
-        guard let rt = runtimes[id], rt.runner.isProcessRunning else { return }
-        do { try await rt.runner.stopCommand(command) } catch {
-            processStatus = "Couldn't stop the command: \(error)"
-        }
-    }
-
-    func stopAllCommands(in id: SessionID) async {
-        for command in runtimes[id]?.runningCommands ?? [] where !command.isStopping {
-            Task { await stopCommand(command.id, in: id) }
-        }
-    }
-
-    /// Its harness tells the agent little (codex-facts), and nothing of a command the user stopped: it hears it with the next message, or
-    /// at once while it works towards a goal (ADR 0230).
-    func commandEnded(_ command: RunningCommand, _ end: CommandEnd, in id: SessionID) {
-        commandNotes.add([CommandNotes.line(command, end)], for: id)
-        Task { await tellGoalOfCommands(id) }
-        // Its Session may have been all that kept a nested one waiting for a slot.
-        Task { await settleNested() }
-    }
-
-    /// A goal may go on for hours without a message to take the notes along, so they join its turn. Between two turns they wait
-    /// for the next one's start; they never start a turn.
-    func tellGoalOfCommands(_ id: SessionID) async {
-        guard goals[id]?.state == .running, let rt = runtimes[id], tellingGoals.insert(id).inserted else { return }
-        defer { tellingGoals.remove(id) }
-        while goals[id]?.state == .running {
-            let notes = commandNotes.waiting(for: id)
-            guard !notes.isEmpty, (try? await rt.runner.tellRunningTurn(CommandNotes.reminder(notes))) == true else { return }
-            commandNotes.delivered(notes.count, to: id)
-        }
-    }
-}
-
 enum CommandNotes {
     static let limit = 20
     static let stoppedLimit = 500
@@ -103,7 +66,7 @@ private struct RunningCommandsList: View {
                 Text("Still running").fontWeight(.medium)
                 Spacer(minLength: theme.spacing.m)
                 if commands.count > 1 {
-                    Button("Stop All") { Task { await model.stopAllCommands(in: id) } }.buttonStyle(.wash).controlSize(.small)
+                    Button("Stop All") { model.processes.stopAllCommands(in: id) }.buttonStyle(.wash).controlSize(.small)
                 }
             }
             if commands.count > Self.unscrolled {
@@ -141,7 +104,7 @@ private struct RunningCommandRow: View {
                     Spacer(minLength: theme.spacing.s)
                     Text(Self.elapsed(context.date.timeIntervalSince(command.startedAt)))
                         .font(.ui(.caption)).monospacedDigit().foregroundStyle(.textTertiary)
-                    Button(command.isStopping ? "Stopping…" : "Stop") { Task { await model.stopCommand(command.id, in: session) } }
+                    Button(command.isStopping ? "Stopping…" : "Stop") { Task { await model.processes.stopCommand(command.id, in: session) } }
                         .buttonStyle(.wash).controlSize(.small).disabled(command.isStopping)
                         .accessibilityLabel("Stop \(command.command)")
                 }
