@@ -31,6 +31,14 @@ version it was checked against.
   lets go of it (it reports a write when the file is closed). `~/.codex/thread-writer-locks/<thread id>.lock` exists that long.
   - The process that has a thread keeps that lock file open: `proc_listpidspath` names it, without touching the lock. After a `kill -9` the file stays and nobody has it
     open. A turn's `task_started` then never gets its end, also once another process has resumed the thread (2026-12-27).
+  - **Resuming after a crash makes a new lock file** (new inode and creation time), also in a process that started before the turn. A second Codex that is refused
+    the thread ("already has an active writer") leaves the file as it is. One lock file means one process (0.180.0, mock model, 2026-12-27).
+- **A turn's start and end:** `task_started`, then `task_complete` (also after an error from the model) or `turn_aborted` (a stop, a quit or SIGTERM mid-turn, `replaced` by
+  another turn). Compaction and a user's shell command are turns too. Without a network Codex keeps trying and the turn stays open.
+  - A review starts with its `EnteredReviewMode` item, not `task_started`. Its reviewer's `task_started` follows and never gets an end; the review's own end is last, also when it's stopped.
+  - A goal's next `task_started` comes within 10 ms of the last end. A command that outlives its turn writes its `item_completed` after the end.
+  - `thread_settings_applied` is no sign of a resume: ordinary turns write it too, before, in and after them.
+  - A client that unsubscribes mid-turn doesn't stop the turn or free the thread.
 - The file is there about 0.7 s before its first prompt.
 - **Names** (`thread/name/set`, `threadId` and `name`) are in `~/.codex/session_index.jsonl`, not in the rollout: a line `{"id", "thread_name", "updated_at"}` each
   time, the last one counts. Deleting a thread removes its lines.

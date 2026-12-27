@@ -37,6 +37,14 @@ public enum ProcessTable {
         return abs(info.startTime.timeIntervalSince(startTime)) < startTimeTolerance
     }
 
+    /// The processes that have the file open, found without opening it. Slow: about 125 ms with 1,000 processes running, so never on
+    /// the main thread or for each write.
+    public static func holders(of file: URL) -> [Int32] {
+        var pids = [Int32](repeating: 0, count: 64)
+        let bytes = proc_listpidspath(UInt32(PROC_ALL_PIDS), 0, file.path, 0, &pids, Int32(pids.count * MemoryLayout<Int32>.stride))
+        return pids.prefix(max(0, Int(bytes)) / MemoryLayout<Int32>.stride).filter { $0 > 0 }
+    }
+
     /// The current user's processes. (Other users' environments aren't readable anyway.)
     public static func userProcesses() -> [ProcessInfoSnapshot] {
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_UID, Int32(bitPattern: getuid())]

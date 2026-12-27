@@ -340,6 +340,146 @@ struct CodexIndexTests {
         withExtendedLifetime(watcher) {}
     }
 
+    // MARK: Working threads (ADR 0231)
+
+    static let stamp = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    static func event(_ payload: String, at date: Date = Date()) -> String {
+        #"{"timestamp":"\#(date.formatted(stamp))","type":"event_msg","payload":\#(payload)}"# + "\n"
+    }
+    static func started(_ turn: String, at date: Date = Date()) -> String { event(#"{"type":"task_started","turn_id":"\#(turn)"}"#, at: date) }
+    static func ended(_ turn: String, _ type: String = "task_complete") -> String { event(#"{"type":"\#(type)","turn_id":"\#(turn)"}"#) }
+    static func item(_ type: String, _ turn: String) -> String { event(#"{"type":"item_completed","turn_id":"\#(turn)","item":{"type":"\#(type)","id":"i"}}"#) }
+
+    /// The latest start or end decides, read back from the end of a long file, and then from what's added.
+    @Test func theLastTurnIsOpenOrEnded() throws {
+        func open(_ text: String) throws -> Bool {
+            let url = try write(Self.a, Self.meta(Self.a) + text)
+            var tail = CodexTurnTail()
+            tail.read(url)
+            return tail.openSince != nil
+        }
+        #expect(try !open(""))
+        #expect(try open(Self.started("1")))
+        #expect(try !open(Self.started("1") + Self.ended("1")))
+        #expect(try !open(Self.started("1") + Self.ended("1", "turn_aborted")))
+        // A command that outlived its turn, and a text that names an event.
+        #expect(try !open(Self.started("1") + Self.ended("1") + Self.item("CommandExecution", "1")))
+        #expect(try !open(Self.started("1") + Self.ended("1") + Self.prompt("p", #"grep \"task_started\""#)))
+        // A review: its reviewer's turn never gets an end.
+        let review = Self.item("EnteredReviewMode", "r") + Self.started("inner")
+        #expect(try open(Self.item("EnteredReviewMode", "r")))
+        #expect(try open(review))
+        #expect(try !open(review + Self.item("ExitedReviewMode", "r") + Self.ended("r")))
+        // Lines longer than what's read at once, before and after the start.
+        let long = Self.line("response_item", #"{"text":"\#(String(repeating: "x", count: 700_000))"}"#)
+        #expect(try open(long + Self.started("1") + long + long))
+        #expect(try !open(long + long))
+
+        let url = try write(Self.a, Self.meta(Self.a) + Self.started("1") + String(Self.ended("1").dropLast(5)))
+        var tail = CodexTurnTail()
+        tail.read(url)
+        #expect(tail.openSince != nil)  // its end is still being written
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(Self.ended("1").suffix(5).utf8))
+        tail.read(url)
+        #expect(tail.openSince == nil)
+        try handle.write(contentsOf: Data(Self.started("2").utf8))
+        tail.read(url)
+        #expect(tail.openSince != nil)
+    }
+
+    /// A thread another process has, and what the watcher says of it.
+    private final class Elsewhere {
+        let thread: String, url: URL, lock: URL, file: FileHandle, process = Process()
+        let watcher: CodexWatcher
+        private var reports: AsyncStream<Set<String>>.Iterator
+
+        init(_ test: CodexIndexTests, _ thread: String, meta: String? = nil, _ text: String, settle: TimeInterval = 0.05) throws {
+            self.thread = thread
+            url = try test.write(thread, (meta ?? CodexIndexTests.meta(thread)))
+            let locks = test.home.appending(path: "thread-writer-locks")
+            try FileManager.default.createDirectory(at: locks, withIntermediateDirectories: true)
+            lock = locks.appending(path: thread + ".lock")
+            try Data().write(to: lock)
+            file = try FileHandle(forWritingTo: url)
+            try file.seekToEnd()
+            process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+            process.arguments = ["60"]
+            try process.run()
+            try file.write(contentsOf: Data(text.utf8))
+            let (stream, continuation) = AsyncStream.makeStream(of: Set<String>.self)
+            reports = stream.makeAsyncIterator()
+            let pid = process.processIdentifier
+            watcher = CodexWatcher(home: test.home, latency: 0.05, settle: settle, holders: { _ in kill(pid, 0) == 0 ? [pid] : [] },
+                                   working: { continuation.yield($0) }) { _ in }
+            watcher.start()
+        }
+        deinit { process.terminate(); try? file.close() }
+
+        func add(_ text: String) throws { try file.write(contentsOf: Data(text.utf8)) }
+        func next() async -> Bool? { await reports.next()?.contains(thread) }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aThreadWorksFromItsTurnsStartToItsEnd() async throws {
+        let it = try Elsewhere(self, Self.a, Self.started("1") + Self.ended("1"))
+        #expect(await it.next() == false)
+        try it.add(Self.started("2"))
+        #expect(await it.next() == true)
+        try it.add(Self.item("AgentMessage", "2") + Self.ended("2"))
+        #expect(await it.next() == false)
+        // A command that outlived the turn isn't work: the next report is the next turn's.
+        try it.add(Self.item("CommandExecution", "2"))
+        try await Task.sleep(for: .milliseconds(300))
+        try it.add(Self.started("3"))
+        #expect(await it.next() == true)
+        // Codex quit: its lock is gone.
+        try FileManager.default.removeItem(at: it.lock)
+        #expect(await it.next() == false)
+    }
+
+    /// A goal's next turn starts right after the last one's end: one stretch of work.
+    @Test(.timeLimit(.minutes(1))) func aGoalsTurnsAreOneStretch() async throws {
+        let it = try Elsewhere(self, Self.a, Self.started("1"), settle: 0.6)
+        #expect(await it.next() == true)
+        for turn in 1...4 {
+            try it.add(Self.ended("\(turn)"))
+            try await Task.sleep(for: .milliseconds(200))  // reported apart
+            try it.add(Self.started("\(turn + 1)"))
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        let end = Date()
+        try it.add(Self.ended("5"))
+        #expect(await it.next() == false)
+        #expect(Date().timeIntervalSince(end) > 0.5)  // not from a gap between two turns
+    }
+
+    /// A crash writes nothing and leaves the lock file. Reopening the thread makes a new one, also when the process is older than the turn.
+    @Test(.timeLimit(.minutes(1))) func aCrashedTurnIsOver() async throws {
+        let it = try Elsewhere(self, Self.a, Self.started("1"))
+        #expect(await it.next() == true)
+        try await Task.sleep(for: .seconds(1))  // the events of the files made above come first
+        kill(it.process.processIdentifier, SIGKILL)
+        #expect(await it.next() == false)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aTurnOlderThanItsLockIsDead() async throws {
+        let it = try Elsewhere(self, Self.a, Self.started("1", at: Date() - 60))
+        #expect(await it.next() == false)
+        try it.add(Self.started("2"))
+        #expect(await it.next() == true)
+        // Reopened while the app watches.
+        try FileManager.default.removeItem(at: it.lock)
+        try Data().write(to: it.lock)
+        #expect(await it.next() == false)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func anAutomatedThreadIsNoWork() async throws {
+        let it = try Elsewhere(self, Self.a, meta: Self.meta(Self.a, #""source":"exec""#), Self.started("1"))
+        #expect(await it.next() == false)
+    }
+
     /// Each Account has a folder of its own (ADR 0228). One made by copying another has its threads too: they stay the first one's.
     @Test func everyAccountsFolderIsReadAndACopyDoesntTakeSessions() async throws {
         let first = try write(Self.a, Self.meta(Self.a) + Self.prompt("p", "Fix it"))

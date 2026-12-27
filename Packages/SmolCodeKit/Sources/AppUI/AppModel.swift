@@ -404,7 +404,7 @@ public final class AppModel {
             return Set(runtimes.filter { $0.value.runner.isProcessRunning || $0.value.runner.lastActivity > recent }.map(\.key)
                 + terminals.filter { $0.value.isProcessRunning || $0.value.lastActivity > recent }.map(\.key))
         }
-        activity.sessionID = { [weak self] in self?.harnesses.sessionID(ofFile: $0) }
+        activity.sessionID = { [weak self] in self?.harnesses.sessionID(workingIn: $0) }
         activity.setRegistryFolders(harnesses.liveSessionFolders)
         activity.start()
         startAttentionSignals()
@@ -1329,7 +1329,7 @@ public final class AppModel {
     /// Sessions that may have a non-idle state (everything else is idle by construction).
     var attentionCandidates: Set<SessionID> {
         Set(runtimes.keys).union(_terminalCenter?.attention.keys.map { $0 } ?? []).union(activity.live.keys)
-            .union(activity.writing).union(activity.finished).union(sidebar.blocked.map(SessionID.init))
+            .union(activity.writing).union(activity.reported.values.joined()).union(activity.finished).union(sidebar.blocked.map(SessionID.init))
     }
 
     /// Sessions needing you outside the current Workspace (shown on the switcher).

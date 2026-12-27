@@ -1,6 +1,7 @@
 import AppCore
 import CommandSystem
 import Foundation
+import Processes
 import ReadModel
 import Runners
 import SessionIndex
@@ -42,6 +43,9 @@ final class CodexDriver: HarnessDriver {
     @ObservationIgnored private(set) var homes: [URL]
     @ObservationIgnored private var watchers: [CodexWatcher] = []
     @ObservationIgnored private var changed: ProjectsWatcher.Handler?
+    @ObservationIgnored private var reportWorking: (@MainActor (Set<SessionID>) -> Void)?
+    /// The working threads in each Account's folder.
+    @ObservationIgnored private var working: [URL: Set<String>] = [:]
 
     /// The Sessions opened or started since launch, and the ones started here by Codex's ID for them.
     var sessions: [SessionID: CodexSession] = [:]
@@ -125,7 +129,7 @@ final class CodexDriver: HarnessDriver {
         let folders = self.accounts.compactMap(home(of:))
         guard folders != homes else { return false }
         homes = folders
-        if let changed { startWatching(changed) }
+        watch()
         return true
     }
 
@@ -186,11 +190,35 @@ final class CodexDriver: HarnessDriver {
     func owns(_ file: URL) -> Bool { homes.contains { file.isInside($0) } }
     func sessionID(ofFile file: URL) -> SessionID? { CodexRollout.threadID(of: file).map { threads[$0] ?? SessionID($0) } }
 
-    func startWatching(_ changed: @escaping ProjectsWatcher.Handler) {
+    var writesMeanWork: Bool { false }
+
+    func startWatching(_ changed: @escaping ProjectsWatcher.Handler, working: @escaping @MainActor (Set<SessionID>) -> Void) {
         self.changed = changed
-        watchers = homes.map { CodexWatcher(home: $0, handler: changed) }
-        for watcher in watchers { watcher.start() }
+        reportWorking = working
+        watch()
     }
+
+    private func watch() {
+        guard let changed else { return }
+        // A folder still there keeps its threads until its new watcher reports.
+        working = working.filter { homes.contains($0.key) }
+        watchers = homes.map { home in
+            CodexWatcher(home: home, holders: ProcessTable.holders, working: { [weak self] threads in
+                // In the order they came, which tasks don't promise.
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.noteWorking(threads, in: home) } }
+            }, handler: changed)
+        }
+        for watcher in watchers { watcher.start() }
+        reportSessions()
+    }
+
+    private func noteWorking(_ threads: Set<String>, in home: URL) {
+        guard homes.contains(home) else { return }
+        working[home] = threads
+        reportSessions()
+    }
+
+    private func reportSessions() { reportWorking?(Set(working.values.joined().map { threads[$0] ?? SessionID($0) })) }
 
     /// An indexed Session is about to be shown or started.
     func note(_ record: SessionRecord) {

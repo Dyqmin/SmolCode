@@ -122,8 +122,12 @@ protocol HarnessDriver: AnyObject {
     func transcriptFile(of id: SessionID, record: SessionRecord?) -> URL?
     /// Where the lines of a file's own begin, when it goes on from another file; else 0.
     func ownLinesStart(in file: URL) -> ByteOffset
-    /// Calls `changed` with the transcripts that changed. Again: in place of the last call. Spawns nothing.
-    func startWatching(_ changed: @escaping ProjectsWatcher.Handler)
+    /// Its files don't say when a turn ends, so a Session someone writes to counts as working for a while. False: `startWatching`
+    /// reports the working ones.
+    var writesMeanWork: Bool { get }
+    /// Calls `changed` with the transcripts that changed, and `working` with every Session working now, wherever it runs, when that
+    /// changes (never, if writes mean work). Again: in place of the last call. Spawns nothing.
+    func startWatching(_ changed: @escaping ProjectsWatcher.Handler, working: @escaping @MainActor (Set<SessionID>) -> Void)
 
     // Its commands
     /// What `/` offers in this Session.

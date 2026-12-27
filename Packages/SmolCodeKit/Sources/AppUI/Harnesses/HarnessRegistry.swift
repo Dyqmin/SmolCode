@@ -106,9 +106,15 @@ final class HarnessRegistry {
         for harness in Harness.allCases { driver(harness).readCommands(repos: repos, account: account(harness)) }
     }
 
-    /// Calls `changed` with the transcripts that changed, whichever harness wrote them. Spawns nothing.
-    func startWatching(_ changed: @escaping ProjectsWatcher.Handler) {
-        for harness in Harness.allCases { driver(harness).startWatching(changed) }
+    /// The Session a write to this file means work in; nil: none, or its harness says itself which Sessions work.
+    func sessionID(workingIn url: URL) -> SessionID? {
+        Harness.allCases.map(driver).first { $0.owns(url) }.flatMap { $0.writesMeanWork ? $0.sessionID(ofFile: url) : nil }
+    }
+
+    /// Calls `changed` with the transcripts that changed, whichever harness wrote them, and `working` with a harness's working
+    /// Sessions. Spawns nothing.
+    func startWatching(_ changed: @escaping ProjectsWatcher.Handler, working: @escaping @MainActor (Harness, Set<SessionID>) -> Void) {
+        for harness in Harness.allCases { driver(harness).startWatching(changed) { working(harness, $0) } }
     }
 }
 

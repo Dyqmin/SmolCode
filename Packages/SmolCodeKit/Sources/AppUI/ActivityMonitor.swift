@@ -3,9 +3,9 @@ import Foundation
 import Runners
 import SessionIndex
 
-/// Which Sessions are working right now, from what Claude Code itself writes: the live-session registry
-/// (`~/.claude/sessions/<pid>.json`, `status: busy`) and recent JSONL appends. Covers Sessions started in a
-/// plain terminal too. Read-only; spawns nothing. Driven by events only: nothing runs while nothing changes.
+/// Which Sessions are working right now, from what the agents themselves write: Claude Code's live-session registry
+/// (`~/.claude/sessions/<pid>.json`, `status: busy`) and recent JSONL appends, or what a harness's driver reports (ADR 0231).
+/// Covers Sessions started in a plain terminal too. Read-only; spawns nothing. Driven by events only: nothing runs while nothing changes.
 @MainActor @Observable
 final class ActivityMonitor {
     /// Live `claude` processes by Session.
@@ -13,6 +13,8 @@ final class ActivityMonitor {
     /// Sessions whose transcript grew in the last `recentWrite` seconds. It changes only when one starts or stops
     /// writing, so a stream of appends re-renders nothing.
     private(set) var writing: Set<SessionID> = []
+    /// The working Sessions of each harness whose driver can tell. Its transcripts' writes don't count then.
+    private(set) var reported: [Harness: Set<SessionID>] = [:]
     /// Sessions seen working that have since stopped, not yet looked at (Attention: done, not reviewed).
     private(set) var finished: Set<SessionID> = []
 
@@ -27,8 +29,7 @@ final class ActivityMonitor {
     /// elsewhere.
     @ObservationIgnored var ownProcesses: () -> Set<SessionID> = { [] }
 
-    /// The Session whose transcript a file is, nil for any other file (set by AppModel: a Codex file is named after its
-    /// thread, not the Session).
+    /// The Session whose transcript a file is, nil for any other file and where writes don't mean work (set by AppModel).
     @ObservationIgnored var sessionID: (URL) -> SessionID? = { url in
         url.pathExtension == "jsonl" ? SessionID(url.deletingPathExtension().lastPathComponent) : nil
     }
@@ -113,6 +114,13 @@ final class ActivityMonitor {
         if started || expiry == nil { expire(now: now) }
     }
 
+    /// A harness's working Sessions changed, wherever they run.
+    func setReported(_ ids: Set<SessionID>, of harness: Harness) {
+        guard reported[harness, default: []] != ids else { return }
+        reported[harness] = ids
+        noteTransitions()
+    }
+
     /// Drops the writes that stopped counting, notes who stopped working, and waits for the next write to end.
     private func expire(now: Date = Date()) {
         expiry?.invalidate()
@@ -139,21 +147,22 @@ final class ActivityMonitor {
         return own
     }
 
-    /// Working: a live process reports `busy`, or the transcript grew in the last few seconds (covers CLIs
+    /// Working: a live process reports `busy`, its harness's driver says so, or the transcript grew in the last few seconds (covers CLIs
     /// that don't register, and the moments around a status change).
     func isWorking(_ id: SessionID, now: Date = Date()) -> Bool {
         if live[id]?.status == "busy" { return true }
+        if reported.values.contains(where: { $0.contains(id) }) { return !ownProcesses().contains(id) }
         guard writing.contains(id), let written = lastWrite[id] else { return false }
         return now.timeIntervalSince(written) < Self.recentWrite
     }
 
     func isRunning(_ id: SessionID) -> Bool { live[id] != nil }
 
-    /// Records transitions out of "working" (on each write, expiry and registry change).
+    /// Records transitions out of "working" (on each write, expiry, report and registry change).
     func noteTransitions(now: Date = Date()) {
         let own = noteOwnProcesses()
         let working = Set(live.keys.filter { isWorking($0, now: now) } + writing.filter { isWorking($0, now: now) })
-            .subtracting(own)
+            .union(reported.values.joined()).subtracting(own)
         let stopped = wasWorking.subtracting(working)
         if !stopped.isSubset(of: finished) { finished.formUnion(stopped) }
         wasWorking = working

@@ -93,7 +93,7 @@ extension AppModel {
         harnesses.startWatching { [weak self] urls in
             Task { @MainActor in self?.activity.transcriptsChanged(urls) }
             Task { _ = try? await indexer.filesChanged(urls, open: await self?.selectedSessionID) }
-        }
+        } working: { [weak self] in self?.activity.setReported($1, of: $0) }
     }
 
     // MARK: Editing

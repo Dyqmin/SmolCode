@@ -155,6 +155,32 @@ struct ActivityMonitorTests {
     }
 }
 
+extension ActivityMonitorTests {
+    /// A driver that can tell says who works (ADR 0231): until it says otherwise, however quiet the file is.
+    @Test func reportedSessionsWorkUntilTheReportChanges() {
+        let monitor = ActivityMonitor(registry: .init(directory: FileManager.default.temporaryDirectory.appending(path: "reg-\(UUID().uuidString)")))
+        let id = SessionID("abc"), later = Date().addingTimeInterval(3600)
+        monitor.setReported([id], of: .codex)
+        #expect(monitor.isWorking(id, now: later))
+        monitor.noteTransitions(now: later)
+        #expect(monitor.finished.isEmpty)
+        monitor.setReported([], of: .codex)
+        #expect(!monitor.isWorking(id))
+        #expect(monitor.finished == [id])
+    }
+
+    /// The process speaks for a Session this app runs.
+    @Test func anOwnProcessOverrulesTheReport() {
+        let monitor = ActivityMonitor(registry: .init(directory: FileManager.default.temporaryDirectory.appending(path: "reg-\(UUID().uuidString)")))
+        let id = SessionID("abc")
+        monitor.ownProcesses = { [id] }
+        monitor.setReported([id], of: .codex)
+        #expect(!monitor.isWorking(id))
+        monitor.setReported([], of: .codex)
+        #expect(monitor.finished.isEmpty)
+    }
+}
+
 /// Action bars and pending rewinds (ADR 0059).
 @MainActor
 struct TranscriptTurnTests {

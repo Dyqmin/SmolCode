@@ -66,8 +66,7 @@ offset, and `FileStat.size`, counts from the start of the first. A missing file 
 - Model and effort: the last `turn_context` line's, one per turn (ADR 0214).
 - A prompt's text leaves out `<system-reminder>` spans, which the app puts in front for the agent (ADR 0216).
 - `CodexWatcher` gives every thread that is open now, here or in a terminal, a watch of its own on its file: FSEvents doesn't see
-  writes to a file that stays open. Codex Sessions run elsewhere have no live registry, so they're "working" while their file
-  grows, plus 10 s: a long quiet command reads as done.
+  writes to a file that stays open. It also tells which threads are working (below, "Working").
 
 ## Offsets
 
@@ -530,6 +529,12 @@ grew in the last 10 s. Nothing runs on a timer (ADR 0173). The registry folder i
 only when it changes; each live pid has a process exit source (kqueue), so a process that dies without removing its
 file (a crash) drops at once. `writing` holds the Sessions that wrote in the last 10 s and changes only when one
 starts or stops, so a stream of appends re-renders nothing; a one-shot timer at the earliest write's end takes it out.
+A harness whose driver can tell reports its working Sessions instead (`HarnessDriver.startWatching`, `ActivityMonitor.reported`), and its
+transcripts' writes don't count (`writesMeanWork`).
+**Codex** (ADR 0231): a thread is working when the latest start or end line in its file is a start (`CodexTurnTail`), its lock file isn't newer
+than that line, and a live process has the lock file open. `CodexWatcher` reads a file back from its end once, then only what's added. It asks who
+has the lock (`ProcessTable.holders`, about 125 ms, on its own queue) once per lock file, when a turn is open, and watches that process's exit. An
+ended turn counts for 1 s more, so a goal's turns are one stretch of work. `codex exec`, subagents and reviewers aren't looked at.
 These file signals only count for Sessions without a process of this app (headless or embedded terminal):
 for those the process says exactly when a turn ends, and the CLI keeps appending to the JSONL for a few
 seconds after it, and again when it exits (the idle timeout's shutdown appends `cost-state` and friends,

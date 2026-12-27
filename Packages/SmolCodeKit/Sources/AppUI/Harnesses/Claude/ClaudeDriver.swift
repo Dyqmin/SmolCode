@@ -101,9 +101,16 @@ final class ClaudeDriver: HarnessDriver {
     func transcriptFile(of id: SessionID, record: SessionRecord?) -> URL? { record?.url }
     func ownLinesStart(in file: URL) -> ByteOffset { 0 }
 
+    var writesMeanWork: Bool { true }
+
     /// FSEvents on every Account's `projects` folder.
-    func startWatching(_ changed: @escaping ProjectsWatcher.Handler) {
+    func startWatching(_ changed: @escaping ProjectsWatcher.Handler, working: @escaping @MainActor (Set<SessionID>) -> Void) {
         self.changed = changed
+        watch()
+    }
+
+    private func watch() {
+        guard let changed else { return }
         watcher?.stop()
         watcher = ProjectsWatcher(roots: projects, handler: changed)
         watcher?.start()
@@ -116,7 +123,7 @@ final class ClaudeDriver: HarnessDriver {
         let folders = self.accounts.map(projects(of:))
         guard folders != projects else { return false }
         projects = folders
-        if let changed { startWatching(changed) }
+        watch()
         return true
     }
 

@@ -4,6 +4,7 @@ import Foundation
 import TestFixtures
 import Testing
 @testable import AppUI
+import Processes
 import ReadModel
 import Runners
 
@@ -32,6 +33,38 @@ struct CodexSessionTests {
         model.commitDraft(first)
         model.setDraftHarness(.claudeCode, for: first)
         #expect(model.harness(of: first) == .codex && !model.canPickHarness(first))
+    }
+
+    /// Run elsewhere (ADR 0231): its turn is open and a process has its lock file, however quiet its transcript is.
+    @Test(.timeLimit(.minutes(1))) func aSessionElsewhereWorksWhileItsTurnIsOpen() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let thread = "01a2b230-4836-7410-99df-429e538d9977", id = SessionID(thread), home = root.appending(path: "codex")
+        let file = home.appending(path: "sessions/2026/12/26/rollout-2026-12-26T10-00-00-\(thread).jsonl")
+        let locks = home.appending(path: "thread-writer-locks"), lock = locks.appending(path: thread + ".lock")
+        try FileManager.default.createDirectory(at: locks, withIntermediateDirectories: true)
+        try Data().write(to: lock)
+        let now = Date().formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        try Data("""
+        {"timestamp":"\(now)","type":"session_meta","payload":{"id":"\(thread)","cwd":"/tmp","source":"cli"}}
+        {"timestamp":"\(now)","type":"event_msg","payload":{"type":"task_started","turn_id":"t"}}
+
+        """.utf8).write(to: file)
+        let holder = Process()
+        holder.executableURL = URL(fileURLWithPath: "/usr/bin/tail")
+        holder.arguments = ["-f", lock.path]
+        holder.standardOutput = FileHandle.nullDevice
+        try holder.run()
+        defer { holder.terminate() }
+        while !ProcessTable.holders(of: lock).contains(holder.processIdentifier) { try await Task.sleep(for: .milliseconds(20)) }
+
+        #expect(model.harnesses.sessionID(workingIn: file) == nil)  // its writes alone aren't work
+        model.watchTranscripts()
+        while !model.activity.isWorking(id) { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.attention(of: id) == .working && model.attentionCandidates.contains(id))
+        kill(holder.processIdentifier, SIGKILL)
+        while model.activity.isWorking(id) { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.attention(of: id) == .doneUnreviewed)
     }
 
     /// Indexed, but neither opened nor started since launch.

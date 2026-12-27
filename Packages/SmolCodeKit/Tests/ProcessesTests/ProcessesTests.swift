@@ -283,3 +283,14 @@ import Testing
     #expect(env == ["CLAUDE_CODE_OAUTH_TOKEN": "t", "CLAUDE_CODE_USE_BEDROCK": "1", "CLAUDE_CODE_USE_VERTEX": "1",
                     "ANTHROPIC_API_KEY": "k", AppIdentity.sessionMarkerEnvironmentKey: "abc"])
 }
+
+/// Codex's lock files say who has a thread this way (ADR 0231).
+@Test func holdersAreTheProcessesWithTheFileOpen() throws {
+    let file = FileManager.default.temporaryDirectory.appending(path: "held-\(UUID().uuidString).lock")
+    try Data().write(to: file)
+    #expect(ProcessTable.holders(of: file).isEmpty)
+    let handle = try FileHandle(forReadingFrom: file)
+    #expect(ProcessTable.holders(of: file) == [getpid()])
+    try handle.close()
+    #expect(ProcessTable.holders(of: file).isEmpty)
+}
