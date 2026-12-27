@@ -22,6 +22,8 @@ struct CodexPicks: Codable, Equatable {
     /// Plan mode is on. Not a mode of its own here: `mode` is how the plan will be carried out. Never handed to another Session but a nested one's
     /// (`inherit`), and never the last pick.
     var plans: Bool?
+    /// The plan the user rejected last. Codex isn't told, so its file still ends with it.
+    var rejectedPlan: String?
 }
 
 /// Codex's side of what differs between harnesses (ADR 0222): the same controls as Claude's with Codex's own values, sent with
@@ -521,13 +523,17 @@ final class CodexDriver: HarnessDriver, HarnessPlanMode {
         picks[id, default: CodexPicks()].plans = on ? true : nil
     }
 
+    func waitingPlan(of id: SessionID) async -> ProposedPlan? {
+        guard isPlanMode(id), let file = sessions[id]?.file, let plan = await turns(in: file).waitingPlan, plan.id != picks[id]?.rejectedPlan else { return nil }
+        return ProposedPlan(id: plan.id, text: plan.text)
+    }
+
     func acceptanceSummary(in id: SessionID) -> String { "Start, in \(currentMode(id).name). \(summary(of: currentMode(id)))" }
     /// Without the one it goes on in anyway.
     func acceptanceModes(in id: SessionID) -> [SessionMode] { currentMode(id) == .manual ? [.auto] : [] }
 
     /// Codex ends the turn with the plan and waits for nothing (codex-facts): the answer is the next message, in the same words as its own TUI's.
-    func answer(_ answer: PlanAnswer, to plan: ProposedPlan, in runtime: SessionRuntime) async -> String? {
-        let id = runtime.sessionID
+    func answer(_ answer: PlanAnswer, to plan: ProposedPlan, in id: SessionID) async -> String? {
         switch answer {
         case .accept(let mode):
             await setPlanMode(false, for: id)
@@ -535,7 +541,9 @@ final class CodexDriver: HarnessDriver, HarnessPlanMode {
             if let mode { picks[id, default: CodexPicks()].mode = mode }
             return "Implement the plan."
         case .revise(let words): return words.isEmpty ? "Keep planning." : words
-        case .reject: return nil
+        case .reject:
+            picks[id, default: CodexPicks()].rejectedPlan = plan.id
+            return nil
         }
     }
 

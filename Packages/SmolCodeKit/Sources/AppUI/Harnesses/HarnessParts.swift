@@ -48,9 +48,11 @@ protocol HarnessPlanMode: AnyObject {
     func acceptanceSummary(in id: SessionID) -> String
     /// The modes a plan can be accepted into instead, the suggested one first.
     func acceptanceModes(in id: SessionID) -> [SessionMode]
+    /// The plan in the Session's transcript that still waits for an answer, for one that outlives its process (ADR 0236). Starts nothing.
+    func waitingPlan(of id: SessionID) async -> ProposedPlan?
     /// Carries the answer out: the plan mode is left or kept, and a request that waits is answered. Returns what goes to the agent as the next message, for
     /// one that waits for no answer.
-    func answer(_ answer: PlanAnswer, to plan: ProposedPlan, in runtime: SessionRuntime) async -> String?
+    func answer(_ answer: PlanAnswer, to plan: ProposedPlan, in id: SessionID) async -> String?
 }
 
 enum PlanAnswer: Equatable, Sendable {

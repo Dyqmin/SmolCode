@@ -11,12 +11,21 @@ final class PlanCoordinator {
     struct Needs {
         var selected: @MainActor () -> SessionID?
         var runsInTerminal: @MainActor (SessionID) -> Bool
+        /// A rewind waits for its prompt: what's hidden isn't answered.
+        var isRewound: @MainActor (SessionID) -> Bool
         /// Puts words that didn't go out back in the Session's composer.
         var giveBack: @MainActor (String, SessionID) -> Void
     }
 
     /// Comments on a proposed plan, per Session, until it's answered.
     private var reviews: [SessionID: PlanReview] = [:]
+
+    /// Plans found in the transcripts of Sessions without a runtime: from before the app was started. A runtime takes its Session's over.
+    private var found: [SessionID: ProposedPlan] = [:]
+    /// Their answers are on the way, and the transcripts don't have them yet.
+    @ObservationIgnored private var answering: Set<SessionID> = []
+    /// Counts looks, so that only the last one's result counts.
+    @ObservationIgnored private var looks: [SessionID: Int] = [:]
 
     @ObservationIgnored private let harnesses: HarnessRegistry
     @ObservationIgnored private let processes: RuntimeCoordinator
@@ -49,7 +58,32 @@ final class PlanCoordinator {
     // MARK: Proposed plans
 
     /// The Session's plan waiting for an answer, if any.
-    func pending(in id: SessionID?) -> ProposedPlan? { id.flatMap { processes[$0] }?.proposedPlan }
+    func pending(in id: SessionID?) -> ProposedPlan? {
+        guard let id else { return nil }
+        if let runtime = processes[id] { return runtime.proposedPlan }
+        return needs.isRewound(id) ? nil : found[id]
+    }
+
+    /// The Sessions without a runtime that have a plan waiting, as far as they were opened.
+    var foundSessions: Set<SessionID> { Set(found.keys.filter { processes[$0] == nil && !needs.isRewound($0) }) }
+
+    /// The open transcript changed: is there a plan in it that waits? Only without a runtime, which knows by itself. Also takes one away that was
+    /// answered elsewhere.
+    func transcriptChanged(_ id: SessionID) {
+        guard processes[id] == nil, let mode = harnesses.driver(of: id).planMode, found[id] != nil || mode.isPlanMode(id) else { return }
+        looks[id, default: 0] += 1
+        let look = looks[id]
+        Task { [weak self] in
+            let plan = await mode.waitingPlan(of: id)
+            guard let self, looks[id] == look, processes[id] == nil, !answering.contains(id), found[id] != plan else { return }
+            found[id] = plan
+        }
+    }
+
+    /// Before a start: from here on the runtime has the plan, and loses it to whatever is sent.
+    func handOver(to runtime: SessionRuntime) {
+        if let plan = found.removeValue(forKey: runtime.sessionID) { runtime.reopen(plan) }
+    }
 
     /// The comments on a pending plan.
     func comments(on plan: ProposedPlan, in id: SessionID?) -> [PlanComment] {
@@ -71,17 +105,19 @@ final class PlanCoordinator {
 
     /// Answers a proposed plan. `revise` has the user's note; the comments go with it.
     func answer(_ answer: PlanAnswer, to plan: ProposedPlan, in id: SessionID) async {
-        guard let rt = processes[id], rt.proposedPlan == plan, let mode = harnesses.driver(of: id).planMode else { return }
+        guard pending(in: id) == plan, let mode = harnesses.driver(of: id).planMode else { return }
         // One nothing waits for goes at once: a second click mustn't answer it again.
-        let closed = rt.closePlan()
+        let closed = processes[id]?.closePlan() ?? found.removeValue(forKey: id)
+        answering.insert(id)
+        defer { answering.remove(id) }
         var full = answer
         if case .revise(let note) = answer { full = .revise(ReviewText.revision(comments(on: plan, in: id), note: note)) }
         // Revising too: there's nothing to read here until the next plan, which comes with a card of its own.
         if isShown, needs.selected() == id { hide() }
-        if let message = await mode.answer(full, to: plan, in: rt), await !prompts.answer(message, givesBack: false, in: id) {
+        if let message = await mode.answer(full, to: plan, in: id), await !prompts.answer(message, givesBack: false, in: id) {
             // It's still to be answered, with its comments.
             await mode.setPlanMode(true, for: id)
-            if let closed { rt.reopen(closed) }
+            if let closed { if let runtime = processes[id] { runtime.reopen(closed) } else { found[id] = closed } }
             if case .revise(let note) = answer, !note.isEmpty { needs.giveBack(note, id) }
             return
         }

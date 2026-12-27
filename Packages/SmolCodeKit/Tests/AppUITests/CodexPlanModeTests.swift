@@ -1,6 +1,8 @@
 import AppCore
 import Foundation
+import ReadModel
 import Runners
+@testable import SessionIndex
 import TestFixtures
 import Testing
 @testable import AppUI
@@ -228,12 +230,111 @@ struct CodexPlanModeTests {
         await end()
     }
 
-    /// The mode is kept, the card isn't: the plan is in the transcript, and a message goes on from it.
-    @Test func afterARestartTheSessionStillPlans() async throws {
-        await model.setMode(.auto, for: id)
-        await model.plans.command("", in: id)
+    // MARK: After a restart
+
+    nonisolated private static let thread = SessionID(CodexIndexSample.thread)
+    nonisolated private static func event(_ json: String) -> String { #"{"timestamp":"2026-12-26T10:00:00.000Z","type":"event_msg","payload":\#(json)}"# + "\n" }
+    nonisolated private static func item(_ turn: String, _ json: String) -> String {
+        event(#"{"type":"item_completed","thread_id":"\#(thread.rawValue)","turn_id":"\#(turn)","item":\#(json)}"#)
+    }
+    nonisolated private static func prompt(_ turn: String) -> String { item(turn, #"{"type":"UserMessage","id":"\#(turn)-p","content":[{"type":"text","text":"Hi"}]}"#) }
+    nonisolated private static func end(_ turn: String, _ type: String = "task_complete") -> String { event(#"{"type":"\#(type)","turn_id":"\#(turn)"}"#) }
+    nonisolated private static let planned = prompt("t1") + item("t1", ##"{"type":"Plan","id":"plan-1","text":"# Add hello\n\n- One"}"##)
+
+    private var rollout: URL { root.appending(path: "codex/sessions/2026/12/26/rollout-2026-12-26T10-00-00-\(Self.thread.rawValue).jsonl") }
+
+    /// A Codex Session from an earlier run of the app, still in plan mode, opened in a new one.
+    private func opened(_ lines: String) async throws -> AppModel {
+        try FileManager.default.createDirectory(at: rollout.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let meta = #"{"timestamp":"2026-12-26T10:00:00.000Z","type":"session_meta","payload":{"id":"\#(Self.thread.rawValue)","cwd":"\#(root.path)","source":"vscode"}}"# + "\n"
+        try (meta + lines).write(to: rollout, atomically: true, encoding: .utf8)
+        await model.harnesses.codex.setPlanMode(true, for: Self.thread)
+        return try await reopened()
+    }
+
+    private func reopened() async throws -> AppModel {
         let next = try Self.makeModel(root, defaults)
-        #expect(next.harnesses.codex.isPlanMode(id) && next.harnesses.codex.turnSettings(id) == CodexTurnSettings(mode: .auto, plans: true))
+        next.harnesses.codex.launcher = codex
+        await next.indexInBackground()
+        next.select(Self.thread)
+        try await wait { next.transcript?.rows.isEmpty == false }
+        return next
+    }
+
+    @Test func afterARestartAnOpenedSessionShowsItsPlanAgain() async throws {
+        let next = try await opened(Self.planned + Self.end("t1")), id = Self.thread
+        try await wait { next.plans.pending(in: id) != nil }
+        let plan = try #require(next.plans.pending(in: id))
+        #expect(plan == ProposedPlan(id: "plan-1", text: "# Add hello\n\n- One"))
+        next.attention.update()
+        #expect(next.attention.needsYou == [id] && next.runtimes.isEmpty && codex.sessions.isEmpty)  // viewing starts nothing
+        next.select(nil)
+        #expect(next.plans.pending(in: id) == plan && next.attention.state(of: id) == .needsYou)
+        next.select(id)
+        await next.plans.answer(.accept(then: nil), to: plan, in: id)
+        #expect(codex.prompts(id) == ["Implement the plan."] && next.plans.pending(in: id) == nil && !next.plans.isPlanMode(id))
+        await next.services.pool.shutdownAll()
+        await end()
+    }
+
+    @Test func aMessageClosesAPlanFoundInTheTranscript() async throws {
+        let next = try await opened(Self.planned + Self.end("t1")), id = Self.thread
+        try await wait { next.plans.pending(in: id) != nil }
+        await next.send("What about tests?")
+        #expect(next.plans.pending(in: id) == nil && codex.prompts(id) == ["What about tests?"])
+        await next.services.pool.shutdownAll()
+        await end()
+    }
+
+    @Test func anAnswerThatCouldntGoOutLeavesTheFoundPlanThere() async throws {
+        let next = try await opened(Self.planned + Self.end("t1")), id = Self.thread
+        try await wait { next.plans.pending(in: id) != nil }
+        let plan = try #require(next.plans.pending(in: id))
+        codex.errors.withLock { $0["thread/resume"] = "locked" }
+        await next.plans.answer(.accept(then: nil), to: plan, in: id)
+        #expect(next.plans.pending(in: id) == plan && next.plans.isPlanMode(id) && codex.prompts(id).isEmpty)
+        await next.services.pool.shutdownAll()
+        await end()
+    }
+
+    /// Codex isn't told, so its file still ends with the plan.
+    @Test func aRejectedPlanStaysAway() async throws {
+        var next = try await opened(Self.planned + Self.end("t1"))
+        let id = Self.thread
+        try await wait { next.plans.pending(in: id) != nil }
+        await next.plans.answer(.reject, to: try #require(next.plans.pending(in: id)), in: id)
+        #expect(next.plans.pending(in: id) == nil && codex.sessions.isEmpty)
+        next = try await reopened()
+        #expect(next.plans.isPlanMode(id))
+        #expect(await next.harnesses.codex.waitingPlan(of: id) == nil)
+        await end()
+    }
+
+    /// It goes on in Codex's own TUI while the Session is open here.
+    @Test func aPlanAnsweredElsewhereGoesAway() async throws {
+        let next = try await opened(Self.planned + Self.end("t1")), id = Self.thread
+        try await wait { next.plans.pending(in: id) != nil }
+        let file = try FileHandle(forWritingTo: rollout)
+        try file.seekToEnd()
+        try file.write(contentsOf: Data((Self.prompt("t2") + Self.end("t2")).utf8))
+        try file.close()
+        await next.transcript?.refresh()
+        try await wait { next.plans.pending(in: id) == nil }
+        await end()
+    }
+
+    @Test(arguments: [planned, planned + end("t1", "turn_aborted"), planned + end("t1") + prompt("t2") + end("t2"), prompt("t1") + end("t1")])
+    func onlyAnUnansweredPlanOfAFinishedTurnWaits(_ lines: String) async throws {
+        let next = try await opened(lines)
+        #expect(await next.harnesses.codex.waitingPlan(of: Self.thread) == nil)
+        await end()
+    }
+
+    @Test func outsidePlanModeNoPlanWaits() async throws {
+        let next = try await opened(Self.planned + Self.end("t1"))
+        #expect(await next.harnesses.codex.waitingPlan(of: Self.thread) != nil)
+        await next.harnesses.codex.setPlanMode(false, for: Self.thread)
+        #expect(await next.harnesses.codex.waitingPlan(of: Self.thread) == nil)
         await end()
     }
 }

@@ -34,7 +34,7 @@ struct AttentionStoreTests {
         return AttentionStore(store: index, workspaces: workspaces, activity: ActivityMonitor(), nested: NestedSessionsModel(store: index),
                               signals: AttentionSignals(runtimes: { s.runtimes }, terminalCenter: { nil }, terminals: { [] },
                                                         isStarting: { s.starting.contains($0) }, goalNeedsUser: { s.goals.contains($0) },
-                                                        sideChatParents: { [:] }, selected: { s.selected }, appIsActive: { s.active }))
+                                                        foundPlans: { [] }, sideChatParents: { [:] }, selected: { s.selected }, appIsActive: { s.active }))
     }
 
     private func eventually(_ what: Comment, _ done: () -> Bool) async throws {

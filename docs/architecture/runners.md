@@ -96,7 +96,8 @@ answer is an ordinary message (`PromptCoordinator.respond`), into the running tu
 then the Session needs the user. After a restart it's only the text in the transcript.
 **A proposed plan** (ADRs 0072, 0236) is a `ProposedPlan`, from a request that waits (`ExitPlanMode`) or from a turn that ended with one
 (`RunnerEvent.planProposed`, `SessionRuntime.plan`). `SessionRuntime.waiting` is what the card above the composer shows: a request, a question, else the plan. A plan
-without a request stays as a question does, and is gone after a restart (the Session still plans). `PlanCoordinator.answer` has the driver carry the answer out
+without a request stays as a question does. After a restart it's found in the transcript when the Session is opened, and again whenever that changes
+(`PlanCoordinator.transcriptChanged`, `HarnessPlanMode.waitingPlan`, `CodexTurns.waitingPlan`); the runtime takes it over at the first start (`handOver`). `PlanCoordinator.answer` has the driver carry the answer out
 (`HarnessPlanMode.answer`): Claude Code's decides on the request, Codex's returns the next message, "Implement the plan." or the comments. If that can't go out, the plan
 is there again.
 **Plan mode in Codex:** `CodexPicks.plans`, beside the mode the plan will be carried out in, never a last pick. `CodexRunner.turnFields` names the mode (`collaborationMode`) in turns

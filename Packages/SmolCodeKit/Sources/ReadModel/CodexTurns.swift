@@ -11,9 +11,18 @@ public struct CodexTurns: Sendable, Equatable {
         public var hasEnded = false
         /// A review: Codex can fork after it, but not rewind to before it.
         public var isReview = false
+        /// The plan it ended with, in plan mode. A stopped turn proposes none.
+        public var plan: Plan?
         fileprivate var firstPrompt = 0
         fileprivate var lastPrompt = 0
     }
+
+    public struct Plan: Sendable, Equatable {
+        public var id: String, text: String
+    }
+
+    /// The plan nobody has answered: the last turn ended with it, and no other began.
+    public var waitingPlan: Plan? { turns.last.flatMap { $0.hasEnded ? $0.plan : nil } }
 
     public private(set) var turns: [Turn] = []
     /// The review going on. Its reviewer's lines have a turn ID of their own, which never gets an end.
@@ -49,6 +58,7 @@ public struct CodexTurns: Sendable, Equatable {
         case "task_complete", "turn_aborted":
             guard turns[index].id == id else { return }
             turns[index].hasEnded = true
+            if payload["type"] == "turn_aborted" { turns[index].plan = nil }
             if review == index { review = nil }
         case "item_completed":
             guard let item = payload["item"], let line = item["id"]?.stringValue else { return }
@@ -59,6 +69,7 @@ public struct CodexTurns: Sendable, Equatable {
             let type = item["type"]?.stringValue
             if type == "EnteredReviewMode" { (turns[index].isReview, review) = (true, index) }
             if type == "ExitedReviewMode" { review = nil }
+            if type == "Plan", let text = item["text"]?.stringValue, !text.isEmpty { turns[index].plan = Plan(id: line, text: text) }
             if type == "EnteredReviewMode" || type == "UserMessage" && turns[index].id == id {
                 if turns[index].firstPrompt == 0 { turns[index].firstPrompt = place }
                 turns[index].lastPrompt = place

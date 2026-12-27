@@ -26,10 +26,13 @@ with the plan, and its plan mode is only instructions: the sandbox stays as it w
   planned would be done.
 - **Plan mode is the Session's own.** A new Session, a fork and a side chat start without it. A nested Session of a planning one plans too: it may be no looser than its
   parent (ADR 0205).
-- **After a restart** the Session still plans, and the plan is text in the transcript, without its card. The app keeps no copy: the conversation may have gone on elsewhere.
+- **After a restart the plan is there again once the Session is opened,** read from its transcript: the Session still plans, its last turn ended with a plan, and no
+  other began. The app keeps no copy, so a plan answered elsewhere goes away by itself. Only a rejection is kept (the plan's ID), as Codex isn't told of one. Nothing
+  starts until the answer. Until it's opened the sidebar doesn't know of the plan. Claude Code's request ends with its process, so its plan doesn't come back.
 
 ## Alternatives considered
 
 - **A made-up request for Codex:** less to change, but every place that answers a request would have to know that nobody waits for this one.
 - **Codex's plan mode as it is, with write access:** the model kept to its instructions when tried, but "plan before changing anything" would rest on that alone.
-- **Bringing the card back from the transcript after a restart:** the index would have to know of plans, for the sidebar. It can come later.
+- **No card after a restart** (the first version): the Session was still in plan mode, and nothing said that a plan waited.
+- **Marking the Session in the sidebar right after launch:** the index would have to know of plans. It can come later.

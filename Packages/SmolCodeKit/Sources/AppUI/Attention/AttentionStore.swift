@@ -19,6 +19,8 @@ struct AttentionSignals {
     var isStarting: @MainActor (SessionID) -> Bool
     /// Its goal is paused until the user does something.
     var goalNeedsUser: @MainActor (SessionID) -> Bool
+    /// The Sessions whose transcript has a plan to answer, and that have no Runner yet (a Runner's own plan is in its runtime).
+    var foundPlans: @MainActor () -> Set<SessionID>
     /// Side chat → the Session it belongs to.
     var sideChatParents: @MainActor () -> [SessionID: SessionID]
     var selected: @MainActor () -> SessionID?
@@ -97,14 +99,14 @@ final class AttentionStore {
     /// The agent's question or proposed plan outlived its turn, here or in a side chat.
     private func asksAfterTurn(_ id: SessionID) -> Bool {
         let runtimes = signals.runtimes()
-        return runtimes[id]?.question != nil || runtimes[id]?.plan != nil || signals.sideChatParents().contains { $0.value == id && runtimes[$0.key]?.question != nil }
+        return runtimes[id]?.question != nil || runtimes[id]?.plan != nil || signals.foundPlans().contains(id) || signals.sideChatParents().contains { $0.value == id && runtimes[$0.key]?.question != nil }
     }
 
     /// Sessions that may have a non-idle state (everything else is idle by construction).
     var candidates: Set<SessionID> {
         Set(signals.runtimes().keys).union(signals.terminalCenter()?.attention.keys.map { $0 } ?? []).union(activity.live.keys)
             .union(activity.writing).union(activity.reported.values.joined()).union(activity.finished)
-            .union(workspaces.sidebar.blocked.map(SessionID.init))
+            .union(workspaces.sidebar.blocked.map(SessionID.init)).union(signals.foundPlans())
     }
 
     /// Clears "done, not reviewed" from every signal (only what changed is written).

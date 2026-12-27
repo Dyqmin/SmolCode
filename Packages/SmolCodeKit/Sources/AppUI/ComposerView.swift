@@ -62,15 +62,15 @@ struct ComposerView: View {
                             .padding(.horizontal, theme.spacing.ml).padding(.vertical, theme.spacing.s)
                             .raisedPanel(theme)
                     }
-                    if let runtime, let waiting = runtime.waiting {
+                    if let waiting = runtime?.waiting ?? model.plans.pending(in: id).map(SessionRuntime.Waiting.plan) {
                         // The Plan view has the same buttons.
                         if !(waiting.isPlan && model.plans.isShown) {
-                            WaitingCard(runtime: runtime, waiting: waiting)
+                            WaitingCard(id: id, runtime: runtime, waiting: waiting)
                                 .id(waiting.id)
                                 .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
                         }
                     } else if let asked = model.nestedWork.nestedRequest(of: id) {
-                        WaitingCard(runtime: asked.runtime, waiting: asked.waiting,
+                        WaitingCard(id: asked.child, runtime: asked.runtime, waiting: asked.waiting,
                                     from: (asked.title, { model.openForkParent(asked.child) }))
                             .id(asked.waiting.id)
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottom)))
@@ -118,7 +118,7 @@ struct ComposerView: View {
             }
             .modifier(ComposerPlace(floating: floating != nil))
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: pickerOpen)
-            .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: runtime?.waiting?.id ?? model.nestedWork.nestedRequest(of: id)?.waiting.id)
+            .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: runtime?.waiting?.id ?? model.plans.pending(in: id)?.id ?? model.nestedWork.nestedRequest(of: id)?.waiting.id)
             // Covered by the maximized side pane, its shortcuts (⌘↩, an approval's) are off.
             .disabled(floating == nil && model.toggles.sidePane.cover.settled)
             .onChange(of: text) { _, new in if acts { textChanged(new) } }
@@ -1099,7 +1099,9 @@ struct ComposerFieldLayout: Layout {
 private struct WaitingCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    let runtime: SessionRuntime
+    let id: SessionID
+    /// Nil for a plan from before the app was started.
+    let runtime: SessionRuntime?
     let waiting: SessionRuntime.Waiting
     /// The nested Session that asks, when it isn't the one shown (ADR 0206).
     var from: (title: String, open: () -> Void)? = nil
@@ -1112,12 +1114,11 @@ private struct WaitingCard: View {
     }
 
     @ViewBuilder private var card: some View {
-        let id = runtime.sessionID
         switch waiting {
         case .request(let request):
             ApprovalCardView(request: request, agent: model.agentName(id),
-                             reason: runtime.inFlight.last(where: { !$0.text.isEmpty })?.text ?? request.description,
-                             respond: { decision in Task { await model.prompts.respond(request, decision, in: runtime) } }, from: from)
+                             reason: runtime?.inFlight.last(where: { !$0.text.isEmpty })?.text ?? request.description,
+                             respond: { decision in if let runtime { Task { await model.prompts.respond(request, decision, in: runtime) } } }, from: from)
         case .plan(let plan):
             ProposedPlanCard(plan: plan, agent: model.agentName(id), choices: model.plans.choices(in: id), actions: PlanCardActions(
                 open: { model.plans.show() },

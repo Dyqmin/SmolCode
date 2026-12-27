@@ -53,6 +53,7 @@ public final class AppModel {
             terminals: { [weak self] in self.map { Set($0.terminals.runners.keys) } ?? [] },
             isStarting: { [weak self] in self?.prompts.starting[$0] != nil },
             goalNeedsUser: { [weak self] in if case .paused(_, needsUser: true)? = self?.goals[$0]?.state { true } else { false } },
+            foundPlans: { [weak self] in self?.plans.foundSessions ?? [] },
             sideChatParents: { [weak self] in self?.sideChats.parents ?? [:] },
             selected: { [weak self] in self?.selectedSessionID }))
     /// Whose login each Session runs under, how each Account is logged in, and logging in.
@@ -107,7 +108,10 @@ public final class AppModel {
                      transcriptFile: { [weak self] in self?.transcriptURL(of: $0) },
                      newTranscriptFile: { [unowned self] in newTranscriptURL($0) },
                      title: { [weak self] in self?.title(of: $0) ?? "" },
-                     rowsChanged: { [weak self] in self?.runtimes[$0]?.reconcile(with: $1, lines: $2) },
+                     rowsChanged: { [weak self] in
+                         self?.runtimes[$0]?.reconcile(with: $1, lines: $2)
+                         self?.plans.transcriptChanged($0)
+                     },
                      rootChanged: { [weak self] in self?.sideChats.follow(root: $0) },
                      transcriptCut: { [weak self] in self?.sideChats.transcriptCut(at: $0, of: $1) }))
     public var selectedSession: SessionRecord? { selection.record }
@@ -129,7 +133,10 @@ public final class AppModel {
         needs: .init(services: { [weak self] in await self?.readyServices() },
                      commitDraft: { [weak self] in self?.commitDraft($0) },
                      folder: { [weak self] in self?.cwd(of: $0) },
-                     follow: { [weak self] in self?.bindings.follow($0) },
+                     follow: { [weak self] in
+                         self?.bindings.follow($0)
+                         self?.plans.handOver(to: $0)
+                     },
                      rewindTaken: { [weak self] in self?.rewinds.taken($0) },
                      transcriptMoved: { [weak self] in await self?.transcriptMoved(to: $0, of: $1) },
                      started: { [weak self] in await self?.bindings.started($0) },
@@ -197,6 +204,7 @@ public final class AppModel {
     @ObservationIgnored private(set) lazy var plans: PlanCoordinator = .init(
         harnesses: harnesses, processes: processes, prompts: prompts, shellCommands: shellCommands, toggles: toggles, motion: motion,
         needs: .init(selected: { [weak self] in self?.selectedSessionID }, runsInTerminal: { [weak self] in self?.terminals.isRunning($0) == true },
+                     isRewound: { [weak self] in self?.pendingRewinds[$0] != nil },
                      giveBack: { [weak self] in self?.composer.giveBack($0, to: $1, shown: self?.selectedSessionID) }))
     /// What's typed in the composer.
     @ObservationIgnored private(set) lazy var commandWork: CommandCoordinator = .init(
