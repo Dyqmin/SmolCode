@@ -78,6 +78,7 @@ Inside `AppUI` there are three kinds of owners ([ADR 0232](../decisions/0232-fea
 - **Coordinators** do work across several of them: `RuntimeCoordinator` (the one way to start a headless process; it and `TerminalCoordinator` share `SessionLifecycle`, ADR 0233), `PromptCoordinator`,
   `ForkCoordinator`, `RewindCoordinator`, `GoalCoordinator`, `NestedSessionCoordinator`, `PlanCoordinator`, `TerminalCoordinator`,
   `RemoteControlCoordinator`, `DraftCheckoutCoordinator`, `WorktreeCoordinator`, `CommandCoordinator` (what's typed, on its way to whoever does it).
+  `RuntimeBindings` says what a Session's turns, goal and commands set off in the others.
 - **Drivers** do what's particular to a harness ([adding a harness](adding-a-harness.md)).
 
 `AppModel` puts them together and answers for the selected Session. A store or coordinator is given what it needs and never holds `AppModel`

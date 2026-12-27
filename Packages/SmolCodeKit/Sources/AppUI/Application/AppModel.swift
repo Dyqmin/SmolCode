@@ -129,13 +129,18 @@ public final class AppModel {
         needs: .init(services: { [weak self] in await self?.readyServices() },
                      commitDraft: { [weak self] in self?.commitDraft($0) },
                      folder: { [weak self] in self?.cwd(of: $0) },
-                     follow: { [weak self] in self?.follow($0) },
+                     follow: { [weak self] in self?.bindings.follow($0) },
                      rewindTaken: { [weak self] in self?.rewinds.taken($0) },
                      transcriptMoved: { [weak self] in await self?.transcriptMoved(to: $0, of: $1) },
-                     started: { [weak self] in await self?.processStarted($0) },
+                     started: { [weak self] in await self?.bindings.started($0) },
                      stoppedIdle: { [weak self] in self?.remoteControl.processStopped($0) },
                      show: { [weak self] in self?.processStatus = $0 }))
     var runtimes: [SessionID: SessionRuntime] { processes.runtimes }
+    /// What they set off in the other features.
+    @ObservationIgnored private lazy var bindings: RuntimeBindings = .init(
+        harnesses: harnesses, pullRequests: pullRequests, nestedWork: nestedWork, goalWork: goalWork, usage: usage, commandNotes: commandNotes,
+        connectors: connectors, remoteControl: remoteControl,
+        needs: .init(noteBranch: { [weak self] in self?.noteBranch(of: $0) }, connectorPlace: { [weak self] in self?.connectorPlace(of: $0) }))
     /// Sending what the user writes.
     @ObservationIgnored private(set) lazy var prompts: PromptCoordinator = .init(
         harnesses: harnesses, processes: processes, composer: composer, nested: nested, commandNotes: commandNotes,
@@ -639,49 +644,6 @@ public final class AppModel {
     /// The folder a Session's `!` commands run in: its own, or the one chosen for a new Session.
     func shellFolder(_ id: SessionID) -> String? {
         selectedSession.flatMap { $0.sessionID == id ? $0.cwd : nil } ?? drafts[id]?.folder?.path ?? drafts.newSessions[id]?.path
-    }
-
-    /// What a Session's turns, goal and commands set off elsewhere. Before each start.
-    private func follow(_ rt: SessionRuntime) {
-        let id = rt.sessionID, driver = driver(of: id)
-        rt.onResult = { [weak self] result in
-            driver.turnEnded(id, result)
-            if let self {
-                // Before its pull requests are looked for: they're found by the branch (ADR 0217).
-                if !has(.recordsBranch, id) { noteBranch(of: id) }
-                if driver.connectors != nil { Task { if let place = self.connectorPlace(of: id) { await self.connectors.turnEnded(at: place) } } }
-            }
-            self?.pullRequests.turnEnded(id)
-            self?.nestedWork.turnEnded(id, result)
-            Task { await self?.nestedWork.settle() }
-        }
-        rt.onSettled = { [weak self] exited in
-            if exited { self?.nestedWork.processEnded(id); self?.usage.stopWaiting(for: id) }
-            Task { await self?.nestedWork.settle() }
-            Task { await self?.goalWork.startWaiting(id) }
-        }
-        rt.onGoal = { [weak self] in self?.goalWork.changed($0, in: id) }
-        rt.onState = { [weak self] in self?.goalWork.runClock(id, $0 == .running) }
-        rt.onCommandStopped = { [weak self] in self?.commandNotes.note(command: $0, stopped: $1, in: id) }
-        // Its harness tells the agent little (codex-facts), and nothing of a command the user stopped: it hears it with the next message, or
-        // at once while it works towards a goal (ADR 0230).
-        rt.onCommandEnded = { [weak self] command, end in
-            self?.commandNotes.add([CommandNotes.line(command, end)], for: id)
-            Task { await self?.goalWork.tellOfCommands(id) }
-            // Its Session may have been all that kept a nested one waiting for a slot.
-            Task { await self?.nestedWork.settle() }
-        }
-    }
-
-    /// Remote Control lasts as long as the process: a restart (rewind, MCP change, back from the terminal, a crash) turns it back on.
-    private func processStarted(_ rt: SessionRuntime) async {
-        let id = rt.sessionID
-        await remoteControl.processStarted(rt)
-        guard driver(of: id).connectors != nil else { return }
-        Task { [weak self] in
-            guard let self, let place = connectorPlace(of: id) else { return }
-            await connectors.processStarted(at: place)
-        }
     }
 
     func transcriptExists(_ id: SessionID) -> Bool {
