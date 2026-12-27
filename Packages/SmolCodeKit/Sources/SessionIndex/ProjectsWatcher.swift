@@ -10,6 +10,7 @@ public final class ProjectsWatcher: @unchecked Sendable {
     private let latency: TimeInterval
     private let handler: Handler
     private let queue = DispatchQueue(label: "ProjectsWatcher", qos: .utility)
+    private static let onQueue = DispatchSpecificKey<ObjectIdentifier>()
     private var stream: FSEventStreamRef?
 
     /// `latency` is FSEvents' coalescing window in seconds.
@@ -22,19 +23,30 @@ public final class ProjectsWatcher: @unchecked Sendable {
         self.roots = roots
         self.latency = latency
         self.handler = handler
+        queue.setSpecific(key: Self.onQueue, value: ObjectIdentifier(queue))
+    }
+
+    /// What a callback needs. The stream keeps it, so one still running when the watcher goes uses nothing that's gone.
+    private final class Callback: Sendable {
+        let handler: Handler
+        init(_ handler: @escaping Handler) { self.handler = handler }
     }
 
     deinit { stop() }
 
     public func start() {
         guard stream == nil, !roots.isEmpty else { return }
+        let own = Unmanaged.passRetained(Callback(handler))
+        defer { own.release() }  // the stream has retained it by then
         var context = FSEventStreamContext(
-            version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
+            version: 0, info: own.toOpaque(),
+            retain: { info in info.map { UnsafeRawPointer(Unmanaged<Callback>.fromOpaque($0).retain().toOpaque()) } },
+            release: { info in if let info { Unmanaged<Callback>.fromOpaque(info).release() } }, copyDescription: nil)
         let flags = UInt32(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes
                            | kFSEventStreamCreateFlagNoDefer | kFSEventStreamCreateFlagWatchRoot)
         let callback: FSEventStreamCallback = { _, info, count, paths, _, _ in
             guard let info else { return }
-            let watcher = Unmanaged<ProjectsWatcher>.fromOpaque(info).takeUnretainedValue()
+            let watcher = Unmanaged<Callback>.fromOpaque(info).takeUnretainedValue()
             let array = Unmanaged<CFArray>.fromOpaque(paths).takeUnretainedValue() as? [String] ?? []
             var unique = Set<String>()
             let urls = array.prefix(count).compactMap { unique.insert($0).inserted ? URL(fileURLWithPath: $0) : nil }
@@ -51,9 +63,15 @@ public final class ProjectsWatcher: @unchecked Sendable {
 
     public func stop() {
         guard let s = stream else { return }
-        FSEventStreamStop(s)
-        FSEventStreamInvalidate(s)
-        FSEventStreamRelease(s)
+        // On the callbacks' queue: WatchRoot's callback for a renamed folder can still be running when this is
+        // called from another thread.
+        let end = {
+            FSEventStreamStop(s)
+            FSEventStreamInvalidate(s)
+            FSEventStreamRelease(s)
+        }
+        // Called from a handler, this is that queue already, and FSEvents still uses the stream until the callback returns.
+        if DispatchQueue.getSpecific(key: Self.onQueue) == ObjectIdentifier(queue) { queue.async(execute: end) } else { queue.sync(execute: end) }
         stream = nil
     }
 }
