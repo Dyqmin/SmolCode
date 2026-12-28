@@ -38,6 +38,20 @@ from their shell. Only `PATH`: every other variable is still the app's own.
   reach children; per-folder hooks (`.nvmrc` with `nvm use` on `cd`, direnv) don't run; a change to `.zshrc`
   takes effect at the next launch. Widen to the whole environment if a real case needs it.
 
+**The last good `PATH` is kept between launches** (added 2026-12-28). The first start of each launch waited for the
+shell (0.13–0.5 s measured on one Mac, more with a slow `.zshrc`) to learn a value that rarely changes.
+
+- **Stored:** in the app's support folder (`shell-path.json`, `ShellPATHFile`): the shell, its `PATH`, and which of
+  its folders existed. No other variable.
+- **Used** at once by the first start of the next launch. The shell is read 5 s later, in the background, for later starts and
+  launches. Viewing still spawns nothing: only a start leads to that read.
+- **Not used** when `$SHELL` is another one, or a folder that existed is gone (nvm's, after a Node upgrade). When the
+  CLI isn't found on it, the shell is read before the start fails.
+- **A shell that can't be read** leaves the saved one in place, in the file and for children.
+- **What it costs:** after a change to `.zshrc`, the first start of the next launch still gets the old `PATH`, and a
+  Session started before the background read keeps it until the app quits. Sessions started later get the new one.
+- The debug view's "Environment" says which one children get.
+
 ## Why
 
 launchd gives a GUI app a bare `PATH`, and the CLI's Bash tool uses the `PATH` of the `claude` process: it

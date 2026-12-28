@@ -80,7 +80,11 @@ final class RuntimeCoordinator {
         repeat {
             driver = harnesses.driver(of: id)
             // Both throw before anything of the draft is settled.
-            try driver.checkInstalled(services)
+            do { try driver.checkInstalled(services) } catch {
+                // Not on the `PATH` an earlier launch saved: it may have moved since.
+                guard await services.replaceRememberedPATH() else { throw error }
+                try driver.checkInstalled(services)
+            }
             try await draftCheckout.checkOut(id, in: needs.folder(id))
         } while harnesses.driver(of: id) !== driver  // another agent was picked while git worked
         needs.commitDraft(id)

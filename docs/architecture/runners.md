@@ -517,7 +517,8 @@ article says `claude -p` still draws from subscription limits; the evidence is i
 - Process services (`ProcessSupervisor`, `RunnerPool`, `FileSessionLock`) are created on first use. At
   launch the app runs `reapOnLaunch()` then `audit()`; neither spawns anything. Before the first spawn,
   `RunnerServices.ready()` reads the `PATH` of the user's shell once when the app has launchd's bare one
-  (`LoginShellResolver`: `$SHELL -l -i -c`, `printenv PATH` between markers, 10 s timeout, group killed after) and
+  (`LoginShellResolver`: `$SHELL -l -i -c`, `printenv PATH` between markers, 10 s timeout, group killed after; the one an
+  earlier launch saved in `shell-path.json` is used at once, and the shell read 5 s later) and
   every child gets it, `!` commands included (then as `$SHELL -c`); other variables stay the app's (ADR 0171). `claude` is located on that
   PATH, then in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin`.
 - A new Session gets its ID up front (`SessionLaunch.newSession()`); its JSONL path is predicted from the
