@@ -1,9 +1,18 @@
 @preconcurrency import AVFoundation
 import Foundation
 
+/// Records an utterance.
+public protocol DictationRecorder: AnyObject {
+    /// The input level (0…1) for the button's meter, called on any thread.
+    var onLevel: (@Sendable (Float) -> Void)? { get set }
+    func start() throws
+    /// Stops and returns everything recorded.
+    func stop() -> [Float]
+}
+
 /// Records the default microphone with `AVAudioEngine` into 16 kHz mono Float32, the format every engine takes.
 /// The engine runs only between `start` and `stop`; nothing listens otherwise.
-public final class AudioRecorder: @unchecked Sendable {
+public final class AudioRecorder: DictationRecorder, @unchecked Sendable {
     private let engine = AVAudioEngine()
     private let lock = NSLock()
     private var samples: [Float] = []
