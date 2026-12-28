@@ -24,11 +24,11 @@ struct FilesModelTests {
     /// `npm ci` rewriting node_modules mustn't run git again; a change anywhere else, `.git` included, does.
     @Test func changesOnlyInSkippedFoldersAreIgnored() {
         let modules = ["node_modules/a/lib", "libs/x/node_modules/b"]
-        #expect(FilesModel.onlyInSkippedFolders(modules))
-        #expect(!FilesModel.onlyInSkippedFolders(modules + ["src"]))
-        #expect(!FilesModel.onlyInSkippedFolders([".git"]))
-        #expect(!FilesModel.onlyInSkippedFolders([""]))
-        #expect(!FilesModel.onlyInSkippedFolders([]))
+        #expect(FileTreeGitStatus.onlyInSkippedFolders(modules))
+        #expect(!FileTreeGitStatus.onlyInSkippedFolders(modules + ["src"]))
+        #expect(!FileTreeGitStatus.onlyInSkippedFolders([".git"]))
+        #expect(!FileTreeGitStatus.onlyInSkippedFolders([""]))
+        #expect(!FileTreeGitStatus.onlyInSkippedFolders([]))
     }
 
     @Test func listsOpensAndRestores() async throws {
@@ -82,13 +82,13 @@ struct FilesModelTests {
         let generation = files.generation
 
         try write("a.ts", "changed\n")
-        try await eventually { files.mark("a.ts") == .modified }
+        try await eventually { files.gitStatus.mark("a.ts") == .modified }
         #expect(files.generation == generation)
 
         try write("src/new.ts", "n\n")
-        try await eventually { files.mark("src/new.ts") == .added }
+        try await eventually { files.gitStatus.mark("src/new.ts") == .added }
         try await eventually { files.loadedChildren(of: "src")?.map(\.name) == ["b.ts", "new.ts"] }
-        #expect(files.folderMark("src") == .added)
+        #expect(files.gitStatus.folderMark("src") == .added)
         #expect(files.loadedChildren(of: "other") == nil)
 
         // A folder swapped in: only its parent is reported.
@@ -112,21 +112,21 @@ struct FilesModelTests {
         let files = FilesModel()
         files.attach(folder)
         defer { files.detach() }
-        try await eventually { files.isIgnored(".env") }
+        try await eventually { files.gitStatus.isIgnored(".env") }
         // A tracked file the rules match isn't ignored.
         #expect(files.children(of: "tracked").map(\.name) == [".env"])
-        try await eventually { files.loadedChildren(of: "tracked") != nil && !files.isIgnored("tracked/.env") }
+        try await eventually { files.loadedChildren(of: "tracked") != nil && !files.gitStatus.isIgnored("tracked/.env") }
         // Known at once when the panel opens again.
         files.detach()
         files.attach(folder)
-        #expect(files.isIgnored(".env") && !files.isIgnored("tracked/.env"))
+        #expect(files.gitStatus.isIgnored(".env") && !files.gitStatus.isIgnored("tracked/.env"))
         try await eventually { files.loadedChildren(of: "") != nil }
         #expect(files.children(of: "").map(\.name) == ["dist", "tracked", ".env", ".gitignore", "a.ts"])
         #expect(files.children(of: "dist").map(\.name) == ["app.js"])
-        #expect(files.isIgnored("dist") && files.isIgnored("dist/app.js") && !files.isIgnored("a.ts"))
+        #expect(files.gitStatus.isIgnored("dist") && files.gitStatus.isIgnored("dist/app.js") && !files.gitStatus.isIgnored("a.ts"))
 
         try write(".gitignore", "*.js\n")
-        try await eventually { !files.isIgnored(".env") && !files.isIgnored("dist") && files.isIgnored("dist/app.js") }
+        try await eventually { !files.gitStatus.isIgnored(".env") && !files.gitStatus.isIgnored("dist") && files.gitStatus.isIgnored("dist/app.js") }
     }
 
     /// The outline keeps its rows, open folders included, when a folder's contents change.

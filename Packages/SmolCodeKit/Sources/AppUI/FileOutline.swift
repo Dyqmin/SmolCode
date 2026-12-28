@@ -135,8 +135,8 @@ struct FileOutline: NSViewRepresentable {
         /// Rebuilds the rows when the listing or the changes shown change; keeps open folders open.
         func update() {
             guard let outline else { return }
-            if shownMarks != files.marksGeneration {
-                shownMarks = files.marksGeneration
+            if shownMarks != files.gitStatus.generation {
+                shownMarks = files.gitStatus.generation
                 // New git marks: the rows on screen show them again; the others get theirs when they're made.
                 refreshRows { !($0 is ChangeNode) && !($0 is UntrackedNode) }
             }
@@ -357,8 +357,8 @@ struct FileOutline: NSViewRepresentable {
                 cell.configure(untracked: untracked.paths.count)
             } else {
                 let path = node.path
-                cell.configure(node, mark: node.entry.isFolder ? files.folderMark(path) : files.mark(path),
-                               ignored: files.isIgnored(path))
+                cell.configure(node, mark: node.entry.isFolder ? files.gitStatus.folderMark(path) : files.gitStatus.mark(path),
+                               ignored: files.gitStatus.isIgnored(path))
             }
         }
 

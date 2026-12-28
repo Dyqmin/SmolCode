@@ -138,7 +138,7 @@ struct FolderList: View {
                     ForEach(rows) { row in
                         FolderListRow(entry: row.entry, depth: row.depth, current: row.path == current,
                                       open: expanded.contains(row.path),
-                                      ignored: files.isIgnored(row.path), height: rowHeight) {
+                                      ignored: files.gitStatus.isIgnored(row.path), height: rowHeight) {
                             if row.entry.isFolder {
                                 if expanded.contains(row.path) { expanded.remove(row.path) } else { expanded.insert(row.path) }
                             } else {
