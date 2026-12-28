@@ -1,7 +1,7 @@
 import AppCore
 import AppKit
 import Foundation
-import Layouts
+@testable import Layouts
 import Testing
 @testable import AppUI
 
@@ -200,5 +200,33 @@ struct TranscriptTableTests {
         try await settle(shown)
         #expect(abs(clip.bounds.maxY - shown.scroll.contentInsets.bottom - end) <= 1)
         #expect(shown.coordinator.isAtEnd)
+    }
+
+    /// Selecting text autoscrolls on a timer, wherever the pointer is. With the sidebar dragged to a fraction of a point the
+    /// transcript started between two pixels, and each autoscroll moved it by that fraction: the rows crept left and
+    /// jumped back while text was selected.
+    @Test func selectingTextWithTheSidebarAtAFractionOfAPointMovesNothing() async throws {
+        let shown = try await show(try longTranscript(turns: 20), width: 1218, scrollers: .overlay)
+        let clip = shown.scroll.contentView
+        let session = PanelFrames(width: 1218, sidebar: .init(open: true, width: 303.972), sides: []).session
+        shown.scroll.frame = NSRect(x: session.x, y: 0, width: session.width, height: 900)
+        try await settle(shown)
+        shown.coordinator.scrollToEnd()
+        try await settle(shown)
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: (clip.bounds.minY - 500).rounded()))
+        try await settle(shown)
+        func drag(to point: NSPoint) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: .leftMouseDragged, location: point, modifierFlags: [], timestamp: 0,
+                                            windowNumber: shown.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        let view = try #require(shown.replies.first), start = clip.bounds.origin
+        for _ in 0..<60 {
+            #expect(!view.autoscroll(with: try drag(to: NSPoint(x: session.x + 400, y: 450))))
+            #expect(clip.bounds.origin == start)
+        }
+        // Past the bottom edge the transcript still follows the pointer, and only down.
+        #expect(view.autoscroll(with: try drag(to: NSPoint(x: session.x + 400, y: -20))))
+        #expect(clip.bounds.minY > start.y)
+        #expect(clip.bounds.minX == start.x)
     }
 }

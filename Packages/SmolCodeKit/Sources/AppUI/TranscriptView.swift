@@ -373,8 +373,9 @@ struct TranscriptTable: NSViewRepresentable {
         private func estimatedHeight(_ row: Int) -> CGFloat {
             switch transcript.rows[row] {
             case .assistantMessage(_, let offsets):
-                return Self.estimatedReplyHeight + CGFloat(transcript.replyLength(offsets)) * Self.heightPerByte
-                    * theme.readableWidth / max(textWidth(layoutWidth), 1)
+                // Whole points, like measured rows: every row starts on a pixel.
+                return (Self.estimatedReplyHeight + CGFloat(transcript.replyLength(offsets)) * Self.heightPerByte
+                    * theme.readableWidth / max(textWidth(layoutWidth), 1)).rounded()
             case .prompt: return Self.estimatedPromptHeight
             default: return Self.estimatedHeight
             }
@@ -1166,7 +1167,8 @@ final class TranscriptScrollView: PanelScrollView {
         let room = frame.width - scroller - shift, column = theme.readableWidth + 2 * theme.spacing.xl
         let scale = window?.backingScaleFactor ?? 2
         let side = room > column ? ((room - column) / 2 * scale).rounded(.down) / scale : 0
-        let edges = NSEdgeInsets(top: floating.safeTop + floating.top + 8, left: side, bottom: floating.bottom + 8,
+        // Whole points: scrolled to the end over a composer 0.4 pt taller, the rows sat between two pixels.
+        let edges = NSEdgeInsets(top: (floating.safeTop + floating.top + 8).rounded(.up), left: side, bottom: (floating.bottom + 8).rounded(.up),
                                  right: room > column ? room - column - side + shift : shift)
         if !NSEdgeInsetsEqual(edges, contentInsets) {
             applying = true

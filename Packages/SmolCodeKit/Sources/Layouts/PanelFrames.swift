@@ -29,14 +29,24 @@ struct PanelFrames: Equatable {
     static let minSession: CGFloat = ContentPanelMetrics.minWidth
 
     /// `sidebar`: nil without one. A closed panel is just past its edge, at the width it would have.
+    ///
+    /// Panels are whole points wide, so every pane starts on a pixel. A dragged edge left the sidebar at a fraction, and in a
+    /// scroll view between two pixels AppKit's autoscroll (which runs all the while text is being selected) moves the
+    /// content by that fraction again and again: the transcript crept left and jumped back a point.
     init(width total: CGFloat, sidebar: Side?, sides: [Side]) {
+        func whole(_ side: Side) -> Side {
+            var side = side
+            side.width.round()
+            return side
+        }
+        let sidebar = sidebar.map(whole), sides = sides.map(whole)
         var start: CGFloat = 0
         if let sidebar {
-            let width = min(sidebar.width, max(0, total - Self.minSession))
+            let width = min(sidebar.width, max(0, total - Self.minSession).rounded(.down))
             self.sidebar = Span(x: sidebar.open ? 0 : -width, width: width)
             if sidebar.open { start = width }
         }
-        let widths = Self.share(max(0, total - start - Self.minSession), among: sides)
+        let widths = Self.share(max(0, total - start - Self.minSession), among: sides).map { $0.rounded(.down) }
         let session = max(total - start - widths.reduce(0, +), 0)
         self.session = Span(x: start, width: session)
         var x = start + session

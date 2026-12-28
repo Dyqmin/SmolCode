@@ -10,6 +10,15 @@ struct PanelFramesTests {
         PanelFrames(width: width, sidebar: sidebar.map { .init(open: $0, width: 280) }, sides: sides)
     }
 
+    /// Edges dragged to a fraction of a point, and two panels sharing an odd rest: every pane still starts on a pixel.
+    @Test(arguments: [1218, 1100, 901] as [CGFloat])
+    func panesStartOnWholePoints(width: CGFloat) {
+        let f = PanelFrames(width: width, sidebar: .init(open: true, width: 303.972),
+                            sides: [.init(open: true, width: 340.41, usable: 180.5), .init(open: true, width: 298.7, usable: 180.5)])
+        for x in [f.session.x, f.session.end] + f.sides.flatMap({ [$0.x, $0.end] }) { #expect(x == x.rounded()) }
+        #expect(f.sides.last?.end == width)
+    }
+
     /// The row never overflows, and what a panel needs to be of use comes before an even share that would leave both useless.
     @Test(arguments: [(1500, [440, 640, 420]), (820, [360, 90, 370]), (600, [360, 120, 120]), (360, [360, 0, 0])] as [(CGFloat, [CGFloat])])
     func sidePanelsGiveWayInANarrowRow(width: CGFloat, expected: [CGFloat]) {
