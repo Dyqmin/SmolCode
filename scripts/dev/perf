@@ -164,7 +164,7 @@ case $1 in
         [ -e $src ] && { git -C $REPO worktree remove --force $src 2>/dev/null || rm -rf $src; git -C $REPO worktree prune; }
         git -C $REPO worktree add --detach $src $ref >/dev/null 2>&1 || { echo "can't check out $ref into $src" >&2; exit 1; }
         # An older commit gets the frame log (-frameLogPath) for `smooth`, when it predates it.
-        if ! grep -q frameLogPath $src/Packages/SmolCodeKit/Sources/AppUI/TranscriptView.swift; then
+        if ! grep -rq frameLogPath $src/Packages/SmolCodeKit/Sources/AppUI; then
           git -C $src apply $TOOLS/frame-log.patch && echo "$name: frame log patched in" || echo "$name: frame log patch didn't apply; smooth can't measure it" >&2
         fi
       fi
