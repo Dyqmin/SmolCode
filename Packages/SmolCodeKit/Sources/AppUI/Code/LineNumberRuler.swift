@@ -8,21 +8,12 @@ final class LineNumberRuler: NSRulerView {
     private weak var textView: NSTextView?
     /// The (code) theme the view is drawn in, for the numbers' color.
     var theme = Theme.current
-    /// UTF-16 offsets where each line starts.
-    private var lineStarts: [Int] = [0]
-    /// The longest line's length in UTF-16 units, without its line break (as `Highlighter.maxLineLength` counts).
-    private(set) var longestLine = 0
-    /// Lines with text: not the empty one after a last line break.
-    var lineCount: Int { lineStarts.count - (lineStarts.count > 1 && lineStarts.last == textLength ? 1 : 0) }
-    private var textLength = 0
-    /// Room above the first line (removed lines drawn there): its number goes under it.
-    var topRoom: () -> CGFloat = { 0 }
+    /// Where the lines are, which of the file's they show, and the room around them.
+    weak var room: CodeLineRoom?
+    private var index: CodeLines { room?.index ?? CodeLines() }
+    private var folded: FoldedText? { room?.text.folded }
     /// Draws behind the numbers of these lines (the diff's washes).
     var drawExtras: ((ClosedRange<Int>) -> Void)?
-    /// Where a line's text is in the text view, without the room around it.
-    var textRect: ((Int) -> NSRect?)?
-    /// The shown text's way to the file's lines while some fold (ADR 0145): the numbers are the file's.
-    var folded: FoldedText?
     /// The fold bar at a point of the text view (with the ruler's x when it's in the gutter), as the pointer moves
     /// over it, and when it's clicked.
     var foldAt: ((NSPoint, CGFloat?) -> FoldHit?)?
@@ -69,42 +60,16 @@ final class LineNumberRuler: NSRulerView {
 
     @objc private func boundsChanged() { needsDisplay = true }
 
-    func textChanged(_ text: String) {
-        var starts = [0]
-        var offset = 0, longest = 0
-        for unit in text.utf16 {
-            offset += 1
-            if unit == 0x0A {
-                longest = max(longest, offset - 1 - starts[starts.count - 1])
-                starts.append(offset)
-            }
-        }
-        lineStarts = starts
-        textLength = offset
-        longestLine = max(longest, offset - starts[starts.count - 1])
+    func textChanged() {
         hovered = nil
         updateThickness()
     }
 
     private func updateThickness() {
-        let digits = max(2, String(folded?.lineCount ?? lineStarts.count).count)
+        let digits = max(2, String(folded?.lineCount ?? index.starts.count).count)
         ruleThickness = ceil(CGFloat(digits) * CodeTextView.charWidth + 2 * CodeTextView.gutterMargin
                              + (onAdd == nil ? 0 : Self.addWidth))
         needsDisplay = true
-    }
-
-    /// The lines (1-based) a range of the text touches; a range ending just after a line break stops at that line.
-    func lines(of range: NSRange) -> ClosedRange<Int> {
-        let first = lineIndex(containing: range.location)
-        let last = range.length > 0 ? lineIndex(containing: NSMaxRange(range) - 1) : first
-        return (first + 1)...(max(first, last) + 1)
-    }
-
-    /// Line `line`'s characters (0-based), its line break included; nil past the end.
-    func paragraphRange(_ line: Int, length: Int) -> NSRange? {
-        guard line >= 0, line < lineStarts.count, lineStarts[line] <= length else { return nil }
-        let end = line + 1 < lineStarts.count ? lineStarts[line + 1] : length
-        return NSRange(location: lineStarts[line], length: min(end, length) - lineStarts[line])
     }
 
     // MARK: Hover and +
@@ -119,9 +84,9 @@ final class LineNumberRuler: NSRulerView {
         let y = point.y - textView.textContainerOrigin.y
         guard y >= 0 else { return nil }
         let glyph = layout.glyphIndex(for: NSPoint(x: 0, y: y), in: container)
-        let line = lineIndex(containing: layout.characterIndexForGlyph(at: glyph))
+        let line = index.line(at: layout.characterIndexForGlyph(at: glyph))
         // Not over the room around the text (cards, removed lines).
-        guard let text = textRect?(line) else { return nil }
+        guard let text = room?.lineRect(line) else { return nil }
         return point.y >= text.minY && point.y <= text.maxY ? line : nil
     }
 
@@ -212,9 +177,10 @@ final class LineNumberRuler: NSRulerView {
             .font: CodeTextView.font, .foregroundColor: ThemeText.color(.tertiary, in: theme).withAlphaComponent(0.85),
         ]
         let inset = textView.textContainerInset.height
-        var line = lineIndex(containing: characters.location)
+        let index = index, lineStarts = index.starts, folded = folded
+        var line = index.line(at: characters.location)
         if let drawExtras, line < lineStarts.count {
-            var last = lineIndex(containing: max(characters.location, NSMaxRange(characters) - 1))
+            var last = index.line(at: max(characters.location, NSMaxRange(characters) - 1))
             last = max(line, last)
             drawExtras(line...last)
         }
@@ -225,7 +191,7 @@ final class LineNumberRuler: NSRulerView {
             let glyph = layout.glyphIndexForCharacter(at: min(start, max(0, (textView.string as NSString).length - 1)))
             var fragment = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil, withoutAdditionalLayout: true)
             if start == (textView.string as NSString).length { fragment = layout.extraLineFragmentRect }
-            let y = convert(NSPoint(x: 0, y: fragment.minY + inset + (line == 0 ? topRoom() : 0)), from: textView).y
+            let y = convert(NSPoint(x: 0, y: fragment.minY + inset + (line == 0 ? (room?.topRoom ?? 0) : 0)), from: textView).y
             let label = String((folded?.fileLine(line) ?? line) + 1) as NSString
             let size = label.size(withAttributes: attributes)
             label.draw(at: NSPoint(x: ruleThickness - CodeTextView.gutterMargin - size.width, y: y), withAttributes: attributes)
@@ -241,15 +207,6 @@ final class LineNumberRuler: NSRulerView {
     private static let plus: NSImage? = NSImage(systemSymbolName: "plus.circle.fill", accessibilityDescription: "Add comment")?
         .withSymbolConfiguration(.init(pointSize: NSFont.smallSystemFontSize, weight: .semibold)
             .applying(.init(paletteColors: [.white, .controlAccentColor])))
-
-    func lineIndex(containing offset: Int) -> Int {
-        var (low, high) = (0, lineStarts.count - 1)
-        while low < high {
-            let mid = (low + high + 1) / 2
-            if lineStarts[mid] <= offset { low = mid } else { high = mid - 1 }
-        }
-        return low
-    }
 }
 
 /// A fold bar under the pointer (ADR 0145) and what clicking there shows: in the gutter, the arrow there.

@@ -107,6 +107,10 @@ folder.
   the packed spans with a checkpoint every 64 spans, drawing's in-order lookups continuing from the last), so the
   text storage holds no attribute per span (a 900 KB file has ~100,000, 3 MB) and showing a file applies none. A
   mark's text colour wins.
+- The code view's parts (`AppUI/Code/`, ADR 0232): `CodeLines` (where a text's lines are) and `CodeShownText` (the way between the shown lines and
+  the file's) are values. `CodeLineRoom` says where a line is and owns the room around it, with its order: cards, removed lines, a fold's bar.
+  `CodeLineCards`, `CodeDiffLines` and `CodeFoldBars` put their things there; `CodeScrollPlace` keeps or reveals a place. The coordinator replaces the
+  text, applies the changes in order, and does the colours, the marks and the menu.
 - Code comments (ADR 0114): `CodeTextView` takes `cards` (a SwiftUI view per line) and `onAddComment`.
   `LineNumberRuler` tracks the pointer over the text and the gutter, draws + before the hovered line's number
   and calls `onAddComment` on a gutter click (not over a card). The text view's delegate puts Add Comment first in
@@ -188,13 +192,13 @@ shows. `showChanges(focus:)` (the environment card's row, "Show diff") opens the
   the diff is known. `showChange(±1)`, the path row's Previous / Next Change, goes from the change last shown if
   it's still in the lines the view reports (`CodeTextView.onVisibleLines` → `visibleLines`), else from the middle
   of the view, wrapping.
-- **Drawing** (`CodeTextView.diff`): the coordinator keeps the removed lines as `RemovedLines` blocks by the line
+- **Drawing** (`CodeTextView.diff`): `CodeDiffLines` makes the removed lines into `RemovedLines` blocks by the line
   they go under, or above the first line, made again when the code's color changes (theme). A block's height is
   arithmetic when its widest line fits (monospaced; a tab as a whole stop, non-ASCII as two characters); its own
   TextKit stack at the code's container width is made only to measure one that may wrap, when its line is laid out (`roomUnder`), and to draw it on screen
   (2,083 blocks in a 25,000-line file: first show 0.26 s, Debug). Each block is highlighted off the main thread on
   its own. Their room and the comment cards' is made by the layout manager's delegate
-  (`layoutManager(_:shouldSetLineFragmentRect:…)`): a line's last fragment grows by its room, the first line's
+  (`layoutManager(_:shouldSetLineFragmentRect:…)`, `CodeLineRoom.grow`): a line's last fragment grows by its room, the first line's
   first fragment by the room above it (its baseline moves down), used rects included so the text view's height
   takes it (paragraph spacing was ignored after a last line without a line break and before the first line). A
   change of room invalidates only those lines' layout. A width change lays the text out again from the view outwards, so

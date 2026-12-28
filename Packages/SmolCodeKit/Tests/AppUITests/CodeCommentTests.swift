@@ -100,8 +100,8 @@ struct CodeCommentGutterTests {
         let ns = text as NSString
         let from = ns.range(of: "line 6\n").location + 2
         let to = NSMaxRange(ns.range(of: "line 8\n"))
-        #expect(ruler.lines(of: NSRange(location: from, length: to - from)) == 6...8)
-        #expect(ruler.lines(of: NSRange(location: from, length: 0)) == 6...6)
+        #expect(CodeLines(text).lines(of: NSRange(location: from, length: to - from)) == 5...7)
+        #expect(CodeLines(text).lines(of: NSRange(location: from, length: 0)) == 5...5)
 
         // Right-click on a selection: Add Comment on its lines comes first.
         textView.setSelectedRange(NSRange(location: from, length: to - from))

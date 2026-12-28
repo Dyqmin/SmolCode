@@ -10,6 +10,7 @@ Where code goes (ADR 0232): state in its feature's store (`Usage/UsageStore`), w
 
 The transcript's table is in `Transcript/`: a new kind of row goes in `TranscriptRowBuilder`, and whatever changes a row's height goes in
 `TranscriptRowHeights.key`. Changes that must not move what's read go through `TranscriptScrollPosition`.
+The code view is in `Code/`: anything shown between lines gets its room, and its place in the order, from `CodeLineRoom`.
 
 What differs between harnesses goes in `Harnesses/` (runners.md, "Harnesses behind the composer"; ADRs 0222, 0223): ask `driver(of:)` or
 `has(_:_:)`, never which harness it is.

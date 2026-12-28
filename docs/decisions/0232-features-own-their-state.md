@@ -4,7 +4,7 @@ title: Features own their state in stores and coordinators, and what only some h
 status: accepted
 date: 2026-12-27
 decided-by: "@Dyqmin"
-affects: [docs/architecture/overview.md, docs/architecture/runners.md, docs/architecture/read-model.md, docs/product/roadmap.md]
+affects: [docs/architecture/files.md, docs/architecture/overview.md, docs/architecture/runners.md, docs/architecture/read-model.md, docs/product/roadmap.md]
 ---
 ## Context
 
@@ -40,6 +40,8 @@ with Claude Code's Runner. Setting the flag for another harness would have done 
 - **Extended 2026-12-28: a reply's text view too.** `AppUI/Reply/` has a file for each part of the text (style, builder, layout manager, cache,
   measuring, fade), which were types of their own already. The view itself also ran the fade's mask and the code cards' buttons; those are
   `ReplyFadeMask` and `ReplyCodeButtons` now.
+- **Extended 2026-12-28: and the code view.** Its coordinator held folds, the diff, cards, marks, colours and scrolling, and each worked out the room
+  between lines for itself. `CodeLineRoom` in `AppUI/Code/` owns that room now, and each of the others has an owner that asks it (files.md).
 
 ## Steps
 
