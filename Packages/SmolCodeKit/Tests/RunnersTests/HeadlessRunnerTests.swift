@@ -305,6 +305,25 @@ import Testing
     #expect(HeadlessFailure.classify(HeadlessExit(status: .signaled(signal: 15), stderr: ""), sawOutput: false) == nil)
 }
 
+/// A `claude -p` that ends in the middle of a turn, whatever its status: the user has to hear of it. Between turns it's no failure.
+@MainActor
+@Test(arguments: [(Processes.ExitStatus.exited(code: 1), true), (.exited(code: 0), true), (.signaled(signal: 9), true), (.exited(code: 1), false)])
+func aProcessThatEndsDuringATurnIsAFailure(status: Processes.ExitStatus, during: Bool) async throws {
+    let dir = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let launcher = InMemoryLauncher()
+    let runner = HeadlessRunner(launcher: launcher, lock: try makeLock(dir))
+    try await runner.start(.new(SessionID(UUID().uuidString.lowercased())), cwd: dir)
+    try await runner.send("Hi")
+    let lines = try fixtureLines("headless-turn.jsonl")
+    for line in during ? Array(lines.prefix(1)) : lines { launcher.connection.emit(line) }
+    #expect(await eventually { runner.currentState == (during ? .running : .idle) })
+    launcher.connection.exit(HeadlessExit(status: status, stderr: "warming up\nout of memory\n"))
+    #expect(await eventually { if case .exited = runner.currentState { true } else { false } })
+    #expect((runner.failureText != nil) == during)
+    if during { #expect(runner.failureText?.contains("out of memory") == true) }
+}
+
 @MainActor
 @Test func launchArgumentsAreAskedForOnEveryStart() async throws {
     let dir = try makeTempDir()

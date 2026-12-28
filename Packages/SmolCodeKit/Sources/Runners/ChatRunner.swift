@@ -1,5 +1,6 @@
 import AppCore
 import Foundation
+import Processes
 
 /// A Runner behind the native composer: it reports what happens in a turn as `RunnerEvent`s and asks for approvals.
 /// One per harness; the UI's `SessionRuntime` knows only this.
@@ -208,7 +209,19 @@ extension HeadlessRunner: ChatRunner {
         case nil: nil
         case .permissionPromptToolRejected:
             "This claude version rejected --permission-prompt-tool, so approvals can't be shown here. Use the terminal for this Session."
+        case .exitedDuringTurn(let status, let stderr):
+            "claude stopped in the middle of the turn (\(Self.words(status)))" + (stderr.split(separator: "\n").last.map { ": \($0)" } ?? "")
         case let f?: "claude stopped: \(f)"
+        }
+    }
+}
+
+extension HeadlessRunner {
+    fileprivate static func words(_ status: ExitStatus?) -> String {
+        switch status {
+        case .exited(let code)?: "exit code \(code)"
+        case .signaled(let signal)?: "signal \(signal)"
+        case nil: "no exit status"
         }
     }
 }

@@ -52,6 +52,10 @@ with a scrubbed environment): the CLI prints `error: unknown option '--permissio
 **stderr**, nothing to stdout, and exits with status **1** at once, before any model call. No project folder
 was created. The headless Runner relies on this to detect a removed `--permission-prompt-tool`.
 
+A `claude -p` that ends by itself in the middle of a turn (killed, out of memory, a crash) says so nowhere on stdout: only its exit and stderr do. Until
+2026-12-28 the app showed nothing if there had been any output; now it is `HeadlessFailure.exitedDuringTurn`, whatever the status. Tested with an in-memory
+process, ⚠️ not seen with a real CLI.
+
 ## Headless control channel (stream-json) ✅
 
 Verified 2026-11-27 against 2.1.332 with Haiku runs (`--no-session-persistence`). Used by ADR 0028.

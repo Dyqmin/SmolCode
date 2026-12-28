@@ -481,6 +481,9 @@ public final class HeadlessRunner: SessionRunner {
         // A process we stopped before it said anything isn't a failure, unless it rejected a flag.
         failure = HeadlessFailure.classify(exit, sawOutput: sawOutput)
         if shuttingDown, case .exitedBeforeOutput = failure { failure = nil }
+        if failure == nil, !shuttingDown, currentState == .running || currentState == .awaitingApproval {
+            failure = .exitedDuringTurn(status: exit.status, stderr: exit.stderr)
+        }
         connection = nil
         readTask = nil
         for id in Array(controlWaiters.keys) { failControl(id, "the process exited") }

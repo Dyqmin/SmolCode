@@ -80,6 +80,8 @@ public enum HeadlessFailure: Sendable, Equatable, Error {
     case unknownOption(stderr: String)
     /// The process exited before writing anything to stdout, with a non-zero status.
     case exitedBeforeOutput(status: ExitStatus?, stderr: String)
+    /// The process ended by itself in the middle of a turn, whatever its status.
+    case exitedDuringTurn(status: ExitStatus?, stderr: String)
 
     /// Classifies an exit. Nil for an ordinary exit (stdin closed, shutdown, after output).
     static func classify(_ exit: HeadlessExit, sawOutput: Bool) -> HeadlessFailure? {
