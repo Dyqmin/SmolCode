@@ -239,6 +239,27 @@ struct CodexRunnerTests {
         #expect(runner.currentState == .running)
     }
 
+    /// Cleared in the middle of a turn, the goal is over when that turn is.
+    @Test func aGoalClearedDuringItsTurnEndsWithIt() async throws {
+        try await pursue()
+        goalTurn("U1", ends: nil)
+        note("thread/goal/cleared", #""x":0"#)
+        try await wait("turn") { goalEvents.count == 1 }
+        #expect(runner.currentState == .running)
+        note("turn/completed", #""turn":{"id":"U1","status":"completed"}"#)
+        try await wait("halted") { goalEvents.last == .halted(.stopped) && turnEnds == 1 && runner.currentState == .idle }
+        #expect(sent("thread/goal/set").count == 1)  // nothing left to pause
+    }
+
+    @Test func aGoalCodexDoesntGoOnWithIsPausedAndOver() async throws {
+        try await pursue()
+        goalTurn("U1")
+        try await wait("halted") { goalEvents.last == .halted(.failed("Codex didn't go on with it")) }
+        try await wait("pause") { sent("thread/goal/set").count == 2 && turnEnds == 1 }
+        #expect(sent("thread/goal/set")[1]["params"]?["status"] == "paused")
+        #expect(runner.currentState == .idle)
+    }
+
     @Test func aTurnStreamsAndEnds() async throws {
         try await start(); try await startTurn()
         note("item/started", #""item":{"type":"agentMessage","id":"m","text":""}"#)
@@ -429,6 +450,32 @@ struct CodexRunnerTests {
         #expect(request.input == ["file_path": "/r/a", "content": "one\n"])
     }
 
+    /// What a command asks beyond itself is told, and it's remembered only where Codex offers that.
+    @Test func aCommandApprovalSaysWhatElseItAsksAndIsRemembered() async throws {
+        try await start(); try await startTurn()
+        let request = try await asked(1, "item/commandExecution/requestApproval", #""itemId":"c","command":"curl x","reason":"Why","networkApprovalContext":{"host":"x.com"},"additionalPermissions":{"network":true},"availableDecisions":["accept","acceptForSession"]"#)
+        #expect(request.description == #"Why Connects to x.com. Also asks for: {"network":true}"#)
+        #expect(request.permissionSuggestions.count == 1)
+        try await runner.respond(to: request.requestID, with: .allow(request, rememberingFor: "session"))
+        #expect(reply(to: 1)?["result"]?["decision"] == "acceptForSession")
+        let plain = try await asked(2, "item/commandExecution/requestApproval", #""itemId":"d","command":"ls","additionalPermissions":null"#)
+        #expect(plain.description == nil && plain.permissionSuggestions.isEmpty)
+        try await runner.respond(to: plain.requestID, with: .allow(plain))
+        #expect(reply(to: 2)?["result"]?["decision"] == "accept")
+    }
+
+    @Test func aFileApprovalShowsEveryFileAndTheFolderItOpens() async throws {
+        try await start(); try await startTurn()
+        note("item/started", #""item":{"type":"fileChange","id":"f","changes":[{"path":"/r/b","kind":{"type":"add"},"diff":"two\n"},{"path":"/r/a","kind":{"type":"add"},"diff":"one\n"}]}"#)
+        try await wait { seen.events.contains { if case .toolCalls = $0 { true } else { false } } }
+        let request = try await asked(1, "item/fileChange/requestApproval", #""itemId":"f","grantRoot":"/r""#)
+        #expect(request.toolName == "Edit files")
+        #expect(request.input == ["files": [["file_path": "/r/a", "content": "one\n"], ["file_path": "/r/b", "content": "two\n"]], "grantRoot": "/r"])
+        // A patch that was never told still asks.
+        let unknown = try await asked(2, "item/fileChange/requestApproval", #""itemId":"g""#)
+        #expect(unknown.toolName == "Edit files" && unknown.input == ["files": []])
+    }
+
     /// Answered elsewhere, or the turn is over: the card must go.
     @Test func approvalsAreWithdrawn() async throws {
         try await start(); try await startTurn()
@@ -582,6 +629,14 @@ struct CodexRunnerTests {
         try await wait { runningOn.map(\.id) == ["c"] }
         await runner.shutdown()
         try await wait { runningOn.isEmpty && seen.events.contains(.commandEnded(id: "c", .processEnded)) }
+    }
+
+    @Test func aLongOutputKeepsItsEnd() async throws {
+        try await start(); try await startTurn()
+        command("started", "a")
+        for text in [String(repeating: "x", count: 32_000), "end"] { note("item/commandExecution/outputDelta", #""itemId":"a","delta":"\#(text)""#) }
+        try await wait { runner.commandOutput("a").hasSuffix("end") }
+        #expect(runner.commandOutput("a").count == 16_000)
     }
 
     @Test func aStopThatFailsLeavesTheCommandRunning() async throws {
