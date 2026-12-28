@@ -19,7 +19,11 @@ final class GoalCoordinator {
         var planResetText: @MainActor (SessionID) -> String?
         /// The app's status line.
         var show: @MainActor (String) -> Void
+        /// Takes this text from the status line, if it's what shows.
+        var clear: @MainActor (String) -> Void
     }
+
+    private static let noGoal = "No goal is set. Write what should be true when it’s done: /goal <objective>"
 
     /// The selected Session's is open under the field.
     var isShown = false
@@ -59,7 +63,7 @@ final class GoalCoordinator {
     func command(_ args: String, in id: SessionID) async {
         let objective = args.trimmingCharacters(in: .whitespacesAndNewlines)
         if objective.isEmpty {
-            if goals[id] == nil { needs.show("No goal is set. Write what should be true when it’s done: /goal <objective>") } else { isShown = true }
+            if goals[id] == nil { needs.show(Self.noGoal) } else { isShown = true }
             return
         }
         await set(objective, for: id)
@@ -74,6 +78,7 @@ final class GoalCoordinator {
         }
         let wasRunning = goals[id]?.state == .running
         goals[id] = SessionGoal(objective: objective)
+        needs.clear(Self.noGoal)
         showStarting(id)
         if wasRunning { await halt(id) }
         await startWaiting(id)

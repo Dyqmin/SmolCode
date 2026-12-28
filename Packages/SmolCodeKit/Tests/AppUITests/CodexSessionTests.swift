@@ -610,7 +610,7 @@ struct CodexSessionTests {
         await model.sendTyped("/goal")
         #expect(model.processStatus?.hasPrefix("No goal is set") == true && !model.goalWork.isShown)
         await model.sendTyped("/goal All tests pass")
-        #expect(codex.sent(id, "thread/goal/set").last?["objective"] == "All tests pass")
+        #expect(codex.sent(id, "thread/goal/set").last?["objective"] == "All tests pass" && model.processStatus == nil)
         #expect(model.runtimes[id]?.pendingPrompt == "/goal All tests pass")
         for turn in ["g1", "g2"] { goalTurn(codex, id, turn) }
         try await wait { model.goals[id]?.turns == 2 }

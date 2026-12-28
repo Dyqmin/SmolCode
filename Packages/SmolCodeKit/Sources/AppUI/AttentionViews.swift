@@ -177,7 +177,7 @@ struct SessionHeaderView: View {
             ForEach(model.draftCheckout.notices, id: \.self) { notice in
                 banner(notice, .orange) { model.draftCheckout.dismiss(notice) }
             }
-            if id != nil, let note = model.processStatus, note.hasPrefix("Couldn't") {
+            if id != nil, let note = model.processStatus {
                 banner(note, .red) { model.dismissProcessStatus() }
             }
         }

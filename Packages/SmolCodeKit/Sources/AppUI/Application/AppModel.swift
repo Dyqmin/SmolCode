@@ -9,6 +9,7 @@ import Processes
 import ReadModel
 import Runners
 import SessionIndex
+import os
 
 /// Top-level state for one window. State flows down from the index (ADR 0005); views send intents up.
 /// Launching and browsing spawn no process (principle 1).
@@ -170,7 +171,8 @@ public final class AppModel {
                      runsInTerminal: { [weak self] in self?.terminals.isRunning($0) == true },
                      isClosing: { [weak self] in self?.services.pool.isClosing ?? true },
                      planResetText: { [weak self] in self?.planResetText(for: $0) },
-                     show: { [weak self] in self?.processStatus = $0 }))
+                     show: { [weak self] in self?.processStatus = $0 },
+                     clear: { [weak self] in if self?.processStatus == $0 { self?.processStatus = nil } }))
     /// Starting nested Sessions, and what they and their parents tell each other.
     @ObservationIgnored private(set) lazy var nestedWork: NestedSessionCoordinator = .init(
         nested: nested, store: store, defaults: defaults, harnesses: harnesses, accounts: accounts, workspaces: workspaces, attention: attention,
@@ -246,6 +248,9 @@ public final class AppModel {
     var pendingRewinds: [SessionID: PendingRewind] { rewinds.pending }
     /// What became of commands the agent left running.
     @ObservationIgnored private(set) lazy var commandNotes = CommandNotesStore(defaults: defaults)
+    private static let log = Logger(subsystem: AppIdentity.name, category: "Launch")
+    /// What went wrong, or can't be done, until it's closed or no longer so. Everything here shows (`AttentionViews`): what only a developer
+    /// wants to know goes to the log.
     var processStatus: String?
 
     /// Closes the error banner (its ×).
@@ -390,9 +395,12 @@ public final class AppModel {
             processStatus = "Couldn't check for another running copy (\(error)); skipped the reap and audit."
         }
         if otherInstanceRunning {
-            processStatus = "Another copy of \(AppIdentity.name) is running; skipped the reap and audit."
+            Self.log.notice("Another copy is running; skipped the reap and audit")  // that copy shows, or a view says so
         } else if ownsProcesses {
-            Task { processStatus = await services.reapAndAudit() }
+            Task {
+                let result = await services.reapAndAudit()
+                Self.log.notice("\(result, privacy: .public)")
+            }
         }
         // Debugging: `-newSessionIn FOLDER` starts a draft, with Codex if `-newSessionHarness codex`.
         if let path = defaults.string(forKey: "newSessionIn") { startNewSession(folder: URL(fileURLWithPath: path)) }
