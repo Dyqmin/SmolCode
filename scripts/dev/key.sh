@@ -5,8 +5,9 @@ osascript - "$@" <<'AS'
 on run argv
   set thePid to (item 1 of argv) as integer
   tell application "System Events"
-    set p to first process whose unix id is thePid
-    if not (frontmost of p) then return "NOT FRONTMOST, skipped"
+    -- By its pid here, not through a variable: AppleScript keeps a process by its name, and with two copies of the app
+    -- running it then asked about the other one.
+    if (unix id of first process whose frontmost is true) is not thePid then return "NOT FRONTMOST, skipped"
     if item 2 of argv is "text" then
       keystroke (item 3 of argv)
     else
