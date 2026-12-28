@@ -107,8 +107,8 @@ Used for commands and prompt history (M2). Workspace switching moved to the Work
   (there's no separate search field).
 - Close the Picker and keep the literal text when: nothing matches, the user types a second `/`, or the
   user types a space without choosing. Users paste paths like `/Users/…`.
-- Layered keys: with the Picker open, Esc closes it and Enter accepts. With a jump-bar popover open
-  (Workspace, Section or Session switcher), Esc closes it (`closeJumpBarPopover`). Otherwise Esc interrupts
+- Layered keys (`ComposerInput.handle`): with the Picker open, Esc closes it and Enter accepts. With a jump-bar popover open
+  (Workspace, Section or Session switcher), Esc closes it (`WorkspaceStore.closeSwitcher`). Otherwise Esc interrupts
   the Session and Enter sends. Popover Pickers take the keyboard when they open (`TakesKeyboard`): a popover
   opened by a click doesn't, and its keys went to the composer behind it.
 - Ranking: recently used first, then fuzzy match. Rows show the source (skill/command/plugin, built-in,
@@ -163,7 +163,7 @@ Code: `SessionIndexStore.recentPrompts` / `searchPrompts(_:cwdPrefix:)`, `AppMod
   folders (`TabKeyMonitor`: the search field would take Tab for focus) (a chrome button beside the search field shows the scope). A leading
   `/name` that's a known command becomes its Chip again, with the rest as its arguments
   (`SlashCommandRules.split`, the reverse of `serialize`). Esc closes. However it closes, the cursor goes
-  back to the composer (`ComposerView.focusRequest`): the panel's search field had the keyboard.
+  back to the composer (`ComposerInput.closeHistory`): the panel's search field had the keyboard.
 
 ## Native built-ins (M2 step 32)
 

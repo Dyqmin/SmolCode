@@ -42,6 +42,9 @@ with Claude Code's Runner. Setting the flag for another harness would have done 
   `ReplyFadeMask` and `ReplyCodeButtons` now.
 - **Extended 2026-12-28: and the code view.** Its coordinator held folds, the diff, cards, marks, colours and scrolling, and each worked out the room
   between lines for itself. `CodeLineRoom` in `AppUI/Code/` owns that room now, and each of the others has an owner that asks it (files.md).
+- **Extended 2026-12-28: and the composer.** Its view held the rules for the keys and for sending, untested. `ComposerInput` has the keys, the `/` Picker
+  and the histories, and hands back what reaches past the composer; `ComposerSubmission` says what sending does; `ComposerWaiting` counts what waits, for
+  the composer and the floating bar. The kinds of attachment stay apart, with no protocol over them: they differ in look, removal and format.
 
 ## Steps
 
