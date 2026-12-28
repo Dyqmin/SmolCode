@@ -71,16 +71,25 @@ public final class LayoutStore {
 /// FSEvents on one folder (file-level, coalesced). Any change calls `onChange`.
 final class FolderWatcher: @unchecked Sendable {
     private var stream: FSEventStreamRef?
-    private let onChange: @Sendable () -> Void
     private let queue = DispatchQueue(label: "FolderWatcher", qos: .utility)
+    private static let onQueue = DispatchSpecificKey<ObjectIdentifier>()
+
+    /// What a callback needs. The stream keeps it, so one still running when the watcher goes uses nothing that's gone.
+    private final class Callback: Sendable {
+        let onChange: @Sendable () -> Void
+        init(_ onChange: @escaping @Sendable () -> Void) { self.onChange = onChange }
+    }
 
     init(folder: URL, latency: TimeInterval = 0.2, onChange: @escaping @Sendable () -> Void) {
-        self.onChange = onChange
-        var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
-                                           retain: nil, release: nil, copyDescription: nil)
+        queue.setSpecific(key: Self.onQueue, value: ObjectIdentifier(queue))
+        let own = Unmanaged.passRetained(Callback(onChange))
+        defer { own.release() }  // the stream has retained it by then
+        var context = FSEventStreamContext(
+            version: 0, info: own.toOpaque(),
+            retain: { info in info.map { UnsafeRawPointer(Unmanaged<Callback>.fromOpaque($0).retain().toOpaque()) } },
+            release: { info in if let info { Unmanaged<Callback>.fromOpaque(info).release() } }, copyDescription: nil)
         let callback: FSEventStreamCallback = { _, info, _, _, _, _ in
-            guard let info else { return }
-            Unmanaged<FolderWatcher>.fromOpaque(info).takeUnretainedValue().onChange()
+            if let info { Unmanaged<Callback>.fromOpaque(info).takeUnretainedValue().onChange() }
         }
         let flags = UInt32(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer)
         guard let s = FSEventStreamCreate(nil, callback, &context, [folder.resolvingSymlinksInPath().path] as CFArray,
@@ -93,8 +102,12 @@ final class FolderWatcher: @unchecked Sendable {
 
     deinit {
         guard let s = stream else { return }
-        FSEventStreamStop(s)
-        FSEventStreamInvalidate(s)
-        FSEventStreamRelease(s)
+        let end = {
+            FSEventStreamStop(s)
+            FSEventStreamInvalidate(s)
+            FSEventStreamRelease(s)
+        }
+        // On the callbacks' queue, as one can still be running. From a callback this is that queue already.
+        if DispatchQueue.getSpecific(key: Self.onQueue) == ObjectIdentifier(queue) { queue.async(execute: end) } else { queue.sync(execute: end) }
     }
 }
