@@ -30,6 +30,7 @@ final class NestedSessionsModel {
     /// Turns in a row that only notes started, by parent.
     @ObservationIgnored var noteTurns: [SessionID: Int] = [:]
     @ObservationIgnored var delivering: Set<SessionID> = []
+    @ObservationIgnored private var sending: Set<Int64> = []
     @ObservationIgnored var starting: Set<String> = []
     /// Children whose process is starting: not in `parents` yet, but already no parents themselves.
     @ObservationIgnored var startingChildren: Set<SessionID> = []
@@ -123,13 +124,19 @@ final class NestedSessionsModel {
         return saved
     }
 
-    func notes(for parent: SessionID) -> [NestedNoteRecord] { notes.filter { $0.parentId == parent.rawValue } }
+    /// Those nobody is sending yet.
+    func notes(for parent: SessionID) -> [NestedNoteRecord] { notes.filter { $0.parentId == parent.rawValue && $0.id.map(sending.contains) != true } }
+
+    /// A message takes these along: until it went out (`remove`) or didn't (`giveBack`), no other one does.
+    func take(_ notes: [NestedNoteRecord]) { sending.formUnion(notes.compactMap(\.id)) }
+    func giveBack(_ notes: [NestedNoteRecord]) { sending.subtract(notes.compactMap(\.id)) }
 
     func remove(_ delivered: [NestedNoteRecord]) {
         let ids = delivered.compactMap(\.id)
         guard !ids.isEmpty else { return }
         try? store.removeNestedNotes(ids)
         notes.removeAll { $0.id.map(ids.contains) == true }
+        sending.subtract(ids)
     }
 }
 

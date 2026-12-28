@@ -446,7 +446,8 @@ servers hosted by the app"); no process or port of their own.
     `fork`. `startNested` then has `ForkCoordinator` cut the child from its parent, so it launches as `.fork` like the user's own; its brief is
     the task alone (`NestedBrief` with an empty background). A moved task that had to wait for a slot is cut at the call that
     moved it (`HarnessDriver.forkPoint(atCall:in:)`). One that can't start leaves no card: Claude is told to go on with it here.
-  - `turnEnded` writes the note; `deliverNotes` continues an idle parent (`canContinue` has the conditions);
+  - `turnEnded` writes the note; `deliverNotes` continues an idle parent (`canContinue` has the conditions); notes a message takes along are
+    taken (`NestedSessionsModel.take`) until it went out, so no other message has them too;
     `addingNotes` puts the rest in front of the user's next message as a system reminder. A `/command` goes alone.
   - `messageSessionCall` stores the follow-up as a note addressed to the child; `deliverMessages` sends an idle child all of
     them as one turn (ADR 0206). `settle` serves children before parents, so a parent isn't continued while a child is.

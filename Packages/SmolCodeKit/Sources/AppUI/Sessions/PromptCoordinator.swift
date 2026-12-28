@@ -123,7 +123,10 @@ final class PromptCoordinator {
             nested.noteTurns[id] = nil
             if startsTurn { shown?.notePromptSent() }
             await rt.send(text, images: images, shownAs: prompt, promptRows: shown?.rows.count(where: \.isPromptLike) ?? 0)
-            if rt.failure == nil { nested.remove(notes); commandNotes.delivered(told, to: id) } else if startsTurn { shown?.notePromptSent(false) }
+            if rt.failure == nil { nested.remove(notes); commandNotes.delivered(told, to: id) } else {
+                nested.giveBack(notes)
+                if startsTurn { shown?.notePromptSent(false) }
+            }
             return rt.failure == nil
         } catch {
             await myTurn()

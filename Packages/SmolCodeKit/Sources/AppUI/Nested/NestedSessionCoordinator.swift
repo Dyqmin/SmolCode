@@ -528,20 +528,20 @@ final class NestedSessionCoordinator {
     private func deliverNotes(to parent: SessionID) async {
         guard canContinue(parent), nested.delivering.insert(parent).inserted else { return }
         defer { nested.delivering.remove(parent) }
+        guard nested.notes(for: parent).contains(where: \.wakes), let rt = try? await processes.start(parent) else { return }  // no slot, or it can't start: the notes stay
+        // The user may have written while it started, and taken them along.
         let notes = nested.notes(for: parent)
         let titles = notes.filter(\.wakes).map(\.title)
-        guard !titles.isEmpty else { return }
+        guard !titles.isEmpty, canContinue(parent) else { return }
+        nested.take(notes)
         let body = notes.map(\.text).joined(separator: "\n\n") + "\n\n" + nestedList(parent) + "\n\n" + """
             This message is from the app, not from the user. Check what was done before you call it done, then go on with \
             what the user asked for that this unblocks, or report in a line or two. Start nothing they didn't ask for.
             """
-        do {
-            let rt = try await processes.start(parent)
-            await rt.send(NestedSessions.note(summary: NestedSessions.summary(titles), body: body), shownAs: nil, promptRows: 0)
-            guard rt.failure == nil else { return }
-            nested.noteTurns[parent, default: 0] += 1
-            nested.remove(notes)
-        } catch {}  // no slot, or it can't start: the notes stay
+        await rt.send(NestedSessions.note(summary: NestedSessions.summary(titles), body: body), shownAs: nil, promptRows: 0)
+        guard rt.failure == nil else { return nested.giveBack(notes) }
+        nested.noteTurns[parent, default: 0] += 1
+        nested.remove(notes)
     }
 
     private func canContinue(_ parent: SessionID) -> Bool {
@@ -558,11 +558,12 @@ final class NestedSessionCoordinator {
             }
     }
 
-    /// The user's message with what Claude hasn't been told yet in front. A `/command` has to come first: it goes alone.
+    /// The user's message with what Claude hasn't been told yet in front, which is taken: say what became of it (`NestedSessionsModel.take`). A `/command` has to come first: it goes alone.
     func adding(to prompt: String, for id: SessionID) -> (text: String, notes: [NestedNoteRecord]) {
         // A child's are its parent's messages: a turn of their own, never hidden in the user's (ADR 0206).
         let notes = nested.parents[id.rawValue] == nil ? nested.notes(for: id) : []
         guard !notes.isEmpty, !prompt.hasPrefix("/") else { return (prompt, []) }
+        nested.take(notes)
         return (NestedSessions.reminder(notes.map(\.text).joined(separator: "\n\n") + "\n\n" + nestedList(id)) + prompt, notes)
     }
 

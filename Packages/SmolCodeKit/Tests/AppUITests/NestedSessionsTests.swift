@@ -10,6 +10,7 @@ import Testing
 
 /// One in-memory `claude` per launch, found by Session.
 final class ManyLauncher: HeadlessLaunching {
+    let held = Mutex(false)
     private let all = Mutex<[(SessionID, InMemoryConnection)]>([])
     private let launches = Mutex<[SessionLaunch]>([])
     private let arguments = Mutex<[SessionID: [String]]>([:])
@@ -18,6 +19,7 @@ final class ManyLauncher: HeadlessLaunching {
         all.withLock { $0.append((command.launch.sessionID, c)) }
         launches.withLock { $0.append(command.launch) }
         arguments.withLock { $0[command.launch.sessionID] = command.extraArguments }
+        for _ in 0..<1000 where held.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(2)) }  // a test that's wrong ends too
         return c
     }
     var sessions: [SessionID] { all.withLock { $0.map(\.0) } }
@@ -382,6 +384,25 @@ struct NestedSessionsTests {
         try await eventually("the parent idles") { !model.attention.isTurnLive(parent) }
         #expect(await message("[Parser docs](#session-\(child.rawValue))", "One more thing.").text.hasPrefix("Sent"))
         #expect(launcher.prompts(child).count == 3 && model.nested.notes.isEmpty)
+        await model.services.pool.shutdownAll()
+    }
+
+    /// The parent's process is on its way for a child's report when the user writes: the report goes once, in front of one of the two.
+    @Test func aReportGoesOnceWhenTheUserWritesMeanwhile() async throws {
+        let (model, launcher, parent, child, support) = try await makeFamily()
+        defer { try? FileManager.default.removeItem(at: support) }
+        await model.runtime(for: parent)?.runner.shutdown()
+        await model.services.pool.remove(parent)
+        launcher.held.withLock { $0 = true }
+        endTurn(launcher, child, "The one report")
+        try await eventually("the parent starts") { launcher.sessions.filter { $0 == parent }.count == 2 }
+        let sending = Task { await model.prompts.send("And the tests?", to: parent) }
+        for _ in 0..<50 { await Task.yield() }
+        launcher.held.withLock { $0 = false }
+        #expect(await sending.value)
+        try await eventually("the note is delivered") { model.nested.notes.isEmpty }
+        let sent = launcher.prompts(parent)
+        #expect(sent.filter { $0.contains("The one report") }.count == 1 && sent.last?.hasSuffix("And the tests?") == true, "\(sent)")
         await model.services.pool.shutdownAll()
     }
 }
