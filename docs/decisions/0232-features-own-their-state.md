@@ -51,6 +51,8 @@ with Claude Code's Runner. Setting the flag for another harness would have done 
 - **Extended 2026-12-28: and the open transcript.** `TranscriptRowDecoder` reads what a row shows from its lines, `TranscriptVisibleRows` decides which
   rows show, and `ReplyChangedFiles` has the files each reply changed. Reading the file, publishing the rows and the cache of decoded ones stay together
   in `TranscriptModel`: their order is what loses no line and shows no stale row.
+- **Extended 2026-12-28: and the Files tab.** `AppUI/Files/` has it. `FileTreeGitStatus` asks git about the tree's rows and `UntrackedLineCounts` counts
+  the lines of new files. The tabs, their loading, the shown diff and git's list of changes stay together in `FilesModel`: each starts the next.
 
 ## Steps
 

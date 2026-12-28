@@ -55,14 +55,16 @@ folder.
   when it opens. A folder closed again stays read, until `detach`.
 - **A change on disk** reads again, off the main thread, the folders in `folders` that changed and those below them (one moved
   into place only shows as a change of its parent). `generation` is bumped when one has other contents, and `FileOutline`
-  updates that folder's rows. Open files whose modification date changed load again.
-- **Git's marks** come after: `loadMarks` (`git status`) and `checkIgnored` (one `check-ignore` for all the folders asked
+  updates that folder's rows. Open files whose modification date changed load again
+  (`FileContent.snapshot`: a file written while it's read is read again, so its text never has a newer text's date). Of reads of one tab that
+  overlap only the last one counts (`FilesModel.reads`), also when the tab was closed or the folder left in between.
+- **Git's marks** (`FileTreeGitStatus`, told which folders the tree has read) come after: `loadMarks` (`git status`) and `checkIgnored` (one `check-ignore` for all the folders asked
   about, or one per folder, from inside it, when a submodule makes it fail; nothing is asked inside an ignored folder). What the rules
   match is dimmed at once; asked about only that, git then says what's tracked, which shows plain and is remembered
-  (`trackedMatches`), so it doesn't dim for a moment at each check. One
+  (`Ignored.tracked`), so it doesn't dim for a moment at each check. One
   run of each at a time, and one more after it when asked meanwhile (ADR 0169). Each change on disk asks for both, since a
   `.gitignore` may have changed; changes only inside `node_modules`, `.build` or `DerivedData` don't, `.git` does. New ones
-  bump `marksGeneration`: the rows on screen take them, the tree stays.
+  bump its `generation`: the rows on screen take them, the tree stays.
 - Tabs (`TabID`: a path and the list it was opened from, `.files` for the file as it is; in Changes a file can have a
   diff tab from each list): at most 8 in each model (the oldest unselected closes). A tab's file loads when the tab is first selected (tabs
   restored with the folder cost nothing until looked at), off the main thread; it shows plain, then highlights
@@ -163,9 +165,9 @@ shows. `showChanges(focus:)` (the environment card's row, "Show diff") opens the
   `gitAgain`: cancelling doesn't stop git's processes). `gitRefreshes` counts the runs.
 - **Untracked files** fold under one `UntrackedNode` ("Unversioned Files" and their count), closed by default
   (`untrackedExpanded`, per run); their `ChangeNode`s are made when it opens, and the node is kept while the untracked
-  files are the same. Every untracked row that shows (and those on screen after each git run) asks `countLines`,
+  files are the same. Every untracked row that shows (and those on screen after each git run) asks `UntrackedLineCounts`,
   batched per turn of the run loop, which reads the files off the main thread (`FileContent.lineCount`) only if
-  their date isn't the one counted (`countDates`); `countsGeneration` makes the rows on screen show them. `detach`
+  their date isn't the one counted; its `generation` makes the rows on screen show them. `detach`
   forgets the counts and dates.
 - **Rows** (`FileOutline`, one outline for both lists; each keeps its scroll position, `FilesModel.scrolled`): `ChangeNode` holds a
   `ChangeRow`; `FileCell` shows the icon, the name and its folder dimmed a step smaller (the path as tooltip;

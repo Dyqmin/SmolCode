@@ -14,6 +14,8 @@ What a row shows is read in `TranscriptRowDecoder`; whether it shows at all is a
 The code view is in `Code/`: anything shown between lines gets its room, and its place in the order, from `CodeLineRoom`.
 The composer is in `Composer/`: a key's rule goes in `ComposerInput`, what sending does in `ComposerSubmission`. A new attachment needs its storage and its
 place in the message (`ComposerStore`), a view in `ComposerAttachments`, and its count in `ComposerWaiting`.
+The Files tab is in `Files/`: what git says about the tree's rows goes in `FileTreeGitStatus`. Whatever is read for a tab must check it's still the read
+the tab waits for (`FilesModel.reads`) before it shows.
 
 What differs between harnesses goes in `Harnesses/` (runners.md, "Harnesses behind the composer"; ADRs 0222, 0223): ask `driver(of:)` or
 `has(_:_:)`, never which harness it is.
