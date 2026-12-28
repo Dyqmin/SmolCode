@@ -1,0 +1,83 @@
+import AppCore
+import Foundation
+import ReadModel
+import SwiftUI
+import Testing
+@testable import AppUI
+@testable import Runners
+
+/// What the open transcript keeps beside its rows: what the user opened, and what the app looks up in it.
+@MainActor
+struct TranscriptModelStateTests {
+    private func write(_ lines: [String], to url: URL? = nil) throws -> URL {
+        let u = url ?? FileManager.default.temporaryDirectory.appending(path: "state-\(UUID().uuidString).jsonl")
+        let h = FileManager.default.fileExists(atPath: u.path) ? try FileHandle(forWritingTo: u) : nil
+        let data = Data((lines.joined(separator: "\n") + "\n").utf8)
+        if let h { try h.seekToEnd(); try h.write(contentsOf: data); try h.close() } else { try data.write(to: u) }
+        return u
+    }
+    private func model(_ lines: [String]) async throws -> TranscriptModel {
+        let m = TranscriptModel(sessionID: SessionID("s"), fileURL: try write(lines))
+        await m.refresh()
+        return m
+    }
+    private func json(_ s: String) -> String { String(decoding: try! JSONEncoder().encode(s), as: UTF8.self) }
+    private func prompt(_ uuid: String, _ text: String = "go") -> String {
+        #"{"type":"user","uuid":"\#(uuid)","message":{"role":"user","content":\#(json(text))},"promptSource":"typed","origin":{"kind":"human"}}"#
+    }
+    private func tool(_ uuid: String, _ id: String, _ name: String, _ input: String) -> String {
+        #"{"type":"assistant","uuid":"\#(uuid)","message":{"id":"m\#(uuid)","role":"assistant","content":[{"type":"tool_use","id":"\#(id)","name":"\#(name)","input":\#(input)}]}}"#
+    }
+    private func result(_ uuid: String, _ id: String, error: Bool = false) -> String {
+        #"{"type":"user","uuid":"\#(uuid)","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"\#(id)","content":"ok","is_error":\#(error)}]}}"#
+    }
+    private func text(_ uuid: String, message: String, at time: String = "09:00") -> String {
+        #"{"type":"assistant","uuid":"\#(uuid)","timestamp":"2026-12-28T\#(time):00.000Z","message":{"id":"\#(message)","role":"assistant","content":[{"type":"text","text":"T"}]}}"#
+    }
+
+    /// The copied conversation may hold a brief of its own.
+    @Test func theLastBriefIsTheForks() async throws {
+        let brief = { NestedBrief(background: "Why", task: $0).text }
+        let m = try await model([prompt("p1", brief("old")), text("a", message: "m1"), prompt("p2", brief("new")), text("b", message: "m2"), prompt("p3")])
+        #expect(m.briefRow() == m.rows[2].id)
+        let none = try await model([prompt("p1")])
+        #expect(none.briefRow() == nil)
+    }
+
+    @Test func startedSessionsAreFoundByTheirCalls() async throws {
+        let name = "mcp__" + AppToolNames.server("session") + "__start_session"
+        let m = try await model([prompt("p"), tool("a", "t1", name, #"{"title":"One"}"#), result("r", "t1"), text("b", message: "m")])
+        let row = try #require(m.rows.first { if case .nestedSession = $0 { true } else { false } })
+        #expect(m.nestedCalls == [.init(row: row.id, toolUse: "t1")])
+        #expect(m.content(for: row) == .nestedSession(title: "One"))
+        m.hide(m.rangeHidden(from: row))
+        #expect(m.nestedCalls.isEmpty)
+    }
+
+    @Test func whatWasOpenedStaysForTheRowsBothHave() async throws {
+        let lines = [prompt("p1"), tool("a", "t1", "Bash", #"{"command":"ls"}"#), result("r", "t1"), prompt("p2")]
+        let old = try await model(lines), new = try await model(lines + [text("b", message: "m")])
+        let kept = old.rows[1].id, own = new.rows.last!.id
+        old.expanded = [kept]
+        old.toggledSteps = [kept: [0]]
+        old.visualHeights = [kept: 40]
+        new.expanded = [own, new.rows[0].id]
+        new.toggledSteps = [own: [1]]
+        new.keepOpened(from: old)
+        #expect(new.expanded == [kept, own])  // the first row is as it was in `old`: closed
+        #expect(new.toggledSteps == [kept: [0], own: [1]] && new.visualHeights == [kept: 40])
+    }
+
+    @Test func failingStepsAreSplitOutAndJoinedAgain() async throws {
+        let m = TranscriptModel(sessionID: SessionID("s"), fileURL: try write([
+            prompt("p"), tool("a", "t1", "Bash", #"{"command":"ls"}"#), result("ra", "t1"),
+            tool("b", "t2", "Bash", #"{"command":"no"}"#), result("rb", "t2", error: true)]), splitErrors: false)
+        await m.refresh()
+        func groups() -> [Int] { m.rows.compactMap { if case .toolRun(_, let steps, _) = m.content(for: $0) { steps.count } else { nil } } }
+        #expect(groups() == [2])
+        await m.setSplitErrors(true)
+        #expect(groups() == [1, 1] && m.expanded.contains(m.rows.last!.id))
+        await m.setSplitErrors(false)
+        #expect(groups() == [2])
+    }
+}
