@@ -703,7 +703,7 @@ struct NextStepCardTests {
         let m = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
         await m.refresh()
         m.turnLive = true
-        let a = TranscriptModel.TurnChange(path: "/r/a.ts", added: 0, removed: 2)
+        let a = ReplyFileChange(path: "/r/a.ts", added: 0, removed: 2)
         let firstEnd = m.rows.firstIndex { if case .assistantMessage = $0 { true } else { false } }!
         #expect(m.turnChanges(for: m.rows[firstEnd]) == [a])
         #expect(m.turnChanges(for: m.rows.last!).isEmpty)  // live

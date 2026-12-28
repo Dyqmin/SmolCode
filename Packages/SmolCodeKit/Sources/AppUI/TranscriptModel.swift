@@ -193,10 +193,10 @@ final class TranscriptModel {
             if case .toolRun(_, true) = row { expanded.insert(row.id) }
         }
         // Before the rows show: every row's height depends on its files (ADR 0150).
-        let changes = listsChangedFiles ? await Self.readStepChanges(in: extended.rows, from: editsRead, file: url) : [:]
+        let changes = listsChangedFiles ? await ReplyChangedFiles.read(in: extended.rows, from: editsRead, file: url) : [:]
         // The Debug panel switched how rows are grouped meanwhile: `refresh` reads again.
         guard extended.includeUnsupported == showUnsupported, extended.splitErrors == splitErrors else { return }
-        if editsRead == 0 { stepChanges = changes } else { stepChanges.merge(changes) { $1 } }
+        changedFiles.add(changes, fromStart: editsRead == 0)
         // Together: a transcript closed during the reads above keeps the outline it had, under its own revision.
         revision = version
         builder = extended
@@ -222,7 +222,7 @@ final class TranscriptModel {
             publish()
             if let last = rows.last { evict(last.id) }
             // Whether the last reply group lists its files depends on it.
-            forgetTurnChanges(from: rows.lastIndex(where: Self.isBoundary) ?? 0, of: rows)
+            changedFiles.forgetLastReply(of: rows)
             generation += 1  // the running step's line changes without a row changing
         }
     }
@@ -238,7 +238,7 @@ final class TranscriptModel {
         guard sent != promptSent else { return }
         promptSentAfter = sent ? builder.rows.count(where: \.isPromptLike) : nil
         publish()
-        forgetTurnChanges(from: rows.lastIndex(where: Self.isBoundary) ?? 0, of: rows)
+        changedFiles.forgetLastReply(of: rows)
         generation += 1
     }
 
@@ -305,12 +305,7 @@ final class TranscriptModel {
             // Rows that changed in place (lines dropped by a branch cut) decode again too.
             let old = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
             for r in visible where old[r.id].map({ $0 != r }) == true { evict(r.id) }
-            // A reply group's files depend on its rows and on the rows up to the next prompt: the groups that end
-            // before the first changed row (next step cards aside) keep theirs.
-            var first = zip(rows.indices, zip(rows, visible)).first { $1.0 != $1.1 }?.0 ?? min(rows.count, visible.count)
-            first -= 1
-            while first > 0, case .nextStep = rows[first] { first -= 1 }
-            forgetTurnChanges(from: max(0, first), of: rows)
+            changedFiles.rowsChange(from: rows, to: visible)
             rows = visible
             generation += 1
             onRowsChanged?(rows)
@@ -376,14 +371,6 @@ final class TranscriptModel {
 
     // MARK: Turns and their actions (ADR 0059)
 
-    /// Whether a row starts a new turn: a prompt, or a compaction (its own boundary).
-    private nonisolated static func isBoundary(_ r: TranscriptRow) -> Bool {
-        switch r {
-        case .prompt, .shell, .compaction, .compactSummary, .commandOutput, .goalTurn: true
-        default: false  // a stop ends a turn but doesn't start one
-        }
-    }
-
     @ObservationIgnored private var groupsGeneration = -1
     @ObservationIgnored private var groupEnds: [Int] = []
     @ObservationIgnored private var indexGeneration = -1
@@ -405,7 +392,7 @@ final class TranscriptModel {
             groupEnds = Array(repeating: -1, count: rows.count)
             var end = -1
             for i in rows.indices.reversed() {
-                if Self.isBoundary(rows[i]) { end = -1; continue }
+                if rows[i].startsTurn { end = -1; continue }
                 // The next step card stands after the reply: the reply's bar stays on its prose.
                 if case .nextStep = rows[i] { continue }
                 if end < 0 { end = i }
@@ -419,93 +406,24 @@ final class TranscriptModel {
     /// The first row of the reply group ending at `end`.
     func groupStart(of end: Int) -> Int {
         var i = end
-        while i > 0, !Self.isBoundary(rows[i - 1]) { i -= 1 }
+        while i > 0, !rows[i - 1].startsTurn { i -= 1 }
         return i
     }
 
-    /// A file the reply group changed, for the card at its end (ADR 0150): lines added and removed by its edits that
-    /// didn't fail, summed over the group.
-    struct TurnChange: Equatable, Sendable {
-        var path: String
-        var added: Int
-        var removed: Int
-    }
-
-    /// The tool call of an edit step.
-    private struct EditCall: Hashable, Sendable { var line: ByteOffset; var toolUse: String }
-    /// What each edit step changed, read off the main actor with the outline.
-    @ObservationIgnored private var stepChanges: [EditCall: [TurnChange]] = [:]
+    @ObservationIgnored private var changedFiles = ReplyChangedFiles()
     /// Off for a view without the card (Session search's preview): the edits aren't read.
     @ObservationIgnored var listsChangedFiles = true
 
-    private nonisolated static func editCalls(in row: TranscriptRow) -> [EditCall] {
-        guard case .toolRun(let steps, _) = row else { return [] }
-        return steps.compactMap { s in
-            guard FileChanges.editToolNames.contains(s.name), !s.isError, let id = s.toolUseID else { return nil }
-            return EditCall(line: s.callOffset, toolUse: id)
-        }
-    }
-
-    private nonisolated static func readChanges(of call: EditCall, _ reader: TranscriptFileReader) -> [TurnChange] {
-        guard case .assistant(_, let blocks)? = try? reader.entry(at: call.line) else { return [] }
-        var changes: [TurnChange] = []
-        for case .toolUse(let id, let name, let input) in blocks where id == call.toolUse {
-            for (path, edit) in FileChanges.edits(name: name, id: id, input: input, offset: call.line, failed: false) {
-                add(TurnChange(path: path, added: edit.lines.count { $0.kind == .added }, removed: edit.lines.count { $0.kind == .removed }), to: &changes)
-            }
-        }
-        return changes
-    }
-
-    private nonisolated static func add(_ change: TurnChange, to changes: inout [TurnChange]) {
-        if let i = changes.firstIndex(where: { $0.path == change.path }) {
-            changes[i].added += change.added
-            changes[i].removed += change.removed
-        } else {
-            changes.append(change)
-        }
-    }
-
-    /// The edit steps whose calls were written at `start` or later.
-    private nonisolated static func readStepChanges(in rows: [TranscriptRow], from start: ByteOffset, file: URL) async -> [EditCall: [TurnChange]] {
-        await Task.detached(priority: .userInitiated) {
-            var calls: [EditCall] = []
-            for r in rows.reversed() {
-                if r.firstOffset < start, isBoundary(r) { break }  // the turns before were read already
-                calls += editCalls(in: r).filter { $0.line >= start }
-            }
-            guard !calls.isEmpty else { return [:] }
-            let reader = TranscriptFileReader(fileURL: file)
-            return calls.reduce(into: [:]) { $0[$1] = readChanges(of: $1, reader) }
-        }.value
-    }
-
-    /// By row: kept across updates (a streaming turn changes the transcript ten times a second, and the groups before it
-    /// don't change); `publish` forgets the rows from the first one that changed, `turnLive` the last group's.
-    @ObservationIgnored private var turnChangesCache: [ByteOffset: [TurnChange]] = [:]
-
-    private func forgetTurnChanges(from index: Int, of rows: [TranscriptRow]) {
-        guard !turnChangesCache.isEmpty, index < rows.count else { return }
-        for r in rows[index...] { turnChangesCache.removeValue(forKey: r.id) }
-    }
-
     /// The files the reply group ending at `row` changed (ADR 0150): empty unless `row` is the group's last row,
     /// and for the transcript's last group only once its turn is over.
-    func turnChanges(for row: TranscriptRow) -> [TurnChange] {
-        if let cached = turnChangesCache[row.id] { return cached }
-        var changes: [TurnChange] = []
+    func turnChanges(for row: TranscriptRow) -> [ReplyFileChange] {
+        if let known = changedFiles.known(row) { return known }
+        var group: ArraySlice<TranscriptRow> = []
         if let index = index(of: row), groupEnd(of: index) == index,
            !(turnLive && !promptSent && rows[(index + 1)...].allSatisfy({ if case .nextStep = $0 { true } else { false } })) {
-            for r in rows[groupStart(of: index)...index] {
-                for call in Self.editCalls(in: r) {
-                    let step = stepChanges[call] ?? Self.readChanges(of: call, TranscriptFileReader(fileURL: fileURL))
-                    stepChanges[call] = step
-                    for change in step { Self.add(change, to: &changes) }
-                }
-            }
+            group = rows[groupStart(of: index)...index]
         }
-        turnChangesCache[row.id] = changes
-        return changes
+        return changedFiles.changes(of: group, endingAt: row, file: fileURL)
     }
 
     /// The text of a reply group's prose, as written (Markdown), for Copy.

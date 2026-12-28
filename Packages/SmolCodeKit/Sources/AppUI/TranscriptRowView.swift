@@ -48,7 +48,7 @@ struct TranscriptRowView: View {
     /// after it, so Claude is thinking or writing its next call, which will join it. It shines without a timer.
     var working = false
     /// The files the reply changed, on its last row (ADR 0150).
-    var turnChanges: [TranscriptModel.TurnChange] = []
+    var turnChanges: [ReplyFileChange] = []
     /// A next step row that isn't the card at the transcript's end: an earlier turn's (ADR 0143).
     var isPastNextStep = false
     /// What a `start_session` call's row shows, the app it acts on, and who started this Session (ADR 0205).
@@ -827,7 +827,7 @@ enum PromptFences {
 /// The files a reply changed, at its end (ADR 0150), like the desktop app: one line per file, its name and the
 /// lines added and removed; a click opens the file's changes in the Files panel.
 struct TurnChangesCard: View {
-    let changes: [TranscriptModel.TurnChange]
+    let changes: [ReplyFileChange]
     let open: (String) -> Void
     @Environment(\.theme) private var theme
 
@@ -847,7 +847,7 @@ struct TurnChangesCard: View {
 }
 
 private struct TurnChangeLine: View {
-    let change: TranscriptModel.TurnChange
+    let change: ReplyFileChange
     let action: () -> Void
     @RowHover private var hovering
     @Environment(\.theme) private var theme
