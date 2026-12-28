@@ -748,33 +748,14 @@ struct TranscriptTable: NSViewRepresentable {
         /// The transcript's rows the table was last told about.
         private var shownRows: [TranscriptRow] = []
 
-        /// How the rows changed when only their end did: the first `same` are the same, the ones up to `kept` are the same
-        /// rows with more lines, and the rest are others.
-        struct EndChange: Equatable {
-            var same: Int, kept: Int
-
-            /// Nil when it isn't clearly the end that changed (a rewind, a branch, another setting for the whole
-            /// transcript, a first read): the table is reloaded then.
-            init?(from old: [TranscriptRow], to new: [TranscriptRow]) {
-                var same = 0
-                while same < min(old.count, new.count), old[same] == new[same] { same += 1 }
-                guard same > 0, old.count - same <= Coordinator.measuredTail, new.count - same <= 100,
-                      new.count > same || old.count == same else { return nil }
-                var kept = same
-                while kept < min(old.count, new.count), old[kept].id == new[kept].id { kept += 1 }
-                self.same = same
-                self.kept = kept
-            }
-        }
-
         /// The transcript changed (lines arrived, a turn started or ended). When only its end did, the table hears about
         /// those rows alone: the others keep their cells and the heights the table has (it forgets every height on a
         /// reload), and the cells there are get their rows' new look in place: what a row shows also depends on the rows
         /// after it (its bar, the files changed, the running step).
         func rowsChanged(tail new: [TailRow], remeasured: Set<ByteOffset> = []) {
-            let rows = transcript.rows, oldCount = shownRows.count, oldTail = tail
-            guard let table, generation != -1, !frozen, table.numberOfRows == oldCount + oldTail.count,
-                  let change = EndChange(from: shownRows, to: rows) else {
+            let rows = transcript.rows, oldTail = tail
+            guard let table, generation != -1, !frozen, table.numberOfRows == shownRows.count + oldTail.count,
+                  let update = TranscriptRowsUpdate(from: shownRows, tail: oldTail, to: rows, tail: new) else {
                 let pinned = isAtEnd
                 tail = new
                 reload(scrollToEnd: pinned)
@@ -782,25 +763,14 @@ struct TranscriptTable: NSViewRepresentable {
             }
             let pinned = isAtEnd
             // What the user reads stays put, wherever its row is afterwards.
-            var anchor = currentAnchor(changing: IndexSet(integersIn: change.same..<max(change.same, table.numberOfRows)))
-            if case .row(let row, let offset) = anchor, row >= change.kept {
-                if row >= oldCount {
-                    anchor = .row(row - oldCount + rows.count, offset: offset)
-                } else if let now = rows[change.kept...].firstIndex(where: { $0.id == shownRows[row].id }) {
-                    anchor = .row(now, offset: offset)
-                }
-            }
-            var keptTail = 0
-            while keptTail < min(oldTail.count, new.count), oldTail[keptTail].id == new[keptTail].id { keptTail += 1 }
+            var anchor = currentAnchor(changing: update.changing)
+            if case .row(let row, let offset) = anchor { anchor = .row(update.index(after: row), offset: offset) }
             generation = transcript.generation
             shownRows = rows
             tail = new
             trimHeights()
 
-            var removed = IndexSet(integersIn: change.kept..<oldCount)
-            removed.insert(integersIn: (oldCount + keptTail)..<(oldCount + oldTail.count))
-            var added = IndexSet(integersIn: change.kept..<rows.count)
-            added.insert(integersIn: (rows.count + keptTail)..<(rows.count + new.count))
+            let removed = update.removed, added = update.added
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0
                 if !removed.isEmpty || !added.isEmpty {
@@ -809,17 +779,17 @@ struct TranscriptTable: NSViewRepresentable {
                     table.insertRows(at: added, withAnimation: [])
                     table.endUpdates()
                 }
-                var noted = IndexSet(integersIn: max(0, change.same - Self.measuredTail)..<change.kept)
-                noted.insert(integersIn: rows.count..<(rows.count + keptTail))
+                var noted = IndexSet(integersIn: max(0, update.same - Self.measuredTail)..<update.kept)
+                noted.formUnion(update.keptTailRows)
                 if !remeasured.isEmpty {
-                    for i in 0..<change.kept where remeasured.contains(rows[i].id) { noted.insert(i) }
+                    for i in 0..<update.kept where remeasured.contains(rows[i].id) { noted.insert(i) }
                 }
                 var otherKind = IndexSet()
                 table.enumerateAvailableRowViews { view, row in
                     guard !added.contains(row), let cell = view.view(atColumn: 0) as? HostingCell else { return }
                     if row >= rows.count {
                         let i = row - rows.count
-                        if i < keptTail, oldTail[i] != new[i] { cell.set(self.tailView(new[i]).id(new[i].id)) }
+                        if i < update.keptTail, oldTail[i] != new[i] { cell.set(self.tailView(new[i]).id(new[i].id)) }
                     } else if row >= 0 {
                         noted.insert(row)
                         if cell.identifier == self.kind(of: rows[row]).cell {

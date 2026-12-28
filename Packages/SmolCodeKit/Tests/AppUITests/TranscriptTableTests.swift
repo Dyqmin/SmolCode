@@ -588,7 +588,7 @@ struct TranscriptTableTests {
     }
 
     @Test func onlyAChangeOfTheEndIsOne() {
-        typealias Change = TranscriptTable.Coordinator.EndChange
+        typealias Change = TranscriptRowsUpdate
         func rows(_ n: Int) -> [TranscriptRow] { (0..<n).map { .stopped(offset: ByteOffset($0 * 10)) } }
         let old = rows(20)
         #expect(Change(from: old, to: old).map { [$0.same, $0.kept] } == [20, 20])
@@ -600,5 +600,29 @@ struct TranscriptTableTests {
         #expect(Change(from: old, to: Array(rows(25).dropFirst())) == nil, "a change at the start")
         #expect(Change(from: old, to: rows(5) + [.stopped(offset: 900)]) == nil, "a branch")
         #expect(Change(from: [], to: old) == nil, "a first read")
+    }
+
+    /// What the table is told for a change of the end, and where the row the user reads is afterwards.
+    @Test func aChangeOfTheEndSaysWhereItsRowsGo() throws {
+        func rows(_ n: Int) -> [TranscriptRow] { (0..<n).map { .stopped(offset: ByteOffset($0 * 10)) } }
+        let old: [TailRow] = [.prompt("Next"), .message(InFlightMessage(id: "m"))]
+        // The pending prompt landed as a row, one more follows, and the reply streaming in is another tail row.
+        let landed = try #require(TranscriptRowsUpdate(from: rows(20), tail: old, to: rows(22), tail: [old[1]]))
+        #expect(landed.keptTail == 0)
+        #expect(landed.removed == IndexSet(20..<22) && landed.added == IndexSet(20..<23))
+        #expect(landed.changing == IndexSet(20..<22))
+
+        // Only the tail's end goes.
+        let gone = try #require(TranscriptRowsUpdate(from: rows(20), tail: old, to: rows(23), tail: [old[0]]))
+        #expect(gone.keptTail == 1 && gone.keptTailRows == IndexSet(integer: 23))
+        #expect(gone.removed == IndexSet(integer: 21) && gone.added == IndexSet(20..<23))
+        #expect(gone.index(after: 5) == 5)
+        #expect(gone.index(after: 20) == 23, "the kept tail row moved down by the new rows")
+
+        // A row that another one now comes before.
+        let pushed: [TranscriptRow] = rows(19) + [.stopped(offset: 185), .stopped(offset: 190)]
+        let update = try #require(TranscriptRowsUpdate(from: rows(20), to: pushed))
+        #expect(update.kept == 19 && update.index(after: 19) == 20)
+        #expect(update.removed == IndexSet(integer: 19) && update.added == IndexSet(19..<21))
     }
 }
