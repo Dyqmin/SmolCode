@@ -228,8 +228,11 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   end in place for the whole resize if it was showing, else the top visible row. When it starts, the table is made
   to ask about every row's height (NSTableView otherwise estimates the rows it hasn't asked about and asks about a
   stretch when it first needs it, moving everything after it), and until it ends every other row keeps the height the
-  table has (ADR 0161). A reload (the transcript changed) keeps the row at the top in place too, unless the end is
-  showing: the table forgets every height on `reloadData` and estimates again. A plain reply row (no expanded
+  table has (ADR 0161). A change of the transcript's end (lines arriving, a turn starting or ending:
+  `rowsChanged`, `EndChange`) removes and inserts only those rows, updates the cells there are in place, since a row's look
+  depends on the rows after it, and notes the heights of those and of the last rows; the table keeps every other height.
+  Anything else (a rewind, a branch, a change more than 8 rows from the end, a theme, a change during a resize) reloads the
+  table, which forgets every height on `reloadData` and estimates again. Both keep what the user reads in place, or the end. A plain reply row (no expanded
   thinking, no unsupported blocks) is its text's height plus a fixed overhead, recorded whenever the sizer measures
   it (everything else in it is one line); its text's height comes from the visible text view's own layout at the new
   width (`ReplyTextCache.heightInView`), so the view has no layout left to do when it gets that width: one TextKit

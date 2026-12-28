@@ -6,7 +6,8 @@ date: 2026-12-15
 decided-by: Claude, accepted by @Dyqmin
 affects: [docs/architecture/read-model.md, docs/architecture/runners.md]
 ---
-**Changed since** (noted 2026-12-28): the row kept in place is a visible one that isn't changing, not always the top one (ADR 0189).
+**Changed since** (2026-12-28): the table is reloaded only when more than the transcript's end changed. New lines, a turn starting
+or ending: those rows are removed and inserted, and the table keeps every other height it knows (read-model.md). And the row kept in place is a visible one that isn't changing, not always the top one (ADR 0189).
 
 ## Decision
 
