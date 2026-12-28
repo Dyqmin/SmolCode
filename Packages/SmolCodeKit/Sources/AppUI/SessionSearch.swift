@@ -136,7 +136,7 @@ final class SessionSearchModel {
     @ObservationIgnored private var loading: Task<SessionSearchLibrary, Never>?
     @ObservationIgnored private let latest = LatestQuery<(SessionSearchLibrary, [SessionSearchResult])>()
     /// Keys pressed before the current query's results are in.
-    @ObservationIgnored private var movesWhenReady = 0
+    @ObservationIgnored private var movesWhenReady: [Int] = []
     @ObservationIgnored private var opensWhenReady = false
 
     /// Reads nothing until `refresh`: SwiftUI makes one each time it evaluates the sheet, and keeps the first.
@@ -163,7 +163,7 @@ final class SessionSearchModel {
     }
 
     func refresh() {
-        movesWhenReady = 0
+        movesWhenReady = []
         opensWhenReady = false
         let (query, scope, workspace, db, loading) = (query, scope, app.workspaces.currentID, app.store.db, load())
         latest.run {
@@ -185,8 +185,9 @@ final class SessionSearchModel {
         self.results = results
         shownQuery = query
         if highlighted == nil || !results.contains(where: { $0.id == highlighted }) { highlighted = results.first?.id }
-        if movesWhenReady != 0 { move(movesWhenReady) }
-        movesWhenReady = 0
+        // One by one, not their sum: each stops at the ends of the list.
+        for delta in movesWhenReady { move(delta) }
+        movesWhenReady = []
         if opensWhenReady { openHighlighted() }
         opensWhenReady = false
     }
@@ -200,7 +201,7 @@ final class SessionSearchModel {
     var highlightedResult: SessionSearchResult? { results.first { $0.id == highlighted } }
 
     func move(_ delta: Int) {
-        guard !latest.isPending else { movesWhenReady += delta; return }
+        guard !latest.isPending else { movesWhenReady.append(delta); return }
         guard !results.isEmpty else { return }
         let i = results.firstIndex { $0.id == highlighted } ?? 0
         highlighted = results[max(0, min(results.count - 1, i + delta))].id

@@ -212,7 +212,7 @@ Code: `SessionSearchView`, `SessionSearchModel`, `SessionSearchRanking` (AppUI);
 - Nothing is read or ranked on the main thread. The dialog reads the Sessions and Sections once, when it appears
   (`SessionSearchLibrary`), and each change of the query or scope runs through `LatestQuery`: the query before it is
   cancelled (SQLite is interrupted) and its answer dropped. The last results stay until the new ones are in; Return
-  and the arrow keys pressed meanwhile wait for them, so Return never opens a result of an earlier query. Typing on,
+  and the arrow keys pressed meanwhile wait for them, in the order pressed, so Return never opens a result of an earlier query. Typing on,
   or closing the dialog, takes a waiting Return back.
 - The preview reads the highlighted Session's JSONL into a `TranscriptModel` and shows its last 40 rows,
   without the fork button.

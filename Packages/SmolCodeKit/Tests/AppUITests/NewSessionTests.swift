@@ -244,6 +244,19 @@ struct NewSessionTests {
         #expect(model.selectedSessionID == wanted.summary.sessionID)
     }
 
+    /// Arrow keys pressed before the results are in act as if pressed after: each stops at the ends of the list.
+    @Test func arrowKeysWaitInOrder() async throws {
+        let (model, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let search = SessionSearchModel(app: model, scope: .all)
+        search.refresh()
+        search.move(-1)
+        search.move(1)
+        await search.settled()
+        try #require(search.results.count > 1)
+        #expect(search.highlighted == search.results[1].id)
+    }
+
     /// ADR 0049: a fork made here joins its parent's Section; one made elsewhere isn't pulled in.
     @Test func aForkMadeHereJoinsItsParentsSection() async throws {
         let (model, support) = try await makeModel()
