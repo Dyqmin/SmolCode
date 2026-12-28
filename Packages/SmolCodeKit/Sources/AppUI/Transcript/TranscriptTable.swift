@@ -67,10 +67,10 @@ struct TranscriptTable: NSViewRepresentable {
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.panelDragEnded),
                                                name: PanelDrag.didEnd, object: nil)
         context.coordinator.onSeenEnd = onSeenEnd
-        context.coordinator.onOpenChange = onOpenChange
-        context.coordinator.intents = intents
-        context.coordinator.onSendPrompt = onSendPrompt
-        context.coordinator.onAnswer = onAnswer
+        context.coordinator.builder.onOpenChange = onOpenChange
+        context.coordinator.builder.intents = intents
+        context.coordinator.builder.onSendPrompt = onSendPrompt
+        context.coordinator.builder.onAnswer = onAnswer
         context.coordinator.reload(scrollToEnd: true)
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.scrolled),
@@ -109,15 +109,15 @@ struct TranscriptTable: NSViewRepresentable {
             Self.apply(insets, to: scroll)
             if pinned { c.scrollToEnd() }
         }
-        let themeChanged = c.theme != theme  // rows are hosted views built with the theme: rebuild them
+        let themeChanged = c.builder.theme != theme  // rows are hosted views built with the theme: rebuild them
         if themeChanged { c.themeChanged() }
-        c.theme = theme
+        c.builder.theme = theme
         (scroll as? TranscriptScrollView)?.theme = theme
         c.reduceMotion = reduceMotion
         c.onSeenEnd = onSeenEnd
-        c.runtime = runtime
-        let rewindChanged = c.intents.canRewind != intents.canRewind
-        c.intents = intents
+        c.builder.runtime = runtime
+        let rewindChanged = c.builder.intents.canRewind != intents.canRewind
+        c.builder.intents = intents
         // When the rows changed, the table still counts the old ones until `reload`. Anything here that reads its
         // geometry (`isAtEnd`) lays it out against the new rows, so indexes are guarded in the data source, and
         // nothing below asks for rows by their new index before the reload.
@@ -128,15 +128,15 @@ struct TranscriptTable: NSViewRepresentable {
         }
         // Rows whose height may change though the transcript's lines didn't.
         var remeasured = Set<ByteOffset>()
-        if c.markers != markers, reloads {
-            remeasured = c.markers.rows.union(markers.rows)
-            c.markers = markers  // drawn with the changed rows below
-        } else if c.markers != markers {
-            let changed = c.markers.rows.union(markers.rows)
+        if c.builder.markers != markers, reloads {
+            remeasured = c.builder.markers.rows.union(markers.rows)
+            c.builder.markers = markers  // drawn with the changed rows below
+        } else if c.builder.markers != markers {
+            let changed = c.builder.markers.rows.union(markers.rows)
             // Side chats arrive after the transcript: a marker under the last row makes it taller, so a view
             // at the end stays there (else the marker sat half under the composer until something re-laid out).
             let pinned = c.isAtEnd
-            c.markers = markers
+            c.builder.markers = markers
             c.reloadRows(changed)
             if pinned { c.scrollToEnd() }
         }
@@ -163,20 +163,16 @@ struct TranscriptTable: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         let transcript: TranscriptModel
+        let builder: TranscriptRowBuilder
         weak var table: NSTableView?
         var generation = -1
-        var theme = Theme.default
         var reduceMotion = false
         var insets = FloatingInsets()
-        var onOpenChange: (String) -> Void = { _ in }
-        var intents = TranscriptIntents()
         var editingHeight = 0
         var pullRequestTitles = 0
-        var onSendPrompt: (String) -> Void = { _ in }
-        var onAnswer: ((String) -> Void)?
-        var tail: [TailRow] = []
-        var markers = RowMarkers()
-        weak var runtime: SessionRuntime?
+        var tail: [TailRow] = [] {
+            didSet { builder.tailHasMessage = tail.contains { if case .message = $0 { true } else { false } } }
+        }
         /// Measured heights at `measuredWidth`, keyed by row id and its expansion state.
         private var heights: [RowKey: CGFloat] = [:]
         private var measuredWidth: CGFloat = 0
@@ -184,34 +180,13 @@ struct TranscriptTable: NSViewRepresentable {
         private let sizer = NSHostingController(rootView: AnyView(EmptyView()))
         /// One sizer per kind of row, each kept on its kind's views: measuring a prompt after a reply in one sizer
         /// rebuilt most of its graph.
-        private var rowSizers: [RowKind: NSHostingController<AnyView>] = [:]
+        private var rowSizers: [TranscriptRowBuilder.RowKind: NSHostingController<AnyView>] = [:]
         private func rowSizer(_ r: TranscriptRow) -> NSHostingController<AnyView> {
-            let kind = kind(of: r)
+            let kind = builder.kind(of: r)
             if let s = rowSizers[kind] { return s }
             let s = NSHostingController(rootView: AnyView(EmptyView()))
             rowSizers[kind] = s
             return s
-        }
-
-        /// The kinds of row that share their views: one sizer each, and one pool of cells (`viewFor`).
-        enum RowKind: String {
-            case prompt, reply, tool
-            /// Everything rare. Cells don't keep these rows' views: a visual's web view and the height it reports, an
-            /// unanswered question's or a next step card's fields.
-            case other
-            /// The rows below the transcript's (`TailRow`).
-            case tail
-
-            var cell: NSUserInterfaceItemIdentifier { .init("TranscriptCell." + rawValue) }
-        }
-
-        private func kind(of r: TranscriptRow) -> RowKind {
-            switch transcript.content(for: r) {
-            case .prompt: .prompt
-            case .assistant: .reply
-            case .toolRun: .tool
-            default: .other
-            }
         }
 
         static let estimatedHeight: CGFloat = 36  // a collapsed tool run
@@ -226,7 +201,7 @@ struct TranscriptTable: NSViewRepresentable {
             case .assistantMessage(_, let offsets):
                 // Whole points, like measured rows: every row starts on a pixel.
                 return (Self.estimatedReplyHeight + CGFloat(transcript.replyLength(offsets)) * Self.heightPerByte
-                    * theme.readableWidth / max(textWidth(layoutWidth), 1)).rounded()
+                    * builder.theme.readableWidth / max(textWidth(layoutWidth), 1)).rounded()
             case .prompt: return Self.estimatedPromptHeight
             default: return Self.estimatedHeight
             }
@@ -235,7 +210,13 @@ struct TranscriptTable: NSViewRepresentable {
         static let heightPerByte: CGFloat = 0.32
         static let estimatedPromptHeight: CGFloat = 110
 
-        init(transcript: TranscriptModel) { self.transcript = transcript }
+        init(transcript: TranscriptModel) {
+            self.transcript = transcript
+            builder = TranscriptRowBuilder(transcript: transcript)
+            super.init()
+            builder.toggle = { [weak self] row, animated, change in self?.toggle(row, animated: animated, change) }
+            builder.visualHeightChanged = { [weak self] in self?.visualHeightChanged($0, $1) }
+        }
 
         /// What a row's height depends on. A value, not a string: the table asks about every row when a resize starts,
         /// and building a string per row cost a long transcript milliseconds.
@@ -249,16 +230,11 @@ struct TranscriptTable: NSViewRepresentable {
             // streams in, a tool result arriving), so a reload keeps every other row's measured height. Being the
             // last row is too: only the last row of a reply shows its bar, so a tool run measured as the last row
             // (bar room) kept that room once the reply's text landed after it.
-            RowKey(id: r.id, lines: r.offsets.count, isLast: transcript.rows.last?.id == r.id, hidesBar: hidesBar(r),
+            RowKey(id: r.id, lines: r.offsets.count, isLast: transcript.rows.last?.id == r.id, hidesBar: builder.hidesBar(r),
                    expanded: transcript.expanded.contains(r.id), steps: transcript.toggledSteps[r.id] ?? [],
-                   editing: transcript.editing == r.id, sideChats: markers.signature(of: r.id),
+                   editing: transcript.editing == r.id, sideChats: builder.markers.signature(of: r.id),
                    changes: transcript.turnChanges(for: r).count)
         }
-
-        /// While a reply streams in, the transcript's last row doesn't show the reply bar: the streaming reply
-        /// keeps that room, and the row that replaces it gets the bar (no jump when it lands).
-        private var tailHasMessage: Bool { tail.contains { if case .message = $0 { true } else { false } } }
-        private func hidesBar(_ r: TranscriptRow) -> Bool { tailHasMessage && transcript.rows.last?.id == r.id }
 
         /// Rows whose markers changed: re-measured and redrawn in place.
         func reloadRows(_ ids: Set<ByteOffset>) {
@@ -269,98 +245,6 @@ struct TranscriptTable: NSViewRepresentable {
             table.reloadData(forRowIndexes: indexes, columnIndexes: IndexSet(integer: 0))
         }
 
-        /// A row's view in its cell. A cell keeps its views from one prompt, reply or step group to the next (the reply's
-        /// text view with its TextKit stack above all), so what they remember of a row is tied to the row
-        /// (`transcriptRow`, `RowHover`, `ownedByRow`, `startRow`). The other kinds are made again for each row.
-        private func rowView(_ r: TranscriptRow) -> AnyView {
-            kind(of: r) == .other ? AnyView(rowContent(r).id(r.id)) : AnyView(rowContent(r))
-        }
-
-        /// A row's view without its identity: the sizer measures one row after another in one view graph, updated
-        /// in place (by the row's identity, every measure built a whole new graph: ~2 ms for a prompt).
-        private func rowContent(_ r: TranscriptRow) -> some View {
-            TranscriptRowView(row: r, content: transcript.content(for: r), expanded: transcript.expanded.contains(r.id),
-                              openSteps: transcript.toggledSteps[r.id] ?? [],
-                              toggle: { [weak self] in self?.toggle(r) { $0.toggle(r) } },
-                              toggleStep: { [weak self] i in self?.toggle(r) { $0.toggleStep(r, i) } },
-                              openChange: { [weak self] path in self?.onOpenChange(path) },
-                              actions: actions(for: r),
-                              editing: transcript.editing == r.id ? Binding(get: { [transcript] in transcript.editText },
-                                                                            set: { [transcript] in transcript.editText = $0 }) : nil,
-                              hover: transcript.hover,
-                              visualHeight: transcript.visualHeights[r.id],
-                              onVisualHeight: { [weak self] h in self?.visualHeightChanged(r, h) },
-                              sendPrompt: { [weak self] text in self?.onSendPrompt(text) },
-                              answer: onAnswer.map { send in { send($0) } },
-                              dismiss: { [transcript] in transcript.dismissNextStep() },
-                              rerunShell: { [intents] command in intents.rerunShellCommand(command) },
-                              goals: markers.goals[r.id] ?? [],
-                              sideChats: markers.sideChats[r.id] ?? [], openSideChatID: markers.open,
-                              openSideChat: { [intents] in intents.openSideChat($0) },
-                              forkedFrom: markers.forkMarker(under: r.id),
-                              openForkParent: { [intents] in intents.openForkParent($0) },
-                              runningStep: transcript.runningStep(of: r),
-                              working: transcript.turnLive && !transcript.promptSent && transcript.rows.last?.id == r.id && !tailHasMessage,
-                              turnChanges: transcript.turnChanges(for: r),
-                              isPastNextStep: transcript.promptSent || transcript.rows.last?.id != r.id,
-                              nested: markers.nested[r.id], app: intents.app,
-                              startedFrom: markers.startedFrom?.row == r.id ? markers.startedFrom : nil)
-                .readableColumn(theme, trailing: 0)
-                .environment(\.replyTextRow, replyRowKey(r))
-                .environment(\.transcriptRow, r.id)
-                .environment(\.replyQuoteActions, ReplyQuoteActions(quote: intents.quote, askInSideChat: intents.askInSideChat,
-                                                                    openLink: intents.openLink, linkedFile: intents.linkedFile,
-                                                                    fileAction: intents.fileAction,
-                                                                    runShell: intents.rerunShellCommand))
-        }
-
-        /// The action bar for a row (ADR 0059): prompts get theirs; every row of a reply group reports hover,
-        /// and the group's last row shows the bar.
-        private func actions(for r: TranscriptRow) -> RowActions? {
-            guard let index = transcript.rows.firstIndex(of: r) else { return nil }
-            let t = transcript
-            if case .prompt = r {
-                let text = { t.promptText(of: r) ?? "" }
-                let canRewind = intents.canRewind && index > 0
-                return RowActions(
-                    kind: .prompt, timestamp: t.timestamp(of: r),
-                    copy: { Self.copy(text()) },
-                    fork: { [intents] in intents.fork(t.anchor(before: index), text(), t.promptImages(of: r)) },
-                    rewind: canRewind ? { [intents] in intents.rewind(r) } : nil,
-                    edit: canRewind ? { [weak self, intents] in
-                        intents.startEdit(r) {
-                            t.editText = text()
-                            self?.toggle(r, animated: false) { $0.editing = r.id }
-                        }
-                    } : nil,
-                    cancelEdit: { [weak self] in self?.toggle(r, animated: false) { $0.editing = nil } },
-                    sendEdit: { [weak self, intents] in
-                        let edited = t.editText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !edited.isEmpty || !t.promptImages(of: r).isEmpty else { return }
-                        // No height change here: the row is hidden by the rewind right away, then the edited
-                        // prompt shows as the pending prompt (one change instead of three).
-                        t.editing = nil
-                        intents.sendEdit(r, edited)
-                    })
-            }
-            guard let end = transcript.groupEnd(of: index) else { return nil }
-            let last = transcript.rows[end]
-            return RowActions(
-                kind: .reply(group: last.id, showsBar: end == index && !hidesBar(r)),
-                timestamp: end == index ? t.timestamp(of: r) : nil,
-                copy: { Self.copy(t.replyText(endingAt: end)) },
-                fork: { [intents] in
-                    guard let uuid = t.lastUUID(of: last) else { return }
-                    intents.fork(uuid, nil, [])
-                })
-        }
-
-        private static func copy(_ text: String) {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-        }
-
-        /// The edited prompt's text wrapped onto more or fewer lines: fix its height without animation.
         func remeasureEditing() {
             guard let table, let id = transcript.editing, let index = transcript.rows.firstIndex(where: { $0.id == id }) else { return }
             heights.removeValue(forKey: key(transcript.rows[index]))
@@ -373,7 +257,7 @@ struct TranscriptTable: NSViewRepresentable {
         /// Height of the row's SwiftUI view at the column width (wrapping included).
         private func measure(_ r: TranscriptRow, width: CGFloat) -> CGFloat {
             let sizer = rowSizer(r)
-            sizer.rootView = AnyView(rowContent(r).environment(\.transcriptMeasuring, true))
+            sizer.rootView = AnyView(builder.rowContent(r).environment(\.transcriptMeasuring, true))
             let h = ceil(sizer.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
             if let doc = replyText(r) { replyOverheads[key(r)] = h - ReplyTextCache.height(doc, width: textWidth(width)) }
             return h
@@ -398,20 +282,18 @@ struct TranscriptTable: NSViewRepresentable {
             guard ReplyRenderer.current == .appKit, transcript.isDecoded(r),
                   case .assistant(let blocks, let thinking, let unsupported) = transcript.content(for: r), unsupported.isEmpty,
                   thinking == nil || !transcript.expanded.contains(r.id) else { return nil }
-            return ReplyTextCache.document(blocks, style: ReplyTextStyle(theme), row: replyRowKey(r))
+            return ReplyTextCache.document(blocks, style: ReplyTextStyle(builder.theme), row: builder.replyRowKey(r))
         }
 
         /// The width a row's reply text is laid out at in a column `width` wide (`readableColumn`).
-        private func textWidth(_ width: CGFloat) -> CGFloat { min(theme.readableWidth, width - 2 * theme.spacing.xl) }
-
-        private func replyRowKey(_ r: TranscriptRow) -> String { "\(transcript.sessionID.rawValue)|\(r.id)|\(r.offsets.count)" }
+        private func textWidth(_ width: CGFloat) -> CGFloat { min(builder.theme.readableWidth, width - 2 * builder.theme.spacing.xl) }
 
         private var columnWidth: CGFloat { table?.tableColumns.first?.width ?? 600 }
 
         /// The width rows actually lay out at: rows sit in the readable column (`readableColumn`: at most
         /// `readableWidth` plus 24 pt margins), so any column wider than that gives the same heights. Resizing a
         /// wide window then re-measures nothing. While the scroll view tiles, the column's width before the tile.
-        private var layoutWidth: CGFloat { min((widthBeforeTile ?? columnWidth).rounded(), theme.readableWidth + 48) }
+        private var layoutWidth: CGFloat { min((widthBeforeTile ?? columnWidth).rounded(), builder.theme.readableWidth + 48) }
 
         /// The column's width before the scroll view's tile going on changed it (`TranscriptScrollView.isTiling`).
         private var widthBeforeTile: CGFloat?
@@ -430,7 +312,7 @@ struct TranscriptTable: NSViewRepresentable {
                 // A stale index (the table hasn't reloaded the changed rows yet): the reload measures it again.
                 guard row - transcript.rows.count < tail.count else { return Self.estimatedHeight }
                 let t = tail[row - transcript.rows.count]
-                sizer.rootView = tailView(t)
+                sizer.rootView = builder.tailView(t)
                 return max(ceil(sizer.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height), 1)
             }
             let r = transcript.rows[row], k = key(r)
@@ -789,11 +671,11 @@ struct TranscriptTable: NSViewRepresentable {
                     guard !added.contains(row), let cell = view.view(atColumn: 0) as? HostingCell else { return }
                     if row >= rows.count {
                         let i = row - rows.count
-                        if i < update.keptTail, oldTail[i] != new[i] { cell.set(self.tailView(new[i]).id(new[i].id)) }
+                        if i < update.keptTail, oldTail[i] != new[i] { cell.set(builder.tailView(new[i]).id(new[i].id)) }
                     } else if row >= 0 {
                         noted.insert(row)
-                        if cell.identifier == self.kind(of: rows[row]).cell {
-                            cell.set(self.rowView(rows[row]))
+                        if cell.identifier == builder.kind(of: rows[row]).cell {
+                            cell.set(builder.rowView(rows[row]))
                         } else {
                             otherKind.insert(row)
                         }
@@ -846,55 +728,13 @@ struct TranscriptTable: NSViewRepresentable {
 
         func numberOfRows(in tableView: NSTableView) -> Int { transcript.rows.count + tail.count }
 
-        private func tailView(_ row: TailRow) -> AnyView {
-            AnyView(tailContent(row).readableColumn(theme, trailing: 0))
-        }
-
-        private func tailContent(_ row: TailRow) -> AnyView {
-            switch row {
-            case .prompt(let text, let images, _):
-                // With the room of the prompt's hover bar (hidden), like the row that replaces it: no jump.
-                AnyView(TranscriptRowView(row: .prompt(uuid: nil, offset: 0), content: .prompt(text: text, timestamp: nil, images: images),
-                                          expanded: false, openSteps: [], toggle: {}, toggleStep: { _ in },
-                                          actions: RowActions(kind: .prompt, timestamp: nil, copy: {}, fork: {}, placeholder: true)))
-            case .message(let m):
-                AnyView(InFlightRowView(message: m))
-            case .offer(let card):
-                AnyView(NestedSessionRow(card: card, title: card.record.title, model: intents.app).padding(.vertical, theme.spacing.s))
-            case .shell(let s):
-                AnyView(ShellRunView(run: s.run, running: s.running, note: s.note, attached: s.canRun,
-                                     onStop: s.running ? { [weak self] in self?.intents.stopShell(s.id) } : nil,
-                                     onRemove: { [weak self] in self?.intents.removeShell(s.id) },
-                                     startedAt: s.startedAt, duration: s.duration,
-                                     onRerun: s.canRun ? { [weak self] in self?.intents.rerunShell(s.id) } : nil,
-                                     onAsk: s.canRun ? { [weak self] in self?.intents.askShell(s.id) } : nil, agent: intents.agentName)
-                    .padding(.vertical, theme.spacing.s))
-            case .request(let r) where r.plan != nil:
-                AnyView(ProposedPlanCard(plan: r.plan!, agent: intents.agentName, choices: intents.planChoices, actions: PlanCardActions(
-                    open: { [weak self] in self?.intents.openPlan() },
-                    commentCount: { [weak self] in self?.intents.planComments(r.plan!) ?? 0 },
-                    answer: { [weak self] in self?.intents.answerPlan($0, r.plan!) })))
-            case .request(let r):
-                AnyView(ApprovalCardView(request: r, agent: intents.agentName, reason: reason(for: r), respond: { [weak self] decision in
-                    guard let self, let rt = self.runtime else { return }
-                    let app = self.intents.app
-                    Task { if let app { await app.prompts.respond(r, decision, in: rt) } else { await rt.respond(r, decision) } }
-                }))
-            }
-        }
-
-        /// The agent's reason: the text streamed just before the request, else Bash's description.
-        private func reason(for r: ToolPermissionRequest) -> String? {
-            runtime?.inFlight.last(where: { !$0.text.isEmpty })?.text ?? r.description
-        }
-
         /// Streaming updates touch only the tail rows; persisted rows keep their cells and heights.
         func updateTail(_ new: [TailRow]) {
             guard let table else { tail = new; return }
             let pinned = isAtEnd
             let base = transcript.rows.count
             let oldCount = tail.count
-            let hadMessage = tailHasMessage
+            let hadMessage = builder.tailHasMessage
             // The same rows with new content (a reply streaming in): their cells get it in place. Reloading them made
             // AppKit rebuild the row's key view loop and lay the cell out at once, at its old height, before the
             // height changed and it was laid out again.
@@ -905,7 +745,7 @@ struct TranscriptTable: NSViewRepresentable {
                 guard !changed.isEmpty else { return }
                 for row in changed {
                     (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? HostingCell)?
-                        .set(tailView(new[row - base]).id(new[row - base].id))
+                        .set(builder.tailView(new[row - base]).id(new[row - base].id))
                 }
                 NSAnimationContext.runAnimationGroup { ctx in
                     ctx.duration = 0
@@ -920,7 +760,7 @@ struct TranscriptTable: NSViewRepresentable {
                 table.noteNumberOfRowsChanged()
             }
             // The last row's reply bar shows again (or hides) when a streaming reply comes or goes.
-            if hadMessage != tailHasMessage, let last = transcript.rows.last {
+            if hadMessage != builder.tailHasMessage, let last = transcript.rows.last {
                 NSAnimationContext.runAnimationGroup { ctx in
                     ctx.duration = 0
                     reloadRows([last.id])
@@ -936,8 +776,6 @@ struct TranscriptTable: NSViewRepresentable {
             if pinned { scrollToEnd() }
             trace("tail")
         }
-
-
 
         var onSeenEnd: ((ByteOffset) -> Void)?
         /// Frame timing while the transcript is shown (`-frameLogPath`, debug).
@@ -994,16 +832,16 @@ struct TranscriptTable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-            let id = (row < transcript.rows.count ? kind(of: transcript.rows[row]) : .tail).cell
+            let id = (row < transcript.rows.count ? builder.kind(of: transcript.rows[row]) : .tail).cell
             let cell = (tableView.makeView(withIdentifier: id, owner: nil) as? HostingCell) ?? HostingCell(identifier: id)
             if row >= transcript.rows.count {
                 guard row - transcript.rows.count < tail.count else { cell.set(EmptyView()); return cell }
                 let t = tail[row - transcript.rows.count]
-                cell.set(tailView(t).id(t.id))
+                cell.set(builder.tailView(t).id(t.id))
                 return cell
             }
             let r = transcript.rows[row]
-            cell.set(rowView(r))
+            cell.set(builder.rowView(r))
             if heights[key(r)] == nil {
                 // It was laid out with an estimate (or a height from another width): measure now and fix the height
                 // after this pass.
@@ -1037,11 +875,11 @@ struct TranscriptTable: NSViewRepresentable {
             guard let table, let index = transcript.rows.firstIndex(of: row) else { return }
             let indexes = IndexSet(integer: index)
             // Height changes run with the one spring, or instantly under Reduce Motion (layouts.md).
-            if animated, let spring = theme.spring.caAnimation(keyPath: "bounds", reduceMotion: reduceMotion) {
+            if animated, let spring = builder.theme.spring.caAnimation(keyPath: "bounds", reduceMotion: reduceMotion) {
                 // The cell on screen gets the new content in place, outside the animation. Reloading the row
                 // inside it swapped in a new cell: the row faded out and back in above the expanding block.
                 if let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? HostingCell {
-                    cell.set(rowView(row))
+                    cell.set(builder.rowView(row))
                     cell.layoutSubtreeIfNeeded()
                 } else {
                     table.reloadData(forRowIndexes: indexes, columnIndexes: [0])
