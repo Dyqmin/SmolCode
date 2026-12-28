@@ -31,8 +31,8 @@ struct TranscriptRowsUpdate {
         newTailCount = newTail.count
     }
 
-    /// More of the old rows changed than this: not a change of the end.
-    static let mostReplaced = 8
+    /// More of the old rows changed than this: not a change of the end. The rows that may change are ones measured for real.
+    static let mostReplaced = TranscriptRowHeights.measuredTail
 
     /// The table's old rows that may change height or go.
     var changing: IndexSet { IndexSet(integersIn: same..<max(same, old.count + oldTailCount)) }

@@ -164,6 +164,7 @@ struct TranscriptTable: NSViewRepresentable {
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         let transcript: TranscriptModel
         let builder: TranscriptRowBuilder
+        let heights: TranscriptRowHeights
         weak var table: NSTableView?
         var generation = -1
         var reduceMotion = false
@@ -173,67 +174,14 @@ struct TranscriptTable: NSViewRepresentable {
         var tail: [TailRow] = [] {
             didSet { builder.tailHasMessage = tail.contains { if case .message = $0 { true } else { false } } }
         }
-        /// Measured heights at `measuredWidth`, keyed by row id and its expansion state.
-        private var heights: [RowKey: CGFloat] = [:]
-        private var measuredWidth: CGFloat = 0
         private var pendingHeightRows = IndexSet()
-        private let sizer = NSHostingController(rootView: AnyView(EmptyView()))
-        /// One sizer per kind of row, each kept on its kind's views: measuring a prompt after a reply in one sizer
-        /// rebuilt most of its graph.
-        private var rowSizers: [TranscriptRowBuilder.RowKind: NSHostingController<AnyView>] = [:]
-        private func rowSizer(_ r: TranscriptRow) -> NSHostingController<AnyView> {
-            let kind = builder.kind(of: r)
-            if let s = rowSizers[kind] { return s }
-            let s = NSHostingController(rootView: AnyView(EmptyView()))
-            rowSizers[kind] = s
-            return s
-        }
-
-        static let estimatedHeight: CGFloat = 36  // a collapsed tool run
-        /// The last rows are always measured for real (never estimated).
-        nonisolated static let measuredTail = 8
-
-        /// A row's height before it's decoded: a reply's from the length of its text, which the outline knows, so the
-        /// document hardly changes height, and the scroller's knob hardly moves, as rows are scrolled into view. Fitted on
-        /// real Sessions (ADR 0189).
-        private func estimatedHeight(_ row: Int) -> CGFloat {
-            switch transcript.rows[row] {
-            case .assistantMessage(_, let offsets):
-                // Whole points, like measured rows: every row starts on a pixel.
-                return (Self.estimatedReplyHeight + CGFloat(transcript.replyLength(offsets)) * Self.heightPerByte
-                    * builder.theme.readableWidth / max(textWidth(layoutWidth), 1)).rounded()
-            case .prompt: return Self.estimatedPromptHeight
-            default: return Self.estimatedHeight
-            }
-        }
-        static let estimatedReplyHeight: CGFloat = 24
-        static let heightPerByte: CGFloat = 0.32
-        static let estimatedPromptHeight: CGFloat = 110
-
         init(transcript: TranscriptModel) {
             self.transcript = transcript
             builder = TranscriptRowBuilder(transcript: transcript)
+            heights = TranscriptRowHeights(builder: builder)
             super.init()
             builder.toggle = { [weak self] row, animated, change in self?.toggle(row, animated: animated, change) }
             builder.visualHeightChanged = { [weak self] in self?.visualHeightChanged($0, $1) }
-        }
-
-        /// What a row's height depends on. A value, not a string: the table asks about every row when a resize starts,
-        /// and building a string per row cost a long transcript milliseconds.
-        private struct RowKey: Hashable {
-            let id: ByteOffset, lines: Int, isLast: Bool, hidesBar: Bool, expanded: Bool, steps: Set<Int>, editing: Bool
-            let sideChats: String, changes: Int
-        }
-
-        private func key(_ r: TranscriptRow) -> RowKey {
-            // The line count is part of the key: a row only changes by gaining lines (the last row while it
-            // streams in, a tool result arriving), so a reload keeps every other row's measured height. Being the
-            // last row is too: only the last row of a reply shows its bar, so a tool run measured as the last row
-            // (bar room) kept that room once the reply's text landed after it.
-            RowKey(id: r.id, lines: r.offsets.count, isLast: transcript.rows.last?.id == r.id, hidesBar: builder.hidesBar(r),
-                   expanded: transcript.expanded.contains(r.id), steps: transcript.toggledSteps[r.id] ?? [],
-                   editing: transcript.editing == r.id, sideChats: builder.markers.signature(of: r.id),
-                   changes: transcript.turnChanges(for: r).count)
         }
 
         /// Rows whose markers changed: re-measured and redrawn in place.
@@ -247,53 +195,23 @@ struct TranscriptTable: NSViewRepresentable {
 
         func remeasureEditing() {
             guard let table, let id = transcript.editing, let index = transcript.rows.firstIndex(where: { $0.id == id }) else { return }
-            heights.removeValue(forKey: key(transcript.rows[index]))
+            heights.forget(transcript.rows[index])
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0
                 table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
             }
         }
 
-        /// Height of the row's SwiftUI view at the column width (wrapping included).
-        private func measure(_ r: TranscriptRow, width: CGFloat) -> CGFloat {
-            let sizer = rowSizer(r)
-            sizer.rootView = AnyView(builder.rowContent(r).environment(\.transcriptMeasuring, true))
-            let h = ceil(sizer.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-            if let doc = replyText(r) { replyOverheads[key(r)] = h - ReplyTextCache.height(doc, width: textWidth(width)) }
-            return h
-        }
-
         /// Spacing and type may differ: nothing measured with the old theme holds.
         func themeChanged() {
             heights.removeAll()
-            staleHeights.removeAll()
-            replyOverheads.removeAll()
             staleQueue.removeAll()
         }
 
-        /// A plain reply row's height without its text's: the same at every width, since everything else in it is one
-        /// line (a collapsed thinking title, side chat markers, the files changed card, the action bar). A live
-        /// resize sizes such a row from its text alone, with no SwiftUI measuring.
-        private var replyOverheads: [RowKey: CGFloat] = [:]
-
-        /// The text of a reply row sized by its text and a fixed overhead: not one with expanded thinking or
-        /// unsupported blocks, whose other parts wrap.
-        private func replyText(_ r: TranscriptRow) -> ReplyTextCache.Document? {
-            guard ReplyRenderer.current == .appKit, transcript.isDecoded(r),
-                  case .assistant(let blocks, let thinking, let unsupported) = transcript.content(for: r), unsupported.isEmpty,
-                  thinking == nil || !transcript.expanded.contains(r.id) else { return nil }
-            return ReplyTextCache.document(blocks, style: ReplyTextStyle(builder.theme), row: builder.replyRowKey(r))
-        }
-
-        /// The width a row's reply text is laid out at in a column `width` wide (`readableColumn`).
-        private func textWidth(_ width: CGFloat) -> CGFloat { min(builder.theme.readableWidth, width - 2 * builder.theme.spacing.xl) }
-
         private var columnWidth: CGFloat { table?.tableColumns.first?.width ?? 600 }
 
-        /// The width rows actually lay out at: rows sit in the readable column (`readableColumn`: at most
-        /// `readableWidth` plus 24 pt margins), so any column wider than that gives the same heights. Resizing a
-        /// wide window then re-measures nothing. While the scroll view tiles, the column's width before the tile.
-        private var layoutWidth: CGFloat { min((widthBeforeTile ?? columnWidth).rounded(), builder.theme.readableWidth + 48) }
+        /// The width rows lay out at. While the scroll view tiles, the column's width before the tile.
+        private var layoutWidth: CGFloat { heights.layoutWidth(column: widthBeforeTile ?? columnWidth) }
 
         /// The column's width before the scroll view's tile going on changed it (`TranscriptScrollView.isTiling`).
         private var widthBeforeTile: CGFloat?
@@ -302,60 +220,36 @@ struct TranscriptTable: NSViewRepresentable {
         /// keep their old heights until the resize ends (`liveResizeEnded`, `panelDragEnded`). Re-measuring every
         /// row on every frame made resizing lag on long transcripts.
         private var resizePending = false
-        /// The width `remeasureAll` last applied (`measuredWidth` also moves when a row is measured at a new width).
+        /// The width `remeasureAll` last applied (`heights.width` also moves when a row is measured at a new width).
         private var remeasuredWidth: CGFloat = -1
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-            if !resizePending, !frozen, abs(layoutWidth - measuredWidth) > 0.5 { invalidateHeights(layoutWidth) }
+            if !resizePending, !frozen, abs(layoutWidth - heights.width) > 0.5 { heights.invalidate(width: layoutWidth) }
             if row >= transcript.rows.count {
                 let width = layoutWidth
                 // A stale index (the table hasn't reloaded the changed rows yet): the reload measures it again.
-                guard row - transcript.rows.count < tail.count else { return Self.estimatedHeight }
-                let t = tail[row - transcript.rows.count]
-                sizer.rootView = builder.tailView(t)
-                return max(ceil(sizer.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height), 1)
+                guard row - transcript.rows.count < tail.count else { return TranscriptRowHeights.estimate }
+                return heights.tailHeight(tail[row - transcript.rows.count], at: width)
             }
-            let r = transcript.rows[row], k = key(r)
-            if let h = heights[k] { return h }
-            let isTail = row >= transcript.rows.count - Self.measuredTail
+            let r = transcript.rows[row], k = heights.key(r)
+            if let h = heights.measuredHeight(k) { return h }
+            let isTail = row >= transcript.rows.count - TranscriptRowHeights.measuredTail
             let laidOut = liveRows.contains(row)
             // While a resize goes on, only the rows it lays out are measured (`columnResized`): any other
             // row keeps the height the table has, so nothing above what's on screen moves.
-            if frozen, !isTail, !laidOut { return staleHeights[k] ?? estimatedHeight(row) }
+            if frozen, !isTail, !laidOut { return heights.staleHeight(k) ?? heights.estimate(r, at: layoutWidth) }
             // Measured at another width: the old height stands in until `remeasureStale` (or showing the row) gets to it.
-            if !isTail, !laidOut, let h = staleHeights[k] { return h }
+            if !isTail, !laidOut, let h = heights.staleHeight(k) { return h }
             // Undecoded rows get an estimate; the real height is measured when the row is shown. Not the last
             // rows: that's where new lines land while you watch, and an estimate there shrinks the document for a
             // frame (the view jumps, then jumps back when the real height arrives).
-            guard transcript.isDecoded(r) || isTail || laidOut else { return estimatedHeight(row) }
-            let h = rowHeight(r, width: layoutWidth)
-            heights[k] = h
-            staleHeights[k] = nil
-            return h
+            guard transcript.isDecoded(r) || isTail || laidOut else { return heights.estimate(r, at: layoutWidth) }
+            return heights.measure(r, k, at: layoutWidth)
         }
 
-        /// A row's height at `width`: a reply's from its text and its overhead (no SwiftUI measuring), else measured.
-        private func rowHeight(_ r: TranscriptRow, width: CGFloat) -> CGFloat {
-            if let overhead = replyOverheads[key(r)], let doc = replyText(r) {
-                return overhead + ReplyTextCache.heightInView(doc, width: textWidth(width))
-            }
-            return max(measure(r, width: width), 1)
-        }
-
-        /// Heights measured at another width than the current one: estimates until each row is measured again, a few
-        /// at a time (`remeasureStale`), or when it's shown. Re-measuring every decoded row at once, when a resize
-        /// ended or the column changed, froze the window for tens of milliseconds and more ("stale is not invalid").
-        private var staleHeights: [RowKey: CGFloat] = [:]
         /// Rows with stale heights, nearest the reading position first.
         private var staleQueue: [Int] = []
         private var remeasureScheduled = false
-
-        /// The layout width changed: every height so far becomes an estimate.
-        private func invalidateHeights(_ width: CGFloat) {
-            staleHeights.merge(heights) { _, measured in measured }
-            heights.removeAll()
-            measuredWidth = width
-        }
 
         func tableViewColumnDidResize(_ notification: Notification) {
             // Inside a tile the column passes through a width it doesn't keep (`TranscriptScrollView.isTiling`).
@@ -382,7 +276,7 @@ struct TranscriptTable: NSViewRepresentable {
             let width = layoutWidth
             // A panel resize handle's drag counts as a live resize: AppKit doesn't see it as one (ADR 0157).
             if table.inLiveResize || table.window?.inLiveResize == true || PanelDrag.isActive {
-                guard abs(width - measuredWidth) > 0.5 || resizePending else { return }
+                guard abs(width - heights.width) > 0.5 || resizePending else { return }
                 if !frozen { freezeHeights() }
                 // What the user reads stays put for the whole resize: the end (the visible rows growing pushed it
                 // under the composer until the resize ended) or the top visible row.
@@ -393,14 +287,7 @@ struct TranscriptTable: NSViewRepresentable {
                 let range = IndexSet(integersIn: visible.lowerBound..<min(visible.upperBound + 1, table.numberOfRows))
                 liveRows = range
                 for i in range where i < transcript.rows.count {
-                    let r = transcript.rows[i], k = key(r)
-                    // A reply: its overhead and its text's height, laid out by its own text view (which then has no
-                    // layout left to do at this width). Anything else goes through the sizer.
-                    if replyOverheads[k] != nil, replyText(r) != nil {
-                        heights[k] = rowHeight(r, width: width)
-                    } else {
-                        heights.removeValue(forKey: k)
-                    }
+                    heights.measureTextOrForget(transcript.rows[i], at: width)
                 }
                 NSAnimationContext.runAnimationGroup { ctx in
                     ctx.duration = 0
@@ -424,7 +311,7 @@ struct TranscriptTable: NSViewRepresentable {
             // widening it back landed ~40 rows away). So the anchor is restored again once that layout is done, and
             // a second change before then (the aside card's inset follows the window's) keeps the first anchor.
             let anchor = given ?? pendingAnchor ?? currentAnchor()
-            invalidateHeights(width)
+            heights.invalidate(width: width)
             remeasuredWidth = width
             // Now: the rows on screen (and a screen's worth around them). The rest keep their old heights until
             // `remeasureStale` gets to them, nearest first. The table's tail rows too (streaming, pending): a table
@@ -441,8 +328,7 @@ struct TranscriptTable: NSViewRepresentable {
             for i in now where i < rows {
                 let r = transcript.rows[i]
                 guard transcript.isDecoded(r) else { continue }
-                heights[key(r)] = rowHeight(r, width: width)
-                staleHeights[key(r)] = nil
+                heights.measure(r, heights.key(r), at: width)
             }
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0
@@ -464,7 +350,7 @@ struct TranscriptTable: NSViewRepresentable {
         /// Queues the decoded rows whose heights are stale, nearest `center` first, and starts re-measuring them.
         private func queueStale(around center: Int) {
             let rows = transcript.rows
-            let stale = rows.indices.filter { staleHeights[key(rows[$0])] != nil && transcript.isDecoded(rows[$0]) }
+            let stale = rows.indices.filter { heights.staleHeight(heights.key(rows[$0])) != nil && transcript.isDecoded(rows[$0]) }
             staleQueue = stale.sorted { abs($0 - center) > abs($1 - center) }  // popped from the end: nearest first
             scheduleRemeasure()
         }
@@ -485,10 +371,9 @@ struct TranscriptTable: NSViewRepresentable {
             var changed = IndexSet()
             while let i = staleQueue.popLast() {
                 guard i < transcript.rows.count else { continue }
-                let r = transcript.rows[i], k = key(r)
-                guard let old = staleHeights.removeValue(forKey: k), transcript.isDecoded(r) else { continue }
-                let h = rowHeight(r, width: width)
-                heights[k] = h
+                let r = transcript.rows[i], k = heights.key(r)
+                guard let old = heights.takeStale(k), transcript.isDecoded(r) else { continue }
+                let h = heights.measure(r, k, at: width)
                 if abs(h - old) > 0.5 { changed.insert(i) }
                 if CACurrentMediaTime() - start > 0.004 { break }
             }
@@ -650,7 +535,7 @@ struct TranscriptTable: NSViewRepresentable {
             generation = transcript.generation
             shownRows = rows
             tail = new
-            trimHeights()
+            heights.trim(rowCount: transcript.rows.count)
 
             let removed = update.removed, added = update.added
             NSAnimationContext.runAnimationGroup { ctx in
@@ -661,7 +546,7 @@ struct TranscriptTable: NSViewRepresentable {
                     table.insertRows(at: added, withAnimation: [])
                     table.endUpdates()
                 }
-                var noted = IndexSet(integersIn: max(0, update.same - Self.measuredTail)..<update.kept)
+                var noted = IndexSet(integersIn: max(0, update.same - TranscriptRowHeights.measuredTail)..<update.kept)
                 noted.formUnion(update.keptTailRows)
                 if !remeasured.isEmpty {
                     for i in 0..<update.kept where remeasured.contains(rows[i].id) { noted.insert(i) }
@@ -693,19 +578,12 @@ struct TranscriptTable: NSViewRepresentable {
             trace("rows")
         }
 
-        /// Heights stay across changes: they're keyed by row and line count (`key`), so unchanged rows don't fall back to
-        /// the estimate and jump (an edit or a rewind reloads the whole table).
-        private func trimHeights() {
-            if heights.count > 4 * max(transcript.rows.count, 50) { heights.removeAll() }
-            if staleHeights.count > 4 * max(transcript.rows.count, 50) { staleHeights.removeAll() }
-        }
-
         func reload(scrollToEnd: Bool) {
             guard let table else { return }
             let old = generation
             generation = transcript.generation
             shownRows = transcript.rows
-            trimHeights()
+            heights.trim(rowCount: transcript.rows.count)
             if !staleQueue.isEmpty { queueStale(around: table.rows(in: table.visibleRect).lowerBound) }
             // NSTableView forgets every row's height on a reload and estimates again the rows it hasn't asked about
             // (all but a few hundred), so the clip view's origin then lands somewhere else: what the user reads is put
@@ -842,11 +720,11 @@ struct TranscriptTable: NSViewRepresentable {
             }
             let r = transcript.rows[row]
             cell.set(builder.rowView(r))
-            if heights[key(r)] == nil {
+            let k = heights.key(r)
+            if heights.measuredHeight(k) == nil {
                 // It was laid out with an estimate (or a height from another width): measure now and fix the height
                 // after this pass.
-                heights[key(r)] = rowHeight(r, width: layoutWidth)
-                staleHeights[key(r)] = nil
+                heights.measure(r, k, at: layoutWidth)
                 pendingHeightRows.insert(row)
                 DispatchQueue.main.async { [weak self] in self?.flushHeights() }
             }
@@ -859,7 +737,7 @@ struct TranscriptTable: NSViewRepresentable {
         private func visualHeightChanged(_ row: TranscriptRow, _ height: CGFloat) {
             guard abs((transcript.visualHeights[row.id] ?? 0) - height) > 1 else { return }
             transcript.visualHeights[row.id] = height
-            heights.removeValue(forKey: key(row))
+            heights.forget(row)
             guard let table, let index = transcript.rows.firstIndex(of: row) else { return }
             let pinned = isAtEnd
             NSAnimationContext.runAnimationGroup { ctx in
@@ -871,7 +749,7 @@ struct TranscriptTable: NSViewRepresentable {
 
         func toggle(_ row: TranscriptRow, animated: Bool = true, _ change: (TranscriptModel) -> Void) {
             change(transcript)
-            heights.removeValue(forKey: key(row))
+            heights.forget(row)
             guard let table, let index = transcript.rows.firstIndex(of: row) else { return }
             let indexes = IndexSet(integer: index)
             // Height changes run with the one spring, or instantly under Reduce Motion (layouts.md).
