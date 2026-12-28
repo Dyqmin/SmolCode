@@ -219,6 +219,28 @@ struct RuntimeCoordinatorTests {
         await model.services.pool.shutdownAll()
     }
 
+    /// Two messages sent while the process starts: both show as waiting, and go out as they were written.
+    @Test(.timeLimit(.minutes(1))) func promptsSentWhileASessionStartsKeepTheirOrder() async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FlakyCodex(), id = draft(in: root, model, codex), texts = ["one", "two", "three"]
+        codex.held.withLock { $0 = true }
+        codex.works.withLock { $0 = true }
+        var sends: [Task<Bool, Never>] = []
+        for text in texts {
+            sends.append(Task { await model.prompts.send(text, to: id) })
+            for _ in 0..<20 { await Task.yield() }
+        }
+        codex.held.withLock { $0 = false }
+        for send in sends { #expect(await send.value) }
+        let sent = (codex.codex.connection(id)?.written ?? []).compactMap { try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8)) }
+            .compactMap { $0["params"]?["input"]?.arrayValue?.last?["text"]?.stringValue }
+        #expect(sent == texts)
+        #expect(model.runtime(for: id)?.pendingPrompts.map(\.text) == texts)
+        #expect(model.prompts.starting[id] == nil)
+        await model.services.pool.shutdownAll()
+    }
+
     /// The app quits while a process is on its way: it's stopped once it's there, before the app is gone, and nothing starts after it.
     @Test(.timeLimit(.minutes(1))) func quittingStopsAStartOnItsWay() async throws {
         let (model, root) = try makeModel()

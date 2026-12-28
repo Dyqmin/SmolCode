@@ -9,6 +9,7 @@ import SessionIndex
 /// A prompt sent before its Session's runtime exists, shown at once while the process is prepared (the
 /// shell's PATH, read once per launch, takes ~1 s; ADR 0171), until the runtime's own pending prompt takes over.
 struct StartingPrompt: Equatable {
+    let id = UUID()
     var text: String
     var images: [ShownImage] = []
 }
@@ -33,8 +34,10 @@ final class PromptCoordinator {
         var show: @MainActor (String) -> Void
     }
 
-    /// Those whose process is still being prepared.
-    private(set) var starting: [SessionID: StartingPrompt] = [:]
+    /// Those whose process is still being prepared, in the order they were sent.
+    private(set) var starting: [SessionID: [StartingPrompt]] = [:]
+    /// The end of the last send that began before its process ran: the next one goes out after it.
+    @ObservationIgnored private var lines: [SessionID: (id: UUID, sent: AsyncStream<Void>)] = [:]
 
     @ObservationIgnored private let harnesses: HarnessRegistry
     @ObservationIgnored private let processes: RuntimeCoordinator
@@ -54,7 +57,7 @@ final class PromptCoordinator {
     }
 
     /// Shows a prompt while its Session starts; nil: it's over.
-    func show(starting prompt: StartingPrompt?, in id: SessionID) { starting[id] = prompt }
+    func show(starting prompt: StartingPrompt?, in id: SessionID) { starting[id] = prompt.map { [$0] } }
 
     // MARK: Sending
 
@@ -81,16 +84,31 @@ final class PromptCoordinator {
     private func start(_ prompt: String, images: [PromptImage] = [], _ operation: (AgentOperation, instructions: String)?, givesBack: Bool = true, in id: SessionID) async -> Bool {
         /// Starting can replace it (a draft's folder, a fork, Codex's file).
         var shown: TranscriptModel? { needs.transcript(id) }
-        let startsTurn = processes[id]?.isTurnActive != true
         let hasLine = operation?.0 != .compact  // that leaves only its marker
-        if processes[id]?.runner.isProcessRunning != true {
+        let row = StartingPrompt(text: prompt, images: images.compactMap(ShownImage.pending))
+        func rowIsOver() {
+            guard let rows = starting[id]?.filter({ $0.id != row.id }), rows.count != starting[id]?.count else { return }
+            starting[id] = rows.isEmpty ? nil : rows
+        }
+        // Several can wait for the same start, which wakes them in any order.
+        let ahead = lines[id]?.sent, me = UUID(), (sent, end) = AsyncStream<Void>.makeStream()
+        let waits = ahead != nil || processes[id]?.runner.isProcessRunning != true
+        if waits { lines[id] = (me, sent) }
+        defer {
+            end.finish()
+            if lines[id]?.id == me { lines[id] = nil }
+        }
+        func myTurn() async { if let ahead { for await _ in ahead {} } }
+        if waits {
             shown?.notePromptSent()
-            if hasLine { starting[id] = StartingPrompt(text: prompt, images: images.compactMap(ShownImage.pending)) }
+            if hasLine { starting[id, default: []].append(row) }
         }
         do {
             let rt = try await processes.start(id)
+            await myTurn()
             needs.startWorked()
-            starting[id] = nil  // `rt.send` shows it as its pending prompt, in the same main-actor step
+            let startsTurn = !rt.isTurnActive
+            rowIsOver()  // `rt.send` shows it as its pending prompt, in the same main-actor step
             if let (operation, instructions) = operation {
                 shown?.notePromptSent()  // cleared when the turn ends, line or not
                 let target = operation == .review ? await reviewTarget(instructions, in: id) : nil
@@ -108,7 +126,8 @@ final class PromptCoordinator {
             if rt.failure == nil { nested.remove(notes); commandNotes.delivered(told, to: id) } else if startsTurn { shown?.notePromptSent(false) }
             return rt.failure == nil
         } catch {
-            starting[id] = nil
+            await myTurn()
+            rowIsOver()
             shown?.notePromptSent(false)
             needs.show(error is DraftCheckoutError ? "\(error)" : "Couldn't start \(harnesses.harness(of: id).agentName): \(error)")
             if givesBack { composer.giveBack(prompt, images, to: id, shown: needs.selected()) }

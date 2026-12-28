@@ -82,6 +82,9 @@ Codex Sessions are in the index and the sidebar; a new Session picks its harness
 Both have the same composer (ADR 0214); each harness's modes, models, efforts and picks are in its driver
 (`ClaudeDriver`, `CodexDriver`), with what a fork, a side chat or a nested Session takes over; `SessionControls` and `ModelMenu` show either.
 A driver reads the app through `HarnessContext`, changes nothing in it, and tells it things as a `HarnessEvent` (`AppModel.handle`).
+Prompts sent while a Session starts wait for the same start and go out in the order they were sent (`PromptCoordinator`, `lines`); each has its row
+until then. A goal is read again once its process runs, as it can have been edited meanwhile.
+
 Sending and starting are the same for both: `PromptCoordinator.send`, and `RuntimeCoordinator.start`, the one way to start a Session's process. It settles the
 draft, asks the driver for the Runner and the launch (`prepareStart`), and lets it listen (`connect`) and finish (`started`, `turnEnded`).
 `started` returns what the app must act on before the prompt goes out: the harness's new ID for the Session and the file it goes on in. The driver

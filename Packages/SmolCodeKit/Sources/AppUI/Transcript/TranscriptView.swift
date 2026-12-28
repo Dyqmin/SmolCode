@@ -132,8 +132,10 @@ extension TranscriptContent {
     }
 
     func tail(_ runtime: SessionRuntime?) -> [TailRow] {
-        let starting = model.selectedSessionID.flatMap { model.prompts.starting[$0] }.map { TailRow.prompt($0.text, images: $0.images) }
-        guard let runtime else { return (starting.map { [$0] } ?? []) + shell }
+        let starting = (model.selectedSessionID.flatMap { model.prompts.starting[$0] } ?? []).enumerated().map { i, p in
+            TailRow.prompt(p.text, images: p.images, waiting: -i)  // sent ones count up from 1
+        }
+        guard let runtime else { return starting + shell }
         let openRun = { if case .toolRun? = model.transcript?.rows.last { true } else { false } }()
         // Approvals sit above the composer, not in the transcript (ADR 0092): answering doesn't move the text.
         return model.nestedWork.withOpenOffer(runtime.liveRows(openRun: openRun, starting: starting), of: model.transcript) + shell

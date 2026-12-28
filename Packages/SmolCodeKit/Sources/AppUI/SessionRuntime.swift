@@ -416,8 +416,8 @@ final class SessionRuntime {
 
     /// The waiting prompts and the replies streaming in, in the order their lines will have: nothing moves when they land.
     /// `openRun`: the transcript ends in a tool run, which thinking and tool calls join (`InFlightMessage.joinsOpenRun`).
-    /// `starting`: the row of a prompt whose process is only starting. `display`: a prompt's text as shown.
-    func liveRows(openRun: Bool, starting: TailRow? = nil, display: (String) -> String = { $0 }) -> [TailRow] {
+    /// `starting`: the rows of prompts whose process is only starting; they go out after those sent. `display`: a prompt's text as shown.
+    func liveRows(openRun: Bool, starting: [TailRow] = [], display: (String) -> String = { $0 }) -> [TailRow] {
         var messages: [InFlightMessage] = []
         for var m in inFlight {
             m.joinsOpenRun = openRun
@@ -425,11 +425,11 @@ final class SessionRuntime {
             if let last = messages.last, last.isOnlySteps, m.isOnlySteps { messages[messages.count - 1] = last.joined(with: m) } else { messages.append(m) }
         }
         let replies = messages.map(TailRow.message)
-        guard !pendingPrompts.isEmpty else { return (starting.map { [$0] } ?? []) + replies }
+        guard !pendingPrompts.isEmpty else { return starting + replies }
         func rows(midTurn: Bool) -> [TailRow] {
             pendingPrompts.filter { $0.midTurn == midTurn }.map { .prompt(display($0.text), images: $0.images, waiting: $0.id) }
         }
-        return rows(midTurn: false) + replies + rows(midTurn: true)
+        return rows(midTurn: false) + replies + rows(midTurn: true) + starting
     }
 
     // MARK: Reconciling with the JSONL
