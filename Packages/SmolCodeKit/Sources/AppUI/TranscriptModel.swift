@@ -227,16 +227,16 @@ final class TranscriptModel {
         }
     }
 
-    /// How many prompts there were when the user sent one that isn't in the file yet. From then on the turn before it is over:
+    /// How far the file was read when the user sent a prompt that isn't in it yet (not how many prompts it had: a rewind takes some away). From then on the turn before it is over:
     /// its next step is a collapsed row and its last reply lists its files. Waiting for the prompt's line, both changed in
     /// between: the card left after the prompt had appeared, and the files went and came back once `turnLive` was set.
-    private var promptSentAfter: Int?
+    private var promptSentAfter: ByteOffset?
     var promptSent: Bool { promptSentAfter != nil }
 
     /// The user sent a prompt that starts a turn; false: it couldn't be sent.
     func notePromptSent(_ sent: Bool = true) {
         guard sent != promptSent else { return }
-        promptSentAfter = sent ? builder.rows.count(where: \.isPromptLike) : nil
+        promptSentAfter = sent ? builder.readOffset : nil
         publish()
         changedFiles.forgetLastReply(of: rows)
         generation += 1
@@ -279,7 +279,7 @@ final class TranscriptModel {
         if let through = preview?.through, let cut = builder.offset(ofLine: through) {
             all.removeAll { $0.firstOffset > cut }
         }
-        if let sent = promptSentAfter, all.count(where: \.isPromptLike) > sent { promptSentAfter = nil }
+        if let sent = promptSentAfter, all.contains(where: { $0.isPromptLike && $0.firstOffset >= sent }) { promptSentAfter = nil }
         let shown = TranscriptVisibleRows(turnLive: turnLive, promptSent: promptSent, dismissedNextStep: dismissedNextStep,
                                           hiddenBefore: hiddenBefore, hidden: hiddenRange)
             .rows(of: all, draws: drawsNextStep) { row in

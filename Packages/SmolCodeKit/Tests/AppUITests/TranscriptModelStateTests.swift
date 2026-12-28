@@ -89,4 +89,21 @@ struct TranscriptModelStateTests {
         await m.setSplitErrors(false)
         #expect(groups() == [2])
     }
+
+    /// The rewound prompts leave with the branch, so counting prompts can't tell that the new one arrived.
+    @Test func aPromptSentAfterARewindIsSeenWhenItsLineArrives() async throws {
+        func line(_ type: String, _ uuid: String, _ parent: String?) -> String {
+            let p = parent.map { "\"\($0)\"" } ?? "null"
+            let content = type == "user" ? #""role":"user","content":"\#(uuid)""# : #""id":"m\#(uuid)","role":"assistant","content":[{"type":"text","text":"T"}]"#
+            return #"{"parentUuid":\#(p),"isSidechain":false,"type":"\#(type)","uuid":"\#(uuid)","message":{\#(content)}}"#
+        }
+        let m = try await model([line("user", "u1", nil), line("assistant", "a1", "u1"), line("user", "u2", "a1"), line("assistant", "a2", "u2")])
+        m.hide(m.rangeHidden(from: m.rows[2]))
+        m.notePromptSent()
+        m.turnLive = true
+        #expect(m.promptSent)
+        _ = try write([line("user", "u3", "a1")], to: m.fileURL)
+        await m.refresh()
+        #expect(m.rows.count == 3 && !m.promptSent)
+    }
 }
