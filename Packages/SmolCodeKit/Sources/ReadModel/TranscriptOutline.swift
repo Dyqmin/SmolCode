@@ -166,6 +166,8 @@ public struct TranscriptOutlineBuilder: Sendable {
     private var tokensBeforeCompaction: Int?
     /// The pull requests the CLI linked to the Session (`pr-link` lines), first seen first (ADR 0153).
     public private(set) var pullRequests: [PullRequestRef] = []
+    /// Every edit in the file, those a rewind left behind too: the Changes tab lists them without reading the file again.
+    public private(set) var edits = FileChanges.Lines()
 
     public init(includeUnsupported: Bool = false, splitErrors: Bool = false) {
         self.includeUnsupported = includeUnsupported
@@ -180,6 +182,7 @@ public struct TranscriptOutlineBuilder: Sendable {
 
     public mutating func append(_ m: EntryMetadata) {
         if m.isSidechain { return }
+        edits.note(m)
         if let uuid = m.uuid {
             // A user line (not a tool result) that doesn't follow the previous line branches off its parent:
             // the CLI's rewind and edit leave the old branch in the file (cli-facts, "Rewind").
@@ -714,6 +717,8 @@ extension TranscriptOutlineBuilder {
         }
         bytes += taskListCalls.capacity * MemoryLayout<TaskListCall>.stride
         for call in taskListCalls { bytes += string(call.name) + string(call.toolUseID) }
+        bytes += edits.offsets.capacity * MemoryLayout<ByteOffset>.stride
+        for id in edits.failed { bytes += string(id) }
         bytes += pullRequests.capacity * MemoryLayout<PullRequestRef>.stride
         for pr in pullRequests { bytes += string(pr.url) + string(pr.repository) }
         return bytes

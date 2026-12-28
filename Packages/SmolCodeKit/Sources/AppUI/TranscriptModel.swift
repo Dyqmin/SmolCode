@@ -178,7 +178,12 @@ final class TranscriptModel {
         // A change during a refresh must not be lost: remember it and read again when this one finishes.
         guard !refreshing else { refreshAgain = true; return }
         refreshing = true
-        defer { refreshing = false }
+        defer {
+            refreshing = false
+            let waiting = waitingForRead
+            waitingForRead = []
+            for w in waiting { w.resume() }
+        }
         repeat {
             refreshAgain = false
             await refreshOnce()
@@ -186,6 +191,21 @@ final class TranscriptModel {
     }
 
     @ObservationIgnored private var refreshAgain = false
+    /// The file's size when the read under way began.
+    @ObservationIgnored private var readingSize: Int64 = 0
+    @ObservationIgnored private var waitingForRead: [CheckedContinuation<Void, Never>] = []
+
+    /// Where the file's edits are, once everything in it now is read. Nil when it couldn't be.
+    func editLines() async -> FileChanges.Lines? {
+        let size = Int64(FileStat.of(fileURL)?.size ?? 0)
+        if refreshing {
+            if size != readingSize { refreshAgain = true }
+            await withCheckedContinuation { waitingForRead.append($0) }
+        } else {
+            await refresh(size: size)
+        }
+        return builder.readOffset > 0 ? builder.edits : nil
+    }
 
     @ObservationIgnored weak var outlines: RecentOutlines?
     @ObservationIgnored var initialIndexer: SessionIndexer?
@@ -209,6 +229,7 @@ final class TranscriptModel {
             indexer = nil
         }
         let currentSize = version?.size ?? 0
+        readingSize = currentSize
         let replaced = revision.map { version?.continues($0) != true } ?? false
         if replaced || currentSize < Int64(b.readOffset) {
             b = TranscriptOutlineBuilder(includeUnsupported: showUnsupported, splitErrors: splitErrors)  // rewritten: rebuild

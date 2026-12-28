@@ -789,7 +789,10 @@ extension AppModel {
         let id = selectedSessionID
         // `selectedSession` arrives a moment after a switch: until then it's still the last Session's record.
         let file = id.flatMap { id in selectedSession.flatMap { $0.id == id.rawValue ? $0.url : nil } ?? transcript?.fileURL }
-        await changes.read(file) { [weak self] in self?.selectedSessionID == id }
+        var lines: FileChanges.Lines?
+        if let transcript, transcript.fileURL == file { lines = await transcript.editLines() }
+        guard selectedSessionID == id else { return }
+        await changes.read(file, lines) { [weak self] in self?.selectedSessionID == id }
     }
 }
 

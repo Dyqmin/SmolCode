@@ -47,28 +47,44 @@ public enum FileChanges {
     static let editTools: Set<String> = ["Edit", "MultiEdit", "Write"]
     public static var editToolNames: Set<String> { editTools }
 
-    /// Reads a transcript's changes. Metadata first (cheap), then a full decode of only the lines that
-    /// carry an edit tool call.
-    public static func read(_ reader: TranscriptFileReader, upTo end: ByteOffset? = nil) throws -> [FileChange] {
-        var editLines: [ByteOffset] = []
-        var failedIDs = Set<String>()
-        _ = try reader.forEachMetadata(upTo: end) { m in
+    /// Where a transcript's edits are, noted from its metadata (cheap) by whoever reads it: the outline of the open
+    /// transcript has them already.
+    public struct Lines: Sendable, Equatable {
+        /// The lines that carry an edit tool call.
+        public private(set) var offsets: [ByteOffset] = []
+        /// The tool calls that failed.
+        public private(set) var failed = Set<String>()
+
+        public init() {}
+
+        public mutating func note(_ m: EntryMetadata) {
             guard !m.isSidechain else { return }
             if m.type == "assistant", m.blocks.contains(where: { $0.toolName.map(editTools.contains) == true }) {
-                editLines.append(m.offset)
+                offsets.append(m.offset)
             }
             for b in m.blocks where b.type == "tool_result" && b.isError {
-                if let id = b.toolUseID { failedIDs.insert(id) }
+                if let id = b.toolUseID { failed.insert(id) }
             }
         }
+    }
+
+    /// Reads a transcript's changes: the whole file's metadata, then its edits.
+    public static func read(_ reader: TranscriptFileReader, upTo end: ByteOffset? = nil) throws -> [FileChange] {
+        var lines = Lines()
+        _ = try reader.forEachMetadata(upTo: end) { lines.note($0) }
+        return try read(reader, lines)
+    }
+
+    /// Decodes only the lines that carry an edit.
+    public static func read(_ reader: TranscriptFileReader, _ lines: Lines) throws -> [FileChange] {
         var order: [String] = []
         var byPath: [String: [FileEdit]] = [:]
         // One sequential pass over just those lines (a per-line `entry(at:)` allocates a 64 KB chunk each
         // time; thousands of them filled malloc's large-allocation cache, step 33).
-        try reader.forEachEntry(at: editLines) { entry in
+        try reader.forEachEntry(at: lines.offsets) { entry in
             guard case .assistant(let m, let blocks) = entry else { return }
             for case .toolUse(let id, let name, let input) in blocks where editTools.contains(name) {
-                for (path, edit) in edits(name: name, id: id, input: input, offset: m.offset, failed: failedIDs.contains(id)) {
+                for (path, edit) in edits(name: name, id: id, input: input, offset: m.offset, failed: lines.failed.contains(id)) {
                     if byPath[path] == nil { order.append(path) }
                     byPath[path, default: []].append(edit)
                 }

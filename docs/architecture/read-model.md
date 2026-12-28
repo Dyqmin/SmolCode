@@ -497,6 +497,10 @@ Code: `CacheWarmth` (ReadModel), `CacheRingDot` (AppUI, around the dot in sideba
 
 ## Changes (the Changes tab's Session list, ADRs 0145, 0196)
 
+For the open Session nothing goes through the file twice: the outline notes where the edits are and which failed as it reads
+(`TranscriptOutlineBuilder.edits`), and only those lines are decoded (`TranscriptModel.editLines`). Without an outline, or
+for another file, `FileChanges.read` reads the metadata itself.
+
 Code: `FileChanges`, `FileChange`, `FileEdit`, `LineDiff` (ReadModel); shown by the Changes tab
 ([files](files.md), "Changes"), which places the edits in the files (`LineChanges`, AppUI).
 

@@ -21,10 +21,14 @@ final class ChangesStore {
     /// Another Session is selected.
     func forget() { files = nil }
 
-    /// Reads them off the main actor. `isCurrent`: the Session is still the selected one when it's done. No file: it changed nothing yet.
-    func read(_ transcript: URL?, isCurrent: () -> Bool) async {
+    /// Reads them off the main actor. `lines`: where the edits are, if the open transcript's outline knows; else the whole file is read
+    /// for them. `isCurrent`: the Session is still the selected one when it's done. No file: it changed nothing yet.
+    func read(_ transcript: URL?, _ lines: FileChanges.Lines? = nil, isCurrent: () -> Bool) async {
         guard let transcript else { files = []; return }
-        let found = await Task.detached(priority: .userInitiated) { (try? FileChanges.read(TranscriptFileReader(fileURL: transcript))) ?? [] }.value
+        let found = await Task.detached(priority: .userInitiated) {
+            let reader = TranscriptFileReader(fileURL: transcript)
+            return (try? lines.map { try FileChanges.read(reader, $0) } ?? FileChanges.read(reader)) ?? []
+        }.value
         guard isCurrent(), found != files else { return }
         files = found
     }
