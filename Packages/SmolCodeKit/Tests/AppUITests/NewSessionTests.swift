@@ -176,6 +176,8 @@ struct NewSessionTests {
         let ws = try model.workspaces.create(name: "W", repos: [m.cwds["repoA"]!])
         model.workspaces.switchTo(ws.id!)
         let search = SessionSearchModel(app: model, scope: .unsorted)
+        search.refresh()
+        await search.settled()
         func session(_ cwd: String) -> SearchableSession {
             SearchableSession(summary: SessionSummary(id: UUID().uuidString, title: "t", firstPrompt: nil, cwd: cwd, lastActivityAt: nil,
                                                       entrypointsSeen: nil, cacheTTL: nil, lastResponseAt: nil,
@@ -206,6 +208,8 @@ struct NewSessionTests {
         let ws = try model.workspaces.create(name: "W", repos: [m.cwds["repoA"]!])
         model.workspaces.switchTo(ws.id!)
         let search = SessionSearchModel(app: model, scope: .unsorted)
+        search.refresh()
+        await search.settled()
         let basic = try #require(search.sessions.first { $0.summary.sessionID == SessionID(m.sessions["basic"]!) })
         #expect(basic.workspaceId == nil)
 
@@ -213,6 +217,31 @@ struct NewSessionTests {
         let filed = try #require(try model.store.assignment(of: basic.summary.sessionID))
         #expect(filed.workspaceId == ws.id)
         #expect(model.selectedSessionID == basic.summary.sessionID && model.sessionSearch == nil)
+    }
+
+    /// Return right after typing waits for the results of what was typed.
+    @Test func returnOpensAResultOfTheCurrentQuery() async throws {
+        let (model, support) = try await makeModel()
+        defer { try? FileManager.default.removeItem(at: support) }
+        let ws = try model.workspaces.create(name: "W", repos: [])
+        model.workspaces.switchTo(ws.id!)
+        let search = SessionSearchModel(app: model, scope: .unsorted)
+        #expect(search.shownQuery == nil)  // nothing is read, and "No Sessions here" doesn't show, before `refresh`
+        search.refresh()
+        await search.settled()
+        let first = try #require(search.highlightedResult), wanted = try #require(search.sessions.last { $0.id != first.id && $0.summary.name == nil })
+        try model.store.renameSession(wanted.summary.sessionID, to: "Quokka zebra")
+
+        let next = SessionSearchModel(app: model, scope: .unsorted)
+        next.refresh()
+        await next.settled()
+        for text in ["q", "qu", "quokka z"] { next.query = text }
+        #expect(!next.results.isEmpty && next.shownQuery == "")  // the last results stay until the new ones are in
+        #expect(next.openHighlighted())
+        #expect(model.selectedSessionID != wanted.summary.sessionID)
+        await next.settled()
+        #expect(next.shownQuery == "quokka z" && next.results.map(\.id) == [wanted.id])
+        #expect(model.selectedSessionID == wanted.summary.sessionID)
     }
 
     /// ADR 0049: a fork made here joins its parent's Section; one made elsewhere isn't pulled in.

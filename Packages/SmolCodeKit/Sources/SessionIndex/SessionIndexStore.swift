@@ -430,26 +430,31 @@ extension SessionIndexStore {
     /// Prompts matching `text` (FTS5, every word as a prefix), best first. `cwdPrefix` limits them to one
     /// project (its folder and anything under it).
     public func searchPrompts(_ text: String, limit: Int = 50, cwdPrefix: String? = nil) throws -> [PromptHit] {
+        try db.read { try Self.searchPrompts($0, text, limit: limit, cwdPrefix: cwdPrefix) }
+    }
+
+    /// The same inside a read of the caller's: an async one is interrupted when its task is cancelled.
+    public static func searchPrompts(_ db: Database, _ text: String, limit: Int = 50, cwdPrefix: String? = nil) throws -> [PromptHit] {
         guard let pattern = FTS5Pattern(matchingAllPrefixesIn: text) else { return [] }
-        return try db.read { db in
-            try PromptHit.fetchAll(db, sql: """
-                SELECT prompt.sessionId, prompt.uuid, prompt.timestamp, prompt.cwd, prompt.text
-                FROM prompt JOIN prompt_fts ON prompt_fts.rowid = prompt.rowid
-                WHERE prompt_fts MATCH ? \(Self.cwdFilter(cwdPrefix)) \(Self.notRuns) \(Self.firstCopy)
-                ORDER BY rank LIMIT ?
-                """, arguments: StatementArguments([pattern] + Self.cwdArguments(cwdPrefix) + [limit]))
-        }
+        return try PromptHit.fetchAll(db, sql: """
+            SELECT prompt.sessionId, prompt.uuid, prompt.timestamp, prompt.cwd, prompt.text
+            FROM prompt JOIN prompt_fts ON prompt_fts.rowid = prompt.rowid
+            WHERE prompt_fts MATCH ? \(cwdFilter(cwdPrefix)) \(notRuns) \(firstCopy)
+            ORDER BY rank LIMIT ?
+            """, arguments: StatementArguments([pattern] + cwdArguments(cwdPrefix) + [limit]))
     }
 
     /// The most recent prompts (prompt history with an empty query), newest first, repeats collapsed.
     public func recentPrompts(limit: Int = 50, cwdPrefix: String? = nil) throws -> [PromptHit] {
-        try db.read { db in
-            try PromptHit.fetchAll(db, sql: """
-                SELECT sessionId, uuid, MAX(timestamp) AS timestamp, cwd, text FROM prompt
-                WHERE 1 \(Self.cwdFilter(cwdPrefix)) \(Self.notRuns)
-                GROUP BY text ORDER BY timestamp DESC LIMIT ?
-                """, arguments: StatementArguments(Self.cwdArguments(cwdPrefix) + [limit]))
-        }
+        try db.read { try Self.recentPrompts($0, limit: limit, cwdPrefix: cwdPrefix) }
+    }
+
+    public static func recentPrompts(_ db: Database, limit: Int = 50, cwdPrefix: String? = nil) throws -> [PromptHit] {
+        try PromptHit.fetchAll(db, sql: """
+            SELECT sessionId, uuid, MAX(timestamp) AS timestamp, cwd, text FROM prompt
+            WHERE 1 \(cwdFilter(cwdPrefix)) \(notRuns)
+            GROUP BY text ORDER BY timestamp DESC LIMIT ?
+            """, arguments: StatementArguments(cwdArguments(cwdPrefix) + [limit]))
     }
 
     /// Automated runs repeat the user's prompts many times over (ADR 0038); history leaves them out.

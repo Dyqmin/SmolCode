@@ -40,7 +40,14 @@ public enum FuzzyMatcher {
     public static func score(_ query: String, in text: String) -> Int? {
         let q = Array(query.lowercased())
         guard !q.isEmpty else { return 0 }
-        let t = Array(text.lowercased())
+        let lowered = text.lowercased()
+        // Most texts don't match: a look at the bytes says so before the characters are split (a letter or digit
+        // can only match itself).
+        if q.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) {
+            var bytes = lowered.utf8.makeIterator()
+            for c in q { while true { guard let b = bytes.next() else { return nil }; if b == c.asciiValue { break } } }
+        }
+        let t = Array(lowered)
         let starts = t.indices.map { $0 == 0 || !(t[$0 - 1].isLetter || t[$0 - 1].isNumber) }
         let scores = [false, true].compactMap { preferWordStarts in pass(q, t, starts, preferWordStarts) }
         guard let best = scores.max() else { return nil }
@@ -85,28 +92,35 @@ public enum FuzzyMatcher {
 /// State of one Picker presentation: the query, the ranked rows, the highlighted row.
 @MainActor @Observable
 public final class PickerModel {
-    public var query = "" { didSet { refresh() } }
+    public var query = "" { didSet { if search == nil || query != oldValue { refresh() } } }
     public private(set) var rows: [PickerEntry] = []
+    /// False until a searching source's first rows are in.
+    public private(set) var isLoaded = true
     public var highlighted = 0
     public let placeholder: String
 
     @ObservationIgnored private let source: @MainActor () -> [PickerEntry]
     @ObservationIgnored private let recency: @MainActor () -> [String: Date]
     @ObservationIgnored let onChoose: @MainActor (PickerEntry) -> Void
-    /// A data source that does its own matching (prompt history runs FTS5); replaces fuzzy ranking.
-    @ObservationIgnored private var search: (@MainActor (String) -> [PickerEntry])?
+    /// A data source that does its own matching (prompt history runs FTS5); replaces fuzzy ranking. It returns the work,
+    /// which runs off the main actor: the last rows stay until it's done, and Return and the arrow keys wait for it.
+    @ObservationIgnored private var search: (@MainActor (String) -> @Sendable () async -> [PickerEntry])?
+    @ObservationIgnored private let latest = LatestQuery<[PickerEntry]>()
+    @ObservationIgnored private var movesWhenReady = 0
+    @ObservationIgnored private var choosesWhenReady = false
     /// Tab (prompt history: switch scope, ADR 0093). Gets the highlighted row, if any.
     @ObservationIgnored var onTab: (@MainActor (PickerEntry?) -> Void)?
 
 
-    /// A Picker over a searching source: `search(query)` returns the rows, already ranked.
+    /// A Picker over a searching source: the work `search(query)` returns gives the rows, already ranked.
     public convenience init(placeholder: String,
-                            search: @escaping @MainActor (String) -> [PickerEntry],
+                            search: @escaping @MainActor (String) -> @Sendable () async -> [PickerEntry],
                             onChoose: @escaping @MainActor (PickerEntry) -> Void,
                             onTab: (@MainActor (PickerEntry?) -> Void)? = nil) {
         self.init(placeholder: placeholder, source: { [] }, onChoose: onChoose)
         self.search = search
         self.onTab = onTab
+        isLoaded = false
         refresh()
     }
 
@@ -129,19 +143,51 @@ public final class PickerModel {
     }
 
     public func refresh() {
-        rows = search.map { $0(query) } ?? FuzzyMatcher.rank(source(), query: query, recency: recency())
+        guard let search else { show(FuzzyMatcher.rank(source(), query: query, recency: recency())); return }
+        movesWhenReady = 0
+        choosesWhenReady = false
+        latest.run(search(query)) { [weak self] rows in
+            guard let self else { return }
+            show(rows)
+            isLoaded = true
+            if movesWhenReady != 0 { move(movesWhenReady) }
+            movesWhenReady = 0
+            if choosesWhenReady { chooseHighlighted() }
+            choosesWhenReady = false
+        }
+    }
+
+    /// Returns once the rows are the current query's (tests).
+    func settled() async { await latest.settled() }
+
+    /// It closes: a Return still waiting for its rows chooses nothing.
+    func cancel() { latest.cancel() }
+
+    private func show(_ rows: [PickerEntry]) {
+        self.rows = rows
         highlighted = min(highlighted, max(rows.count - 1, 0))
         if !query.isEmpty { highlighted = 0 }
     }
 
     public func move(_ delta: Int) {
+        guard !latest.isPending else { movesWhenReady += delta; return }
         guard !rows.isEmpty else { return }
-        highlighted = (highlighted + delta + rows.count) % rows.count
+        highlighted = ((highlighted + delta) % rows.count + rows.count) % rows.count
     }
 
     public func chooseHighlighted() {
+        guard !latest.isPending else { choosesWhenReady = true; return }
         guard rows.indices.contains(highlighted) else { return }
         onChoose(rows[highlighted])
+    }
+}
+
+extension PickerModel {
+    /// A click: the row on screen, whatever query it belongs to.
+    func choose(at index: Int) {
+        guard rows.indices.contains(index) else { return }
+        highlighted = index
+        onChoose(rows[index])
     }
 }
 
@@ -240,7 +286,7 @@ public struct PickerListView: View {
                                 }
                                 .id(row.id)
                                 .contentShape(Rectangle())
-                                .onTapGesture { model.highlighted = index; model.chooseHighlighted() }
+                                .onTapGesture { model.choose(at: index) }
                         }
                     }
                     .padding(.horizontal, theme.spacing.s)
@@ -253,7 +299,7 @@ public struct PickerListView: View {
                 }
             }
             .overlay {
-                if model.rows.isEmpty { Text("No matches").foregroundStyle(.textSecondary) }
+                if model.rows.isEmpty, model.isLoaded { Text("No matches").foregroundStyle(.textSecondary) }
             }
     }
 }

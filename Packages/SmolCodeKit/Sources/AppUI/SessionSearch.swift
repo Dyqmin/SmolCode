@@ -45,6 +45,7 @@ struct SessionSearchResult: Identifiable, Equatable {
 /// Section): over long prose a subsequence matches almost anything. Prompt text is matched by full-text search
 /// (every word as a prefix) and those Sessions follow the fuzzy matches.
 enum SessionSearchRanking {
+    /// A cancelled one may stop early: its answer isn't used.
     static func rank(_ sessions: [SearchableSession], query: String, label: (SearchableSession) -> String,
                      promptHits: [PromptHit]) -> [SessionSearchResult] {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -53,9 +54,10 @@ enum SessionSearchRanking {
         var scored: [(SessionSearchResult, Int, Int)] = []
         var seen = Set<String>()
         for (index, s) in sessions.enumerated() {
+            if Task.isCancelled { return [] }
             let own = s.summary.title ?? s.summary.firstPrompt ?? ""
             let name = s.summary.name ?? own
-            let folder = s.summary.cwd.map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""
+            let folder = s.summary.cwd.map { ($0 as NSString).lastPathComponent } ?? ""  // a file URL looks at the disk
             let others = [folder, s.summary.gitBranch ?? "", label(s), s.summary.name == nil ? "" : own].joined(separator: " ")
             // Every word has to match, in the name or (scored lower, so names win) in the other fields.
             var score = 0
@@ -81,59 +83,25 @@ enum SessionSearchRanking {
     }
 }
 
-/// State of one Session search presentation.
-@MainActor @Observable
-final class SessionSearchModel {
-    var scope: SessionSearchScope { didSet { refresh() } }
-    var query = "" { didSet { refresh() } }
-    private(set) var results: [SessionSearchResult] = []
-    var highlighted: String?
-
-    @ObservationIgnored let app: AppModel
-    @ObservationIgnored private(set) var sessions: [SearchableSession] = []
-    @ObservationIgnored private(set) var sections: [Int64: SectionRecord] = [:]
-    @ObservationIgnored private var workspaceNames: [Int64: String] = [:]
+/// What one Session search presentation searches, read once when it opens.
+struct SessionSearchLibrary: Sendable {
+    var sessions: [SearchableSession] = []
+    var sections: [Int64: SectionRecord] = [:]
+    var workspaceNames: [Int64: String] = [:]
     /// Fork → its original, across all Sessions (ADR 0039), to mark forks in the list and preview.
-    @ObservationIgnored private(set) var originalOf: [String: SessionSummary] = [:]
+    var originalOf: [String: SessionSummary] = [:]
+    var unsortedCount = 0
 
-    init(app: AppModel, scope: SessionSearchScope) {
-        self.app = app
-        self.scope = scope
-        sessions = (try? app.store.db.read { try SessionIndexStore.searchableSessions($0) }) ?? []
-        let all = (try? app.store.db.read { try SessionIndexStore.allSections($0) }) ?? []
+    init() {}
+
+    init(sessions: [SearchableSession], sections all: [SectionRecord], workspaceNames: [Int64: String]) {
+        self.sessions = sessions
+        self.workspaceNames = workspaceNames
         sections = Dictionary(all.compactMap { s in s.id.map { ($0, s) } }, uniquingKeysWith: { a, _ in a })
-        workspaceNames = Dictionary(app.workspaces.sidebar.workspaces.compactMap { w in w.id.map { ($0, w.name) } }, uniquingKeysWith: { a, _ in a })
         for family in ForkFamilies.group(sessions.map(\.summary)) {
             for fork in family.forks { originalOf[fork.id] = family.session }
         }
-        refresh()
-    }
-
-    var unsortedCount: Int { sessions.count { $0.workspaceId == nil } }
-
-    private var inScope: [SearchableSession] {
-        switch scope {
-        case .workspace: sessions.filter { $0.workspaceId != nil && $0.workspaceId == app.workspaces.currentID }
-        case .unsorted: sessions.filter { $0.workspaceId == nil }
-        case .all: sessions
-        }
-    }
-
-    private func refresh() {
-        let pool = inScope
-        let ids = Set(pool.map(\.id))
-        let hits = query.trimmingCharacters(in: .whitespaces).count >= 2
-            ? ((try? app.store.searchPrompts(query, limit: 300)) ?? []).filter { ids.contains($0.sessionId) } : []
-        results = SessionSearchRanking.rank(pool, query: query, label: location, promptHits: hits)
-        if highlighted == nil || !results.contains(where: { $0.id == highlighted }) { highlighted = results.first?.id }
-    }
-
-    var highlightedResult: SessionSearchResult? { results.first { $0.id == highlighted } }
-
-    func move(_ delta: Int) {
-        guard !results.isEmpty else { return }
-        let i = results.firstIndex { $0.id == highlighted } ?? 0
-        highlighted = results[max(0, min(results.count - 1, i + delta))].id
+        unsortedCount = sessions.count { $0.workspaceId == nil }
     }
 
     /// "Client Acme › storefront", or "Unsorted".
@@ -142,6 +110,112 @@ final class SessionSearchModel {
         let section = s.sectionId.flatMap { sections[$0]?.name }
         return [workspaceNames[ws], section].compactMap { $0 }.joined(separator: " › ")
     }
+
+    func sessions(in scope: SessionSearchScope, workspace: Int64?) -> [SearchableSession] {
+        switch scope {
+        case .workspace: sessions.filter { $0.workspaceId != nil && $0.workspaceId == workspace }
+        case .unsorted: sessions.filter { $0.workspaceId == nil }
+        case .all: sessions
+        }
+    }
+}
+
+/// State of one Session search presentation. The database is read and the Sessions ranked off the main actor; until a
+/// query's results are in, the last ones stay on screen, and Return and the arrow keys wait for the new ones.
+@MainActor @Observable
+final class SessionSearchModel {
+    var scope: SessionSearchScope { didSet { if scope != oldValue { refresh() } } }
+    var query = "" { didSet { if query != oldValue { refresh() } } }
+    private(set) var results: [SessionSearchResult] = []
+    /// The query `results` belong to; nil until the first ones are in.
+    private(set) var shownQuery: String?
+    private(set) var library = SessionSearchLibrary()
+    var highlighted: String?
+
+    @ObservationIgnored let app: AppModel
+    @ObservationIgnored private var loading: Task<SessionSearchLibrary, Never>?
+    @ObservationIgnored private let latest = LatestQuery<(SessionSearchLibrary, [SessionSearchResult])>()
+    /// Keys pressed before the current query's results are in.
+    @ObservationIgnored private var movesWhenReady = 0
+    @ObservationIgnored private var opensWhenReady = false
+
+    /// Reads nothing until `refresh`: SwiftUI makes one each time it evaluates the sheet, and keeps the first.
+    init(app: AppModel, scope: SessionSearchScope) {
+        self.app = app
+        self.scope = scope
+    }
+
+    var sessions: [SearchableSession] { library.sessions }
+    var sections: [Int64: SectionRecord] { library.sections }
+    var originalOf: [String: SessionSummary] { library.originalOf }
+
+    private func load() -> Task<SessionSearchLibrary, Never> {
+        if let loading { return loading }
+        let db = app.store.db
+        let names = Dictionary(app.workspaces.sidebar.workspaces.compactMap { w in w.id.map { ($0, w.name) } }, uniquingKeysWith: { a, _ in a })
+        let task = Task.detached(priority: .userInitiated) {
+            let sessions = (try? await db.read { try SessionIndexStore.searchableSessions($0) }) ?? []
+            let sections = (try? await db.read { try SessionIndexStore.allSections($0) }) ?? []
+            return SessionSearchLibrary(sessions: sessions, sections: sections, workspaceNames: names)
+        }
+        loading = task
+        return task
+    }
+
+    func refresh() {
+        movesWhenReady = 0
+        opensWhenReady = false
+        let (query, scope, workspace, db, loading) = (query, scope, app.workspaces.currentID, app.store.db, load())
+        latest.run {
+            let library = await loading.value
+            let pool = library.sessions(in: scope, workspace: workspace)
+            var hits: [PromptHit] = []
+            if query.trimmingCharacters(in: .whitespaces).count >= 2 {
+                let ids = Set(pool.map(\.id))
+                hits = ((try? await db.read { try SessionIndexStore.searchPrompts($0, query, limit: 300) }) ?? []).filter { ids.contains($0.sessionId) }
+            }
+            return (library, SessionSearchRanking.rank(pool, query: query, label: library.location, promptHits: hits))
+        } then: { [weak self] library, results in
+            self?.show(library, results, of: query)
+        }
+    }
+
+    private func show(_ library: SessionSearchLibrary, _ results: [SessionSearchResult], of query: String) {
+        if shownQuery == nil { self.library = library }
+        self.results = results
+        shownQuery = query
+        if highlighted == nil || !results.contains(where: { $0.id == highlighted }) { highlighted = results.first?.id }
+        if movesWhenReady != 0 { move(movesWhenReady) }
+        movesWhenReady = 0
+        if opensWhenReady { openHighlighted() }
+        opensWhenReady = false
+    }
+
+    /// Returns once the results are the current query's (tests).
+    func settled() async { await latest.settled() }
+
+    /// The dialog closes: a Return still waiting for its results opens nothing.
+    func cancel() { latest.cancel() }
+
+    var highlightedResult: SessionSearchResult? { results.first { $0.id == highlighted } }
+
+    func move(_ delta: Int) {
+        guard !latest.isPending else { movesWhenReady += delta; return }
+        guard !results.isEmpty else { return }
+        let i = results.firstIndex { $0.id == highlighted } ?? 0
+        highlighted = results[max(0, min(results.count - 1, i + delta))].id
+    }
+
+    /// Return: opens the highlighted result of the current query, once it's in. False: there's none.
+    @discardableResult
+    func openHighlighted() -> Bool {
+        guard !latest.isPending else { opensWhenReady = true; return true }
+        guard let r = highlightedResult else { return false }
+        open(r.session)
+        return true
+    }
+
+    func location(_ s: SearchableSession) -> String { library.location(s) }
 
     /// The current Workspace's Sections, for "Add to".
     var targetSections: [SectionRecord] {
@@ -239,7 +313,8 @@ struct SessionSearchView: View {
             }
         }
         .frame(width: 1000, height: 620)
-        .onAppear { fieldFocused = true }
+        .onAppear { fieldFocused = true; search.refresh() }
+        .onDisappear { search.cancel() }
     }
 
     /// The search field and the scope as a chrome button: ⇥ (or a click) moves to the next scope (ADR 0094).
@@ -251,12 +326,8 @@ struct SessionSearchView: View {
                 .focused($fieldFocused)
                 .onKeyPress(.downArrow) { search.move(1); return .handled }
                 .onKeyPress(.upArrow) { search.move(-1); return .handled }
-                .onKeyPress(.escape) { model.sessionSearch = nil; return .handled }
-                .onKeyPress(.return, phases: .down) { press in
-                    guard let r = search.highlightedResult else { return .ignored }
-                    search.open(r.session)
-                    return .handled
-                }
+                .onKeyPress(.escape) { search.cancel(); model.sessionSearch = nil; return .handled }
+                .onKeyPress(.return, phases: .down) { _ in search.openHighlighted() ? .handled : .ignored }
         } trailing: {
             Button { search.scope = search.scope.next } label: {
                 HStack(spacing: theme.spacing.s) {
@@ -274,7 +345,7 @@ struct SessionSearchView: View {
     private var scopeLabel: String {
         switch search.scope {
         case .workspace: model.workspaces.current?.name ?? SessionSearchScope.workspace.title
-        case .unsorted: "Unsorted (\(search.unsortedCount))"
+        case .unsorted: search.shownQuery == nil ? "Unsorted" : "Unsorted (\(search.library.unsortedCount))"
         case .all: SessionSearchScope.all.title
         }
     }
@@ -286,7 +357,7 @@ struct SessionSearchView: View {
                     ForEach(search.results) { r in
                         ResultRow(result: r, location: search.scope == .all ? search.location(r.session) : nil,
                                   forkOf: search.originalOf[r.id], highlighted: r.id == search.highlighted,
-                                  query: search.query, state: model.attention.state(of: r.session.summary.sessionID))
+                                  query: search.shownQuery ?? "", state: model.attention.state(of: r.session.summary.sessionID))
                             .id(r.id)
                             .onTapGesture(count: 2) { search.open(r.session) }
                             .simultaneousGesture(TapGesture().onEnded { search.highlighted = r.id })
@@ -295,8 +366,8 @@ struct SessionSearchView: View {
                 .padding(theme.spacing.s)
             }
             .overlay {
-                if search.results.isEmpty {
-                    ContentUnavailableView(search.query.isEmpty ? "No Sessions here" : "No matches", systemImage: "magnifyingglass")
+                if search.results.isEmpty, let query = search.shownQuery {
+                    ContentUnavailableView(query.isEmpty ? "No Sessions here" : "No matches", systemImage: "magnifyingglass")
                 }
             }
             .onChange(of: search.highlighted) { _, id in if let id { proxy.scrollTo(id) } }
