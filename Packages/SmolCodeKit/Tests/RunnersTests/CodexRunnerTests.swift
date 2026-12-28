@@ -797,4 +797,14 @@ struct CodexRunnerTests {
         note("turn/completed", #""turn":{"id":"R","status":"interrupted"}"#)
         try await wait { runner.currentState == .idle }
     }
+
+    /// What Codex wrote right before it ended counts, also when the app ends it.
+    @Test func theLastOutputIsReadBeforeTheProcessIsOver() async throws {
+        try await start(); try await startTurn()
+        for i in 0..<200 { note("item/agentMessage/delta", #""itemId":"m","delta":"\#(i) ""#) }
+        note("turn/completed", #""turn":{"id":"U","status":"completed"}"#)
+        await runner.shutdown()
+        try await wait("the turn's end") { seen.events.contains { if case .turnEnded = $0 { true } else { false } } }
+        #expect(runner.failureText == nil && runner.currentState == .exited(status: 0))
+    }
 }

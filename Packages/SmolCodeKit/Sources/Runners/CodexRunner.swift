@@ -195,7 +195,7 @@ public final class CodexRunner: ChatRunner {
     public func shutdown() async {
         guard let connection else { return }
         wasShutDown = true
-        let generation = generation
+        let generation = generation, reading = readTask
         await connection.closeInput()
         let grace = closeGrace
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
@@ -204,7 +204,9 @@ public final class CodexRunner: ChatRunner {
             Task { try? await Task.sleep(for: grace); once.resume() }
         }
         await connection.terminate()
-        processExited(await connection.waitForExit(), generation: generation)
+        let exit = await connection.waitForExit()
+        await reading?.value  // what it wrote last counts
+        processExited(exit, generation: generation)
     }
 
     private func processExited(_ exit: HeadlessExit, generation: Int) {
@@ -228,6 +230,7 @@ public final class CodexRunner: ChatRunner {
         // The file has the last word: a first turn may have begun without Codex having said so yet.
         if isThreadUnused, transcript.map({ FileManager.default.fileExists(atPath: $0.path) }) != true { (threadID, transcript) = (nil, nil) }
         isThreadUnused = false
+        lastActivity = .now
         lease?.release()
         lease = nil
         let code: Int32? = if case .exited(let c) = exit.status { c } else { nil }
