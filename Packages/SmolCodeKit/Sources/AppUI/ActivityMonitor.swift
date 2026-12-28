@@ -44,8 +44,15 @@ final class ActivityMonitor {
     /// An exit source per live pid: a process that dies without removing its file (a crash) is dropped at once.
     @ObservationIgnored private var exits: [Int32: any DispatchSourceProcess] = [:]
 
-    init(registry: LiveSessionRegistry = LiveSessionRegistry()) {
+    @ObservationIgnored private var lastRead = 0
+    /// Reads the live sessions, off the main thread. Tests hold it back.
+    @ObservationIgnored private let read: @Sendable (LiveSessionRegistry) async -> [LiveSession]
+
+    init(registry: LiveSessionRegistry = LiveSessionRegistry(), read: @escaping @Sendable (LiveSessionRegistry) async -> [LiveSession] = { registry in
+        await Task.detached(priority: .utility) { registry.liveEntries() }.value
+    }) {
         self.registry = registry
+        self.read = read
     }
 
     func start() {
@@ -71,8 +78,11 @@ final class ActivityMonitor {
 
     func refreshRegistry() {
         let registry = registry
-        Task {
-            let entries = await Task.detached(priority: .utility) { registry.liveEntries() }.value
+        lastRead += 1
+        let number = lastRead
+        Task { [read] in
+            let entries = await read(registry)
+            guard number == lastRead else { return }  // a newer one says it better
             let map = Dictionary(entries.map { ($0.sessionID, $0) }, uniquingKeysWith: { a, _ in a })
             if map != live { live = map }
             watchExits()
