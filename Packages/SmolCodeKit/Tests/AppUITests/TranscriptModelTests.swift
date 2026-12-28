@@ -126,6 +126,36 @@ struct TranscriptModelTests {
         #expect(next.recentMessageLines == expected.recentMessageLines)
     }
 
+    /// Rewritten in place, to something longer: same file and more bytes, but not the same conversation.
+    @Test(arguments: [true, false]) func aLongerRewriteIsReadFromTheStart(closed: Bool) async throws {
+        let m = Fixtures.manifest
+        let old = Fixtures.transcript(cwd: m.cwds["repoA"]!, session: m.sessions["basic"]!)
+        let file = try tempCopy(of: old, bytes: .max)
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let cache = RecentOutlines()
+        var model = TranscriptModel(sessionID: SessionID("x"), fileURL: file, splitErrors: false)
+        model.outlines = cache
+        await model.refresh()
+        let before = model.rows
+        if closed { model.saveOutline() }
+
+        // Another first line shifts everything after it.
+        let line = #"{"type":"user","uuid":"11111111-0000-4000-8000-000000000000","parentUuid":null,"sessionId":"x","timestamp":"2026-12-28T10:00:00.000Z","message":{"role":"user","content":"new"}}"# + "\n"
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: 0)
+        try handle.write(contentsOf: Data(line.utf8) + Data(contentsOf: old))
+        try handle.close()
+
+        if closed {
+            model = TranscriptModel(sessionID: SessionID("x"), fileURL: file, splitErrors: false)
+            model.outlines = cache
+        }
+        await model.refresh()
+        var expected = TranscriptOutlineBuilder()
+        try TranscriptFileReader(fileURL: file).extendOutline(&expected)
+        #expect(model.rows == expected.rows && model.rows != before)
+    }
+
     @Test func outlineBudgetAndInvalidation() throws {
         let m = Fixtures.manifest
         let source = Fixtures.transcript(cwd: m.cwds["repoA"]!, session: m.sessions["basic"]!)

@@ -245,11 +245,14 @@ extension TranscriptFileReader {
             return Int64(last.segment.start) + last.size
         }
 
+        /// Whether the conversation is `old`'s, or `old`'s with more after it. A larger file alone doesn't say so: it can have
+        /// been rewritten in place. So this reads what's now where `old` ended.
         package func continues(_ old: Revision) -> Bool {
             guard self != old else { return true }
             guard let last = parts.last, let previous = old.parts.last else { return false }
             return last.size > previous.size && last.device == previous.device && last.inode == previous.inode
                 && last.segment == previous.segment && parts.dropLast() == old.parts.dropLast()
+                && previous.tail != nil && Part.tail(of: last.segment.url, upTo: previous.size) == previous.tail
         }
     }
 
@@ -260,6 +263,17 @@ extension TranscriptFileReader {
         fileprivate var size: off_t
         fileprivate var seconds: Int
         fileprivate var nanos: Int
+        /// The last bytes before `size`: several lines, or part of a long one. Nil: not read, or what a fork took.
+        fileprivate var tail: Data?
+
+        fileprivate static func tail(of url: URL, upTo size: off_t) -> Data? {
+            let count = Int(min(size, 4096))
+            guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
+            defer { try? file.close() }
+            guard (try? file.seek(toOffset: UInt64(size) - UInt64(count))) != nil,
+                  let data = count == 0 ? Data() : try? file.read(upToCount: count), data.count == count else { return nil }
+            return data
+        }
     }
 
     package var revision: Revision? {
@@ -270,7 +284,8 @@ extension TranscriptFileReader {
             // What a fork took from another file stays as it was, however much that file grows.
             let grows = segment.end == nil
             result.append(Part(segment: segment, device: info.st_dev, inode: info.st_ino, size: grows ? info.st_size : 0,
-                               seconds: grows ? info.st_ctimespec.tv_sec : 0, nanos: grows ? info.st_ctimespec.tv_nsec : 0))
+                               seconds: grows ? info.st_ctimespec.tv_sec : 0, nanos: grows ? info.st_ctimespec.tv_nsec : 0,
+                               tail: grows ? Part.tail(of: segment.url, upTo: info.st_size) : nil))
         }
         return Revision(parts: result)
     }

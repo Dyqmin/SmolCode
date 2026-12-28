@@ -191,7 +191,9 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
 - **Returning to a Session.** `RecentOutlines` holds up to eight closed outlines within an estimated 16 MiB
   (ADR 0012). It drops the oldest first and skips any outline too large to fit. Reopening takes the builder
   out of the cache if the grouping settings and every file segment still match (path, device, inode, size
-  and nanosecond change time). If the file only grew, just the new lines are read. The view publishes fresh rows from it and resumes tailing at the last
+  and nanosecond change time). If the file only grew, just the new lines are read; a file
+  rewritten in place can be longer too, so the 4 KB before the old end must still be the same (`Revision.continues`, also for the open
+  transcript). The view publishes fresh rows from it and resumes tailing at the last
   complete line. Decoded content, expansion state and file watchers stay with the view.
   To time the first read and two reopens through row publication, run
   `OUTLINE_BENCHMARK=<transcript path> swift test -c release --filter benchmarkRecentOutline` in
