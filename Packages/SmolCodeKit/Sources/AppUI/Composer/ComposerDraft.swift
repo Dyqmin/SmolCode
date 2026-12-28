@@ -18,6 +18,11 @@ final class ComposerDraft {
     /// The floating composer is open: it, not the covered one, follows what's typed.
     var floatingOpen = false
 
+    /// Adds to what's typed (dictation, a mention), a space between.
+    func add(_ more: String) {
+        text += (text.isEmpty || text.last?.isWhitespace == true ? "" : " ") + more
+    }
+
     /// What's typed, on one line; nil when there's nothing.
     var summary: String? {
         let typed = text.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)

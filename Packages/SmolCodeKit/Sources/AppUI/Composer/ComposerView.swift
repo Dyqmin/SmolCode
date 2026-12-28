@@ -13,37 +13,10 @@ struct ComposerView: View {
     /// Set for the one floating over a maximized side pane (ADR 0200): what counts as a click inside it.
     var floating: ClickRegion?
     @State private var height: CGFloat = 22
-    @State private var picker: PickerModel?
+    @State private var input = ComposerInput()
     @Namespace private var glass
-    /// Prompt history (⌃R): its own Picker with a search field, above the composer.
-    @State private var history: PickerModel?
-    @State private var historyAll = false
-    /// Bumped to give the keyboard back to the text field, e.g. when prompt history closes: its search field
-    /// had the keyboard, and removing it leaves the window with no focused field.
-    @State private var focusRequest = 0
-
     // What's typed is the model's: the Session's composer and the floating one show the same.
     private var draft: ComposerDraft { model.composer.draft }
-    private var text: String {
-        get { draft.text }
-        nonmutating set { draft.text = newValue }
-    }
-    private var chip: CommandEntry? {
-        get { draft.chip }
-        nonmutating set { draft.chip = newValue }
-    }
-    private var shellMode: Bool {
-        get { draft.shellMode }
-        nonmutating set { draft.shellMode = newValue }
-    }
-    private var shellHistoryIndex: Int? {
-        get { draft.shellHistoryIndex }
-        nonmutating set { draft.shellHistoryIndex = newValue }
-    }
-    private var pickerDismissed: Bool {
-        get { draft.pickerDismissed }
-        nonmutating set { draft.pickerDismissed = newValue }
-    }
     /// Of the two, the one that follows what's typed.
     private var acts: Bool { floating != nil || !draft.floatingOpen }
 
@@ -86,17 +59,17 @@ struct ComposerView: View {
                             // The Picker floats above the field (its bottom 8 pt over the field's top), so opening
                             // it doesn't change the composer's height or move the transcript.
                             .overlay(alignment: .topLeading) {
-                                if let history {
-                                    HistoryPanel(model: history, allProjects: $historyAll,
+                                if let history = input.history {
+                                    HistoryPanel(model: history, allProjects: Bindable(input).historyAll,
                                                  project: model.historyProject.map { URL(fileURLWithPath: $0).lastPathComponent }) {
-                                        closeHistory()
+                                        input.closeHistory()
                                     }
                                     .frame(maxWidth: .infinity).frame(height: 340)
                                     .raisedPanel(theme)
                                     .background { ClickRegion.Marker(region: floating) }
                                     .offset(y: -(340 + 8))
                                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .bottomLeading)))
-                                } else if pickerOpen, let picker {
+                                } else if input.pickerOpen, let picker = input.picker {
                                     let h = min(CGFloat(picker.rows.count) * 44 + 16, 300)
                                     PickerListView(model: picker)
                                         .frame(maxWidth: .infinity).frame(height: h)
@@ -112,40 +85,38 @@ struct ComposerView: View {
                 }
             }
             .modifier(ComposerPlace(floating: floating != nil))
-            .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: pickerOpen)
+            .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: input.pickerOpen)
             .animation(theme.spring.animation(reduceMotion: model.motion.reduceMotion), value: runtime?.waiting?.id ?? model.plans.pending(in: id)?.id ?? model.nestedWork.nestedRequest(of: id)?.waiting.id)
             // Covered by the maximized side pane, its shortcuts (⌘↩, an approval's) are off.
             .disabled(floating == nil && model.toggles.sidePane.cover.settled)
-            .onChange(of: text) { _, new in if acts { textChanged(new) } }
-            .onChange(of: historyAll) { history?.refresh() }
+            .onChange(of: draft.text) { _, new in if acts { input.textChanged(new) } }
+            .onChange(of: input.historyAll) { input.history?.refresh() }
             .onChange(of: model.composer.focusRequest) {
                 // While the side pane covers the chat, `SidePane` says where the request goes.
                 let pane = model.toggles.sidePane
-                if floating != nil || !(pane.isOpen && pane.cover.wanted) { focusRequest += 1 }
+                if floating != nil || !(pane.isOpen && pane.cover.wanted) { input.focus() }
             }
             .onChange(of: model.composer.insert) { _, new in
                 guard floating == nil, let new else { return }
-                let gap = text.isEmpty || text.last?.isWhitespace == true ? "" : " "
-                text += gap + new
+                draft.add(new)
                 model.composer.insert = nil
             }
             .onChange(of: model.composer.prefill) { _, new in
                 guard floating == nil, let new else { return }
-                text = new
+                draft.text = new
                 model.composer.prefill = nil
             }
             .onAppear {
-                makePicker()
-                if let q = SlashCommandRules.query(for: text, dismissed: pickerDismissed) { picker?.query = q }
+                input.start(inputNeeds)
                 // A prefill set while switching Sessions (a fork from your message) arrives before this view.
-                if floating == nil, let prefill = model.composer.prefill { text = prefill; model.composer.prefill = nil }
+                if floating == nil, let prefill = model.composer.prefill { draft.text = prefill; model.composer.prefill = nil }
             }
         }
     }
 
     /// Long or multi-line text takes the field's full width, with the buttons on a row under it (the design's
     /// `.cmp.multi`). One custom layout, so the text view keeps its identity (and the keyboard) when it switches.
-    private var multiline: Bool { text.contains("\n") || text.count > 70 || height > 30 }  // raw: 30 is past one 22 pt line
+    private var multiline: Bool { draft.text.contains("\n") || draft.text.count > 70 || height > 30 }  // raw: 30 is past one 22 pt line
 
     private func field(_ runtime: SessionRuntime?) -> some View {
         ComposerFieldLayout(multiline: multiline, spacing: theme.spacing.xxs) {
@@ -154,7 +125,7 @@ struct ComposerView: View {
                 .help("Attach files: images go with the message, other files as @mentions")
                 .accessibilityLabel("Attach files")
             HStack(alignment: .bottom, spacing: theme.spacing.s) {
-                if shellMode {
+                if draft.shellMode {
                     Text("!")
                         .font(.uiMono(.callout).weight(.semibold))
                         .padding(.horizontal, theme.spacing.s).padding(.vertical, theme.spacing.xs)
@@ -165,7 +136,7 @@ struct ComposerView: View {
                         .accessibilityLabel("Shell mode")
                         .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
                 }
-                if let chip {
+                if let chip = draft.chip {
                     Text("/" + chip.name)
                         .font(.ui(.callout).weight(.medium))
                         .foregroundStyle(.tint)
@@ -176,10 +147,10 @@ struct ComposerView: View {
                         .accessibilityLabel("Command \(chip.name)")
                         .transition(.scale(scale: 0.9, anchor: .leading).combined(with: .opacity))
                 }
-                ComposerTextView(text: Bindable(draft).text, height: $height, placeholder: placeholder(runtime), monospaced: shellMode,
-                                 focusRequest: focusRequest, folder: model.selectedSessionFolder?.path,
+                ComposerTextView(text: Bindable(draft).text, height: $height, placeholder: placeholder(runtime), monospaced: draft.shellMode,
+                                 focusRequest: input.focusRequest, folder: model.selectedSessionFolder?.path,
                                  onFileAction: { model.perform($1, onMention: $0) }, onKey: handleKey,
-                                 onImages: shellMode ? nil : { attach($0) })
+                                 onImages: draft.shellMode ? nil : { attach($0) })
                     .frame(height: min(max(height, 22), 180))
                     // One line (22 pt) padded to the round buttons' height, so a single line sits centered in the
                     // row; longer text grows upward.
@@ -197,7 +168,7 @@ struct ComposerView: View {
                     .buttonStyle(WashButtonStyle(prominent: true, shape: .circle, size: theme.controls.composerSend - 2))  // raw: 36 pt
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(submission(orAnswer: true) == .nothing)
-                    .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
+                    .help(draft.shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(draft.shellMode ? "Run" : "Send")
                     .padding(.leading, theme.spacing.xxs)
             }
         }
@@ -233,32 +204,27 @@ struct ComposerView: View {
             }
             MainActor.assumeIsolated {
                 attach(imageURLs.compactMap(ImageFiles.image(fileAt:)))
-                if !mentions.isEmpty {
-                    let gap = text.isEmpty || text.last?.isWhitespace == true ? "" : " "
-                    text += gap + mentions.joined(separator: " ") + " "
-                }
-                focusRequest += 1
+                if !mentions.isEmpty { draft.add(mentions.joined(separator: " ") + " ") }
+                input.focus()
             }
         }
     }
 
-    private var pickerOpen: Bool {
-        chip == nil && !shellMode && model.selectedSessionID != nil && SlashCommandRules.query(for: text, dismissed: pickerDismissed) != nil && !(picker?.rows.isEmpty ?? true)
-    }
-
-    private func makePicker() {
-        guard picker == nil else { return }
+    private var inputNeeds: ComposerInput.Needs {
         let model = model
-        picker = PickerModel(placeholder: "Commands",
-                             source: { model.commands(of: model.selectedSessionID).map(model.commands.pickerEntries) ?? [] },
-                             recency: { model.commands.recency }) { entry in
-            accept(entry.id)
-        }
+        return .init(draft: model.composer.draft,
+                     commands: { model.commands(of: model.selectedSessionID) },
+                     commandRows: { model.commands.pickerEntries($0) },
+                     recency: { model.commands.recency },
+                     prompts: { model.historySearch($0, allProjects: $1) },
+                     hasProject: { model.historyProject != nil },
+                     shellHistory: { model.shellCommands.history },
+                     animate: { change in model.motion.animate { change() } })
     }
 
     private func placeholder(_ runtime: SessionRuntime?) -> String {
-        if let chip, text.isEmpty { return chip.argumentHint ?? chip.summary ?? "" }
-        if shellMode, let id = model.selectedSessionID {
+        if let chip = draft.chip, draft.text.isEmpty { return chip.argumentHint ?? chip.summary ?? "" }
+        if draft.shellMode, let id = model.selectedSessionID {
             guard let root = model.shellFolder(id) else { return "Run a shell command" }
             var name = URL(fileURLWithPath: root).lastPathComponent
             let here = model.shellCommands.workingFolder(of: id, in: root)
@@ -276,108 +242,26 @@ struct ComposerView: View {
         }
     }
 
-    private func textChanged(_ new: String) {
-        if draft.fillingFromHistory { draft.fillingFromHistory = false } else { shellHistoryIndex = nil }
-        if !shellMode, chip == nil, new.hasPrefix("!") {
-            model.motion.animate { shellMode = true }
-            text = String(new.dropFirst())
-            return
-        }
-        if pickerDismissed, !SlashCommandRules.dismissalStillApplies(to: new) { pickerDismissed = false }
-        if let q = SlashCommandRules.query(for: new, dismissed: pickerDismissed) {
-            picker?.refresh()
-            picker?.query = q
-        }
-    }
-
-    private func accept(_ entryID: String) {
-        guard let entry = model.commands(of: model.selectedSessionID)?.entry(id: entryID) else { return }
-        model.motion.animate { chip = entry }
-        text = ""
-    }
-
-    /// Layered keys: with the Picker open, arrows move, Return/Tab accept, Esc closes it. Otherwise Return
-    /// sends, Esc interrupts, and Backspace in an empty field turns the Chip back into text.
-    private func openHistory() {
-        let model = model
-        // Return puts the prompt in the composer, ⇥ switches scope (ADRs 0093, 0101).
-        history = PickerModel(placeholder: "Recent prompts", search: { [historyAll = $historyAll] q in
-            model.historySearch(q, allProjects: historyAll.wrappedValue)
-        }, onChoose: { entry in
-            closeHistory()
-            restore(entry.keywords)
-        }, onTab: { [historyAll = $historyAll] _ in
-            if model.historyProject != nil { historyAll.wrappedValue.toggle() }
-        })
-    }
-
-    /// Closes prompt history (Tab, Return or Esc) and puts the cursor back in the composer.
-    private func closeHistory() {
-        history?.cancel()
-        history = nil
-        focusRequest += 1
-    }
-
-    /// Puts a prompt back in the composer; a leading `/command` becomes its Chip again.
-    private func restore(_ prompt: String) {
-        if let commands = model.commands(of: model.selectedSessionID), let (entry, args) = SlashCommandRules.split(prompt, commands) {
-            model.motion.animate { chip = entry }
-            text = args
-        } else {
-            chip = nil
-            text = prompt
-        }
-        pickerDismissed = true
-    }
-
     private func handleKey(_ key: ComposerKey) -> Bool {
-        if key == .history { openHistory(); return true }
-        if key == .shiftTab, let id = model.selectedSessionID { Task { await model.cycleMode(for: id) }; return true }
-        if pickerOpen, let picker {
-            switch key {
-            case .up: picker.move(-1); return true
-            case .down: picker.move(1); return true
-            case .enter, .tab: picker.chooseHighlighted(); return true
-            case .escape: pickerDismissed = true; return true
-            case .backspaceOnEmpty, .history, .shiftTab: return false
-            }
-        }
-        if shellMode, key == .up || key == .down, shellHistoryIndex != nil || (key == .up && text.isEmpty) {
-            return browseShellHistory(back: key == .up)
-        }
-        switch key {
-        case .enter: submit(); return true
-        case .escape:
-            // Layered: an open jump-bar popover closes first; only then does Esc stop the turn.
-            if model.workspaces.closeSwitcher() { return true }
-            if floating != nil { draft.floatingOpen = false; return true }  // ⌘. stops the turn
-            if let offer = openOffer { model.nestedWork.answerOffer(offer, .here); return true }
-            stopTurn(); return true
-        case .backspaceOnEmpty:
-            if shellMode { model.motion.animate { shellMode = false }; return true }
-            guard let chip else { return false }
-            model.motion.animate { self.chip = nil }
-            text = "/" + chip.name
-            pickerDismissed = true
+        switch input.handle(key) {
+        case .handled: return true
+        case .unhandled: return false
+        case .submit: submit(); return true
+        case .cycleMode:
+            guard let id = model.selectedSessionID else { return false }
+            Task { await model.cycleMode(for: id) }
             return true
-        default: return false
+        case .leave: leave(); return true
         }
     }
 
-    /// ↑ shows the previous command, ↓ the next one, past the newest back to an empty field.
-    private func browseShellHistory(back: Bool) -> Bool {
-        let history = model.shellCommands.history
-        guard !history.isEmpty else { return false }
-        let next = back ? min((shellHistoryIndex ?? -1) + 1, history.count - 1) : (shellHistoryIndex ?? 0) - 1
-        draft.fillingFromHistory = true
-        if next < 0 {
-            shellHistoryIndex = nil
-            text = ""
-        } else {
-            shellHistoryIndex = next
-            text = history[history.count - 1 - next]
-        }
-        return true
+    /// Esc, layered: an open jump-bar popover closes first, then the floating composer (⌘. stops the turn there); an offer is
+    /// declined; only then does it stop the turn.
+    private func leave() {
+        if model.workspaces.closeSwitcher() { return }
+        if floating != nil { draft.floatingOpen = false; return }
+        if let offer = openOffer { model.nestedWork.answerOffer(offer, .here); return }
+        stopTurn()
     }
 
     /// The first answer of the next step card at the transcript's end (ADR 0143), while a reply can be sent.
@@ -389,7 +273,7 @@ struct ComposerView: View {
 
     /// The "New Session / Do it here" card Claude waits on (ADR 0205): ⌘↩ and Esc answer it from an empty field.
     private var openOffer: String? {
-        guard let id = model.selectedSessionID, text.isEmpty, chip == nil else { return nil }
+        guard let id = model.selectedSessionID, draft.text.isEmpty, draft.chip == nil else { return nil }
         return model.nested.openOffer(of: id)?.id
     }
 
@@ -405,7 +289,7 @@ struct ComposerView: View {
     }
 
     private func submission(orAnswer: Bool) -> ComposerSubmission {
-        ComposerSubmission(text: text, chip: chip, shellMode: shellMode, waiting: waiting,
+        ComposerSubmission(text: draft.text, chip: draft.chip, shellMode: draft.shellMode, waiting: waiting,
                            cards: orAnswer ? .init(offer: openOffer, nextStep: nextStepAnswer) : nil)
     }
 
@@ -417,17 +301,17 @@ struct ComposerView: View {
         case .acceptOffer(let offer): model.nestedWork.answerOffer(offer, .newSession)
         case .answer(let answer): Task { await model.send(answer, to: id) }
         case .command(let entry, let args):
-            chip = nil
-            text = ""
+            draft.chip = nil
+            draft.text = ""
             Task { await model.run(entry, args: args, in: id) }
         case .shell(let command):
-            text = ""
-            shellHistoryIndex = nil
+            draft.text = ""
+            draft.shellHistoryIndex = nil
             // Stays in shell mode for the next command; Backspace leaves it.
             model.shellCommands.run(command, for: id, in: model.shellFolder(id))
         case .message(let message):
-            text = ""
-            pickerDismissed = false
+            draft.text = ""
+            draft.pickerDismissed = false
             Task { await model.sendTyped(message, in: id) }
         }
         return true
