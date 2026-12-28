@@ -104,6 +104,36 @@ struct FuzzyMatchTests {
 struct FileContentTests {
     let folder = FileManager.default.temporaryDirectory.appending(path: "FilesTests-\(UUID().uuidString)")
 
+    /// The date must be the text's: an old text under the new date would never be read again.
+    @Test func aFileWrittenWhileItsReadIsReadAgain() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "snapshot-\(UUID().uuidString).txt")
+        defer { try? FileManager.default.removeItem(at: url) }
+        func write(_ n: Int) {
+            try? Data("text \(n)".utf8).write(to: url)
+            try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: TimeInterval(1_000 * n))], ofItemAtPath: url.path)
+        }
+        var reads = 0, writes = 1
+        /// Written right after each of the first `limit` reads.
+        func reading(writesUpTo limit: Int) -> (URL) -> FileContent {
+            { url in
+                let content = FileContent.read(url)
+                reads += 1
+                if reads <= limit { writes += 1; write(writes) }
+                return content
+            }
+        }
+        write(1)
+        #expect(FileContent.snapshot(url, read: reading(writesUpTo: 1)) == .init(content: .text("text 2"), modified: Date(timeIntervalSince1970: 2_000)))
+        #expect(reads == 2)
+
+        // One that never holds still: the older date stays with what was read, so the next change on disk reads it again.
+        reads = 0
+        let restless = FileContent.snapshot(url, read: reading(writesUpTo: .max))
+        #expect(reads < 10 && restless.modified != FileContent.modified(url))
+        guard case .text(let text) = restless.content, let date = restless.modified else { Issue.record("no text"); return }
+        #expect(text == "text \(Int(date.timeIntervalSince1970) / 1_000)")
+    }
+
     @Test func textBinaryAndTooLarge() throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }

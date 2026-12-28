@@ -72,8 +72,15 @@ final class FilesModel {
 
     let kind: Kind
 
-    init(kind: Kind = .files) {
+    /// Reads an open file, off the main thread. Tests hold it back.
+    typealias Read = @Sendable (URL) async -> FileContent.Snapshot
+    @ObservationIgnored private let readFile: Read
+
+    init(kind: Kind = .files, readFile: @escaping Read = { url in
+        await Task.detached(priority: .userInitiated) { FileContent.snapshot(url) }.value
+    }) {
         self.kind = kind
+        self.readFile = readFile
         mode = kind == .files ? .files : .session
     }
 
@@ -521,10 +528,9 @@ final class FilesModel {
     private func load(_ id: TabID) {
         let path = id.path
         guard let url = url(path) else { return }
-        Task { [weak self] in
-            let (content, modified) = await Task.detached(priority: .userInitiated) {
-                (FileContent.read(url), FileContent.modified(url))
-            }.value
+        Task { [weak self, readFile] in
+            let read = await readFile(url)
+            let content = read.content, modified = read.modified
             guard let self, let i = self.tabs.firstIndex(where: { $0.id == id }), self.url(path) == url,
                   self.tabs[i].requested else { return }
             var keep = self.tabs[i].spans != nil && modified != nil && modified == self.tabs[i].modified

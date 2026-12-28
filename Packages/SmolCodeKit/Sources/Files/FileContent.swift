@@ -24,6 +24,28 @@ public enum FileContent: Sendable, Equatable {
         }
     }
 
+    /// A file's content and the date that goes with it.
+    public struct Snapshot: Sendable, Equatable {
+        public var content: FileContent
+        public var modified: Date?
+        public init(content: FileContent, modified: Date?) {
+            self.content = content
+            self.modified = modified
+        }
+    }
+
+    /// Reads `url` again when it was written meanwhile. One that never holds still gets the date from before it was read, never a newer one: with
+    /// that its text would pass for the file's, and wouldn't be read again.
+    public static func snapshot(_ url: URL, read: (URL) -> FileContent = { FileContent.read($0) }) -> Snapshot {
+        var before = modified(url)
+        for attempt in 1... {
+            let content = read(url), after = modified(url)
+            if after == before || attempt == 3 { return Snapshot(content: content, modified: before) }
+            before = after
+        }
+        preconditionFailure("the loop above returns")
+    }
+
     /// How many lines a text file has (a last line without a line break counts), for a new file's `+N` (ADR 0145);
     /// nil for a binary, unreadable or larger file than `limit`.
     public static func lineCount(_ url: URL, limit: Int = limit) -> Int? {
@@ -36,6 +58,8 @@ public enum FileContent: Sendable, Equatable {
 
     /// The file's modification date, to tell whether an open file changed on disk.
     public static func modified(_ url: URL) -> Date? {
-        try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        var url = url
+        url.removeAllCachedResourceValues()  // a URL keeps the first answer for a while
+        return try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 }
