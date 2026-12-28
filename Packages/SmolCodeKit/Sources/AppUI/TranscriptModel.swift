@@ -569,7 +569,7 @@ final class TranscriptModel {
         }
     }
 
-    /// The edit steps whose calls were written at `start` or later, a few at a time: a long Session has hundreds.
+    /// The edit steps whose calls were written at `start` or later.
     private nonisolated static func readStepChanges(in rows: [TranscriptRow], from start: ByteOffset, file: URL) async -> [EditCall: [TurnChange]] {
         await Task.detached(priority: .userInitiated) {
             var calls: [EditCall] = []
@@ -579,16 +579,7 @@ final class TranscriptModel {
             }
             guard !calls.isEmpty else { return [:] }
             let reader = TranscriptFileReader(fileURL: file)
-            let size = max(16, (calls.count + 3) / 4)
-            return await withTaskGroup(of: [(EditCall, [TurnChange])].self) { group in
-                for from in stride(from: 0, to: calls.count, by: size) {
-                    let part = calls[from..<min(from + size, calls.count)]
-                    group.addTask { part.map { ($0, readChanges(of: $0, reader)) } }
-                }
-                var all: [EditCall: [TurnChange]] = [:]
-                for await part in group { for (call, changes) in part { all[call] = changes } }
-                return all
-            }
+            return calls.reduce(into: [:]) { $0[$1] = readChanges(of: $1, reader) }
         }.value
     }
 
