@@ -19,8 +19,14 @@ struct TranscriptTableTests {
         return String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self) + "\n"
     }
 
+    /// A window that says it's in a live resize when told to: a real one needs a mouse.
+    private final class ResizingWindow: NSWindow {
+        var resizing = false
+        override var inLiveResize: Bool { resizing }
+    }
+
     private struct Shown {
-        let window: NSWindow
+        let window: ResizingWindow
         let scroll: TranscriptScrollView
         let table: NSTableView
         let coordinator: TranscriptTable.Coordinator
@@ -63,7 +69,7 @@ struct TranscriptTableTests {
         scroll.drawsBackground = false
         scroll.automaticallyAdjustsContentInsets = false
         coordinator.table = table
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 900), styleMask: [.titled],
+        let window = ResizingWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 900), styleMask: [.titled],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         scroll.frame = NSRect(x: 0, y: 0, width: width, height: 900)
@@ -445,6 +451,140 @@ struct TranscriptTableTests {
             #expect(table.rect(ofRow: row).minY == before, "the rows above keep the heights the table has")
         }
         expectSettled(shown, "after five changes")
+    }
+
+    // MARK: A live resize
+
+    private func setWidth(_ width: CGFloat, of shown: Shown) {
+        shown.scroll.setFrameSize(NSSize(width: width, height: 900))
+        shown.window.layoutIfNeeded()
+    }
+
+    private func startResize(_ shown: Shown) {
+        shown.window.resizing = true
+        shown.coordinator.liveResizeStarted(Notification(name: NSWindow.willStartLiveResizeNotification, object: shown.window))
+    }
+
+    private func endResize(_ shown: Shown) {
+        shown.window.resizing = false
+        shown.coordinator.liveResizeEnded(Notification(name: NSWindow.didEndLiveResizeNotification, object: shown.window))
+    }
+
+    /// Dragging the window's edge while reading further up: the row at the top stays where it is, at every step and after
+    /// the end, and the rows on screen have their height at the width they're shown at.
+    @Test func aLiveResizeKeepsWhatIsReadInPlace() async throws {
+        let shown = try await show(try longTranscript(turns: 60), width: 700, scrollers: .overlay)
+        let table = shown.table, clip = shown.scroll.contentView
+        try await settle(shown)
+        shown.coordinator.scrollToEnd()
+        try await settle(shown)
+        for _ in 0..<10 { _ = try await stepUp(shown, by: 300) }
+        try #require(shown.scroll.contentView.bounds.minY > 1_000)
+        let row = table.rows(in: table.visibleRect).lowerBound
+        let place = table.rect(ofRow: row).minY - clip.bounds.minY
+        func isInPlace(_ comment: Comment) {
+            #expect(abs(table.rect(ofRow: row).minY - clip.bounds.minY - place) <= 1, comment)
+        }
+        startResize(shown)
+        isInPlace("started")
+        for width in stride(from: CGFloat(680), through: 440, by: -40) {
+            setWidth(width, of: shown)
+            isInPlace("at \(width) pt")
+        }
+        endResize(shown)
+        isInPlace("ended")
+        for _ in 0..<10 { try await settle(shown) }
+        isInPlace("settled")
+        expectSettled(shown, "after the resize")
+    }
+
+    /// A resize at the end stays at the end, and coming back to the width gives the document its height back.
+    @Test func aLiveResizeAtTheEndStaysThere() async throws {
+        let shown = try await show(try longTranscript(turns: 20), width: 700, scrollers: .overlay)
+        try await settle(shown)
+        shown.coordinator.scrollToEnd()
+        startResize(shown)
+        for width in [CGFloat(600), 500, 440, 560] {
+            setWidth(width, of: shown)
+            #expect(shown.coordinator.isAtEnd, "at \(width) pt")
+        }
+        endResize(shown)
+        for _ in 0..<10 { try await settle(shown) }
+        #expect(shown.coordinator.isAtEnd)
+        expectSettled(shown, "after the resize")
+    }
+
+    // MARK: A reply streaming in
+
+    private func message(_ paragraphs: Int) -> TailRow {
+        let text = (0..<paragraphs).map { "Paragraph \($0) of a reply streaming in." }.joined(separator: "\n\n")
+        return .message(InFlightMessage(id: "m", blocks: [0: .init(kind: "text", text: text)]))
+    }
+
+    /// A streaming reply grows in its cell, and the end stays in view.
+    @Test func aStreamingReplyGrowsInItsCellAtTheEnd() async throws {
+        let shown = try await show(try longTranscript(turns: 20), width: 900, scrollers: .overlay)
+        let table = shown.table, c = shown.coordinator
+        try await settle(shown)
+        c.scrollToEnd()
+        c.updateTail([message(1)])
+        try await settle(shown)
+        let row = c.transcript.rows.count
+        #expect(table.numberOfRows == row + 1)
+        let cell = table.view(atColumn: 0, row: row, makeIfNecessary: false)
+        try #require(cell != nil)
+        var height = table.rect(ofRow: row).height
+        for paragraphs in [3, 8, 60] {
+            c.updateTail([message(paragraphs)])
+            try await settle(shown)
+            #expect(table.rect(ofRow: row).height > height)
+            #expect(table.view(atColumn: 0, row: row, makeIfNecessary: false) === cell)
+            #expect(c.isAtEnd)
+            height = table.rect(ofRow: row).height
+        }
+        c.updateTail([])
+        try await settle(shown)
+        #expect(table.numberOfRows == row && c.isAtEnd)
+        expectSettled(shown, "the reply is gone")
+    }
+
+    /// Read further up, a streaming reply moves nothing.
+    @Test func aStreamingReplyMovesNothingFurtherUp() async throws {
+        let shown = try await show(try longTranscript(turns: 40), width: 900, scrollers: .overlay)
+        try await settle(shown)
+        shown.coordinator.scrollToEnd()
+        try await settle(shown)
+        for _ in 0..<10 { _ = try await stepUp(shown, by: 300) }
+        try #require(shown.scroll.contentView.bounds.minY > 1_000)
+        let y = shown.scroll.contentView.bounds.minY
+        for paragraphs in [1, 5, 30] {
+            shown.coordinator.updateTail([message(paragraphs)])
+            try await settle(shown)
+            #expect(abs(shown.scroll.contentView.bounds.minY - y) <= 0.5)
+        }
+    }
+
+    // MARK: Expanding
+
+    /// A step group opens to its content's height and gives it back when closed.
+    @Test func aStepGroupOpensAndCloses() async throws {
+        let shown = try await show(try longTranscript(turns: 3) + [try tool("t1", parent: "a2", message: "m1"), try tool("t2", parent: "t1", message: "m2"),
+                                                                   try line("assistant", "z1", parent: "t2", "All done.")],
+                                   width: 900, scrollers: .overlay)
+        let table = shown.table, c = shown.coordinator
+        c.reduceMotion = true
+        try await settle(shown)
+        let index = c.transcript.rows.count - 2, row = c.transcript.rows[index]
+        guard case .toolRun = row else { Issue.record("not a step group: \(row)"); return }
+        let closed = table.rect(ofRow: index).height
+        c.toggle(row) { $0.toggle(row) }
+        try await settle(shown)
+        #expect(table.rect(ofRow: index).height > closed)
+        expectSettled(shown, "open")
+        c.toggle(row) { $0.toggle(row) }
+        try await settle(shown)
+        #expect(table.rect(ofRow: index).height == closed)
+        expectSettled(shown, "closed")
     }
 
     @Test func onlyAChangeOfTheEndIsOne() {

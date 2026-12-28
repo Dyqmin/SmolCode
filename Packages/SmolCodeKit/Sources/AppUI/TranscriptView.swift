@@ -1237,7 +1237,7 @@ struct TranscriptTable: NSViewRepresentable {
             if pinned { scrollToEnd() }
         }
 
-        private func toggle(_ row: TranscriptRow, animated: Bool = true, _ change: (TranscriptModel) -> Void) {
+        func toggle(_ row: TranscriptRow, animated: Bool = true, _ change: (TranscriptModel) -> Void) {
             change(transcript)
             heights.removeValue(forKey: key(row))
             guard let table, let index = transcript.rows.firstIndex(of: row) else { return }
