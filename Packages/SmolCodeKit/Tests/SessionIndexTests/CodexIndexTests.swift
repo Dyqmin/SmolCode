@@ -49,6 +49,26 @@ struct CodexIndexTests {
         #expect(r.nextStepBlocked == success)
     }
 
+    /// A fork is often open while its parent still works: what the fork took from the parent stays the same.
+    @Test func aForkGoesOnWhileItsParentGrows() throws {
+        let start = Self.meta(Self.a) + Self.prompt("p", "Fix it")
+        let parent = try write(Self.a, start)
+        let fork = try write(Self.b, Self.meta(Self.b, base(Self.a, start.utf8.count)))
+        func append(_ text: String, to url: URL) throws {
+            let file = try FileHandle(forWritingTo: url)
+            try file.seekToEnd()
+            try file.write(contentsOf: Data(text.utf8))
+            try file.close()
+        }
+        let reader = TranscriptFileReader(fileURL: fork)
+        let opened = try #require(reader.revision)
+        try append(Self.prompt("q", "Parent goes on"), to: parent)
+        #expect(reader.revision == opened)
+        try append(Self.prompt("r", "Fork goes on"), to: fork)
+        let grown = try #require(reader.revision)
+        #expect(grown != opened && grown.continues(opened))
+    }
+
     /// A PR opened with `gh pr create` is the Session's own, not a fork's of it, also in lines read before the app looked for them.
     @Test func aCreatedPullRequestIsTheSessions() async throws {
         let start = Self.meta(Self.a) + Self.prompt("p", "Open a PR") + Self.line("event_msg", #"{"type":"item_completed","thread_id":"\#(Self.a)","item":{"type":"CommandExecution","id":"c","command":["/bin/zsh","-lc","gh pr create --fill"],"parsed_cmd":[],"status":"completed","aggregated_output":"https://github.com/acme/webapp/pull/12\n","exit_code":0}}"#)

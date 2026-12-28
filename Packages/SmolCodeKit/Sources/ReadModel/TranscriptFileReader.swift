@@ -267,8 +267,10 @@ extension TranscriptFileReader {
         for segment in segments {
             var info = stat()
             guard stat(segment.url.path, &info) == 0 else { return nil }
-            result.append(Part(segment: segment, device: info.st_dev, inode: info.st_ino, size: info.st_size,
-                               seconds: info.st_ctimespec.tv_sec, nanos: info.st_ctimespec.tv_nsec))
+            // What a fork took from another file stays as it was, however much that file grows.
+            let grows = segment.end == nil
+            result.append(Part(segment: segment, device: info.st_dev, inode: info.st_ino, size: grows ? info.st_size : 0,
+                               seconds: grows ? info.st_ctimespec.tv_sec : 0, nanos: grows ? info.st_ctimespec.tv_nsec : 0))
         }
         return Revision(parts: result)
     }
