@@ -242,10 +242,6 @@ final class TranscriptModel {
         generation += 1
     }
 
-    /// The builder's rows minus a pending rewind's hidden range (and a side chat's copied lines), and minus Task
-    /// lists: only the running turn's newest one shows, like the desktop app (ADR 0105). Next steps (ADR 0143): the
-    /// last turn's last one as the card, only once that turn is over, as the transcript's last row; earlier turns'
-    /// stay in place as collapsed rows (ADR 0143).
     /// The next step card at the transcript's end, if one shows: ⌘↩ on an empty composer sends its first answer.
     private(set) var shownNextStep: NextStep?
     /// The card the user closed (its row's offset); a later turn's card shows again.
@@ -284,55 +280,16 @@ final class TranscriptModel {
             all.removeAll { $0.firstOffset > cut }
         }
         if let sent = promptSentAfter, all.count(where: \.isPromptLike) > sent { promptSentAfter = nil }
-        let lastPrompt = promptSent ? all.count : all.lastIndex { $0.isPromptLike } ?? -1
-        var visible: [TranscriptRow] = []
-        var acrossTaskList = false
-        var nextStep: TranscriptRow?
-        for (i, r) in all.enumerated() {
-            switch r {
-            // A question waiting for its answer shows as the live card, not as a row (ADR 0107).
-            case .question(let step) where turnLive && step.resultOffset == nil:
-                continue
-            case .taskList(_, let latest) where !(turnLive && latest && i > lastPrompt):
-                acrossTaskList = true
-                continue
-            // The last turn's next step leaves its place (the steps around it stay one group) and may end the
-            // transcript as the card. An earlier turn's stays where it was, as a collapsed row (ADR 0143).
-            case .nextStep where i > lastPrompt:
-                nextStep = r
-                acrossTaskList = true
-                continue
-            // One that draws no card (a recap alone, refused, failed) leaves no row either.
-            case .nextStep where !drawsNextStep(r):
-                acrossTaskList = true
-                continue
-            // Step groups only a left-out Task list split are one group (ADR 0105).
-            case .toolRun(let steps, false) where acrossTaskList:
-                if case .toolRun(let before, false)? = visible.last {
-                    visible[visible.count - 1] = .toolRun(steps: before + steps, hasError: false)
-                } else {
-                    visible.append(r)
-                }
-            default:
-                visible.append(r)
+        let shown = TranscriptVisibleRows(turnLive: turnLive, promptSent: promptSent, dismissedNextStep: dismissedNextStep,
+                                          hiddenBefore: hiddenBefore, hidden: hiddenRange)
+            .rows(of: all, draws: drawsNextStep) { row in
+                // Decoded fresh, not from the cache: the call's result can still turn it down ("Not shown").
+                if case .nextStep(let card) = TranscriptRowDecoder.decode(row, reader: TranscriptFileReader(fileURL: fileURL)) { card } else { nil }
             }
-            acrossTaskList = false
-        }
-        // Decoded fresh, not from the cache: the call's result can still turn it down ("Not shown").
-        var card: NextStep?
-        if let nextStep, !turnLive, nextStep.firstOffset != dismissedNextStep,
-           case .nextStep(let decoded) = TranscriptRowDecoder.decode(nextStep, reader: TranscriptFileReader(fileURL: fileURL)) {
-            visible.append(nextStep)
-            card = decoded
-        }
-        if hiddenBefore > 0 { visible.removeAll { $0.firstOffset < hiddenBefore } }
-        if let hidden = hiddenRange {
-            visible.removeAll { hidden.contains($0.firstOffset) }
-            // The CLI branched (the new prompt landed): its own outline hides the old rows from now on.
-            if builder.readOffset > hidden.lowerBound, !builder.rows.contains(where: { hidden.contains($0.firstOffset) }) { hiddenRange = nil }
-        }
-        if case .nextStep? = visible.last {} else { card = nil }
-        if shownNextStep != card { shownNextStep = card }
+        let visible = shown.rows
+        // The CLI branched (the new prompt landed): its own outline hides the old rows from now on.
+        if let hidden = hiddenRange, builder.readOffset > hidden.lowerBound, !builder.rows.contains(where: { hidden.contains($0.firstOffset) }) { hiddenRange = nil }
+        if shownNextStep != shown.card { shownNextStep = shown.card }
         let point = forkPoint(in: visible)
         if forkPoint != point { forkPoint = point }
         let calls = visible.compactMap { r -> NestedCall? in
