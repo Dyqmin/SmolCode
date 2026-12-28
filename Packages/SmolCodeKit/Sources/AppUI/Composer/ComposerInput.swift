@@ -165,14 +165,11 @@ final class ComposerInput {
         let draft = needs.draft, history = needs.shellHistory()
         guard !history.isEmpty else { return false }
         let next = back ? min((draft.shellHistoryIndex ?? -1) + 1, history.count - 1) : (draft.shellHistoryIndex ?? 0) - 1
-        draft.fillingFromHistory = true
-        if next < 0 {
-            draft.shellHistoryIndex = nil
-            draft.text = ""
-        } else {
-            draft.shellHistoryIndex = next
-            draft.text = history[history.count - 1 - next]
-        }
+        draft.shellHistoryIndex = next < 0 ? nil : next
+        let text = next < 0 ? "" : history[history.count - 1 - next]
+        // Only for a change that comes: at the oldest command there's none, and the flag then waited for the user's own.
+        draft.fillingFromHistory = text != draft.text
+        draft.text = text
         return true
     }
 }
