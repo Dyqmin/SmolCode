@@ -54,6 +54,8 @@ final class ClaudeDriver: HarnessDriver {
     }
     /// Bumped when a Session's effort is chosen (stored in UserDefaults, which isn't observed).
     private var effortVersion = 0
+    /// The same for the model.
+    private var modelVersion = 0
     @ObservationIgnored private let registry = CommandRegistry()
     @ObservationIgnored private let commandFiles = CommandFiles()
     /// Each Account's model list (ADR 0175), read at every headless start; kept across launches.
@@ -528,13 +530,15 @@ final class ClaudeDriver: HarnessDriver {
 
     /// The model chosen for a Session, kept across restarts (the CLI's `set_model` only lasts for the running process).
     func sessionModel(_ id: SessionID) -> String? {
-        (defaults.dictionary(forKey: "sessionModels") as? [String: String])?[id.rawValue]
+        _ = modelVersion
+        return (defaults.dictionary(forKey: "sessionModels") as? [String: String])?[id.rawValue]
     }
 
     func storeSessionModel(_ name: String, for id: SessionID) {
         var all = (defaults.dictionary(forKey: "sessionModels") as? [String: String]) ?? [:]
         all[id.rawValue] = name == "default" ? nil : name
         defaults.set(all, forKey: "sessionModels")
+        modelVersion += 1
     }
 
     /// "More models"' line for `default`: which model that is, once the Account's list is known.
