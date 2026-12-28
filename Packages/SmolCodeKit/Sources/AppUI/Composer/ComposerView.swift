@@ -196,8 +196,7 @@ struct ComposerView: View {
                 Button { submit(orAnswer: true) } label: { Image(systemName: "arrow.up").font(.ui(size: theme.type.ui, weight: .bold)) }
                     .buttonStyle(WashButtonStyle(prominent: true, shape: .circle, size: theme.controls.composerSend - 2))  // raw: 36 pt
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                              && (shellMode || (!waiting.goesAlone && nextStepAnswer == nil && openOffer == nil)))
+                    .disabled(submission(orAnswer: true) == .nothing)
                     .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
                     .padding(.leading, theme.spacing.xxs)
             }
@@ -405,38 +404,32 @@ struct ComposerView: View {
         if sent, floating != nil { draft.floatingOpen = false }
     }
 
+    private func submission(orAnswer: Bool) -> ComposerSubmission {
+        ComposerSubmission(text: text, chip: chip, shellMode: shellMode, waiting: waiting,
+                           cards: orAnswer ? .init(offer: openOffer, nextStep: nextStepAnswer) : nil)
+    }
+
     /// False when there was nothing to send. It goes to the Session selected now, not when the task runs.
     private func send(orAnswer: Bool) -> Bool {
         guard let id = model.selectedSessionID else { return false }
-        let args = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if orAnswer, chip == nil, !shellMode, args.isEmpty, !waiting.goesAlone, let offer = openOffer {
-            model.nestedWork.answerOffer(offer, .newSession)
-            return true
-        }
-        if orAnswer, chip == nil, !shellMode, args.isEmpty, !waiting.goesAlone, let answer = nextStepAnswer {
-            Task { await model.send(answer, to: id) }
-            return true
-        }
-        if let chip {
-            self.chip = nil
+        switch submission(orAnswer: orAnswer) {
+        case .nothing: return false
+        case .acceptOffer(let offer): model.nestedWork.answerOffer(offer, .newSession)
+        case .answer(let answer): Task { await model.send(answer, to: id) }
+        case .command(let entry, let args):
+            chip = nil
             text = ""
-            Task { await model.run(chip, args: args, in: id) }
-            return true
-        }
-        if shellMode {
-            guard !args.isEmpty else { return false }
+            Task { await model.run(entry, args: args, in: id) }
+        case .shell(let command):
             text = ""
             shellHistoryIndex = nil
             // Stays in shell mode for the next command; Backspace leaves it.
-            model.shellCommands.run(args, for: id, in: model.shellFolder(id))
-            return true
+            model.shellCommands.run(command, for: id, in: model.shellFolder(id))
+        case .message(let message):
+            text = ""
+            pickerDismissed = false
+            Task { await model.sendTyped(message, in: id) }
         }
-        // Return on an empty field with commands, code comments or images attached sends just them: Claude looks
-        // at the output or the images, or reads the comments as what to do (ADR 0114).
-        guard !args.isEmpty || waiting.goesAlone else { return false }
-        text = ""
-        pickerDismissed = false
-        Task { await model.sendTyped(args, in: id) }
         return true
     }
 }
