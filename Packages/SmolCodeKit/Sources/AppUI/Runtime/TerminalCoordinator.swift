@@ -131,7 +131,7 @@ final class TerminalCoordinator {
         do { try await draftCheckout.checkOut(id, in: needs.folder(id)) } catch { return needs.show("\(error)") }
         guard hasTerminal(id) else { return }  // another agent was picked while git worked
         needs.commitDraft(id)
-        guard let folder = needs.folder(id), let services = await needs.services() else { return }
+        guard let folder = needs.folder(id), let services = await needs.services()?.ready(for: harnesses.driver(of: id)) else { return }
         let runner: EmbeddedTerminalRunner
         do { runner = try self.runner(for: id, services) } catch {
             return needs.show("Couldn't start \(harnesses.harness(of: id).agentName): \(error)")

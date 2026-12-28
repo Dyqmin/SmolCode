@@ -233,7 +233,7 @@ final class AccountStore {
     func checkStatus(of account: AccountRecord) async {
         guard let id = account.id else { return }
         statuses[id] = .checking
-        guard let services = await needs.services() else { return }
+        guard let services = await needs.services()?.ready(for: harnesses.driver(account.harness)) else { return }
         do {
             note(try await harnesses.driver(account.harness).loginStatus(of: account, services: services), of: account)
         } catch {
@@ -250,7 +250,7 @@ final class AccountStore {
         let number = lastLogin
         Task {
             await browserLogin?.cancel()
-            guard let services = await needs.services() else { return }
+            guard let services = await needs.services()?.ready(for: harnesses.driver(account.harness)) else { return }
             do {
                 switch try await harnesses.driver(account.harness).logIn(to: account, services: services) {
                 case .terminal(let script):

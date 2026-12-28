@@ -112,10 +112,10 @@ public actor LoginShellResolver {
         self.timeout = timeout
     }
 
-    /// The `PATH` an earlier launch saved, at once, if `isUsable` (the CLI is found on it); else the shell's.
-    public func environment(isUsable: @Sendable ([String: String]) -> Bool = { _ in true }) async -> ResolvedEnvironment {
+    /// The `PATH` an earlier launch saved, at once; else the shell's.
+    public func environment() async -> ResolvedEnvironment {
         let remembered = remembered()
-        if read == nil, let remembered, isUsable(remembered.values) { return remembered }
+        if read == nil, let remembered { return remembered }
         let fresh = await readShell()
         return fresh.source == .shell ? fresh : remembered ?? fresh
     }

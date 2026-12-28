@@ -296,6 +296,8 @@ public final class AppModel {
     var _servicesIfCreated: RunnerServices? { _services }
     /// `services` once the shell's `PATH` is read (ADR 0171): use it, not `services`, before spawning.
     func readyServices() async -> RunnerServices { await services.ready() }
+    /// Before running that harness's CLI.
+    func readyServices(for harness: Harness) async -> RunnerServices { await services.ready(for: harnesses.driver(harness)) }
 
     var services: RunnerServices {
         if let s = _services { return s }
@@ -335,7 +337,7 @@ public final class AppModel {
         connectors = ConnectorStore(defaults: defaults, support: paths.support, readsStatuses: !inMemoryIndex)
         layouts = LayoutStore(folder: paths.layouts)
         harnesses.attach(to: self)
-        connectors.needs = .init(services: { [weak self] in await self?.readyServices() }, sessions: { [weak self] in self?.connectorSessions(at: $0) ?? [] },
+        connectors.needs = .init(services: { [weak self] in await self?.readyServices(for: $0) }, sessions: { [weak self] in self?.connectorSessions(at: $0) ?? [] },
                                  stopIdleProcess: { [weak self] in await self?.processes.stopIfIdle($0) ?? true },
                                  message: { [weak self] in self?.processStatus }, show: { [weak self] in self?.processStatus = $0 })
     }
@@ -739,7 +741,7 @@ extension AppModel {
     func refreshPlanLimits() async {
         let key = planUsageKey
         do {
-            try await usage.refresh(key) { try await harnesses.driver(key.harness).readPlanLimits(key, services: await readyServices()) }
+            try await usage.refresh(key) { try await harnesses.driver(key.harness).readPlanLimits(key, services: await readyServices(for: key.harness)) }
         } catch {
             processStatus = "Couldn't read the plan limits: \((error as? HarnessRefusal)?.reason ?? "\(error)")"
         }

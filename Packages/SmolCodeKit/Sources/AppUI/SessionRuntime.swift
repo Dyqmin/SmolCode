@@ -57,11 +57,11 @@ final class RunnerServices {
 
     /// Waits for the shell's `PATH` (on first use, so viewing spawns nothing), then finds `claude` on it, in case it's
     /// installed by nvm, fnm, mise or Volta. Call before spawning a child. The `PATH` an earlier launch saved is used at
-    /// once, and the shell read a moment later, for later starts; without `claude` on the saved one, the shell is read first.
+    /// once, and the shell read a moment later, for later starts. Before using a harness's CLI, call `ready(for:)` instead.
     @discardableResult
     func ready() async -> RunnerServices {
         guard !isReady else { return self }
-        let resolved = await shellEnvironment.environment { CLIExecutable.locate(environment: $0) != nil }
+        let resolved = await shellEnvironment.environment()
         if !isReady {
             use(resolved)
             isReady = true
@@ -72,6 +72,20 @@ final class RunnerServices {
                 }
             }
         }
+        return self
+    }
+
+    /// `ready()` for whatever runs `driver`'s CLI. If that isn't found on a `PATH` an earlier launch saved, the shell is read
+    /// first: the CLI may have been installed, or moved, since.
+    @discardableResult
+    func ready(for driver: any HarnessDriver) async -> RunnerServices {
+        await ready { (try? driver.checkInstalled($0)) != nil }
+    }
+
+    @discardableResult
+    func ready(isInstalled: (RunnerServices) -> Bool) async -> RunnerServices {
+        await ready()
+        if !isInstalled(self) { await replaceRememberedPATH() }
         return self
     }
 

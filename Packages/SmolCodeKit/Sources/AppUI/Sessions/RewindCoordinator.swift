@@ -151,7 +151,7 @@ final class RewindCoordinator {
         }
         processes[id]?.clearInFlight()
         if restoreCode, let uuid = r.promptUUID, let part = harnesses.driver(of: id).fileRestore {
-            guard let services = await needs.services() else { throw CancellationError() }
+            guard let services = await needs.services()?.ready(for: harnesses.driver(of: id)) else { throw CancellationError() }
             guard !services.pool.isClosing else { throw RunnerPoolError.closing }  // quitting waits only for those that run
             try await part.restoreFiles(of: id, to: uuid, in: folder, services: services)
         }

@@ -11,7 +11,8 @@ final class ConnectorStore {
     /// What it needs of the app, given once the app is there.
     struct Needs {
         /// Nil: the app is gone.
-        var services: () async -> RunnerServices?
+        /// Ready to run that harness's CLI.
+        var services: (Harness) async -> RunnerServices?
         /// The Sessions running in the same folder and Account, the place's own included.
         var sessions: (ConnectorPlace) -> [SessionID]
         /// False: it works, and goes on as it was.
@@ -193,7 +194,7 @@ final class ConnectorStore {
         if !wantsHelper, let running = place.connectors.running(place.session) { return running }
         let key = place.key
         if let helper = helpers[key] { return helper }
-        guard start, let services = await needs.services(), !isClosing else { return nil }
+        guard start, let services = await needs.services(place.account.harness), !isClosing else { return nil }
         let start = UUID()
         let starting = Task {
             guard let helper = try await place.connectors.startHelper(at: place, services: services) else { return }
@@ -377,7 +378,7 @@ final class ConnectorStore {
     /// Has the harness change its own config, in the place's folder and Account. Returns its error, or nil.
     func change(_ command: MCPConfigCommand, at place: ConnectorPlace) async -> String? {
         let key = place.key, listsAtOnce = place.connectors.traits.listsChangesAtOnce
-        guard let services = await needs.services() else { return nil }
+        guard let services = await needs.services(place.account.harness) else { return nil }
         do {
             try await place.connectors.change(command, at: place, known: status(at: place)?.servers ?? [], services: services)
         } catch { return "\(error)" }

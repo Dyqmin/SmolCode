@@ -66,7 +66,7 @@ struct ConnectorStoreTests {
         init() {
             store = ConnectorStore(defaults: defaults, support: root, readsStatuses: false)
             let services = RunnerServices(support: root)
-            store.needs = .init(services: { services }, sessions: { [unowned self] in running + [$0.session] },
+            store.needs = .init(services: { _ in services }, sessions: { [unowned self] in running + [$0.session] },
                                 stopIdleProcess: { [unowned self] in stopped.append($0); return true },
                                 message: { [unowned self] in message }, show: { [unowned self] in message = $0 })
             store.open = { [unowned self] in opened.append($0) }

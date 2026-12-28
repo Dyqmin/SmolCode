@@ -108,10 +108,6 @@ private func countingShell(_ dir: URL, _ name: String = "shell", path: String) t
     #expect(await second.environment().source == .shell)
     #expect(starts() == 2)
 
-    // The CLI isn't on the saved one: the shell is read before anything fails.
-    #expect(await launch(app).environment { _ in false }.source == .shell)
-    #expect(starts() == 3)
-
     // Started from a shell: its own PATH, saved or not.
     #expect(await launch(app.merging(["PATH": "/custom"]) { $1 }).environment().values["PATH"] == "/custom")
 
@@ -131,8 +127,9 @@ private func countingShell(_ dir: URL, _ name: String = "shell", path: String) t
     let shell = "/nonexistent/shell"
     saved.save("/saved:/bin", of: shell)
     let resolver = LoginShellResolver(supervisor: supervisor(dir), app: ["SHELL": shell, "PATH": LoginShellEnvironment.launchdPATH], saved: saved)
-    let env = await resolver.environment { _ in false }
+    let env = await resolver.environment()
     #expect(env.source == .remembered && env.values["PATH"] == "/saved:/bin")
     #expect(await resolver.readShell().source == .app)
+    #expect(await resolver.environment() == env)
     #expect(saved.path(of: shell) == "/saved:/bin")
 }
