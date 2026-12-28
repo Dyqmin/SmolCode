@@ -429,6 +429,7 @@ private struct SessionPreview: View {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled, let path = s.summary.path else { return }
             let t = TranscriptModel(sessionID: s.summary.sessionID, fileURL: URL(fileURLWithPath: path))
+            t.listsChangedFiles = false
             await t.refresh()
             guard !Task.isCancelled else { return }
             transcript = t

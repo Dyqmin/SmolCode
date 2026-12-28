@@ -280,8 +280,10 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   `titlesVersion`, so the open transcript rebuilds the decoded replies that link a PR, `rowsLinkingPullRequests`).
 - **Files changed card** (ADR 0150): `TranscriptModel.turnChanges(for:)` gives the reply group's last row the files
   its Edit, MultiEdit and Write steps changed (steps that didn't fail), in order, with lines added and removed
-  (`FileChanges.edits`, the Changes tab's diff), decoded from those steps' call lines only and cached per
-  row: a group's files depend on its rows and the rows up to the next prompt, so an update forgets only the rows
+  (`FileChanges.edits`, the Changes tab's diff). `refresh` decodes the call lines of new edit steps off the main
+  actor, after the outline and before the rows show (`stepChanges`): a row's height depends on its files, so a card
+  that came later would move the text, and the height of every row is asked for when a Session opens. The sum is
+  cached per row: a group's files depend on its rows and the rows up to the next prompt, so an update forgets only the rows
   from the first one that changed (and `turnLive` the last group's); a streaming turn doesn't read the groups
   before it again on each update (~9 ms per update with ten such groups on screen). The transcript's last group gets none while its turn is live. Drawn on that row, above the reply's
   action bar; a click goes to `showChanges(focus:)`.
