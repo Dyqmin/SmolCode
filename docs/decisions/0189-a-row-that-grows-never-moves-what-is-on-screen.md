@@ -26,6 +26,12 @@ affects: [docs/architecture/read-model.md]
   2.7 % of its track. Not modelled: tables, a reply's code blocks and visuals.
   To fit it again (a new font or spacing), `RowEstimateReport` lists the rows furthest off in the transcripts it's given;
   `RowEstimateTests` holds a case of each part to 60 pt or 20 %.
+- **Extended 2026-12-29: what stays put has its own height already**, and is on the side the scroll came from: the lowest
+  measured row when scrolling up, the highest when scrolling down, or the one just out of view when only new rows are on
+  screen. A fast scroll shows several new rows at once, measured one after another; holding one still to be measured moved
+  what was being read by hundreds of points. If rows turn out so much shorter that the view is past the end, it goes back to
+  the end. The place no longer depends on the estimates: made a hundred times too small or too large, they move nothing on
+  screen (`wildlyWrongEstimatesMoveNothingOnScreen`).
 
 ## Why
 

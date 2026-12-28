@@ -442,6 +442,18 @@ final class PromptNSTextView: MentionTextView {
         setAccessibilityRole(.staticText)
     }
 
+    /// A text view that changes size scrolls to its selection (`ReplyNSTextView.setFrameSize`): a prompt just coming into view
+    /// moved the transcript under the user.
+    private var resizing = false
+    override func setFrameSize(_ newSize: NSSize) {
+        let was = resizing  // it resizes itself again meanwhile
+        resizing = true
+        super.setFrameSize(newSize)
+        resizing = was
+    }
+
+    override func scrollToVisible(_ rect: NSRect) -> Bool { resizing ? false : super.scrollToVisible(rect) }
+
     /// Read-only: the file's items over a token, then Copy and Select All.
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()

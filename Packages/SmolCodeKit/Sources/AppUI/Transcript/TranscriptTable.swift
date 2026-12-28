@@ -185,6 +185,7 @@ struct TranscriptTable: NSViewRepresentable {
             heights = TranscriptRowHeights(builder: builder)
             resize = TranscriptResize(transcript: transcript, heights: heights, position: position)
             super.init()
+            position.isMeasured = { [weak self] in self?.isMeasured($0) ?? true }
             resize.onSettled = { [weak self] in self?.trace("remeasured") }
             builder.toggle = { [weak self] row, animated, change in self?.toggle(row, animated: animated, change) }
             builder.visualHeightChanged = { [weak self] in self?.visualHeightChanged($0, $1) }
@@ -394,8 +395,14 @@ struct TranscriptTable: NSViewRepresentable {
 
         @objc func scrolled() {
             trace("scroll")
+            position.scrolled()
             guard position.isAtEnd, table?.window?.isKeyWindow == true, generation == transcript.generation else { return }
             onSeenEnd?(transcript.readOffset)
+        }
+
+        /// Of the table's rows; the tail's are always measured.
+        private func isMeasured(_ row: Int) -> Bool {
+            row >= transcript.rows.count || heights.measuredHeight(heights.key(transcript.rows[row])) != nil
         }
 
         private func flushHeights() {
@@ -405,12 +412,13 @@ struct TranscriptTable: NSViewRepresentable {
             // What the user reads stays put: rows the table showed just above the screen (it prepares a little more
             // than what's visible) change height too, and moved everything below them. During a resize, where the
             // resize keeps it.
-            let anchor = resize.anchor(changing: rows)
+            let anchor = resize.anchor(changing: rows), bounces = position.isPastAnEnd
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0
                 table.noteHeightOfRows(withIndexesChanged: rows)
             }
             position.restore(anchor)
+            if !bounces { position.stayInside() }
             trace("heights")
         }
 

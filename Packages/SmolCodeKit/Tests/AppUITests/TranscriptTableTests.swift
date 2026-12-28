@@ -198,6 +198,32 @@ struct TranscriptTableTests {
         #expect(abs(table.frame.height - estimated) < table.frame.height / 3, "\(estimated) pt grew to \(table.frame.height) pt")
     }
 
+    /// However wrong an estimate is, what's being read stays where it is: rows guessed at a hundredth or a hundred times their
+    /// height, scrolled onto from either side, a line at a time and by most of a screen.
+    @Test(arguments: [CGFloat(0.01), 0.3, 5, 100], [CGFloat(40), 700, -40, -700])
+    func wildlyWrongEstimatesMoveNothingOnScreen(factor: CGFloat, step: CGFloat) async throws {
+        let shown = try await show(try longTranscript(turns: 60), width: 900, scrollers: .overlay)
+        let clip = shown.scroll.contentView, position = shown.coordinator.position
+        shown.coordinator.heights.distort = { max(1, ($0 * factor).rounded()) }
+        shown.coordinator.reload(scrollToEnd: true)
+        try await settle(shown)
+        position.scrollToEnd()
+        try await settle(shown, passes: 8)
+        if step < 0 {  // from the top down
+            clip.scroll(to: .zero)
+            shown.scroll.reflectScrolledClipView(clip)
+            try await settle(shown, passes: 8)
+        }
+        var worst: CGFloat = 0, steps = 0
+        while steps < 30, step > 0 ? clip.bounds.minY > step : clip.bounds.minY - step < position.endOrigin {
+            worst = max(worst, try await stepUp(shown, by: step))
+            steps += 1
+        }
+        try #require(steps > 3)
+        #expect(shown.table.rows(in: shown.table.visibleRect).length > 0)
+        #expect(worst <= 1, "a row on screen jumped by \(worst) pt in \(steps) steps")
+    }
+
     /// A prompt never shown counted as three lines, however long: a pasted text of 18,000 pt took a quarter of the scroller's
     /// track with it when it was scrolled into view.
     @Test func aLongPromptHardlyChangesTheDocumentsHeightOnceShown() async throws {

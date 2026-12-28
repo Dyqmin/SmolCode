@@ -42,7 +42,7 @@ final class TranscriptResize: NSObject {
 
     /// What stays put while `rows` change height: during a resize, what the resize keeps.
     func anchor(changing rows: IndexSet) -> TranscriptScrollPosition.ReadingAnchor {
-        (frozen ? liveAnchor : nil) ?? position.currentAnchor(changing: rows)
+        (frozen ? liveAnchor : nil) ?? position.currentAnchor(changing: rows, shown: true)
     }
 
     // MARK: Changes of width
