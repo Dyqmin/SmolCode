@@ -56,7 +56,7 @@ call a reply of its own: calls in a row are drawn as one live row (`InFlightMess
   gets an answer, in the shape its kind takes (`result(_:_:)`); one without a card is refused, and the user is told.
   An MCP tool call asks through an elicitation and gets the approval card (`mcpCall`). A server's own form or link gets the form card (`MCPForm`,
   ADR 0224). More access gets the approval card with a line for each thing asked; what isn't known is shown as it came. It comes only with a
-  Codex feature the app doesn't turn on. A blocking question gets the question card; it comes only in plan mode.
+  Codex feature the app doesn't turn on. A file edit that also asks for a folder (`grantRoot`) gets such a line too, above the edit. A blocking question gets the question card; it comes only in plan mode.
   The current models ask in a message instead and don't wait for a result: that's `RunnerEvent.question`, not a request.
   App tools (ADR 0142): `AppToolRegistry.codexTools` goes with `thread/start` only, as Codex keeps a thread's tools for good; `callAppTool`
   answers `item/tool/call` from the registry of this start (`AppModel.appTools(for:)`, the same as Claude's), and refuses a subagent's call or one to a tool that is off now.

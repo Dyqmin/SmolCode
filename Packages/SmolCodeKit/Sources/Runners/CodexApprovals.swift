@@ -86,13 +86,14 @@ struct CodexApprovals {
         case "item/fileChange/requestApproval":
             let calls = params["itemId"]?.stringValue.flatMap(patch).map(CodexItem.calls) ?? []
             // One file shows as its edit; several, or a change that isn't known, as what there is to show.
-            var input: JSONValue = calls.count == 1 ? calls[0].input : ["files": .array(calls.map(\.input))]
-            if case .object(var fields) = input, let root = params["grantRoot"], root != .null {
-                fields["grantRoot"] = root
-                input = .object(fields)
+            let input: JSONValue = calls.count == 1 ? calls[0].input : ["files": .array(calls.map(\.input))]
+            var request = ToolPermissionRequest(requestID: key(id), toolName: calls.count == 1 ? calls[0].name : "Edit files", input: input,
+                                                description: params["reason"]?.stringValue, permissionSuggestions: session)
+            // More than the patch: Codex asks to write anywhere in that folder.
+            if let root = params["grantRoot"], root != .null {
+                request.access = ["Write to \(root.stringValue ?? raw(root)) for the rest of the Session"]
             }
-            return .ask(ToolPermissionRequest(requestID: key(id), toolName: calls.count == 1 ? calls[0].name : "Edit files", input: input,
-                                              description: params["reason"]?.stringValue, permissionSuggestions: session), .approval)
+            return .ask(request, .approval)
         case "item/permissions/requestApproval":
             // Without the `null`s: the answer's type has no place for them.
             let asked = (params["permissions"]?.objectValue ?? [:]).filter { $0.value != .null }
@@ -139,9 +140,10 @@ struct CodexApprovals {
         return request
     }
 
+    private static func raw(_ value: JSONValue) -> String { (try? JSONEncoder().encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "?" }
+
     /// The access asked for, in words; what isn't known is shown as it came, so nothing is granted unseen.
     private static func access(_ asked: [String: JSONValue]) -> [String] {
-        func raw(_ value: JSONValue) -> String { (try? JSONEncoder().encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "?" }
         var lines: [String] = []
         for (kind, value) in asked.sorted(by: { $0.key < $1.key }) {
             let fields = (value.objectValue ?? [:]).filter { $0.value != .null }

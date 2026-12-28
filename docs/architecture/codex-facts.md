@@ -110,6 +110,8 @@ JSON-RPC, one message per line over stdio. The CLI marks it experimental.
 - Approvals are requests to the client (`item/commandExecution/requestApproval`), with a reason, the command and
   `availableDecisions`. `accept` runs it. `decline` refuses it and the turn goes on, also when it isn't in `availableDecisions`
   (they listed `accept`, an amendment and `cancel`); `cancel` would end the turn too (types).
+- A file change's approval may carry `grantRoot` (types, 0.180.0, "unstable"): Codex also asks to write anywhere under that folder for the rest of
+  the session. Whether Codex honors it is unclear by its own comment; not seen live.
 - A file change's approval has no diff: it's in the `item/started` with the same `itemId`. `accept`, `decline` and
   `acceptForSession` all worked (the next edit of the same file didn't ask); a declined one is on disk as `declined`. It asks for a
   patch outside the writable folders, or for any patch in a read-only sandbox. The model often doesn't try such a patch at all.

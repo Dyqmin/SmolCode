@@ -470,10 +470,15 @@ struct CodexRunnerTests {
         try await wait { seen.events.contains { if case .toolCalls = $0 { true } else { false } } }
         let request = try await asked(1, "item/fileChange/requestApproval", #""itemId":"f","grantRoot":"/r""#)
         #expect(request.toolName == "Edit files")
-        #expect(request.input == ["files": [["file_path": "/r/a", "content": "one\n"], ["file_path": "/r/b", "content": "two\n"]], "grantRoot": "/r"])
+        #expect(request.input == ["files": [["file_path": "/r/a", "content": "one\n"], ["file_path": "/r/b", "content": "two\n"]]])
+        #expect(request.access == ["Write to /r for the rest of the Session"])
+        note("item/started", #""item":{"type":"fileChange","id":"one","changes":[{"path":"/r/c","kind":{"type":"add"},"diff":"c\n"}]}"#)
+        try await wait { seen.events.count { if case .toolCalls = $0 { true } else { false } } == 2 }
+        let single = try await asked(3, "item/fileChange/requestApproval", #""itemId":"one","grantRoot":"/r""#)
+        #expect(single.toolName == "Write" && single.access == ["Write to /r for the rest of the Session"])
         // A patch that was never told still asks.
         let unknown = try await asked(2, "item/fileChange/requestApproval", #""itemId":"g""#)
-        #expect(unknown.toolName == "Edit files" && unknown.input == ["files": []])
+        #expect(unknown.toolName == "Edit files" && unknown.input == ["files": []] && unknown.access.isEmpty)
     }
 
     /// Answered elsewhere, or the turn is over: the card must go.

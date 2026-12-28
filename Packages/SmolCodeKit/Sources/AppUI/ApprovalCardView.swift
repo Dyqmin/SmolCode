@@ -303,22 +303,35 @@ struct ApprovalCardView: View {
         request.input["command"]?.stringValue == nil ? nil : request.description ?? request.input["description"]?.stringValue
     }
 
+    /// What of the input shows, under the access asked for.
+    enum ShownInput: Equatable { case command(String), file(String), fields, nothing }
+
+    static func shownInput(of request: ToolPermissionRequest) -> ShownInput {
+        let input = request.input
+        if let command = input["command"]?.stringValue { return .command(command) }
+        if let path = input["file_path"]?.stringValue ?? input["notebook_path"]?.stringValue { return .file(path) }
+        if input == .null || input.objectValue?.isEmpty == true { return .nothing }
+        // A request for access alone: its lines say what the fields do. Files are more than that.
+        return request.access.isEmpty || input["files"] != nil ? .fields : .nothing
+    }
+
     @ViewBuilder private var toolDetails: some View {
         let input = request.input
-        if !request.access.isEmpty {
-            code(request.access.joined(separator: "\n"))
-        } else if let command = input["command"]?.stringValue {
+        // Always: allowing the request grants it, whatever else it's for.
+        if !request.access.isEmpty { code(request.access.joined(separator: "\n")) }
+        switch Self.shownInput(of: request) {
+        case .command(let command):
             code(command)
             if let d = shownDescription { Text(d).font(.ui(.callout)).foregroundStyle(.textSecondary) }
-        } else if let path = input["file_path"]?.stringValue ?? input["notebook_path"]?.stringValue {
+        case .file(let path):
             Label(path, systemImage: "doc").font(.uiMono(.callout)).lineLimit(2).truncationMode(.middle).help(path)
             if let old = input["old_string"]?.stringValue, let new = input["new_string"]?.stringValue {
                 ApprovalCode(preview: .edit(old: old, new: new))
             } else if let content = input["content"]?.stringValue ?? input["new_source"]?.stringValue {
                 code(content)
             }
-        } else if input.objectValue?.isEmpty != true, input != .null {
-            code(compactJSON(input))
+        case .fields: code(compactJSON(input))
+        case .nothing: EmptyView()
         }
     }
 
