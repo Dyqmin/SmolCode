@@ -17,6 +17,10 @@ final class ShellCommandStore {
     /// Commands typed, newest last, for ↑ in shell mode (ADR 0068). In the app's defaults.
     private(set) var history: [String]
 
+    /// Each command's work, from preparing it to its end; also of one that was dropped.
+    @ObservationIgnored private var runs: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var stops: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var isClosing = false
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let services: () -> RunnerServices?
     @ObservationIgnored private let onLongCommandEnd: () -> Void
@@ -70,8 +74,30 @@ final class ShellCommandStore {
 
     /// Stops a running command and everything it started (its process group).
     func stop(_ id: UUID) {
-        guard let shell = self[id], shell.isRunning, let pid = shell.processID, let supervisor = services()?.supervisor else { return }
-        Task { await supervisor.stop(pid) }
+        guard let shell = self[id], shell.isRunning, let pid = shell.processID else { return }
+        shell.stopWanted = true
+        guard shell.hasSpawned else {
+            shell.endedAt = Date()
+            shell.state = .notRun("Stopped before it started.")
+            return
+        }
+        guard let supervisor = services()?.supervisor else { return }
+        end(id, pid, supervisor)
+    }
+
+    private func end(_ id: UUID, _ pid: SessionID, _ supervisor: ProcessSupervisor) {
+        stops[id] = Task {
+            await supervisor.stop(pid)
+            stops[id] = nil
+        }
+    }
+
+    /// The app is quitting: stops every command and waits for its end. None starts any more.
+    func stopAll() async {
+        isClosing = true
+        for shell in commands.values.joined() { stop(shell.id) }
+        for run in Array(runs.values) { await run.value }
+        for stop in Array(stops.values) { await stop.value }  // the supervisor clears its records last
     }
 
     /// Drops a command: it won't go with the next prompt (a running one is stopped).
@@ -101,13 +127,19 @@ final class ShellCommandStore {
         let processID = ShellCommandRunner.processID()
         shell.processID = processID
         let pwdFile = FileManager.default.temporaryDirectory.appending(path: "shell-pwd-\(processID.rawValue)")
-        Task {
+        guard !isClosing else { shell.state = .notRun("The app is closing."); return }
+        runs[shell.id] = Task {
+            defer { runs[shell.id] = nil }
             do {
                 guard let services = await services()?.ready() else { shell.state = .notRun("The app is closing."); return }
+                guard shell.isRunning else { return }  // stopped meanwhile
+                shell.hasSpawned = true
                 let events = try await ShellCommandRunner.start(command, cwd: URL(fileURLWithPath: folder), id: processID,
                                                                 supervisor: services.supervisor,
                                                                 environment: services.environment.values,
                                                                 loginShell: LoginShellEnvironment.needsShellPATH(services.environment.values), pwdFile: pwdFile)
+                // Stopped while it was being spawned: the supervisor didn't have it yet.
+                if shell.stopWanted { end(shell.id, processID, services.supervisor) }
                 for await event in events {
                     switch event {
                     case .stdout(let s): shell.append(s, error: false)

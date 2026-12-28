@@ -16,7 +16,7 @@ Everything after the spawn (Ledger, shutdown, audit) is shared.
 
 Shell commands from the composer (`!`, ADR 0068) use the same path with their own ID (`shell-<uuid>`) and
 `.pipes(stdin: .nullDevice)`: Marker, Ledger, Stop by process group, reaped after a crash. Whatever they
-leave in the background is stopped when they end.
+leave in the background is stopped when they end. Quitting stops them too, and starts no more (`ShellCommandStore.stopAll`).
 
 - Headless: `posix_spawn` with `POSIX_SPAWN_SETPGROUP` and pgid 0, so each Session is its own process
   group. Foundation's `Process` doesn't expose this cleanly, so `Processes` has a thin wrapper. It also sets

@@ -714,10 +714,12 @@ extension AppModel {
         // Beside the rest: one that's still starting must not hold up the Sessions' end, as quitting waits only so long.
         async let helpers: Void = connectors.stopHelpers()
         async let terminals: Void = shells.closeAll()
+        async let commands: Void = shellCommands.stopAll()
         await services.pool.shutdownAll()
         // Never stopped halfway: that leaves some files restored, others not, and one cut off (cli-facts, "Rewind").
         await lifecycle.rewindsEnded()
         await terminals
+        await commands
         await helpers
     }
 }

@@ -43,6 +43,45 @@ struct ShellCommandStoreTests {
         #expect(shell.commands(of: a).isEmpty && shell.commands(of: b).count == 1 && shell.commands(of: nil).isEmpty)
     }
 
+    /// Stopped while the app still reads the shell's PATH: there's no process to stop yet, and none may start.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func aCommandStoppedBeforeItStartsDoesntRun(removed: Bool) async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "shell-store-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let services = RunnerServices(support: root.appending(path: "support"))
+        let shell = ShellCommandStore(defaults: MemoryDefaults(), services: { services }, onLongCommandEnd: {})
+        shell.run("touch ran", for: a, in: root.path)
+        let command = try #require(shell.commands(of: a).first)
+        if removed { shell.remove(command.id) } else { shell.stop(command.id) }
+        // A later one shows that the first had its chance.
+        shell.run("echo later", for: a, in: root.path)
+        let later = try #require(shell.commands(of: a).last)
+        while later.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!command.isRunning && !FileManager.default.fileExists(atPath: root.appending(path: "ran").path))
+        #expect(shell.attached(to: a).map(\.id) == [later.id])
+    }
+
+    /// A dev server started with `!` ends with the app, and nothing starts any more.
+    @Test(.timeLimit(.minutes(1))) func quittingStopsCommands() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "shell-quit-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let model = try AppModel(paths: AppPaths(claudeProjects: root.appending(path: "projects"), support: root), inMemoryIndex: true, defaults: MemoryDefaults())
+        let shell = model.shellCommands
+        shell.run("echo go; sleep 30", for: a, in: root.path)
+        let server = try #require(shell.commands(of: a).first)
+        while server.stdout.isEmpty, server.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(server.stdout == "go\n")
+        await model.prepareToQuit()
+        #expect(!server.isRunning)
+        #expect(await model.services.supervisor.runningSessions.isEmpty)
+        shell.run("touch late", for: a, in: root.path)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!FileManager.default.fileExists(atPath: root.appending(path: "late").path))
+        if server.isRunning { shell.stop(server.id) }
+    }
+
     /// With real shells: a `cd` is followed inside the folder and undone outside it, for its own Session.
     @Test(.timeLimit(.minutes(1))) func aCommandsOutputAndFolderAreItsSessions() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "shell-store-\(UUID().uuidString)")

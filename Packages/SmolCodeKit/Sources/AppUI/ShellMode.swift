@@ -28,6 +28,9 @@ final class ShellCommand: Identifiable {
     /// Set when a `cd` left the Session's folder: the next command starts back in it.
     var note: String?
     @ObservationIgnored var processID: SessionID?
+    /// Its shell is being spawned, or was: until then there's nothing to stop.
+    @ObservationIgnored var hasSpawned = false
+    @ObservationIgnored var stopWanted = false
 
     /// Output kept in the app at most; the rest is dropped.
     static let displayLimit = 1_000_000
