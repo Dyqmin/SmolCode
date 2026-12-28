@@ -15,6 +15,17 @@ affects: [docs/architecture/read-model.md]
   outline pass already reads that text and now keeps its length (`BlockHead.textLength`,
   `TranscriptOutlineBuilder.replyLengths`). A prompt counts as 110 pt, anything else as a collapsed tool run (36 pt).
 - Rows are still measured only when they're shown.
+- **Extended 2026-12-29: a prompt or reply is estimated from what it shows**, part by part. The outline counts it once
+  (`RowShape`): the text's lines wrapped at five lengths, so any column's number is worked out without reading the text again,
+  its empty lines, a prompt's fenced code (cut as the bubble cuts it, `PromptFences`) and its cards. Excerpts, commented code
+  and shell output count as the few lines the views cut them to. The files a reply changed are exact: their number times a
+  line's height. An empty line is as tall as another in a prompt and nothing in a reply's Markdown; Chinese, Japanese, Korean
+  and emoji count twice; a prompt's bubble is narrower than the column.
+  A flat 110 pt for prompts was the largest error left: pasted texts are tall (one of 18,000 pt moved the knob by a quarter of
+  its track). Over the 4,800 rows of ten long Sessions, at 900, 600 and 450 pt, no screen scrolled moves the knob by more than
+  2.7 % of its track. Not modelled: tables, a reply's code blocks and visuals.
+  To fit it again (a new font or spacing), `RowEstimateReport` lists the rows furthest off in the transcripts it's given;
+  `RowEstimateTests` holds a case of each part to 60 pt or 20 %.
 
 ## Why
 

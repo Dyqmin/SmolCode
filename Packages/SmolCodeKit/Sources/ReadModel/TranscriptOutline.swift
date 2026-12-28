@@ -136,9 +136,9 @@ public struct TranscriptOutlineBuilder: Sendable {
     /// each block ends). The app hides a streaming reply's blocks once their lines are here.
     public private(set) var recentMessageLines: [String: Int] = [:]
     private var recentMessageOrder: [String] = []
-    /// How long the text of each line of a reply is, by the line's offset: its row's height is estimated from it until
+    /// What each prompt and reply shows, by the offset of its line in the file: its row's height is estimated from it until
     /// it's decoded.
-    public private(set) var replyLengths: [ByteOffset: Int] = [:]
+    public private(set) var shapes: [ByteOffset: RowShape] = [:]
 
     /// The goal set last: which one, and its objective.
     private var goal: (id: String?, objective: String)?
@@ -230,6 +230,9 @@ public struct TranscriptOutlineBuilder: Sendable {
             } else if m.isRealPrompt {
                 closeRun()
                 rows.append(.prompt(uuid: m.uuid, offset: m.offset))
+                var shape = RowShape(prompt: m.promptText ?? "")
+                shape.hasImages = m.blocks.contains { $0.type == "image" }
+                shapes[m.offset] = shape
             } else if m.isCLIEvent {
                 let event = CLIEvent(m.promptText ?? "", originKind: m.originKind)
                 appendStep(ToolStep(kind: .event(label: event.label), name: event.name, toolUseID: nil,
@@ -316,7 +319,9 @@ public struct TranscriptOutlineBuilder: Sendable {
                                 resultOffset: m.offset, isError: false))
         }
         if prose {
-            replyLengths[m.offset] = m.blocks.reduce(0) { $0 + ($1.type == "text" ? $1.textLength : 0) }
+            var shape = RowShape()
+            for block in m.blocks { if let text = block.text { shape.text += TextShape(text) } }
+            shapes[m.offset] = shape
             let id = m.messageID ?? "line-\(m.offset)"
             if case .assistantMessage(let last, var offsets)? = rows.last, last == id, openRun == nil {
                 offsets.append(m.offset)
@@ -695,7 +700,7 @@ extension TranscriptOutlineBuilder {
             return bytes
         }
         var bytes = 4096 + rows.capacity * MemoryLayout<TranscriptRow>.stride
-        bytes += (lineOffsets.capacity + replyLengths.capacity) * 32
+        bytes += lineOffsets.capacity * 32 + shapes.capacity * (MemoryLayout<RowShape>.stride + 16)
         bytes += (pendingResults.capacity + pendingTaskListResults.capacity) * 64
         bytes += string(goal?.objective) + string(goal?.id) + string(tip)
         for id in recentMessageOrder { bytes += string(id) }

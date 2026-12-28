@@ -233,8 +233,8 @@ A reply's text is in `AppUI/Reply/`: built (`ReplyTextBuilder`), cached and meas
   what can't be reset from outside (selectable `Text`, a prompt's editor, images), `startRow()` in the AppKit text views
   (selection, focus, hovered code card or token, fade). Every other kind (visuals, questions, next steps, nested Sessions,
   shell cards, …) and the tail rows are made again for each row. Heights are measured at the column width for
-  decoded rows; undecoded rows use an estimate that's corrected when they appear: a reply's from the length of its text,
-  which the outline keeps (`replyLengths`), a typical height for the rest (ADR 0189). While rows change height, a visible
+  decoded rows; undecoded rows use an estimate that's corrected when they appear: a prompt's or reply's from what it
+  shows, which the outline counts once for any width (`RowShape`), a typical height for the rest (ADR 0189). While rows change height, a visible
   row that isn't one of them stays put, never the top of one that grows. The last 8 rows are always
   measured for real: new lines land there while you watch, and an estimate shrank the document for a frame. Expanding a row runs
   `noteHeightOfRows(withIndexesChanged:)` inside an `NSAnimationContext` timed by the spring (instant under

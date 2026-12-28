@@ -82,6 +82,7 @@ final class TranscriptRowHeights {
         measured.removeAll()
         stale.removeAll()
         replyOverheads.removeAll()
+        changedFileLine = nil
     }
 
     /// Heights stay across changes: they're keyed by row and line count (`key`), so unchanged rows don't fall back to
@@ -150,21 +151,58 @@ final class TranscriptRowHeights {
     // MARK: Estimates
 
     static let estimate: CGFloat = 36  // a collapsed tool run
-    private static let replyEstimate: CGFloat = 24
-    private static let heightPerByte: CGFloat = 0.32
-    private static let promptEstimate: CGFloat = 110
+    /// What a row's height is estimated from: what's around the text, a line, an empty line, the average width of a character.
+    private struct Metrics { let base, line, empty, character: CGFloat }
+    private static let prompt = Metrics(base: 82, line: 22, empty: 22, character: 7.6)
+    private static let reply = Metrics(base: 0, line: 30, empty: 0, character: 6.5)
+    private static let code = Metrics(base: 0, line: 17, empty: 17, character: 7.9)
+    /// A card in a prompt without its lines, and each of them; the images above it.
+    private static let card: CGFloat = 60, cardLine: CGFloat = 20, images: CGFloat = 100
+    /// What a prompt's bubble leaves of the column: the room in front of it and its padding.
+    private var bubbleInset: CGFloat { 72 + 2 * (builder.theme.spacing.ml + builder.theme.spacing.xxs) }
 
-    /// A row's height before it's decoded: a reply's from the length of its text, which the outline knows, so the
-    /// document hardly changes height, and the scroller's knob hardly moves, as rows are scrolled into view. Fitted on
-    /// real Sessions (ADR 0189).
+    /// A line of the card with the files a reply changed (`TurnChangesCard`), and the hairline under it: exact.
+    private var changedFileLine: CGFloat?
+    private func changedFiles(of r: TranscriptRow) -> CGFloat {
+        let count = transcript.turnChanges(for: r).count
+        guard count > 0 else { return 0 }
+        let line = changedFileLine ?? ReplyTextBuilder.lineHeight(.reply(size: builder.theme.type.secondary)).rounded(.up) + 2 * builder.theme.spacing.m + 1
+        changedFileLine = line
+        return CGFloat(count) * line - 1 + builder.theme.spacing.s
+    }
+
+    /// Tests make estimates wrong with it: what's on screen stays put however wrong they are.
+    var distort: (CGFloat) -> CGFloat = { $0 }
+
     func estimate(_ r: TranscriptRow, at width: CGFloat) -> CGFloat {
+        // Whole points, like measured rows: every row starts on a pixel.
+        distort((content(of: r, at: width) + changedFiles(of: r)).rounded())
+    }
+
+    /// A row's height before it's decoded: a prompt's or reply's from what it shows, which the outline counted, so the document
+    /// hardly changes height, and the scroller's knob hardly moves, as rows are scrolled into view. Fitted on real Sessions
+    /// (ADR 0189).
+    private func content(of r: TranscriptRow, at width: CGFloat) -> CGFloat {
         switch r {
         case .assistantMessage(_, let offsets):
-            // Whole points, like measured rows: every row starts on a pixel.
-            (Self.replyEstimate + CGFloat(transcript.replyLength(offsets)) * Self.heightPerByte
-                * builder.theme.readableWidth / max(textWidth(width), 1)).rounded()
-        case .prompt: Self.promptEstimate
-        default: Self.estimate
+            var height = Self.reply.base
+            for offset in offsets {
+                if let shape = transcript.shape(at: offset) { height += Self.height(shape.text, Self.reply, width: textWidth(width)) }
+            }
+            return height
+        case .prompt(_, let offset):
+            guard let shape = transcript.shape(at: offset) else { return Self.prompt.base }
+            let spacing = builder.theme.spacing, bubble = textWidth(width) - bubbleInset
+            var height = Self.prompt.base + Self.height(shape.text, Self.prompt, width: bubble)
+            height += Self.height(shape.code, Self.code, width: bubble - 2 * spacing.m)
+            height += CGFloat(shape.codeCards) * 2 * spacing.m + CGFloat(shape.breaks) * spacing.s
+            height += CGFloat(shape.cards) * Self.card + CGFloat(shape.cardLines) * Self.cardLine
+            return height + (shape.hasImages ? Self.images : 0)
+        default: return Self.estimate
         }
+    }
+
+    private static func height(_ text: TextShape, _ m: Metrics, width: CGFloat) -> CGFloat {
+        CGFloat(text.lines(at: max(width, 1) / m.character)) * m.line + CGFloat(text.empty) * m.empty
     }
 }

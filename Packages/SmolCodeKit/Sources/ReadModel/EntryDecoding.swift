@@ -248,7 +248,7 @@ struct RawBlockHead: Decodable {
             toolUseID: type == "tool_use" ? c.lenient(AnyKey("id")) : (type == "tool_result" ? c.lenient(AnyKey("tool_use_id")) : nil),
             isError: type == "tool_result" ? (c.lenient(AnyKey("is_error")) ?? false) : false,
             isEmptyThinking: type == "thinking" && (thinking ?? "").isEmpty,
-            textLength: (text ?? thinking)?.utf8.count ?? 0)
+            text: text ?? thinking)
         if type == "tool_use", NextSteps.isNextStepTool(head.toolName), let input: JSONValue = c.lenient(AnyKey("input")) {
             head.nextStep = NextSteps.head(input: input)
         }
@@ -343,7 +343,7 @@ struct EntryDecoder {
                 BlockHead(type: $0.type ?? "", toolName: $0.name, toolUseID: $0.type == "tool_use" ? $0.id : $0.toolUseID,
                           isError: $0.isError ?? false,
                           isEmptyThinking: $0.type == "thinking" && ($0.thinking ?? "").isEmpty,
-                          textLength: ($0.text ?? $0.thinking)?.utf8.count ?? 0,
+                          text: $0.text ?? $0.thinking,
                           nextStep: $0.type == "tool_use" && NextSteps.isNextStepTool($0.name) ? $0.input.map(NextSteps.head(input:)) : nil)
             }
         }
@@ -352,6 +352,7 @@ struct EntryDecoder {
                 heads[i].type = "text"
             }
         }
+        for i in heads.indices where heads[i].type != "text" { heads[i].text = nil }  // thinking that isn't shown as a reply
         var opensSideChat = false
         if type == "user", let msg = raw.message {
             isToolResult = heads.contains { $0.type == "tool_result" }

@@ -792,37 +792,6 @@ private struct PromptEditor: View {
     }
 }
 
-/// A prompt's text split at fenced code blocks (lines starting with three backticks). An unclosed fence runs to
-/// the end. Nothing else of Markdown applies: the user typed plain text.
-enum PromptFences {
-    enum Part: Equatable { case text(String), code(String) }
-
-    static func split(_ text: String) -> [Part] {
-        guard text.contains("```") else { return text.isEmpty ? [] : [.text(text)] }
-        var parts: [Part] = []
-        var prose: [Substring] = [], code: [Substring] = []
-        var inCode = false
-        func flushProse() {
-            let t = prose.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !t.isEmpty { parts.append(.text(t)) }
-            prose = []
-        }
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
-                if inCode { parts.append(.code(code.joined(separator: "\n"))); code = [] } else { flushProse() }
-                inCode.toggle()
-            } else if inCode {
-                code.append(line)
-            } else {
-                prose.append(line)
-            }
-        }
-        if inCode { parts.append(.code(code.joined(separator: "\n"))) }
-        flushProse()
-        return parts
-    }
-}
-
 /// The files a reply changed, at its end (ADR 0150), like the desktop app: one line per file, its name and the
 /// lines added and removed; a click opens the file's changes in the Files panel.
 struct TurnChangesCard: View {

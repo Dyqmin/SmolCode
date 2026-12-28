@@ -69,6 +69,9 @@ struct TranscriptTableTests {
         scroll.drawsBackground = false
         scroll.automaticallyAdjustsContentInsets = false
         coordinator.table = table
+        scroll.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(coordinator, selector: #selector(TranscriptTable.Coordinator.scrolled),
+                                               name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         let window = ResizingWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 900), styleMask: [.titled],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -149,21 +152,22 @@ struct TranscriptTableTests {
     }
 
     /// Lets the main queue run what was put off (heights noted after a layout pass) and lays out.
-    private func settle(_ shown: Shown) async throws {
-        for _ in 0..<3 {
+    private func settle(_ shown: Shown, passes: Int = 3) async throws {
+        for _ in 0..<passes {
             try await Task.sleep(for: .milliseconds(1))
             shown.window.layoutIfNeeded()
         }
     }
 
-    /// Scrolls up and returns how far the row in the middle of the screen then is from where the scroll put it.
+    /// Scrolls up and returns how far a row that was on screen, and still is, then is from where the scroll put it.
     private func stepUp(_ shown: Shown, by step: CGFloat) async throws -> CGFloat {
         let clip = shown.scroll.contentView, table = shown.table
-        let row = table.row(at: NSPoint(x: 1, y: clip.bounds.midY))
+        // One that's still on screen after the step.
+        let row = table.row(at: NSPoint(x: 1, y: clip.bounds.midY - step / 2))
         let before = table.rect(ofRow: row).minY - clip.bounds.minY
         clip.scroll(to: NSPoint(x: clip.bounds.minX, y: clip.bounds.minY - step))
         shown.scroll.reflectScrolledClipView(clip)
-        try await settle(shown)
+        try await settle(shown, passes: 8)  // a row that turns out shorter brings the next one on screen
         return abs(table.rect(ofRow: row).minY - clip.bounds.minY - before - step)
     }
 
@@ -192,6 +196,27 @@ struct TranscriptTableTests {
         while clip.bounds.minY > 0 { _ = try await stepUp(shown, by: min(clip.bounds.minY, 700)) }
         // These paragraphs just wrap onto a second line: about the tallest text gets for its length.
         #expect(abs(table.frame.height - estimated) < table.frame.height / 3, "\(estimated) pt grew to \(table.frame.height) pt")
+    }
+
+    /// A prompt never shown counted as three lines, however long: a pasted text of 18,000 pt took a quarter of the scroller's
+    /// track with it when it was scrolled into view.
+    @Test func aLongPromptHardlyChangesTheDocumentsHeightOnceShown() async throws {
+        let pasted = (0..<400).map { $0 % 4 == 3 ? "" : "Line \($0) of a log someone pasted into the composer" }.joined(separator: "\n")
+        var lines = try longTranscript(turns: 80)
+        lines[60] = try line("user", "u30", parent: "a29", pasted)
+        let shown = try await show(lines, width: 900, scrollers: .overlay)
+        let clip = shown.scroll.contentView, table = shown.table
+        try await settle(shown)
+        shown.coordinator.position.scrollToEnd()
+        try await settle(shown)
+        let estimated = table.frame.height
+        let row = 60
+        try #require(table.rect(ofRow: row).maxY < clip.bounds.minY)  // not on screen yet
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: table.rect(ofRow: row).minY))
+        shown.scroll.reflectScrolledClipView(clip)
+        try await settle(shown)
+        #expect(table.rect(ofRow: row).height > 7_000)
+        #expect(abs(table.frame.height - estimated) < 1_500, "\(estimated) pt grew to \(table.frame.height) pt")
     }
 
     /// The approval card floats over the transcript with the composer, so it comes as a larger bottom inset. The table is as

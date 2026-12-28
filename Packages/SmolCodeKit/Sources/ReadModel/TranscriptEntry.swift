@@ -153,8 +153,8 @@ public struct BlockHead: Sendable, Equatable {
     public var isError: Bool
     /// A `thinking` block without text: the CLI leaves it out by default (cli-facts.md, "Thinking has no text").
     public var isEmptyThinking = false
-    /// How long a `text` or `thinking` block's text is, in UTF-8 bytes: a reply's height is estimated from it.
-    public var textLength = 0
+    /// A `text` block's text (narration too), for whoever estimates its row's height. Nobody else looks at it.
+    public var text: String? = nil
     /// A next step call's recap and `blocked` (ADR 0144), read in the metadata pass for the Session index.
     public var nextStep: NextStepHead? = nil
 }

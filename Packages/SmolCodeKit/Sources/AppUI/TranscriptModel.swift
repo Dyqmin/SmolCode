@@ -514,8 +514,8 @@ final class TranscriptModel {
     /// How far the outline has read: the end the user sees when scrolled to the bottom.
     var readOffset: ByteOffset { builder.readOffset }
 
-    /// How long a reply's text is, known before it's decoded.
-    func replyLength(_ offsets: [ByteOffset]) -> Int { offsets.reduce(0) { $0 + (builder.replyLengths[$1] ?? 0) } }
+    /// What a line of the file shows in its prompt's or reply's row, known before it's decoded.
+    func shape(at offset: ByteOffset) -> RowShape? { builder.shapes[offset] }
 
     func isDecoded(_ row: TranscriptRow) -> Bool { cache[row.id] != nil }
 

@@ -123,8 +123,8 @@ struct CodexDecoder {
             m.messageID = id
             m.blocks = blocks.map { b in
                 switch b {
-                case .text(let t): BlockHead(type: "text", isError: false, textLength: t.utf8.count)
-                case .thinking(let t): BlockHead(type: "thinking", isError: false, isEmptyThinking: t.isEmpty, textLength: t.utf8.count)
+                case .text(let t): BlockHead(type: "text", isError: false, text: t)
+                case .thinking(let t): BlockHead(type: "thinking", isError: false, isEmptyThinking: t.isEmpty)
                 case .toolUse(let id, let name, _): BlockHead(type: "tool_use", toolName: name, toolUseID: id, isError: false)
                 case .unsupported(let type): BlockHead(type: type ?? "?", isError: false)
                 }
