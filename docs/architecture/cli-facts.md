@@ -434,6 +434,13 @@ replaced by `-`**. Example: `/private/tmp/claude-501/-Users-x` → `-private-tmp
   unverified (❔).
 - **A folder can hold sessions with several cwds** (9 of 34). A `relocated` entry (`relocatedCwd`) records a
   session moving. Filing by folder (new Sessions, imports; ADR 0049) therefore uses the session's cwd, not the folder.
+- **`/cd <path>` moves a session, in the TUI only** ✅ (CLI 2.1.358, 2026-12-28, isolated config, no model): the process
+  changes to the new folder, the transcript moves to that folder's project folder, and a `relocated` line is written.
+  Headless refuses it ("/cd isn't available in this environment.") and lists it in neither `slash_commands` nor
+  `terminal_slash_commands`. `--resume` from another folder works and runs there. In the user's 66 transcripts with
+  `relocated` lines (all from the desktop app) the folder is never another one than the first `cwd`. The app doesn't
+  handle a move: after one, the top bar and `!` use the new folder, Files, links and Connectors the old one. Left as it
+  is, as nobody does it on purpose (@Dyqmin, 2026-12-28).
 
 ## Session folder layout
 
