@@ -219,6 +219,8 @@ final class TranscriptModel {
         let isCurrent = version.map { outlines?.isCurrent(url, revision: $0) == true } ?? false
         let kept = b.readOffset == 0 ? version.flatMap { outlines?.take(url, revision: $0, matching: b) } : nil
         let start = kept ?? b
+        // An outline kept from before has rows whose edits this model hasn't read.
+        let editsRead = b.readOffset
         let extended: TranscriptOutlineBuilder
         if kept != nil, let indexer { Task { _ = try? await indexer.consume(sessionID) } }
         if let kept, isCurrent {
@@ -234,14 +236,19 @@ final class TranscriptModel {
             guard let result else { return }
             extended = result
         }
-        guard extended.includeUnsupported == showUnsupported, extended.splitErrors == splitErrors else { return }
-        revision = version
         // A large first read churns through many short-lived buffers; give the freed pages back.
         if extended.readOffset > start.readOffset + (4 << 20) { malloc_zone_pressure_relief(nil, 0) }
         lastKnownSize = currentSize
         for row in extended.rows.suffix(max(extended.rows.count - rows.count, 0) + 1) {
             if case .toolRun(_, true) = row { expanded.insert(row.id) }
         }
+        // Before the rows show: every row's height depends on its files (ADR 0150).
+        let changes = listsChangedFiles ? await Self.readStepChanges(in: extended.rows, from: editsRead, file: url) : [:]
+        // The Debug panel switched how rows are grouped meanwhile: `refresh` reads again.
+        guard extended.includeUnsupported == showUnsupported, extended.splitErrors == splitErrors else { return }
+        if editsRead == 0 { stepChanges = changes } else { stepChanges.merge(changes) { $1 } }
+        // Together: a transcript closed during the reads above keeps the outline it had, under its own revision.
+        revision = version
         builder = extended
         publish()
         onRead?()
@@ -463,7 +470,7 @@ final class TranscriptModel {
     // MARK: Turns and their actions (ADR 0059)
 
     /// Whether a row starts a new turn: a prompt, or a compaction (its own boundary).
-    private static func isBoundary(_ r: TranscriptRow) -> Bool {
+    private nonisolated static func isBoundary(_ r: TranscriptRow) -> Bool {
         switch r {
         case .prompt, .shell, .compaction, .compactSummary, .commandOutput, .goalTurn: true
         default: false  // a stop ends a turn but doesn't start one
@@ -517,6 +524,64 @@ final class TranscriptModel {
         var removed: Int
     }
 
+    /// The tool call of an edit step.
+    private struct EditCall: Hashable, Sendable { var line: ByteOffset; var toolUse: String }
+    /// What each edit step changed, read off the main actor with the outline.
+    @ObservationIgnored private var stepChanges: [EditCall: [TurnChange]] = [:]
+    /// Off for a view without the card (Session search's preview): the edits aren't read.
+    @ObservationIgnored var listsChangedFiles = true
+
+    private nonisolated static func editCalls(in row: TranscriptRow) -> [EditCall] {
+        guard case .toolRun(let steps, _) = row else { return [] }
+        return steps.compactMap { s in
+            guard FileChanges.editToolNames.contains(s.name), !s.isError, let id = s.toolUseID else { return nil }
+            return EditCall(line: s.callOffset, toolUse: id)
+        }
+    }
+
+    private nonisolated static func readChanges(of call: EditCall, _ reader: TranscriptFileReader) -> [TurnChange] {
+        guard case .assistant(_, let blocks)? = try? reader.entry(at: call.line) else { return [] }
+        var changes: [TurnChange] = []
+        for case .toolUse(let id, let name, let input) in blocks where id == call.toolUse {
+            for (path, edit) in FileChanges.edits(name: name, id: id, input: input, offset: call.line, failed: false) {
+                add(TurnChange(path: path, added: edit.lines.count { $0.kind == .added }, removed: edit.lines.count { $0.kind == .removed }), to: &changes)
+            }
+        }
+        return changes
+    }
+
+    private nonisolated static func add(_ change: TurnChange, to changes: inout [TurnChange]) {
+        if let i = changes.firstIndex(where: { $0.path == change.path }) {
+            changes[i].added += change.added
+            changes[i].removed += change.removed
+        } else {
+            changes.append(change)
+        }
+    }
+
+    /// The edit steps whose calls were written at `start` or later, a few at a time: a long Session has hundreds.
+    private nonisolated static func readStepChanges(in rows: [TranscriptRow], from start: ByteOffset, file: URL) async -> [EditCall: [TurnChange]] {
+        await Task.detached(priority: .userInitiated) {
+            var calls: [EditCall] = []
+            for r in rows.reversed() {
+                if r.firstOffset < start, isBoundary(r) { break }  // the turns before were read already
+                calls += editCalls(in: r).filter { $0.line >= start }
+            }
+            guard !calls.isEmpty else { return [:] }
+            let reader = TranscriptFileReader(fileURL: file)
+            let size = max(16, (calls.count + 3) / 4)
+            return await withTaskGroup(of: [(EditCall, [TurnChange])].self) { group in
+                for from in stride(from: 0, to: calls.count, by: size) {
+                    let part = calls[from..<min(from + size, calls.count)]
+                    group.addTask { part.map { ($0, readChanges(of: $0, reader)) } }
+                }
+                var all: [EditCall: [TurnChange]] = [:]
+                for await part in group { for (call, changes) in part { all[call] = changes } }
+                return all
+            }
+        }.value
+    }
+
     /// By row: kept across updates (a streaming turn changes the transcript ten times a second, and the groups before it
     /// don't change); `publish` forgets the rows from the first one that changed, `turnLive` the last group's.
     @ObservationIgnored private var turnChangesCache: [ByteOffset: [TurnChange]] = [:]
@@ -533,26 +598,12 @@ final class TranscriptModel {
         var changes: [TurnChange] = []
         if let index = index(of: row), groupEnd(of: index) == index,
            !(turnLive && !promptSent && rows[(index + 1)...].allSatisfy({ if case .nextStep = $0 { true } else { false } })) {
-            var steps: [ToolStep] = []
             for r in rows[groupStart(of: index)...index] {
-                guard case .toolRun(let s, _) = r else { continue }
-                steps += s.filter { FileChanges.editToolNames.contains($0.name) && !$0.isError && $0.toolUseID != nil }
-            }
-            if !steps.isEmpty {
-                let reader = TranscriptFileReader(fileURL: fileURL)
-                var order: [String] = []
-                var byPath: [String: TurnChange] = [:]
-                for step in steps {
-                    guard case .assistant(_, let blocks)? = try? reader.entry(at: step.callOffset) else { continue }
-                    for case .toolUse(let id, let name, let input) in blocks where id == step.toolUseID {
-                        for (path, edit) in FileChanges.edits(name: name, id: id, input: input, offset: step.callOffset, failed: false) {
-                            if byPath[path] == nil { order.append(path); byPath[path] = TurnChange(path: path, added: 0, removed: 0) }
-                            byPath[path]!.added += edit.lines.filter { $0.kind == .added }.count
-                            byPath[path]!.removed += edit.lines.filter { $0.kind == .removed }.count
-                        }
-                    }
+                for call in Self.editCalls(in: r) {
+                    let step = stepChanges[call] ?? Self.readChanges(of: call, TranscriptFileReader(fileURL: fileURL))
+                    stepChanges[call] = step
+                    for change in step { Self.add(change, to: &changes) }
                 }
-                changes = order.compactMap { byPath[$0] }
             }
         }
         turnChangesCache[row.id] = changes

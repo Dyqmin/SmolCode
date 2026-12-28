@@ -209,6 +209,11 @@ Code: `SessionSearchView`, `SessionSearchModel`, `SessionSearchRanking` (AppUI);
   field (ADR 0094). Rows show the Attention dot and the matched prompt with the query's words marked.
 - Ranking: fuzzy, word by word, over name, folder, branch and Section label (names count most); then
   Sessions whose prompts match the full-text search, showing the matching prompt.
+- Nothing is read or ranked on the main thread. The dialog reads the Sessions and Sections once, when it appears
+  (`SessionSearchLibrary`), and each change of the query or scope runs through `LatestQuery`: the query before it is
+  cancelled (SQLite is interrupted) and its answer dropped. The last results stay until the new ones are in; Return
+  and the arrow keys pressed meanwhile wait for them, so Return never opens a result of an earlier query. Typing on,
+  or closing the dialog, takes a waiting Return back.
 - The preview reads the highlighted Session's JSONL into a `TranscriptModel` and shows its last 40 rows,
   without the fork button.
 - Open switches Workspace when needed. Opening an Unsorted Session imports it first (ADR 0046), so the open

@@ -724,6 +724,66 @@ struct NextStepCardTests {
         #expect(m.turnChanges(for: m.rows.last!) == [a, .init(path: "/r/b.ts", added: 1, removed: 0)])
     }
 
+    @Test func theFilesAReplyChangedAreReadWithTheOutline() async throws {
+        let edit = #"{"file_path":"/r/a.ts","old_string":"x\ny\nz","new_string":"x\nw"}"#
+        let multi = #"{"file_path":"/r/b.ts","edits":[{"old_string":"a","new_string":"b"},{"old_string":"c","new_string":"c\nd"}]}"#
+        let new = #"{"file_path":"/r/c.ts","content":"1\n2\n3\n"}"#
+        func turn(_ n: Int) -> [String] {
+            let last = n == 0 ? nil : "t\(n - 1)"
+            return [prompt("p\(n)", last),
+                    tool("a\(n)", "p\(n)", "ea\(n)", "Edit", edit), result("ra\(n)", "a\(n)", "ea\(n)", "ok"),
+                    tool("b\(n)", "ra\(n)", "eb\(n)", "MultiEdit", multi), result("rb\(n)", "b\(n)", "eb\(n)", "ok"),
+                    tool("c\(n)", "rb\(n)", "ec\(n)", "Write", new), result("rc\(n)", "c\(n)", "ec\(n)", "ok"),
+                    tool("d\(n)", "rc\(n)", "ed\(n)", "Edit", edit), result("rd\(n)", "d\(n)", "ed\(n)", "ok"),
+                    text("t\(n)", "rd\(n)")]
+        }
+        let turns = (0..<12).map(turn)
+        let u = try write(turns[..<10].flatMap(\.self))
+        defer { try? FileManager.default.removeItem(at: u) }
+        let m = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
+        await m.refresh()
+        // The rest arrives line by line, as it does live.
+        for i in 0..<20 {
+            let lines = turns[..<10].flatMap(\.self) + turns[10...].flatMap(\.self).prefix(i + 1)
+            try (lines.joined(separator: "\n") + "\n").write(to: u, atomically: true, encoding: .utf8)
+            await m.refresh()
+        }
+        // One that reads each step only when asked.
+        let onDemand = TranscriptModel(sessionID: SessionID("s"), fileURL: u)
+        onDemand.listsChangedFiles = false
+        await onDemand.refresh()
+        #expect(m.rows == onDemand.rows)
+        let expected = onDemand.rows.map { onDemand.turnChanges(for: $0) }
+        #expect(expected.filter { !$0.isEmpty } == Array(repeating: [
+            .init(path: "/r/a.ts", added: 2, removed: 4), .init(path: "/r/b.ts", added: 2, removed: 1), .init(path: "/r/c.ts", added: 3, removed: 0),
+        ], count: 12))
+
+        // Opened again with the outline kept from before, after its file grew: the edits kept with it are read too.
+        let grown = try write(turns[..<10].flatMap(\.self))
+        defer { try? FileManager.default.removeItem(at: grown) }
+        let cache = RecentOutlines()
+        let closed = TranscriptModel(sessionID: SessionID("s"), fileURL: grown)
+        closed.outlines = cache
+        await closed.refresh()
+        closed.saveOutline()
+        let handle = try FileHandle(forWritingTo: grown)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data((turns[10...].flatMap(\.self).joined(separator: "\n") + "\n").utf8))
+        try handle.close()
+        let reopened = TranscriptModel(sessionID: SessionID("s"), fileURL: grown)
+        reopened.outlines = cache
+        #expect(cache.bytes > 0)
+        await reopened.refresh()
+        #expect(cache.bytes == 0)
+
+        // Nothing is read from the file when a row asks.
+        try FileManager.default.removeItem(at: u)
+        try FileManager.default.removeItem(at: grown)
+        #expect(m.rows.map { m.turnChanges(for: $0) } == expected)
+        #expect(reopened.rows == m.rows)
+        #expect(reopened.rows.map { reopened.turnChanges(for: $0) } == expected)
+    }
+
     @Test func aTurnedDownCallShowsNoCard() async throws {
         var lines = turn("1", after: nil)
         lines[4] = result("rw1", "w1", "wrap1", "Not shown: commit does not hold right now")

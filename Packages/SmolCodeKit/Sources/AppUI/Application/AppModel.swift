@@ -812,18 +812,23 @@ extension AppModel {
     var historyProject: String? { selectedSection?.record.repoPath ?? selectedSession?.cwd }
 
     /// History rows: recent prompts for an empty query, else FTS5 matches. The full prompt rides in
-    /// `keywords` (Tab inserts it); the id is the Session to jump to.
-    func historyEntries(_ query: String, allProjects: Bool) -> [PickerEntry] {
+    /// `keywords` (Tab inserts it); the id is the Session to jump to. The search itself runs off the main actor.
+    func historySearch(_ query: String, allProjects: Bool) -> @Sendable () async -> [PickerEntry] {
         let prefix = allProjects ? nil : historyProject
         let q = query.trimmingCharacters(in: .whitespaces)
-        let hits = (try? q.isEmpty ? store.recentPrompts(limit: 60, cwdPrefix: prefix)
-                                   : store.searchPrompts(q, limit: 60, cwdPrefix: prefix)) ?? []
-        return hits.enumerated().map { i, hit in
-            let firstLine = hit.text.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? hit.text
-            let project = hit.cwd.map { URL(fileURLWithPath: $0).lastPathComponent }
-            return PickerEntry(id: "\(hit.sessionId)#\(i)", title: String(firstLine.prefix(160)),
-                               detail: [allProjects ? project : nil, hit.timestamp.map { RelativeTime.short($0) }].compactMap { $0 }.joined(separator: " · "),
-                               keywords: hit.text)
+        let db = store.db
+        return {
+            let hits = (try? await db.read { db in
+                try q.isEmpty ? SessionIndexStore.recentPrompts(db, limit: 60, cwdPrefix: prefix)
+                              : SessionIndexStore.searchPrompts(db, q, limit: 60, cwdPrefix: prefix)
+            }) ?? []
+            return hits.enumerated().map { i, hit in
+                let firstLine = hit.text.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? hit.text
+                let project = hit.cwd.map { ($0 as NSString).lastPathComponent }
+                return PickerEntry(id: "\(hit.sessionId)#\(i)", title: String(firstLine.prefix(160)),
+                                   detail: [allProjects ? project : nil, hit.timestamp.map { RelativeTime.short($0) }].compactMap { $0 }.joined(separator: " · "),
+                                   keywords: hit.text)
+            }
         }
     }
 }

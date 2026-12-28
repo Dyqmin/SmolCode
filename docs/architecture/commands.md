@@ -149,11 +149,13 @@ into the composer and ⇥ switches scope (ADRs 0093, 0101).
 
 ## Prompt history (M2 step 28)
 
-Code: `SessionIndexStore.recentPrompts` / `searchPrompts(_:cwdPrefix:)`, `AppModel.historyEntries`,
+Code: `SessionIndexStore.recentPrompts` / `searchPrompts(_:cwdPrefix:)`, `AppModel.historySearch`,
 `HistoryPanel` (AppUI).
 
 - ⌃R in the composer opens the Picker over prompt history. An empty query lists recent prompts (repeats
   collapsed); typing searches with FTS5 (every word as a prefix).
+- The search runs off the main thread, like Session search's (`LatestQuery`, [workspaces](workspaces.md)): the last rows
+  stay until the new ones are in, and Return, ↑ and ↓ wait for them.
 - Scope: the selected Session's project (its Section repo, else its cwd, subfolders included) or all
   projects.
 - Prompts from Automated runs are left out: runs repeat the user's prompts many times over (ADR 0038).

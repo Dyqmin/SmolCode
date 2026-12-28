@@ -38,32 +38,61 @@ final class RunnerServices {
     /// `claude`: found on the app's own PATH at first, then again on the shell's once `ready()` has read it.
     private(set) var executable: URL?
     /// What every child gets (ADR 0171): the app's own environment, with the shell's `PATH` once `ready()` has read it.
-    private(set) var environment = ResolvedEnvironment(values: ProcessInfo.processInfo.environment,
-                                                       note: "not read yet")
+    private(set) var environment: ResolvedEnvironment
     private let shellEnvironment: LoginShellResolver
     private var isReady = false
+    /// How long after the first use of a remembered `PATH` the shell is read again: out of the way of what's starting.
+    private let refreshDelay: Duration
 
-    init(support: URL) {
+    init(support: URL, app: [String: String] = ProcessInfo.processInfo.environment, refreshDelay: Duration = .seconds(5)) {
+        self.refreshDelay = refreshDelay
+        environment = ResolvedEnvironment(values: app, note: "not read yet")
         ledger = FileProcessLedger(directory: support)
         supervisor = ProcessSupervisor(ledger: ledger)
         pool = RunnerPool()
         locks = FileSessionLock(locksDirectory: support.appending(path: "locks"))
         executable = CLIExecutable.locate()
-        shellEnvironment = LoginShellResolver(supervisor: supervisor)
+        shellEnvironment = LoginShellResolver(supervisor: supervisor, app: app, saved: ShellPATHFile(directory: support))
     }
 
-    /// Waits for the shell's `PATH` (read once, on first use, so viewing spawns nothing), then finds
-    /// `claude` on its PATH, in case it's installed by nvm, fnm, mise or Volta. Call before spawning a child.
+    /// Waits for the shell's `PATH` (on first use, so viewing spawns nothing), then finds `claude` on it, in case it's
+    /// installed by nvm, fnm, mise or Volta. Call before spawning a child. The `PATH` an earlier launch saved is used at
+    /// once, and the shell read a moment later, for later starts; without `claude` on the saved one, the shell is read first.
     @discardableResult
     func ready() async -> RunnerServices {
         guard !isReady else { return self }
-        let resolved = await shellEnvironment.environment()
+        let resolved = await shellEnvironment.environment { CLIExecutable.locate(environment: $0) != nil }
         if !isReady {
-            environment = resolved
-            executable = CLIExecutable.locate(environment: resolved.values)
+            use(resolved)
             isReady = true
+            if resolved.source == .remembered {
+                Task { [weak self, refreshDelay] in
+                    try? await Task.sleep(for: refreshDelay)
+                    await self?.replaceRememberedPATH()
+                }
+            }
         }
         return self
+    }
+
+    /// Reads the shell if children get a remembered `PATH`. True if they get the shell's now.
+    @discardableResult
+    func replaceRememberedPATH() async -> Bool {
+        guard environment.source == .remembered else { return false }
+        var fresh = await shellEnvironment.readShell()
+        guard environment.source == .remembered else { return true }  // another call replaced it
+        guard fresh.source == .shell else {
+            environment.note += "; reading it again failed (\(fresh.note))"
+            return false
+        }
+        fresh.note += "; until then as an earlier launch read it"
+        use(fresh)
+        return true
+    }
+
+    private func use(_ resolved: ResolvedEnvironment) {
+        environment = resolved
+        executable = CLIExecutable.locate(environment: resolved.values)
     }
 
     /// Kills leftovers from a crash (start time checked), then audits for leaks. Run once at launch.

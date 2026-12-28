@@ -75,3 +75,64 @@ private func tempDir() throws -> URL {
     #expect(env.values == app)
     #expect(env.note.contains("timed out"))
 }
+
+/// A shell that counts its starts and gives `path`.
+private func countingShell(_ dir: URL, _ name: String = "shell", path: String) throws -> (shell: String, starts: () -> Int) {
+    let shell = dir.appending(path: name), log = dir.appending(path: name + ".log")
+    try "#!/bin/sh\necho x >> '\(log.path)'\nexport PATH='\(path)'\nfor last; do :; done\neval \"$last\"\n".write(to: shell, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shell.path)
+    return (shell.path, { ((try? String(contentsOf: log, encoding: .utf8)) ?? "").split(separator: "\n").count })
+}
+
+@Test func theNextLaunchUsesTheSavedPATHWithoutTheShell() async throws {
+    let dir = try tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let saved = ShellPATHFile(directory: dir.appending(path: "support"))
+    let tools = dir.appending(path: "tools")
+    try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
+    let path = tools.path + ":/not/there:/usr/bin:/bin"
+    let (shell, starts) = try countingShell(dir, path: path)
+    let app = ["SHELL": shell, "PATH": LoginShellEnvironment.launchdPATH, "HOME": dir.path, "SECRET_KEY": "hidden"]
+    func launch(_ app: [String: String]) -> LoginShellResolver { LoginShellResolver(supervisor: supervisor(dir), app: app, saved: saved) }
+
+    let first = await launch(app).environment()
+    #expect(first.source == .shell && first.values["PATH"] == path && starts() == 1, "\(first.note)")
+    let file = try String(contentsOf: dir.appending(path: "support/shell-path.json"), encoding: .utf8)
+    #expect(!file.contains("SECRET_KEY") && !file.contains("hidden"))
+
+    let second = launch(app)
+    let remembered = await second.environment()
+    #expect(remembered.source == .remembered && remembered.values == first.values && starts() == 1)
+    // Read again for later starts.
+    #expect(await second.readShell().source == .shell)
+    #expect(await second.environment().source == .shell)
+    #expect(starts() == 2)
+
+    // The CLI isn't on the saved one: the shell is read before anything fails.
+    #expect(await launch(app).environment { _ in false }.source == .shell)
+    #expect(starts() == 3)
+
+    // Started from a shell: its own PATH, saved or not.
+    #expect(await launch(app.merging(["PATH": "/custom"]) { $1 }).environment().values["PATH"] == "/custom")
+
+    // Another shell, or a folder that's gone: not used.
+    let (other, otherStarts) = try countingShell(dir, "other", path: "/other:/bin")
+    #expect(saved.path(of: other) == nil)
+    try FileManager.default.removeItem(at: tools)
+    #expect(saved.path(of: shell) == nil)
+    #expect(await launch(app.merging(["SHELL": other]) { $1 }).environment().values["PATH"] == "/other:/bin")
+    #expect(otherStarts() == 1 && saved.path(of: other) == "/other:/bin")
+}
+
+@Test func aShellThatFailsKeepsTheSavedPATH() async throws {
+    let dir = try tempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let saved = ShellPATHFile(directory: dir)
+    let shell = "/nonexistent/shell"
+    saved.save("/saved:/bin", of: shell)
+    let resolver = LoginShellResolver(supervisor: supervisor(dir), app: ["SHELL": shell, "PATH": LoginShellEnvironment.launchdPATH], saved: saved)
+    let env = await resolver.environment { _ in false }
+    #expect(env.source == .remembered && env.values["PATH"] == "/saved:/bin")
+    #expect(await resolver.readShell().source == .app)
+    #expect(saved.path(of: shell) == "/saved:/bin")
+}

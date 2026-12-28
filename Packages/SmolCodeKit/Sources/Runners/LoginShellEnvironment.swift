@@ -8,14 +8,54 @@ public struct ResolvedEnvironment: Sendable, Equatable {
     public var values: [String: String]
     /// Where it came from, for the debug view ("zsh, 1.2 s", "timed out after 10 s", …).
     public var note: String
+    public var source: Source
 
-    public init(values: [String: String], note: String) {
+    public enum Source: Sendable {
+        /// The app's own: started from a shell, or the shell couldn't be read.
+        case app
+        /// The shell's `PATH` as an earlier launch read it.
+        case remembered
+        case shell
+    }
+
+    public init(values: [String: String], note: String, source: Source = .app) {
         self.values = values
         self.note = note
+        self.source = source
     }
 }
 
-/// Reads `PATH` from the user's login, interactive shell (`$SHELL -l -i -c`), once per launch. Only `PATH`: other
+/// The last `PATH` read from the shell, kept in the app's support folder so the next launch doesn't wait for the shell.
+/// Nothing else of the environment is stored.
+public struct ShellPATHFile: Sendable {
+    private struct Saved: Codable, Equatable {
+        var shell: String
+        var path: String
+        /// Its folders that existed then.
+        var folders: [String]
+    }
+
+    private let file: URL
+    public init(directory: URL) { file = directory.appending(path: "shell-path.json") }
+
+    /// Nil when it was read from another shell, or when one of its folders is gone: after a Node upgrade, nvm's old one is.
+    public func path(of shell: String) -> String? {
+        guard let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(Saved.self, from: data),
+              saved.shell == shell, !saved.path.isEmpty, saved.folders.allSatisfy(Self.exists) else { return nil }
+        return saved.path
+    }
+
+    public func save(_ path: String, of shell: String) {
+        let folders = path.split(separator: ":").map(String.init).filter(Self.exists)
+        guard let data = try? JSONEncoder().encode(Saved(shell: shell, path: path, folders: folders)) else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: file, options: .atomic)
+    }
+
+    private static func exists(_ folder: String) -> Bool { FileManager.default.fileExists(atPath: folder) }
+}
+
+/// Reads `PATH` from the user's login, interactive shell (`$SHELL -l -i -c`), at most once per launch. Only `PATH`: other
 /// variables a `.zshrc` exports (an `ANTHROPIC_API_KEY` among them) never reach children, so nothing overrides an
 /// Account behind the user's back (ADR 0109). The value is printed between two random markers, so whatever the
 /// startup files print (banners, nvm notices, prompts) doesn't matter.
@@ -61,21 +101,43 @@ public actor LoginShellResolver {
     private let supervisor: ProcessSupervisor
     private let app: [String: String]
     private let timeout: Duration
+    private let saved: ShellPATHFile?
     private var read: Task<ResolvedEnvironment, Never>?
 
     public init(supervisor: ProcessSupervisor, app: [String: String] = ProcessInfo.processInfo.environment,
-                timeout: Duration = LoginShellEnvironment.timeout) {
+                saved: ShellPATHFile? = nil, timeout: Duration = LoginShellEnvironment.timeout) {
         self.supervisor = supervisor
+        self.saved = saved
         self.app = app
         self.timeout = timeout
     }
 
-    public func environment() async -> ResolvedEnvironment {
+    /// The `PATH` an earlier launch saved, at once, if `isUsable` (the CLI is found on it); else the shell's.
+    public func environment(isUsable: @Sendable ([String: String]) -> Bool = { _ in true }) async -> ResolvedEnvironment {
+        let remembered = remembered()
+        if read == nil, let remembered, isUsable(remembered.values) { return remembered }
+        let fresh = await readShell()
+        return fresh.source == .shell ? fresh : remembered ?? fresh
+    }
+
+    /// The shell's own, whatever is saved, and saves it.
+    public func readShell() async -> ResolvedEnvironment {
         if let read { return await read.value }
-        let (supervisor, app, timeout) = (supervisor, app, timeout)
-        let task = Task { await Self.resolve(supervisor: supervisor, app: app, timeout: timeout) }
+        let (supervisor, app, saved, timeout) = (supervisor, app, saved, timeout)
+        let task = Task {
+            let resolved = await Self.resolve(supervisor: supervisor, app: app, timeout: timeout)
+            if resolved.source == .shell, let path = resolved.values["PATH"] { saved?.save(path, of: LoginShellEnvironment.shell(app)) }
+            return resolved
+        }
         read = task
         return await task.value
+    }
+
+    private func remembered() -> ResolvedEnvironment? {
+        let shell = LoginShellEnvironment.shell(app)
+        guard LoginShellEnvironment.needsShellPATH(app), let path = saved?.path(of: shell) else { return nil }
+        return ResolvedEnvironment(values: app.merging(["PATH": path]) { $1 },
+                                   note: "PATH from \((shell as NSString).lastPathComponent), as an earlier launch read it", source: .remembered)
     }
 
     static func resolve(supervisor: ProcessSupervisor, app: [String: String], timeout: Duration) async -> ResolvedEnvironment {
@@ -111,7 +173,7 @@ public actor LoginShellResolver {
         let ms = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
         var values = app
         values["PATH"] = path
-        return ResolvedEnvironment(values: values, note: "PATH from \(name) in \(ms) ms")
+        return ResolvedEnvironment(values: values, note: "PATH from \(name) in \(ms) ms", source: .shell)
     }
 
     /// Reads until `marker` arrives or the pipe ends; a startup file's background job may keep it open.

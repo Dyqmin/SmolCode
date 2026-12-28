@@ -312,7 +312,7 @@ struct ComposerView: View {
         let model = model
         // Return puts the prompt in the composer, ⇥ switches scope (ADRs 0093, 0101).
         history = PickerModel(placeholder: "Recent prompts", search: { [historyAll = $historyAll] q in
-            model.historyEntries(q, allProjects: historyAll.wrappedValue)
+            model.historySearch(q, allProjects: historyAll.wrappedValue)
         }, onChoose: { entry in
             closeHistory()
             restore(entry.keywords)
@@ -323,6 +323,7 @@ struct ComposerView: View {
 
     /// Closes prompt history (Tab, Return or Esc) and puts the cursor back in the composer.
     private func closeHistory() {
+        history?.cancel()
         history = nil
         focusRequest += 1
     }
