@@ -22,7 +22,7 @@ struct StepGroupTitleTests {
         write.added = 69
         write.created = true
         let bash = RowContent.StepContent(name: "Bash", detail: "ls", result: "boom", isError: true)
-        #expect(TranscriptModel.title(steps, [bash, write], markFailures: false) == "Ran a command, created analyze-chunks.mjs")
+        #expect(TranscriptRowDecoder.title(steps, [bash, write], markFailures: false) == "Ran a command, created analyze-chunks.mjs")
         #expect(TranscriptRowView.badge([bash, write])! == ("1 failed", true))
         #expect(TranscriptRowView.diff([bash, write])! == (69, 0))
         let blocked = RowContent.StepContent(name: "Bash", detail: "gh", result: nil, isError: false, stop: .blocked(reason: "Unauthorized Access"))
