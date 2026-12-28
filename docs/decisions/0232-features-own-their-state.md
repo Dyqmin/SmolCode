@@ -37,6 +37,9 @@ with Claude Code's Runner. Setting the flag for another harness would have done 
   the rows), `TranscriptScrollPosition` (the end, and what the user reads) and `TranscriptResize` (what a change of width measures now, later or not
   at all). They're plain types, not stores: observing them would run SwiftUI updates while scrolling. The coordinator keeps the changes of rows and
   their order.
+- **Extended 2026-12-28: a reply's text view too.** `AppUI/Reply/` has a file for each part of the text (style, builder, layout manager, cache,
+  measuring, fade), which were types of their own already. The view itself also ran the fade's mask and the code cards' buttons; those are
+  `ReplyFadeMask` and `ReplyCodeButtons` now.
 
 ## Steps
 

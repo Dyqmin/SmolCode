@@ -184,6 +184,7 @@ The table's code is in `AppUI/Transcript/` (ADR 0232): `TranscriptTable` and its
 `TranscriptRowBuilder` makes the rows' views, for the cells and for measuring; `TranscriptRowHeights` holds what is measured, stale or estimated;
 `TranscriptRowsUpdate` works out which rows go, come and stay when the end changes; `TranscriptScrollPosition` takes and restores what the user
 reads; `TranscriptResize` decides what a change of width measures, and freezes the other heights during a live resize.
+A reply's text is in `AppUI/Reply/`: built (`ReplyTextBuilder`), cached and measured (`ReplyTextCache`) without a view, shown by `ReplyNSTextView`.
 
 - **Outline from metadata, content on demand.** `TranscriptOutlineBuilder` (ReadModel) streams the file's
   metadata once (`forEachMetadata`, nothing accumulated) into `TranscriptRow`s: prompt, assistant message
