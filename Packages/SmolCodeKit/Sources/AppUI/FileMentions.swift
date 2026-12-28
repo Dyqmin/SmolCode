@@ -297,7 +297,7 @@ extension AppModel {
     func perform(_ action: FileMentionAction, onMention path: String, line: Int? = nil) {
         let root = selectedSessionFolder?.path
         guard let full = FileMentions.absolute(path, root: root).map({ ($0 as NSString).standardizingPath }) else { return }
-        let relative = root.flatMap { full.hasPrefix($0 + "/") ? String(full.dropFirst($0.count + 1)) : nil }
+        let relative = root.flatMap { RelativePath.of(full, in: $0) }
         switch action {
         case .open:
             var isFolder: ObjCBool = false
@@ -323,7 +323,7 @@ extension AppModel {
         guard url.scheme == nil || url.scheme == "file", let root = selectedSessionFolder?.path else { return nil }
         let path = url.path(percentEncoded: false)
         guard !path.isEmpty, let full = FileMentions.absolute(path, root: root).map({ ($0 as NSString).standardizingPath }),
-              full.hasPrefix(root + "/"), FileManager.default.fileExists(atPath: full) else { return nil }
+              RelativePath.of(full, in: root) != nil, FileManager.default.fileExists(atPath: full) else { return nil }
         let line = url.fragment.flatMap { f in f.hasPrefix("L") ? Int(f.dropFirst().prefix { $0.isNumber }) : nil }
         return (path, line)
     }

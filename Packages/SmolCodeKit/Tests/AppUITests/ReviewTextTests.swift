@@ -6,13 +6,6 @@ import Testing
 struct ReviewTextTests {
     let cwd = URL(fileURLWithPath: "/Users/me/herdr-chat")
 
-    @Test func pathsUnderPrivateTmpAreRelative() {
-        let cwd = URL(fileURLWithPath: "/private/tmp/repo")
-        #expect(ReviewText.relative("/private/tmp/repo/a/b.js", to: cwd) == "a/b.js")
-        #expect(ReviewText.relative("/tmp/repo/b.js", to: cwd) == "b.js")
-        #expect(ReviewText.relative("/elsewhere/b.js", to: cwd) == "/elsewhere/b.js")
-    }
-
     @Test func planCommentsMatchTheDesktopDenyMessage() {
         let comments = [
             PlanComment(quote: "wants", text: "yeah", range: NSRange(location: 0, length: 5)),

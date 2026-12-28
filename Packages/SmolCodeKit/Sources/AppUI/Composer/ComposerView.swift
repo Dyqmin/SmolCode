@@ -197,10 +197,8 @@ struct ComposerView: View {
             guard response == .OK else { return }
             // Images go with the message as images (ADR 0170); other files as @mentions.
             let (imageURLs, files) = (panel.urls.filter(ImageFiles.isImageFile), panel.urls.filter { !ImageFiles.isImageFile($0) })
-            let mentions = files.map { url -> String in
-                let path = url.path
-                if let root, path.hasPrefix(root + "/") { return "@" + path.dropFirst(root.count + 1) }
-                return "@" + path
+            let mentions = files.map { url in
+                "@" + (root.flatMap { RelativePath.of(url.path, in: $0) } ?? url.path)
             }
             MainActor.assumeIsolated {
                 attach(imageURLs.compactMap(ImageFiles.image(fileAt:)))
@@ -228,7 +226,7 @@ struct ComposerView: View {
             guard let root = model.shellFolder(id) else { return "Run a shell command" }
             var name = URL(fileURLWithPath: root).lastPathComponent
             let here = model.shellCommands.workingFolder(of: id, in: root)
-            if let sub = ShellPaths.relative(here, to: (root as NSString).resolvingSymlinksInPath) { name += "/" + sub }
+            if let sub = RelativePath.of(here, in: (root as NSString).resolvingSymlinksInPath) { name += "/" + sub }
             return "Run a shell command in \(name)  ·  ↑ for earlier ones"
         }
         // Sent, but the process isn't taking it yet (the shell's PATH, a checkout, the spawn): not idle.

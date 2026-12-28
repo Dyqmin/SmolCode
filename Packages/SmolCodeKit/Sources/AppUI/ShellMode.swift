@@ -47,7 +47,7 @@ final class ShellCommand: Identifiable {
     var duration: TimeInterval? { endedAt.map { $0.timeIntervalSince(startedAt) } }
 
     /// Where it ran relative to the Session's folder ("web/src"), nil when in the folder itself.
-    var relativeFolder: String? { ShellPaths.relative(folder, to: root) }
+    var relativeFolder: String? { RelativePath.of(folder, in: root) }
 
     /// The command as the model sees it: prefixed with `cd <dir> &&` when it ran in a subfolder.
     var run: ShellRun {
@@ -88,19 +88,11 @@ struct ShellSnapshot: Equatable, Identifiable {
 }
 
 enum ShellPaths {
-    /// `path` relative to `root`, nil when it is `root`; also nil when outside it.
-    static func relative(_ path: String, to root: String) -> String? {
-        let p = (path as NSString).standardizingPath, r = (root as NSString).standardizingPath
-        guard p != r, p.hasPrefix(r.hasSuffix("/") ? r : r + "/") else { return nil }
-        return String(p.dropFirst(r.count + (r.hasSuffix("/") ? 0 : 1)))
-    }
-
     /// `/var/x` and `/private/var/x` are one folder.
-    static func isSame(_ a: String, _ b: String) -> Bool { (a as NSString).standardizingPath == (b as NSString).standardizingPath }
+    static func isSame(_ a: String, _ b: String) -> Bool { RelativePath.plain(a) == RelativePath.plain(b) }
 
     static func isInside(_ path: String, _ root: String) -> Bool {
-        let p = (path as NSString).standardizingPath, r = (root as NSString).standardizingPath
-        return p == r || relative(p, to: r) != nil
+        isSame(path, root) || RelativePath.of(path, in: root) != nil
     }
 
     static func quoted(_ s: String) -> String {

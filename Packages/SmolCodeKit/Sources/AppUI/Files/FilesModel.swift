@@ -474,7 +474,7 @@ extension FilesModel {
     /// can't be opened.
     static func rows(of changes: [FileChange], in folder: URL) -> [ChangeRow] {
         changes.map { change in
-            let path = ReviewText.relative(change.path, to: folder)
+            let path = RelativePath.of(change.path, in: folder.path) ?? change.path
             let exists = FileManager.default.fileExists(atPath: change.path)
             let written = change.edits.first { !$0.failed }?.kind == .write
             return ChangeRow(path: path, kind: !exists ? .deleted : written ? .added : .modified,
@@ -644,7 +644,7 @@ extension FilesModel {
         diffKey = key
         diffTask?.cancel()
         let id = file.id, path = file.path
-        let session = id.mode == .session ? sessionChanges?.first { ReviewText.relative($0.path, to: folder) == path } : nil
+        let session = id.mode == .session ? sessionChanges?.first { (RelativePath.of($0.path, in: folder.path) ?? $0.path) == path } : nil
         let row = changeRow(path, in: id.mode)
         diffTask = Task { [weak self] in
             let changes: LineChanges

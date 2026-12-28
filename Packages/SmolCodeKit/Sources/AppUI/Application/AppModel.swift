@@ -786,7 +786,7 @@ extension AppModel {
     func showChanges(focus path: String? = nil) {
         toggles.sidePane.show(.changes)
         changedFiles.mode = .session
-        if let path { changedFiles.openChange(ReviewText.relative(path, to: selectedSessionFolder)) }
+        if let path { changedFiles.openChange(selectedSessionFolder.flatMap { RelativePath.of(path, in: $0.path) } ?? path) }
         Task { await loadChanges() }
     }
 

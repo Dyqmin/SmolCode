@@ -204,17 +204,3 @@ final class FileTreeGitStatus {
         return folders
     }
 }
-
-/// A path below the Session's folder ("" is that folder).
-enum RelativePath {
-    /// The folders above `path`, without the Session's.
-    static func parents(of path: String) -> [String] {
-        path.indices.filter { path[$0] == "/" }.map { String(path[..<$0]) }
-    }
-
-    /// A path's folder and name.
-    static func split(_ path: String) -> (folder: String, name: String) {
-        guard let slash = path.lastIndex(of: "/") else { return ("", path) }
-        return (String(path[..<slash]), String(path[path.index(after: slash)...]))
-    }
-}

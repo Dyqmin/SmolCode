@@ -536,9 +536,8 @@ struct ExcerptCard: View {
 
     /// The file relative to the Session's folder, when it's inside it (the Files panel can show it).
     private var relativePath: String? {
-        guard let location, let folder = model?.selectedSessionFolder?.standardizedFileURL.path else { return nil }
-        let prefix = folder.hasSuffix("/") ? folder : folder + "/"
-        return location.path.hasPrefix(prefix) ? String(location.path.dropFirst(prefix.count)) : nil
+        guard let location, let folder = model?.selectedSessionFolder else { return nil }
+        return RelativePath.of(location.path, in: folder.path)
     }
 
     var body: some View {

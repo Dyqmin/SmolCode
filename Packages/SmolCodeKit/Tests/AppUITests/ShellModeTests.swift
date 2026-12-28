@@ -4,9 +4,6 @@ import Testing
 
 @MainActor struct ShellModeTests {
     @Test func pathsRelativeToTheSessionFolder() {
-        #expect(ShellPaths.relative("/r/web/src", to: "/r") == "web/src")
-        #expect(ShellPaths.relative("/r", to: "/r") == nil)
-        #expect(ShellPaths.relative("/rx/a", to: "/r") == nil)
         #expect(ShellPaths.isInside("/r/a", "/r") && ShellPaths.isInside("/r", "/r") && !ShellPaths.isInside("/", "/r"))
         #expect(ShellPaths.quoted("web/src") == "web/src")
         #expect(ShellPaths.quoted("my dir") == "'my dir'")
