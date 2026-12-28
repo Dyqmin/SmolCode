@@ -121,16 +121,8 @@ public final class CodexRunner: ChatRunner {
     private var streamed: [String: String] = [:]
     /// The files each patch changes, for its approval: the request doesn't say.
     private var patches: [String: JSONValue] = [:]
-    /// Requests waiting for the user, by the JSON-RPC ID's text. Each kind takes another answer.
-    private struct Approval { var id: JSONValue; var kind: Kind }
-    private enum Kind {
-        case approval, mcpCall, form, link
-        /// The question IDs, by question.
-        case questions([String: String])
-        /// The permissions asked for.
-        case permissions(JSONValue)
-    }
-    private var approvals: [String: Approval] = [:]
+    /// Requests waiting for the user.
+    private var approvals = CodexApprovals()
 
     public init(launcher: any CodexLaunching, lock: any SessionLocking, threadID: String? = nil,
                 closeGrace: Duration = .seconds(3), stopGrace: Duration = .seconds(10)) {
@@ -650,9 +642,9 @@ public final class CodexRunner: ChatRunner {
     // MARK: Approvals
 
     public func respond(to requestID: String, with decision: PermissionDecision) async throws {
-        guard let approval = approvals[requestID] else { throw RunnerError.unknownRequest(requestID) }
-        try await write(["id": approval.id, "result": Self.result(approval.kind, decision)])
-        approvals[requestID] = nil
+        guard let answer = approvals.answer(to: requestID, decision) else { throw RunnerError.unknownRequest(requestID) }
+        try await write(answer)
+        approvals.remove(requestID)
         approvalsChanged()
     }
 
@@ -661,100 +653,25 @@ public final class CodexRunner: ChatRunner {
         if approvals.isEmpty, currentState == .awaitingApproval { setState(turnID == nil ? .idle : .running) }
     }
 
-    /// `decline`: the turn goes on without it; `cancel` would end an approval's turn.
-    private static func result(_ kind: Kind, _ decision: PermissionDecision) -> JSONValue {
-        switch (kind, decision) {
-        case (.approval, .allow): return ["decision": "accept"]
-        case (.approval, .allowAndUpdate): return ["decision": "acceptForSession"]
-        case (.approval, .deny): return ["decision": "decline"]
-        case (.mcpCall, .allow): return ["action": "accept", "content": .object([:]), "_meta": .null]
-        case (.mcpCall, .allowAndUpdate(_, let updates)):
-            let always = updates.contains { $0["destination"]?.stringValue == "userSettings" }
-            return ["action": "accept", "content": .object([:]), "_meta": ["persist": always ? "always" : "session"]]
-        case (.form, .allow(let values)), (.form, .allowAndUpdate(let values, _)): return ["action": "accept", "content": values, "_meta": .null]
-        case (.link, .allow), (.link, .allowAndUpdate): return ["action": "accept", "content": .null, "_meta": .null]
-        case (.mcpCall, .deny), (.form, .deny), (.link, .deny): return ["action": "decline", "content": .null, "_meta": .null]
-        case (.questions(let ids), .allow(let input)), (.questions(let ids), .allowAndUpdate(let input, _)):
-            var answers: [String: JSONValue] = [:]
-            for (question, answer) in input["answers"]?.objectValue ?? [:] { ids[question].map { answers[$0] = ["answers": [answer]] } }
-            return ["answers": .object(answers)]
-        case (.questions, .deny): return ["answers": .object([:])]
-        case (.permissions(let asked), .allow): return ["permissions": asked, "scope": "turn"]
-        case (.permissions(let asked), .allowAndUpdate): return ["permissions": asked, "scope": "session"]
-        case (.permissions, .deny): return ["permissions": .object([:]), "scope": "turn"]
-        }
-    }
-
     private func withdraw(_ key: String) {
-        guard approvals.removeValue(forKey: key) != nil else { return }
+        guard approvals.remove(key) else { return }
         eventContinuation.yield(.requestWithdrawn(id: key))
         approvalsChanged()
     }
 
-    private func withdrawApprovals() { for key in Array(approvals.keys) { withdraw(key) } }
-
-    private static func key(_ id: JSONValue) -> String {
-        switch id {
-        case .string(let s): "codex-" + s
-        case .number(let n): "codex-\(Int(n))"
-        default: "codex-?"
-        }
-    }
+    private func withdrawApprovals() { for key in approvals.keys { withdraw(key) } }
 
     /// Every request gets an answer: Codex waits for it.
     private func serverRequest(_ method: String, id: JSONValue, _ params: JSONValue) {
-        let session: [JSONValue] = [["type": "acceptForSession", "destination": "session", "help": "Codex won’t ask for this again in this Session."]]
-        switch method {
-        case "item/commandExecution/requestApproval":
-            let call = CodexItem.command(params["command"] ?? .null, actions: [])
-            let offered = params["availableDecisions"]?.arrayValue
-            var reason = params["reason"]?.stringValue
-            if let host = params["networkApprovalContext"]?["host"]?.stringValue {
-                reason = [reason, "Connects to \(host)."].compactMap(\.self).joined(separator: " ")
-            }
-            // More than the command itself: the user must see it to allow it.
-            if let extra = params["additionalPermissions"], extra != .null, let data = try? JSONEncoder().encode(extra) {
-                reason = [reason, "Also asks for: \(String(decoding: data, as: UTF8.self))"].compactMap(\.self).joined(separator: " ")
-            }
-            ask(ToolPermissionRequest(requestID: Self.key(id), toolName: call.name, input: call.input, description: reason,
-                                      permissionSuggestions: offered?.contains("acceptForSession") == true ? session : []), id)
-        case "item/fileChange/requestApproval":
-            let calls = params["itemId"]?.stringValue.flatMap { patches[$0] }.map(CodexItem.calls) ?? []
-            // One file shows as its edit; several, or a change that isn't known, as what there is to show.
-            var input: JSONValue = calls.count == 1 ? calls[0].input : ["files": .array(calls.map(\.input))]
-            if case .object(var fields) = input, let root = params["grantRoot"], root != .null {
-                fields["grantRoot"] = root
-                input = .object(fields)
-            }
-            ask(ToolPermissionRequest(requestID: Self.key(id), toolName: calls.count == 1 ? calls[0].name : "Edit files", input: input,
-                                      description: params["reason"]?.stringValue, permissionSuggestions: session), id)
-        case "item/permissions/requestApproval":
-            // Without the `null`s: the answer's type has no place for them.
-            let asked = (params["permissions"]?.objectValue ?? [:]).filter { $0.value != .null }
-            var request = ToolPermissionRequest(requestID: Self.key(id), toolName: "request_permissions", input: .object(asked),
-                                                description: params["reason"]?.stringValue, permissionSuggestions: session)
-            request.displayName = "more access"
-            request.access = Self.access(asked)
-            ask(request, id, .permissions(.object(asked)))
-        case "item/tool/requestUserInput":
-            let questions = params["questions"]?.arrayValue ?? []
-            let ids = questions.compactMap { q in q["question"]?.stringValue.flatMap { text in q["id"]?.stringValue.map { (text, $0) } } }
-            ask(ToolPermissionRequest(requestID: Self.key(id), toolName: ToolPermissionRequest.questionTool, input: ["questions": .array(questions)],
-                                      description: nil), id, .questions(Dictionary(ids) { first, _ in first }))
-        case "mcpServer/elicitation/request":
-            if let request = Self.mcpCall(params, key: Self.key(id), session: session) { return ask(request, id, .mcpCall) }
-            // An approval of a kind that isn't known mustn't pass for a server's own form.
-            if params["_meta"]?["codex_approval_kind"] == nil, let server = params["serverName"]?.stringValue,
-               let form = MCPForm(server: server, params) {
-                var request = ToolPermissionRequest(requestID: Self.key(id), toolName: "elicitation", input: .object([:]), description: nil)
-                request.form = form
-                return ask(request, id, form.url == nil ? .form : .link)
-            }
-            refuse(id, ["result": ["action": "cancel", "content": .null, "_meta": .null]], "input for an MCP server")
-        case "item/tool/call":
-            callAppTool(id, params)
-        default:
-            refuse(id, ["error": ["code": -32601, "message": "not supported by this client"]], method)
+        if method == "item/tool/call" { return callAppTool(id, params) }
+        switch CodexApprovals.read(method, id: id, params, patch: { patches[$0] }) {
+        case .ask(let request, let kind):
+            approvals.add(request, id: id, kind)
+            eventContinuation.yield(.request(request))
+            setState(.awaitingApproval)
+        case .refuse(let answer, let what):
+            eventContinuation.yield(.failed("Codex asked for \(what), which isn't supported here yet. It was refused."))
+            Task { [weak self] in try? await self?.write(.object(answer.merging(["id": id]) { $1 })) }
         }
     }
 
@@ -772,81 +689,13 @@ public final class CodexRunner: ChatRunner {
         guard let tool = servedTools.codexTool(namespace: params["namespace"]?.stringValue, params["tool"]?.stringValue) else {
             return answer("Not available in this session. Go on without it, and don't call it again.", isError: true)
         }
-        let item = params["callId"]?.stringValue ?? Self.key(id)
+        let item = params["callId"]?.stringValue ?? CodexApprovals.key(id)
         toolCalls[item] = Task { [weak self] in
             let (text, isError) = await tool.handler(AppToolCall(arguments: params["arguments"] ?? .object([:]), toolUseID: item))
             guard !Task.isCancelled else { return }
             self?.toolCalls[item] = nil
             answer(text, isError: isError)
         }
-    }
-
-    /// The MCP tool call an elicitation asks for; nil when it wants something else, or more than a yes or no.
-    private static func mcpCall(_ params: JSONValue, key: String, session: [JSONValue]) -> ToolPermissionRequest? {
-        guard let meta = params["_meta"], meta["codex_approval_kind"]?.stringValue == "mcp_tool_call",
-              let server = params["serverName"]?.stringValue, let tool = meta["tool_name"]?.stringValue,
-              params["requestedSchema"]?["required"]?.arrayValue?.isEmpty ?? true else { return nil }
-        func offers(_ scope: String) -> Bool {
-            meta["persist"]?.stringValue == scope || meta["persist"]?.arrayValue?.contains(.string(scope)) == true
-        }
-        // Codex writes this rule itself; the app never edits its config (ADR 0224).
-        let always: [JSONValue] = [["type": "acceptAlways", "destination": "userSettings",
-                                    "help": "Codex won’t ask for this tool again. It keeps the rule in its config.toml, where you can remove it."]]
-        var request = ToolPermissionRequest(requestID: key, toolName: "mcp__\(server)__\(tool)", input: meta["tool_params"] ?? .null,
-                                            description: nil,
-                                            permissionSuggestions: (offers("session") ? session : []) + (offers("always") ? always : []))
-        request.displayName = tool
-        return request
-    }
-
-    /// The access asked for, in words; what isn't known is shown as it came, so nothing is granted unseen.
-    private static func access(_ asked: [String: JSONValue]) -> [String] {
-        func raw(_ value: JSONValue) -> String { (try? JSONEncoder().encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? "?" }
-        var lines: [String] = []
-        for (kind, value) in asked.sorted(by: { $0.key < $1.key }) {
-            let fields = (value.objectValue ?? [:]).filter { $0.value != .null }
-            switch kind {
-            case "network" where fields == ["enabled": true]:
-                lines.append("Use the network")
-            case "fileSystem" where fields["globScanMaxDepth"] == nil:
-                // `entries` says all; `read` and `write` are its older form.
-                let entries = fields["entries"]?.arrayValue ?? ["read", "write"].flatMap { access in
-                    (fields[access]?.arrayValue ?? []).map { ["access": .string(access), "path": ["type": "path", "path": $0]] }
-                }
-                for entry in entries {
-                    let path = entry["path"]?["type"] == "path" ? entry["path"]?["path"]?.stringValue : nil
-                    switch (entry["access"]?.stringValue, path) {
-                    case ("read", let path?): lines.append("Read \(path)")
-                    case ("write", let path?): lines.append("Write to \(path)")
-                    default: lines.append(raw(entry))
-                    }
-                }
-            default:
-                lines.append("\(kind): \(raw(value))")
-            }
-        }
-        return lines
-    }
-
-    /// What a message asks, in the question card's shape. The models that ask this way don't wait for a result (codex-facts).
-    private static func question(_ item: JSONValue, id: String) -> ToolPermissionRequest? {
-        guard item["delivery"] == "async", let asked = item["questions"]?.arrayValue, !asked.isEmpty else { return nil }
-        let questions = asked.map { q -> JSONValue in
-            ["question": q["title"] ?? "", "options": .array((q["options"]?.arrayValue ?? []).map { ["label": $0] })]
-        }
-        return ToolPermissionRequest(requestID: "codex-question-" + id, toolName: ToolPermissionRequest.questionTool,
-                                     input: ["questions": .array(questions)], description: nil)
-    }
-
-    private func ask(_ request: ToolPermissionRequest, _ id: JSONValue, _ kind: Kind = .approval) {
-        approvals[request.requestID] = Approval(id: id, kind: kind)
-        eventContinuation.yield(.request(request))
-        setState(.awaitingApproval)
-    }
-
-    private func refuse(_ id: JSONValue, _ answer: [String: JSONValue], _ what: String) {
-        eventContinuation.yield(.failed("Codex asked for \(what), which isn't supported here yet. It was refused."))
-        Task { [weak self] in try? await self?.write(.object(answer.merging(["id": id]) { $1 })) }
     }
 
     /// Names the thread, in Codex's own list too.
@@ -957,7 +806,7 @@ public final class CodexRunner: ChatRunner {
             if let limits = PlanLimits(codex: params["rateLimits"] ?? .null, isPartial: true) { eventContinuation.yield(.planLimits(limits)) }
         case "mcpServer/startupStatus/updated": connectorStartup.note(params)
         case "serverRequest/resolved":
-            if let id = params["requestId"] { withdraw(Self.key(id)) }
+            if let id = params["requestId"] { withdraw(CodexApprovals.key(id)) }
         case "error":
             if CodexLogin.isRefused(params["error"]?["codexErrorInfo"] ?? .null) { eventContinuation.yield(.notLoggedIn) }
             // Codex tries again by itself; otherwise the turn's end says it failed.
@@ -1008,7 +857,7 @@ public final class CodexRunner: ChatRunner {
             eventContinuation.yield(.reply(id: id, .blockEnded(0)))
             eventContinuation.yield(.reply(id: id, .ended))
         }
-        if type == "AgentMessage", let question = Self.question(item, id: id) { eventContinuation.yield(.question(question)) }
+        if type == "AgentMessage", let question = CodexApprovals.question(item, id: id) { eventContinuation.yield(.question(question)) }
         eventContinuation.yield(.transcriptWritten)
     }
 
