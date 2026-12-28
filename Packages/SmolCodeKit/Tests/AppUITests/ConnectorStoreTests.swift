@@ -2,6 +2,7 @@ import AppCore
 import Foundation
 import Runners
 import SessionIndex
+import Synchronization
 import TestFixtures
 import Testing
 @testable import AppUI
@@ -23,7 +24,11 @@ struct ConnectorStoreTests {
             report(list)
             return .signedIn
         }
-        func reconnect(_ server: String) async throws { try await whileReconnecting() }
+        private(set) var reconnects = 0
+        func reconnect(_ server: String) async throws {
+            reconnects += 1
+            try await whileReconnecting()
+        }
         func needsRestart(after error: any Error) -> Bool { false }
         func stop() async { stops += 1 }
     }
@@ -184,5 +189,21 @@ struct ConnectorStoreTests {
         #expect([here, there, work].map { app.store.status(at: $0)?.servers.count } == [2, 2, 1])
         #expect(await app.store.disconnect(MCPServerStatus(name: "db", state: .connected, origin: .config), at: here) == nil)
         #expect(app.store.status(at: here)?.status("db")?.state == .needsAuth && app.store.status(at: there)?.status("db")?.state == .connected)
+    }
+
+    /// Two refreshes share the folder's helper: the first to end mustn't stop it under the other.
+    @Test func aHelperStaysUntilEveryRefreshIsDone() async {
+        let app = App(), place = app.place(), slow = Mutex(true)
+        app.part.helper.whileReconnecting = { [part = app.part] in
+            guard part.helper.reconnects == 1 else { return }
+            for _ in 0..<1000 where slow.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(2)) }
+        }
+        let first = Task { await app.store.refresh("db", at: place) }
+        while app.part.helper.reconnects == 0 { await Task.yield() }
+        await app.store.refresh("web", at: place)
+        #expect(app.part.helper.stops == 0 && app.store.isChecking(place) && app.store.helpers.count == 1)
+        slow.withLock { $0 = false }
+        await first.value
+        #expect(app.part.helper.stops == 1 && !app.store.isChecking(place) && app.store.helpers.isEmpty && app.message == nil)
     }
 }

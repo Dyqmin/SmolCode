@@ -29,7 +29,8 @@ final class ConnectorStore {
     /// The Account-wide part of the last status (claude.ai connectors, plugin servers), by Account (ADR 0135).
     private(set) var accountStatuses: [String: MCPStatusSnapshot] = [:]
     /// Folders whose status is being checked.
-    private(set) var checking: Set<String> = []
+    /// How many checks and refreshes of each are under way: they share its helper.
+    private(set) var checking: [String: Int] = [:]
     /// Sign-ins in progress or failed, by folder and Account + server name.
     private(set) var signIns: [String: MCPSignIn] = [:]
     /// Per-tool permissions (ADR 0135), `"<account>|<server>|<tool>"` → `MCPToolPolicy` raw value. App-owned (defaults key
@@ -93,7 +94,7 @@ final class ConnectorStore {
         try? data.write(to: file, options: .atomic)
     }
 
-    func isChecking(_ place: ConnectorPlace) -> Bool { checking.contains(place.key) }
+    func isChecking(_ place: ConnectorPlace) -> Bool { checking[place.key] != nil }
 
     // MARK: Rows
 
@@ -232,16 +233,16 @@ final class ConnectorStore {
     /// Refresh: the status from the running process, or from a helper started for it and stopped after.
     func check(_ place: ConnectorPlace) async {
         let key = place.key
-        guard !checking.contains(key) else { return }
-        checking.insert(key)
+        guard checking[key] == nil else { return }
+        checking[key, default: 0] += 1
         // What the last try said.
         if let last = needs.message(), last.hasPrefix("Couldn't refresh") || last.hasPrefix("Couldn't check the MCP") { needs.show(nil) }
         do {
-            guard let running = try await control(place, start: true) else { checking.remove(key); return }
+            guard let running = try await control(place, start: true) else { checkEnded(key); return }
             do { record(try await running.settledStatus(), at: place) } catch where running.needsRestart(after: error) {
                 guard await needs.stopIdleProcess(place.session) else {
                     needs.show("Couldn't refresh: a server this Session was started without has been removed. Refresh again once \(place.account.harness.agentName) is done and no command runs.")
-                    checking.remove(key)
+                    checkEnded(key)
                     return
                 }
                 // The next message starts it anew. Until then a helper tells.
@@ -250,23 +251,28 @@ final class ConnectorStore {
         } catch {
             needs.show("Couldn't check the MCP servers: \(error)")
         }
-        checking.remove(key)  // or the helper would count as still in use
+        checkEnded(key)  // or the helper would count as still in use
         await releaseHelperIfDone(key)
     }
 
     /// Refresh tools list: reconnects, then the status again (the running process, or a helper).
     func refresh(_ name: String, at place: ConnectorPlace) async {
         let key = place.key
-        checking.insert(key)
+        checking[key, default: 0] += 1
         do {
-            guard let control = try await control(place, start: true) else { checking.remove(key); return }
+            guard let control = try await control(place, start: true) else { checkEnded(key); return }
             try await control.reconnect(name)
             record(try await control.settledStatus(), at: place)
         } catch {
             needs.show("Couldn't refresh \(name): \(error)")
         }
-        checking.remove(key)
+        checkEnded(key)
         await releaseHelperIfDone(key)
+    }
+
+    private func checkEnded(_ key: String) {
+        guard let n = checking[key] else { return }
+        checking[key] = n > 1 ? n - 1 : nil
     }
 
     /// Stops the folder's helper once nothing waits on it.
@@ -276,7 +282,7 @@ final class ConnectorStore {
             if case .failed = signIn.phase { return false }
             return true
         }
-        guard !waiting, !checking.contains(key), let helper = helpers.removeValue(forKey: key) else { return }
+        guard !waiting, checking[key] == nil, let helper = helpers.removeValue(forKey: key) else { return }
         await helper.stop()
     }
 
