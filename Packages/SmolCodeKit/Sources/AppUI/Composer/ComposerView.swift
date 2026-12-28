@@ -197,7 +197,7 @@ struct ComposerView: View {
                     .buttonStyle(WashButtonStyle(prominent: true, shape: .circle, size: theme.controls.composerSend - 2))  // raw: 36 pt
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(chip == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                              && (shellMode || (nothingToSendAlone && nextStepAnswer == nil && openOffer == nil)))
+                              && (shellMode || (!waiting.goesAlone && nextStepAnswer == nil && openOffer == nil)))
                     .help(shellMode ? "Run (Return)" : "Send (Return)").accessibilityLabel(shellMode ? "Run" : "Send")
                     .padding(.leading, theme.spacing.xxs)
             }
@@ -207,11 +207,7 @@ struct ComposerView: View {
                                        radius: multiline ? theme.radius.panel - theme.spacing.xs : theme.radius.panel))
     }
 
-    /// Nothing waits that an empty field would send by itself: command output, code comments, images. Quotes need a message.
-    private var nothingToSendAlone: Bool {
-        let id = model.selectedSessionID
-        return model.shellCommands.attached(to: id).isEmpty && model.composer.comments(of: id).isEmpty && model.composer.images(of: id).isEmpty
-    }
+    private var waiting: ComposerWaiting { ComposerWaiting(for: model.selectedSessionID, in: model.composer, model.shellCommands) }
 
     private func attach(_ images: [PromptImage]) {
         if let id = model.selectedSessionID { model.composer.attach(images, for: id) }
@@ -413,11 +409,11 @@ struct ComposerView: View {
     private func send(orAnswer: Bool) -> Bool {
         guard let id = model.selectedSessionID else { return false }
         let args = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if orAnswer, chip == nil, !shellMode, args.isEmpty, nothingToSendAlone, let offer = openOffer {
+        if orAnswer, chip == nil, !shellMode, args.isEmpty, !waiting.goesAlone, let offer = openOffer {
             model.nestedWork.answerOffer(offer, .newSession)
             return true
         }
-        if orAnswer, chip == nil, !shellMode, args.isEmpty, nothingToSendAlone, let answer = nextStepAnswer {
+        if orAnswer, chip == nil, !shellMode, args.isEmpty, !waiting.goesAlone, let answer = nextStepAnswer {
             Task { await model.send(answer, to: id) }
             return true
         }
@@ -437,7 +433,7 @@ struct ComposerView: View {
         }
         // Return on an empty field with commands, code comments or images attached sends just them: Claude looks
         // at the output or the images, or reads the comments as what to do (ADR 0114).
-        guard !args.isEmpty || !nothingToSendAlone else { return false }
+        guard !args.isEmpty || waiting.goesAlone else { return false }
         text = ""
         pickerDismissed = false
         Task { await model.sendTyped(args, in: id) }

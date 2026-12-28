@@ -55,6 +55,21 @@ struct ComposerStoreTests {
         #expect(composer.quotes(of: a).isEmpty)
     }
 
+    @Test func whatWaitsIsCountedByKind() throws {
+        let composer = ComposerStore { Issue.record("\($0)") }
+        let shell = ShellCommandStore(defaults: MemoryDefaults(), services: { nil }, onLongCommandEnd: {})
+        func waiting(_ id: SessionID?) -> ComposerWaiting { ComposerWaiting(for: id, in: composer, shell) }
+        composer.quote("one", for: a)
+        composer.attachExcerpt(path: "x", lines: 1...1, text: "code", for: a)
+        #expect(waiting(a) == ComposerWaiting(quotes: 1, excerpts: 1))
+        #expect(!waiting(a).goesAlone && waiting(a).attachments == 2)
+        composer.attach([try image(side: 4)], for: a)
+        #expect(waiting(a).goesAlone && waiting(a).attachments == 3)
+        composer.addComment(path: "x", lines: 1...1, code: "", text: "note", for: b)
+        #expect(waiting(b).goesAlone && waiting(b).attachments == 0 && waiting(b).comments == 1)
+        #expect(waiting(nil) == ComposerWaiting())
+    }
+
     @Test func imagesWaitForTheirSession() async throws {
         var errors: [String] = []
         let composer = ComposerStore { errors.append($0) }

@@ -66,10 +66,8 @@ struct FloatingComposer: View {
     }
 
     private func bar(_ draft: ComposerDraft) -> some View {
-        let id = model.selectedSessionID, composer = model.composer
-        let comments = composer.comments(of: id).count
-        let others = composer.quotes(of: id).count + composer.excerpts(of: id).count + composer.images(of: id).count
-            + model.shellCommands.attached(to: id).count
+        let waiting = ComposerWaiting(for: model.selectedSessionID, in: model.composer, model.shellCommands)
+        let comments = waiting.comments, others = waiting.attachments
         let typed = draft.summary
         return HStack(spacing: theme.spacing.xs) {
             Button { draft.floatingOpen = true } label: {
