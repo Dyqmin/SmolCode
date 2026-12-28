@@ -1,6 +1,7 @@
 import AppCore
 import Foundation
 import Git
+import Observation
 import Processes
 @testable import SessionIndex
 import Synchronization
@@ -32,6 +33,7 @@ final class SilentTerminal: TerminalConnection {
 final class FakeTerminals: TerminalLaunching {
     struct Failure: Error {}
     let fails = Mutex(false), held = Mutex(false)
+    let last = Mutex<SilentTerminal?>(nil)
     private let commands = Mutex<[TerminalCommand]>([])
     var launched: [TerminalCommand] { commands.withLock { $0 } }
 
@@ -39,7 +41,9 @@ final class FakeTerminals: TerminalLaunching {
         commands.withLock { $0.append(command) }
         for _ in 0..<1000 where held.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(2)) }  // a test that's wrong ends too
         if fails.withLock({ $0 }) { throw Failure() }
-        return SilentTerminal()
+        let terminal = SilentTerminal()
+        last.withLock { $0 = terminal }
+        return terminal
     }
 }
 
@@ -64,6 +68,18 @@ struct TerminalCoordinatorTests {
     private func end() async {
         await model.services.pool.shutdownAll()
         try? FileManager.default.removeItem(at: root)
+    }
+
+    /// `/exit`, or a crash: nobody closed it, and the views still have to hear of it.
+    @Test(.timeLimit(.minutes(1))) func aTerminalThatEndsByItselfIsSeen() async throws {
+        await model.terminals.open(id)
+        #expect(model.terminals.isRunning(id))
+        let changed = Mutex(false)
+        withObservationTracking { _ = model.terminals[id]?.isProcessRunning } onChange: { changed.withLock { $0 = true } }
+        await terminals.last.withLock { $0 }?.terminate()
+        for _ in 0..<500 where model.terminals.isRunning(id) || !changed.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
+        #expect(!model.terminals.isRunning(id) && changed.withLock { $0 })
+        await end()
     }
 
     @Test(.timeLimit(.minutes(1))) func aCommandRunsInTheTerminalItOpens() async throws {

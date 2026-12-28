@@ -22,6 +22,8 @@ final class TerminalCoordinator {
 
     /// Terminal Runners by Session. Each owns its terminal view, so scrollback survives toggling.
     private(set) var runners: [SessionID: EmbeddedTerminalRunner] = [:]
+    /// The Sessions whose terminal has a process, as their Runners last said.
+    private var up: Set<SessionID> = []
     /// The Sessions whose terminal is starting (the launching state).
     private(set) var launching: Set<SessionID> = []
     /// Attention states of terminal Sessions, from their program status (OSC 7501, ADR 0164). Nil until first use.
@@ -50,10 +52,14 @@ final class TerminalCoordinator {
         self.needs = needs
     }
 
-    subscript(_ id: SessionID?) -> EmbeddedTerminalRunner? { id.flatMap { runners[$0] } }
+    /// Whoever reads whether it runs hears of its end, also when nobody closed it (`/exit`, a crash): the Runner itself isn't observed.
+    subscript(_ id: SessionID?) -> EmbeddedTerminalRunner? {
+        _ = up
+        return id.flatMap { runners[$0] }
+    }
 
     /// The terminal has the Session: its process runs, or is on its way.
-    func isRunning(_ id: SessionID) -> Bool { runners[id]?.isProcessRunning == true || lifecycle.phase(of: id) == .starting(.terminal) }
+    func isRunning(_ id: SessionID) -> Bool { self[id]?.isProcessRunning == true || lifecycle.phase(of: id) == .starting(.terminal) }
 
     /// Terminal is the default Strategy for every Session (the billing safeguard, ADR 0027). A setting.
     var isDefault: Bool { defaults.bool(forKey: "terminalByDefault") }
@@ -81,6 +87,13 @@ final class TerminalCoordinator {
         let runner = try part.makeTerminal(for: id, services: services, attention: center)
         runner.launchArguments = { [weak self] in self?.launchArguments(for: $0) ?? [] }
         runners[id] = runner
+        let states = runner.state  // ends with the Runner
+        Task { [weak self, weak runner] in
+            for await _ in states {
+                guard let self, let runner else { return }
+                if runner.isProcessRunning != up.contains(id) { if runner.isProcessRunning { up.insert(id) } else { up.remove(id) } }
+            }
+        }
         return runner
     }
 
