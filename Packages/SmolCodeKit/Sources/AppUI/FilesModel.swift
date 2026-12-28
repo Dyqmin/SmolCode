@@ -129,15 +129,10 @@ final class FilesModel {
     @ObservationIgnored private var readRun: UUID?
     /// Bumped after each git run, changed or not.
     fileprivate(set) var gitRefreshes = 0
-    /// Untracked files' line counts (nil: binary or too large), and the dates they were counted at.
-    fileprivate(set) var lineCounts: [String: Int?] = [:]
-    @ObservationIgnored fileprivate var countDates: [String: Date?] = [:]
-    /// Bumped when line counts come in (the list's rows on screen show them).
-    fileprivate(set) var countsGeneration = 0
+    /// The lines of the Git list's untracked files.
+    let lineCounts = UntrackedLineCounts()
     /// The Git list's untracked files are shown (their row is open).
     var untrackedExpanded = false
-    @ObservationIgnored fileprivate var countQueue: Set<String> = []
-    @ObservationIgnored fileprivate var countWanted: Set<String> = []
     /// Bumped when the Session's or git's changes change: the shown file's diff is worked out again.
     @ObservationIgnored fileprivate var sourceGeneration = 0
     /// The shown tab's diff, and its file's lines.
@@ -173,6 +168,7 @@ final class FilesModel {
         let state = saved[folder]
         expanded = state?.expanded ?? []
         scrolled = state?.scrolled ?? [:]
+        lineCounts.attach(folder)
         gitStatus.attach(folder, ignored: state?.ignored ?? .init())
         let watcher = FolderWatcher(folder: folder) { [weak self] changes in
             Task { @MainActor in self?.folderChanged(changes) }
@@ -230,10 +226,7 @@ final class FilesModel {
         git = .idle
         gitRun = nil
         gitAgain = false
-        lineCounts = [:]
-        countDates = [:]
-        countQueue = []
-        countWanted = []
+        lineCounts.detach()
         shownDiff = nil
         diffKey = nil
         diffTask?.cancel()
@@ -552,47 +545,7 @@ extension FilesModel {
             guard case .loaded(let tracked, let untracked) = git else { return nil }
             if let row = tracked.first(where: { $0.path == path }) { return row }
             guard untracked.contains(path) else { return nil }
-            return ChangeRow(path: path, kind: .untracked, added: lineCounts[path] ?? nil, removed: 0)
-        }
-    }
-
-    // MARK: Untracked files' lines
-
-    /// Counts the lines of these untracked files off the main thread (the list asks for the rows it shows; a
-    /// folder can hold thousands), batched per turn of the run loop. A file counted already is counted again only
-    /// when its date changed.
-    func countLines(_ paths: [String]) {
-        guard folder != nil else { return }
-        let fresh = paths.filter { !countQueue.contains($0) }
-        guard !fresh.isEmpty else { return }
-        let first = countWanted.isEmpty
-        countWanted.formUnion(fresh)
-        if first { Task { [weak self] in self?.countWantedLines() } }
-    }
-
-    private func countWantedLines() {
-        guard let folder, !countWanted.isEmpty else { return }
-        let wanted = Array(countWanted)
-        countWanted = []
-        countQueue.formUnion(wanted)
-        let known = countDates
-        Task { [weak self] in
-            let counted = await Task.detached(priority: .utility) { () -> [(String, Date?, Int?)] in
-                wanted.compactMap { path in
-                    let url = folder.appending(path: path)
-                    let date = FileContent.modified(url)
-                    if let known = known[path], known == date { return nil }
-                    return (path, date, FileContent.lineCount(url))
-                }
-            }.value
-            guard let self, self.folder == folder else { return }
-            self.countQueue.subtract(wanted)
-            guard !counted.isEmpty else { return }
-            for (path, date, lines) in counted {
-                self.countDates[path] = date
-                self.lineCounts[path] = lines
-            }
-            self.countsGeneration += 1
+            return ChangeRow(path: path, kind: .untracked, added: lineCounts.known[path] ?? nil, removed: 0)
         }
     }
 

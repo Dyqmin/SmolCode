@@ -140,10 +140,10 @@ struct FileOutline: NSViewRepresentable {
                 // New git marks: the rows on screen show them again; the others get theirs when they're made.
                 refreshRows { !($0 is ChangeNode) && !($0 is UntrackedNode) }
             }
-            if shownCounts != files.countsGeneration || shownRefreshes != files.gitRefreshes {
+            if shownCounts != files.lineCounts.generation || shownRefreshes != files.gitRefreshes {
                 // New counts show; after a git run the rows on screen are offered for counting again (only files
                 // whose date changed are read).
-                shownCounts = files.countsGeneration
+                shownCounts = files.lineCounts.generation
                 shownRefreshes = files.gitRefreshes
                 refreshRows { ($0 as? ChangeNode)?.row.kind == .untracked }
             }
@@ -349,8 +349,8 @@ struct FileOutline: NSViewRepresentable {
             if let change = node as? ChangeNode {
                 var row = change.row
                 if row.kind == .untracked {
-                    if let counted = files.lineCounts[row.path] { row.added = counted }
-                    files.countLines([row.path])
+                    if let counted = files.lineCounts.known[row.path] { row.added = counted }
+                    files.lineCounts.count([row.path])
                 }
                 cell.configure(change: row)
             } else if let untracked = node as? UntrackedNode {

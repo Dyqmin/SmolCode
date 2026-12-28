@@ -217,19 +217,19 @@ struct FilesModelTests {
         files.mode = .git
         try await eventually { if case .loaded = files.git { true } else { false } }
         #expect(files.git == .loaded(tracked: [.init(path: "a.ts", kind: .modified, added: 1, removed: 1)], untracked: ["new.ts"]))
-        files.countLines(["new.ts"])
-        try await eventually { files.lineCounts["new.ts"] == 3 }
+        files.lineCounts.count(["new.ts"])
+        try await eventually { files.lineCounts.known["new.ts"] == 3 }
         // Counted again once it changes (its date tells), and again after the panel closes and opens.
         try write("new.ts", "1\n2\n3\n4\n")
         try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(5)],
                                               ofItemAtPath: folder.appending(path: "new.ts").path)
-        files.countLines(["new.ts"])
-        try await eventually { files.lineCounts["new.ts"] == 4 }
+        files.lineCounts.count(["new.ts"])
+        try await eventually { files.lineCounts.known["new.ts"] == 4 }
         files.detach()
         files.attach(folder)
         try await eventually { if case .loaded = files.git { true } else { false } }
-        files.countLines(["new.ts"])
-        try await eventually { files.lineCounts["new.ts"] == 4 }
+        files.lineCounts.count(["new.ts"])
+        try await eventually { files.lineCounts.known["new.ts"] == 4 }
 
         files.openChange("a.ts")
         try await eventually { files.selectedFile.flatMap(files.diff(for:)) != nil }
