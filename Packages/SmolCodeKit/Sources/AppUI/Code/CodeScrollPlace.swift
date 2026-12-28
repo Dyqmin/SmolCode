@@ -103,6 +103,11 @@ final class CodeScrollPlace {
             layout.ensureLayout(forCharacterRange: NSRange(location: 0, length: NSMaxRange(range)))
             let glyph = layout.glyphIndexForCharacter(at: range.location)
             let line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            // And the screen around it: the text view is only as tall as what's laid out, and the scroll is held to that.
+            if let container = textView.textContainer {
+                layout.ensureLayout(forBoundingRect: NSRect(x: 0, y: line.midY - visible / 2, width: line.width, height: visible), in: container)
+                textView.sizeToFit()
+            }
             let y = line.midY + textView.textContainerOrigin.y - visible / 2
             let top = max(0, min(y, textView.bounds.height - visible))
             clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: top))

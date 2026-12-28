@@ -97,8 +97,7 @@ struct CodeTextViewLinesTests {
         shown.reveal = (120, 1)
         let opened = try await open(shown)
         defer { opened.window.close() }
-        // In view, not always in the middle: the text view may not be as tall as its text yet, which the scroll is held to.
-        #expect(opened.clip.bounds.contains(NSPoint(x: 1, y: opened.line("line 120").midY)))
+        #expect(abs(opened.line("line 120").midY - opened.clip.bounds.midY) < 2)
         opened.clip.scroll(to: .zero)
         shown.marks = [TextMark(line: 2, range: 0..<4)]  // an update of something else
         try await settle(opened)
@@ -106,6 +105,38 @@ struct CodeTextViewLinesTests {
         shown.reveal = (120, 2)
         try await settle(opened)
         #expect(abs(opened.line("line 120").midY - opened.clip.bounds.midY) < 2)
+    }
+
+    /// The first jump comes while the text is laid out only as far as it was needed, and the text view is only as tall as that:
+    /// held to that height, the line landed below the middle.
+    @Test(arguments: [(60, true), (150, true), (198, false)])
+    func theFirstJumpLandsInTheMiddle(line: Int, middle: Bool) async throws {
+        let shown = Shown()
+        shown.reveal = (line, 1)
+        let opened = try await open(shown)
+        defer { opened.window.close() }
+        let at = opened.line("line \(line)")
+        if middle {
+            #expect(abs(at.midY - opened.clip.bounds.midY) < 2)
+        } else {
+            // Near the end: as far as the text goes.
+            #expect(opened.clip.bounds.contains(NSPoint(x: 1, y: at.midY)))
+            #expect(abs(opened.clip.bounds.maxY - opened.text.bounds.maxY) < 8)
+        }
+    }
+
+    /// Lines shown again above keep the line at the top where it was, also far down the text.
+    @Test func unfoldingFarAboveKeepsTheTopLine() async throws {
+        let shown = Shown()
+        shown.folds = LineFolds(changes: LineChanges(added: IndexSet(integersIn: 80..<200)), lineCount: 200)
+        let opened = try await open(shown)
+        defer { opened.window.close() }
+        opened.clip.scroll(to: NSPoint(x: 0, y: opened.line("line 120").minY))
+        opened.scroll.reflectScrolledClipView(opened.clip)
+        shown.folds = nil
+        try await settle(opened)
+        #expect(opened.text.string.hasPrefix("line 1\n"))
+        #expect(abs(opened.line("line 120").minY - opened.clip.bounds.minY) < 2)
     }
 
     /// Marks are washed on the file's lines, also while some fold, and come back after a new text.
