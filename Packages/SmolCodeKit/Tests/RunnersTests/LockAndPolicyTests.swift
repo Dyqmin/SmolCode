@@ -268,6 +268,43 @@ import Testing
     _ = await start.result
 }
 
+/// Stopping one takes seconds: another that got a prompt meanwhile isn't idle any more.
+@Test @MainActor func aSweepLeavesARunnerThatGotBusyMeanwhile() async throws {
+    let clock = TestClock(), cwd = URL(fileURLWithPath: "/tmp")
+    let pool = RunnerPool(policy: RunnerPolicy(idleTimeout: .seconds(300)), now: { clock.now })
+    let runners = ["a", "b"].map { _ in FakeRunner(clock: clock) }
+    for (runner, id) in zip(runners, ["a", "b"]) {
+        runner.shutdownDelay = .milliseconds(100)
+        try await pool.start(runner, .resume(SessionID(id)), cwd: cwd)
+    }
+    clock.advance(.seconds(300))
+    let sweep = Task { await pool.sweep() }
+    #expect(await eventually { runners.contains(where: \.isStopping) })
+    let other = try #require(runners.first { !$0.isStopping })
+    try await other.send("x")
+    #expect(await sweep.value.count == 1)
+    #expect(other.shutdownCount == 0 && other.currentState == .running)
+}
+
+/// The same when it makes room: with a lower limit it stops several.
+@Test @MainActor func makingRoomLeavesARunnerThatGotBusyMeanwhile() async throws {
+    let clock = TestClock(), cwd = URL(fileURLWithPath: "/tmp")
+    let pool = RunnerPool(policy: RunnerPolicy(maxRunning: 3), now: { clock.now })
+    let runners = (0..<3).map { _ in FakeRunner(clock: clock) }
+    for (i, runner) in runners.enumerated() {
+        runner.shutdownDelay = .milliseconds(100)
+        try await pool.start(runner, .resume(SessionID("s\(i)")), cwd: cwd)
+        clock.advance(.seconds(1))
+    }
+    pool.policy = RunnerPolicy(maxRunning: 2)
+    let new = FakeRunner(clock: clock)
+    let start = Task { try await pool.start(new, .resume(SessionID("new")), cwd: cwd) }
+    #expect(await eventually { runners[0].isStopping })
+    try await runners[1].send("x")
+    try await start.value
+    #expect(runners[1].shutdownCount == 0 && runners.map(\.shutdownCount) == [1, 0, 1])
+}
+
 /// Its commands would end with the process (ADR 0225).
 @Test @MainActor func aRunnerWithRunningCommandsIsKeptAlive() async throws {
     let clock = TestClock()

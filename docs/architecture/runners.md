@@ -388,6 +388,7 @@ holds the Runners, injected clock). Rules in [process-lifecycle](process-lifecyc
   first shuts down the least recently used `idle` Runner(s); if every running Session is busy (running a
   turn or awaiting approval) it throws `RunnerPoolError.atCapacity(busy:)` so the UI can ask the user
   (`exceedingLimit: true` starts anyway). A busy Session is never stopped by the policy.
+- Stopping one takes seconds, so the pool looks again before each: one that got a prompt meanwhile stays.
 - Pinned Runners (`RunnerPool.pinned`, Remote Control on) and those with running commands (ADR 0225) count as busy: never swept or evicted.
 
 ## App tools (ADR 0142)

@@ -107,12 +107,19 @@ public final class RunnerPool {
         let session = launch.sessionID
         starting.insert(session)
         defer { starting.remove(session) }
-        switch policy.admit(session, among: snapshots()) {
-        case .admit: break
-        case .evict(let victims):
-            for victim in victims { await runners[victim]?.shutdown() }
-        case .atCapacity(let busy):
-            if !exceedingLimit { throw RunnerPoolError.atCapacity(busy: busy) }
+        // One at a time, looking again after each: stopping takes seconds, and one that was idle may have got a prompt meanwhile.
+        var stopped: Set<SessionID> = []
+        making: while true {
+            switch policy.admit(session, among: snapshots()) {
+            case .admit: break making
+            case .evict(let victims):
+                guard let victim = victims.first(where: { !stopped.contains($0) }) else { break making }
+                stopped.insert(victim)
+                await runners[victim]?.shutdown()
+            case .atCapacity(let busy):
+                if !exceedingLimit { throw RunnerPoolError.atCapacity(busy: busy) }
+                break making
+            }
         }
         guard !isClosing else { throw RunnerPoolError.closing }  // it may have waited for the idle ones to stop
         runners[session] = runner
@@ -127,9 +134,14 @@ public final class RunnerPool {
     /// Stops Runners idle for `policy.idleTimeout`. Returns the stopped Sessions.
     @discardableResult
     public func sweep() async -> [SessionID] {
-        let expired = policy.idleTimedOut(snapshots(), now: now())
-        for session in expired { await runners[session]?.shutdown() }
-        return expired
+        var stopped: [SessionID] = []
+        for session in policy.idleTimedOut(snapshots(), now: now()) {
+            // Stopping the ones before took seconds: it may have got a prompt meanwhile.
+            guard policy.idleTimedOut(snapshots(), now: now()).contains(session) else { continue }
+            await runners[session]?.shutdown()
+            stopped.append(session)
+        }
+        return stopped
     }
 
     /// The sweeps run while a Runner has a process (only those time out), so nothing wakes the app otherwise.
