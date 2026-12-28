@@ -104,10 +104,10 @@ struct TranscriptTable: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let c = context.coordinator
         if c.insets != insets {
-            let pinned = c.isAtEnd
+            let pinned = c.position.isAtEnd
             c.insets = insets
             Self.apply(insets, to: scroll)
-            if pinned { c.scrollToEnd() }
+            if pinned { c.position.scrollToEnd() }
         }
         let themeChanged = c.builder.theme != theme  // rows are hosted views built with the theme: rebuild them
         if themeChanged { c.themeChanged() }
@@ -135,24 +135,24 @@ struct TranscriptTable: NSViewRepresentable {
             let changed = c.builder.markers.rows.union(markers.rows)
             // Side chats arrive after the transcript: a marker under the last row makes it taller, so a view
             // at the end stays there (else the marker sat half under the composer until something re-laid out).
-            let pinned = c.isAtEnd
+            let pinned = c.position.isAtEnd
             c.builder.markers = markers
             c.reloadRows(changed)
-            if pinned { c.scrollToEnd() }
+            if pinned { c.position.scrollToEnd() }
         }
         if c.pullRequestTitles != pullRequestTitles {
             c.pullRequestTitles = pullRequestTitles
             if reloads {
                 remeasured.formUnion(transcript.rowsLinkingPullRequests())
             } else {
-                let pinned = c.isAtEnd
+                let pinned = c.position.isAtEnd
                 c.reloadRows(transcript.rowsLinkingPullRequests())
-                if pinned { c.scrollToEnd() }
+                if pinned { c.position.scrollToEnd() }
             }
         }
         if themeChanged {
             c.tail = tail
-            c.reload(scrollToEnd: c.isAtEnd)
+            c.reload(scrollToEnd: c.position.isAtEnd)
         } else if reloads {
             c.rowsChanged(tail: tail, remeasured: remeasured)
         } else if c.tail != tail {
@@ -165,7 +165,8 @@ struct TranscriptTable: NSViewRepresentable {
         let transcript: TranscriptModel
         let builder: TranscriptRowBuilder
         let heights: TranscriptRowHeights
-        weak var table: NSTableView?
+        let position = TranscriptScrollPosition()
+        weak var table: NSTableView? { didSet { position.table = table } }
         var generation = -1
         var reduceMotion = false
         var insets = FloatingInsets()
@@ -281,7 +282,7 @@ struct TranscriptTable: NSViewRepresentable {
                 if !frozen { freezeHeights() }
                 // What the user reads stays put for the whole resize: the end (the visible rows growing pushed it
                 // under the composer until the resize ended) or the top visible row.
-                let anchor = liveAnchor ?? currentAnchor()
+                let anchor = liveAnchor ?? position.currentAnchor()
                 liveAnchor = anchor
                 resizePending = true
                 let visible = table.rows(in: table.visibleRect)
@@ -294,7 +295,7 @@ struct TranscriptTable: NSViewRepresentable {
                     ctx.duration = 0
                     table.noteHeightOfRows(withIndexesChanged: range)
                 }
-                restore(anchor)
+                position.restore(anchor)
                 return
             }
             // Rows lay out at `layoutWidth`, capped at the readable column: a wider or narrower column above the cap
@@ -305,13 +306,13 @@ struct TranscriptTable: NSViewRepresentable {
         }
 
         /// Every row at the new width, keeping what the user reads in place (or the end, if they were there).
-        private func remeasureAll(width: CGFloat, anchor given: ReadingAnchor? = nil) {
+        private func remeasureAll(width: CGFloat, anchor given: TranscriptScrollPosition.ReadingAnchor? = nil) {
             guard let table else { return }
             // A column change comes from inside the window's frame change, and the scroll view then puts its clip
             // view back at the old origin: a different place in the re-measured document (narrowing the window and
             // widening it back landed ~40 rows away). So the anchor is restored again once that layout is done, and
             // a second change before then (the aside card's inset follows the window's) keeps the first anchor.
-            let anchor = given ?? pendingAnchor ?? currentAnchor()
+            let anchor = given ?? pendingAnchor ?? position.currentAnchor()
             heights.invalidate(width: width)
             remeasuredWidth = width
             // Now: the rows on screen (and a screen's worth around them). The rest keep their old heights until
@@ -335,14 +336,14 @@ struct TranscriptTable: NSViewRepresentable {
                 ctx.duration = 0
                 table.noteHeightOfRows(withIndexesChanged: now)
             }
-            restore(anchor)
+            position.restore(anchor)
             queueStale(around: visible.lowerBound)
             if pendingAnchor == nil {
                 pendingAnchor = anchor
                 DispatchQueue.main.async { [weak self] in
                     guard let self, let anchor = self.pendingAnchor else { return }
                     self.pendingAnchor = nil
-                    self.restore(anchor)
+                    self.position.restore(anchor)
                     self.trace("remeasured")
                 }
             }
@@ -379,55 +380,19 @@ struct TranscriptTable: NSViewRepresentable {
                 if CACurrentMediaTime() - start > 0.004 { break }
             }
             if !changed.isEmpty {
-                let anchor = currentAnchor(changing: changed)
+                let anchor = position.currentAnchor(changing: changed)
                 NSAnimationContext.runAnimationGroup { ctx in
                     ctx.duration = 0
                     table.noteHeightOfRows(withIndexesChanged: changed)
                 }
-                restore(anchor)
+                position.restore(anchor)
             }
             scheduleRemeasure()
         }
 
-        /// What the user reads: the end, or the first visible row and how far its top sits above the clip's.
-        private enum ReadingAnchor { case end, row(Int, offset: CGFloat) }
-        private var pendingAnchor: ReadingAnchor?
+        private var pendingAnchor: TranscriptScrollPosition.ReadingAnchor?
         /// What a live resize keeps in place, from its first re-measure to the one when it ends.
-        private var liveAnchor: ReadingAnchor?
-
-        private func currentAnchor() -> ReadingAnchor {
-            guard let table, let clip = table.enclosingScrollView?.contentView, !isAtEnd else { return .end }
-            let row = table.rows(in: table.visibleRect).lowerBound
-            guard row < table.numberOfRows else { return .end }
-            return .row(row, offset: table.rect(ofRow: row).minY - clip.bounds.minY)
-        }
-
-        /// What stays put while `rows` change height: the first visible row that isn't one of them. Holding the top row
-        /// when it was the one growing (a row just scrolled into view from above) pushed down everything the user was
-        /// reading. The end only when it's exactly there: a scroll that has just left it isn't pulled back.
-        private func currentAnchor(changing rows: IndexSet) -> ReadingAnchor {
-            guard let table, let scroll = table.enclosingScrollView else { return .end }
-            let clip = scroll.contentView.bounds
-            if abs(endOrigin - clip.minY) <= 1 { return .end }
-            let visible = table.rows(in: table.visibleRect)
-            let shown = visible.lowerBound..<max(visible.lowerBound, min(visible.upperBound, table.numberOfRows))
-            guard let row = shown.first(where: { !rows.contains($0) }) ?? shown.first else { return .end }
-            return .row(row, offset: table.rect(ofRow: row).minY - clip.minY)
-        }
-
-        private func restore(_ anchor: ReadingAnchor) {
-            guard let table, let scroll = table.enclosingScrollView else { return }
-            switch anchor {
-            case .end:
-                scrollToEnd()
-            case .row(let row, let offset):
-                guard row < table.numberOfRows else { return }
-                let y = table.rect(ofRow: row).minY - offset
-                guard abs(scroll.contentView.bounds.minY - y) > 0.5 else { return }
-                scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.minX, y: y))
-                scroll.reflectScrolledClipView(scroll.contentView)
-            }
-        }
+        private var liveAnchor: TranscriptScrollPosition.ReadingAnchor?
 
         @objc func liveResizeStarted(_ note: Notification) {
             guard !frozen, let window = table?.window, note.object as? NSWindow === window else { return }
@@ -452,7 +417,7 @@ struct TranscriptTable: NSViewRepresentable {
 
         private func freezeHeights() {
             guard let table else { return }
-            let anchor = liveAnchor ?? currentAnchor()
+            let anchor = liveAnchor ?? position.currentAnchor()
             liveAnchor = anchor
             frozen = true
             // NSTableView asks about a few hundred rows and estimates the rest from their average, then asks about a
@@ -464,7 +429,7 @@ struct TranscriptTable: NSViewRepresentable {
             let rows = table.numberOfRows
             for row in stride(from: 0, to: rows, by: 100) { _ = table.rect(ofRow: row) }
             if rows > 0 { _ = table.rect(ofRow: rows - 1) }
-            restore(anchor)
+            position.restore(anchor)
         }
 
         private func thawHeights() {
@@ -474,43 +439,12 @@ struct TranscriptTable: NSViewRepresentable {
             let anchor = liveAnchor
             liveAnchor = nil
             guard resizePending else {
-                if let anchor { restore(anchor) }
+                if let anchor { position.restore(anchor) }
                 scheduleRemeasure()  // stale rows waited for the resize
                 return
             }
             resizePending = false
             remeasureAll(width: layoutWidth, anchor: anchor)
-        }
-
-        /// Where the rows end. A table whose rows don't fill the room is as tall as the room, and stays so when the room
-        /// shrinks (the approval card floats in with the composer), so its own end is only theirs when they fill it.
-        private var rowsEnd: CGFloat {
-            guard let table, let clip = table.enclosingScrollView?.contentView else { return 0 }
-            guard table.frame.height <= clip.bounds.height else { return table.frame.maxY }
-            return table.numberOfRows > 0 ? table.rect(ofRow: table.numberOfRows - 1).maxY : 0
-        }
-
-        /// The clip view's origin at the end: the rows' end just above the bottom inset, or their top below the top one.
-        private var endOrigin: CGFloat {
-            guard let scroll = table?.enclosingScrollView else { return 0 }
-            let insets = scroll.contentInsets
-            return max(rowsEnd - scroll.contentView.bounds.height + insets.bottom, -insets.top)
-        }
-
-        /// To the very end of the document. (`scrollRowToVisible` on the last row only brings its top into view
-        /// when it's taller than the viewport: a long reply streaming in stopped following, then jumped at the end.)
-        func scrollToEnd() {
-            guard let table, let scroll = table.enclosingScrollView else { return }
-            let clip = scroll.contentView
-            let y = endOrigin
-            guard abs(clip.bounds.minY - y) > 0.5 else { return }
-            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: y))
-            scroll.reflectScrolledClipView(clip)
-        }
-
-        var isAtEnd: Bool {
-            guard let table, let clip = table.enclosingScrollView?.contentView else { return true }
-            return clip.bounds.maxY >= rowsEnd - 40
         }
 
         /// The transcript's rows the table was last told about.
@@ -524,14 +458,14 @@ struct TranscriptTable: NSViewRepresentable {
             let rows = transcript.rows, oldTail = tail
             guard let table, generation != -1, !frozen, table.numberOfRows == shownRows.count + oldTail.count,
                   let update = TranscriptRowsUpdate(from: shownRows, tail: oldTail, to: rows, tail: new) else {
-                let pinned = isAtEnd
+                let pinned = position.isAtEnd
                 tail = new
                 reload(scrollToEnd: pinned)
                 return
             }
-            let pinned = isAtEnd
+            let pinned = position.isAtEnd
             // What the user reads stays put, wherever its row is afterwards.
-            var anchor = currentAnchor(changing: update.changing)
+            var anchor = position.currentAnchor(changing: update.changing)
             if case .row(let row, let offset) = anchor { anchor = .row(update.index(after: row), offset: offset) }
             generation = transcript.generation
             shownRows = rows
@@ -571,10 +505,10 @@ struct TranscriptTable: NSViewRepresentable {
                 table.noteHeightOfRows(withIndexesChanged: noted)
             }
             if pinned {
-                scrollToEnd()
+                position.scrollToEnd()
                 DispatchQueue.main.async { [weak self] in self?.scrolled() }
             } else {
-                restore(anchor)
+                position.restore(anchor)
             }
             trace("rows")
         }
@@ -589,7 +523,7 @@ struct TranscriptTable: NSViewRepresentable {
             // NSTableView forgets every row's height on a reload and estimates again the rows it hasn't asked about
             // (all but a few hundred), so the clip view's origin then lands somewhere else: what the user reads is put
             // back (ADR 0161). New lines arrive while a turn runs, so this was a jump for anyone reading further up.
-            let anchor = currentAnchor()
+            let anchor = position.currentAnchor()
             table.reloadData()
             if frozen {
                 // A resize goes on: the table is made to ask about every row again, what the user reads kept in place.
@@ -598,10 +532,10 @@ struct TranscriptTable: NSViewRepresentable {
             }
             defer { trace("reload") }
             if scrollToEnd || old == -1 {
-                self.scrollToEnd()
+                position.scrollToEnd()
                 DispatchQueue.main.async { [weak self] in self?.scrolled() }
             } else if !frozen {
-                restore(anchor)
+                position.restore(anchor)
             }
         }
 
@@ -610,7 +544,7 @@ struct TranscriptTable: NSViewRepresentable {
         /// Streaming updates touch only the tail rows; persisted rows keep their cells and heights.
         func updateTail(_ new: [TailRow]) {
             guard let table else { tail = new; return }
-            let pinned = isAtEnd
+            let pinned = position.isAtEnd
             let base = transcript.rows.count
             let oldCount = tail.count
             let hadMessage = builder.tailHasMessage
@@ -630,7 +564,7 @@ struct TranscriptTable: NSViewRepresentable {
                     ctx.duration = 0
                     table.noteHeightOfRows(withIndexesChanged: changed)
                 }
-                if pinned { scrollToEnd() }
+                if pinned { position.scrollToEnd() }
                 trace("tail")
                 return
             }
@@ -652,7 +586,7 @@ struct TranscriptTable: NSViewRepresentable {
                 table.noteHeightOfRows(withIndexesChanged: range)
             }
             // Anchored scroll: stay at the end if the user was there; otherwise don't move what they're reading.
-            if pinned { scrollToEnd() }
+            if pinned { position.scrollToEnd() }
             trace("tail")
         }
 
@@ -677,7 +611,7 @@ struct TranscriptTable: NSViewRepresentable {
                 }
             }
             let clip = scroll.contentView.bounds
-            let gap = endOrigin - clip.minY
+            let gap = position.endOrigin - clip.minY
             let lastPrompt = transcript.rows.lastIndex { if case .prompt = $0 { true } else { false } }
             let promptY = lastPrompt.map { table.rect(ofRow: $0).minY - clip.minY }
             // The row at the top of the reading area (below the top inset) and how far its top sits above it.
@@ -690,7 +624,7 @@ struct TranscriptTable: NSViewRepresentable {
 
         @objc func scrolled() {
             trace("scroll")
-            guard isAtEnd, table?.window?.isKeyWindow == true, generation == transcript.generation else { return }
+            guard position.isAtEnd, table?.window?.isKeyWindow == true, generation == transcript.generation else { return }
             onSeenEnd?(transcript.readOffset)
         }
 
@@ -701,12 +635,12 @@ struct TranscriptTable: NSViewRepresentable {
             // What the user reads stays put: rows the table showed just above the screen (it prepares a little more
             // than what's visible) change height too, and moved everything below them. During a resize, where the
             // resize keeps it.
-            let anchor = (frozen ? liveAnchor : nil) ?? currentAnchor(changing: rows)
+            let anchor = (frozen ? liveAnchor : nil) ?? position.currentAnchor(changing: rows)
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0
                 table.noteHeightOfRows(withIndexesChanged: rows)
             }
-            restore(anchor)
+            position.restore(anchor)
             trace("heights")
         }
 
@@ -740,12 +674,12 @@ struct TranscriptTable: NSViewRepresentable {
             transcript.visualHeights[row.id] = height
             heights.forget(row)
             guard let table, let index = transcript.rows.firstIndex(of: row) else { return }
-            let pinned = isAtEnd
+            let pinned = position.isAtEnd
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0
                 table.noteHeightOfRows(withIndexesChanged: IndexSet(integer: index))
             }
-            if pinned { scrollToEnd() }
+            if pinned { position.scrollToEnd() }
         }
 
         func toggle(_ row: TranscriptRow, animated: Bool = true, _ change: (TranscriptModel) -> Void) {

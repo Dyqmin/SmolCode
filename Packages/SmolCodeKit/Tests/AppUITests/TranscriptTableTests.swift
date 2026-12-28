@@ -145,7 +145,7 @@ struct TranscriptTableTests {
         let shown = try await show(try longTranscript(turns: 60), width: 900, scrollers: .overlay)
         let clip = shown.scroll.contentView, table = shown.table
         try await settle(shown)
-        shown.coordinator.scrollToEnd()
+        shown.coordinator.position.scrollToEnd()
         try await settle(shown)
         try #require(clip.bounds.minY > 2_000)
         var worst: CGFloat = 0
@@ -158,7 +158,7 @@ struct TranscriptTableTests {
         let shown = try await show(try longTranscript(turns: 60), width: 900, scrollers: .overlay)
         let clip = shown.scroll.contentView, table = shown.table
         try await settle(shown)
-        shown.coordinator.scrollToEnd()
+        shown.coordinator.position.scrollToEnd()
         try await settle(shown)
         let estimated = table.frame.height
         while clip.bounds.minY > 0 { _ = try await stepUp(shown, by: min(clip.bounds.minY, 700)) }
@@ -176,19 +176,19 @@ struct TranscriptTableTests {
         let clip = shown.scroll.contentView
         // As `TranscriptTable.updateNSView` does when the insets change.
         func float(_ bottom: CGFloat) async throws {
-            let pinned = shown.coordinator.isAtEnd
+            let pinned = shown.coordinator.position.isAtEnd
             let height = shown.table.frame.height
             shown.scroll.floating = FloatingInsets(top: 40, bottom: bottom)
             // In the app the table keeps its height here (seen in a scroll trace); this window tiles it at once.
             shown.table.setFrameSize(NSSize(width: shown.table.frame.width, height: max(height, shown.table.frame.height)))
-            if pinned { shown.coordinator.scrollToEnd() }
+            if pinned { shown.coordinator.position.scrollToEnd() }
             #expect(clip.bounds.minY == -shown.scroll.contentInsets.top, "right after an inset of \(bottom)")
             try await settle(shown)
         }
         for (bottom, when) in [(CGFloat(120), "before the card"), (354, "with the card"), (120, "after it")] {
             try await float(bottom)
             #expect(clip.bounds.minY == -shown.scroll.contentInsets.top, "\(when)")
-            #expect(shown.coordinator.isAtEnd, "\(when)")
+            #expect(shown.coordinator.position.isAtEnd, "\(when)")
         }
     }
 
@@ -199,15 +199,15 @@ struct TranscriptTableTests {
                                     try line("assistant", "a1", parent: "u1", reply)], width: 900, scrollers: .overlay)
         let clip = shown.scroll.contentView, table = shown.table
         shown.scroll.floating = FloatingInsets(top: 40, bottom: 120)
-        shown.coordinator.scrollToEnd()
+        shown.coordinator.position.scrollToEnd()
         try await settle(shown)
         let end = table.rect(ofRow: table.numberOfRows - 1).maxY
         let bottom = 900 - end  // the card's top is above the rows' end, by the top inset
         shown.scroll.floating = FloatingInsets(top: 40, bottom: bottom)
-        shown.coordinator.scrollToEnd()
+        shown.coordinator.position.scrollToEnd()
         try await settle(shown)
         #expect(abs(clip.bounds.maxY - shown.scroll.contentInsets.bottom - end) <= 1)
-        #expect(shown.coordinator.isAtEnd)
+        #expect(shown.coordinator.position.isAtEnd)
     }
 
     /// Selecting text autoscrolls on a timer, wherever the pointer is. With the sidebar dragged to a fraction of a point the
@@ -219,7 +219,7 @@ struct TranscriptTableTests {
         let session = PanelFrames(width: 1218, sidebar: .init(open: true, width: 303.972), sides: []).session
         shown.scroll.frame = NSRect(x: session.x, y: 0, width: session.width, height: 900)
         try await settle(shown)
-        shown.coordinator.scrollToEnd()
+        shown.coordinator.position.scrollToEnd()
         try await settle(shown)
         clip.scroll(to: NSPoint(x: clip.bounds.minX, y: (clip.bounds.minY - 500).rounded()))
         try await settle(shown)
@@ -260,7 +260,7 @@ struct TranscriptTableTests {
     @Test func cellsKeepTheirTextViewsFromRowToRow() async throws {
         let shown = try await show(try longTranscript(turns: 60), width: 900, scrollers: .overlay)
         try await settle(shown)
-        shown.coordinator.scrollToEnd()
+        shown.coordinator.position.scrollToEnd()
         try await settle(shown)
         var replies = Set<ObjectIdentifier>(), prompts = Set<ObjectIdentifier>(), seen = Set<Int>()
         try await scrollThrough(shown) {
@@ -297,7 +297,7 @@ struct TranscriptTableTests {
         }
         let shown = try await show(lines, width: 900, scrollers: .overlay)
         try await settle(shown)
-        shown.coordinator.scrollToEnd()
+        shown.coordinator.position.scrollToEnd()
         try await settle(shown)
         let clip = shown.scroll.contentView
         try #require(clip.bounds.minY > 5_000)
@@ -397,7 +397,7 @@ struct TranscriptTableTests {
         let shown = try await show(try longTranscript(turns: 30), width: 900, scrollers: .overlay)
         let table = shown.table, c = shown.coordinator
         try await settle(shown)
-        c.scrollToEnd()
+        c.position.scrollToEnd()
         try await settle(shown)
         let last = c.transcript.rows.count - 1
         let cell = table.view(atColumn: 0, row: last, makeIfNecessary: false)
@@ -409,7 +409,7 @@ struct TranscriptTableTests {
         try await settle(shown)
         #expect(table.view(atColumn: 0, row: last, makeIfNecessary: false) === cell)
         #expect(table.rect(ofRow: last).height < height)
-        #expect(c.isAtEnd)
+        #expect(c.position.isAtEnd)
         expectSettled(shown, "a step group")
 
         // The group grows in place, then prose and a prompt follow, with a prompt being sent in the tail.
@@ -426,7 +426,7 @@ struct TranscriptTableTests {
         try await settle(shown)
         #expect(c.transcript.rows.count == last + 4)
         #expect(shown.replies.contains { $0.string.hasPrefix("All done.") })
-        #expect(c.isAtEnd)
+        #expect(c.position.isAtEnd)
         expectSettled(shown, "prose and a prompt")
     }
 
@@ -435,7 +435,7 @@ struct TranscriptTableTests {
         let shown = try await show(try longTranscript(turns: 60), width: 900, scrollers: .overlay)
         let table = shown.table, clip = shown.scroll.contentView
         try await settle(shown)
-        shown.coordinator.scrollToEnd()
+        shown.coordinator.position.scrollToEnd()
         try await settle(shown)
         for _ in 0..<10 { _ = try await stepUp(shown, by: 300) }
         let row = table.row(at: NSPoint(x: 1, y: clip.bounds.midY))
@@ -476,7 +476,7 @@ struct TranscriptTableTests {
         let shown = try await show(try longTranscript(turns: 60), width: 700, scrollers: .overlay)
         let table = shown.table, clip = shown.scroll.contentView
         try await settle(shown)
-        shown.coordinator.scrollToEnd()
+        shown.coordinator.position.scrollToEnd()
         try await settle(shown)
         for _ in 0..<10 { _ = try await stepUp(shown, by: 300) }
         try #require(shown.scroll.contentView.bounds.minY > 1_000)
@@ -502,15 +502,15 @@ struct TranscriptTableTests {
     @Test func aLiveResizeAtTheEndStaysThere() async throws {
         let shown = try await show(try longTranscript(turns: 20), width: 700, scrollers: .overlay)
         try await settle(shown)
-        shown.coordinator.scrollToEnd()
+        shown.coordinator.position.scrollToEnd()
         startResize(shown)
         for width in [CGFloat(600), 500, 440, 560] {
             setWidth(width, of: shown)
-            #expect(shown.coordinator.isAtEnd, "at \(width) pt")
+            #expect(shown.coordinator.position.isAtEnd, "at \(width) pt")
         }
         endResize(shown)
         for _ in 0..<10 { try await settle(shown) }
-        #expect(shown.coordinator.isAtEnd)
+        #expect(shown.coordinator.position.isAtEnd)
         expectSettled(shown, "after the resize")
     }
 
@@ -526,7 +526,7 @@ struct TranscriptTableTests {
         let shown = try await show(try longTranscript(turns: 20), width: 900, scrollers: .overlay)
         let table = shown.table, c = shown.coordinator
         try await settle(shown)
-        c.scrollToEnd()
+        c.position.scrollToEnd()
         c.updateTail([message(1)])
         try await settle(shown)
         let row = c.transcript.rows.count
@@ -539,12 +539,12 @@ struct TranscriptTableTests {
             try await settle(shown)
             #expect(table.rect(ofRow: row).height > height)
             #expect(table.view(atColumn: 0, row: row, makeIfNecessary: false) === cell)
-            #expect(c.isAtEnd)
+            #expect(c.position.isAtEnd)
             height = table.rect(ofRow: row).height
         }
         c.updateTail([])
         try await settle(shown)
-        #expect(table.numberOfRows == row && c.isAtEnd)
+        #expect(table.numberOfRows == row && c.position.isAtEnd)
         expectSettled(shown, "the reply is gone")
     }
 
@@ -552,7 +552,7 @@ struct TranscriptTableTests {
     @Test func aStreamingReplyMovesNothingFurtherUp() async throws {
         let shown = try await show(try longTranscript(turns: 40), width: 900, scrollers: .overlay)
         try await settle(shown)
-        shown.coordinator.scrollToEnd()
+        shown.coordinator.position.scrollToEnd()
         try await settle(shown)
         for _ in 0..<10 { _ = try await stepUp(shown, by: 300) }
         try #require(shown.scroll.contentView.bounds.minY > 1_000)
