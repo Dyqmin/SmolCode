@@ -95,6 +95,9 @@ enum ShellPaths {
         return String(p.dropFirst(r.count + (r.hasSuffix("/") ? 0 : 1)))
     }
 
+    /// `/var/x` and `/private/var/x` are one folder.
+    static func isSame(_ a: String, _ b: String) -> Bool { (a as NSString).standardizingPath == (b as NSString).standardizingPath }
+
     static func isInside(_ path: String, _ root: String) -> Bool {
         let p = (path as NSString).standardizingPath, r = (root as NSString).standardizingPath
         return p == r || relative(p, to: r) != nil

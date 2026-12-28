@@ -53,6 +53,7 @@ leaves it). Return runs the text as a **Shell command** in the Session's folder:
 
 **Extended 2026-12-28 (@Dyqmin):** quitting the app stops the commands still running, like every other process it started; a dev server that should outlive it
 belongs in Terminal. Stop also holds for a command whose shell isn't there yet: it then never runs.
+A command that ends in the folder it began in leaves the sticky folder alone, as another's `cd` may have come in between.
 
 ## Why
 

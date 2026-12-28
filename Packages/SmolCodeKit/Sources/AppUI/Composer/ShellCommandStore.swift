@@ -168,7 +168,9 @@ final class ShellCommandStore {
     private func follow(_ id: SessionID, after pwdFile: URL, root: String, command: ShellCommand) {
         defer { try? FileManager.default.removeItem(at: pwdFile) }
         guard let ended = try? String(contentsOf: pwdFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
-              !ended.isEmpty else { return }
+              !ended.isEmpty,
+              // One that stayed where it began says nothing: another command's `cd` may have come in between.
+              !ShellPaths.isSame(ended, (command.folder as NSString).resolvingSymlinksInPath) else { return }
         let realRoot = (root as NSString).resolvingSymlinksInPath
         if ShellPaths.isInside(ended, realRoot) {
             folders[id] = ended == realRoot ? nil : ended

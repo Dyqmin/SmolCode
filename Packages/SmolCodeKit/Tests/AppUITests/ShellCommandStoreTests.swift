@@ -82,6 +82,25 @@ struct ShellCommandStoreTests {
         if server.isRunning { shell.stop(server.id) }
     }
 
+    /// A long command that ends where it began says nothing about a `cd` typed since.
+    @Test(.timeLimit(.minutes(1))) func aCommandThatEndsLateKeepsANewerFolder() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "shell-late-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root.appending(path: "sub"), withIntermediateDirectories: true)
+        let services = RunnerServices(support: root.appending(path: "support"))
+        let shell = ShellCommandStore(defaults: MemoryDefaults(), services: { services }, onLongCommandEnd: {})
+        shell.run("while [ ! -f go ]; do sleep 0.02; done", for: a, in: root.path)
+        shell.run("cd sub", for: a, in: root.path)
+        let (long, cd) = (try #require(shell.commands(of: a).first), try #require(shell.commands(of: a).last))
+        while cd.isRunning { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(shell.workingFolder(of: a, in: root.path).hasSuffix("/sub"))
+        try Data().write(to: root.appending(path: "go"))
+        while long.isRunning { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(shell.workingFolder(of: a, in: root.path).hasSuffix("/sub"))
+    }
+
     /// With real shells: a `cd` is followed inside the folder and undone outside it, for its own Session.
     @Test(.timeLimit(.minutes(1))) func aCommandsOutputAndFolderAreItsSessions() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "shell-store-\(UUID().uuidString)")
