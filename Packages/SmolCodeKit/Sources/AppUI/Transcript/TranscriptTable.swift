@@ -169,7 +169,7 @@ struct TranscriptTable: NSViewRepresentable {
         let resize: TranscriptResize
         weak var table: NSTableView? { didSet { position.table = table } }
         var generation = -1
-        private var rewrites = 0
+        private var contentID: Int?
         var reduceMotion = false
         var insets = FloatingInsets()
         var editingHeight = 0
@@ -228,8 +228,8 @@ struct TranscriptTable: NSViewRepresentable {
         /// after it (its bar, the files changed, the running step).
         func rowsChanged(tail new: [TailRow], remeasured: Set<ByteOffset> = []) {
             let rows = transcript.rows, oldTail = tail
-            if generation != -1, rewrites != transcript.rewrites { forgetHeights() }
-            guard let table, generation != -1, rewrites == transcript.rewrites, !resize.frozen, table.numberOfRows == shownRows.count + oldTail.count,
+            if generation != -1, contentID != transcript.contentID { forgetHeights() }
+            guard let table, generation != -1, contentID == transcript.contentID, !resize.frozen, table.numberOfRows == shownRows.count + oldTail.count,
                   let update = TranscriptRowsUpdate(from: shownRows, tail: oldTail, to: rows, tail: new) else {
                 let pinned = position.isAtEnd
                 tail = new
@@ -290,7 +290,7 @@ struct TranscriptTable: NSViewRepresentable {
             guard let table else { return }
             let old = generation
             generation = transcript.generation
-            rewrites = transcript.rewrites
+            contentID = transcript.contentID
             shownRows = transcript.rows
             heights.trim(rowCount: transcript.rows.count)
             resize.rowsReplaced()

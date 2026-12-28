@@ -92,12 +92,19 @@ struct TranscriptTableTests {
         shown.window.layoutIfNeeded()
         #expect(shown.table.rect(ofRow: 1).height > before + 200)
         #expect(shown.replies.last?.string.contains("Paragraph 12.") == true)
+    }
 
-        // Replaced while it was closed: the row's text isn't taken from the one shown before.
-        try (prompt + (try line("assistant", "a1", parent: "u1", "Closed meanwhile."))).write(to: model.fileURL, atomically: true, encoding: .utf8)
-        let again = TranscriptModel(sessionID: model.sessionID, fileURL: model.fileURL)
+    /// Replaced while it was closed, by a reply just as long: the row's text isn't taken from the one shown before.
+    @Test func aTranscriptReplacedWhileClosedShowsItsOwnReplies() async throws {
+        let prompt = try line("user", "u1", parent: nil, "Go")
+        let first = try await show([prompt, try line("assistant", "a1", parent: "u1", "Alpha.")], width: 900, scrollers: .overlay)
+        #expect(first.replies.last?.string.contains("Alpha.") == true)
+        let old = first.coordinator.transcript
+        try (prompt + (try line("assistant", "a1", parent: "u1", "Bravo."))).write(to: old.fileURL, atomically: true, encoding: .utf8)
+        let again = TranscriptModel(sessionID: old.sessionID, fileURL: old.fileURL)
         await again.refresh()
-        #expect(try show(again, width: 900, scrollers: .overlay).replies.last?.string.contains("Closed meanwhile.") == true)
+        try #require(again.rows == old.rows)
+        #expect(try show(again, width: 900, scrollers: .overlay).replies.last?.string.contains("Bravo.") == true)
     }
 
     /// Opening the Files panel beside a wide Session narrows the transcript's scroll view. Inside its tile the table first

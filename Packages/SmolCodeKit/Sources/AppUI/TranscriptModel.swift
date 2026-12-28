@@ -13,9 +13,14 @@ final class TranscriptModel {
     private(set) var rows: [TranscriptRow] = []
     /// Bumped on every outline change; the table view reloads on it.
     private(set) var generation = 0
-    /// How often the file was replaced by another conversation. Its rows can be equal to the ones before (the same offsets) and show something
-    /// else, so nothing kept by row holds across it.
-    @ObservationIgnored private(set) var rewrites = 0
+    /// Names the conversation read, for what's kept by row outside the model: another one for each model, and once the file was replaced. Rows
+    /// can be equal then (the same offsets) and show something else.
+    @ObservationIgnored private(set) var contentID = TranscriptModel.newContentID()
+    private static var lastContentID = 0
+    private static func newContentID() -> Int {
+        lastContentID += 1
+        return lastContentID
+    }
     /// Rows the user expanded (tool runs, compact summaries). Failing tool runs start expanded.
     var expanded: Set<ByteOffset> = []
     var showUnsupported = false
@@ -214,8 +219,7 @@ final class TranscriptModel {
         nextStepDraws.removeAll()
         foundBrief = nil
         changedFiles = ReplyChangedFiles()
-        ReplyTextCache.forgetRows()
-        rewrites += 1
+        contentID = Self.newContentID()
     }
 
     /// Called after each read of the file (a side chat looks for its first message, ADR 0074).
