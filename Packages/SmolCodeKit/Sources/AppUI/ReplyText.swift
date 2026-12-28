@@ -1166,6 +1166,14 @@ final class ReplyNSTextView: NSTextView {
         return super.becomeFirstResponder()
     }
 
+    /// The cell shows another row: nothing of the one before stays but the view.
+    func startRow() {
+        endSelection()
+        hideCodeButtons()
+        fade = nil
+        clearMask()
+    }
+
     /// Copy (and dragging the selection out) writes HTML and Markdown built from the reply's blocks, like the
     /// desktop app: lists stay lists and code stays code wherever it's pasted (ADR 0083).
     override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.html, .string] }
@@ -1244,6 +1252,14 @@ final class ReplyNSTextView: NSTextView {
     }
 }
 
+extension NSTextView {
+    /// Drops the selection, and the keyboard focus that goes with it.
+    func endSelection() {
+        if let window, window.firstResponder === self { window.makeFirstResponder(nil) }
+        if selectedRanges.contains(where: { $0.rangeValue.length > 0 }) { setSelectedRange(NSRange(location: 0, length: 0)) }
+    }
+}
+
 extension EnvironmentValues {
     /// The transcript row a reply's text belongs to (Session, offset, line count), for `ReplyTextCache`; nil while
     /// it streams in.
@@ -1272,6 +1288,7 @@ struct ReplyTextView: NSViewRepresentable {
     let blocks: [MarkdownBlock]
     @Environment(\.theme) private var theme
     @Environment(\.replyTextRow) private var row
+    @Environment(\.transcriptRow) private var transcriptRow
     @Environment(\.replyQuoteActions) private var quoteActions
     @Environment(\.replyStreams) private var streams
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1284,6 +1301,9 @@ struct ReplyTextView: NSViewRepresentable {
 
     final class Coordinator {
         weak var shown: ReplyTextCache.Document?
+        /// The row the view shows, and that row's text (`replyTextRow`).
+        var transcriptRow: ByteOffset?
+        var row: String?
         var linkColor: NSColor?
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -1298,8 +1318,13 @@ struct ReplyTextView: NSViewRepresentable {
         let style = ReplyTextStyle(theme)
         let doc = document
         let shown = context.coordinator.shown
+        // Another row's reply, or this row's with more lines (what streamed in below landed in it): drawn for the first
+        // time, like in a view of its own.
+        let first = shown == nil || context.coordinator.row != row
+        if context.coordinator.transcriptRow != transcriptRow { view.startRow() }
+        context.coordinator.transcriptRow = transcriptRow
+        context.coordinator.row = row
         guard shown !== doc else { return }
-        let first = shown == nil
         context.coordinator.shown = doc
         view.replyLayout?.style = style
         view.document = doc

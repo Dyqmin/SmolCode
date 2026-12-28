@@ -353,16 +353,36 @@ struct TranscriptTable: NSViewRepresentable {
         private let sizer = NSHostingController(rootView: AnyView(EmptyView()))
         /// One sizer per kind of row, each kept on its kind's views: measuring a prompt after a reply in one sizer
         /// rebuilt most of its graph.
-        private var rowSizers: [String: NSHostingController<AnyView>] = [:]
+        private var rowSizers: [RowKind: NSHostingController<AnyView>] = [:]
         private func rowSizer(_ r: TranscriptRow) -> NSHostingController<AnyView> {
-            let kind = switch transcript.content(for: r) {
-            case .prompt: "prompt"; case .assistant: "reply"; case .toolRun: "tool"; default: "other"
-            }
+            let kind = kind(of: r)
             if let s = rowSizers[kind] { return s }
             let s = NSHostingController(rootView: AnyView(EmptyView()))
             rowSizers[kind] = s
             return s
         }
+
+        /// The kinds of row that share their views: one sizer each, and one pool of cells (`viewFor`).
+        enum RowKind: String {
+            case prompt, reply, tool
+            /// Everything rare. Cells don't keep these rows' views: a visual's web view and the height it reports, an
+            /// unanswered question's or a next step card's fields.
+            case other
+            /// The rows below the transcript's (`TailRow`).
+            case tail
+
+            var cell: NSUserInterfaceItemIdentifier { .init("TranscriptCell." + rawValue) }
+        }
+
+        private func kind(of r: TranscriptRow) -> RowKind {
+            switch transcript.content(for: r) {
+            case .prompt: .prompt
+            case .assistant: .reply
+            case .toolRun: .tool
+            default: .other
+            }
+        }
+
         static let estimatedHeight: CGFloat = 36  // a collapsed tool run
         /// The last rows are always measured for real (never estimated).
         static let measuredTail = 8
@@ -418,7 +438,12 @@ struct TranscriptTable: NSViewRepresentable {
             table.reloadData(forRowIndexes: indexes, columnIndexes: IndexSet(integer: 0))
         }
 
-        private func rowView(_ r: TranscriptRow) -> some View { rowContent(r).id(r.id) }
+        /// A row's view in its cell. A cell keeps its views from one prompt, reply or step group to the next (the reply's
+        /// text view with its TextKit stack above all), so what they remember of a row is tied to the row
+        /// (`transcriptRow`, `RowHover`, `ownedByRow`, `startRow`). The other kinds are made again for each row.
+        private func rowView(_ r: TranscriptRow) -> AnyView {
+            kind(of: r) == .other ? AnyView(rowContent(r).id(r.id)) : AnyView(rowContent(r))
+        }
 
         /// A row's view without its identity: the sizer measures one row after another in one view graph, updated
         /// in place (by the row's identity, every measure built a whole new graph: ~2 ms for a prompt).
@@ -451,6 +476,7 @@ struct TranscriptTable: NSViewRepresentable {
                               startedFrom: markers.startedFrom?.row == r.id ? markers.startedFrom : nil)
                 .readableColumn(theme, trailing: 0)
                 .environment(\.replyTextRow, replyRowKey(r))
+                .environment(\.transcriptRow, r.id)
                 .environment(\.replyQuoteActions, ReplyQuoteActions(quote: intents.quote, askInSideChat: intents.askInSideChat,
                                                                     openLink: intents.openLink, linkedFile: intents.linkedFile,
                                                                     fileAction: intents.fileAction,
@@ -1066,7 +1092,7 @@ struct TranscriptTable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-            let id = NSUserInterfaceItemIdentifier("TranscriptCell")
+            let id = (row < transcript.rows.count ? kind(of: transcript.rows[row]) : .tail).cell
             let cell = (tableView.makeView(withIdentifier: id, owner: nil) as? HostingCell) ?? HostingCell(identifier: id)
             if row >= transcript.rows.count {
                 guard row - transcript.rows.count < tail.count else { cell.set(EmptyView()); return cell }

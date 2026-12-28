@@ -55,7 +55,7 @@ struct TranscriptRowView: View {
     var nested: NestedCard? = nil
     var app: AppModel? = nil
     var startedFrom: ForkMarker? = nil
-    @State private var hovering = false
+    @RowHover private var hovering
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -83,19 +83,22 @@ struct TranscriptRowView: View {
                     ForEach(runs.indices, id: \.self) { i in
                         ShellRunView(run: runs[i], expanded: expanded, toggle: toggle,
                                      onRerun: runs[i].command.isEmpty ? nil : rerunShell.map { f in { f(runs[i].command) } })
+                            .ownedByRow()
                     }
                     // Images above the bubble, like the desktop app (ADR 0170).
                     if !images.isEmpty {
-                        PromptImageStrip(images: images).padding(.leading, 72)  // raw: the bubble's 72 pt lead
+                        PromptImageStrip(images: images).ownedByRow().padding(.leading, 72)  // raw: the bubble's 72 pt lead
                     }
                     if let editing, let actions {
                         PromptEditor(text: editing, hasImages: !images.isEmpty, commands: app?.runtime(for: app?.selectedSessionID)?.runningCommands ?? [], cancel: actions.cancelEdit, send: actions.sendEdit)
+                            .ownedByRow()
                     } else if !text.isEmpty || !images.isEmpty {
                         if let brief = NestedBrief(text) {
                             NestedBriefView(brief: brief, timestamp: timestamp, parent: startedFrom, openParent: openForkParent, agent: agentName,
                                             expanded: expanded, toggle: toggle)
+                                .ownedByRow()
                         } else if let message = NestedMessage(text) {
-                            NestedMessageView(message: message, timestamp: timestamp, agent: agentName)
+                            NestedMessageView(message: message, timestamp: timestamp, agent: agentName).ownedByRow()
                         } else if !text.isEmpty { PromptBubble(text: text) }
                         if let actions { PromptActionBar(actions: actions, visible: hovering && !actions.placeholder) }
                     }
@@ -113,7 +116,7 @@ struct TranscriptRowView: View {
                     }
                     switch ReplyRenderer.current {
                     case .appKit: ReplyTextView(blocks: blocks)
-                    case .swiftUI: MarkdownView(blocks: blocks)
+                    case .swiftUI: MarkdownView(blocks: blocks).ownedByRow()
                     }
                     ForEach(unsupported, id: \.self) { type in
                         Label("Unsupported block “\(type)”", systemImage: "questionmark.square.dashed")
@@ -136,6 +139,7 @@ struct TranscriptRowView: View {
                             StepView(step: steps[i], open: openSteps.contains(i) != steps[i].isError, openChange: openChange) { toggleStep(i) }
                         }
                     }
+                    .ownedByRow()
                     .padding(theme.spacing.m)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .wash(radius: theme.radius.medium, tint: hasError ? .red : nil, opacity: 0.04)
@@ -285,7 +289,7 @@ struct Disclosure<Content: View>: View {
     var badge: (text: String, isFailure: Bool)? = nil
     var diff: (added: Int, removed: Int)? = nil
     @ViewBuilder var content: () -> Content
-    @State private var hovering = false
+    @RowHover private var hovering
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.theme) private var theme
 
@@ -427,7 +431,7 @@ struct PromptBubble: View {
                 Spacer(minLength: 72)  // keeps the bubble at most ~85% of the readable column
                 VStack(alignment: .leading, spacing: theme.spacing.s) {
                     ForEach(replies.indices, id: \.self) { i in QuoteBar(text: replies[i]) }
-                    ForEach(commented.comments.indices, id: \.self) { i in SentCommentCard(comment: commented.comments[i]) }
+                    ForEach(commented.comments.indices, id: \.self) { i in SentCommentCard(comment: commented.comments[i]).ownedByRow() }
                     // Fenced code reads as code, like the desktop app; the rest stays plain text with file mentions.
                     let parts = PromptFences.split(commented.body)
                     ForEach(parts.indices, id: \.self) { i in
@@ -438,6 +442,7 @@ struct PromptBubble: View {
                                 .font(.replyMono(size: theme.type.code))
                                 .lineSpacing(3)
                                 .textSelection(.enabled)
+                                .ownedByRow()
                                 .fixedSize(horizontal: false, vertical: true)
                                 .padding(theme.spacing.m)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -596,17 +601,63 @@ struct RowActions {
 private struct ReplyHover: ViewModifier {
     let actions: RowActions?
     let hover: HoverState?
+    @Environment(\.transcriptRow) private var row
+    /// The group the pointer went into here: the one it leaves, whatever group the row (or the cell's next row) is in then.
+    @State private var entered: ByteOffset?
 
     func body(content: Content) -> some View {
         if let hover, let actions, case .reply(let group, _) = actions.kind {
             content
                 .contentShape(Rectangle())
-                .onHover { hover.set(group, $0) }
+                .onHover { enter($0 ? group : nil, hover) }
+                // The reply got another last row: the pointer is over that group now. The cell shows another row: over none.
+                .onChange(of: group) { if entered != nil { enter(group, hover) } }
+                .onChange(of: row) { enter(nil, hover) }
                 .modifier(ReplyAccessibilityActions(actions: actions))
         } else {
             content
         }
     }
+
+    private func enter(_ group: ByteOffset?, _ hover: HoverState) {
+        guard group != entered else { return }
+        if let entered { hover.set(entered, false) }
+        if let group { hover.set(group, true) }
+        entered = group
+    }
+}
+
+// MARK: - Cells that show one row after another
+
+extension EnvironmentValues {
+    /// The row a transcript cell shows (its first line's offset). Cells keep their views from one row to the next, so state
+    /// that belongs to a row is tied to this (`RowHover`, `ownedByRow`). Nil outside the transcript, and for its tail.
+    @Entry var transcriptRow: ByteOffset? = nil
+}
+
+/// `@State var hovering = false` for a view inside a transcript row: false again once the cell shows another row.
+@propertyWrapper
+struct RowHover: DynamicProperty {
+    @Environment(\.transcriptRow) private var row
+    @State private var hovered: ByteOffset??
+    var wrappedValue: Bool {
+        get { hovered == .some(row) }
+        nonmutating set { hovered = newValue ? .some(row) : nil }
+    }
+}
+
+/// Made again for each row, for views whose state can't be reset from outside: selectable `Text`, a text field's focus,
+/// loaded images. The sizer keeps one: it has no state to leak, and a new one for every row it measures costs time.
+/// (A view, not a modifier: a modifier's content keeps its state whatever ID it's given there.)
+private struct OwnedByRow<Content: View>: View {
+    let content: Content
+    @Environment(\.transcriptRow) private var row
+    @Environment(\.transcriptMeasuring) private var measuring
+    var body: some View { content.id(measuring ? nil : row) }
+}
+
+extension View {
+    func ownedByRow() -> some View { OwnedByRow(content: self) }
 }
 
 private struct ReplyAccessibilityActions: ViewModifier {
@@ -798,7 +849,7 @@ struct TurnChangesCard: View {
 private struct TurnChangeLine: View {
     let change: TranscriptModel.TurnChange
     let action: () -> Void
-    @State private var hovering = false
+    @RowHover private var hovering
     @Environment(\.theme) private var theme
 
     var body: some View {

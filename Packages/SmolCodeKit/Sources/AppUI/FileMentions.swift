@@ -1,5 +1,6 @@
 import AppKit
 import Layouts
+import ReadModel
 import SwiftUI
 
 /// Files attached from the Files panel (ADR 0141). The message carries them as `@path` mentions, the desktop app's
@@ -247,6 +248,12 @@ class MentionTextView: NSTextView {
         }
     }
 
+    /// The cell shows another row: nothing of the one before stays but the view.
+    func startRow() {
+        endSelection()
+        setHovered(nil)
+    }
+
     /// NSTextView tracks the press itself (selecting while dragging) and returns at mouse-up: a single click that
     /// didn't move opens the token's file.
     override func mouseDown(with event: NSEvent) {
@@ -339,8 +346,12 @@ struct PromptTextView: NSViewRepresentable {
     @Environment(AppModel.self) private var model: AppModel?
     /// In the transcript's offscreen sizer only the size counts: the view is never drawn.
     @Environment(\.transcriptMeasuring) private var measuring
+    @Environment(\.transcriptRow) private var transcriptRow
 
-    final class Coordinator { weak var shown: PromptTextCache.Entry? }
+    final class Coordinator {
+        weak var shown: PromptTextCache.Entry?
+        var transcriptRow: ByteOffset?
+    }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> PromptNSTextView { PromptNSTextView() }
@@ -354,6 +365,8 @@ struct PromptTextView: NSViewRepresentable {
         guard !measuring else { return }
         view.onFileAction = { [weak model] path, action in model?.perform(action, onMention: path) }
         let entry = self.entry
+        if context.coordinator.transcriptRow != transcriptRow { view.startRow() }
+        context.coordinator.transcriptRow = transcriptRow
         guard context.coordinator.shown !== entry else { return }
         context.coordinator.shown = entry
         view.textStorage?.setAttributedString(entry.text)

@@ -30,6 +30,9 @@ Every frame of a live resize does one layout pass of what changed, and nothing t
   measuring rows without their identity so the sizer's view graph is updated in place, not rebuilt. The sizer's text
   views are never filled (`transcriptMeasuring`); sent prompts' text is built and measured once per width
   (`PromptTextCache`). What the user reads stays put for the whole resize: the end, or the top visible row.
+  Cells do the same since 2026-12-28: a cell keeps its prompt, reply or step group's views for the next row of that kind, not
+  only the sizer. In a prototype, scrolling onto new rows took 6.75 → 5.9 s of CPU over the same distance. What a row's
+  views remember is tied to the row (read-model.md); rare kinds, whose state isn't worth resetting, are still made for each row.
 - **When a resize ends (or the column changes otherwise), only the rows on screen are re-measured.** Every other
   height becomes an estimate (stale, not invalid) and is re-measured a few milliseconds at a time on later turns
   of the run loop, nearest the reading position first, keeping the reading position; a row shown before then is

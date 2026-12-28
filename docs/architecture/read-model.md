@@ -209,7 +209,12 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   the preview's last row, or for a started fork (`ForkOrigin` from the index) the row before its first prompt
   after the last copied one. For Codex the cut is the end of a turn (`TranscriptFileReader.codexTurns`, ADR 0039); a nested fork
   can be cut inside one, and Codex's `turn_aborted` for that, before the fork's first `turn_context`, has no row (ADR 0211).
-- `NSTableView` with reused cells, each hosting a SwiftUI row. Heights are measured at the column width for
+- `NSTableView` with reused cells, each hosting a SwiftUI row, one pool of cells per kind of row (`RowKind`). A cell keeps its
+  views from one prompt, reply or step group to the next, the text view and its TextKit stack above all, so **a row view's state
+  must end with its row** (`transcriptRow` in the environment): `@RowHover` instead of `@State` for hover, `.ownedByRow()` for
+  what can't be reset from outside (selectable `Text`, a prompt's editor, images), `startRow()` in the AppKit text views
+  (selection, focus, hovered code card or token, fade). Every other kind (visuals, questions, next steps, nested Sessions,
+  shell cards, …) and the tail rows are made again for each row. Heights are measured at the column width for
   decoded rows; undecoded rows use an estimate that's corrected when they appear: a reply's from the length of its text,
   which the outline keeps (`replyLengths`), a typical height for the rest (ADR 0189). While rows change height, a visible
   row that isn't one of them stays put, never the top of one that grows. The last 8 rows are always

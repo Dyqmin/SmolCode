@@ -2,6 +2,8 @@ import AppCore
 import AppKit
 import Foundation
 @testable import Layouts
+import ReadModel
+import SwiftUI
 import Testing
 @testable import AppUI
 
@@ -228,5 +230,127 @@ struct TranscriptTableTests {
         #expect(view.autoscroll(with: try drag(to: NSPoint(x: session.x + 400, y: -20))))
         #expect(clip.bounds.minY > start.y)
         #expect(clip.bounds.minX == start.x)
+    }
+
+    // MARK: Cells that show one row after another
+
+    /// Scrolls through the whole transcript, a screen at a time, from the end to the start.
+    private func scrollThrough(_ shown: Shown, _ each: () throws -> Void) async throws {
+        let clip = shown.scroll.contentView
+        while true {
+            try each()
+            guard clip.bounds.minY > 0 else { return }
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: max(clip.bounds.minY - 400, 0)))
+            shown.scroll.reflectScrolledClipView(clip)
+            try await settle(shown)
+        }
+    }
+
+    private func texts<T: NSTextView>(_ view: NSView, _ type: T.Type) -> [T] {
+        (view as? T).map { [$0] } ?? view.subviews.flatMap { texts($0, type) }
+    }
+
+    /// Scrolling shows other rows in the same text views, each with its own text, laid out at its own height.
+    @Test func cellsKeepTheirTextViewsFromRowToRow() async throws {
+        let shown = try await show(try longTranscript(turns: 60), width: 900, scrollers: .overlay)
+        try await settle(shown)
+        shown.coordinator.scrollToEnd()
+        try await settle(shown)
+        var replies = Set<ObjectIdentifier>(), prompts = Set<ObjectIdentifier>(), seen = Set<Int>()
+        try await scrollThrough(shown) {
+            let rows = shown.table.rows(in: shown.table.visibleRect)
+            for row in rows.lowerBound..<rows.upperBound {
+                guard let cell = shown.table.view(atColumn: 0, row: row, makeIfNecessary: false) else { continue }
+                seen.insert(row)
+                if row % 2 == 0 {
+                    let text = try #require(texts(cell, PromptNSTextView.self).first)
+                    #expect(text.string == "Prompt \(row / 2)")
+                    prompts.insert(ObjectIdentifier(text))
+                } else {
+                    let text = try #require(texts(cell, ReplyNSTextView.self).first)
+                    #expect(text.string.hasPrefix("Paragraph 0 of reply \(row / 2),"))
+                    let used = try #require(text.layoutManager).usedRect(for: try #require(text.textContainer)).height
+                    #expect(abs(text.frame.height - used) < 2, "row \(row): \(text.frame.height) pt for \(used) pt of text")
+                    replies.insert(ObjectIdentifier(text))
+                }
+            }
+        }
+        #expect(Set(0..<120).subtracting(seen).sorted() == [])
+        #expect(replies.count < 30, "\(replies.count) text views for 60 replies")
+        #expect(prompts.count < 30, "\(prompts.count) text views for 60 prompts")
+    }
+
+    /// A selection is its row's: the next row in the cell has none.
+    /// (Replies that start alike keep that part of the text view's storage, and equal ones all of it.)
+    @Test func aCellShowingAnotherRowHasNoSelection() async throws {
+        var lines: [String] = [], parent: String?
+        for i in 0..<150 {
+            lines.append(try line("user", "u\(i)", parent: parent, "Go on"))
+            lines.append(try line("assistant", "a\(i)", parent: "u\(i)", i % 2 == 0 ? "Done." : "Done.\n\nThat was step \(i)."))
+            parent = "a\(i)"
+        }
+        let shown = try await show(lines, width: 900, scrollers: .overlay)
+        try await settle(shown)
+        shown.coordinator.scrollToEnd()
+        try await settle(shown)
+        let clip = shown.scroll.contentView
+        try #require(clip.bounds.minY > 5_000)
+        var selected: [ObjectIdentifier: Int] = [:], reused = 0
+        while clip.bounds.minY > 0 {
+            for text in texts(shown.table, NSTextView.self) {
+                let row = shown.table.row(for: text)
+                if let before = selected[ObjectIdentifier(text)], before != row {
+                    reused += 1
+                    #expect(text.selectedRange().length == 0, "row \(before)'s selection in row \(row)")
+                }
+                text.setSelectedRange(NSRange(location: 0, length: 4))
+                selected[ObjectIdentifier(text)] = row
+            }
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: max(clip.bounds.minY - 2_500, 0)))
+            shown.scroll.reflectScrolledClipView(clip)
+            try await settle(shown)
+        }
+        #expect(reused > 20)
+    }
+
+    private struct Probe: View {
+        final class Out { var hovering = false; var set: (Bool) -> Void = { _ in }; var owned = 0; var plain = 0 }
+        let out: Out
+        @RowHover private var hovering
+        struct Counter: View {
+            let read: (Int) -> Void
+            @State private var id = Int.random(in: 1...Int.max)
+            var body: some View { read(id); return Color.clear }
+        }
+        var body: some View {
+            out.hovering = hovering
+            out.set = { hovering = $0 }
+            return VStack {
+                Counter { out.owned = $0 }.ownedByRow()
+                Counter { out.plain = $0 }
+            }
+        }
+    }
+
+    /// Hover ends with the row, and what's owned by a row is made again for the next one; the rest of the cell stays.
+    @Test func aRowsStateEndsWithIt() async throws {
+        let out = Probe.Out()
+        let host = NSHostingView(rootView: AnyView(EmptyView()))
+        host.frame = NSRect(x: 0, y: 0, width: 100, height: 100)
+        func show(_ row: ByteOffset) async throws {
+            host.rootView = AnyView(Probe(out: out).environment(\.transcriptRow, row))
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+            host.layoutSubtreeIfNeeded()
+        }
+        try await show(1)
+        out.set(true)
+        try await show(1)
+        #expect(out.hovering)
+        let (owned, plain) = (out.owned, out.plain)
+        try await show(2)
+        #expect(!out.hovering)
+        #expect(out.owned != owned)
+        #expect(out.plain == plain)
     }
 }
