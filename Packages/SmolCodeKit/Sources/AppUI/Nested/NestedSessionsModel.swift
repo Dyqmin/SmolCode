@@ -94,6 +94,9 @@ final class NestedSessionsModel {
         return openOffers.compactMap { records[$0] }.first { $0.parentId == parent.rawValue }
     }
 
+    /// The Sessions with a call that waits on an offer.
+    var parentsWithOffer: Set<SessionID> { Set(openOffers.compactMap { records[$0].map { SessionID($0.parentId) } }) }
+
     /// Waits for the card's answer; `nobody` when the call is cancelled (the turn was stopped, the process ended).
     func answer(to id: String) async -> OfferAnswer {
         openOffers.insert(id)

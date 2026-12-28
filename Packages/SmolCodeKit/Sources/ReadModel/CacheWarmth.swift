@@ -36,8 +36,11 @@ public struct CacheWarmth: Sendable, Equatable {
 
     /// From the index's columns. Without a recorded TTL the CLI's default (5 minutes) is assumed.
     public static func from(ttl: String?, lastResponse: Date?, usage: Usage?) -> CacheWarmth? {
+        from(ttl: ttl, lastResponse: lastResponse, hitRatio: usage.flatMap(hitRatio))
+    }
+
+    public static func from(ttl: String?, lastResponse: Date?, hitRatio: Double?) -> CacheWarmth? {
         guard let lastResponse else { return nil }
-        return CacheWarmth(ttl: ttl.flatMap(CacheTTL.init(rawValue:)) ?? .fiveMinutes, lastResponse: lastResponse,
-                           hitRatio: usage.flatMap(hitRatio))
+        return CacheWarmth(ttl: ttl.flatMap(CacheTTL.init(rawValue:)) ?? .fiveMinutes, lastResponse: lastResponse, hitRatio: hitRatio)
     }
 }

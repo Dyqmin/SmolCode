@@ -294,7 +294,8 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
     public var entrypointsSeen: String?
     public var cacheTTL: String?
     public var lastResponseAt: Date?
-    public var lastUsageJSON: String?
+    /// How much of the last call came from the prompt cache (`CacheWarmth.hitRatio`).
+    public var cacheHitRatio: Double?
     /// The first user line's uuid: shared by a Session and its forks (ADR 0039).
     public var rootUuid: String?
     public var bornAt: Date?
@@ -314,12 +315,20 @@ public struct SessionSummary: Codable, Sendable, Equatable, Identifiable, Fetcha
     /// Its name without one given in the app.
     public var originalName: String { title ?? firstPrompt ?? harness.unnamed(id) }
 
+    /// `CacheWarmth.hitRatio` of the usage as `Usage` encodes it: read here once, not by each row each time it's drawn.
+    static let cacheHitRatioSQL = """
+        (SELECT u.read / NULLIF(u.read + u.input + u.written, 0) FROM (
+            SELECT CAST(s.lastUsageJSON ->> 'cacheReadInputTokens' AS REAL) AS read, s.lastUsageJSON ->> 'inputTokens' AS input,
+                   s.lastUsageJSON ->> 'cacheCreationInputTokens' AS written
+            WHERE json_valid(s.lastUsageJSON)) u) AS cacheHitRatio
+        """
+
     /// `lastActivityAt` to the minute, all that shows: nearly every line the CLI appends moves it, and the sidebar
     /// would change with each one. Order by `s.lastActivityAt`.
     static let selectSQL = """
         SELECT s.id, s.title, substr(s.firstPrompt, 1, 160) AS firstPrompt, s.cwd,
                strftime('%Y-%m-%d %H:%M', s.lastActivityAt) AS lastActivityAt,
-               s.entrypointsSeen, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
+               s.entrypointsSeen, s.cacheTTL, s.lastResponseAt, \(cacheHitRatioSQL), s.rootUuid, s.bornAt,
                s.path, s.gitBranch, s.nextStepRecap, s.nextStepBlocked, s.harness,
                (SELECT name FROM session_name WHERE sessionId = s.id) AS name
         FROM session s
@@ -440,7 +449,7 @@ extension SessionIndexStore {
     public static func searchableSessions(_ db: Database, limit: Int = 20_000) throws -> [SearchableSession] {
         let rows = try Row.fetchAll(db, sql: Membership.with + """
             SELECT s.id, s.title, substr(s.firstPrompt, 1, 300) AS firstPrompt, s.cwd, s.lastActivityAt,
-                   s.entrypointsSeen, s.cacheTTL, s.lastResponseAt, s.lastUsageJSON, s.rootUuid, s.bornAt,
+                   s.entrypointsSeen, s.cacheTTL, s.lastResponseAt, \(SessionSummary.cacheHitRatioSQL), s.rootUuid, s.bornAt,
                    s.path, s.gitBranch, s.harness, (SELECT name FROM session_name WHERE sessionId = s.id) AS name,
                    a.workspaceId AS assignedWorkspaceId, a.sectionId AS assignedSectionId
             FROM session s LEFT JOIN membership a ON a.sessionId = s.id

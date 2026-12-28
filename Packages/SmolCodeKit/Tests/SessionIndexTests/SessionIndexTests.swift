@@ -121,6 +121,20 @@ struct SessionIndexTests {
         #expect(full.lastResponseAt != nil && full.lastResponseAt == full.lastCacheWriteAt)
         let usage = try JSONDecoder().decode(Usage.self, from: Data(try #require(full.lastUsageJSON).utf8))
         #expect(ContextUsage.tokens(of: usage) == 3003)
+        // The sidebar and Session search get the ratio only.
+        let ratio = { try indexer.store.db.read { try SessionIndexStore.searchableSessions($0).first { $0.id == id.rawValue }?.summary.cacheHitRatio } }
+        #expect(try ratio() == CacheWarmth.hitRatio(usage))
+        func store(_ usage: String?) throws {
+            try indexer.store.db.write { try $0.execute(sql: "UPDATE session SET lastUsageJSON = ? WHERE id = ?", arguments: [usage, id.rawValue]) }
+        }
+        var warm = usage
+        warm.cacheReadInputTokens = 1000
+        try store(String(decoding: JSONEncoder().encode(warm), as: UTF8.self))
+        #expect(try ratio() == CacheWarmth.hitRatio(warm))
+        for unusable in [nil, "", "{"] {
+            try store(unusable)
+            #expect(try ratio() == nil)
+        }
     }
 
     @Test func promptHistoryFiltersByProject() async throws {

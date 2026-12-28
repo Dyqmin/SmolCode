@@ -33,7 +33,7 @@ struct AttentionStoreTests {
                                         sidebarChanged: { _ in }, readFailed: { Issue.record($0) })
         return AttentionStore(store: index, workspaces: workspaces, activity: ActivityMonitor(), nested: NestedSessionsModel(store: index),
                               signals: AttentionSignals(runtimes: { s.runtimes }, terminalCenter: { nil }, terminals: { [] },
-                                                        isStarting: { s.starting.contains($0) }, goalNeedsUser: { s.goals.contains($0) },
+                                                        starting: { s.starting }, goalNeedsUser: { s.goals.contains($0) },
                                                         foundPlans: { [] }, sideChatParents: { [:] }, selected: { s.selected }, appIsActive: { s.active }))
     }
 
@@ -70,6 +70,58 @@ struct AttentionStoreTests {
         s.starting.insert(Self.id)
         store.update()
         #expect(store.state(of: Self.id) == .working && !changed.isSet)
+    }
+
+    /// A turn that starts or ends draws its own row again, not every row.
+    @Test func aRowObservesOnlyItsOwnState() throws {
+        let s = Signals(), store = try make(s), other = SessionID("other"), mine = Flag(), others = Flag()
+        store.update()
+        withObservationTracking { _ = store.shownState(of: Self.id) } onChange: { mine.set() }
+        withObservationTracking { _ = store.shownState(of: other) } onChange: { others.set() }
+        s.starting.insert(Self.id)
+        store.update()
+        #expect(mine.isSet && !others.isSet)
+        #expect(store.shownState(of: Self.id) == .working && store.shownState(of: other) == .idle)
+        s.starting = []
+        store.update()
+        #expect(store.shownState(of: Self.id) == .idle)
+    }
+
+    /// The list is drawn again only when a state moves a row, or a row under another one.
+    @Test func theListObservesItsOrderNotTheStates() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "rows-\(UUID().uuidString)").resolvingSymlinksInPath()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appending(path: "projects/-code-a")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for id in ["1", "2", "3"] {
+            let line = #"{"type":"user","uuid":"u\#(id)","sessionId":"\#(id)","cwd":"/code/a","timestamp":"2026-12-26T10:0\#(id):00.000Z","message":{"role":"user","content":"Hi"}}"#
+            try Data((line + "\n").utf8).write(to: folder.appending(path: "\(id).jsonl"))
+        }
+        let model = try AppModel(paths: AppPaths(claudeProjects: root.appending(path: "projects"), support: root), inMemoryIndex: true, defaults: MemoryDefaults())
+        let workspace = try model.store.createWorkspace(name: "W", repos: ["/code/a"]).id!
+        try model.store.setMembership(.folders, of: workspace)
+        await model.indexInBackground()
+        model.workspaces.switchTo(workspace)
+        try await eventually("the Sessions") { model.workspaces.sidebar.sections.first?.sessions.count == 3 }
+        let attention = model.attention
+        func rows() -> [String] { attention.families(model.workspaces.sidebar.sections[0].sessions).map(\.id) }
+        func redraws(_ change: () -> Void) -> Bool {
+            let changed = Flag()
+            withObservationTracking { _ = rows() } onChange: { changed.set() }
+            change()
+            attention.update()
+            return changed.isSet
+        }
+        #expect(rows() == ["3", "2", "1"])
+        #expect(!redraws { model.activity.setReported([SessionID("3")], of: .codex) })
+        #expect(!redraws { model.activity.setReported([], of: .codex) } && attention.shownState(of: SessionID("3")) == .doneUnreviewed)
+        #expect(redraws { model.activity.setReported([SessionID("1")], of: .codex) } && rows() == ["1", "3", "2"])
+        // Under another one, it moves nothing.
+        var nested = NestedSessionRecord(id: "n", parentId: "3", toolUseId: nil, kind: .asked, state: .started, title: "N", name: "n", createdAt: Date())
+        nested.childId = "2"
+        model.nested.save(nested)
+        #expect(rows() == ["1", "3"])
+        #expect(!redraws { model.activity.setReported([SessionID("1"), SessionID("2")], of: .codex) })
     }
 
     @Test func aTurnThatEndsWhileYouLookIsReviewed() throws {

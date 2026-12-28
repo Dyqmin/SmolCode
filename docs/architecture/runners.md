@@ -545,7 +545,8 @@ article says `claude -p` still draws from subscription limits; the evidence is i
   the terminal surface; the process is spawned on demand with "Open in Terminal".
 - `AttentionStore.state(of:)` merges every signal: headless pending requests (needs you), headless turns
   (working), terminal program status (`TerminalAttentionCenter`), and registry/JSONL activity for Sessions running
-  elsewhere (working, then done-not-reviewed when it stops). Selecting a Session marks it reviewed.
+  elsewhere (working, then done-not-reviewed when it stops). Selecting a Session marks it reviewed. Sidebar rows read
+  `shownState(of:)`, the same state as of the last `update` (ADR 0173).
 - Stable order: sidebar rows sort by Attention group (needs you, working, done, idle), then by a frozen
   position assigned when the row is first seen. Nothing else reorders; "Re-sort by Recent Activity" in the
   context menu re-freezes.

@@ -20,6 +20,11 @@ Nothing in the app runs on a timer while nothing changes.
 - **The badge, notifications, sounds and "reviewed while looking"** run whenever a signal they read changes
   (`withObservationTracking`) and when the app becomes or stops being active, not every second. They keep `needsYou`
   (who needs you) as a stored set; the menu bar, the Workspace card and its menu read that instead of every signal.
+- **A sidebar row observes its own Session's state** (added 2026-12-28), not the signals behind it. `update` writes each
+  state into an observable per Session, only when it changed, and has the list sorted again only when that moves a row.
+  Before, each row read every signal, so with 60 Sessions a turn starting or ending anywhere drew 60 rows and the list;
+  now one row, and the list when the order changes. The row's context menu is a view of its own, as it reads every
+  Section and what runs, and the query works out the cache hit ratio, which each row decoded from JSON.
 - **The index leaves a dirty row alone** until it's consumed, and remembers the rows it saw dirty, so a change to one
   costs a `stat`; a rewritten file is still caught.
 - **No database reads in views that redraw with these signals:** the Workspace card counts its repo Sections, and
@@ -54,6 +59,7 @@ data with a repo without `.claude` in the Workspace while ~200 files a second ch
 ## Consequences
 
 - A state that lasts less than a second (a turn ending while you look) is now seen; before, the 1 s timer could miss it.
-- `needsYou` can be one main-actor turn behind the signals: a menu item's enabled state, never a missed notification.
+- `needsYou` and the sidebar's states can be one main-actor turn behind the signals: a menu item's enabled state or a
+  row's dot, never a missed notification.
 - A dirty row's `size` and `mtime` lag the file until it's consumed; nothing outside the indexer reads them for a
   Session that isn't open.

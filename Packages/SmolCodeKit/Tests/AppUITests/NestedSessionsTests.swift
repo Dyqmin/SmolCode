@@ -134,6 +134,8 @@ struct NestedSessionsTests {
         let first = offer("o1")
         try await eventually("the card") { model.nested.openOffer(of: parent) != nil }
         #expect(model.attention.state(of: parent) == .needsYou)
+        model.attention.update()
+        #expect(model.attention.shownState(of: parent) == .needsYou)  // the sidebar's too, with no Runner
         let r = try #require(model.nested.record(toolUse: "o1"))
         #expect(NestedCard(r, toolUse: "o1", offerOpen: true, parentWorks: true).look == .offer)
         model.nestedWork.setNestedOptions(NestedOptions(worktree: false, model: "haiku", effort: "low", mode: .plan), of: r.id)

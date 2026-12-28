@@ -230,13 +230,11 @@ struct SessionRow: View {
     @State private var hovering = false
 
     var body: some View {
-        let state = model.attention.state(of: session.sessionID)
+        let state = model.attention.shownState(of: session.sessionID)
         let selected = model.selectedSessionID == session.sessionID
         let prs = model.pullRequests.bySession[session.id] ?? []
         SessionRowLabel(title: session.displayName, harness: session.harness, lastActivity: session.lastActivityAt, state: state,
-                        warmth: CacheWarmth.from(
-                            ttl: session.cacheTTL, lastResponse: session.lastResponseAt,
-                            usage: session.lastUsageJSON.flatMap { try? JSONDecoder().decode(Usage.self, from: Data($0.utf8)) }),
+                        warmth: CacheWarmth.from(ttl: session.cacheTTL, lastResponse: session.lastResponseAt, hitRatio: session.cacheHitRatio),
                         pullRequests: prs, selected: selected, forkCount: forkCount, childCount: childCount, forksExpanded: forksExpanded,
                         toggleForks: toggleForks)
         .font(.ui(size: theme.type.ui + 0.5))  // raw: rows a half step above chrome text
@@ -264,24 +262,32 @@ struct SessionRow: View {
                             + (session.lastActivityAt.map { ", \(RelativeTime.ago($0))" } ?? "") + Self.pullRequestsLabel(prs))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.select(session.sessionID) }
-        .contextMenu {
-            Button("Rename Session…", systemImage: "pencil") { model.startRenaming(session.sessionID) }
-            Button("Fork Session", systemImage: "arrow.triangle.branch") { Task { await model.forks.fork(session.sessionID) } }
-            Divider()
-            FolderActions(folder: model.cwd(of: session.sessionID))
-            Divider()
-            Menu("Move to") {
-                ForEach(model.workspaces.sidebar.sections) { section in
-                    Button(section.record.name) { model.workspaces.moveSession(session.sessionID, toSection: section.id) }
-                }
+        .contextMenu { SessionRowMenu(session: session) }
+    }
+}
+
+/// A Session row's context menu. A view of its own: what it reads (every Section, the folders of what runs) would draw every row again.
+private struct SessionRowMenu: View {
+    @Environment(AppModel.self) private var model
+    let session: SessionSummary
+
+    var body: some View {
+        Button("Rename Session…", systemImage: "pencil") { model.startRenaming(session.sessionID) }
+        Button("Fork Session", systemImage: "arrow.triangle.branch") { Task { await model.forks.fork(session.sessionID) } }
+        Divider()
+        FolderActions(folder: model.cwd(of: session.sessionID))
+        Divider()
+        Menu("Move to") {
+            ForEach(model.workspaces.sidebar.sections) { section in
+                Button(section.record.name) { model.workspaces.moveSession(session.sessionID, toSection: section.id) }
             }
-            if let ws = model.workspaces.current {
-                Button("Remove from “\(ws.name)”") { model.workspaces.removeSession(session.sessionID) }
-                    .help("It goes back to Unsorted; Import Session… brings it back")
-            }
-            Divider()
-            Button("Re-sort by Recent Activity") { model.attention.resort() }
         }
+        if let ws = model.workspaces.current {
+            Button("Remove from “\(ws.name)”") { model.workspaces.removeSession(session.sessionID) }
+                .help("It goes back to Unsorted; Import Session… brings it back")
+        }
+        Divider()
+        Button("Re-sort by Recent Activity") { model.attention.resort() }
     }
 }
 

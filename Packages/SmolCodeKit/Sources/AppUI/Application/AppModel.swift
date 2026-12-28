@@ -51,7 +51,7 @@ public final class AppModel {
             runtimes: { [weak self] in self?.runtimes ?? [:] },
             terminalCenter: { [weak self] in self?.terminals.center },
             terminals: { [weak self] in self.map { Set($0.terminals.runners.keys) } ?? [] },
-            isStarting: { [weak self] in self?.prompts.starting[$0] != nil },
+            starting: { [weak self] in self.map { Set($0.prompts.starting.keys) } ?? [] },
             goalNeedsUser: { [weak self] in if case .paused(_, needsUser: true)? = self?.goals[$0]?.state { true } else { false } },
             foundPlans: { [weak self] in self?.plans.foundSessions ?? [] },
             sideChatParents: { [weak self] in self?.sideChats.parents ?? [:] },

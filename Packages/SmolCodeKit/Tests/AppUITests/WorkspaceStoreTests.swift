@@ -63,7 +63,7 @@ struct WorkspaceStoreTests {
     @Test func onlyACollapsedFamilyObservesTheSelection() throws {
         func session(_ id: String) -> SessionSummary {
             SessionSummary(id: id, title: id, firstPrompt: nil, cwd: nil, lastActivityAt: nil, entrypointsSeen: nil,
-                           cacheTTL: nil, lastResponseAt: nil, lastUsageJSON: nil, rootUuid: nil, bornAt: nil)
+                           cacheTTL: nil, lastResponseAt: nil, cacheHitRatio: nil, rootUuid: nil, bornAt: nil)
         }
         let store = make(try SessionIndexStore(), MemoryDefaults()), selection = Selection()
         let family = SessionFamily(session: session("a"), forks: [session("fork")])
