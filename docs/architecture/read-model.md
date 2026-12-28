@@ -212,7 +212,7 @@ A reply's text is in `AppUI/Reply/`: built (`ReplyTextBuilder`), cached and meas
   the step is opened; then the line is read once for all of them, off the main thread.
 - `TranscriptModel` (AppUI) decodes a row's lines with `entry(at:)` only when the row is shown (`TranscriptRowDecoder`), and keeps
   the last 200 it decoded: the one decoded first goes first, also when it was just used. Which of the outline's rows show is
-  `TranscriptVisibleRows`.
+  `TranscriptVisibleRows`: rows a pending rewind hides count as never written, so the next step card of the turn before is back.
 - **Messages sent during a turn** are `attachment` lines (cli-facts). `LineSniffer` tells them from the other attachments,
   which are skipped unread, and the decoder reads the user's as `user` lines (`EntryMetadata.isQueuedPrompt`): prompts
   where Claude got them, never the start of a branch.

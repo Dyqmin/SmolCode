@@ -55,4 +55,14 @@ struct TranscriptVisibleRowsTests {
         #expect(rewound.rows == [prompt(10), reply(20)] && rewound.card == nil)
         #expect(shown(rows, .init(hiddenBefore: 30)).rows == [prompt(30), reply(50), next(40)])
     }
+
+    /// A rewind leaves the conversation as if the hidden turn had never been: its card is gone, and the turn before is the last one again.
+    @Test func aRewindBringsBackTheCardBefore() {
+        let rows = [prompt(10), next(20), reply(30), prompt(40), next(50)]
+        let shown = TranscriptVisibleRows(hidden: 40..<60).rows(of: rows, draws: { _ in true }, card: { NextStep(recap: "\($0.id)") })
+        #expect(shown.rows == [prompt(10), reply(30), next(20)] && shown.card?.recap == "20")
+        let adjacent = TranscriptVisibleRows(hidden: 40..<60).rows(of: [prompt(10), reply(15), next(20), prompt(40), next(50)], draws: { _ in true },
+                                                                  card: { NextStep(recap: "\($0.id)") })
+        #expect(adjacent.card?.recap == "20")
+    }
 }

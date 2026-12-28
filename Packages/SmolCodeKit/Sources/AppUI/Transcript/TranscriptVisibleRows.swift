@@ -3,7 +3,8 @@ import ReadModel
 
 /// Which of the outline's rows show. Of Task lists only the running turn's newest one, like the desktop app (ADR 0105). Of next steps the last
 /// turn's last one as the card, once that turn is over, as the transcript's last row; earlier turns' stay in place as collapsed rows (ADR 0143).
-/// Not the rows a pending rewind hides, nor the lines a side chat copied.
+/// The rows a pending rewind hides, and the lines a side chat copied, count as never written: after a rewind the turn before is the last one, and its
+/// next step the card again.
 struct TranscriptVisibleRows {
     var turnLive = false
     /// The user sent a prompt that isn't in the file yet: the last turn is over.
@@ -16,6 +17,8 @@ struct TranscriptVisibleRows {
     /// `draws`: whether an earlier turn's next step shows anything. `card`: the last turn's, if its call wasn't turned down.
     func rows(of all: [TranscriptRow], draws: (TranscriptRow) -> Bool,
               card decode: (TranscriptRow) -> NextStep?) -> (rows: [TranscriptRow], card: NextStep?) {
+        // First: which turn is the last depends on it.
+        let all = hiddenBefore == 0 && hidden == nil ? all : all.filter { $0.firstOffset >= hiddenBefore && hidden?.contains($0.firstOffset) != true }
         let lastPrompt = promptSent ? all.count : all.lastIndex { $0.isPromptLike } ?? -1
         var visible: [TranscriptRow] = []
         var acrossTaskList = false
@@ -55,9 +58,6 @@ struct TranscriptVisibleRows {
             visible.append(nextStep)
             card = decoded
         }
-        if hiddenBefore > 0 { visible.removeAll { $0.firstOffset < hiddenBefore } }
-        if let hidden { visible.removeAll { hidden.contains($0.firstOffset) } }
-        if case .nextStep? = visible.last {} else { card = nil }
         return (visible, card)
     }
 }
