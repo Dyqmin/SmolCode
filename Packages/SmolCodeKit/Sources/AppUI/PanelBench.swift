@@ -36,7 +36,7 @@ enum PanelBench {
                 try? await Task.sleep(for: .milliseconds(1200))
             }
             // Not from the task: quitting waits for work on the main actor, which this would hold.
-            if UserDefaults.standard.bool(forKey: "panelBenchQuit") { DispatchQueue.main.async { NSApp.terminate(nil) } }
+            if UserDefaults.standard.bool(forKey: "panelBenchQuit") { AppLifecycleDelegate.quit() }
         }
     }
 }

@@ -27,6 +27,12 @@ public final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
         _ = AppUpdater.shared
     }
 
+    /// Quits from code that runs on the main queue. `terminate` called right there never returns: it waits for the answer below, whose
+    /// task needs the main queue, which is still busy with the caller. From the run loop the queue is free, as with ⌘Q.
+    static func quit() {
+        RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+    }
+
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model = AppModel.current else { return .terminateNow }
         Task { @MainActor in

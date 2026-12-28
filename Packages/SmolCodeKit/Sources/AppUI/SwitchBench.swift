@@ -114,7 +114,7 @@ final class SwitchBench: NSObject {
         lines.append(line("all", samples))
         write(lines.joined(separator: "\n"))
         if UserDefaults.standard.bool(forKey: "switchBenchQuit") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { AppLifecycleDelegate.quit() }
         }
     }
 

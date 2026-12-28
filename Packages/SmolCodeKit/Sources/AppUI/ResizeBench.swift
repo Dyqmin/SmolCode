@@ -152,7 +152,7 @@ final class ResizeBench: NSObject {
             }
             self.write(line)
             if UserDefaults.standard.bool(forKey: "resizeBenchQuit") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { AppLifecycleDelegate.quit() }
             }
         }
     }
@@ -168,7 +168,7 @@ final class ResizeBench: NSObject {
                 write(String(format: "ends=%d mean_end_ms=%.2f p50=%.2f max=%.2f call_ms=%.2f start_cold_ms=%.1f step1_cold_ms=%.1f start_warm_ms=%.2f step1_warm_ms=%.2f",
                              ends.count, ends.reduce(0, +) / Double(ends.count), sorted[sorted.count / 2], sorted.last ?? 0,
                              calls.reduce(0, +) / Double(calls.count), starts.first ?? 0, firsts.first ?? 0, warm(starts), warm(firsts)))
-                if UserDefaults.standard.bool(forKey: "resizeBenchQuit") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) } }
+                if UserDefaults.standard.bool(forKey: "resizeBenchQuit") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { AppLifecycleDelegate.quit() } }
                 return
             }
             let s0 = CACurrentMediaTime()
