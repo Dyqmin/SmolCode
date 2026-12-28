@@ -72,7 +72,9 @@ final class RemoteControlCoordinator {
         let id = rt.sessionID
         guard let part = harnesses.driver(of: id).remoteControl, rt.capabilities.contains(.remoteControl) else { return }
         do {
-            links[id] = try await part.setRemoteControl(true, in: rt)
+            let link = try await part.setRemoteControl(true, in: rt)
+            guard wanted.contains(id) else { return }  // turned off meanwhile; the process was told after this
+            links[id] = link
             needs.services().pool.pinned.insert(id)
         } catch {
             needs.show("Couldn't turn on Remote Control: \(error)")
