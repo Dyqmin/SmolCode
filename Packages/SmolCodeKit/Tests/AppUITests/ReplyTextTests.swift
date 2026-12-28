@@ -354,6 +354,55 @@ struct ReplyTextTests {
 
     // MARK: Selection and Copy (ADR 0083)
 
+    /// A streaming reply's new text is under a mask, which goes with the row, or at once when motion is reduced.
+    @Test func newTextFadesInUnderAMaskThatGoesWithTheRow() throws {
+        let (window, view, doc) = shownReply("A reply that is already there.")
+        defer { window.close() }
+        let length = doc.text.length, spring = Theme.default.spring
+        func grow(from old: Int, animates: Bool = true) {
+            view.textChanged(from: old, to: length, first: false, streams: true, animates: animates, spring: spring, text: doc.text)
+        }
+        #expect(view.layer?.mask == nil)
+        grow(from: length - 6)
+        let mask = try #require(view.layer?.mask)
+        // The settled text, and a layer for each group of three characters.
+        #expect(mask.sublayers?.count == 3)
+        #expect(mask.sublayers?.dropFirst().allSatisfy { $0.animation(forKey: "fade") != nil } == true)
+        view.startRow()
+        #expect(view.layer?.mask == nil)
+        grow(from: length - 6)
+        #expect(view.layer?.mask != nil)
+        grow(from: length - 6, animates: false)
+        #expect(view.layer?.mask == nil)
+    }
+
+    /// Copy and Run show on the code card under the pointer: Run only for a shell block, where something can run it.
+    @Test func codeButtonsShowOnTheCardUnderThePointer() throws {
+        let (window, view, _) = shownReply("Some prose first.\n\n```bash\nls -la\n```\n\nMore prose.\n\n```swift\nlet a = 1\n```")
+        defer { window.close() }
+        view.replyLayout?.style = style
+        var ran: [String] = []
+        view.quoteActions.runShell = { ran.append($0) }
+        func move(to point: NSPoint) throws {
+            view.mouseMoved(with: try #require(NSEvent.mouseEvent(with: .mouseMoved, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)))
+        }
+        var stack: NSStackView? { view.subviews.compactMap { $0 as? NSStackView }.first { !$0.isHidden } }
+        let cards = try #require(view.replyLayout).codeCards()
+        try #require(cards.count == 2)
+        try move(to: NSPoint(x: cards[0].rect.midX, y: cards[0].rect.midY))
+        let shown = try #require(stack)
+        #expect(cards[0].rect.contains(shown.frame))
+        let buttons = shown.arrangedSubviews.compactMap { $0 as? NSButton }
+        #expect(buttons.map(\.isHidden) == [false, false])
+        buttons[0].performClick(nil)
+        #expect(ran == ["ls -la"])
+        try move(to: NSPoint(x: cards[1].rect.midX, y: cards[1].rect.midY))
+        #expect(buttons.map(\.isHidden) == [true, false], "Swift doesn't run")
+        try move(to: NSPoint(x: 5, y: 2))
+        #expect(stack == nil)
+    }
+
     private func copy(_ markdown: String, select: ((NSString) -> NSRange)? = nil) -> ReplyClipboard.Copy {
         let blocks = MarkdownBlocks.parse(markdown)
         let text = ReplyTextBuilder.attributed(blocks, style: style)
