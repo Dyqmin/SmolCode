@@ -62,7 +62,7 @@ struct TranscriptTableTests {
         table.dataSource = coordinator
         table.delegate = coordinator
         let scroll = TranscriptScrollView()
-        scroll.didTile = { [weak coordinator] in coordinator?.scrollViewDidTile() }
+        scroll.didTile = { [weak coordinator] in coordinator?.resize.scrollViewDidTile() }
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.scrollerStyle = scrollers
@@ -462,12 +462,12 @@ struct TranscriptTableTests {
 
     private func startResize(_ shown: Shown) {
         shown.window.resizing = true
-        shown.coordinator.liveResizeStarted(Notification(name: NSWindow.willStartLiveResizeNotification, object: shown.window))
+        shown.coordinator.resize.liveResizeStarted(Notification(name: NSWindow.willStartLiveResizeNotification, object: shown.window))
     }
 
     private func endResize(_ shown: Shown) {
         shown.window.resizing = false
-        shown.coordinator.liveResizeEnded(Notification(name: NSWindow.didEndLiveResizeNotification, object: shown.window))
+        shown.coordinator.resize.liveResizeEnded(Notification(name: NSWindow.didEndLiveResizeNotification, object: shown.window))
     }
 
     /// Dragging the window's edge while reading further up: the row at the top stays where it is, at every step and after
