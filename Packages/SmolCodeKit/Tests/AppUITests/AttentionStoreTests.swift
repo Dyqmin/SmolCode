@@ -87,8 +87,8 @@ struct AttentionStoreTests {
         #expect(store.shownState(of: Self.id) == .idle)
     }
 
-    /// The list is drawn again only when a state moves a row, or a row under another one.
-    @Test func theListObservesItsOrderNotTheStates() async throws {
+    /// The list is sorted again when a state changes, and not when an update changes none.
+    @Test func theListFollowsTheStates() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "rows-\(UUID().uuidString)").resolvingSymlinksInPath()
         defer { try? FileManager.default.removeItem(at: root) }
         let folder = root.appending(path: "projects/-code-a")
@@ -113,15 +113,16 @@ struct AttentionStoreTests {
             return changed.isSet
         }
         #expect(rows() == ["3", "2", "1"])
-        #expect(!redraws { model.activity.setReported([SessionID("3")], of: .codex) })
-        #expect(!redraws { model.activity.setReported([], of: .codex) } && attention.shownState(of: SessionID("3")) == .doneUnreviewed)
+        #expect(redraws { model.activity.setReported([SessionID("3")], of: .codex) } && rows() == ["3", "2", "1"])
+        #expect(!redraws {})
+        #expect(redraws { model.activity.setReported([], of: .codex) } && attention.shownState(of: SessionID("3")) == .doneUnreviewed)
         #expect(redraws { model.activity.setReported([SessionID("1")], of: .codex) } && rows() == ["1", "3", "2"])
         // Under another one, it moves nothing.
         var nested = NestedSessionRecord(id: "n", parentId: "3", toolUseId: nil, kind: .asked, state: .started, title: "N", name: "n", createdAt: Date())
         nested.childId = "2"
         model.nested.save(nested)
         #expect(rows() == ["1", "3"])
-        #expect(!redraws { model.activity.setReported([SessionID("1"), SessionID("2")], of: .codex) })
+        #expect(redraws { model.activity.setReported([SessionID("1"), SessionID("2")], of: .codex) } && rows() == ["1", "3"])
     }
 
     @Test func aTurnThatEndsWhileYouLookIsReviewed() throws {

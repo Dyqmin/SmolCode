@@ -568,8 +568,8 @@ cli-facts.md). `ActivityMonitor.ownProcesses` names the app's processes, running
 (8 s) ago (a Runner's `lastActivity` is its exit time); their writes are ignored, and they never land in "finished".
 The badge, notifications, sounds and the stored `needsYou` set are updated whenever a signal they read changes
 (Observation) and when the app becomes active or not; views that only show who needs you read `needsYou`. The same
-update writes each Session's state for its sidebar row (`shownState`), only when it changed, and has the list drawn
-again only when that moves a row: a turn that starts or ends draws one row, not all of them. A turn
+update writes each Session's state for its sidebar row (`shownState`), only when it changed, and has the list sorted
+again: a turn that starts or ends draws one row, not all of them. A turn
 that ends while its Session is selected in the active app counts as reviewed, so it doesn't turn "done, not
 reviewed" when you look away.
 Note: in the interactive TUI, a message's prose lands in the JSONL only when its tool call finishes (see

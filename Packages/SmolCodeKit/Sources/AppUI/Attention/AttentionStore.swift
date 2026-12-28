@@ -42,7 +42,7 @@ final class AttentionStore {
     /// The Sessions that need you, as of the last `update`. Views that only show this read it, not the signals behind it,
     /// so they don't re-render on every change of those.
     private(set) var needsYou: Set<SessionID> = []
-    /// Counts the times the sidebar's order changed. `ordered` reads it: positions and states aren't observed.
+    /// Counts the times the sidebar's order may have changed. `ordered` reads it: positions and states aren't observed.
     private var sortGeneration = 0
     /// Every state but idle, as of the last `update`. The sidebar shows these, not the signals behind them.
     @ObservationIgnored private var states: [SessionID: AttentionState] = [:]
@@ -136,22 +136,15 @@ final class AttentionStore {
         }
     }
 
-    /// Tells the rows whose state changed, and the list if that moves one.
+    /// Tells the rows whose state changed, and the list, whose order follows the states.
     private func show(_ new: [SessionID: AttentionState]) {
         guard new != states else { return }
         let old = states
         states = new
-        let changed = Set(old.keys).union(new.keys).filter { old[$0] != new[$0] }
-        for id in changed {
-            if let row = shown[id] { row.state = new[id] ?? .idle }
+        for id in Set(old.keys).union(new.keys) where old[id] != new[id] {
+            shown[id]?.state = new[id] ?? .idle
         }
-        let moved = workspaces.sidebar.sections.contains { section in
-            guard section.sessions.contains(where: { changed.contains($0.sessionID) }) else { return false }
-            let before = sorted(section.sessions, by: old), after = sorted(section.sessions, by: new)
-            // A fork or nested Session that moves stays where it is, under its own.
-            return before != after && grouped(before).map(\.id) != grouped(after).map(\.id)
-        }
-        if moved { sortGeneration += 1 }
+        sortGeneration += 1
     }
 
     /// Clears "done, not reviewed" from every signal (only what changed is written).
