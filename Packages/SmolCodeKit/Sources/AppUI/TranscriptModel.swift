@@ -13,6 +13,9 @@ final class TranscriptModel {
     private(set) var rows: [TranscriptRow] = []
     /// Bumped on every outline change; the table view reloads on it.
     private(set) var generation = 0
+    /// How often the file was replaced by another conversation. Its rows can be equal to the ones before (the same offsets) and show something
+    /// else, so nothing kept by row holds across it.
+    @ObservationIgnored private(set) var rewrites = 0
     /// Rows the user expanded (tool runs, compact summaries). Failing tool runs start expanded.
     var expanded: Set<ByteOffset> = []
     var showUnsupported = false
@@ -164,10 +167,6 @@ final class TranscriptModel {
         let replaced = revision.map { version?.continues($0) != true } ?? false
         if replaced || currentSize < Int64(b.readOffset) {
             b = TranscriptOutlineBuilder(includeUnsupported: showUnsupported, splitErrors: splitErrors)  // rewritten: rebuild
-            cache.removeAll()
-            cacheOrder.removeAll()
-            taskLists.removeAll()
-            timestamps.removeAll()
         }
         let isCurrent = version.map { outlines?.isCurrent(url, revision: $0) == true } ?? false
         let kept = b.readOffset == 0 ? version.flatMap { outlines?.take(url, revision: $0, matching: b) } : nil
@@ -196,12 +195,27 @@ final class TranscriptModel {
         let changes = listsChangedFiles ? await ReplyChangedFiles.read(in: extended.rows, from: editsRead, file: url) : [:]
         // The Debug panel switched how rows are grouped meanwhile: `refresh` reads again.
         guard extended.includeUnsupported == showUnsupported, extended.splitErrors == splitErrors else { return }
+        if replaced { forgetContent() }
         changedFiles.add(changes, fromStart: editsRead == 0)
         // Together: a transcript closed during the reads above keeps the outline it had, under its own revision.
         revision = version
         builder = extended
-        publish()
+        publish(rewritten: replaced)
         onRead?()
+    }
+
+    /// The file holds another conversation: whatever was read by offset may be of a line that isn't there any more. Only once the new outline is
+    /// ready, so the rows still shown meanwhile aren't read from the new file.
+    private func forgetContent() {
+        cache.removeAll()
+        cacheOrder.removeAll()
+        taskLists.removeAll()
+        timestamps.removeAll()
+        nextStepDraws.removeAll()
+        foundBrief = nil
+        changedFiles = ReplyChangedFiles()
+        ReplyTextCache.forgetRows()
+        rewrites += 1
     }
 
     /// Called after each read of the file (a side chat looks for its first message, ADR 0074).
@@ -273,7 +287,7 @@ final class TranscriptModel {
     /// start from when they're ported.
     var pullRequests: [PullRequestRef] { builder.pullRequests }
 
-    private func publish() {
+    private func publish(rewritten: Bool = false) {
         PullRequestDirectory.shared.note(builder.pullRequests)
         var all = builder.rows
         if let through = preview?.through, let cut = builder.offset(ofLine: through) {
@@ -297,7 +311,7 @@ final class TranscriptModel {
             return NestedCall(row: r.id, toolUse: id)
         }
         if nestedCalls != calls { nestedCalls = calls }
-        if rows != visible {
+        if rows != visible || rewritten {
             // The last row may have grown (more lines of one message, a tool result): drop its cached content.
             // Only when something changed: evicting on a no-op refresh left the table measuring that row with
             // the estimate while its cell still showed the old content (clipped).

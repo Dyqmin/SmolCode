@@ -90,6 +90,21 @@ struct TranscriptModelStateTests {
         #expect(groups() == [2])
     }
 
+    /// Another conversation may have the same rows at the same places.
+    @Test func aRewriteWithTheSameRowsShowsItsOwnContent() async throws {
+        func lines(_ x: String) -> [String] {
+            [prompt("p", "go \(x)"), tool("e", "t1", "Edit", #"{"file_path":"/r/\#(x).ts","old_string":"x","new_string":"y"}"#), result("r", "t1"),
+             text("b", message: "m")]
+        }
+        let m = try await model(lines("a"))
+        let rows = m.rows, generation = m.generation
+        #expect(m.turnChanges(for: rows.last!).map(\.path) == ["/r/a.ts"] && m.promptText(of: rows[0]) == "go a")
+        try (lines("b").joined(separator: "\n") + "\n").write(to: m.fileURL, atomically: false, encoding: .utf8)
+        await m.refresh()
+        #expect(m.rows == rows && m.generation > generation)
+        #expect(m.turnChanges(for: rows.last!).map(\.path) == ["/r/b.ts"] && m.promptText(of: rows[0]) == "go b")
+    }
+
     /// The rewound prompts leave with the branch, so counting prompts can't tell that the new one arrived.
     @Test func aPromptSentAfterARewindIsSeenWhenItsLineArrives() async throws {
         func line(_ type: String, _ uuid: String, _ parent: String?) -> String {

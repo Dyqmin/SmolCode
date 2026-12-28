@@ -96,8 +96,8 @@ enum ReplyTextCache {
         return d
     }
 
-    /// A transcript row's text by the row (`replyTextRow`): a row's lines never change, so its Session, offset and line
-    /// count name its text. Found by the blocks instead, a row decoded again (the decoded-row cache holds 200, so a
+    /// A transcript row's text by the row (`replyTextRow`): a row's lines never change while its file isn't replaced, so its
+    /// Session, offset, line count and length name its text (`replyRowKey`). Found by the blocks instead, a row decoded again (the decoded-row cache holds 200, so a
     /// long Session scrolled through re-decodes) made every hit compare two equal copies paragraph by paragraph, a
     /// fifth of the main thread's time while scrolling.
     private final class RowKey: NSObject {
@@ -116,6 +116,9 @@ enum ReplyTextCache {
         c.countLimit = 400
         return c
     }()
+
+    /// A transcript's file was replaced: opened again it counts its rewrites from zero, and its rows may be named like the ones before.
+    static func forgetRows() { byRow.removeAllObjects() }
 
     static func document(_ blocks: [MarkdownBlock], style: ReplyTextStyle, row: String?, streaming: Bool = false) -> Document {
         guard let row else { return document(blocks, style: style, streaming: streaming) }

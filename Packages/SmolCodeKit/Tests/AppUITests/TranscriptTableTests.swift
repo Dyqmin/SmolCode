@@ -79,6 +79,27 @@ struct TranscriptTableTests {
         return Shown(window: window, scroll: scroll, table: table, coordinator: coordinator)
     }
 
+    /// The file was replaced: a row at the same place may be another one, so its measured height doesn't hold.
+    @Test func aRewriteMeasuresRowsAnew() async throws {
+        let prompt = try line("user", "u1", parent: nil, "Go")
+        let shown = try await show([prompt, try line("assistant", "a1", parent: "u1", "Short.")], width: 900, scrollers: .overlay)
+        let model = shown.coordinator.transcript, rows = model.rows, before = shown.table.rect(ofRow: 1).height
+        let long = (1...12).map { "Paragraph \($0)." }.joined(separator: "\n\n")
+        try (prompt + (try line("assistant", "a1", parent: "u1", long))).write(to: model.fileURL, atomically: true, encoding: .utf8)
+        await model.refresh()
+        try #require(model.rows == rows)
+        shown.coordinator.rowsChanged(tail: [])
+        shown.window.layoutIfNeeded()
+        #expect(shown.table.rect(ofRow: 1).height > before + 200)
+        #expect(shown.replies.last?.string.contains("Paragraph 12.") == true)
+
+        // Replaced while it was closed: the row's text isn't taken from the one shown before.
+        try (prompt + (try line("assistant", "a1", parent: "u1", "Closed meanwhile."))).write(to: model.fileURL, atomically: true, encoding: .utf8)
+        let again = TranscriptModel(sessionID: model.sessionID, fileURL: model.fileURL)
+        await again.refresh()
+        #expect(try show(again, width: 900, scrollers: .overlay).replies.last?.string.contains("Closed meanwhile.") == true)
+    }
+
     /// Opening the Files panel beside a wide Session narrows the transcript's scroll view. Inside its tile the table first
     /// takes the new frame less the old insets (here 776 − 630 = 146 pt) and then its readable column again. Measured at
     /// that width, a visible reply's text view was laid out at it and stayed wrapped there in its full-width view.

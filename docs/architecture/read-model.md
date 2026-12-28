@@ -309,7 +309,7 @@ A reply's text is in `AppUI/Reply/`: built (`ReplyTextBuilder`), cached and meas
   (`FileChanges.edits`, the Changes tab's diff). `refresh` decodes the call lines of new edit steps off the main
   actor, after the outline and before the rows show (`ReplyChangedFiles`): a row's height depends on its files, so a card
   that came later would move the text, and the height of every row is asked for when a Session opens. The sum is
-  cached per row: a group's files depend on its rows and the rows up to the next prompt, so an update forgets only the rows
+  cached per row (dropped with everything else read by offset when the file was replaced, `forgetContent`): a group's files depend on its rows and the rows up to the next prompt, so an update forgets only the rows
   from the first one that changed (and `turnLive` the last group's); a streaming turn doesn't read the groups
   before it again on each update (~9 ms per update with ten such groups on screen). The transcript's last group gets none while its turn is live. Drawn on that row, above the reply's
   action bar; a click goes to `showChanges(focus:)`.

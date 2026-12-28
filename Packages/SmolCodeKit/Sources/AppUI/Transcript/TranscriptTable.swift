@@ -110,7 +110,7 @@ struct TranscriptTable: NSViewRepresentable {
             if pinned { c.position.scrollToEnd() }
         }
         let themeChanged = c.builder.theme != theme  // rows are hosted views built with the theme: rebuild them
-        if themeChanged { c.themeChanged() }
+        if themeChanged { c.forgetHeights() }
         c.builder.theme = theme
         (scroll as? TranscriptScrollView)?.theme = theme
         c.reduceMotion = reduceMotion
@@ -169,6 +169,7 @@ struct TranscriptTable: NSViewRepresentable {
         let resize: TranscriptResize
         weak var table: NSTableView? { didSet { position.table = table } }
         var generation = -1
+        private var rewrites = 0
         var reduceMotion = false
         var insets = FloatingInsets()
         var editingHeight = 0
@@ -208,7 +209,8 @@ struct TranscriptTable: NSViewRepresentable {
         }
 
         /// Spacing and type may differ: nothing measured with the old theme holds.
-        func themeChanged() {
+        /// What they were measured from is gone: another theme, or another conversation in the same file.
+        func forgetHeights() {
             heights.removeAll()
             resize.heightsRemoved()
         }
@@ -226,7 +228,8 @@ struct TranscriptTable: NSViewRepresentable {
         /// after it (its bar, the files changed, the running step).
         func rowsChanged(tail new: [TailRow], remeasured: Set<ByteOffset> = []) {
             let rows = transcript.rows, oldTail = tail
-            guard let table, generation != -1, !resize.frozen, table.numberOfRows == shownRows.count + oldTail.count,
+            if generation != -1, rewrites != transcript.rewrites { forgetHeights() }
+            guard let table, generation != -1, rewrites == transcript.rewrites, !resize.frozen, table.numberOfRows == shownRows.count + oldTail.count,
                   let update = TranscriptRowsUpdate(from: shownRows, tail: oldTail, to: rows, tail: new) else {
                 let pinned = position.isAtEnd
                 tail = new
@@ -287,6 +290,7 @@ struct TranscriptTable: NSViewRepresentable {
             guard let table else { return }
             let old = generation
             generation = transcript.generation
+            rewrites = transcript.rewrites
             shownRows = transcript.rows
             heights.trim(rowCount: transcript.rows.count)
             resize.rowsReplaced()

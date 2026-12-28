@@ -143,7 +143,10 @@ final class TranscriptRowBuilder {
 
     /// The edited prompt's text wrapped onto more or fewer lines: fix its height without animation.
 
-    func replyRowKey(_ r: TranscriptRow) -> String { "\(transcript.sessionID.rawValue)|\(r.id)|\(r.offsets.count)" }
+    /// With the text's length and the file's rewrites: another conversation in the same file can have a row at the same place.
+    func replyRowKey(_ r: TranscriptRow) -> String {
+        "\(transcript.sessionID.rawValue)|\(r.id)|\(r.offsets.count)|\(transcript.replyLength(r.offsets))|\(transcript.rewrites)"
+    }
 
     func tailView(_ row: TailRow) -> AnyView {
         AnyView(tailContent(row).readableColumn(theme, trailing: 0))
