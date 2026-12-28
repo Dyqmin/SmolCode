@@ -228,6 +228,7 @@ final class TranscriptModel {
             cache.removeAll()
             cacheOrder.removeAll()
             taskLists.removeAll()
+            timestamps.removeAll()
         }
         let isCurrent = version.map { outlines?.isCurrent(url, revision: $0) == true } ?? false
         let kept = b.readOffset == 0 ? version.flatMap { outlines?.take(url, revision: $0, matching: b) } : nil
@@ -625,14 +626,15 @@ final class TranscriptModel {
         return parts.joined(separator: "\n\n")
     }
 
+    /// By line, not by row: a row grows.
     @ObservationIgnored private var timestamps: [ByteOffset: Date] = [:]
 
     /// When a row's last line was written (the action bar's "8 hours ago").
     func timestamp(of row: TranscriptRow) -> Date? {
-        if let t = timestamps[row.id] { return t }
-        guard let last = row.offsets.max(), let t = (try? TranscriptFileReader(fileURL: fileURL).entry(at: last))??.metadata?.timestamp
-        else { return nil }
-        timestamps[row.id] = t
+        guard let last = row.offsets.max() else { return nil }
+        if let t = timestamps[last] { return t }
+        guard let t = (try? TranscriptFileReader(fileURL: fileURL).entry(at: last))??.metadata?.timestamp else { return nil }
+        timestamps[last] = t
         return t
     }
 

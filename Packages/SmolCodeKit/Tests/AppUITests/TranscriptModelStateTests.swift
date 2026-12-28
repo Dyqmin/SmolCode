@@ -35,6 +35,15 @@ struct TranscriptModelStateTests {
         #"{"type":"assistant","uuid":"\#(uuid)","timestamp":"2026-12-28T\#(time):00.000Z","message":{"id":"\#(message)","role":"assistant","content":[{"type":"text","text":"T"}]}}"#
     }
 
+    @Test func aRowsTimeIsItsLastLines() async throws {
+        let m = try await model([prompt("p"), text("a", message: "m", at: "09:00")])
+        let first = try #require(m.timestamp(of: m.rows[1]))
+        _ = try write([text("b", message: "m", at: "09:05")], to: m.fileURL)
+        await m.refresh()
+        #expect(m.rows.count == 2)
+        #expect(m.timestamp(of: m.rows[1])?.timeIntervalSince(first) == 300)
+    }
+
     /// The copied conversation may hold a brief of its own.
     @Test func theLastBriefIsTheForks() async throws {
         let brief = { NestedBrief(background: "Why", task: $0).text }
