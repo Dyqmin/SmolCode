@@ -45,6 +45,9 @@ with Claude Code's Runner. Setting the flag for another harness would have done 
 - **Extended 2026-12-28: and the composer.** Its view held the rules for the keys and for sending, untested. `ComposerInput` has the keys, the `/` Picker
   and the histories, and hands back what reaches past the composer; `ComposerSubmission` says what sending does; `ComposerWaiting` counts what waits, for
   the composer and the floating bar. The kinds of attachment stay apart, with no protocol over them: they differ in look, removal and format.
+- **Extended 2026-12-28: and Codex's Runner.** `CodexApprovals` turns Codex's requests into the card's and the user's decisions into its answers,
+  `CodexCommands` follows the running commands, and `CodexGoal` decides whether a goal goes on and why it ended. They're values without a process:
+  `CodexRunner` sends, waits and tells the app. The turn, start and stop stay together in it, as each reads and changes the others' state.
 
 ## Steps
 

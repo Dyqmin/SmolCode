@@ -60,6 +60,8 @@ call a reply of its own: calls in a row are drawn as one live row (`InFlightMess
   The current models ask in a message instead and don't wait for a result: that's `RunnerEvent.question`, not a request.
   App tools (ADR 0142): `AppToolRegistry.codexTools` goes with `thread/start` only, as Codex keeps a thread's tools for good; `callAppTool`
   answers `item/tool/call` from the registry of this start (`AppModel.appTools(for:)`, the same as Claude's), and refuses a subagent's call or one to a tool that is off now.
+- `CodexApprovals`, `CodexCommands` and `CodexGoal` hold what `CodexRunner` knows of each, without a process (ADR 0232): a new kind of request goes in
+  `CodexApprovals.read`, with its answer in `result`.
 - `CodexRPC` is the wire both `CodexRunner` and `CodexHelper` use. The helper is an `app-server` without a thread, for what is asked outside a
   Session (plan usage, signing in, MCP servers); whoever starts one stops it. Codex always runs with `CODEX_HOME` set to the folder the app
   reads (`SupervisedCodexLauncher.home`).
@@ -113,7 +115,7 @@ Commands ([commands](commands.md), "Codex"): `CodexRunner.perform` starts a comp
 and starts the next turn. A review is stopped by its reviewer's turn (`reviewerTurn`). In the transcript it's a prompt, `/review …`; what the
 reviewer was told is left out (`CodexDecoder.threads`), and its steps belong to the review's turn (`CodexTurns`). A rewind to before one is refused.
 
-**Commands that outlive their turn** (ADR 0225). `CodexRunner.commands` follows every command from its start, subagents' too, with the turn it was started in. When
+**Commands that outlive their turn** (ADR 0225). `CodexCommands` follows every command from its start, subagents' too, with the turn it was started in. When
 its thread's turn ends it's `outlived`: `RunnerEvent.runningCommands` has all of those, each time that changes, and `commandEnded` says how one ended.
 `stopCommand` ends one; the turn's `interrupt` takes only those of its own turn. `SessionRunner.hasRunningCommands` keeps the process (`RunnerPool`). The output isn't an
 event: the open list (`RunningCommandsButton`) asks for it once a second (`commandOutput`). What became of them goes with the user's next message
@@ -336,10 +338,10 @@ Code: `HeadlessRunner`, `HeadlessEvent` (stdout), `HeadlessInput` (stdin), `Head
 `ChatRunner.pursue` works towards an objective as one long turn: the state stays `running`, `.goal(.turn)` tells each of the harness's turns, and at the end come
 `.goal(.halted(end))` and one `turnEnded`. `haltGoal` lets the running turn finish; `interrupt` halts the goal too. Nothing but `pursue` starts it again.
 
-- **Codex** (`CodexRunner`, "Goals"): sets the thread's settings, then the goal. A turn that ends with the goal `active` (by `thread/goal/updated`) keeps the state
+- **Codex** (`CodexRunner`, "Goals"; what it decides is in `CodexGoal`): sets the thread's settings, then the goal. A turn that ends with the goal `active` (by `thread/goal/updated`) keeps the state
   `running`; if no other starts within `stopGrace` the goal is paused. `interrupt` pauses first and stops a turn that still starts. Before every `thread/resume` a stored active goal
   is paused. One the agent set because the user asked in words is taken over (`.adopted`). Right after `thread/resume` Codex tells how the goal stood: until ours is
-  set (`Goal.isSet`) that is ignored, or it would end the goal being started, and the next `active` would look like the agent's own.
+  set (`CodexGoal.wasSet`) that is ignored, or it would end the goal being started, and the next `active` would look like the agent's own.
 - **Claude Code** (`HeadlessRunner.passes`): halting sends `/goal clear`. The goal's `result` is held until the clearing's own came, so a message can't set it off in between, and the
   app hears nothing of that turn. A turn that ends without a halt is a met goal; `HarnessDriver.goalWasMet` checks the file for one judged impossible.
 - **A goal the last process left active** is cleared the same way before the first message (`clearStoredGoal`), when the transcript's last check didn't find it met: `--resume` brings
