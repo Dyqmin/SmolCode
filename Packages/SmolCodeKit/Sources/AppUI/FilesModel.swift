@@ -59,7 +59,8 @@ final class FilesModel {
         var content: FileContent?
         var spans: PackedSpans?
         var modified: Date?
-        /// Bumped on every (re)load, so views can tell a new text from the same one; 0 until first loaded.
+        /// Another one on every (re)load, so views can tell a new text from the same one; 0 until first loaded. Never one the file had in a tab
+        /// closed before.
         var version = 0
         /// Its first load has started (it was selected).
         var requested = false
@@ -224,6 +225,7 @@ final class FilesModel {
         watcher = nil
         for task in highlights.values { task.cancel() }
         highlights = [:]
+        reads = [:]
         if let folder { saved[folder] = (tabs.map(\.id), selected, expanded, scrolled, ignored, trackedMatches) }
         folder = nil
         stale = false
@@ -495,6 +497,7 @@ final class FilesModel {
     func close(_ id: TabID) {
         guard let i = tabs.firstIndex(where: { $0.id == id }) else { return }
         tabs.remove(at: i)
+        stopLoading(id)
         if selected == id {
             selected = nil
             if !tabs.isEmpty { select(tabs[min(i, tabs.count - 1)].id) }
@@ -513,14 +516,29 @@ final class FilesModel {
         tabs[i].expanded.insert(integersIn: lines)
     }
 
+    /// The read each tab waits for: an older one that ends later has an older text.
+    @ObservationIgnored private var reads: [TabID: Int] = [:]
+    /// Counts reads and versions. Never starts over: a tab can be closed and opened, or the folder left and shown again, while a read is under way.
+    @ObservationIgnored private var lastNumber = 0
+    private func nextNumber() -> Int {
+        lastNumber += 1
+        return lastNumber
+    }
+
     /// Queued highlights per tab, cancelled when their tab is left.
     @ObservationIgnored private var highlights: [TabID: Task<PackedSpans, Never>] = [:]
 
+    /// What's under way for a tab isn't wanted any more.
+    private func stopLoading(_ id: TabID) {
+        reads[id] = nil
+        highlights.removeValue(forKey: id)?.cancel()
+    }
+
     private func dropText(_ i: Int) {
-        highlights.removeValue(forKey: tabs[i].id)?.cancel()
+        stopLoading(tabs[i].id)
         tabs[i].content = nil
         tabs[i].requested = false
-        tabs[i].version += 1
+        tabs[i].version = nextNumber()
     }
 
     /// Reads the file off the main thread, shows it, then highlights it (unless it kept spans for this version, or
@@ -528,11 +546,13 @@ final class FilesModel {
     private func load(_ id: TabID) {
         let path = id.path
         guard let url = url(path) else { return }
+        let number = nextNumber()
+        reads[id] = number
         Task { [weak self, readFile] in
             let read = await readFile(url)
             let content = read.content, modified = read.modified
-            guard let self, let i = self.tabs.firstIndex(where: { $0.id == id }), self.url(path) == url,
-                  self.tabs[i].requested else { return }
+            guard let self, self.reads[id] == number, let i = self.tabs.firstIndex(where: { $0.id == id }) else { return }
+            self.reads[id] = nil
             var keep = self.tabs[i].spans != nil && modified != nil && modified == self.tabs[i].modified
             if !keep, modified != nil,
                let other = self.tabs.first(where: { $0.path == path && $0.id != id && $0.spans != nil && $0.modified == modified }) {
@@ -542,8 +562,8 @@ final class FilesModel {
             self.tabs[i].content = content
             self.tabs[i].modified = modified
             if !keep { self.tabs[i].spans = nil }
-            self.tabs[i].version += 1
-            let version = self.tabs[i].version
+            let version = self.nextNumber()
+            self.tabs[i].version = version
             if id == self.selected { self.updateShownDiff() }
             guard !keep, case .text(let text) = content, let language = CodeLanguage(path: path) else { return }
             let previous = Self.lastHighlight
