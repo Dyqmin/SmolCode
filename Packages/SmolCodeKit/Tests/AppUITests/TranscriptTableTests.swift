@@ -1,7 +1,9 @@
 import AppCore
 import AppKit
 import Foundation
-import Layouts
+@testable import Layouts
+import ReadModel
+import SwiftUI
 import Testing
 @testable import AppUI
 
@@ -200,5 +202,263 @@ struct TranscriptTableTests {
         try await settle(shown)
         #expect(abs(clip.bounds.maxY - shown.scroll.contentInsets.bottom - end) <= 1)
         #expect(shown.coordinator.isAtEnd)
+    }
+
+    /// Selecting text autoscrolls on a timer, wherever the pointer is. With the sidebar dragged to a fraction of a point the
+    /// transcript started between two pixels, and each autoscroll moved it by that fraction: the rows crept left and
+    /// jumped back while text was selected.
+    @Test func selectingTextWithTheSidebarAtAFractionOfAPointMovesNothing() async throws {
+        let shown = try await show(try longTranscript(turns: 20), width: 1218, scrollers: .overlay)
+        let clip = shown.scroll.contentView
+        let session = PanelFrames(width: 1218, sidebar: .init(open: true, width: 303.972), sides: []).session
+        shown.scroll.frame = NSRect(x: session.x, y: 0, width: session.width, height: 900)
+        try await settle(shown)
+        shown.coordinator.scrollToEnd()
+        try await settle(shown)
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: (clip.bounds.minY - 500).rounded()))
+        try await settle(shown)
+        func drag(to point: NSPoint) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(with: .leftMouseDragged, location: point, modifierFlags: [], timestamp: 0,
+                                            windowNumber: shown.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        let view = try #require(shown.replies.first), start = clip.bounds.origin
+        for _ in 0..<60 {
+            #expect(!view.autoscroll(with: try drag(to: NSPoint(x: session.x + 400, y: 450))))
+            #expect(clip.bounds.origin == start)
+        }
+        // Past the bottom edge the transcript still follows the pointer, and only down.
+        #expect(view.autoscroll(with: try drag(to: NSPoint(x: session.x + 400, y: -20))))
+        #expect(clip.bounds.minY > start.y)
+        #expect(clip.bounds.minX == start.x)
+    }
+
+    // MARK: Cells that show one row after another
+
+    /// Scrolls through the whole transcript, a screen at a time, from the end to the start.
+    private func scrollThrough(_ shown: Shown, _ each: () throws -> Void) async throws {
+        let clip = shown.scroll.contentView
+        while true {
+            try each()
+            guard clip.bounds.minY > 0 else { return }
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: max(clip.bounds.minY - 400, 0)))
+            shown.scroll.reflectScrolledClipView(clip)
+            try await settle(shown)
+        }
+    }
+
+    private func texts<T: NSTextView>(_ view: NSView, _ type: T.Type) -> [T] {
+        (view as? T).map { [$0] } ?? view.subviews.flatMap { texts($0, type) }
+    }
+
+    /// Scrolling shows other rows in the same text views, each with its own text, laid out at its own height.
+    @Test func cellsKeepTheirTextViewsFromRowToRow() async throws {
+        let shown = try await show(try longTranscript(turns: 60), width: 900, scrollers: .overlay)
+        try await settle(shown)
+        shown.coordinator.scrollToEnd()
+        try await settle(shown)
+        var replies = Set<ObjectIdentifier>(), prompts = Set<ObjectIdentifier>(), seen = Set<Int>()
+        try await scrollThrough(shown) {
+            let rows = shown.table.rows(in: shown.table.visibleRect)
+            for row in rows.lowerBound..<rows.upperBound {
+                guard let cell = shown.table.view(atColumn: 0, row: row, makeIfNecessary: false) else { continue }
+                seen.insert(row)
+                if row % 2 == 0 {
+                    let text = try #require(texts(cell, PromptNSTextView.self).first)
+                    #expect(text.string == "Prompt \(row / 2)")
+                    prompts.insert(ObjectIdentifier(text))
+                } else {
+                    let text = try #require(texts(cell, ReplyNSTextView.self).first)
+                    #expect(text.string.hasPrefix("Paragraph 0 of reply \(row / 2),"))
+                    let used = try #require(text.layoutManager).usedRect(for: try #require(text.textContainer)).height
+                    #expect(abs(text.frame.height - used) < 2, "row \(row): \(text.frame.height) pt for \(used) pt of text")
+                    replies.insert(ObjectIdentifier(text))
+                }
+            }
+        }
+        #expect(Set(0..<120).subtracting(seen).sorted() == [])
+        #expect(replies.count < 30, "\(replies.count) text views for 60 replies")
+        #expect(prompts.count < 30, "\(prompts.count) text views for 60 prompts")
+    }
+
+    /// A selection is its row's: the next row in the cell has none.
+    /// (Replies that start alike keep that part of the text view's storage, and equal ones all of it.)
+    @Test func aCellShowingAnotherRowHasNoSelection() async throws {
+        var lines: [String] = [], parent: String?
+        for i in 0..<150 {
+            lines.append(try line("user", "u\(i)", parent: parent, "Go on"))
+            lines.append(try line("assistant", "a\(i)", parent: "u\(i)", i % 2 == 0 ? "Done." : "Done.\n\nThat was step \(i)."))
+            parent = "a\(i)"
+        }
+        let shown = try await show(lines, width: 900, scrollers: .overlay)
+        try await settle(shown)
+        shown.coordinator.scrollToEnd()
+        try await settle(shown)
+        let clip = shown.scroll.contentView
+        try #require(clip.bounds.minY > 5_000)
+        var selected: [ObjectIdentifier: Int] = [:], reused = 0
+        while clip.bounds.minY > 0 {
+            for text in texts(shown.table, NSTextView.self) {
+                let row = shown.table.row(for: text)
+                if let before = selected[ObjectIdentifier(text)], before != row {
+                    reused += 1
+                    #expect(text.selectedRange().length == 0, "row \(before)'s selection in row \(row)")
+                }
+                text.setSelectedRange(NSRange(location: 0, length: 4))
+                selected[ObjectIdentifier(text)] = row
+            }
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: max(clip.bounds.minY - 2_500, 0)))
+            shown.scroll.reflectScrolledClipView(clip)
+            try await settle(shown)
+        }
+        #expect(reused > 20)
+    }
+
+    private struct Probe: View {
+        final class Out { var hovering = false; var set: (Bool) -> Void = { _ in }; var owned = 0; var plain = 0 }
+        let out: Out
+        @RowHover private var hovering
+        struct Counter: View {
+            let read: (Int) -> Void
+            @State private var id = Int.random(in: 1...Int.max)
+            var body: some View { read(id); return Color.clear }
+        }
+        var body: some View {
+            out.hovering = hovering
+            out.set = { hovering = $0 }
+            return VStack {
+                Counter { out.owned = $0 }.ownedByRow()
+                Counter { out.plain = $0 }
+            }
+        }
+    }
+
+    /// Hover ends with the row, and what's owned by a row is made again for the next one; the rest of the cell stays.
+    @Test func aRowsStateEndsWithIt() async throws {
+        let out = Probe.Out()
+        let host = NSHostingView(rootView: AnyView(EmptyView()))
+        host.frame = NSRect(x: 0, y: 0, width: 100, height: 100)
+        func show(_ row: ByteOffset) async throws {
+            host.rootView = AnyView(Probe(out: out).environment(\.transcriptRow, row))
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+            host.layoutSubtreeIfNeeded()
+        }
+        try await show(1)
+        out.set(true)
+        try await show(1)
+        #expect(out.hovering)
+        let (owned, plain) = (out.owned, out.plain)
+        try await show(2)
+        #expect(!out.hovering)
+        #expect(out.owned != owned)
+        #expect(out.plain == plain)
+    }
+
+    // MARK: Changes at the end
+
+    private func append(_ lines: [String], to shown: Shown) async throws {
+        let file = try FileHandle(forWritingTo: shown.coordinator.transcript.fileURL)
+        try file.seekToEnd()
+        try file.write(contentsOf: Data(lines.joined().utf8))
+        try file.close()
+        await shown.coordinator.transcript.refresh()
+    }
+
+    private func tool(_ uuid: String, parent: String, message: String) throws -> String {
+        let object: [String: Any] = ["parentUuid": parent, "isSidechain": false, "type": "assistant", "uuid": uuid, "timestamp": "2026-12-15T09:00:00.000Z",
+                                     "sessionId": "s", "message": ["id": message, "role": "assistant", "content": [
+                                        ["type": "tool_use", "id": "tu_\(uuid)", "name": "Bash", "input": ["command": "ls \(uuid)"]]]]]
+        return String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self) + "\n"
+    }
+
+    /// The table after the change is what a reload would have made: as many rows, each as tall as its content.
+    private func expectSettled(_ shown: Shown, _ comment: Comment) {
+        let table = shown.table, transcript = shown.coordinator.transcript
+        #expect(table.numberOfRows == transcript.rows.count + shown.coordinator.tail.count, comment)
+        table.enumerateAvailableRowViews { _, row in
+            let had = table.rect(ofRow: row).height
+            #expect(abs(had - shown.coordinator.tableView(table, heightOfRow: row)) < 0.5, comment)
+        }
+        for text in shown.replies {
+            guard let layout = text.layoutManager, let container = text.textContainer else { continue }
+            #expect(abs(text.frame.height - layout.usedRect(for: container).height) < 2, comment)
+        }
+    }
+
+    /// Lines arriving at the end of a running turn: the cells on screen stay, the end stays in view, and the row that was
+    /// the last one gives its bar's room back.
+    @Test func newRowsAtTheEndKeepTheCellsOnScreen() async throws {
+        let shown = try await show(try longTranscript(turns: 30), width: 900, scrollers: .overlay)
+        let table = shown.table, c = shown.coordinator
+        try await settle(shown)
+        c.scrollToEnd()
+        try await settle(shown)
+        let last = c.transcript.rows.count - 1
+        let cell = table.view(atColumn: 0, row: last, makeIfNecessary: false)
+        try #require(cell != nil)
+        let height = table.rect(ofRow: last).height
+
+        try await append([try tool("t1", parent: "a29", message: "m1")], to: shown)
+        c.rowsChanged(tail: [])
+        try await settle(shown)
+        #expect(table.view(atColumn: 0, row: last, makeIfNecessary: false) === cell)
+        #expect(table.rect(ofRow: last).height < height)
+        #expect(c.isAtEnd)
+        expectSettled(shown, "a step group")
+
+        // The group grows in place, then prose and a prompt follow, with a prompt being sent in the tail.
+        let group = table.view(atColumn: 0, row: last + 1, makeIfNecessary: false)
+        try await append([try tool("t2", parent: "t1", message: "m2")], to: shown)
+        c.rowsChanged(tail: [.prompt("Next")])
+        try await settle(shown)
+        #expect(c.transcript.rows.count == last + 2)
+        #expect(table.view(atColumn: 0, row: last + 1, makeIfNecessary: false) === group)
+        expectSettled(shown, "a longer step group")
+
+        try await append([try line("assistant", "z1", parent: "t2", "All done.\n\nTwo paragraphs."), try line("user", "z2", parent: "z1", "Next")], to: shown)
+        c.rowsChanged(tail: [])
+        try await settle(shown)
+        #expect(c.transcript.rows.count == last + 4)
+        #expect(shown.replies.contains { $0.string.hasPrefix("All done.") })
+        #expect(c.isAtEnd)
+        expectSettled(shown, "prose and a prompt")
+    }
+
+    /// Read further up while lines arrive: nothing on screen moves, and the document only grows by the new rows.
+    @Test func newRowsAtTheEndMoveNothingFurtherUp() async throws {
+        let shown = try await show(try longTranscript(turns: 60), width: 900, scrollers: .overlay)
+        let table = shown.table, clip = shown.scroll.contentView
+        try await settle(shown)
+        shown.coordinator.scrollToEnd()
+        try await settle(shown)
+        for _ in 0..<10 { _ = try await stepUp(shown, by: 300) }
+        let row = table.row(at: NSPoint(x: 1, y: clip.bounds.midY))
+        let place = table.rect(ofRow: row).minY - clip.bounds.minY, before = table.rect(ofRow: row).minY
+        var parent = "a59"
+        for i in 0..<5 {
+            try await append([try tool("n\(i)", parent: parent, message: "n\(i)"), try line("assistant", "p\(i)", parent: "n\(i)", "Then this.")], to: shown)
+            parent = "p\(i)"
+            shown.coordinator.rowsChanged(tail: [])
+            #expect(abs(table.rect(ofRow: row).minY - clip.bounds.minY - place) <= 0.5)
+            try await settle(shown)
+            #expect(abs(table.rect(ofRow: row).minY - clip.bounds.minY - place) <= 0.5)
+            #expect(table.rect(ofRow: row).minY == before, "the rows above keep the heights the table has")
+        }
+        expectSettled(shown, "after five changes")
+    }
+
+    @Test func onlyAChangeOfTheEndIsOne() {
+        typealias Change = TranscriptTable.Coordinator.EndChange
+        func rows(_ n: Int) -> [TranscriptRow] { (0..<n).map { .stopped(offset: ByteOffset($0 * 10)) } }
+        let old = rows(20)
+        #expect(Change(from: old, to: old).map { [$0.same, $0.kept] } == [20, 20])
+        #expect(Change(from: old, to: rows(23)).map { [$0.same, $0.kept] } == [20, 20])
+        // The last row got more lines, and another follows.
+        let grown: [TranscriptRow] = rows(19) + [.shell(offsets: [190, 195]), .stopped(offset: 200)]
+        #expect(Change(from: old, to: grown).map { [$0.same, $0.kept] } == [19, 20])
+        #expect(Change(from: old, to: rows(17)) == nil, "a rewind")
+        #expect(Change(from: old, to: Array(rows(25).dropFirst())) == nil, "a change at the start")
+        #expect(Change(from: old, to: rows(5) + [.stopped(offset: 900)]) == nil, "a branch")
+        #expect(Change(from: [], to: old) == nil, "a first read")
     }
 }

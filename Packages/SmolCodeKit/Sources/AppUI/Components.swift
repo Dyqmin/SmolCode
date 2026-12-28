@@ -99,7 +99,7 @@ struct IconButton: View {
     var accessibilityLabel: String? = nil
     let action: () -> Void
     @Environment(\.theme) private var theme
-    @State private var hovering = false
+    @RowHover private var hovering
 
     var body: some View {
         Button(action: action) {

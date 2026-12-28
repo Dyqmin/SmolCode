@@ -65,7 +65,7 @@ final class ResizeBench: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
             // Away from the end: what the user reads is then the top row, which a resize keeps in place.
             if scroll > 0, let table = Self.transcript(in: view), let clip = table.enclosingScrollView?.contentView {
-                clip.scroll(to: NSPoint(x: 0, y: ((table.frame.height - clip.bounds.height) * scroll).rounded()))
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: ((table.frame.height - clip.bounds.height) * scroll).rounded()))
                 table.enclosingScrollView?.reflectScrolledClipView(clip)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                     self.topBefore = Self.top(of: table)

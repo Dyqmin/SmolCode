@@ -13,6 +13,7 @@ Supersedes ADRs 0191, 0192 and 0201; amends ADRs 0112 and 0195.
 - **One AppKit view, `PanelShell`, holds the panes**: sidebar, Session, side pane, Debug, each in its own `NSHostingView`. It owns
   their frames, the resize handles, the slides, Maximize, and the shade behind bars and content.
 - **Frames come from one pure function** of the window's width and what's open, maximized and how wide (today's `PanelRow` rules).
+  Panels are whole points wide (2026-12-28): a sidebar dragged to a fraction of a point made the transcript shake while text was selected.
 - **A slide sets the final frames once, then Core Animation moves the layers** from where they were on screen, on the app's
   spring, cut off where it first arrives. Turning around starts from the presentation layer.
 - **A pane moves with its leading edge unless it names another reference.** The Session names its readable column's leading edge.

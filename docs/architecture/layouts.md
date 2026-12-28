@@ -87,7 +87,9 @@ from the Layout file.
   needs from the environment goes there. A `rail` (ADR 0101) still decodes and isn't drawn.
 - **Widths** come from `PanelFrames`, a pure function of the window's width and what's open: the Session keeps at least
   `ContentPanelMetrics.minWidth` (360 pt); the panels share the rest up to what they ask for, first what makes each usable, the
-  trailing one first, then evenly (ADRs 0112, 0193). A closed panel is just past its edge.
+  trailing one first, then evenly (ADRs 0112, 0193). A closed panel is just past its edge. Panels are whole points wide, whatever
+  their edge was dragged to: in a scroll view that starts between two pixels, AppKit's autoscroll (on a timer while text is
+  selected, wherever the pointer is) moves the content by that fraction again and again.
 - An `NSViewRepresentable` around a lot of content needs `sizeThatFits`: without it SwiftUI asks AppKit for the view's own size,
   which solves the constraints of everything in it. In the shell that was half of a slide's work.
 - **The shell's part of a resize step** is kept small, since everything in the window is below it: `isFlipped` is `nonisolated`
