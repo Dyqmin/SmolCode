@@ -5,7 +5,7 @@ import ReadModel
 import SessionIndex
 
 /// The open transcript: an outline of rows from metadata (cheap, kept for the whole file) and decoded
-/// content for visible rows only (an LRU cache). Grows in place as the JSONL grows.
+/// content for visible rows only (the last 200 decoded). Grows in place as the JSONL grows.
 @MainActor @Observable
 final class TranscriptModel {
     let sessionID: SessionID

@@ -48,6 +48,9 @@ with Claude Code's Runner. Setting the flag for another harness would have done 
 - **Extended 2026-12-28: and Codex's Runner.** `CodexApprovals` turns Codex's requests into the card's and the user's decisions into its answers,
   `CodexCommands` follows the running commands, and `CodexGoal` decides whether a goal goes on and why it ended. They're values without a process:
   `CodexRunner` sends, waits and tells the app. The turn, start and stop stay together in it, as each reads and changes the others' state.
+- **Extended 2026-12-28: and the open transcript.** `TranscriptRowDecoder` reads what a row shows from its lines, `TranscriptVisibleRows` decides which
+  rows show, and `ReplyChangedFiles` has the files each reply changed. Reading the file, publishing the rows and the cache of decoded ones stay together
+  in `TranscriptModel`: their order is what loses no line and shows no stale row.
 
 ## Steps
 

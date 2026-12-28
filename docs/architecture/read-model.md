@@ -210,8 +210,9 @@ A reply's text is in `AppUI/Reply/`: built (`ReplyTextBuilder`), cached and meas
   images again (an edit, a rewind, a fork from the prompt: `ShownImage.originals`, ADR 0170). A prompt of images only has empty
   text and still counts as a prompt. A tool result's images (`ToolResult.imageCount`) get no thumbnail until
   the step is opened; then the line is read once for all of them, off the main thread.
-- `TranscriptModel` (AppUI) decodes a row's lines with `entry(at:)` only when the row is shown, and keeps
-  the last 200 decoded rows (LRU).
+- `TranscriptModel` (AppUI) decodes a row's lines with `entry(at:)` only when the row is shown (`TranscriptRowDecoder`), and keeps
+  the last 200 it decoded: the one decoded first goes first, also when it was just used. Which of the outline's rows show is
+  `TranscriptVisibleRows`.
 - **Messages sent during a turn** are `attachment` lines (cli-facts). `LineSniffer` tells them from the other attachments,
   which are skipped unread, and the decoder reads the user's as `user` lines (`EntryMetadata.isQueuedPrompt`): prompts
   where Claude got them, never the start of a branch.
@@ -306,7 +307,7 @@ A reply's text is in `AppUI/Reply/`: built (`ReplyTextBuilder`), cached and meas
 - **Files changed card** (ADR 0150): `TranscriptModel.turnChanges(for:)` gives the reply group's last row the files
   its Edit, MultiEdit and Write steps changed (steps that didn't fail), in order, with lines added and removed
   (`FileChanges.edits`, the Changes tab's diff). `refresh` decodes the call lines of new edit steps off the main
-  actor, after the outline and before the rows show (`stepChanges`): a row's height depends on its files, so a card
+  actor, after the outline and before the rows show (`ReplyChangedFiles`): a row's height depends on its files, so a card
   that came later would move the text, and the height of every row is asked for when a Session opens. The sum is
   cached per row: a group's files depend on its rows and the rows up to the next prompt, so an update forgets only the rows
   from the first one that changed (and `turnLive` the last group's); a streaming turn doesn't read the groups
