@@ -175,6 +175,7 @@ struct TranscriptTable: NSViewRepresentable {
             didSet { builder.tailHasMessage = tail.contains { if case .message = $0 { true } else { false } } }
         }
         private var pendingHeightRows = IndexSet()
+
         init(transcript: TranscriptModel) {
             self.transcript = transcript
             builder = TranscriptRowBuilder(transcript: transcript)

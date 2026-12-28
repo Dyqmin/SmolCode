@@ -8,6 +8,9 @@ hard-coded hierarchy. Adapt to `StrategyCapabilities`, never to concrete Runner 
 Where code goes (ADR 0232): state in its feature's store (`Usage/UsageStore`), work across several in a coordinator, both without `AppModel`; no new
 `extension AppModel` file. Async work takes its Session ID, and login, when it starts, never from the selection when it ends.
 
+The transcript's table is in `Transcript/`: a new kind of row goes in `TranscriptRowBuilder`, and whatever changes a row's height goes in
+`TranscriptRowHeights.key`. Only the coordinator calls the table.
+
 What differs between harnesses goes in `Harnesses/` (runners.md, "Harnesses behind the composer"; ADRs 0222, 0223): ask `driver(of:)` or
 `has(_:_:)`, never which harness it is.
 

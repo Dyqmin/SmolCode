@@ -31,6 +31,11 @@ with Claude Code's Runner. Setting the flag for another harness would have done 
   `remoteControl`, `terminal`. Being there is what makes it available, so there's no flag beside it. `HarnessFeatures` keeps what is only a property
   (`.recordsBranch`, `.movesTranscripts`).
 - **AppUI gets folders by feature** (`Application`, `Sessions`, `Runtime`, `Usage`, …), filled as code moves. No package per feature.
+- **Extended 2026-12-28: the transcript's table is split the same way.** Its coordinator built rows, measured them and worked out what changed, beside
+  its calls to the table. Each has an owner in `AppUI/Transcript/` now: `TranscriptRowBuilder` (the views of rows and what they do),
+  `TranscriptRowHeights` (measured, stale and estimated heights, and the sizers) and `TranscriptRowsUpdate` (a value: what a change of the end does to
+  the rows). They're plain types, not stores: observing them would run SwiftUI updates while scrolling. The coordinator keeps the table's calls and
+  their order, live resize and the reading position.
 
 ## Steps
 
