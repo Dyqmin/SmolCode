@@ -166,8 +166,8 @@ paths and the session lock follow it.
    into FTS5, titles with the latest winning, activity, usage, entrypoints, unsupported rows). It runs when
    a Session opens, and **`consumeDirty()`** runs it for everything else on idle, newest first.
    When both the index and display need the file from byte zero, `consumeForDisplay` feeds the same stream
-   of metadata and unsupported lines to the index and outline. During background indexing the display
-   reads independently so opening a Session never waits for the entire library.
+   of metadata and unsupported lines to the index and outline. During background indexing, or while
+   the indexer reads another Session, the display reads independently, so opening a Session never waits.
 3. **`ProjectsWatcher`** (FSEvents, file-level, coalesced) feeds `filesChanged(_:open:)`, which does step 1 for
    just those paths, and step 2 at once for the open Session: one write per change instead of a dirty mark and a
    read right after it (ADR 0174). Rows are written column by column (`updateChanges`), so an observation whose

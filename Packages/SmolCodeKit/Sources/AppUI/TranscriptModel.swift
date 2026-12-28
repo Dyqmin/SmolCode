@@ -201,8 +201,13 @@ final class TranscriptModel {
         let url = fileURL
         let reader = TranscriptFileReader(fileURL: url)
         let version = reader.revision
-        let indexer = initialIndexer
+        var indexer = initialIndexer
         initialIndexer = nil
+        if let busy = indexer, busy.isBusy {
+            // Another Session is being read: this one shows without waiting for it.
+            Task { _ = try? await busy.consume(sessionID) }
+            indexer = nil
+        }
         let currentSize = version?.size ?? 0
         let replaced = revision.map { version?.continues($0) != true } ?? false
         if replaced || currentSize < Int64(b.readOffset) {

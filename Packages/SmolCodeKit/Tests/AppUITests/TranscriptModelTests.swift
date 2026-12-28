@@ -66,6 +66,35 @@ struct TranscriptModelTests {
         #expect(next.recentMessageLines == expected.recentMessageLines)
     }
 
+    /// The first open shares the index's read, but not behind the read of another, long Session.
+    @Test(.timeLimit(.minutes(1))) func aFirstOpenDoesntWaitForAnotherSessionsRead() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "busy-\(UUID().uuidString)").resolvingSymlinksInPath()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appending(path: "-tmp")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        func write(_ id: String, lines: Int) throws -> URL {
+            let url = folder.appending(path: "\(id).jsonl")
+            let text = (0..<lines).map {
+                #"{"type":"user","uuid":"\#(id)\#($0)","sessionId":"\#(id)","cwd":"/tmp","message":{"role":"user","content":"Prompt"}}"# + "\n"
+            }.joined()
+            try Data(text.utf8).write(to: url)
+            return url
+        }
+        _ = try write("long", lines: 40_000)
+        let short = try write("short", lines: 2)
+        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(root)])
+        try await indexer.scan()
+        var longIsRead = false
+        let long = Task { _ = try await indexer.consume(SessionID("long")); longIsRead = true }
+        while !indexer.isBusy { await Task.yield() }
+        let model = TranscriptModel(sessionID: SessionID("short"), fileURL: short)
+        model.initialIndexer = indexer
+        await model.refresh()
+        #expect(model.rows.count == 2 && !longIsRead)
+        try await long.value
+        while try indexer.store.session(SessionID("short"))?.dirty != false { try await Task.sleep(for: .milliseconds(5)) }  // indexed too
+    }
+
     @Test func outlineBudgetAndInvalidation() throws {
         let m = Fixtures.manifest
         let source = Fixtures.transcript(cwd: m.cwds["repoA"]!, session: m.sessions["basic"]!)

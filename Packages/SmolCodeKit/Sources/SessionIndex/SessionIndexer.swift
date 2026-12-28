@@ -3,6 +3,7 @@ import Darwin
 import Foundation
 import GRDB
 import ReadModel
+import Synchronization
 
 /// `stat` of one transcript: what change and rewrite detection compare.
 public struct FileStat: Sendable, Equatable {
@@ -66,6 +67,10 @@ public actor SessionIndexer {
     private var threadNames: [Thread: String] = [:]
     private var threadNamesStats: [URL: FileStat] = [:]
 
+    /// It reads files now: a call would wait until it's done.
+    public nonisolated var isBusy: Bool { busy.load(ordering: .relaxed) }
+    private nonisolated let busy = Atomic(false)
+
     public init(store: SessionIndexStore, sources: [any TranscriptSource]) {
         self.store = store
         self.sources = Self.distinct(sources)
@@ -123,6 +128,8 @@ public actor SessionIndexer {
 
     @discardableResult
     public func scan() throws -> IndexStats {
+        busy.store(true, ordering: .relaxed)
+        defer { busy.store(false, ordering: .relaxed) }
         var stats = IndexStats()
         let transcripts = transcripts()
         let known = try store.db.read { db in
@@ -151,6 +158,8 @@ public actor SessionIndexer {
     /// `open` Session's new bytes are read at once instead.
     @discardableResult
     public func filesChanged(_ urls: [URL], open: SessionID? = nil) throws -> IndexStats {
+        busy.store(true, ordering: .relaxed)
+        defer { busy.store(false, ordering: .relaxed) }
         var stats = IndexStats()
         var writes: [Write] = []
         readThreadNames(&writes)
@@ -182,6 +191,8 @@ public actor SessionIndexer {
     /// Consumes the new bytes of one Session. Returns the updated record.
     @discardableResult
     public func consume(_ id: SessionID) throws -> SessionRecord? {
+        busy.store(true, ordering: .relaxed)
+        defer { busy.store(false, ordering: .relaxed) }
         guard let record = try store.session(id) else { return nil }
         var writes: [Write] = []
         let finished = try autoreleasepool { try prepareConsume(record, writes: &writes) }
@@ -192,6 +203,8 @@ public actor SessionIndexer {
     /// On a first open the index and the table need the same lines. Feed both in file order.
     /// If idle indexing got there first, the caller builds the outline independently.
     public func consumeForDisplay(_ id: SessionID, fileURL: URL, outline: TranscriptOutlineBuilder) throws -> TranscriptOutlineBuilder? {
+        busy.store(true, ordering: .relaxed)
+        defer { busy.store(false, ordering: .relaxed) }
         guard let record = try store.session(id), record.url.path == fileURL.path else { return nil }
         var writes: [Write] = []
         var display: TranscriptOutlineBuilder? = outline
@@ -203,6 +216,8 @@ public actor SessionIndexer {
     /// The idle metadata pass: consumes every dirty Session, most recently modified first, in batches.
     @discardableResult
     public func consumeDirty(limit: Int = .max) throws -> Int {
+        busy.store(true, ordering: .relaxed)
+        defer { busy.store(false, ordering: .relaxed) }
         let records = try store.db.read { db in
             // Also rows whose pull requests lag (read before ADR 0177): caught up without re-reading the rest.
             try SessionRecord.fetchAll(db, sql: "SELECT * FROM session WHERE dirty OR prOffset < readOffset ORDER BY mtime DESC LIMIT ?",
