@@ -59,8 +59,8 @@ its list (the tree, the Session's diffs, git's diffs), the tree first, and for t
   panel on the Session list (that file, at its first change). The default Layout's overlay `trailing` slot is
   removed; `DiffView` and `DiffTable` are gone. The `diffView` component stays registered, drawing nothing, so a
   Layout file that names it shows no placeholder over the transcript.
-- **The tree's filter is removed** (ADR 0112's filter field); `FuzzyMatch` stays in the `Files` module, unused,
-  for when it comes back.
+- **The tree's filter is removed** (ADR 0112's filter field); `FuzzyMatch` stayed in the `Files` module, unused,
+  for when it comes back. Changed since: deleted 2026-12-28, still unused; git has it.
 
 ## Why
 

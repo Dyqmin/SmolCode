@@ -31,8 +31,6 @@ final class WorkspaceStore {
     /// Idle processes of the Workspace just left, offered for stopping (M2 step 30). Nothing stops without the user's yes.
     private(set) var leftBehind: LeftBehind?
 
-    /// When each Workspace was last switched to (Picker ranking).
-    @ObservationIgnored private(set) var recency: [String: Date]
     @ObservationIgnored private var observation: AnyDatabaseCancellable?
     @ObservationIgnored private let store: SessionIndexStore
     @ObservationIgnored private let defaults: UserDefaults
@@ -52,7 +50,6 @@ final class WorkspaceStore {
         self.sidebarChanged = sidebarChanged
         self.readFailed = readFailed
         sectionReorder = SectionReorder(motion: motion)
-        recency = defaults.dictionary(forKey: "workspaceRecency") as? [String: Date] ?? [:]
         sectionsCollapsed = Set((defaults.array(forKey: "sectionsCollapsed") as? [Int64]) ?? [])
     }
 
@@ -83,8 +80,6 @@ final class WorkspaceStore {
 
     func switchTo(_ id: Int64) {
         let old = currentID
-        recency[String(id)] = Date()
-        defaults.set(recency, forKey: "workspaceRecency")
         defaults.set(id, forKey: "selectedWorkspaceId")
         observe(id)
         // Against the Workspace now shown: an id that no longer exists shows the first one, a failed read the old one.
@@ -130,18 +125,6 @@ final class WorkspaceStore {
         guard showSwitcher else { return false }
         showSwitcher = false
         return true
-    }
-
-    /// Entries for the Workspace switcher (the first Picker use).
-    func pickerEntries() -> [PickerEntry] {
-        sidebar.workspaces.map { ws in
-            let repos = (try? store.repos(of: ws.id!)) ?? []
-            return PickerEntry(id: String(ws.id!), title: ws.name,
-                               subtitle: repos.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: ", "),
-                               detail: "\(sidebar.sessionCounts[ws.id!] ?? 0)",
-                               symbol: "square.stack.3d.up",
-                               keywords: repos.joined(separator: " "), chosen: ws.id == sidebar.workspaceId)
-        } + [PickerEntry(id: "new", title: "New Workspace…", symbol: "plus")]
     }
 
     /// "3 folders · 12 Sessions" for the Workspace menu, then its Accounts' names unless they're the Default ones (ADR 0109).

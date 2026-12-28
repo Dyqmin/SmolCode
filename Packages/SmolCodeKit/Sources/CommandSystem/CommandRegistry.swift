@@ -12,7 +12,6 @@ public enum AppIntent: Sendable, Hashable {
     case sideChat
     /// `/goal`: work towards something, turn after turn (ADR 0226).
     case goal
-    case openView(ViewID)
 }
 
 /// Identifies a native view (cost, context, MCP editor, …).

@@ -79,7 +79,6 @@ public enum SessionLaunch: Sendable, Hashable {
 }
 
 public enum RunnerError: Error, Sendable, Equatable {
-    case notImplemented
     /// Another process owns the Session: it opens view-only.
     case sessionLocked(SessionID, ViewOnlyReason)
     /// `start` while a process is already running.

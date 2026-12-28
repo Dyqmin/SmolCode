@@ -47,7 +47,6 @@ struct CodexAccountTests {
         // Claude Code's in the same Workspace is still the default one.
         model.setDraftHarness(.claudeCode, for: id)
         #expect(model.accounts.account(of: id) == model.accounts.workspaceAccount(.claudeCode) && model.accounts.account(of: id).isDefault)
-        #expect(!model.sessionFacts.contains { $0.icon == "person.crop.circle" })
     }
 
     @Test func aSessionsAccountIsTheFolderItsFileIsIn() throws {

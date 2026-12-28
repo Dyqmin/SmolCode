@@ -62,10 +62,6 @@ public struct FileSessionLock: SessionLocking {
     static let openCloseOnFork: Int32 = 0x0800_0000
     static let closeOnFork: Int32 = 2
 
-    public static var defaultLocksDirectory: URL {
-        URL.applicationSupportDirectory.appending(path: AppIdentity.supportFolderName).appending(path: "locks")
-    }
-
     public func acquire(_ session: SessionID) throws -> SessionLockResult {
         // Session IDs are UUIDs; refuse anything that could escape the folder.
         guard !session.rawValue.isEmpty,

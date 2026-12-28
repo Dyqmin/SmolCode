@@ -58,10 +58,6 @@ public final class ComponentRegistry {
         }
         return d.make(ComponentContext(id: id, params: params))
     }
-
-    public var jsonSchema: JSONValue {
-        LayoutJSONSchema.make(componentIDs: descriptors.keys.sorted { $0.rawValue < $1.rawValue })
-    }
 }
 
 /// Shown where a Layout names something that can't render. Visible, calm, never a crash or a blank window.

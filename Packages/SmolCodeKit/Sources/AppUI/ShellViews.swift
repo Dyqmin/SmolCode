@@ -358,40 +358,6 @@ struct SessionRowLabel: View {
     }
 }
 
-/// The Workspace switcher: the Picker over Workspaces.
-struct WorkspaceSwitcher: View {
-    @Environment(\.theme) private var theme
-    @Environment(AppModel.self) private var model
-    var close: () -> Void
-    var edit: (WorkspaceEditor.Mode) -> Void
-    @State private var picker: PickerModel?
-
-    var body: some View {
-        Group {
-            if let picker { PickerView(model: picker, onClose: close).frame(width: 380, height: 320) }
-        }
-        .onAppear {
-            picker = PickerModel(placeholder: "Switch to Workspace", source: { model.workspaces.pickerEntries() },
-                                 recency: { model.workspaces.recency }) { entry in
-                close()
-                if entry.id == "new" { edit(.create) } else if let id = Int64(entry.id) { model.workspaces.switchTo(id) }
-            }
-        }
-        .contextMenu {
-            if let ws = model.workspaces.current { Button("Edit “\(ws.name)”…") { close(); edit(.edit(ws.id!)) } }
-        }
-        .safeAreaInset(edge: .bottom) {
-            if let ws = model.workspaces.current {
-                HStack {
-                    Button("Edit “\(ws.name)”…") { close(); edit(.edit(ws.id!)) }.buttonStyle(.link)
-                    Spacer()
-                }
-                .padding(theme.spacing.s)
-            }
-        }
-    }
-}
-
 /// Rename Session… (ADR 0187), from the row's menu or the Session menu. On the window, so it opens with the sidebar hidden.
 struct SessionRenameAlert: ViewModifier {
     @Bindable var model: AppModel

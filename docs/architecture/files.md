@@ -24,9 +24,6 @@ read-only viewer and a list that can hide:
   the folder with `prefix(of:)`, `rev-parse --show-prefix`) `GitRepo.matchingIgnoreRules(_:in:)`
   (`git check-ignore --no-index -z --stdin`: the rules alone, quick) and `GitRepo.ignored(_:in:)` (without `--no-index`: a tracked
   file is never ignored, but it compares each path with every tracked file). A path in a submodule makes both fail.
-- `FuzzyMatch`: the query's letters in order; word starts, runs, the file name and an exact name (without
-  extension) rank higher; shorter paths win ties. The best 200, with matched offsets for bolding. Unused since the
-  tree's filter went (ADR 0145), kept for when it comes back.
 - `FileContent.read`: text up to 1 MB; a NUL in the first 8 KB means binary; invalid UTF-8 decodes with
   replacement characters. `FileContent.lineCount`: the same limits, counting line breaks (and a last line without
   one), for an untracked file's `+N`.

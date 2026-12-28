@@ -13,7 +13,7 @@ import XCTest
 @MainActor
 final class MemoryTests: XCTestCase {
     /// Switching Workspaces writes these to `UserDefaults.standard` (the test runner's domain): restored after.
-    private static let defaultsKeys = ["workspaceRecency", "selectedWorkspaceId"]
+    private static let defaultsKeys = ["selectedWorkspaceId"]
     private var savedDefaults: [String: Any] = [:]
 
     override func setUp() async throws {

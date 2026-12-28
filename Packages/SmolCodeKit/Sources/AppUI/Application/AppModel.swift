@@ -317,7 +317,6 @@ public final class AppModel {
     @ObservationIgnored let defaults: UserDefaults
     /// The harnesses, one driver each (ADRs 0222, 0223). Shared code goes through `driver(of:)`.
     @ObservationIgnored let harnesses: HarnessRegistry
-    static let unsortedLimit = 300
 
     public init(paths: AppPaths = .standard, inMemoryIndex: Bool = false, defaults: UserDefaults = .standard) throws {
         self.paths = paths

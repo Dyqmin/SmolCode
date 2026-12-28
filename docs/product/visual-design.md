@@ -151,7 +151,7 @@ A control used in more than one place lives in `Components.swift` (surfaces and 
 | `UsageBar` | Every usage bar (context under the field, the context meter, plan usage): one height (5 pt), a faint track, the fill colored by `UsageLevel`, optional marks (compactions, pace) |
 | `DismissButton` | The × of a raised panel or card (22 pt circle) |
 | `.wash` / `.washProminent` / `.washCircle` / `.washCircleProminent` | Every button with a label or a symbol (`WashButtonStyle`) |
-| `.wash(radius:)`, `floatingGlass`, `raisedPanel`, `filledPanel` | The surfaces (see "Surfaces") |
+| `.wash(radius:)`, `floatingGlass`, `raisedPanel` | The surfaces (see "Surfaces") |
 
 ### Screens
 

@@ -47,10 +47,9 @@ struct WorkspaceStoreTests {
         store.setSectionExpanded(section, false)
         #expect(defaults.object(forKey: "selectedWorkspaceId") as? Int64 == a)
         #expect(defaults.array(forKey: "sectionsCollapsed") as? [Int64] == [section])
-        #expect(Set((defaults.dictionary(forKey: "workspaceRecency") as? [String: Date] ?? [:]).keys) == ["\(a)", "\(b)"])
 
         let next = make(index, defaults)
-        #expect(next.sectionsCollapsed == [section] && next.recency == store.recency)
+        #expect(next.sectionsCollapsed == [section])
         next.start()
         #expect(next.currentID == a && !next.showsRows(of: section))
         next.setSectionExpanded(section, true)

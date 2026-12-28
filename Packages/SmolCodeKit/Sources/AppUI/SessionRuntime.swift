@@ -330,11 +330,6 @@ final class SessionRuntime {
         tasks.append(runner.observe { [weak self] in self?.apply(event: $0) })
     }
 
-    func stopObserving() {
-        tasks.forEach { $0.cancel() }
-        publishTask?.cancel()
-    }
-
     /// Their process is about to be stopped: the caller tells what became of them, and their ends that still come say nothing.
     func takeRunningCommands() -> [RunningCommand] {
         defer { runningCommands = [] }

@@ -85,7 +85,7 @@ final class MemoryScenarioHost: XCTestCase {
         let data = try JSONDecoder().decode(MemoryFixtures.Data.self,
                                             from: Data(try XCTUnwrap(env[ScenarioEnvironment.fixtures]).utf8))
         let support = URL(fileURLWithPath: try XCTUnwrap(env[ScenarioEnvironment.support]))
-        let defaults = ["workspaceRecency", "selectedWorkspaceId"].map { ($0, UserDefaults.standard.object(forKey: $0)) }
+        let defaults = ["selectedWorkspaceId"].map { ($0, UserDefaults.standard.object(forKey: $0)) }
         defer { for (key, value) in defaults { UserDefaults.standard.set(value, forKey: key) } }
 
         runMain(timeout: 120) {

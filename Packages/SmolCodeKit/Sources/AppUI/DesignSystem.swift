@@ -47,13 +47,6 @@ extension View {
         return modifier(RaisedPanel(theme: theme, shape: shape, shadow: shadow))
     }
 
-    /// A filled panel beside content (Session cards). In `ink` it's a flat fill a shade above the window, no
-    /// edge: depth from close shades instead of outlines (ADR 0065). `system` keeps the floating glass.
-    func filledPanel(_ theme: Theme) -> some View {
-        let shape = RoundedRectangle(cornerRadius: theme.radius.large, style: .continuous)
-        return modifier(FilledPanel(theme: theme, shape: shape))
-    }
-
     /// The same glass in another shape (the status panel's top-rounded slab at the window's bottom edge).
     func floatingGlass<S: InsettableShape>(_ theme: Theme, in shape: S) -> some View {
         modifier(FloatingGlass(theme: theme, shape: shape))
@@ -64,18 +57,6 @@ extension View {
     /// inherit the window's environment.
     func readableColumn(_ theme: Theme = .default, trailing: CGFloat? = nil) -> some View {
         modifier(ReadableColumn(theme: theme, trailing: trailing))
-    }
-}
-
-private struct FilledPanel<S: InsettableShape>: ViewModifier {
-    let theme: Theme
-    let shape: S
-
-    func body(content: Content) -> some View {
-        switch theme.surface {
-        case .system: content.glassEffect(.regular, in: shape)
-        case .ink: content.background(shape.fill(theme.palette.color(\.panel)))
-        }
     }
 }
 

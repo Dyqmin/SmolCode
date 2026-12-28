@@ -5,50 +5,7 @@ import Runners
 import SessionIndex
 import SwiftUI
 
-// Where the selected Session runs, for the header's details line and Session details (ADR 0091).
-
-struct SessionFact: Equatable {
-    var icon: String
-    var text: String
-    var help: String
-}
-
-extension AppModel {
-    /// The Session card's rows: folder, branch, model. Read from the index and the app's own choices.
-    var sessionFacts: [SessionFact] {
-        guard let id = selectedSessionID else { return [] }
-        var facts: [SessionFact] = []
-        let record = selectedSession
-        let folder = record?.cwd ?? drafts[id]?.folder?.path ?? drafts.newSessions[id]?.path
-        if let folder {
-            let scratch = drafts.isScratchFolder(folder)
-            if let worktree = worktree(at: folder) {
-                facts.append(SessionFact(icon: "square.split.bottomrightquarter",
-                                         text: "\(worktree.mainRepo?.lastPathComponent ?? "Worktree") (worktree)",
-                                         help: (folder as NSString).abbreviatingWithTildeInPath))
-            } else {
-                facts.append(SessionFact(icon: "folder", text: scratch ? DraftStore.noFolderSectionName : URL(fileURLWithPath: folder).lastPathComponent,
-                                         help: (folder as NSString).abbreviatingWithTildeInPath))
-            }
-        } else if drafts[id] != nil {
-            facts.append(SessionFact(icon: "folder", text: DraftStore.noFolderSectionName, help: "Starts in a scratch folder of its own"))
-        }
-        if let branch = record?.gitBranch, !branch.isEmpty, branch != "HEAD" {
-            facts.append(SessionFact(icon: "arrow.triangle.branch", text: branch, help: "Git branch at the last reply"))
-        }
-        if let raw = driver(of: id).pickedModel(id) ?? record?.model, !raw.isEmpty, raw != "<synthetic>" {
-            facts.append(SessionFact(icon: "cpu", text: ModelName.display(raw), help: raw))
-        }
-        // A Session runs under the Account that holds its transcript (ADR 0109); said when that isn't the
-        // Workspace's, so a run under another login is never a surprise.
-        let account = accounts.account(of: id)
-        if account.key != accounts.workspaceAccount(account.harness).key {
-            facts.append(SessionFact(icon: "person.crop.circle", text: account.name,
-                                     help: "Runs under \(account.name) (\(accounts.folderText(of: account))), not this Workspace's Account"))
-        }
-        return facts
-    }
-}
+// A folder's worktree and a model's name, as the app shows them.
 
 extension AppModel {
     /// The worktree `folder` is in: one in a repo's `.claude/worktrees` (whoever made it) or in the app's old

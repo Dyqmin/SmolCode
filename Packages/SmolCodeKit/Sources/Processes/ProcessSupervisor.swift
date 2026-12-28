@@ -76,10 +76,6 @@ public actor ProcessSupervisor {
         return status
     }
 
-    public func stopAll() async {
-        for session in running.keys { await stop(session) }
-    }
-
     private func processExited(_ process: SpawnedProcess) async {
         guard running[process.entry.session] === process else { return }
         // The leader is gone; children left in its group have outlived their purpose.

@@ -71,36 +71,6 @@ struct FolderReaderTests {
     }
 }
 
-struct FuzzyMatchTests {
-    let paths = ["src/components/Button.tsx", "src/utils/button-helpers.ts", "docs/buttons.md",
-                 "Sources/AppUI/TopBar.swift", "Sources/AppUI/TranscriptView.swift"]
-
-    @Test func lettersInOrderMatch() {
-        #expect(FuzzyMatch.match("Sources/AppUI/TopBar.swift", query: "tpbr") != nil)
-        #expect(FuzzyMatch.match("Sources/AppUI/TopBar.swift", query: "xyz") == nil)
-        #expect(FuzzyMatch.filter(paths, query: "  ").isEmpty)
-    }
-
-    @Test func fileNameStartsRankFirst() {
-        let results = FuzzyMatch.filter(paths, query: "button")
-        #expect(results.first?.path == "src/components/Button.tsx")
-        #expect(results.count == 3)
-    }
-
-    @Test func folderAndNameTogether() {
-        let results = FuzzyMatch.filter(paths, query: "appui/trans")
-        #expect(results.first?.path == "Sources/AppUI/TranscriptView.swift")
-        let r = results[0]
-        #expect(r.matched.count == "appui/trans".count && r.matched == r.matched.sorted())
-    }
-
-    /// Every letter inside the file name (no folder part left over).
-    @Test func wholeQueryInTheName() {
-        let r = FuzzyMatch.match("a/b/main.swift", query: "main")
-        #expect(r?.matched == [4, 5, 6, 7])
-    }
-}
-
 struct FileContentTests {
     let folder = FileManager.default.temporaryDirectory.appending(path: "FilesTests-\(UUID().uuidString)")
 

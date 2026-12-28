@@ -129,31 +129,6 @@ struct CacheRingDot: View {
     }
 }
 
-/// Which billing path a Session's turns used, from the JSONL `entrypoint` (ADR 0027).
-enum BillingPath {
-    /// For the toolbar subtitle: "ran headless", "ran in the terminal", "ran headless and in the terminal".
-    static func phrase(_ entrypointsSeen: String?) -> String? {
-        switch label(entrypointsSeen) {
-        case "Headless"?: "ran headless"
-        case "Terminal"?: "ran in the terminal"
-        case "Headless + terminal"?: "ran headless and in the terminal"
-        case let other?: other.lowercased()
-        case nil: nil
-        }
-    }
-
-    static func label(_ entrypointsSeen: String?) -> String? {
-        let set = Set((entrypointsSeen ?? "").split(separator: ",").map(String.init))
-        let headless = set.contains("sdk-cli"), terminal = set.contains("cli")
-        switch (headless, terminal) {
-        case (true, true): return "Headless + terminal"
-        case (true, false): return "Headless"
-        case (false, true): return "Terminal"
-        default: return set.first.map { "Other (\($0))" }
-        }
-    }
-}
-
 /// The Session header: the Session name is the window title; the jump bar and the Session's actions are in
 /// the top bar (`TopBarView`, ADR 0041). In place it only shows banners and launch problems, floating over
 /// the transcript.
