@@ -233,3 +233,43 @@ private enum LineDecoder {
         }
     }
 }
+
+extension TranscriptFileReader {
+    /// An outline depends on every file in a fork's history. Keep sub-millisecond changes here,
+    /// even though the persistent index rounds timestamps.
+    package struct Revision: Equatable, Sendable {
+        fileprivate var parts: [Part]
+
+        package var size: Int64 {
+            guard let last = parts.last else { return 0 }
+            return Int64(last.segment.start) + last.size
+        }
+
+        package func continues(_ old: Revision) -> Bool {
+            guard self != old else { return true }
+            guard let last = parts.last, let previous = old.parts.last else { return false }
+            return last.size > previous.size && last.device == previous.device && last.inode == previous.inode
+                && last.segment == previous.segment && parts.dropLast() == old.parts.dropLast()
+        }
+    }
+
+    fileprivate struct Part: Equatable, Sendable {
+        fileprivate var segment: CodexRollout.Segment
+        fileprivate var device: dev_t
+        fileprivate var inode: ino_t
+        fileprivate var size: off_t
+        fileprivate var seconds: Int
+        fileprivate var nanos: Int
+    }
+
+    package var revision: Revision? {
+        var result: [Part] = []
+        for segment in segments {
+            var info = stat()
+            guard stat(segment.url.path, &info) == 0 else { return nil }
+            result.append(Part(segment: segment, device: info.st_dev, inode: info.st_ino, size: info.st_size,
+                               seconds: info.st_ctimespec.tv_sec, nanos: info.st_ctimespec.tv_nsec))
+        }
+        return Revision(parts: result)
+    }
+}

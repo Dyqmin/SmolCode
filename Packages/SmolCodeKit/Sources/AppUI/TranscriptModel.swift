@@ -187,25 +187,51 @@ final class TranscriptModel {
 
     @ObservationIgnored private var refreshAgain = false
 
+    @ObservationIgnored weak var outlines: RecentOutlines?
+    @ObservationIgnored var initialIndexer: SessionIndexer?
+    @ObservationIgnored private var revision: TranscriptFileReader.Revision?
+
+    func saveOutline() {
+        guard let revision, builder.readOffset > 0 else { return }
+        outlines?.insert(builder, for: fileURL, revision: revision)
+    }
+
     private func refreshOnce() async {
         var b = builder
         let url = fileURL
-        let currentSize = Int64(FileStat.of(url)?.size ?? 0)
-        if currentSize < Int64(b.readOffset) {
+        let reader = TranscriptFileReader(fileURL: url)
+        let version = reader.revision
+        let indexer = initialIndexer
+        initialIndexer = nil
+        let currentSize = version?.size ?? 0
+        let replaced = revision.map { version?.continues($0) != true } ?? false
+        if replaced || currentSize < Int64(b.readOffset) {
             b = TranscriptOutlineBuilder(includeUnsupported: showUnsupported, splitErrors: splitErrors)  // rewritten: rebuild
             cache.removeAll()
             cacheOrder.removeAll()
             taskLists.removeAll()
         }
         let start = b
-        let extended = await Task.detached(priority: .userInitiated) { () -> TranscriptOutlineBuilder? in
-            var copy = start
-            do { try TranscriptFileReader(fileURL: url).extendOutline(&copy) } catch { return nil }
-            return copy
-        }.value
-        guard let extended else { return }
+        let extended: TranscriptOutlineBuilder
+        let hit = start.readOffset == 0 ? version.flatMap { outlines?.take(url, revision: $0, matching: start) } : nil
+        if let hit {
+            extended = hit
+            if let indexer { Task { _ = try? await indexer.consume(sessionID) } }
+        } else if let indexer, let shared = try? await indexer.consumeForDisplay(sessionID, fileURL: url, outline: start) {
+            extended = shared
+        } else {
+            let result = await Task.detached(priority: .userInitiated) { () -> TranscriptOutlineBuilder? in
+                var copy = start
+                do { try reader.extendOutline(&copy) } catch { return nil }
+                return copy
+            }.value
+            guard let result else { return }
+            extended = result
+        }
+        guard extended.includeUnsupported == showUnsupported, extended.splitErrors == splitErrors else { return }
+        revision = version
         // A large first read churns through many short-lived buffers; give the freed pages back.
-        if extended.readOffset - start.readOffset > 4 << 20 { malloc_zone_pressure_relief(nil, 0) }
+        if hit == nil, extended.readOffset > start.readOffset + (4 << 20) { malloc_zone_pressure_relief(nil, 0) }
         lastKnownSize = currentSize
         for row in extended.rows.suffix(max(extended.rows.count - rows.count, 0) + 1) {
             if case .toolRun(_, true) = row { expanded.insert(row.id) }

@@ -189,6 +189,17 @@ public actor SessionIndexer {
         return finished
     }
 
+    /// On a first open the index and the table need the same lines. Feed both in file order.
+    /// If idle indexing got there first, the caller builds the outline independently.
+    public func consumeForDisplay(_ id: SessionID, fileURL: URL, outline: TranscriptOutlineBuilder) throws -> TranscriptOutlineBuilder? {
+        guard let record = try store.session(id), record.url.path == fileURL.path else { return nil }
+        var writes: [Write] = []
+        var display: TranscriptOutlineBuilder? = outline
+        _ = try prepareConsume(record, writes: &writes, display: &display)
+        try flush(&writes)
+        return display
+    }
+
     /// The idle metadata pass: consumes every dirty Session, most recently modified first, in batches.
     @discardableResult
     public func consumeDirty(limit: Int = .max) throws -> Int {
@@ -215,8 +226,14 @@ public actor SessionIndexer {
     // MARK: - Internals
 
     private func prepareConsume(_ stored: SessionRecord, writes: inout [Write]) throws -> SessionRecord {
+        var display: TranscriptOutlineBuilder?
+        return try prepareConsume(stored, writes: &writes, display: &display)
+    }
+
+    private func prepareConsume(_ stored: SessionRecord, writes: inout [Write],
+                                display: inout TranscriptOutlineBuilder?) throws -> SessionRecord {
         var record = stored
-        guard let current = FileStat.of(record.url), let source = source(of: record.url) else { return record }
+        guard let current = FileStat.of(record.url), let source = source(of: record.url) else { display = nil; return record }
         if record.fileState.needsRescan(current: current) {
             record = try prepareReset(record, url: record.url, in: source, stat: current, writes: &writes)
         }
@@ -224,13 +241,16 @@ public actor SessionIndexer {
         let reader = TranscriptFileReader(fileURL: record.url)
         // Pull requests and branches read before ADR 0177 start further back; everything else from `readOffset`.
         let readFrom = record.readOffset
-        let result = try reader.readMetadata(from: ByteOffset(min(record.prOffset, readFrom)))
+        let start = ByteOffset(min(record.prOffset, readFrom))
+        if display?.readOffset != start { display = nil }
+        var unsupported: [UnsupportedEntryRecord] = []
         var prompts: [PromptRecord] = []
         var links: [SessionPullRequestRecord] = []
         var branches = record.branchList
-        for m in result.items {
+        let end = try reader.forEachMetadata(from: start, { m in
+            display?.append(m)
             Self.collectPullRequests(m, of: record.threadId ?? record.id, session: record.id, links: &links, branches: &branches)
-            guard Int64(m.offset) >= readFrom else { continue }
+            guard Int64(m.offset) >= readFrom else { return }
             Self.apply(m, to: &record)
             // A prompt of images only has no text to search or recall.
             if m.isRealPrompt, let text = m.promptText, !text.isEmpty {
@@ -239,9 +259,13 @@ public actor SessionIndexer {
                 prompts.append(PromptRecord(sessionId: record.id, uuid: m.uuid, timestamp: m.timestamp, cwd: m.cwd ?? record.cwd,
                                             text: Self.message(of: text)))
             }
-        }
+        }, unsupported: { line in
+            display?.appendUnsupported(line)
+            unsupported.append(UnsupportedEntryRecord(sessionId: base.id, offset: Int64(line.offset), type: line.type))
+        })
+        display?.readOffset = end
         placeSideChat(&record, source)
-        record.readOffset = Int64(result.newOffset)
+        record.readOffset = Int64(end)
         record.prOffset = record.readOffset
         if !branches.isEmpty { record.branches = branches.joined(separator: "\n") }
         if record.bornAt == nil { record.bornAt = current.birthtime }
@@ -253,10 +277,7 @@ public actor SessionIndexer {
         let finished = record
         let newPrompts = prompts
         let newLinks = links
-        let unsupported = result.unsupported.map {
-            UnsupportedEntryRecord(sessionId: finished.id, offset: Int64($0.offset), type: $0.type)
-        }
-        writes.append { db in
+        writes.append { [unsupported] db in
             // Only the changed columns: an observation whose columns didn't change (the sidebar doesn't read the
             // offsets) isn't run again.
             try finished.updateChanges(db, from: base)

@@ -17,6 +17,96 @@ struct TranscriptModelTests {
         return out
     }
 
+    /// Opt in with OUTLINE_BENCHMARK=<transcript path>. Times the first read and two reopens through publication.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["OUTLINE_BENCHMARK"] != nil))
+    func benchmarkRecentOutline() async throws {
+        let path = try #require(ProcessInfo.processInfo.environment["OUTLINE_BENCHMARK"])
+        let file = URL(fileURLWithPath: path)
+        let cache = RecentOutlines()
+        for _ in 0..<3 {
+            let model = TranscriptModel(sessionID: SessionID("large"), fileURL: file)
+            model.outlines = cache
+            let start = ContinuousClock.now
+            await model.refresh()
+            let opened = ContinuousClock.now
+            model.saveOutline()
+            print("Outline benchmark", model.rows.count, opened - start, "save", ContinuousClock.now - opened, cache.bytes)
+            try #require(cache.bytes > 0, "The transcript could not be cached within the outline budget")
+        }
+    }
+
+    @Test func reopenedOutlineKeepsTailStateButStartsWithFreshViewState() async throws {
+        let m = Fixtures.manifest
+        let source = Fixtures.transcript(cwd: m.cwds["repoA"]!, session: m.sessions["basic"]!)
+        let full = try Data(contentsOf: source)
+        let cut = full.count / 2
+        let file = try tempCopy(of: source, bytes: cut)
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let cache = RecentOutlines()
+        let first = TranscriptModel(sessionID: SessionID("x"), fileURL: file, splitErrors: false)
+        first.outlines = cache
+        await first.refresh()
+        first.hiddenBefore = ByteOffset(cut)
+        first.saveOutline()
+        #expect(cache.bytes > 0)
+
+        let next = TranscriptModel(sessionID: SessionID("x"), fileURL: file, splitErrors: false)
+        next.outlines = cache
+        await next.refresh()
+        #expect(cache.bytes == 0)
+        #expect(!next.rows.isEmpty)
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: full[cut...])
+        try handle.close()
+        await next.refresh()
+        var expected = TranscriptOutlineBuilder()
+        try TranscriptFileReader(fileURL: source).extendOutline(&expected)
+        #expect(next.rows == expected.rows)
+        #expect(next.recentMessageLines == expected.recentMessageLines)
+    }
+
+    @Test func outlineBudgetAndInvalidation() throws {
+        let m = Fixtures.manifest
+        let source = Fixtures.transcript(cwd: m.cwds["repoA"]!, session: m.sessions["basic"]!)
+        let file = try tempCopy(of: source, bytes: 4096)
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let reader = TranscriptFileReader(fileURL: file)
+        let version = try #require(reader.revision)
+        var outline = TranscriptOutlineBuilder()
+        try reader.extendOutline(&outline)
+        let cache = RecentOutlines(budget: outline.estimatedBytes)
+        let other = file.appendingPathExtension("other")
+        cache.insert(outline, for: other, revision: version)
+        cache.insert(outline, for: file, revision: version)
+        #expect(cache.take(other, revision: version, matching: outline) == nil)
+        #expect(cache.take(file, revision: version, matching: .init(splitErrors: true)) == nil)
+        cache.insert(outline, for: file, revision: version)
+        #expect(cache.take(file, revision: version, matching: .init(includeUnsupported: true)) == nil)
+        cache.insert(outline, for: file, revision: version)
+        try Data(repeating: 32, count: 4096).write(to: file, options: .atomic)
+        let replacement = try #require(reader.revision)
+        #expect(cache.take(file, revision: replacement, matching: outline) == nil)
+        let tiny = RecentOutlines(budget: outline.estimatedBytes - 1)
+        tiny.insert(outline, for: file, revision: version)
+        #expect(tiny.bytes == 0)
+    }
+
+    @Test func recentOutlinesDropTheLeastRecentlyClosed() throws {
+        let m = Fixtures.manifest
+        let source = Fixtures.transcript(cwd: m.cwds["repoA"]!, session: m.sessions["basic"]!)
+        let revision = try #require(TranscriptFileReader(fileURL: source).revision)
+        let cache = RecentOutlines()
+        let builder = TranscriptOutlineBuilder()
+        let urls = (0...8).map { source.appendingPathExtension(String($0)) }
+        for url in urls.dropLast() { cache.insert(builder, for: url, revision: revision) }
+        let first = try #require(cache.take(urls[0], revision: revision, matching: builder))
+        cache.insert(first, for: urls[0], revision: revision)
+        cache.insert(builder, for: urls[8], revision: revision)
+        #expect(cache.take(urls[1], revision: revision, matching: builder) == nil)
+        #expect(cache.take(urls[0], revision: revision, matching: builder) != nil)
+    }
+
     @Test func overlappingRefreshesDontLoseAppends() async throws {
         let m = Fixtures.manifest
         let source = Fixtures.transcript(cwd: m.cwds["repoA"]!, session: m.sessions["basic"]!)

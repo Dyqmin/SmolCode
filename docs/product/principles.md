@@ -87,7 +87,8 @@ How these rules are drawn (surfaces, radii, type, the button family) is in [visu
   ~27–29 MB more (heap +12–13 MB: packed spans, only the shown tab's text, colours drawn from the spans), reported
   but not capped. Closing the panel returns the live heap to where it was (the footprint
   keeps freed pages malloc reuses), and further open-close rounds stay under 5 MB of heap.
-- Memory grows with what's **visible**, not with transcript length.
+- Decode transcript content for **visible** rows. Closed Sessions share a cache of at most eight metadata
+  outlines with a 16 MiB estimated budget inside the app caps (ADR 0012).
 - `claude` processes are **monitored, not capped**: every spawn and exit is recorded, and the debug view shows
   each process group's age and footprint.
 - Enforced by XCTest performance tests using `XCTMemoryMetric`: launch, open a huge transcript, switch

@@ -28,12 +28,15 @@ final class SessionSelectionStore {
     private(set) var id: SessionID?
     /// It arrives a moment after `id` changes: until then it's the last Session's.
     private(set) var record: SessionRecord?
+    @ObservationIgnored private let outlines = RecentOutlines()
     /// The open transcript (nil when nothing is selected).
     private(set) var transcript: TranscriptModel? {
         didSet {
             // In-flight rows reconcile whenever the outline changes, on screen or not (the Changes view may be
             // showing when the reply lands; reconciling only from the transcript view left stale rows behind).
+            oldValue?.saveOutline()
             guard let t = transcript else { return }
+            t.outlines = outlines
             let id = t.sessionID
             t.isStopped = { [weak self] in self?.commandNotes.wasStopped(command: $0, in: id) == true }
             t.onRowsChanged = { [weak self, weak t] rows in self?.needs.rowsChanged(id, rows, t?.recentMessageLines ?? [:]) }
@@ -111,11 +114,16 @@ final class SessionSelectionStore {
     }
 
     /// Reads and watches an indexed Session's transcript.
-    func readTranscript() {
+    func readTranscript(_ record: SessionRecord, indexing: Bool) {
         guard let id, let t = transcript else { return }
+        // Never queue the first paint behind the whole library's idle pass.
+        if !indexing, min(record.readOffset, record.prOffset) == 0, record.url.path == t.fileURL.path {
+            t.initialIndexer = indexer
+        } else {
+            Task { _ = try? await indexer.consume(id) }
+        }
         Task { await t.refresh() }
         t.startWatching()
-        Task { _ = try? await indexer.consume(id) }
     }
 
     /// Follows the selected Session's row in the index.

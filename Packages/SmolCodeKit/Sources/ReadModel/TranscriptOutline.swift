@@ -680,3 +680,42 @@ extension TranscriptFileReader {
         builder = b
     }
 }
+
+extension TranscriptOutlineBuilder {
+    /// Estimate retained storage, including spare capacity and the steps hidden in collapsed runs.
+    /// A large tool result itself costs nothing here. Allow space for heap strings and dictionary buckets.
+    package var estimatedBytes: Int {
+        func string(_ value: String?) -> Int { value.map { $0.utf8.count + 32 } ?? 0 }
+        func step(_ s: ToolStep) -> Int {
+            var bytes = string(s.name) + string(s.toolUseID)
+            if case .event(let label) = s.kind { bytes += string(label) }
+            return bytes
+        }
+        var bytes = 4096 + rows.capacity * MemoryLayout<TranscriptRow>.stride
+        bytes += (lineOffsets.capacity + replyLengths.capacity) * 32
+        bytes += (pendingResults.capacity + pendingTaskListResults.capacity) * 64
+        bytes += string(goal?.objective) + string(goal?.id) + string(tip)
+        for id in recentMessageOrder { bytes += string(id) }
+        for row in rows {
+            switch row {
+            case .prompt(let id, _), .unsupported(_, let id):
+                bytes += string(id)
+            case .assistantMessage(let id, let offsets):
+                bytes += string(id) + offsets.capacity * MemoryLayout<ByteOffset>.stride
+            case .visual(_, let id): bytes += string(id)
+            case .shell(let offsets): bytes += offsets.capacity * MemoryLayout<ByteOffset>.stride
+            case .toolRun(let steps, _):
+                bytes += steps.capacity * MemoryLayout<ToolStep>.stride
+                for s in steps { bytes += step(s) }
+            case .question(let s), .nextStep(let s), .nestedSession(let s): bytes += step(s)
+            case .taskList(let calls, _): bytes += calls.capacity * MemoryLayout<TaskListCall>.stride
+            default: break
+            }
+        }
+        bytes += taskListCalls.capacity * MemoryLayout<TaskListCall>.stride
+        for call in taskListCalls { bytes += string(call.name) + string(call.toolUseID) }
+        bytes += pullRequests.capacity * MemoryLayout<PullRequestRef>.stride
+        for pr in pullRequests { bytes += string(pr.url) + string(pr.repository) }
+        return bytes
+    }
+}

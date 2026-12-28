@@ -165,6 +165,9 @@ paths and the session lock follow it.
 2. **`consume(id)`** reads `[readOffset, size)` at the metadata level and folds it into the row (prompts
    into FTS5, titles with the latest winning, activity, usage, entrypoints, unsupported rows). It runs when
    a Session opens, and **`consumeDirty()`** runs it for everything else on idle, newest first.
+   When both the index and display need the file from byte zero, `consumeForDisplay` feeds the same stream
+   of metadata and unsupported lines to the index and outline. During background indexing the display
+   reads independently so opening a Session never waits for the entire library.
 3. **`ProjectsWatcher`** (FSEvents, file-level, coalesced) feeds `filesChanged(_:open:)`, which does step 1 for
    just those paths, and step 2 at once for the open Session: one write per change instead of a dirty mark and a
    read right after it (ADR 0174). Rows are written column by column (`updateChanges`), so an observation whose
@@ -184,7 +187,15 @@ metadata pass 3.3 s, warm `scan()` 0.05 s, 0 unsupported lines. Re-run with
   (grouped by `message.id`), tool run, compaction marker, compact summary, stopped, and unsupported (debug view
   only).
   Rows hold only line offsets and block kinds. It's incremental: as the file grows, only new bytes are read.
-  A file shorter than the outline's offset is rebuilt.
+  The open transcript rebuilds after a replacement or truncation.
+- **Returning to a Session.** `RecentOutlines` holds up to eight closed outlines within an estimated 16 MiB
+  (ADR 0012). It drops the oldest first and skips any outline too large to fit. Reopening takes the builder
+  out of the cache if the grouping settings and every file segment still match (path, device, inode, size
+  and nanosecond change time). The view publishes fresh rows from it and resumes tailing at the last
+  complete line. Decoded content, expansion state and file watchers stay with the view.
+  To time the first read and two reopens through row publication, run
+  `OUTLINE_BENCHMARK=<transcript path> swift test -c release --filter benchmarkRecentOutline` in
+  `Packages/SmolCodeKit`. This excludes drawing the table and indexing.
 - Metadata includes each line's block kinds (`BlockHead`: type, tool name, tool-use ID, error flag) but never
   their payloads; tool-result text (often whole files) isn't decoded at this level.
 - **Images in prompts** (ADR 0170): the outline knows only how many (`EntryMetadata.imageCount`, from the block

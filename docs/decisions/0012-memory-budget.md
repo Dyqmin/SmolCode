@@ -4,7 +4,7 @@ title: Memory budget for the app process; claude processes monitored, not capped
 status: accepted
 date: 2026-11-27
 decided-by: "@Dyqmin"
-affects: [docs/product/principles.md, docs/architecture/process-lifecycle.md, docs/product/requirements.md]
+affects: [docs/product/principles.md, docs/architecture/process-lifecycle.md, docs/product/requirements.md, docs/architecture/read-model.md]
 ---
 ## Decision
 
@@ -20,6 +20,11 @@ affects: [docs/product/principles.md, docs/architecture/process-lifecycle.md, do
 builds the whole index, and measured +31 MB over the test baseline (the budget is 11 MB). The app does not change the allocator
 (`MallocLargeCache=0` / `MallocSpaceEfficient=1`) to hide it. The `MemoryTests` cold-launch scenario stays an expected failure, so a change in
 either direction shows up.
+
+**Recent Session outlines** (added 2026-12-28). Keep at most eight closed outlines within an estimated
+16 MiB, inside the existing app budget. Charge for the builder's collection capacities, nested steps and
+strings. Transcript length is a poor proxy because a large tool result leaves only an offset in the outline.
+A Session takes its outline back on open so the cache holds no second copy as it grows.
 
 ## Why
 
