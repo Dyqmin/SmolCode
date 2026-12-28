@@ -80,19 +80,16 @@ final class MemoryTests: XCTestCase {
     /// The first launch: a cold index of the whole tree (150 Sessions and the ~50 MB transcript).
     /// Once settled it is held to the launch cap too.
     ///
-    /// Known overshoot (review-notes, step 3 item 4: "malloc fragmentation from launch work"): the cold
-    /// index's idle metadata pass leaves ~29 MB that is *not* live heap (`heap` shows < 2 MB live). It is
-    /// freed memory libmalloc keeps in its large-allocation cache, which `malloc_zone_pressure_relief`
-    /// doesn't return. The same run with `MallocLargeCache=0` settles at +3 MB; the test logs both.
+    /// Until 2026-12-28 it overshot by ~28 MB, freed memory in malloc's large cache: the index kept a file's metadata in
+    /// one array until the whole file was read (ADR 0012). It streams it now.
     func testColdLaunchSettles() throws {
         let r = try child("cold-launch", previousRun: false)
         let delta = r.mb("launched") - r.baselineMB
-        XCTExpectFailure("Accepted (ADR 0012): the first full index leaves freed memory in malloc's large cache")
         XCTAssertLessThanOrEqual(delta, Budget.launchDeltaMB,
                                  "cold launch: +\(delta) MB over the child baseline (cap \(Budget.launchDeltaMB) MB)")
     }
 
-    /// Diagnosis for the overshoot above, held to the cap: the same cold launch without malloc's large cache.
+    /// The same cold launch without malloc's large cache.
     func testColdLaunchWithoutMallocLargeCacheStaysInLaunchCap() throws {
         let r = try child("cold-launch", previousRun: false, environment: ["MallocLargeCache": "0"])
         let delta = r.mb("launched") - r.baselineMB

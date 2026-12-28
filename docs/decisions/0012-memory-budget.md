@@ -21,6 +21,10 @@ builds the whole index, and measured +31 MB over the test baseline (the budget i
 (`MallocLargeCache=0` / `MallocSpaceEfficient=1`) to hide it. The `MemoryTests` cold-launch scenario stays an expected failure, so a change in
 either direction shows up.
 
+**The first launch stays in the cap too** (2026-12-28, ends the exception above). The index feeds a file's metadata on as it is read instead of
+collecting it first: the first launch went from +39 to +8.5 MB over the test baseline (Debug, same machine), so the scenario is held to the
+11 MB budget like the others.
+
 **Recent Session outlines** (added 2026-12-28). Keep at most eight closed outlines within an estimated
 16 MiB, inside the existing app budget. Charge for the builder's collection capacities, nested steps and
 strings. Transcript length is a poor proxy because a large tool result leaves only an offset in the outline.
