@@ -7,6 +7,7 @@ final class HostingCell: NSTableCellView {
 
     init(identifier: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)
+        ScrollCounters.count(\.made)
         self.identifier = identifier
         // While a row's height animates (a tool run expanding), its content is taller than the cell: clipped, it
         // is revealed as the row grows instead of drawing over the rows below.

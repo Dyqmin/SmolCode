@@ -98,7 +98,8 @@ final class TranscriptRowHeights {
     /// The row's height at `width`, kept: a reply's from its text and its overhead (no SwiftUI measuring), else its view's.
     @discardableResult
     func measure(_ r: TranscriptRow, _ k: RowKey, at width: CGFloat) -> CGFloat {
-        let h = textHeight(r, k, at: width) ?? max(viewHeight(r, k, at: width), 1)
+        ScrollCounters.count(\.measured)
+        let h = ScrollCounters.timing(\.measure) { textHeight(r, k, at: width) ?? max(viewHeight(r, k, at: width), 1) }
         measured[k] = h
         stale[k] = nil
         return h

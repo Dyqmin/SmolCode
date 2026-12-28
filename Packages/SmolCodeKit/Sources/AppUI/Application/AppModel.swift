@@ -408,6 +408,7 @@ public final class AppModel {
         ResizeBench.startIfAsked()
         PanelBench.startIfAsked(self)
         SwitchBench.startIfAsked()
+        ScrollBench.startIfAsked()
     }
 
     // MARK: Observation

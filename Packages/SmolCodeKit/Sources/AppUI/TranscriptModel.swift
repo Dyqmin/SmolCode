@@ -530,12 +530,13 @@ final class TranscriptModel {
     }
 
     func content(for row: TranscriptRow) -> RowContent {
-        if let hit = cache[row.id] { return hit }
+        if let hit = cache[row.id] { ScrollCounters.count(\.hits); return hit }
+        ScrollCounters.count(\.misses)
         let decoded: RowContent
         if case .taskList(let calls, _) = row {
             decoded = .taskList(taskList(after: calls.last!))
         } else {
-            decoded = TranscriptRowDecoder.decode(row, reader: TranscriptFileReader(fileURL: fileURL), isStopped: isStopped)
+            decoded = ScrollCounters.timing(\.decode) { TranscriptRowDecoder.decode(row, reader: TranscriptFileReader(fileURL: fileURL), isStopped: isStopped) }
         }
         cache[row.id] = decoded
         cacheOrder.append(row.id)

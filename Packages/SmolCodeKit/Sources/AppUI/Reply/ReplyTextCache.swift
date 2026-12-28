@@ -63,7 +63,10 @@ enum ReplyTextCache {
     static func document(_ blocks: [MarkdownBlock], style: ReplyTextStyle, streaming: Bool = false) -> Document {
         let key = Key(blocks, style)
         if let d = cache.object(forKey: key) { return d }
-        let d = streaming ? continued(blocks, style: style) : Document(ReplyTextBuilder.build(blocks, style: style), blocks: blocks)
+        ScrollCounters.count(\.texts)
+        let d = ScrollCounters.timing(\.text) {
+            streaming ? continued(blocks, style: style) : Document(ReplyTextBuilder.build(blocks, style: style), blocks: blocks)
+        }
         cache.setObject(d, forKey: key)
         return d
     }

@@ -15,7 +15,7 @@ struct RowEstimateReport {
     @Test(.enabled(if: !files.isEmpty), arguments: [CGFloat(900), 600, 450])
     func furthestRows(width: CGFloat) async throws {
         struct Row { let kind: String; let estimated, real: CGFloat; let file, row: Int; let parts: String }
-        var rows: [Row] = [], knob: [Double] = []
+        var rows: [Row] = [], corrections: [Double] = []
         for (f, path) in Self.files.enumerated() {
             let model = TranscriptModel(sessionID: SessionID("report"), fileURL: URL(fileURLWithPath: path))
             await model.refresh()
@@ -25,15 +25,16 @@ struct RowEstimateReport {
                 let estimated = heights.estimate(r, at: column), real = autoreleasepool { heights.measure(r, heights.key(r), at: column) }
                 rows.append(Row(kind: String(String(describing: r).prefix { $0 != "(" }), estimated: estimated, real: real, file: f, row: i, parts: parts(of: r, model)))
             }
-            // How far each screen scrolled up moves the knob, in % of its track.
+            // How much the rows of a screen scrolled up change the document's height, too tall and too short cancelling out. About
+            // what the knob moves near the end; its place depends on where the view is, too.
             var document = rows[from...].reduce(0) { $0 + $1.estimated }, screen: CGFloat = 0, off: CGFloat = 0, worst: CGFloat = 0
             for r in rows[from...].reversed() {
                 document += r.real - r.estimated; screen += r.real; off += r.real - r.estimated
                 if screen >= 900 { worst = max(worst, abs(off) / document * 100); screen = 0; off = 0 }
             }
-            knob.append(Double(worst))
+            corrections.append(Double(worst))
         }
-        print("\(Int(width)) pt: \(rows.count) rows, \(rows.count { abs($0.real - $0.estimated) > 200 }) off by over 200 pt; the knob's furthest move in a screen, by Session: \(knob.map { String(format: "%.1f %%", $0) }.joined(separator: ", "))")
+        print("\(Int(width)) pt: \(rows.count) rows, \(rows.count { abs($0.real - $0.estimated) > 200 }) off by over 200 pt; the furthest a screen's rows change the document's height, by Session: \(corrections.map { String(format: "%.1f %%", $0) }.joined(separator: ", "))")
         for (kind, all) in Dictionary(grouping: rows, by: \.kind).sorted(by: { $0.key < $1.key }) {
             let errors = all.map { abs($0.real - $0.estimated) }.sorted()
             print("  \(kind): \(all.count) rows, off by \(Int(errors[errors.count / 2])) (half), \(Int(errors[errors.count * 9 / 10])) (90 %), \(Int(errors.last!)) at most")

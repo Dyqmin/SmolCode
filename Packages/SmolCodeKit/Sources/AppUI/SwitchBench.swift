@@ -119,7 +119,7 @@ final class SwitchBench: NSObject {
     }
 
     /// The transcript's table: the tallest table in the window.
-    private static func transcript(in view: NSView) -> NSTableView? {
+    static func transcript(in view: NSView) -> NSTableView? {
         var best: NSTableView?
         func visit(_ v: NSView) {
             if let t = v as? NSTableView, t.frame.height > (best?.frame.height ?? 0) { best = t }
@@ -141,7 +141,7 @@ final class SwitchBench: NSObject {
         FileManager.default.createFile(atPath: path, contents: Data((text + "\n").utf8))
     }
 
-    private static func cpuMilliseconds() -> Double {
+    static func cpuMilliseconds() -> Double {
         var usage = rusage()
         getrusage(RUSAGE_SELF, &usage)
         func ms(_ t: timeval) -> Double { Double(t.tv_sec) * 1000 + Double(t.tv_usec) / 1000 }
