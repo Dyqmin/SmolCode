@@ -74,6 +74,7 @@ final class GoalCoordinator {
         }
         let wasRunning = goals[id]?.state == .running
         goals[id] = SessionGoal(objective: objective)
+        showStarting(id)
         if wasRunning { await halt(id) }
         await startWaiting(id)
     }
@@ -86,6 +87,7 @@ final class GoalCoordinator {
         if goal.state == .met { goal.state = .paused(reason: nil, needsUser: false) }
         if wasRunning { goal.state = .waiting }
         goals[id] = goal
+        showStarting(id)
         if wasRunning {
             await halt(id)
             await startWaiting(id)
@@ -127,29 +129,39 @@ final class GoalCoordinator {
         if goals[id]?.state == .waiting { goals[id]?.state = .paused(reason: nil, needsUser: false) }
     }
 
+    /// The goal's line in the transcript. It has the objective already when the goal goes on.
+    private static func line(_ goal: SessionGoal) -> String? { goal.hasRun ? nil : "/goal " + goal.objective }
+
+    /// Its line while its process starts, with the objective it has now.
+    private func showStarting(_ id: SessionID) {
+        guard starting.contains(id.rawValue), processes[id]?.runner.isProcessRunning != true, let line = goals[id].flatMap(Self.line) else { return }
+        prompts.show(starting: .init(text: line), in: id)
+    }
+
     /// Starts a goal that waits, once no turn runs.
     func startWaiting(_ id: SessionID) async {
         guard let goal = goals[id], goal.state == .waiting, !needs.isClosing(),
               processes[id]?.isTurnActive != true, processes[id]?.runner.isProcessRunning != true || processes[id]?.runner.currentState == .idle,
               !needs.runsInTerminal(id), starting.insert(id.rawValue).inserted else { return }
         defer { starting.remove(id.rawValue) }
-        // The transcript has the objective already when the goal goes on.
-        let shown = goal.hasRun ? nil : "/goal " + goal.objective
         var t: TranscriptModel? { needs.transcript(id) }
         t?.notePromptSent()
-        if processes[id]?.runner.isProcessRunning != true, let shown { prompts.show(starting: .init(text: shown), in: id) }
+        if processes[id]?.runner.isProcessRunning != true { showStarting(id) }
+        var hadRun = goal.hasRun
         do {
             let rt = try await processes.start(id)
             prompts.show(starting: nil, in: id)
-            guard goals[id]?.state == .waiting else { t?.notePromptSent(false); return }
+            // As it is by now: it can have been edited, or another one set, while the process started.
+            guard let goal = goals[id], goal.state == .waiting else { t?.notePromptSent(false); return }
+            hadRun = goal.hasRun
             goals[id]?.state = .running
             goals[id]?.hasRun = true
-            try await rt.pursue(goal.objective, resuming: goal.hasRun, shownAs: shown, promptRows: t?.rows.count(where: \.isPromptLike) ?? 0)
+            try await rt.pursue(goal.objective, resuming: goal.hasRun, shownAs: Self.line(goal), promptRows: t?.rows.count(where: \.isPromptLike) ?? 0)
         } catch {
             prompts.show(starting: nil, in: id)
             t?.notePromptSent(false)
             goals[id]?.state = .paused(reason: "it couldn’t start", needsUser: false)
-            goals[id]?.hasRun = goal.hasRun
+            goals[id]?.hasRun = hadRun
             needs.show("Couldn't start the goal: \(error)")
         }
     }

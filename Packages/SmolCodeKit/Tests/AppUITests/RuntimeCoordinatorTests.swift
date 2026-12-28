@@ -219,6 +219,23 @@ struct RuntimeCoordinatorTests {
         await model.services.pool.shutdownAll()
     }
 
+    /// The goal is edited, or another one set, while its process starts: the agent gets the one that's shown.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func aGoalChangedWhileItStartsIsTheOneWorkedOn(edited: Bool) async throws {
+        let (model, root) = try makeModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let codex = FlakyCodex(), id = draft(in: root, model, codex)
+        codex.held.withLock { $0 = true }
+        codex.works.withLock { $0 = true }
+        let first = Task { await model.goalWork.command("Old", in: id) }
+        for _ in 0..<1000 where codex.tries.withLock({ $0 }) == 0 { try await Task.sleep(for: .milliseconds(2)) }
+        if edited { await model.goalWork.edit("New", of: id) } else { await model.goalWork.command("New", in: id) }
+        codex.held.withLock { $0 = false }
+        await first.value
+        let set = codex.codex.sent(id, "thread/goal/set").compactMap { $0["objective"]?.stringValue }
+        #expect(set == ["New"] && model.goals[id]?.objective == "New" && model.goals[id]?.state == .running)
+        await model.services.pool.shutdownAll()
+    }
+
     /// Two messages sent while the process starts: both show as waiting, and go out as they were written.
     @Test(.timeLimit(.minutes(1))) func promptsSentWhileASessionStartsKeepTheirOrder() async throws {
         let (model, root) = try makeModel()
