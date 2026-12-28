@@ -469,9 +469,9 @@ public final class AppModel {
         sideChats.selectionChanged()
         guard let id else { return }
         selection.openTranscript(record)
-        if let record {
+        if record != nil {
             rewinds.selected(id)
-            selection.readTranscript(record, indexing: indexing)
+            selection.readTranscript()
         }
         composer.shown(id)  // last: in front of what a rewind brought back
     }

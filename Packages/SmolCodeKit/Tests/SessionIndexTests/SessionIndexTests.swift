@@ -63,26 +63,6 @@ struct SessionIndexTests {
         #expect(basic.readOffset == 0)
     }
 
-    @Test func firstOpenBuildsOutlineWhileIndexing() async throws {
-        let copy = try ProjectsCopy()
-        let url = copy.transcript("basic", cwd: "repoA")
-        try copy.append(#"{"type":"unknown-test-type"}"#, to: url)
-        try copy.append(prompt("after unknown", uuid: "last", cwd: "/tmp"), to: url)
-        let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])
-        try await indexer.scan()
-        let id = SessionID(m.sessions["basic"]!)
-        let empty = TranscriptOutlineBuilder(includeUnsupported: true, splitErrors: true)
-        let outline = try #require(try await indexer.consumeForDisplay(id, fileURL: url, outline: empty))
-        var expected = empty
-        try TranscriptFileReader(fileURL: url).extendOutline(&expected)
-        #expect(outline.rows == expected.rows)
-        #expect(outline.readOffset == expected.readOffset)
-        let record = try #require(try indexer.store.session(id))
-        #expect(!record.dirty)
-        #expect(record.readOffset == Int64(expected.readOffset))
-        #expect(try await indexer.consumeForDisplay(id, fileURL: url, outline: empty) == nil)
-    }
-
     @Test func warmScanOnlyStatsFiles() async throws {
         let copy = try ProjectsCopy()
         let indexer = SessionIndexer(store: try SessionIndexStore(), sources: [ClaudeProjects(copy.projects)])

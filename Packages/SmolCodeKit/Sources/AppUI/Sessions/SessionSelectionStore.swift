@@ -114,16 +114,12 @@ final class SessionSelectionStore {
     }
 
     /// Reads and watches an indexed Session's transcript.
-    func readTranscript(_ record: SessionRecord, indexing: Bool) {
+    func readTranscript() {
         guard let id, let t = transcript else { return }
-        // Never queue the first paint behind the whole library's idle pass.
-        if !indexing, min(record.readOffset, record.prOffset) == 0, record.url.path == t.fileURL.path {
-            t.initialIndexer = indexer
-        } else {
-            Task { _ = try? await indexer.consume(id) }
-        }
         Task { await t.refresh() }
         t.startWatching()
+        // On its own: the rows never wait for the index, which may be reading another Session.
+        Task { _ = try? await indexer.consume(id) }
     }
 
     /// Follows the selected Session's row in the index.

@@ -208,7 +208,6 @@ final class TranscriptModel {
     }
 
     @ObservationIgnored weak var outlines: RecentOutlines?
-    @ObservationIgnored var initialIndexer: SessionIndexer?
     @ObservationIgnored private var revision: TranscriptFileReader.Revision?
 
     func saveOutline() {
@@ -221,13 +220,6 @@ final class TranscriptModel {
         let url = fileURL
         let reader = TranscriptFileReader(fileURL: url)
         let version = reader.revision
-        var indexer = initialIndexer
-        initialIndexer = nil
-        if let busy = indexer, busy.isBusy {
-            // Another Session is being read: this one shows without waiting for it.
-            Task { _ = try? await busy.consume(sessionID) }
-            indexer = nil
-        }
         let currentSize = version?.size ?? 0
         readingSize = currentSize
         let replaced = revision.map { version?.continues($0) != true } ?? false
@@ -243,11 +235,8 @@ final class TranscriptModel {
         // An outline kept from before has rows whose edits this model hasn't read.
         let editsRead = b.readOffset
         let extended: TranscriptOutlineBuilder
-        if kept != nil, let indexer { Task { _ = try? await indexer.consume(sessionID) } }
         if let kept, isCurrent {
             extended = kept
-        } else if kept == nil, let indexer, let shared = try? await indexer.consumeForDisplay(sessionID, fileURL: url, outline: start) {
-            extended = shared
         } else {
             let result = await Task.detached(priority: .userInitiated) { () -> TranscriptOutlineBuilder? in
                 var copy = start
