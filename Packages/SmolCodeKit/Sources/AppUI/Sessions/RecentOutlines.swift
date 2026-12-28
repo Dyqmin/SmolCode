@@ -36,8 +36,14 @@ final class RecentOutlines {
         bytes += cost
     }
 
+    /// Whether the outline kept for `url` has all of it. Else its file grew: the rest has to be read.
+    func isCurrent(_ url: URL, revision: TranscriptFileReader.Revision) -> Bool {
+        entries.contains { $0.url == url && $0.revision == revision }
+    }
+
+    /// The outline kept for `url`, if its file is the same one or only grew since.
     func take(_ url: URL, revision: TranscriptFileReader.Revision, matching options: TranscriptOutlineBuilder) -> TranscriptOutlineBuilder? {
-        guard let entry = remove(url), entry.revision == revision,
+        guard let entry = remove(url), revision.continues(entry.revision),
               entry.builder.includeUnsupported == options.includeUnsupported,
               entry.builder.splitErrors == options.splitErrors else { return nil }
         return entry.builder

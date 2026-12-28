@@ -216,13 +216,14 @@ final class TranscriptModel {
             cacheOrder.removeAll()
             taskLists.removeAll()
         }
-        let start = b
+        let isCurrent = version.map { outlines?.isCurrent(url, revision: $0) == true } ?? false
+        let kept = b.readOffset == 0 ? version.flatMap { outlines?.take(url, revision: $0, matching: b) } : nil
+        let start = kept ?? b
         let extended: TranscriptOutlineBuilder
-        let hit = start.readOffset == 0 ? version.flatMap { outlines?.take(url, revision: $0, matching: start) } : nil
-        if let hit {
-            extended = hit
-            if let indexer { Task { _ = try? await indexer.consume(sessionID) } }
-        } else if let indexer, let shared = try? await indexer.consumeForDisplay(sessionID, fileURL: url, outline: start) {
+        if kept != nil, let indexer { Task { _ = try? await indexer.consume(sessionID) } }
+        if let kept, isCurrent {
+            extended = kept
+        } else if kept == nil, let indexer, let shared = try? await indexer.consumeForDisplay(sessionID, fileURL: url, outline: start) {
             extended = shared
         } else {
             let result = await Task.detached(priority: .userInitiated) { () -> TranscriptOutlineBuilder? in
@@ -236,7 +237,7 @@ final class TranscriptModel {
         guard extended.includeUnsupported == showUnsupported, extended.splitErrors == splitErrors else { return }
         revision = version
         // A large first read churns through many short-lived buffers; give the freed pages back.
-        if hit == nil, extended.readOffset > start.readOffset + (4 << 20) { malloc_zone_pressure_relief(nil, 0) }
+        if extended.readOffset > start.readOffset + (4 << 20) { malloc_zone_pressure_relief(nil, 0) }
         lastKnownSize = currentSize
         for row in extended.rows.suffix(max(extended.rows.count - rows.count, 0) + 1) {
             if case .toolRun(_, true) = row { expanded.insert(row.id) }

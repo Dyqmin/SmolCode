@@ -95,6 +95,37 @@ struct TranscriptModelTests {
         while try indexer.store.session(SessionID("short"))?.dirty != false { try await Task.sleep(for: .milliseconds(5)) }  // indexed too
     }
 
+    /// A Session that worked on while another one was open: only what it wrote since is read.
+    @Test func anOutlineIsReusedAfterItsFileGrew() async throws {
+        let m = Fixtures.manifest
+        let source = Fixtures.transcript(cwd: m.cwds["repoA"]!, session: m.sessions["basic"]!)
+        let full = try Data(contentsOf: source)
+        let file = try tempCopy(of: source, bytes: full.count / 2)
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let cache = RecentOutlines()
+        let first = TranscriptModel(sessionID: SessionID("x"), fileURL: file, splitErrors: false)
+        first.outlines = cache
+        await first.refresh()
+        first.saveOutline()
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: full[(full.count / 2)...])
+        try handle.close()
+
+        let grown = try #require(TranscriptFileReader(fileURL: file).revision)
+        #expect(!cache.isCurrent(file, revision: grown))
+        let kept = try #require(cache.take(file, revision: grown, matching: .init()))
+        #expect(kept.readOffset == first.readOffset)
+        first.saveOutline()
+        let next = TranscriptModel(sessionID: SessionID("x"), fileURL: file, splitErrors: false)
+        next.outlines = cache
+        await next.refresh()
+        var expected = TranscriptOutlineBuilder()
+        try TranscriptFileReader(fileURL: source).extendOutline(&expected)
+        #expect(cache.bytes == 0 && next.rows == expected.rows && next.readOffset == expected.readOffset)
+        #expect(next.recentMessageLines == expected.recentMessageLines)
+    }
+
     @Test func outlineBudgetAndInvalidation() throws {
         let m = Fixtures.manifest
         let source = Fixtures.transcript(cwd: m.cwds["repoA"]!, session: m.sessions["basic"]!)
