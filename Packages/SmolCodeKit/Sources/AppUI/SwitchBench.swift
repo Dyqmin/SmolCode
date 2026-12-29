@@ -9,7 +9,7 @@ import AppCore
 /// call itself, `rows_ms` until the transcript's outline is read, `hitch_ms` the longest gap between display frames from
 /// the selection until 0.5 s after it is shown, and `cpu_ms` the process's CPU time over the whole gap. The first visit
 /// of each Session is reported apart (`_cold`): the later ones find the file in the page cache. `wrong` counts the frames
-/// that still showed another Session's rows, `blank` those that showed none. With `-switchBenchScroll F` each Session is
+/// that still showed another Session's rows, `blank` those that showed none, or a table without its rows' views yet. With `-switchBenchScroll F` each Session is
 /// scrolled to F of its length at its first visit, and `moved_pt` is the furthest what was read then is from its place at a
 /// later one (-1: another row). One line per Session and one for all go to FILE; `-switchBenchQuit YES` quits the app after. `scripts/dev/perf switch` runs it.
 @MainActor
@@ -97,7 +97,7 @@ final class SwitchBench: NSObject {
             if s.rows < 0, !transcript.rows.isEmpty { s.rows = ms(now) }
             let table = window?.contentView.flatMap(Self.transcript(in:))
             let shown = (table?.enclosingScrollView as? TranscriptScrollView)?.shown
-            if let shown, shown.rows > 0, shown.transcript != ObjectIdentifier(transcript) { s.wrong += 1 } else if (shown?.rows ?? 0) == 0 { s.blank += 1 }
+            if let shown, shown.rows > 0, shown.transcript != ObjectIdentifier(transcript) { s.wrong += 1 } else if (shown?.rows ?? 0) == 0 || table.map(Self.showsCells) != true { s.blank += 1 }
             if s.rows >= 0, let table, let shown, shown.transcript == ObjectIdentifier(transcript), shown.rows == transcript.rows.count,
                Self.showsCells(table) {
                 CATransaction.flush()
@@ -133,11 +133,11 @@ final class SwitchBench: NSObject {
         }
     }
 
-    /// The transcript's table: the tallest table in the window.
+    /// The transcript's table (a side chat's is shorter), never the sidebar's list, which can be taller than a short transcript.
     static func transcript(in view: NSView) -> NSTableView? {
         var best: NSTableView?
         func visit(_ v: NSView) {
-            if let t = v as? NSTableView, t.frame.height > (best?.frame.height ?? 0) { best = t }
+            if let t = v as? NSTableView, t.enclosingScrollView is TranscriptScrollView, t.frame.height > (best?.frame.height ?? 0) { best = t }
             v.subviews.forEach(visit)
         }
         visit(view)
