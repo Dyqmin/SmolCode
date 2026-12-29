@@ -237,7 +237,8 @@ A reply's text is in `AppUI/Reply/`: built (`ReplyTextBuilder`), cached and meas
   shows, which the outline counts once for any width (`RowShape`), a typical height for the rest (ADR 0189). While rows change height, a
   visible row that isn't one of them and is measured already stays put, never the top of one that grows; for rows a scroll has
   just shown, the one on the side it came from (`TranscriptScrollPosition.currentAnchor(changing:shown:)`). While the user scrolls, `TranscriptRowsAhead` measures
-  the next 8 rows in that direction, one after each frame that leaves time for it, so a new row only has to be shown. The last 8 rows are always
+  the next 8 rows in that direction, as many as each frame leaves time for, by the display's own clock (`CADisplayLink`, paused when the
+  scroll is over), so a new row only has to be shown. The last 8 rows are always
   measured for real: new lines land there while you watch, and an estimate shrank the document for a frame. Expanding a row runs
   `noteHeightOfRows(withIndexesChanged:)` inside an `NSAnimationContext` timed by the spring (instant under
   Reduce Motion).

@@ -14,7 +14,7 @@ affects: [docs/architecture/read-model.md]
 - **A reply not decoded yet is estimated from the length of its text**: 24 pt plus 0.32 pt a byte at the readable width. The
   outline pass already reads that text and now keeps its length (`BlockHead.textLength`,
   `TranscriptOutlineBuilder.replyLengths`). A prompt counts as 110 pt, anything else as a collapsed tool run (36 pt).
-- Rows are still measured only when they're shown.
+- Rows are still measured only when they're shown (changed 2026-12-29, below: or shortly before).
 - **Extended 2026-12-29: a prompt or reply is estimated from what it shows**, part by part. The outline counts it once
   (`RowShape`): the text's lines wrapped at five lengths, so any column's number is worked out without reading the text again,
   its empty lines, a prompt's fenced code (cut as the bubble cuts it, `PromptFences`) and its cards. Excerpts, commented code
@@ -32,12 +32,11 @@ affects: [docs/architecture/read-model.md]
   what was being read by hundreds of points. If rows turn out so much shorter that the view is past the end, it goes back to
   the end. The place no longer depends on the estimates: made a hundred times too small or too large, they move nothing on
   screen (`wildlyWrongEstimatesMoveNothingOnScreen`).
-- **Extended 2026-12-29: the next few rows of a scroll are measured before they're shown** (`TranscriptRowsAhead`), one at a time,
-  after a frame went to the screen and only if half of it is left; at most 8 rows past the screen, in the scroll's direction,
-  and nothing when nobody scrolls. Decoded, built, measured and shown in one frame, a row took longer than the 8 ms a 120 Hz
-  display gives: scrolling onto new rows missed 13 % of the frames, and misses 4 to 5 % now, for 2 % more CPU time (Release,
-  three runs each). It isn't the background measuring turned down below: that went through whole transcripts nobody might
-  scroll.
+- **Extended 2026-12-29: the next few rows of a scroll are measured before they're shown** (`TranscriptRowsAhead`): at most 8 rows
+  past the screen, in the scroll's direction, after a frame was committed, each started only with 5 ms left before the next one, by the
+  display's own clock, which runs only while the user scrolls. Not while the transcript bounces at an end, or has rows the table hasn't heard of.
+  Decoded, built, measured and shown in one frame, a row took longer than the 8 ms a 120 Hz display gives. It isn't the background measuring
+  turned down below: that went through whole transcripts nobody might scroll.
 
 ## Why
 

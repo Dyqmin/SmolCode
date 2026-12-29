@@ -151,9 +151,10 @@ struct TranscriptTableTests {
         return lines
     }
 
-    /// Lets the main queue run what was put off (heights noted after a layout pass) and lays out.
+    /// Lets the main queue run what was put off (heights noted after a layout pass) and lays out, a frame of the display each time.
     private func settle(_ shown: Shown, passes: Int = 3) async throws {
         for _ in 0..<passes {
+            await shown.coordinator.ahead.frame()
             try await Task.sleep(for: .milliseconds(1))
             shown.window.layoutIfNeeded()
         }
@@ -240,11 +241,59 @@ struct TranscriptTableTests {
         for _ in 0..<30 {
             clip.scroll(to: NSPoint(x: clip.bounds.minX, y: clip.bounds.minY - 2))
             shown.scroll.reflectScrolledClipView(clip)
-            try await Task.sleep(for: .milliseconds(5))
+            await shown.coordinator.ahead.frame(left: 1)
         }
         let new = Set(measured()).subtracting(before), first = table.rows(in: table.visibleRect).lowerBound
         #expect(!new.isEmpty && new.allSatisfy { (first - 8..<first + 8).contains($0) }, "\(new.sorted()) with \(first) at the top")
         #expect(new.contains(first - 1) || before.contains(first - 1))
+    }
+
+    /// How many rows are measured in a frame with plenty of time, after a scroll to `y` points below the end.
+    private func measuredAhead(_ shown: Shown, scrolledTo y: CGFloat) async -> Int {
+        let clip = shown.scroll.contentView, heights = shown.coordinator.heights, rows = shown.coordinator.transcript.rows
+        func measured() -> Int { rows.count { heights.measuredHeight(heights.key($0)) != nil } }
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: shown.coordinator.position.endOrigin + y))
+        shown.scroll.reflectScrolledClipView(clip)
+        let before = measured()
+        await shown.coordinator.ahead.frame(left: 1)
+        return measured() - before
+    }
+
+    /// Bouncing back from past the end goes up like a scroll: the rows above, measured then, moved the view AppKit was animating.
+    @Test func aBounceMeasuresNothingAhead() async throws {
+        let shown = try await show(try longTranscript(turns: 60), width: 900, scrollers: .overlay)
+        try await settle(shown)
+        shown.coordinator.position.scrollToEnd()
+        try await settle(shown, passes: 20)
+        #expect(await measuredAhead(shown, scrolledTo: 60) == 0)
+        #expect(await measuredAhead(shown, scrolledTo: 40) == 0)
+        #expect(shown.coordinator.position.goesUp)
+        #expect(await measuredAhead(shown, scrolledTo: -20) > 0)
+    }
+
+    /// With commands run since the last turn, the rows on screen can all be the tail's, far past the transcript's last one.
+    @Test func aLongTailMeasuresTheTranscriptsRowsAhead() async throws {
+        let shown = try await show(try longTranscript(turns: 60), width: 900, scrollers: .overlay)
+        try await settle(shown)
+        shown.coordinator.rowsChanged(tail: (0..<40).map { .prompt("Sent \($0)", images: [], waiting: $0) })
+        shown.coordinator.position.scrollToEnd()
+        try await settle(shown, passes: 20)
+        let first = shown.table.rows(in: shown.table.visibleRect).lowerBound
+        try #require(first > shown.coordinator.transcript.rows.count + 8)
+        #expect(await measuredAhead(shown, scrolledTo: -10) == 0)
+        #expect(shown.coordinator.position.goesUp)
+    }
+
+    /// Lines arrived and the table hasn't heard of them yet: the transcript's rows aren't the table's.
+    @Test func rowsTheTableHasntHeardOfAreNotMeasuredAhead() async throws {
+        let shown = try await show(try longTranscript(turns: 60), width: 900, scrollers: .overlay)
+        try await settle(shown)
+        shown.coordinator.position.scrollToEnd()
+        try await settle(shown, passes: 20)
+        try await append([try line("user", "u60", parent: "a59", "Prompt 60")], to: shown)
+        #expect(await measuredAhead(shown, scrolledTo: -10) == 0)
+        shown.coordinator.rowsChanged(tail: [])
+        #expect(await measuredAhead(shown, scrolledTo: -20) > 0)
     }
 
     /// A prompt never shown counted as three lines, however long: a pasted text of 18,000 pt took a quarter of the scroller's
