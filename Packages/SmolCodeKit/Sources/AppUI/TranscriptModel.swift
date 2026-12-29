@@ -155,6 +155,43 @@ final class TranscriptModel {
     @ObservationIgnored weak var outlines: RecentOutlines?
     @ObservationIgnored private var revision: TranscriptFileReader.Revision?
 
+    // MARK: Closed and opened again (`RecentTranscripts`)
+
+    /// What the table measured of it, for when it's shown again.
+    @ObservationIgnored var measured: TranscriptRowHeights.Known?
+    @ObservationIgnored var places: ReadingPlaces?
+    /// Where the user left it; nil: at its end.
+    var place: ReadingPlaces.Place? {
+        get { places?[sessionID].flatMap { $0.file == fileURL ? $0 : nil } }
+        set { places?[sessionID] = newValue }
+    }
+
+    var outlineBytes: Int { builder.estimatedBytes }
+
+    /// Rows decoded last are kept; the others are decoded again when they're shown.
+    func closed() {
+        let extra = cacheOrder.count - Self.closedCacheLimit
+        guard extra > 0 else { return }
+        for id in cacheOrder.prefix(extra) { cache.removeValue(forKey: id) }
+        cacheOrder.removeFirst(extra)
+    }
+    static let closedCacheLimit = 60
+
+    /// Its file is the one it read, or that with more after it, and rows are grouped as the settings say: what it shows holds.
+    var isStillItsFile: Bool {
+        guard !showUnsupported, splitErrors == UserDefaults.standard.bool(forKey: Self.splitErrorsKey) else { return false }
+        guard let revision else { return true }  // nothing read yet
+        return TranscriptFileReader(fileURL: fileURL).revision?.continues(revision) == true
+    }
+
+    /// Shown again. What was only true of the turn or the rewind then is dropped, as nobody told a closed transcript.
+    func reopened(hidden: Range<ByteOffset>?) {
+        guard promptSentAfter != nil || hiddenRange != hidden else { return }
+        promptSentAfter = nil
+        hiddenRange = hidden
+        publish()
+    }
+
     func saveOutline() {
         guard let revision, builder.readOffset > 0 else { return }
         outlines?.insert(builder, for: fileURL, revision: revision)

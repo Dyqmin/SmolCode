@@ -9,7 +9,7 @@ import SwiftUI
 /// sizers that measure rows both show these, so a row is as tall as it was measured.
 @MainActor
 final class TranscriptRowBuilder {
-    let transcript: TranscriptModel
+    var transcript: TranscriptModel
     let hover = HoverState()
     var theme = Theme.default
     var intents = TranscriptIntents()
@@ -55,7 +55,7 @@ final class TranscriptRowBuilder {
     /// text view with its TextKit stack above all), so what they remember of a row is tied to the row
     /// (`transcriptRow`, `RowHover`, `ownedByRow`, `startRow`). The other kinds are made again for each row.
     func rowView(_ r: TranscriptRow) -> AnyView {
-        kind(of: r) == .other ? AnyView(rowContent(r).id(r.id)) : AnyView(rowContent(r))
+        kind(of: r) == .other ? AnyView(rowContent(r).id(shown(r))) : AnyView(rowContent(r))
     }
 
     /// A row's view without its identity: the sizer measures one row after another in one view graph, updated
@@ -89,7 +89,7 @@ final class TranscriptRowBuilder {
                           startedFrom: markers.startedFrom?.row == r.id ? markers.startedFrom : nil)
             .readableColumn(theme, trailing: 0)
             .environment(\.replyTextRow, replyRowKey(r))
-            .environment(\.transcriptRow, r.id)
+            .environment(\.transcriptRow, shown(r))
             .environment(\.replyQuoteActions, ReplyQuoteActions(quote: intents.quote, askInSideChat: intents.askInSideChat,
                                                                 openLink: intents.openLink, linkedFile: intents.linkedFile,
                                                                 fileAction: intents.fileAction,
@@ -146,6 +146,11 @@ final class TranscriptRowBuilder {
 
     /// Not by the Session: its file can hold another conversation with a row at the same place (`contentID`).
     func replyRowKey(_ r: TranscriptRow) -> String { "\(transcript.contentID)|\(r.id)|\(r.offsets.count)" }
+
+    private func shown(_ r: TranscriptRow) -> ShownRow { ShownRow(content: transcript.contentID, row: r.id) }
+
+    /// A tail row in its cell, made again for each row: Sessions' tail rows can have the same IDs.
+    func tailCell(_ row: TailRow) -> some View { tailView(row).id(row.id).id(transcript.contentID) }
 
     func tailView(_ row: TailRow) -> AnyView {
         AnyView(tailContent(row).readableColumn(theme, trailing: 0))

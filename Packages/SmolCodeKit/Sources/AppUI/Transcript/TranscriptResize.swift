@@ -8,7 +8,7 @@ import ReadModel
 final class TranscriptResize: NSObject {
     private typealias ReadingAnchor = TranscriptScrollPosition.ReadingAnchor
 
-    private let transcript: TranscriptModel
+    private var transcript: TranscriptModel
     private let heights: TranscriptRowHeights
     private let position: TranscriptScrollPosition
     private var table: NSTableView? { position.table }
@@ -22,6 +22,21 @@ final class TranscriptResize: NSObject {
     }
 
     // MARK: For the coordinator's own changes
+
+    /// The table goes on with another transcript, whose heights are its own.
+    func show(_ new: TranscriptModel) {
+        transcript = new
+        staleQueue.removeAll()
+        pendingAnchor = nil
+        liveAnchor = nil
+        liveRows = []
+        remeasuredWidth = heights.width
+    }
+
+    /// Before rows are measured outside the table's question.
+    func useLayoutWidth() {
+        if !resizePending, !frozen, abs(layoutWidth - heights.width) > 0.5 { heights.invalidate(width: layoutWidth) }
+    }
 
     /// Every height is gone (another theme): nothing is left to measure again.
     func heightsRemoved() { staleQueue.removeAll() }
@@ -67,7 +82,7 @@ final class TranscriptResize: NSObject {
 
     /// The table's question. `tail`: the rows below the transcript's.
     func height(ofRow row: Int, tail: [TailRow]) -> CGFloat {
-        if !resizePending, !frozen, abs(layoutWidth - heights.width) > 0.5 { heights.invalidate(width: layoutWidth) }
+        useLayoutWidth()
         if row >= transcript.rows.count {
             let width = layoutWidth
             // A stale index (the table hasn't reloaded the changed rows yet): the reload measures it again.

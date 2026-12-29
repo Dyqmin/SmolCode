@@ -50,7 +50,10 @@ struct TranscriptTable: NSViewRepresentable {
         table.setAccessibilityLabel("Transcript")
 
         let scroll = TranscriptScrollView()
-        scroll.didTile = { [weak coordinator = context.coordinator] in coordinator?.resize.scrollViewDidTile() }
+        scroll.didTile = { [weak coordinator = context.coordinator] in
+            coordinator?.resize.scrollViewDidTile()
+            coordinator?.goToPlace()
+        }
         scroll.didHide = { [weak coordinator = context.coordinator] in coordinator?.scrollRested() }
         scroll.theme = theme
         scroll.documentView = table
@@ -68,10 +71,10 @@ struct TranscriptTable: NSViewRepresentable {
         NotificationCenter.default.addObserver(context.coordinator.resize, selector: #selector(TranscriptResize.panelDragEnded),
                                                name: PanelDrag.didEnd, object: nil)
         context.coordinator.onSeenEnd = onSeenEnd
-        context.coordinator.builder.onOpenChange = onOpenChange
         context.coordinator.builder.intents = intents
-        context.coordinator.builder.onSendPrompt = onSendPrompt
-        context.coordinator.builder.onAnswer = onAnswer
+        setActions(of: context.coordinator.builder)
+        context.coordinator.builder.theme = theme
+        context.coordinator.opened(pullRequestTitles: pullRequestTitles)
         context.coordinator.reload(scrollToEnd: true)
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.scrolled),
@@ -83,6 +86,14 @@ struct TranscriptTable: NSViewRepresentable {
         }
         context.coordinator.frameLog = FrameLog(view: scroll)
         return scroll
+    }
+
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) { coordinator.leave() }
+
+    private func setActions(of builder: TranscriptRowBuilder) {
+        builder.onOpenChange = onOpenChange
+        builder.onSendPrompt = onSendPrompt
+        builder.onAnswer = onAnswer
     }
 
     /// The table takes the room it's given. Without this, SwiftUI sized the scroll view through Auto Layout on every
@@ -104,11 +115,26 @@ struct TranscriptTable: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let c = context.coordinator
+        let switches = c.transcript !== transcript
+        if switches { c.leave() }  // before anything moves
         if c.insets != insets {
-            let pinned = c.position.isAtEnd
+            let pinned = !switches && c.position.isAtEnd
             c.insets = insets
             Self.apply(insets, to: scroll)
             if pinned { c.position.scrollToEnd() }
+        }
+        if switches {
+            c.builder.theme = theme
+            c.builder.runtime = runtime
+            c.builder.intents = intents
+            c.builder.markers = markers
+            c.editingHeight = editingHeight
+            c.reduceMotion = reduceMotion
+            c.onSeenEnd = onSeenEnd
+            setActions(of: c.builder)
+            (scroll as? TranscriptScrollView)?.theme = theme
+            c.show(transcript, tail: tail, pullRequestTitles: pullRequestTitles)
+            return
         }
         let themeChanged = c.builder.theme != theme  // rows are hosted views built with the theme: rebuild them
         if themeChanged { c.forgetHeights() }
@@ -163,7 +189,7 @@ struct TranscriptTable: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-        let transcript: TranscriptModel
+        private(set) var transcript: TranscriptModel
         let builder: TranscriptRowBuilder
         let heights: TranscriptRowHeights
         let position = TranscriptScrollPosition()
@@ -198,6 +224,82 @@ struct TranscriptTable: NSViewRepresentable {
             resize.onSettled = { [weak self] in self?.trace("remeasured") }
             builder.toggle = { [weak self] row, animated, change in self?.toggle(row, animated: animated, change) }
             builder.visualHeightChanged = { [weak self] in self?.visualHeightChanged($0, $1) }
+        }
+
+        // MARK: One transcript after another
+
+        /// Where the transcript opens, until its rows and the table's size are there to go to it.
+        private var opensAt: ReadingPlaces.Place?
+
+        /// The view moves with the other transcript's length: until it's laid out, no move is the user's scroll.
+        private var isOpening = false
+
+        /// The table goes on with another transcript, in the cells it has. Building a table and its cells for each Session took
+        /// most of a switch.
+        func show(_ new: TranscriptModel, tail newTail: [TailRow], pullRequestTitles: Int) {
+            transcript = new
+            builder.transcript = new
+            tail = newTail
+            opened(pullRequestTitles: pullRequestTitles)
+            resize.show(new)
+            generation = -1
+            isOpening = true
+            reload(scrollToEnd: true)
+            table?.needsLayout = true  // the rows' views come with this frame: after a reload alone it was drawn once without any
+        }
+
+        /// Takes back what was measured of the transcript, as far as it still holds, and where it was left.
+        func opened(pullRequestTitles titles: Int) {
+            pullRequestTitles = titles
+            heights.known = transcript.measured.flatMap { $0.theme == builder.theme && $0.contentID == transcript.contentID ? $0 : nil } ?? .init()
+            if heights.known.pullRequestTitles != titles {
+                let linking = transcript.rowsLinkingPullRequests()
+                for row in transcript.rows where linking.contains(row.id) { heights.forget(row) }
+            }
+            transcript.measured = nil
+            opensAt = transcript.place
+        }
+
+        /// The transcript goes: what was measured of it and where it was read stay with it.
+        func leave() {
+            scrollRested()
+            builder.hover.removeAll()
+            pendingHeightRows.removeAll()
+            heights.known.theme = builder.theme
+            heights.known.contentID = transcript.contentID
+            heights.known.pullRequestTitles = pullRequestTitles
+            transcript.measured = heights.known
+            guard opensAt == nil, !shownRows.isEmpty else { return }  // left before it was there
+            if case .row(let row, let offset) = position.currentAnchor(changing: []), row < shownRows.count {
+                transcript.place = .init(file: transcript.fileURL, row: shownRows[row].id, offset: offset,
+                                          followed: position.isAtEnd ? shownRows.last : nil)
+            } else {
+                transcript.place = nil
+            }
+        }
+
+        /// To the row it was left at, once there are rows and room to show them. The rows that fill the screen from there are measured
+        /// first: with estimates it would open a little off and then settle.
+        @discardableResult
+        func goToPlace() -> Bool {
+            guard let place = opensAt, let table, let clip = table.enclosingScrollView?.contentView, clip.bounds.height > 1,
+                  !shownRows.isEmpty, generation == transcript.generation else { return false }
+            opensAt = nil
+            guard place.followed == nil || place.followed == shownRows.last, let row = shownRows.firstIndex(where: { $0.id == place.row }) else { return false }
+            resize.useLayoutWidth()
+            var filled = place.offset, measured = IndexSet()
+            for i in row..<shownRows.count where filled < clip.bounds.height {
+                let r = shownRows[i], k = heights.key(r)
+                if heights.measuredHeight(k) == nil { measured.insert(i) }
+                filled += heights.measuredHeight(k) ?? heights.measure(r, k, at: resize.layoutWidth)
+            }
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0
+                table.noteHeightOfRows(withIndexesChanged: measured)
+            }
+            position.restore(.row(row, offset: place.offset))
+            position.stayInside()
+            return true
         }
 
         /// Rows whose markers changed: re-measured and redrawn in place.
@@ -240,6 +342,10 @@ struct TranscriptTable: NSViewRepresentable {
         /// after it (its bar, the files changed, the running step).
         func rowsChanged(tail new: [TailRow], remeasured: Set<ByteOffset> = []) {
             let rows = transcript.rows, oldTail = tail
+            if opensAt != nil, shownRows.isEmpty {  // its first rows
+                tail = new
+                return reload(scrollToEnd: true)
+            }
             if generation != -1, contentID != transcript.contentID { forgetHeights() }
             guard let table, generation != -1, contentID == transcript.contentID, !resize.frozen, table.numberOfRows == shownRows.count + oldTail.count,
                   let update = TranscriptRowsUpdate(from: shownRows, tail: oldTail, to: rows, tail: new) else {
@@ -276,7 +382,7 @@ struct TranscriptTable: NSViewRepresentable {
                     guard !added.contains(row), let cell = view.view(atColumn: 0) as? HostingCell else { return }
                     if row >= rows.count {
                         let i = row - rows.count
-                        if i < update.keptTail, oldTail[i] != new[i] { cell.set(builder.tailView(new[i]).id(new[i].id)) }
+                        if i < update.keptTail, oldTail[i] != new[i] { cell.set(builder.tailCell(new[i])) }
                     } else if row >= 0 {
                         noted.insert(row)
                         if cell.identifier == builder.kind(of: rows[row]).cell {
@@ -309,13 +415,16 @@ struct TranscriptTable: NSViewRepresentable {
             // NSTableView forgets every row's height on a reload and estimates again the rows it hasn't asked about
             // (all but a few hundred), so the clip view's origin then lands somewhere else: what the user reads is put
             // back (ADR 0161). New lines arrive while a turn runs, so this was a jump for anyone reading further up.
-            let anchor = position.currentAnchor()
+            let anchor = old == -1 ? .end : position.currentAnchor()
             table.reloadData()
             resize.tableReloaded()
             defer { trace("reload") }
             if scrollToEnd || old == -1 {
-                position.scrollToEnd()
-                DispatchQueue.main.async { [weak self] in self?.scrolled() }
+                if !goToPlace() { position.scrollToEnd() }
+                DispatchQueue.main.async { [weak self] in
+                    self?.scrolled()
+                    self?.isOpening = false
+                }
             } else if !resize.frozen {
                 position.restore(anchor)
             }
@@ -340,7 +449,7 @@ struct TranscriptTable: NSViewRepresentable {
                 guard !changed.isEmpty else { return }
                 for row in changed {
                     (table.view(atColumn: 0, row: row, makeIfNecessary: false) as? HostingCell)?
-                        .set(builder.tailView(new[row - base]).id(new[row - base].id))
+                        .set(builder.tailCell(new[row - base]))
                 }
                 NSAnimationContext.runAnimationGroup { ctx in
                     ctx.duration = 0
@@ -428,7 +537,7 @@ struct TranscriptTable: NSViewRepresentable {
 
         @objc func scrolled() {
             trace("scroll")
-            if position.scrolled(), !resize.isResizing, table?.isHiddenOrHasHiddenAncestor == false {
+            if position.scrolled(), !isOpening, !resize.isResizing, table?.isHiddenOrHasHiddenAncestor == false {
                 isScrolling = true
                 ahead.scrolled()
             }
@@ -483,7 +592,7 @@ struct TranscriptTable: NSViewRepresentable {
             if row >= transcript.rows.count {
                 guard row - transcript.rows.count < tail.count else { cell.set(EmptyView()); return cell }
                 let t = tail[row - transcript.rows.count]
-                cell.set(builder.tailView(t).id(t.id))
+                cell.set(builder.tailCell(t))
                 return cell
             }
             let r = transcript.rows[row]

@@ -284,10 +284,10 @@ final class SideChatStore {
     // MARK: Reading
 
     /// Another Session is selected: the open side chat follows it.
-    func selectionChanged() {
+    /// `record`: the selected Session's.
+    func selectionChanged(to record: SessionRecord?) {
         // Branch points are offsets in one file: another member of the family has its own.
         branchOffsets = [:]
-        let record = needs.selected().flatMap { (try? store.session($0)) ?? nil }
         follow(root: record?.rootUuid)
         locateBranches()
         loadTranscript()

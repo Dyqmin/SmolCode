@@ -350,7 +350,7 @@ struct PromptTextView: NSViewRepresentable {
 
     final class Coordinator {
         weak var shown: PromptTextCache.Entry?
-        var transcriptRow: ByteOffset?
+        var transcriptRow: ShownRow?
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 

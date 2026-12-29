@@ -26,17 +26,18 @@ final class SessionSelectionStore {
     }
 
     private(set) var id: SessionID?
-    /// It arrives a moment after `id` changes: until then it's the last Session's.
+    /// It changes with `id`, then follows the index.
     private(set) var record: SessionRecord?
-    @ObservationIgnored private let outlines = RecentOutlines()
+    @ObservationIgnored private let recent = RecentTranscripts()
     /// The open transcript (nil when nothing is selected).
     private(set) var transcript: TranscriptModel? {
         didSet {
             // In-flight rows reconcile whenever the outline changes, on screen or not (the Changes view may be
             // showing when the reply lands; reconciling only from the transcript view left stale rows behind).
-            oldValue?.saveOutline()
+            if let oldValue, !recent.holds(oldValue) { oldValue.saveOutline() }
             guard let t = transcript else { return }
-            t.outlines = outlines
+            t.outlines = recent.outlines
+            t.places = recent.places
             let id = t.sessionID
             t.isStopped = { [weak self] in self?.commandNotes.wasStopped(command: $0, in: id) == true }
             t.onRowsChanged = { [weak self, weak t] rows in self?.needs.rowsChanged(id, rows, t?.recentMessageLines ?? [:]) }
@@ -74,12 +75,15 @@ final class SessionSelectionStore {
         self.id = id
         let record = id.flatMap { try? store.session($0) }
         if let id, let record { harnesses.driver(of: id).note(record) }
+        // Now, not when the observation tells: the views showed the last Session's a moment longer, then updated a second time.
+        self.record = record
         return record
     }
 
     /// Closes the last one's transcript.
     func closeTranscript() {
         transcript?.stopWatching()
+        if let transcript { recent.keep(transcript) }
         transcript = nil
         swap = nil
     }
@@ -104,18 +108,24 @@ final class SessionSelectionStore {
             }
             return
         }
-        let t = TranscriptModel(sessionID: id, fileURL: harnesses.driver(of: id).transcriptFile(of: id, record: record) ?? record.url)
+        let file = harnesses.driver(of: id).transcriptFile(of: id, record: record) ?? record.url
+        let rewind = needs.pendingRewind(id)
+        let kept = recent.take(id, file: file)
+        let t = kept ?? TranscriptModel(sessionID: id, fileURL: file)
+        kept?.reopened(hidden: rewind?.hidden)
         if record.rootUuid != nil, !record.isSideChat, let origin = try? store.forkOrigin(of: id) {
             t.forkOrigin = origin
             t.forkParentTitle = needs.title(origin.parent)
         }
         transcript = t
-        if let rewind = needs.pendingRewind(id) { t.hide(rewind.hidden) }
+        if let rewind, kept == nil { t.hide(rewind.hidden) }
     }
 
     /// Reads and watches an indexed Session's transcript.
     func readTranscript() {
         guard let id, let t = transcript else { return }
+        // Kept from before: its rows are there already, and reading may find nothing new to tell.
+        if !t.rows.isEmpty { needs.rowsChanged(id, t.rows, t.recentMessageLines) }
         Task { await t.refresh() }
         t.startWatching()
         // On its own: the rows never wait for the index, which may be reading another Session.

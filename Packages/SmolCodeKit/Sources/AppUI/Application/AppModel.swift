@@ -474,7 +474,7 @@ public final class AppModel {
         selection.closeTranscript()
         changes.forget()
         selection.follow()
-        sideChats.selectionChanged()
+        sideChats.selectionChanged(to: record)
         guard let id else { return }
         selection.openTranscript(record)
         if record != nil {
@@ -799,8 +799,7 @@ extension AppModel {
 
     func loadChanges() async {
         let id = selectedSessionID
-        // `selectedSession` arrives a moment after a switch: until then it's still the last Session's record.
-        let file = id.flatMap { id in selectedSession.flatMap { $0.id == id.rawValue ? $0.url : nil } ?? transcript?.fileURL }
+        let file = selectedSession?.url ?? transcript?.fileURL
         var lines: FileChanges.Lines?
         if let transcript, transcript.fileURL == file { lines = await transcript.editLines() }
         guard selectedSessionID == id else { return }

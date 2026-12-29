@@ -70,10 +70,14 @@ struct SessionSelectionTests {
         model.select(a)
         #expect(model.transcript === first)  // the same one: nothing happens
         model.select(b)
-        // At once, but for the record: that's the last one's for a moment.
+        // At once, the record too: nothing shows the last one's any more.
         #expect(model.selectedSessionID == b && model.transcript?.sessionID == b && model.transcript?.isWatching == true && !first.isWatching)
-        #expect(model.selectedSession?.id == "a")
-        try await eventually { model.selectedSession?.id == "b" && prompts == ["Other"] }
+        #expect(model.selectedSession?.id == "b")
+        try await eventually { prompts == ["Other"] }
+        // Back to the first: as it was left, without reading it again.
+        model.select(a)
+        #expect(model.transcript === first && first.isWatching && prompts.count == 3)
+        model.select(b)
         // What its file gets is shown, whoever noticed it.
         let file = try write("b", ["Other", "More"])
         try await model.indexer.filesChanged([file], open: b)

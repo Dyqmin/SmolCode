@@ -198,10 +198,20 @@ A reply's text is in `AppUI/Reply/`: built (`ReplyTextBuilder`), cached and meas
   and nanosecond change time). If the file only grew, just the new lines are read; a file
   rewritten in place can be longer too, so the 4 KB before the old end must still be the same (`Revision.continues`, also for the open
   transcript). The view publishes fresh rows from it and resumes tailing at the last
-  complete line. Decoded content, expansion state and file watchers stay with the view.
+  complete line.
+  In front of it, `RecentTranscripts` keeps the six transcripts left last whole (ADR 0237): rows, the 60 rows decoded last, opened steps
+  and measured heights (`TranscriptModel.measured`), within 8 MiB of outlines. One is shown again at once if its file is still that
+  conversation (`isStillItsFile`), then read on; one pushed out leaves its outline to `RecentOutlines`. A pending prompt or
+  rewind isn't kept with it: nobody tells a closed transcript (`reopened`).
   To time the first read and two reopens through row publication, run
   `OUTLINE_BENCHMARK=<transcript path> swift test -c release --filter benchmarkRecentOutline` in
   `Packages/SmolCodeKit`. This excludes drawing the table and indexing.
+- **One table for every Session** (ADR 0237). On a switch `Coordinator.show` gives the table the other transcript, and its cells the other
+  rows; the transcript that goes takes its heights and its reading place along (`leave`). So whatever remembers a row in a cell names
+  the conversation too (`ShownRow`): every Session has a row at offset 0. The table's `needsLayout` is set, or it's drawn once without rows.
+- **Reading place** (`ReadingPlaces`, for every Session while the app runs): the first row on screen and its offset, taken when the
+  transcript goes. It opens there, the rows that fill the screen measured first (`goToPlace`); without one, at its end. Left near enough to the
+  end to follow it (`isAtEnd`, which counts what the composer covers), it opens at the end if it has new rows.
 - Metadata includes each line's block kinds (`BlockHead`: type, tool name, tool-use ID, error flag) but never
   their payloads; tool-result text (often whole files) isn't decoded at this level.
 - **Images in prompts** (ADR 0170): the outline knows only how many (`EntryMetadata.imageCount`, from the block

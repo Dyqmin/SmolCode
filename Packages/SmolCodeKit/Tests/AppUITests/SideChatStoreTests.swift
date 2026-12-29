@@ -164,7 +164,7 @@ struct SideChatStoreTests {
         try await eventually("the lookup is over") { reads.map { app.selectionReads > $0 } == true }
         app.selected = Self.a
         #expect(chats.items.isEmpty)
-        chats.selectionChanged()
+        chats.selectionChanged(to: try app.index.session(Self.a))
         try await eventually("they're found for the Session that's shown") { chats.items == [SideChatItem(id: SessionID("side"), question: "Why?", anchor: 0)] }
         #expect(chats.isSideChat(SessionID("side")) && !chats.isSideChat(Self.a))
     }

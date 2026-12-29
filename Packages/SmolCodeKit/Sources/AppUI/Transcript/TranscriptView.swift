@@ -10,6 +10,8 @@ struct TranscriptView: View {
     var body: some View { TranscriptContent() }
 }
 
+private struct LiveTurn: Equatable { var transcript: ObjectIdentifier, live: Bool }
+
 private struct TranscriptContent: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
@@ -31,23 +33,20 @@ private struct TranscriptContent: View {
                 // A fork's preview shows its parent's file: its offsets aren't the fork's (ADR 0176).
                 if transcript.preview == nil { model.markSeen(transcript.sessionID, upTo: offset) }
             }
-            .onAppear { runtime?.reconcile(with: transcript.rows) }
+            // By the model: the table stays from one transcript to the next, and a draft's is replaced when its folder is fixed.
+            .onChange(of: ObjectIdentifier(transcript), initial: true) { runtime?.reconcile(with: transcript.rows) }
             // A running turn shows its Task list and its running step (ADR 0105), wherever it runs.
-            .onChange(of: model.attention.isTurnLive(transcript.sessionID), initial: true) { _, live in
-                transcript.turnLive = live
+            .onChange(of: LiveTurn(transcript: ObjectIdentifier(transcript), live: model.attention.isTurnLive(transcript.sessionID)), initial: true) { _, turn in
+                transcript.turnLive = turn.live
             }
             .onChange(of: transcript.editText) { transcript.editingHeightChanged += 1 }
             .modifier(RewindConfirmation())
             .overlay {
                 if transcript.rows.isEmpty, runtime?.pendingPrompt == nil, model.prompts.starting[transcript.sessionID] == nil,
                    model.drafts[transcript.sessionID] != nil {
-                    NewSessionHero(id: transcript.sessionID)
+                    NewSessionHero(id: transcript.sessionID).id(ObjectIdentifier(transcript))
                 }
             }
-            // Keyed by the model, not the Session: a draft's model is replaced when its folder is fixed (No folder
-            // gets its scratch folder at the first prompt, ADR 0047), and the table's coordinator holds the model
-            // it was made with. Keyed by Session ID, it kept reading the old, empty model.
-            .id(ObjectIdentifier(transcript))
             // Runs under the floating composer and banners (the scroll view insets its content), never under the
             // Session's bar: ignoring the safe area here would extend it up to the window's top edge.
         } else if model.workspaces.sidebar.workspaces.isEmpty {

@@ -621,6 +621,12 @@ final class HoverState {
     }
 
     func contains(_ group: ByteOffset) -> Bool { shown.contains(group) }
+
+    /// Another transcript: its groups can have the same offsets.
+    func removeAll() {
+        counts.removeAll()
+        show()
+    }
 }
 
 /// Every row of a group reports hover for the group, so the bar under a reply's last row shows wherever the pointer is in it.
@@ -656,16 +662,23 @@ private struct BarHover: ViewModifier {
 // MARK: - Cells that show one row after another
 
 extension EnvironmentValues {
-    /// The row a transcript cell shows (its first line's offset). Cells keep their views from one row to the next, so state
+    /// The row a transcript cell shows. Cells keep their views from one row to the next, so state
     /// that belongs to a row is tied to this (`RowHover`, `ownedByRow`). Nil outside the transcript, and for its tail.
-    @Entry var transcriptRow: ByteOffset? = nil
+    @Entry var transcriptRow: ShownRow? = nil
+}
+
+/// A row of one conversation (`TranscriptModel.contentID`): the table shows one Session after another in the same cells, and each
+/// has a row at offset 0.
+struct ShownRow: Hashable {
+    var content: Int
+    var row: ByteOffset
 }
 
 /// `@State var hovering = false` for a view inside a transcript row: false again once the cell shows another row.
 @propertyWrapper
 struct RowHover: DynamicProperty {
     @Environment(\.transcriptRow) private var row
-    @State private var hovered: ByteOffset??
+    @State private var hovered: ShownRow??
     var wrappedValue: Bool {
         get { hovered == .some(row) }
         nonmutating set { hovered = newValue ? .some(row) : nil }

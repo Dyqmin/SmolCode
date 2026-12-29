@@ -116,6 +116,150 @@ struct TranscriptTableTests {
         #expect(try show(again, width: 900, scrollers: .overlay).replies.last?.string.contains("Bravo.") == true)
     }
 
+    // MARK: One table for one transcript after another
+
+    private func model(_ name: String, _ lines: [String], places: ReadingPlaces? = nil) async throws -> TranscriptModel {
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(name)-\(UUID().uuidString).jsonl")
+        try lines.joined().write(to: url, atomically: true, encoding: .utf8)
+        let model = TranscriptModel(sessionID: SessionID(name), fileURL: url)
+        model.places = places
+        await model.refresh()
+        return model
+    }
+
+    private func go(_ shown: Shown, to model: TranscriptModel) {
+        shown.coordinator.leave()
+        shown.coordinator.show(model, tail: [], pullRequestTitles: 0)
+        shown.window.layoutIfNeeded()
+    }
+
+    /// The row at the top of the view and how far its top is from it.
+    private func top(_ shown: Shown) -> (row: Int, y: CGFloat) {
+        let row = shown.table.rows(in: shown.table.visibleRect).lowerBound
+        return (row, shown.table.rect(ofRow: row).minY - shown.scroll.contentView.bounds.minY)
+    }
+
+    /// Rows at the same offsets in both: the cells must not keep the first one's text.
+    @Test func theTableShowsTheNextTranscriptsRowsAtItsEnd() async throws {
+        let a = try await model("a", [try line("user", "u1", parent: nil, "Go"), try line("assistant", "a1", parent: "u1", "Alpha.")])
+        let b = try await model("b", [try line("user", "u1", parent: nil, "Go"), try line("assistant", "a1", parent: "u1", "Bravo.")])
+        let shown = try show(a, width: 900, scrollers: .overlay)
+        #expect(shown.replies.contains { $0.string.contains("Alpha.") })
+        let view = try #require(shown.replies.first { $0.string.contains("Alpha.") })
+        view.setSelectedRange(NSRange(location: 0, length: 3))
+        go(shown, to: b)
+        let onScreen = shown.replies.filter { !$0.isHiddenOrHasHiddenAncestor }
+        #expect(onScreen.contains { $0.string.contains("Bravo.") })
+        #expect(!onScreen.contains { $0.string.contains("Alpha.") })
+        #expect(onScreen.allSatisfy { $0.selectedRange().length == 0 })
+    }
+
+    /// Back to where it was read, to the point, at once and once everything has settled; another left at its end opens there.
+    @Test func aTranscriptComesBackWhereItWasLeft() async throws {
+        let places = ReadingPlaces()
+        let a = try await model("a", try longTranscript(turns: 60), places: places)
+        let b = try await model("b", try longTranscript(turns: 50), places: places)
+        let shown = try show(a, width: 900, scrollers: .overlay)
+        try await settle(shown)
+        shown.scroll.contentView.scroll(to: NSPoint(x: shown.scroll.contentView.bounds.minX, y: shown.table.frame.height * 0.4))
+        shown.scroll.reflectScrolledClipView(shown.scroll.contentView)
+        try await settle(shown)
+        let left = top(shown)
+        go(shown, to: b)
+        try await settle(shown)
+        #expect(shown.coordinator.position.isAtEnd)
+        go(shown, to: a)
+        #expect(top(shown).row == left.row && abs(top(shown).y - left.y) < 1)
+        #expect(!shown.coordinator.builder.hover.isScrolling)  // the app moved it, not the user
+        try await settle(shown)
+        #expect(top(shown).row == left.row && abs(top(shown).y - left.y) < 1)
+        // Its model gone: read, decoded and measured anew, and still there.
+        go(shown, to: b)
+        let again = TranscriptModel(sessionID: a.sessionID, fileURL: a.fileURL)
+        again.places = places
+        go(shown, to: again)  // no rows yet
+        #expect(shown.table.numberOfRows == 0)
+        await again.refresh()
+        shown.coordinator.rowsChanged(tail: [])
+        shown.window.layoutIfNeeded()
+        try await settle(shown)
+        #expect(top(shown).row == left.row && abs(top(shown).y - left.y) < 1)
+        // Left at the end again, it's forgotten.
+        shown.coordinator.position.scrollToEnd()
+        go(shown, to: b)
+        #expect(places[a.sessionID] == nil)
+    }
+
+    /// A little above the end is a place too: the last rows can be under the composer. With new rows since, it goes on at the end, as
+    /// it would have on screen.
+    @Test func aTranscriptLeftNearItsEndComesBackThereUnlessItWentOn() async throws {
+        let places = ReadingPlaces()
+        let a = try await model("a", try longTranscript(turns: 20), places: places)
+        let b = try await model("b", try longTranscript(turns: 10), places: places)
+        let shown = try show(a, width: 900, scrollers: .overlay)
+        shown.scroll.floating.bottom = 150
+        try await settle(shown)
+        let y = shown.coordinator.position.endOrigin - 80
+        shown.scroll.contentView.scroll(to: NSPoint(x: shown.scroll.contentView.bounds.minX, y: y))
+        try await settle(shown)
+        try #require(shown.coordinator.position.isAtEnd)
+        go(shown, to: b)
+        go(shown, to: a)
+        #expect(abs(shown.scroll.contentView.bounds.minY - y) < 1)
+        go(shown, to: b)
+        let file = try FileHandle(forWritingTo: a.fileURL)
+        try file.seekToEnd()
+        try file.write(contentsOf: Data(try line("user", "more", parent: a.rows.last.flatMap { a.lastUUID(of: $0) }, "More").utf8))
+        try file.close()
+        await a.refresh()
+        go(shown, to: a)
+        #expect(abs(shown.scroll.contentView.bounds.minY - shown.coordinator.position.endOrigin) <= 1)
+    }
+
+    /// Passed by before its rows were read, a Session keeps the place it had.
+    @Test func aTranscriptLeftBeforeItWasReadKeepsItsPlace() async throws {
+        let places = ReadingPlaces()
+        let b = try await model("b", try longTranscript(turns: 10), places: places)
+        let shown = try show(b, width: 900, scrollers: .overlay)
+        let empty = TranscriptModel(sessionID: SessionID("a"), fileURL: b.fileURL)
+        empty.places = places
+        let place = ReadingPlaces.Place(file: b.fileURL, row: b.rows[3].id, offset: -10)
+        places[empty.sessionID] = place
+        go(shown, to: empty)
+        go(shown, to: b)
+        #expect(places[empty.sessionID] == place)
+    }
+
+    /// Kept while the file is the same conversation; read anew once it was replaced.
+    @Test func recentTranscriptsAreKeptWhileTheirFileHolds() async throws {
+        let recent = RecentTranscripts()
+        let a = try await model("a", [try line("user", "u1", parent: nil, "Go"), try line("assistant", "a1", parent: "u1", "Alpha.")])
+        a.outlines = recent.outlines
+        recent.keep(a)
+        #expect(recent.take(a.sessionID, file: a.fileURL) === a)
+        recent.keep(a)
+        let file = try FileHandle(forWritingTo: a.fileURL)
+        try file.seekToEnd()
+        try file.write(contentsOf: Data(try line("user", "u2", parent: "a1", "More").utf8))
+        try file.close()
+        #expect(recent.take(a.sessionID, file: a.fileURL) === a)  // it only grew
+        await a.refresh()
+        #expect(a.rows.count == 3)
+        recent.keep(a)
+        try (try line("user", "u1", parent: nil, "Other")).write(to: a.fileURL, atomically: true, encoding: .utf8)
+        #expect(recent.take(a.sessionID, file: a.fileURL) == nil)
+        // The oldest goes first, and leaves its outline.
+        var models: [TranscriptModel] = []
+        for i in 0...RecentTranscripts.limit {
+            let m = try await model("m\(i)", [try line("user", "u1", parent: nil, "Go")])
+            m.outlines = recent.outlines
+            recent.keep(m)
+            models.append(m)
+        }
+        #expect(!recent.holds(models[0]) && recent.holds(models[1]))
+        #expect(recent.outlines.bytes > 0)
+    }
+
     /// Opening the Files panel beside a wide Session narrows the transcript's scroll view. Inside its tile the table first
     /// takes the new frame less the old insets (here 776 − 630 = 146 pt) and then its readable column again. Measured at
     /// that width, a visible reply's text view was laid out at it and stayed wrapped there in its full-width view.
@@ -501,7 +645,7 @@ struct TranscriptTableTests {
         let host = NSHostingView(rootView: AnyView(EmptyView()))
         host.frame = NSRect(x: 0, y: 0, width: 100, height: 100)
         func show(_ row: ByteOffset) async throws {
-            host.rootView = AnyView(Probe(out: out).environment(\.transcriptRow, row))
+            host.rootView = AnyView(Probe(out: out).environment(\.transcriptRow, ShownRow(content: 1, row: row)))
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(20))
             host.layoutSubtreeIfNeeded()
@@ -657,7 +801,7 @@ struct TranscriptTableTests {
         let host = NSHostingView(rootView: AnyView(EmptyView()))
         window.contentView = host
         func show(_ row: ByteOffset, hovered: Bool) async throws {
-            host.rootView = AnyView(HoverBar(bar: Bar(out: out), visible: hovered).environment(\.transcriptRow, row))
+            host.rootView = AnyView(HoverBar(bar: Bar(out: out), visible: hovered).environment(\.transcriptRow, ShownRow(content: 1, row: row)))
             for _ in 0..<2 {
                 host.layoutSubtreeIfNeeded()
                 try await Task.sleep(for: .milliseconds(20))

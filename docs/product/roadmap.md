@@ -244,13 +244,11 @@ then fix by doing less work, not by adding a second engine for a millisecond (AD
    built inside the split view controller's constraint pass), the sidebar's `List` ~36 ms even when empty plus ~5 ms per
    visible row (its per-row hosting; no single row modifier stands out), the top bar ~12 ms, dyld ~25 ms (binding the
    39 MB binary's symbols). Going lower means replacing native parts; not worth it.
-5. **Switching Sessions.** About 80 ms from the click to the new rows, the longest frame 40–50 ms, ~140 ms of CPU
-   (`perf switch`), the same for a 46-line and a 1.2 MB Session. A quick profile found no single culprit: per switch,
-   ~60 ms of SwiftUI update and Core Animation drawing of the new table, ~15 ms reloading it (`scrollToEnd`
-   measuring rows), ~7 ms reading the Session's record on the main thread, ~6 ms removing the old table; the
-   outline and the changed files are read in the background. The table is rebuilt for each Session on purpose
-   (`.id(ObjectIdentifier(transcript))`, from `4a6f367`: the coordinator holds its model). The one big lever is keeping
-   one table and its cells across Sessions, a larger change; only if switching starts to feel slow.
+5. ✅ **Switching Sessions** (done 2026-12-29, ADR 0237, proposed). One table and its cells for every Session, the last six
+   transcripts kept whole, each Session back where it was read: 53 → 30 ms from the click to the rows of a recent Session, the longest
+   frame 40 → 25 ms, CPU 83 → 55 ms (`perf switch`). Targets: a recent Session under 30 ms, just met when the machine is quiet; another indexed
+   one under 60 ms, met on average (53–65 ms); no wrong frame, met; the longest frame under 20 ms, not met. What's left
+   of it is SwiftUI updating the window around the table (top bar, composer, menus), with no single culprit.
 
 Not worth chasing: the last ~1.4 ms of a narrow live resize (the split view ~2 ms, the sidebar list ~0.8 ms, hover
 ~0.5 ms and TextKit: it would take replacing native parts or a second text engine), preparing a long Session's resize

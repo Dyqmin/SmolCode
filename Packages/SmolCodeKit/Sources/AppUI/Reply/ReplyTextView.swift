@@ -22,7 +22,7 @@ struct ReplyTextView: NSViewRepresentable {
     final class Coordinator {
         weak var shown: ReplyTextCache.Document?
         /// The row the view shows, and that row's text (`replyTextRow`).
-        var transcriptRow: ByteOffset?
+        var transcriptRow: ShownRow?
         var row: String?
         var linkColor: NSColor?
     }

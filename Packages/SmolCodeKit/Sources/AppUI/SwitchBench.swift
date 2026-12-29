@@ -76,7 +76,8 @@ final class SwitchBench: NSObject {
         if scrollTo > 0, sample.cold {
             DispatchQueue.main.asyncAfter(deadline: .now() + gap * 0.6) {
                 guard let table = self.window?.contentView.flatMap(Self.transcript(in:)), let scroll = table.enclosingScrollView else { return }
-                scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.minX, y: table.frame.height * self.scrollTo))
+                scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.minX, y: max(-scroll.contentInsets.top,
+                    min(table.frame.height * self.scrollTo, table.frame.height - scroll.contentView.bounds.height + scroll.contentInsets.bottom))))
                 scroll.reflectScrolledClipView(scroll.contentView)
             }
         }

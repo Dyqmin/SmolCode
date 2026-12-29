@@ -10,18 +10,27 @@ final class TranscriptRowHeights {
     private let builder: TranscriptRowBuilder
     private var transcript: TranscriptModel { builder.transcript }
 
-    /// The width the measured heights hold at.
-    private(set) var width: CGFloat = 0
-    /// Heights measured at `width`.
-    private var measured: [RowKey: CGFloat] = [:]
-    /// Heights measured at another width than the current one: estimates until each row is measured again, a few
-    /// at a time, or when it's shown. Re-measuring every decoded row at once, when a resize
-    /// ended or the column changed, froze the window for tens of milliseconds and more ("stale is not invalid").
-    private var stale: [RowKey: CGFloat] = [:]
-    /// A plain reply row's height without its text's: the same at every width, since everything else in it is one
-    /// line (a collapsed thinking title, side chat markers, the files changed card, the action bar). A live
-    /// resize sizes such a row from its text alone, with no SwiftUI measuring.
-    private var replyOverheads: [RowKey: CGFloat] = [:]
+    /// What was measured of one transcript. It goes with it when the table shows another (`TranscriptModel.measured`).
+    struct Known {
+        /// The width the measured heights hold at.
+        fileprivate(set) var width: CGFloat = 0
+        /// Heights measured at `width`.
+        fileprivate var measured: [RowKey: CGFloat] = [:]
+        /// Heights measured at another width than the current one: estimates until each row is measured again, a few
+        /// at a time, or when it's shown. Re-measuring every decoded row at once, when a resize
+        /// ended or the column changed, froze the window for tens of milliseconds and more ("stale is not invalid").
+        fileprivate var stale: [RowKey: CGFloat] = [:]
+        /// A plain reply row's height without its text's: the same at every width, since everything else in it is one
+        /// line (a collapsed thinking title, side chat markers, the files changed card, the action bar). A live
+        /// resize sizes such a row from its text alone, with no SwiftUI measuring.
+        fileprivate var replyOverheads: [RowKey: CGFloat] = [:]
+        /// What they were measured with, besides their keys.
+        var theme: Theme?
+        var contentID = 0
+        var pullRequestTitles = 0
+    }
+    var known = Known()
+    var width: CGFloat { known.width }
 
     private let tailSizer = NSHostingController(rootView: AnyView(EmptyView()))
     /// One sizer per kind of row, each kept on its kind's views: measuring a prompt after a reply in one sizer
@@ -63,25 +72,25 @@ final class TranscriptRowHeights {
 
     // MARK: Known heights
 
-    func measuredHeight(_ k: RowKey) -> CGFloat? { measured[k] }
-    func staleHeight(_ k: RowKey) -> CGFloat? { stale[k] }
-    func takeStale(_ k: RowKey) -> CGFloat? { stale.removeValue(forKey: k) }
+    func measuredHeight(_ k: RowKey) -> CGFloat? { known.measured[k] }
+    func staleHeight(_ k: RowKey) -> CGFloat? { known.stale[k] }
+    func takeStale(_ k: RowKey) -> CGFloat? { known.stale.removeValue(forKey: k) }
 
     /// The layout width changed: every height so far becomes an estimate.
     func invalidate(width: CGFloat) {
-        stale.merge(measured) { _, measured in measured }
-        measured.removeAll()
-        self.width = width
+        known.stale.merge(known.measured) { _, measured in measured }
+        known.measured.removeAll()
+        known.width = width
     }
 
     /// What the row shows changed in a way its key doesn't tell.
-    func forget(_ r: TranscriptRow) { measured.removeValue(forKey: key(r)) }
+    func forget(_ r: TranscriptRow) { known.measured.removeValue(forKey: key(r)) }
 
     /// Spacing and type may differ: nothing measured with the old theme holds.
     func removeAll() {
-        measured.removeAll()
-        stale.removeAll()
-        replyOverheads.removeAll()
+        known.measured.removeAll()
+        known.stale.removeAll()
+        known.replyOverheads.removeAll()
         changedFileLine = nil
     }
 
@@ -89,8 +98,8 @@ final class TranscriptRowHeights {
     /// the estimate and jump (an edit or a rewind reloads the whole table).
     func trim(rowCount: Int) {
         let most = 4 * max(rowCount, 50)
-        if measured.count > most { measured.removeAll() }
-        if stale.count > most { stale.removeAll() }
+        if known.measured.count > most { known.measured.removeAll() }
+        if known.stale.count > most { known.stale.removeAll() }
     }
 
     // MARK: Measuring
@@ -100,8 +109,8 @@ final class TranscriptRowHeights {
     func measure(_ r: TranscriptRow, _ k: RowKey, at width: CGFloat) -> CGFloat {
         ScrollCounters.count(\.measured)
         let h = ScrollCounters.timing(\.measure) { textHeight(r, k, at: width) ?? max(viewHeight(r, k, at: width), 1) }
-        measured[k] = h
-        stale[k] = nil
+        known.measured[k] = h
+        known.stale[k] = nil
         return h
     }
 
@@ -109,7 +118,7 @@ final class TranscriptRowHeights {
     /// layout left to do at this width). Any other row's height is forgotten, so the table's question goes through the sizer.
     func measureTextOrForget(_ r: TranscriptRow, at width: CGFloat) {
         let k = key(r)
-        measured[k] = textHeight(r, k, at: width)
+        known.measured[k] = textHeight(r, k, at: width)
     }
 
     /// A tail row's: never kept, its content changes as it streams in.
@@ -119,7 +128,7 @@ final class TranscriptRowHeights {
     }
 
     private func textHeight(_ r: TranscriptRow, _ k: RowKey, at width: CGFloat) -> CGFloat? {
-        guard let overhead = replyOverheads[k], let doc = replyText(r) else { return nil }
+        guard let overhead = known.replyOverheads[k], let doc = replyText(r) else { return nil }
         return overhead + ReplyTextCache.heightInView(doc, width: textWidth(width))
     }
 
@@ -128,7 +137,7 @@ final class TranscriptRowHeights {
         let sizer = rowSizer(r)
         sizer.rootView = AnyView(builder.rowContent(r).environment(\.transcriptMeasuring, true))
         let h = ceil(sizer.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-        if let doc = replyText(r) { replyOverheads[k] = h - ReplyTextCache.height(doc, width: textWidth(width)) }
+        if let doc = replyText(r) { known.replyOverheads[k] = h - ReplyTextCache.height(doc, width: textWidth(width)) }
         return h
     }
 
