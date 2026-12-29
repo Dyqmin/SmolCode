@@ -10,12 +10,16 @@ final class TranscriptRowsAhead {
     /// What a row needs left of the frame to be started, in seconds: measuring takes 3 ms on average, and nine in ten rows
     /// less than this.
     static let rowTime = 0.005
+    /// A scroll rests when nothing more of it came for this long, in seconds: a slow one leaves frames out.
+    static let rest = 0.1
 
     /// The next row to measure in the direction of the scroll, at most `reach` further; nil when they all are.
     var next: (_ reach: Int) -> Int? = { _ in nil }
     var measure: (Int) -> Void = { _ in }
     /// The rows a frame had time for were measured: the table hears about them together.
     var measured: (IndexSet) -> Void = { _ in }
+    /// The scroll rests.
+    var rested: () -> Void = {}
     weak var view: NSView?
     /// Tests have their own time.
     var now: () -> CFTimeInterval = CACurrentMediaTime
@@ -24,6 +28,7 @@ final class TranscriptRowsAhead {
     /// after a long frame it's reported late, and a trackpad's outside AppKit's display cycle, before its frame is even drawn.
     private(set) var link: CADisplayLink?
     private var hasScrolled = false
+    /// Of the last frame with a scroll in it.
     private var frameEnd = 0.0
     private var observer: CFRunLoopObserver?
 
@@ -47,9 +52,14 @@ final class TranscriptRowsAhead {
         @objc func tick(_ link: CADisplayLink) { owner?.frameBegan(until: link.targetTimestamp) }
     }
 
-    /// `end`: when the next frame begins. The first frame without a scroll stops the clock.
+    /// `end`: when the next frame begins. The clock stops when the scroll rests.
     func frameBegan(until end: CFTimeInterval) {
-        guard hasScrolled else { link?.isPaused = true; return }
+        guard hasScrolled else {
+            guard end - frameEnd > Self.rest else { return }
+            link?.isPaused = true
+            rested()
+            return
+        }
         hasScrolled = false
         frameEnd = end
         guard observer == nil else { return }

@@ -38,8 +38,6 @@ final class TranscriptModel {
     var editText = ""
     /// Bumped when the edited text changes, so the table re-measures that row.
     var editingHeightChanged = 0
-    /// Reply groups (the rows between two prompts) whose rows the pointer is over: drives the action bar.
-    @ObservationIgnored let hover = HoverState()
     /// Called after the visible rows change (the app reconciles in-flight rows with them).
     @ObservationIgnored var onRowsChanged: (([TranscriptRow]) -> Void)?
     /// Lines in the file of the last few API messages (`TranscriptOutlineBuilder.recentMessageLines`).
@@ -574,18 +572,4 @@ final class TranscriptModel {
         guard let last = row.offsets.max() else { return nil }
         return (try? TranscriptFileReader(fileURL: fileURL).entry(at: last))??.metadata?.uuid
     }
-}
-
-/// Which reply groups the pointer is over. A count per group, so moving between two rows of one group never
-/// flickers whichever of exit and enter comes first.
-@MainActor @Observable
-final class HoverState {
-    private var counts: [ByteOffset: Int] = [:]
-
-    func set(_ group: ByteOffset, _ inside: Bool) {
-        counts[group, default: 0] += inside ? 1 : -1
-        if counts[group]! <= 0 { counts[group] = nil }
-    }
-
-    func contains(_ group: ByteOffset) -> Bool { counts[group] != nil }
 }

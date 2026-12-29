@@ -51,14 +51,19 @@ struct TranscriptRowsAheadTests {
 
     @Test func nothingRunsOnceScrollingStopped() async throws {
         let rows = Rows()
+        var rests = 0
+        rows.ahead.rested = { rests += 1 }
         #expect(rows.ahead.link == nil)
         rows.ahead.scrolled()
         let link = try #require(rows.ahead.link)
         #expect(!link.isPaused)
         await rows.ahead.frame()
         #expect(!link.isPaused && rows.count == 2)
+        await rows.ahead.frame()  // a slow scroll leaves frames out
+        #expect(!link.isPaused && rows.count == 2 && rests == 0)
+        rows.time += TranscriptRowsAhead.rest
         await rows.ahead.frame()
-        #expect(link.isPaused && rows.count == 2)
+        #expect(link.isPaused && rows.count == 2 && rests == 1)
         rows.ahead.scrolled()
         #expect(!link.isPaused && rows.ahead.link === link)
     }

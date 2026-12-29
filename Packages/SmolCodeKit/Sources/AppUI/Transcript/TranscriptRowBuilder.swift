@@ -10,6 +10,7 @@ import SwiftUI
 @MainActor
 final class TranscriptRowBuilder {
     let transcript: TranscriptModel
+    let hover = HoverState()
     var theme = Theme.default
     var intents = TranscriptIntents()
     var markers = RowMarkers()
@@ -68,7 +69,7 @@ final class TranscriptRowBuilder {
                           actions: actions(for: r),
                           editing: transcript.editing == r.id ? Binding(get: { [transcript] in transcript.editText },
                                                                         set: { [transcript] in transcript.editText = $0 }) : nil,
-                          hover: transcript.hover,
+                          hover: hover,
                           visualHeight: transcript.visualHeights[r.id],
                           onVisualHeight: { [weak self] h in self?.visualHeightChanged(r, h) },
                           sendPrompt: { [weak self] text in self?.onSendPrompt(text) },
@@ -104,7 +105,7 @@ final class TranscriptRowBuilder {
             let text = { t.promptText(of: r) ?? "" }
             let canRewind = intents.canRewind && index > 0
             return RowActions(
-                kind: .prompt, timestamp: t.timestamp(of: r),
+                kind: .prompt, timestamp: { t.timestamp(of: r) },
                 copy: { Self.copy(text()) },
                 fork: { [intents] in intents.fork(t.anchor(before: index), text(), t.promptImages(of: r)) },
                 rewind: canRewind ? { [intents] in intents.rewind(r) } : nil,
@@ -128,7 +129,7 @@ final class TranscriptRowBuilder {
         let last = transcript.rows[end]
         return RowActions(
             kind: .reply(group: last.id, showsBar: end == index && !hidesBar(r)),
-            timestamp: end == index ? t.timestamp(of: r) : nil,
+            timestamp: { t.timestamp(of: r) },
             copy: { Self.copy(t.replyText(endingAt: end)) },
             fork: { [intents] in
                 guard let uuid = t.lastUUID(of: last) else { return }
@@ -156,7 +157,7 @@ final class TranscriptRowBuilder {
             // With the room of the prompt's hover bar (hidden), like the row that replaces it: no jump.
             AnyView(TranscriptRowView(row: .prompt(uuid: nil, offset: 0), content: .prompt(text: text, timestamp: nil, images: images),
                                       expanded: false, openSteps: [], toggle: {}, toggleStep: { _ in },
-                                      actions: RowActions(kind: .prompt, timestamp: nil, copy: {}, fork: {}, placeholder: true)))
+                                      actions: RowActions(kind: .prompt, timestamp: { nil }, copy: {}, fork: {}, placeholder: true)))
         case .message(let m):
             AnyView(InFlightRowView(message: m))
         case .offer(let card):

@@ -511,6 +511,129 @@ struct TranscriptTableTests {
         #expect(out.plain == plain)
     }
 
+    // MARK: Action bars
+
+    /// Replies scrolled by get no bar, only its room. One the pointer was over keeps its bar until its cell shows another row.
+    @Test func aBarIsBuiltOnTheFirstHoverAndGoesWithItsRow() async throws {
+        let shown = try await show(try longTranscript(turns: 60), width: 900, scrollers: .overlay)
+        try await settle(shown)
+        shown.coordinator.position.scrollToEnd()
+        try await settle(shown)
+        let table = shown.table, model = shown.coordinator.transcript, last = model.rows.count - 1
+        /// SwiftUI gives each button a view for its focus ring.
+        func buttons(_ view: NSView) -> Int { view.subviews.reduce("\(type(of: view))".contains("FocusRing") ? 1 : 0) { $0 + buttons($1) } }
+        func cell(_ row: Int) -> NSView? { table.view(atColumn: 0, row: row, makeIfNecessary: false) }
+        let hovered = try #require(cell(last))
+        #expect(buttons(hovered) == 0)
+        shown.coordinator.builder.hover.set(model.rows[last].id, true)
+        try await settle(shown, passes: 20)
+        #expect(buttons(hovered) == 2)
+        shown.coordinator.builder.hover.set(model.rows[last].id, false)
+        try await settle(shown, passes: 20)
+        #expect(cell(last) === hovered && buttons(hovered) == 2, "the click that ended the hover still needs it")
+        var reused = false
+        try await scrollThrough(shown) {
+            let rows = table.rows(in: table.visibleRect)
+            for row in rows.lowerBound..<rows.upperBound where row % 2 == 1 && row != last {
+                guard let cell = cell(row) else { continue }
+                reused = reused || cell === hovered
+                #expect(buttons(cell) == 0, "row \(row)")
+            }
+        }
+        #expect(reused)
+    }
+
+    /// Rows slide by under a still pointer: what it's over shows its bar only once the scroll rests, and what shows one keeps it.
+    @Test func barsWaitForTheScrollToRest() async throws {
+        let shown = try await show(try longTranscript(turns: 60), width: 900, scrollers: .overlay)
+        try await settle(shown)
+        let hover = shown.coordinator.builder.hover, clip = shown.scroll.contentView
+        hover.set(1, true)
+        #expect(hover.contains(1))
+        clip.scroll(to: NSPoint(x: clip.bounds.minX, y: clip.bounds.minY - 50))
+        shown.scroll.reflectScrolledClipView(clip)
+        hover.set(1, false)
+        hover.set(2, true)
+        hover.set(2, false)
+        hover.set(3, true)
+        #expect(hover.contains(1) && !hover.contains(2) && !hover.contains(3))
+        await shown.coordinator.ahead.frame()
+        #expect(!hover.contains(3))
+        try await Task.sleep(for: .seconds(TranscriptRowsAhead.rest + 0.02))
+        await shown.coordinator.ahead.frame()
+        #expect(!hover.contains(1) && !hover.contains(2) && hover.contains(3))
+    }
+
+    /// Hovering moves nothing: rows are as tall as they were measured before their bar is built, with it, and after.
+    @Test func aRowKeepsItsHeightWhenItsBarIsBuilt() async throws {
+        let lines = [try line("user", "u0", parent: nil, "Go"), try line("assistant", "a0", parent: "u0", "First."),
+                     try tool("t0", parent: "a0", message: "msg_t0"), try line("assistant", "b0", parent: "t0", "Last.")]
+        let shown = try await show(lines, width: 900, scrollers: .overlay)
+        let c = shown.coordinator, rows = c.transcript.rows, width = c.heights.width
+        try #require(rows.count == 4)
+        let host = NSHostingController(rootView: AnyView(EmptyView()))
+        shown.window.contentView?.addSubview(host.view)
+        func height(_ view: some View) async throws -> CGFloat {
+            host.rootView = AnyView(view)
+            for _ in 0..<2 {
+                host.view.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            return ceil(host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+        }
+        for row in rows {
+            let measured = c.heights.measure(row, c.heights.key(row), at: width)
+            for group in [rows[0].id, rows[3].id] {  // the prompt, and the reply by its last row
+                for hovered in [false, true, false] {
+                    c.builder.hover.set(group, hovered)
+                    #expect(try await height(c.builder.rowContent(row)) == measured, "row \(row.id), group \(group) hovered \(hovered)")
+                }
+            }
+        }
+    }
+
+    /// Never built twice for a row, and built again for the cell's next one, also when that is hovered already.
+    @Test func aBarIsItsRows() async throws {
+        final class Out { var built = 0, there = 0 }
+        struct Bar: View {
+            let out: Out
+            var body: some View {
+                Color.clear.onAppear { out.built += 1; out.there += 1 }.onDisappear { out.there -= 1 }
+            }
+        }
+        let out = Out()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: AnyView(EmptyView()))
+        window.contentView = host
+        func show(_ row: ByteOffset, hovered: Bool) async throws {
+            host.rootView = AnyView(HoverBar(bar: Bar(out: out), visible: hovered).environment(\.transcriptRow, row))
+            for _ in 0..<2 {
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        for (row, hovered, built, there) in [(1, false, 0, 0), (1, true, 1, 1), (1, false, 1, 1), (1, true, 1, 1),
+                                             (2, true, 2, 1), (2, false, 2, 1), (3, false, 2, 0)] as [(ByteOffset, Bool, Int, Int)] {
+            try await show(row, hovered: hovered)
+            #expect(out.built == built && out.there == there, "row \(row), hovered \(hovered): built \(out.built), there \(out.there)")
+        }
+    }
+
+    /// A row's line is read for the time in its bar only once there is one.
+    @Test func aRowsTimeIsReadForItsBar() async throws {
+        var reads = 0
+        let hover = HoverState(), actions = RowActions(kind: .reply(group: 5, showsBar: true), timestamp: { reads += 1; return .now }, copy: {}, fork: {})
+        let host = NSHostingView(rootView: TranscriptRowView(row: .stopped(offset: 5), content: .stopped, expanded: false, openSteps: [], toggle: {},
+                                                             toggleStep: { _ in }, actions: actions, hover: hover))
+        host.layoutSubtreeIfNeeded()
+        #expect(reads == 0)
+        hover.set(5, true)
+        try await Task.sleep(for: .milliseconds(20))
+        host.layoutSubtreeIfNeeded()
+        #expect(reads > 0)
+    }
+
     // MARK: Changes at the end
 
     private func append(_ lines: [String], to shown: Shown) async throws {

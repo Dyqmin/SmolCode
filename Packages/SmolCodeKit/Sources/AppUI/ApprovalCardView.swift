@@ -106,7 +106,7 @@ struct InFlightRowView: View {
     /// that replaces it has the bar, so the swap doesn't change the height.
     private func row(_ row: TranscriptRow, last: Bool, _ content: RowContent, running: Int? = nil) -> some View {
         TranscriptRowView(row: row, content: content, expanded: false, openSteps: [], toggle: {}, toggleStep: { _ in },
-                          actions: last ? RowActions(kind: .reply(group: row.id, showsBar: true), timestamp: nil,
+                          actions: last ? RowActions(kind: .reply(group: row.id, showsBar: true), timestamp: { nil },
                                                      copy: {}, fork: {}, placeholder: true) : nil,
                           runningStep: running)
     }

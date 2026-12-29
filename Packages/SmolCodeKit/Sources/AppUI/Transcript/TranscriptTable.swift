@@ -193,6 +193,7 @@ struct TranscriptTable: NSViewRepresentable {
                 self?.pendingHeightRows.formUnion($0)
                 self?.flushHeights()
             }
+            ahead.rested = { [weak self] in self?.builder.hover.isScrolling = false }
             resize.onSettled = { [weak self] in self?.trace("remeasured") }
             builder.toggle = { [weak self] row, animated, change in self?.toggle(row, animated: animated, change) }
             builder.visualHeightChanged = { [weak self] in self?.visualHeightChanged($0, $1) }
@@ -402,7 +403,10 @@ struct TranscriptTable: NSViewRepresentable {
 
         @objc func scrolled() {
             trace("scroll")
-            if position.scrolled(), !resize.isResizing { ahead.scrolled() }
+            if position.scrolled(), !resize.isResizing {
+                builder.hover.isScrolling = true
+                ahead.scrolled()
+            }
             guard position.isAtEnd, table?.window?.isKeyWindow == true, generation == transcript.generation else { return }
             onSeenEnd?(transcript.readOffset)
         }

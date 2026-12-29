@@ -55,7 +55,6 @@ struct TranscriptRowView: View {
     var nested: NestedCard? = nil
     var app: AppModel? = nil
     var startedFrom: ForkMarker? = nil
-    @RowHover private var hovering
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -100,11 +99,9 @@ struct TranscriptRowView: View {
                         } else if let message = NestedMessage(text) {
                             NestedMessageView(message: message, timestamp: timestamp, agent: agentName).ownedByRow()
                         } else if !text.isEmpty { PromptBubble(text: text) }
-                        if let actions { PromptActionBar(actions: actions, visible: hovering && !actions.placeholder) }
+                        if let actions { HoverBar(bar: PromptActionBar(actions: actions), visible: barHovered && !actions.placeholder) }
                     }
                 }
-                .contentShape(Rectangle())
-                .onHover { hovering = $0 }
                 .modifier(PromptAccessibilityActions(actions: actions))
 
             case .assistant(let blocks, let thinking, let unsupported):
@@ -229,10 +226,11 @@ struct TranscriptRowView: View {
                 TurnChangesCard(changes: turnChanges, open: openChange)
             }
             if let actions, case .reply(_, true) = actions.kind {
-                ReplyActionBar(actions: actions, visible: replyHovered && !actions.placeholder)
+                HoverBar(bar: ReplyActionBar(actions: actions), visible: barHovered && !actions.placeholder)
             }
         }
-        .modifier(ReplyHover(actions: actions, hover: hover))
+        .modifier(BarHover(group: barGroup, hover: hover))
+        .modifier(ReplyAccessibilityActions(actions: actions))
         // Desktop-like rhythm: replies and step groups 8 pt apart each side, a new prompt 28 pt below the turn.
         .padding(.top, isPrompt ? theme.spacing.l + theme.spacing.s : theme.spacing.s)
         .padding(.bottom, theme.spacing.s)
@@ -262,10 +260,16 @@ struct TranscriptRowView: View {
     /// A running group's summary without its trailing "…": the dots say it.
     static func withoutEllipsis(_ s: String) -> String { s.hasSuffix(" …") ? String(s.dropLast(2)) : s }
 
-    private var replyHovered: Bool {
-        guard let hover, let actions, case .reply(let group, _) = actions.kind else { return false }
-        return hover.contains(group)
+    /// The rows that show the action bar when the pointer is over any of them, by the last one: a reply's, or a prompt alone.
+    private var barGroup: ByteOffset? {
+        switch actions?.kind {
+        case .reply(let group, _): group
+        case .prompt: row.id
+        case nil: nil
+        }
     }
+
+    private var barHovered: Bool { barGroup.map { hover?.contains($0) == true } ?? false }
 
     private func compactionLabel(_ trigger: String?, _ preTokens: Int?) -> String {
         var parts = ["Conversation compacted"]
@@ -582,7 +586,8 @@ struct RowActions {
         case prompt
     }
     var kind: Kind
-    var timestamp: Date?
+    /// When it was written. Read from its line, so only once the bar is built.
+    var timestamp: () -> Date?
     var copy: () -> Void
     var fork: () -> Void
     /// Nil when the prompt can't be rewound (the first one: nothing to continue from).
@@ -595,24 +600,46 @@ struct RowActions {
     var placeholder = false
 }
 
-/// Every row of a reply group reports hover for the group, so the bar under its last row shows wherever the
-/// pointer is in the reply.
-private struct ReplyHover: ViewModifier {
-    let actions: RowActions?
+/// Which groups of rows show their action bar (`TranscriptRowView.barGroup`): the one the pointer is over, once the scroll
+/// rests. Rows slide by under a still pointer while it goes on, and a bar for each took a frame or two.
+@MainActor @Observable
+final class HoverState {
+    /// A count per group, so moving between two rows of one group never flickers whichever of exit and enter comes first.
+    @ObservationIgnored private var counts: [ByteOffset: Int] = [:]
+    private var shown: Set<ByteOffset> = []
+    @ObservationIgnored var isScrolling = false { didSet { show() } }
+
+    func set(_ group: ByteOffset, _ inside: Bool) {
+        counts[group, default: 0] += inside ? 1 : -1
+        if counts[group]! <= 0 { counts[group] = nil }
+        show()
+    }
+
+    private func show() {
+        let now = Set(counts.keys)
+        if !isScrolling, now != shown { shown = now }
+    }
+
+    func contains(_ group: ByteOffset) -> Bool { shown.contains(group) }
+}
+
+/// Every row of a group reports hover for the group, so the bar under a reply's last row shows wherever the pointer is in it.
+private struct BarHover: ViewModifier {
+    let group: ByteOffset?
     let hover: HoverState?
     @Environment(\.transcriptRow) private var row
     /// The group the pointer went into here: the one it leaves, whatever group the row (or the cell's next row) is in then.
     @State private var entered: ByteOffset?
 
     func body(content: Content) -> some View {
-        if let hover, let actions, case .reply(let group, _) = actions.kind {
+        if let hover, let group {
             content
                 .contentShape(Rectangle())
                 .onHover { enter($0 ? group : nil, hover) }
                 // The reply got another last row: the pointer is over that group now. The cell shows another row: over none.
                 .onChange(of: group) { if entered != nil { enter(group, hover) } }
                 .onChange(of: row) { enter(nil, hover) }
-                .modifier(ReplyAccessibilityActions(actions: actions))
+                .onDisappear { enter(nil, hover) }  // its cell was swapped for another, the pointer still there
         } else {
             content
         }
@@ -660,11 +687,15 @@ extension View {
 }
 
 private struct ReplyAccessibilityActions: ViewModifier {
-    let actions: RowActions
+    let actions: RowActions?
     func body(content: Content) -> some View {
-        content
-            .accessibilityAction(named: "Copy reply") { actions.copy() }
-            .accessibilityAction(named: "Fork from here") { actions.fork() }
+        if let actions, !actions.placeholder, case .reply = actions.kind {
+            content
+                .accessibilityAction(named: "Copy reply") { actions.copy() }
+                .accessibilityAction(named: "Fork from here") { actions.fork() }
+        } else {
+            content
+        }
     }
 }
 
@@ -686,6 +717,29 @@ private struct PromptAccessibilityActions: ViewModifier {
     }
 }
 
+/// An action bar, and its room, which is there whether the bar shows or not, so hovering never moves the transcript. It's only
+/// the room until the bar first shows (`HoverState`): most rows are just scrolled by, and hidden buttons and a date for each
+/// made the frame that brought it on screen late. From then on the bar stays while the cell shows the row, invisible, so a click
+/// whose mouse-down briefly ends the hover isn't lost.
+struct HoverBar<Bar: View>: View {
+    let bar: Bar
+    let visible: Bool
+    @RowHover private var built  // false again for the cell's next row, like a hover
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ZStack {
+            if visible || built {
+                bar
+                    .opacity(visible ? 1 : 0)
+                    .allowsHitTesting(visible)
+                    .onAppear { built = true }
+                    .ownedByRow()  // appears again when the cell shows another row
+            }
+        }
+        .frame(height: theme.controls.icon)
+    }
+}
 
 private struct BarTime: View {
     let date: Date?
@@ -698,23 +752,18 @@ private struct BarTime: View {
     }
 }
 
-/// Under a reply: Copy, Fork from here, and when it was written. It takes its space whether shown or not, so
-/// hovering never moves the transcript; it fades in (no motion) and stays in the hierarchy, so a click whose
-/// mouse-down briefly ends the hover isn't lost.
+/// Under a reply: Copy, Fork from here, and when it was written.
 private struct ReplyActionBar: View {
     @Environment(\.theme) private var theme
     let actions: RowActions
-    let visible: Bool
 
     var body: some View {
         HStack(spacing: theme.spacing.xxs) {
             IconButton(systemImage: "doc.on.doc", help: "Copy reply", action: actions.copy)
             IconButton(systemImage: "arrow.triangle.branch", help: "Fork from here: a new Session that keeps the conversation up to this reply", action: actions.fork)
-            BarTime(date: actions.timestamp).padding(.leading, theme.spacing.s)
+            BarTime(date: actions.timestamp()).padding(.leading, theme.spacing.s)
         }
         .padding(.leading, -theme.spacing.xs)
-        .opacity(visible ? 1 : 0)
-        .allowsHitTesting(visible)
     }
 }
 
@@ -722,11 +771,10 @@ private struct ReplyActionBar: View {
 private struct PromptActionBar: View {
     @Environment(\.theme) private var theme
     let actions: RowActions
-    let visible: Bool
 
     var body: some View {
         HStack(spacing: theme.spacing.xxs) {
-            BarTime(date: actions.timestamp).padding(.trailing, theme.spacing.s)
+            BarTime(date: actions.timestamp()).padding(.trailing, theme.spacing.s)
             IconButton(systemImage: "arrow.triangle.branch", help: "Fork: a new Session with the conversation before this message", action: actions.fork)
             if let rewind = actions.rewind {
                 IconButton(systemImage: "arrow.counterclockwise", help: "Rewind to before this message", action: rewind)
@@ -737,8 +785,6 @@ private struct PromptActionBar: View {
             IconButton(systemImage: "doc.on.doc", help: "Copy message", action: actions.copy)
         }
         .padding(.trailing, -theme.spacing.xs)
-        .opacity(visible ? 1 : 0)
-        .allowsHitTesting(visible)
     }
 }
 
